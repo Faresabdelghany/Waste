@@ -12,14 +12,18 @@ import net from "node:net"
 import { after, before, describe, test } from "node:test"
 
 import { createDb, type Database } from "@waste/db/client"
+import { role } from "@waste/db/schema/access"
+import { withCompany } from "@waste/db/tenant"
+import { SYSTEM_ROLES } from "@waste/domain/access/system-roles"
 
 import { createApp } from "../app"
 import { callingAs, type Call } from "./calls"
-import { databaseUnderTest } from "./database"
-import { dropTenant, seedTenant, type Tenant } from "./tenant"
+import { databaseUnderTest, ownerUnderTest } from "./database"
+import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
 import { signingKeys } from "./tokens"
 
 const database = databaseUnderTest()
+const ownerDatabase = ownerUnderTest()
 
 /** A loopback proxy to the database that counts round trips: each burst the client sends once the server has answered. */
 async function countingProxy(url: string) {
@@ -63,8 +67,10 @@ async function countingProxy(url: string) {
   }
 }
 
-describe("round trips per authenticated request", { skip: database.skip }, () => {
+describe("round trips per authenticated request", { skip: database.skip || ownerDatabase.skip }, () => {
   let direct: Database
+  let owner: Database
+  let app: ReturnType<typeof createApp>
   let proxy: Awaited<ReturnType<typeof countingProxy>>
   let pool: Database
   let tenant: Tenant
@@ -73,20 +79,23 @@ describe("round trips per authenticated request", { skip: database.skip }, () =>
 
   before(async () => {
     direct = createDb(database.url, { max: 2 })
+    owner = createDb(ownerDatabase.url, { max: 1 })
     tenant = await seedTenant(direct)
     proxy = await countingProxy(database.url)
     // One connection, prepared as server.ts's request pool is, so every request below meets the statements its predecessors left.
     pool = createDb(proxy.url, { max: 1, prepare: true })
     const keys = await signingKeys()
-    const app = createApp({ probe: pool, pool, verifier: keys.verifier })
+    app = createApp({ probe: pool, pool, verifier: keys.verifier })
     olivia = callingAs(app, keys, tenant.users.olivia, tenant.companyId)
     lars = callingAs(app, keys, tenant.users.lars, tenant.companyId)
   })
   after(async () => {
-    if (tenant) await dropTenant(direct, tenant.companyId)
+    // The owner sweeps the tenant, as the API clients' suite does: `wms_api` deletes no API key.
+    if (tenant) await dropTenant(direct, tenant.companyId, owner)
     await pool?.close()
     await proxy?.close()
     await direct?.close()
+    await owner?.close()
   })
 
   const answered = (call: Call, path: string) => async () => {
@@ -106,5 +115,22 @@ describe("round trips per authenticated request", { skip: database.skip }, () =>
   test("a list is five: the handler's one statement beside the guard's", async () => {
     await answered(olivia, "/customers?limit=200")()
     assert.equal(await proxy.count(answered(olivia, "/customers?limit=200")), 5)
+  })
+
+  test("an API key's GET /me is five: its key's row is read before the account it belongs to", async () => {
+    const writer = SYSTEM_ROLES.find((systemRole) => systemRole.key === "integration-writer")
+    assert.ok(writer)
+    const roleId = testId()
+    await withCompany(direct.db, tenant.companyId, (tx) => tx.insert(role).values({ id: roleId, companyId: tenant.companyId, name: "Gate writer", scope: "Explicit API scope", description: "A gate system", system: false }))
+    await grantRole(direct, tenant.companyId, roleId, writer.grants)
+    const made = await olivia("/api-clients", { method: "POST", body: { name: "Gate system", roleId, projectId: tenant.projects.copenhagen.id } })
+    assert.equal(made.status, 201)
+    const client = (await made.json()) as { id: string }
+    const minted = await olivia(`/api-clients/${client.id}/api-keys`, { method: "POST" })
+    assert.equal(minted.status, 201)
+    const { key } = (await minted.json()) as { key: string }
+    const gate: Call = (path) => Promise.resolve(app.request(path, { headers: { authorization: `Bearer ${key}` } }))
+    await answered(gate, "/me")()
+    assert.equal(await proxy.count(answered(gate, "/me")), 5)
   })
 })
