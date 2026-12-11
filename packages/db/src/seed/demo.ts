@@ -98,6 +98,7 @@ import { applyResources, RESOURCES_COUNTS, RESOURCES_IDS, type ResourcesCounts }
 import { applyHolidayLists, HOLIDAY_LIST_IDS, HOLIDAY_LISTS_COUNTS, type HolidayListsCounts } from "./holiday-lists"
 import { applyTicketTypes, TICKET_TYPE_IDS, TICKET_TYPES_COUNTS, type TicketTypesCounts } from "./ticket-types"
 import { applyDropOffPoints, DROP_OFF_POINTS_COUNTS, DROP_OFF_POINTS_IDS, type DropOffPointsCounts } from "./drop-off-points"
+import { applyMessageTemplates, MESSAGE_TEMPLATE_IDS, MESSAGE_TEMPLATES_COUNTS, type MessageTemplatesCounts } from "./message-templates"
 import { upsertOwned } from "./upsert"
 
 /**
@@ -140,6 +141,7 @@ export const DEMO_IDS = {
   planning: PLANNING_IDS,
   finance: FINANCE_IDS,
   dropOffPoints: DROP_OFF_POINTS_IDS,
+  messageTemplates: MESSAGE_TEMPLATE_IDS,
 } as const
 
 const COMPANY_ID = DEMO_IDS.company
@@ -313,7 +315,8 @@ export type DemoSeedCounts = {
   DecommissionReasonsCounts &
   HolidayListsCounts &
   TicketTypesCounts &
-  DropOffPointsCounts
+  DropOffPointsCounts &
+  MessageTemplatesCounts
 
 export type DemoSeedReport = {
   companyId: string
@@ -339,6 +342,7 @@ const COUNTS: DemoSeedCounts = {
   ...HOLIDAY_LISTS_COUNTS,
   ...TICKET_TYPES_COUNTS,
   ...DROP_OFF_POINTS_COUNTS,
+  ...MESSAGE_TEMPLATES_COUNTS,
 }
 
 const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
@@ -475,6 +479,8 @@ export async function applyDemo(tx: Tx): Promise<number> {
   changed += await applyTicketTypes(tx)
   // Copenhagen Central's drop-off points (#701) name the Registry's fractions; the published project's public map draws them.
   changed += await applyDropOffPoints(tx)
+  // The billing templates a project's payment reminders send name the projects alone.
+  changed += await applyMessageTemplates(tx)
 
   return changed
 }
@@ -537,6 +543,7 @@ export function spellSeed({ companyId, changed, counts }: DemoSeedReport, adminU
     count(counts.holidayListHolidays, "listed holiday"),
     count(counts.ticketTypes, "ticket type"),
     count(counts.dropOffPoints, "drop-off point"),
+    count(counts.messageTemplates, "message template"),
   ].join(", ")
   return (
     `@waste/db: demo company ${companyId} on ${new URL(adminUrl).hostname} holds ${held}; ` +

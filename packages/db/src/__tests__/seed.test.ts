@@ -90,6 +90,7 @@ const CONFIGURATION_COUNTS = {
   dropOffPoints: 4,
   dropOffPointFractions: 18,
   dropOffPointHours: 14,
+  messageTemplates: 4,
 }
 
 /** Every id the seed spells, wherever it sits in DEMO_IDS. */
@@ -166,6 +167,7 @@ describe("the demo seed's fixed ids", () => {
       dropOffPoint: 0x032,
       dropOffPointFraction: 0x033,
       dropOffPointHours: 0x034,
+      messageTemplate: 0x035,
     })
     assert.equal(demoId("routeScheme", 1), "01a0d2a4-a280-701a-8000-000000000001")
   })
@@ -218,6 +220,9 @@ describe("the demo seed's fixed ids", () => {
     const types = Object.values(DEMO_IDS.ticketTypes)
     assert.equal(types.length, CONFIGURATION_COUNTS.ticketTypes)
     for (const [ordinal, id] of types.entries()) assert.equal(id, demoId("ticketType", ordinal + 1), "the default ticket types count from 1 in the kinds' order")
+    const templates = Object.values(DEMO_IDS.messageTemplates)
+    assert.equal(templates.length, CONFIGURATION_COUNTS.messageTemplates)
+    for (const [ordinal, id] of templates.entries()) assert.equal(id, demoId("messageTemplate", ordinal + 1), "the billing templates count from 1, project by project")
   })
 
   test("the Registry ids are keyed by the prototype's record ids, its agreement numbers and its memberships", () => {
