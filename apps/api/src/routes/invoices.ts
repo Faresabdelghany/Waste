@@ -43,14 +43,24 @@
 // are its ETag. The renderer — pdf-lib behind it — is imported inside the
 // handler alone, so no other route and no boot holds it (#134's 256 MiB).
 //
+// `GET /invoices/:id/deliveries` and `POST /invoices/:id/deliveries` (#291
+// C16) are a document's e-mails to its payer: the worker's `invoice-delivery`
+// consumer delivers each document as it is issued, where the project's rule
+// maps its notice to a billing template, and the office sends one again —
+// through the same `deliverInvoice` (@waste/db/commands/invoice-delivery),
+// in the request's transaction, so a refused resend writes nothing. Every
+// document carries `delivery`, how its latest delivery stands.
+//
 // Every statement carries the tenant and `inProjects`; the grant is
-// `commercial.invoices`, `view` to read, `create` to issue a credit note.
+// `commercial.invoices`, `view` to read, `create` to issue a credit note or
+// send a document again.
 import { createHash } from "node:crypto"
 
-import { CreditNoteCreate, Invoice, InvoiceDetail, InvoiceListQuery } from "@waste/contracts/invoices"
+import { CreditNoteCreate, Invoice, InvoiceDelivery, InvoiceDeliveryCreate, InvoiceDeliveryHistory, InvoiceDetail, InvoiceListQuery } from "@waste/contracts/invoices"
 import { Page } from "@waste/contracts/pagination"
 import type { ProblemFieldError } from "@waste/contracts/problem"
 import type { Tx } from "@waste/db/client"
+import { deliverInvoice } from "@waste/db/commands/invoice-delivery"
 import { invoiceDocumentInputOf } from "@waste/db/commands/invoice-document"
 import { billingRun, invoice, invoiceLine } from "@waste/db/schema/finance"
 import { invoiceDocumentOf } from "@waste/domain/finance/invoice-document"
@@ -58,14 +68,16 @@ import { vatOf } from "@waste/domain/finance/money"
 import { and, eq, gte, inArray, lte, sum } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { issueInvoice, type LineDraft } from "@waste/db/commands/invoice-writes"
+import { deliveriesOf, deliveryReadingsOf } from "@waste/db/shapes/invoice-deliveries"
 import { invoiceDetailOf, invoiceOf, labelOf, linesOf, standingsOf, type InvoiceRow, type LineRow } from "@waste/db/shapes/invoices"
+import { Refused } from "@waste/domain/refusal"
 import { lockRow } from "@waste/db/commands/shared"
 import { projectToday } from "@waste/db/query/project-clock"
 import { requireProject } from "../auth/projects"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
-import { describeProblem, invalidRequest, problem } from "../problem"
+import { describeProblem, invalidRequest, problem, WORKER_QUEUE_MISSING } from "../problem"
 import { getInvoice, listInvoices } from "./billing-shapes"
 import { requireCustomer } from "./references"
 
@@ -168,7 +180,7 @@ const problems = {
 }
 
 export function invoiceRoutes(deps: RouteDeps) {
-  const { now } = deps
+  const { now, jobs } = deps
   /** How each document stands on its project's day (#291 C6), the clock read once for the request. */
   const standings = (tx: Tx, companyId: string, rows: readonly InvoiceRow[]) => {
     const at = now()
@@ -211,7 +223,12 @@ export function invoiceRoutes(deps: RouteDeps) {
           to === undefined ? undefined : lte(invoice.issuedOn, to),
         )
         const standing = await standings(tx, principal.companyId, page.items)
-        return c.json(mapPage(page, (row) => invoiceOf(row, standing.get(row.id))))
+        const delivered = await deliveryReadingsOf(
+          tx,
+          principal.companyId,
+          page.items.map((row) => row.id),
+        )
+        return c.json(mapPage(page, (row) => invoiceOf(row, standing.get(row.id), delivered.get(row.id) ?? null)))
       },
     )
     .get(
@@ -270,6 +287,72 @@ export function invoiceRoutes(deps: RouteDeps) {
           etag,
           "cache-control": "private, no-cache",
         })
+      },
+    )
+    .get(
+      "/invoices/:id/deliveries",
+      {
+        operationId: "listInvoiceDeliveries",
+        summary: "A document's deliveries",
+        description:
+          "Every e-mail of one invoice or credit note to its payer (#291 C16), oldest first: the one the worker queued as it was issued (`trigger = issued`) and every one the office sent again (`resend`, naming who asked). Each says the message it was queued as, the contact person and the address it went to, and how it stands, read from the message: `sending` while the worker has it, `sent` with the instant, or `failed` with why — the message failed past its attempts, or none could be queued (`messageId` null: no e-mail address, an inactive template or contact person). A document of a project that maps no billing template to its notice has none.",
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        responses: {
+          200: describeJson("The deliveries, oldest first.", InvoiceDeliveryHistory),
+          ...problems,
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        await getInvoice(tx, principal, id)
+        return c.json({ items: await deliveriesOf(tx, principal.companyId, id) })
+      },
+    )
+    .post(
+      "/invoices/:id/deliveries",
+      {
+        operationId: "createInvoiceDelivery",
+        summary: "Send a document again",
+        description:
+          "E-mails an invoice or credit note to its payer again (#291 C16), with the document as a PDF, through the template the project's notification rule maps its notice to (`invoice-issued`, `credit-note-issued`): to the contact person named (`contactId`, one of the payer's), or where it goes as it is issued — the payer's oldest active billing contact with an e-mail address, else the payer's own. The template is rendered now with the document's number, amount and due day, and the message is queued for the worker; the delivery is answered `sending`. A billing message is owed whatever the payer chose about service messages. Refused while the document's latest delivery is still being sent (409), where the project maps no billing template to the notice (409), where the template or the contact person is inactive or the recipient has no e-mail address (409); a refusal writes nothing. An append: no `Location`, read it in the document's deliveries.",
+        module: MODULE,
+        action: "create",
+        params: IdParam,
+        body: InvoiceDeliveryCreate,
+        invalid: ["the body names a member the server owns, or a contact person who is not the payer's"],
+        responses: {
+          201: describeJson("The delivery as it was queued.", InvoiceDelivery),
+          ...problems,
+          409: describeProblem("The latest delivery is still being sent, the project e-mails no such document, the template or the contact person is inactive, or the recipient has no e-mail address; the detail says which."),
+          503: describeProblem(`No worker has started on this database yet, so the send queue is not there (${JSON.stringify(WORKER_QUEUE_MISSING)}); nothing was written.`),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const body: InvoiceDeliveryCreate = c.req.valid("json")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const row = await getInvoice(tx, principal, id)
+        const delivered = await deliverInvoice(tx, jobs.send, {
+          companyId: principal.companyId,
+          invoiceId: row.id,
+          trigger: "resend",
+          requestedBy: principal.user.id,
+          ...(body.contactId === undefined ? {} : { contactId: body.contactId }),
+          id: newId(),
+          messageId: newId(),
+        })
+        // A refusal is answered, and the request's transaction takes back whatever was written.
+        if (delivered.kind === "not-delivered") throw new Refused(delivered.refusal)
+        if (delivered.refusal !== null) throw new Refused(delivered.refusal)
+        const history = await deliveriesOf(tx, principal.companyId, row.id)
+        const answer = history.find((delivery) => delivery.id === delivered.deliveryId)
+        if (answer === undefined) throw new Error(`createInvoiceDelivery: delivery ${delivered.deliveryId} was not read back`)
+        return c.json(answer, 201)
       },
     )
     .post(

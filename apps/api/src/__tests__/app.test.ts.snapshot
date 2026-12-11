@@ -156,6 +156,8 @@ GET /integrations getIntegrations bearer 200 401 403
 GET /invoices listInvoices bearer 200 400 401 403
 GET /invoices/{id} getInvoice bearer 200 400 401 403 404
 POST /invoices/{id}/credit-notes createCreditNote bearer 201+Location 400 401 403 404 409
+GET /invoices/{id}/deliveries listInvoiceDeliveries bearer 200 400 401 403 404
+POST /invoices/{id}/deliveries createInvoiceDelivery bearer 201 400 401 403 404 409 503
 GET /invoices/{id}/document getInvoiceDocument bearer 200 304 400 401 403 404
 GET /maintenance-orders listMaintenanceOrders bearer 200 400 401 403
 POST /maintenance-orders createMaintenanceOrder bearer 201+Location 400 401 403
