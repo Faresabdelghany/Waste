@@ -171,8 +171,24 @@ A destination where a route unloads collected material and records weight or dis
 _Avoid_: Depot, warehouse
 
 **Transfer Station**:
-An Unloading Station that holds what is tipped there and sends it on in Outbound Loads to the site that treats or disposes of it. What it holds is read by project and fraction: what Unloads tipped there by their weight review, less what Outbound Loads took away, plus the office's adjustments after a stock count. It is stored nowhere and may read below zero.
+An Unloading Station that holds what is tipped there and sends it on in Outbound Loads to the site that treats or disposes of it. What it holds loose is read by project and fraction: what Unloads tipped there by their weight review, less what Outbound Loads took away and what was pressed into Bales not voided, plus the office's adjustments after a stock count. It is stored nowhere and may read below zero. Its Bales are its Commodity Stock.
 _Avoid_: Depot, warehouse, transfer note (the document)
+
+**Grade**:
+A saleable quality of sorted material a sorting facility presses into Bales and sells — clear PET, natural HDPE, mixed paper — sorted from one waste fraction, set once. Company-wide master data; a retired grade takes no new Bale or Sales Contract.
+_Avoid_: Commodity (the trade as a whole), material type, quality class, waste fraction (what is collected; a grade is what is sold)
+
+**Bale**:
+A pressed bale of one Grade at a Transfer Station: its number, its net weight, when it was pressed and where it stands in the yard. Its kilograms leave the station's loose stock of the grade's fraction. A bale stands in stock until it is shipped, or is voided with a reason when it should never have been; it is never deleted.
+_Avoid_: Lot, pallet, batch
+
+**Commodity Stock**:
+What a Transfer Station holds in Bales, read by project and Grade: the bales in stock, counted and weighed. It is stored nowhere.
+_Avoid_: Inventory (the containers' ledger), stock (alone, which is the loose material)
+
+**Sales Contract**:
+A Grade sold to a buyer, one of the company's Customers, over a period: so many kilograms at a price per tonne in the project's currency, which changes from a day as a chain of prices inside the contract's period. It stands open, or is cancelled with a reason when it should never have been; one that ends early has its last day moved.
+_Avoid_: Agreement (what a customer pays the company for service), offtake (in copy), Subscription
 
 **Treatment**:
 How a waste fraction is handled once collected: reuse, recycling (composting and digestion among it), energy recovery, or disposal.

@@ -1,5 +1,5 @@
 -- The sales pipeline (M9 of #293, #397): leads, their activities (a ledger),
--- quotations and their lines. The number 0117 is provisional: it is
+-- quotations and their lines. The number 0118 is provisional: it is
 -- regenerated when the branch lands (migrations/README.md).
 CREATE TABLE "wms"."lead" (
 	"id" uuid PRIMARY KEY DEFAULT wms.uuidv7() NOT NULL,

@@ -80,6 +80,8 @@ test("New route makes the office's own route on a project's day with no scheme; 
   const route = (await created.json()) as Omit<ApiRoute, "routeSchemeId"> & { routeSchemeId: string | null }
   expect({ scheme: route.routeSchemeId, status: route.status, serviceDate: route.serviceDate }).toEqual({ scheme: null, status: "planned", serviceDate: today })
   await expect(toasts(page)).toContainText("Route created")
+  // The address names the route as every session does, never by the id minted for it, which a colleague's session would not find (#674).
+  await expect(page).toHaveURL(new RegExp(`record=route-${route.id}`))
 
   const details = routePage(page, route)
   await expect(details).toContainText("OriginMade by the office")
@@ -107,7 +109,11 @@ test("New route makes the office's own route on a project's day with no scheme; 
   await expect(stops).toHaveCount(1)
   for (const cell of ["1", property.name, "Planned", "Added by the office"]) await expect(stops.first()).toContainText(cell)
 
-  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
+  // Dispatch asks before it sends (#678), naming the one open stop.
+  await commands.getByRole("button", { name: "Dispatch" }).click()
+  const question = page.getByRole("dialog", { name: `Dispatch ${route.label}` })
+  await expect(question).toContainText("with its 1 open stop")
+  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), question.getByRole("button", { name: "Dispatch", exact: true }).click()])
   expect(dispatched.status()).toBe(200)
   await expect(details).toContainText("Dispatched at")
 

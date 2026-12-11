@@ -2,9 +2,10 @@
 // its company's unbroken series, under the series' prefix — a route `RC-1042`,
 // a ticket `T-8831`, an invoice `INV-26007188` and a credit note
 // `CN-26007189` (one series, the prefix telling the kinds apart), a scale
-// ticket `ST-12`, a lead `L-4` and a quotation `Q-17` (M9 of #293). The
-// prefix is presentation, never stored, so a series is renamed here alone; a label read back — a bank line naming an invoice — is
-// parsed by the same table.
+// ticket `ST-12`, a bale `BL-7` and a sales contract `SC-3` (M25 of #293), a
+// lead `L-4` and a quotation `Q-17` (M9 of #293). The prefix is presentation,
+// never stored, so a series is renamed here alone; a label read back — a bank
+// line naming an invoice — is parsed by the same table.
 import { WHOLE_NUMBER_PATTERN } from "./requests"
 
 export const NUMBER_PREFIXES = {
@@ -13,6 +14,8 @@ export const NUMBER_PREFIXES = {
   invoice: "INV-",
   "credit-note": "CN-",
   "scale-ticket": "ST-",
+  bale: "BL-",
+  "sales-contract": "SC-",
   lead: "L-",
   quotation: "Q-",
 } as const
@@ -38,6 +41,12 @@ export const ticketLabel = (number: number): string => numberLabel("ticket", num
 
 /** An invoice's or a credit note's label, by the kind the row carries: `INV-26007188`, `CN-26007189`. */
 export const invoiceLabel = (kind: "invoice" | "credit-note", number: number): string => numberLabel(kind, number)
+
+/** A bale's label: `BL-7`. */
+export const baleLabel = (number: number): string => numberLabel("bale", number)
+
+/** A sales contract's label: `SC-3`. */
+export const salesContractLabel = (number: number): string => numberLabel("sales-contract", number)
 
 /** A scale ticket's label: `ST-12`. */
 export const scaleTicketLabel = (number: number): string => numberLabel("scale-ticket", number)

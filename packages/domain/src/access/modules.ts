@@ -64,6 +64,8 @@ export const MODULE_KEYS = [
   "resources.drop-off-points",
   // The fill-level Sensors, their pairings with containers and the readings they send (O26 of #290).
   "resources.sensors",
+  // Bales pressed at a sorting facility and the commodity stock they add up to (M25 of #293).
+  "resources.bales",
   // Service providers
   "service-providers.service-providers",
   "service-providers.service-areas",
@@ -79,6 +81,8 @@ export const MODULE_KEYS = [
   "commercial.invoices",
   // The payments an invoice is paid by (#291 C6): registered, imported from a bank file and matched.
   "commercial.payments",
+  // A commodity Grade sold to a buyer over a period at a price per tonne (M25 of #293).
+  "commercial.sales-contracts",
   // Dashboard
   "improve.intelligence",
   "improve.autopilot",

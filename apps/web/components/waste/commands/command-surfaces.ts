@@ -60,6 +60,7 @@ import { SensorPairingSurface } from "./sensor-surfaces"
 import { InviteTeamMemberSurface, TeamMemberCommandsSurface } from "./team-surfaces"
 import { LiveBoardRefresh, LiveRouteSurface, PickupCommandsSurface, ROUTES_PRIMARY_ACTIONS, RouteCommandsSurface, RoutesPrimarySurface } from "./route-surfaces"
 import { WarehouseStockSurface } from "./stock-surfaces"
+import { BaleSurface, SalesContractSurface } from "./commodity-surfaces"
 import { TransferStationSurface } from "./haul-out-surfaces"
 import { WeighbridgeTicketSurface } from "./weighbridge-surfaces"
 
@@ -173,6 +174,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "resources.sensors": { primary: "form", rowActions: SensorPairingSurface, genericEdit: true },
   // A transfer station's stock and loads (M17 of #293); a depot and any other station show none.
   "resources.depots": { primary: "form", rowActions: TransferStationSurface, genericEdit: true },
+  // M25 of #293: a bale pressed by its own form, re-weighed and moved by Edit while it stands, voided in its details.
+  "resources.bales": { primary: "form", rowActions: BaleSurface, genericEdit: (record) => record.submittedValues?.status === "in-stock" },
   "fleet.vehicle-planning": { primary: AllocateSurface, rowActions: AllocationCommandsSurface },
   // O6 of #290: a driver's absences and a vehicle's periods out of use, in the row's details; the row itself by its own form as before.
   "fleet.drivers": { primary: "form", rowActions: DriverAbsenceSurface, genericEdit: true },
@@ -240,6 +243,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "commercial.settlements": { primary: OpenSettlementSurface, rowActions: SettlementSurface, list: SETTLEMENTS_LIST, whileShown: ServiceAreasRead },
   "route-studio.weights": { primary: RecordUnloadSurface, rowActions: WeightReviewSurface, list: WEIGHTS_LIST },
   // A weighbridge's tickets (O27 of #290): sent by the weighbridge, never made by the office; an unmatched one matched or dismissed in its details, the queue first.
+  // M25 of #293: a contract by its own form, its kilograms, terms and end by Edit while open, its price change and cancel in its details.
+  "commercial.sales-contracts": { primary: "form", rowActions: SalesContractSurface, genericEdit: (record) => record.submittedValues?.status === "open" },
   "route-studio.weighbridge": { primary: null, rowActions: WeighbridgeTicketSurface, list: WEIGHBRIDGE_LIST },
   // The scale house (M16a of #293): Weigh in and Register tare at the window; a ticket weighed out or voided, a tare re-weighed or retired, in its details.
   "operate.scale-house": { primary: ScaleHousePrimarySurface, rowActions: ScaleHouseRowSurface, list: SCALE_HOUSE_LIST },
