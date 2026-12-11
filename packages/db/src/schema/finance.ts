@@ -91,6 +91,7 @@
 // the product it was priced at.
 import type { InvoiceParties } from "@waste/domain/finance/invoice-document"
 import { PAYMENT_REFERENCE_PATTERN } from "@waste/domain/finance/payment"
+import type { SettlementStatementLine, SettlementStatementParties } from "@waste/domain/finance/settlement-statement"
 import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
@@ -810,6 +811,67 @@ export const settlementEvent = wms.table(
     index(tableObjectName(t.companyId.table, "settlement_id_idx", "settlementEvent")).on(t.companyId, t.settlementId, t.id),
     tenantIndex(t, t.projectId),
     tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * A closed settlement's statement (#291 C25): the document its provider is
+ * told, issued by the worker's consumer of `settlement-closed` once per close
+ * — `source_event_id`, the event it was issued from, once per company — and
+ * numbered in the company's self-billing series (`SB-<n>`), which the rows
+ * keep (`nextNumberOf`) rather than a counter on the company. A ledger, so
+ * what the settlement's lines and both parties were at the close is frozen
+ * here: a reopening and a recalculation replace the lines, and the provider or
+ * the company may be renamed, while a statement issued stays as it was. A
+ * reopened settlement's statement is superseded by the next close's, a
+ * reading over the rows rather than a column.
+ */
+export const settlementStatement = wms.table(
+  "settlement_statement",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    settlementId: uuid().notNull(),
+    /** The `settlement-closed` outbox event it was issued from: a soft id, as a ticket's `source_event_id` is, since the outbox row joins nothing. */
+    sourceEventId: uuid().notNull(),
+    /** The company's self-billing series, `SB-<n>` on the wire; unbroken, numbered under the company's row lock. */
+    number: integer().notNull(),
+    /** The day of the close on the project's clock. */
+    issuedOn: date().notNull(),
+    /** The period's first and last day, both inside it: the settlement's `valid_from`, and the day before its `valid_to`. */
+    periodFrom: date().notNull(),
+    periodTo: date().notNull(),
+    currency: text().notNull(),
+    lineCount: integer().notNull(),
+    netMinor: total().notNull(),
+    /** Who closed the settlement. */
+    closedBy: uuid().notNull(),
+    /** The provider, the company and the award as they stood at issue. */
+    parties: jsonb().$type<SettlementStatementParties>().notNull(),
+    /** The settlement's lines as they stood at the close, each with its product's invoice name and its day, in event order. */
+    lines: jsonb().$type<SettlementStatementLine[]>().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.settlementId], settlement),
+    tenantReference(t, [t.closedBy], userAccount),
+    tenantUnique(t, t.number),
+    positive(t.number),
+    check(tableObjectName(t.id.table, "period_shape", "settlementStatement"), sql`${t.periodTo} >= ${t.periodFrom}`),
+    // The parties are three objects, the lines an array of as many as the count says.
+    check(
+      tableObjectName(t.id.table, "parties_shape", "settlementStatement"),
+      sql`jsonb_typeof(${t.parties} -> 'provider') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'company') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'serviceArea') is not distinct from 'object'`,
+    ),
+    check(tableObjectName(t.id.table, "lines_shape", "settlementStatement"), sql`jsonb_typeof(${t.lines}) = 'array' and jsonb_array_length(${t.lines}) = ${t.lineCount}`),
+    // One statement per close: the consumer's idempotency key, a redelivery's insert meeting it.
+    uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "settlementStatement")).on(t.companyId, t.sourceEventId),
+    // A settlement's statements in issue order: leads with the settlement, so it is the reference's index too.
+    index(tableObjectName(t.companyId.table, "settlement_id_idx", "settlementStatement")).on(t.companyId, t.settlementId, t.id),
+    tenantIndex(t, t.projectId),
+    tenantIndex(t, t.closedBy),
   ],
 )
 

@@ -2,9 +2,10 @@
 // its company's unbroken series, under the series' prefix — a route `RC-1042`,
 // a ticket `T-8831`, an invoice `INV-26007188` and a credit note
 // `CN-26007189` (one series, the prefix telling the kinds apart), a scale
-// ticket `ST-12`. The prefix is presentation, never stored, so a series is
-// renamed here alone; a label read back — a bank line naming an invoice — is
-// parsed by the same table.
+// ticket `ST-12` and a settlement statement `SB-3` (self-billing, #291 C25).
+// The prefix is presentation, never stored, so a series is renamed here
+// alone; a label read back — a bank line naming an invoice — is parsed by the
+// same table.
 import { WHOLE_NUMBER_PATTERN } from "./requests"
 
 export const NUMBER_PREFIXES = {
@@ -13,6 +14,7 @@ export const NUMBER_PREFIXES = {
   invoice: "INV-",
   "credit-note": "CN-",
   "scale-ticket": "ST-",
+  "settlement-statement": "SB-",
 } as const
 
 export type NumberedDocument = keyof typeof NUMBER_PREFIXES
@@ -39,3 +41,6 @@ export const invoiceLabel = (kind: "invoice" | "credit-note", number: number): s
 
 /** A scale ticket's label: `ST-12`. */
 export const scaleTicketLabel = (number: number): string => numberLabel("scale-ticket", number)
+
+/** A settlement statement's label (#291 C25): `SB-3`, the company's self-billing series. */
+export const settlementStatementLabel = (number: number): string => numberLabel("settlement-statement", number)
