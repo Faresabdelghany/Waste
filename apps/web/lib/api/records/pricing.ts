@@ -253,7 +253,8 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
     return {
       id,
       name: product.name,
-      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]}`,
+      // Its project too: each project keeps its own catalogue, so "All permitted projects" lists one product per project under one name.
+      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.name ?? project.webId}`,
       status: statusLabel(product.status),
       value: defaultPriceOf(product, id, project.webId, context),
       description: product.invoiceName === null ? "No invoice name yet: an invoice line reads the product's own name." : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,

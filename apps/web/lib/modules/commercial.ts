@@ -16,7 +16,7 @@ export const COMMERCIAL = workspaceSpec("commercial", {
       description:
         "The sellable catalogue as the price list: the default price reads from each product's no-conditions row. Products are added and edited in Settings → Commercial → Products.",
       entityLabel: "Product",
-      contextLabel: "Type · unit",
+      contextLabel: "Type · unit · project",
       valueLabel: "Default price",
       primaryAction: "Add price",
       lifecycle: ["Draft", "Active", "Inactive"],
