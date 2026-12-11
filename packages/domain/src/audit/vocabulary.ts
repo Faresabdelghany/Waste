@@ -103,6 +103,7 @@ export const AUDITED_TABLES = {
   service_provider_activity_container: "service-providers.activities",
   service_provider_activity_fraction: "service-providers.activities",
   customer_contact: "customers.contacts",
+  portal_account: "customers.citizen-portal",
   message_template: "configure.templates",
   sensor: "resources.sensors",
   sensor_pairing: "resources.sensors",

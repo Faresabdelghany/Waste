@@ -2387,6 +2387,32 @@ index wms.planning_area_boundary planning_area_boundary_project_id_idx CREATE IN
 trigger wms.planning_area_boundary planning_area_boundary_audit_trail enabled=O CREATE TRIGGER planning_area_boundary_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.planning_area_boundary FOR EACH ROW EXECUTE FUNCTION wms.audit_row('planning_area', 'planning_area_id')
 trigger wms.planning_area_boundary planning_area_boundary_touch_updated_at enabled=O CREATE TRIGGER planning_area_boundary_touch_updated_at BEFORE UPDATE ON wms.planning_area_boundary FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.planning_area_boundary planning_area_boundary_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.portal_account kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.portal_account 1 id uuid not-null default=wms.uuidv7()
+column wms.portal_account 2 company_id uuid not-null
+column wms.portal_account 3 created_at timestamp with time zone not-null default=now()
+column wms.portal_account 4 updated_at timestamp with time zone not-null default=now()
+column wms.portal_account 5 customer_id uuid not-null
+column wms.portal_account 6 email text not-null
+column wms.portal_account 7 auth_user_id uuid
+column wms.portal_account 8 deactivated_at timestamp with time zone
+constraint wms.portal_account portal_account_auth_user_id_key UNIQUE (auth_user_id)
+constraint wms.portal_account portal_account_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.portal_account portal_account_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
+constraint wms.portal_account portal_account_email_key UNIQUE (company_id, email)
+constraint wms.portal_account portal_account_email_lowercase CHECK ((email = lower(email)))
+constraint wms.portal_account portal_account_pkey PRIMARY KEY (id)
+constraint wms.portal_account portal_account_tenant_key UNIQUE (company_id, id)
+index wms.portal_account portal_account_auth_user_id_key CREATE UNIQUE INDEX portal_account_auth_user_id_key ON wms.portal_account USING btree (auth_user_id)
+index wms.portal_account portal_account_customer_id_idx CREATE INDEX portal_account_customer_id_idx ON wms.portal_account USING btree (company_id, customer_id)
+index wms.portal_account portal_account_email_idx CREATE INDEX portal_account_email_idx ON wms.portal_account USING btree (email)
+index wms.portal_account portal_account_email_key CREATE UNIQUE INDEX portal_account_email_key ON wms.portal_account USING btree (company_id, email)
+index wms.portal_account portal_account_pkey CREATE UNIQUE INDEX portal_account_pkey ON wms.portal_account USING btree (id)
+index wms.portal_account portal_account_tenant_key CREATE UNIQUE INDEX portal_account_tenant_key ON wms.portal_account USING btree (company_id, id)
+trigger wms.portal_account portal_account_audit_trail enabled=O CREATE TRIGGER portal_account_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.portal_account FOR EACH ROW EXECUTE FUNCTION wms.audit_row('customer', 'customer_id')
+trigger wms.portal_account portal_account_login_is_one_kind enabled=O CREATE TRIGGER portal_account_login_is_one_kind BEFORE INSERT OR UPDATE OF auth_user_id ON wms.portal_account FOR EACH ROW EXECUTE FUNCTION wms.login_is_one_kind()
+trigger wms.portal_account portal_account_touch_updated_at enabled=O CREATE TRIGGER portal_account_touch_updated_at BEFORE UPDATE ON wms.portal_account FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.portal_account portal_account_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.price_list kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.price_list 1 id uuid not-null default=wms.uuidv7()
 column wms.price_list 2 company_id uuid not-null
@@ -4588,6 +4614,7 @@ index wms.user_account user_account_role_id_idx CREATE INDEX user_account_role_i
 index wms.user_account user_account_service_provider_id_idx CREATE INDEX user_account_service_provider_id_idx ON wms.user_account USING btree (company_id, service_provider_id)
 index wms.user_account user_account_tenant_key CREATE UNIQUE INDEX user_account_tenant_key ON wms.user_account USING btree (company_id, id)
 trigger wms.user_account user_account_audit_trail enabled=O CREATE TRIGGER user_account_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.user_account FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.user_account user_account_login_is_one_kind enabled=O CREATE TRIGGER user_account_login_is_one_kind BEFORE INSERT OR UPDATE OF auth_user_id ON wms.user_account FOR EACH ROW EXECUTE FUNCTION wms.login_is_one_kind()
 trigger wms.user_account user_account_touch_updated_at enabled=O CREATE TRIGGER user_account_touch_updated_at BEFORE UPDATE ON wms.user_account FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.user_account user_account_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.vehicle kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
@@ -5077,9 +5104,10 @@ function pgboss.job_now() returns=timestamp with time zone kind=f language=sql v
 function pgboss.job_table_format(command text, table_name text) returns=text kind=f language=sql volatility=i security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:8c810cd35be8b723a23ef85757404d25729d2f0e8f15c59d242915c135026800
 function pgboss.job_table_run(command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:484a8e6c2754ba95e846a8feb1a791701a4a79ff0eb2802c6d082b7bc98a43fe
 function pgboss.job_table_run_async(command_name text, version integer, command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:3eeb338c4219bc926b18e7dfa9bfed3fb6e379ede69deb8fda7ae338e562dfbc
-function public.custom_access_token_hook(event jsonb) returns=jsonb kind=f language=plpgsql volatility=v security=definer leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> supabase_auth_admin=EXECUTE/<owner>] definition=sha256:4ba9abb1e7acbac0b4f6742a18be7a4d2311854eb0590a9baec8d5cdfb8cb6e8
+function public.custom_access_token_hook(event jsonb) returns=jsonb kind=f language=plpgsql volatility=v security=definer leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> supabase_auth_admin=EXECUTE/<owner>] definition=sha256:2797740b340bf8bf31fa31c3565b064812f27348dab4ef4fed33f124d81a0e7d
 function wms.audit_row() returns=trigger kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:521ebe2c73340116d37e978803ba229519004efaa7741c3ac63ced9091504c1e
 function wms.current_company_id() returns=uuid kind=f language=sql volatility=s security=invoker leakproof=false strict=false parallel=s config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:b71ab5ed9aa5b1a28d007d6cb4a610c9e359b9017dac1602e4f0cdec2c818345
+function wms.login_is_one_kind() returns=trigger kind=f language=plpgsql volatility=v security=definer leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner>] definition=sha256:53ac6de22d5b5e0aaa35aa69be4c5631e4ede518516e7da45ceaffd9b0fa7a99
 function wms.touch_updated_at() returns=trigger kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:c0ce23ad4411c35b23ddcac383c7968118296a4552277c22e9ac0e9a1eb826a1
 function wms.uuidv7() returns=uuid kind=f language=sql volatility=v security=invoker leakproof=false strict=false parallel=s config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:2c0a2510199d1c6b9609fd581f967fe015e01ece2e0fa7727479fe55a93a557f
 type pgboss.job_state kind=e labels=created,retry,active,completed,cancelled,failed owner=<owner> acl=[<owner>=USAGE/<owner> PUBLIC=USAGE/<owner>]
@@ -5204,4 +5232,5 @@ journal 1794006194741 749a7e751b94b359bae840e2d2af7b19999bab671a7985cf6476681d50
 journal 1794039635419 ff6ce42c431fb5de4aeed0b4a98dc2b2cdcaa6d0824a7646308030a57b22e1c0
 journal 1794384670715 a14a1e26dc688f3ab8bca728e6bc924cfcc42bfb0df65a4053c78bdee4128d2e
 journal 1794387671833 50efd668ddcfbb21a0fd4396048de9e4e25cfc1efb9d2158658557f36a8d105e
+journal 1796990782038 5cb222a7450d0af783e53c7ef13cb351d11868846826a2a0194e7543e0e00a95
 pgboss-version 42

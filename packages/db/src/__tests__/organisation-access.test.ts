@@ -99,7 +99,8 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
         enabled: true,
         forced: true,
         policies: [`${table}_tenant_fence`],
-        triggers: triggersOf(table),
+        // A Login is one kind (#382): user_account carries the trigger that refuses a Portal Account's Login.
+        triggers: table === "user_account" ? [...triggersOf(table), "user_account_login_is_one_kind"].sort() : triggersOf(table),
       })),
     )
   })
