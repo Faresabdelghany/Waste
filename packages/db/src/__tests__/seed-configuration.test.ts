@@ -25,6 +25,7 @@ import { createDb, type Database } from "../client"
 import { migrateDatabase } from "../migrate"
 import { containerType, product } from "../schema/catalogue"
 import { collectionCalendar } from "../schema/collection-calendars"
+import { dropOffPoint, dropOffPointHours } from "../schema/drop-off-points"
 import { priceList, priceListRow } from "../schema/finance"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "../schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
@@ -183,6 +184,34 @@ describe("the pilot's configuration against a fresh database", { skip: database.
         ]),
       ],
     )
+  })
+
+  test("Drop-off points: Copenhagen Central is published, and its four points stand on the public map with their fractions, hours and notes (#701)", async () => {
+    const { dropOffPoints, projects, registry } = DEMO_IDS
+    const [published] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
+    assert.equal(published.publicSlug, "copenhagen-central")
+
+    const points = await owner.db.select().from(dropOffPoint).orderBy(dropOffPoint.id)
+    assert.deepEqual(
+      points.map((row) => [row.id, row.projectId, row.code, row.kind, row.status, row.openAlways, row.closedOnHolidays, row.location !== null]),
+      [
+        [dropOffPoints.dropOffPoints["gs-vermlandsgade"], projects.copenhagen, "GS-VERMLANDSGADE", "recycling-centre", "active", false, true, true],
+        [dropOffPoints.dropOffPoints["gs-sydhavn"], projects.copenhagen, "GS-SYDHAVN", "recycling-centre", "active", false, true, true],
+        [dropOffPoints.dropOffPoints["bb-strandboulevarden"], projects.copenhagen, "BB-STRANDBOULEVARDEN", "bring-bank", "active", true, false, true],
+        [dropOffPoints.dropOffPoints["bb-jagtvej"], projects.copenhagen, "BB-JAGTVEJ", "bring-bank", "active", true, false, true],
+      ],
+    )
+    // A bring bank open at all hours has none; a recycling centre has a window every day of the week.
+    const hours = await owner.sql<{ code: string; days: number }[]>`
+      select p.code, count(h.id)::int as days from wms.drop_off_point p left join wms.drop_off_point_hours h on h.drop_off_point_id = p.id group by p.code order by p.code`
+    assert.deepEqual(
+      hours.map((row) => [row.code, row.days]),
+      [["BB-JAGTVEJ", 0], ["BB-STRANDBOULEVARDEN", 0], ["GS-SYDHAVN", 7], ["GS-VERMLANDSGADE", 7]],
+    )
+    // What the public map's fraction filter shows: glass at all four, metal at three, organic at Sydhavn alone.
+    const takes = async (fraction: string) =>
+      (await owner.sql<{ points: number }[]>`select count(*)::int as points from wms.drop_off_point_fraction where waste_fraction_id = ${registry.wasteFractions[fraction]}`)[0].points
+    assert.deepEqual([await takes("glass"), await takes("metal"), await takes("organic")], [4, 3, 1])
   })
 
   test("Resources: five vehicles, one compartment per powered vehicle carrying its Fractions fact, and four drivers, Mads Jensen's profile on his account", async () => {
@@ -723,6 +752,11 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     await owner.db.update(collectionGroup).set({ driverId: resources.drivers["driver-lars"] }).where(eq(collectionGroup.id, planning.collectionGroups["scheme-osterbro-b:default"]))
     await owner.db.update(priceListRow).set({ unitPriceMinor: 1 }).where(eq(priceListRow.id, finance.priceListRows.copenhagen["price-row-res-default"]))
     await owner.db.update(product).set({ vatPercent: 0 }).where(eq(product.id, registry.products.harbor["product-bulky"]))
+    // The public door: the project unpublished, a drop-off point closed and its hours cleared.
+    await owner.db.update(project).set({ publicSlug: null }).where(eq(project.id, projects.copenhagen))
+    const sydhavn = DEMO_IDS.dropOffPoints.dropOffPoints["gs-sydhavn"]
+    await owner.db.update(dropOffPoint).set({ status: "closed" }).where(eq(dropOffPoint.id, sydhavn))
+    await owner.db.delete(dropOffPointHours).where(eq(dropOffPointHours.dropOffPointId, sydhavn))
     // Sets: a listed holiday renamed and one added; the picks reversed with a fifth; WH-24's compartment made to carry glass; a compatibility pair dropped; Central's rule restricted to one container type.
     const danish = DEMO_IDS.holidayLists[DANISH]
     await owner.db.update(holidayListHoliday).set({ name: "Renamed" }).where(and(eq(holidayListHoliday.holidayListId, danish), eq(holidayListHoliday.day, "2026-06-05")))
@@ -741,6 +775,8 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     const report = await seedDemo(fresh.url)
     assert.ok(report.changed > 0)
     assert.equal(await content(), seeded, "every row as the seed says it, under the seed's ids")
+    const [republished] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
+    assert.equal(republished.publicSlug, "copenhagen-central")
     assert.equal((await seedDemo(fresh.url)).changed, 0)
   })
 
@@ -809,6 +845,9 @@ const CONFIGURATION_TABLES = [
   "collection_group_container",
   "price_list",
   "price_list_row",
+  "drop_off_point",
+  "drop_off_point_fraction",
+  "drop_off_point_hours",
 ]
 
 /**

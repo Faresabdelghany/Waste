@@ -97,6 +97,7 @@ import { applyPickupExceptions, PICKUP_EXCEPTIONS_COUNTS, PICKUP_EXCEPTIONS_IDS,
 import { applyResources, RESOURCES_COUNTS, RESOURCES_IDS, type ResourcesCounts } from "./resources"
 import { applyHolidayLists, HOLIDAY_LIST_IDS, HOLIDAY_LISTS_COUNTS, type HolidayListsCounts } from "./holiday-lists"
 import { applyTicketTypes, TICKET_TYPE_IDS, TICKET_TYPES_COUNTS, type TicketTypesCounts } from "./ticket-types"
+import { applyDropOffPoints, DROP_OFF_POINTS_COUNTS, DROP_OFF_POINTS_IDS, type DropOffPointsCounts } from "./drop-off-points"
 import { upsertOwned } from "./upsert"
 
 /**
@@ -138,6 +139,7 @@ export const DEMO_IDS = {
   ticketTypes: TICKET_TYPE_IDS,
   planning: PLANNING_IDS,
   finance: FINANCE_IDS,
+  dropOffPoints: DROP_OFF_POINTS_IDS,
 } as const
 
 const COMPANY_ID = DEMO_IDS.company
@@ -156,7 +158,11 @@ const COMPANY: typeof company.$inferInsert = {
 // spelled even where they are the column's default, so that what the seed
 // proposes is the whole row and a changed default cannot move a demo project;
 // and the name of the holiday list its holidays are looked up under, null for
-// a project that rests on its weekend only.
+// a project that rests on its weekend only. Copenhagen Central is published on
+// the public door (ADR-0010, #701) under the address Portals & branding would
+// suggest for its name, so its collection days and drop-off points have a
+// public page from the first run; the other two are not, and the column is
+// the seed's, so an address set or cleared by hand is put back.
 const PROJECTS: (typeof project.$inferInsert)[] = [
   {
     id: DEMO_IDS.projects.copenhagen,
@@ -169,6 +175,7 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     status: "active",
     weekend: ["saturday", "sunday"],
     holidayList: "Danish public holidays",
+    publicSlug: "copenhagen-central",
   },
   {
     id: DEMO_IDS.projects.harbor,
@@ -181,6 +188,7 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     status: "onboarding",
     weekend: ["saturday", "sunday"],
     holidayList: null,
+    publicSlug: null,
   },
   {
     // The Friday–Saturday weekend the working-week model is proven against.
@@ -194,6 +202,7 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     status: "active",
     weekend: ["friday", "saturday"],
     holidayList: "Egyptian public holidays",
+    publicSlug: null,
   },
 ]
 
@@ -303,7 +312,8 @@ export type DemoSeedCounts = {
   PickupExceptionsCounts &
   DecommissionReasonsCounts &
   HolidayListsCounts &
-  TicketTypesCounts
+  TicketTypesCounts &
+  DropOffPointsCounts
 
 export type DemoSeedReport = {
   companyId: string
@@ -328,10 +338,11 @@ const COUNTS: DemoSeedCounts = {
   ...DECOMMISSION_REASONS_COUNTS,
   ...HOLIDAY_LISTS_COUNTS,
   ...TICKET_TYPES_COUNTS,
+  ...DROP_OFF_POINTS_COUNTS,
 }
 
 const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
-const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList]
+const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList, project.publicSlug]
 const SERVICE_PROVIDER_COLUMNS = [
   serviceProvider.legalName,
   serviceProvider.registrationNumber,
@@ -462,6 +473,8 @@ export async function applyDemo(tx: Tx): Promise<number> {
   changed += await applyDecommissionReasons(tx)
   // The default ticket types (#545 of #544) name the company alone.
   changed += await applyTicketTypes(tx)
+  // Copenhagen Central's drop-off points (#701) name the Registry's fractions; the published project's public map draws them.
+  changed += await applyDropOffPoints(tx)
 
   return changed
 }
@@ -523,6 +536,7 @@ export function spellSeed({ companyId, changed, counts }: DemoSeedReport, adminU
     count(counts.holidayLists, "holiday list"),
     count(counts.holidayListHolidays, "listed holiday"),
     count(counts.ticketTypes, "ticket type"),
+    count(counts.dropOffPoints, "drop-off point"),
   ].join(", ")
   return (
     `@waste/db: demo company ${companyId} on ${new URL(adminUrl).hostname} holds ${held}; ` +
