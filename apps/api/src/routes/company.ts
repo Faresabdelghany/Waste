@@ -12,12 +12,15 @@
 // registration and its country.
 //
 // The grant is `configure.organization`, which is Settings → Company &
-// Projects: `view` to read, `edit` to change.
+// Projects: `view` to read, `edit` to change. A role with `configure.finance`
+// and not it reads the company and changes its invoice identity alone
+// (auth/finance.ts), which is Settings › Finance & invoicing.
 import { Company, CompanyPatch } from "@waste/contracts/organisation"
 import { company, project } from "@waste/db/schema/organisation"
 import { and, asc, eq, ne } from "drizzle-orm"
 import { lockRow, refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
+import { COMPANY_FINANCE_FIELDS, forbiddenOrFinance, orFinance, requireFinanceFields } from "../auth/finance"
 import type { RouteDeps } from "../deps"
 import { describeJson, routes } from "../operation"
 import { describeProblem, problem } from "../problem"
@@ -79,11 +82,12 @@ export function companyRoutes(deps: RouteDeps) {
       {
         operationId: "getCompany",
         summary: "The caller's company",
-        description: "The company the request's token names. There is no other company to ask for: a request is one company's, and this is it.",
-        module: MODULE,
+        description: "The company the request's token names. There is no other company to ask for: a request is one company's, and this is it. Read under `configure.organization`, or under `configure.finance` by a role without it.",
+        module: orFinance(MODULE, "view"),
         action: "view",
         responses: {
           200: describeJson("The company.", Company),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "view")}.`),
           404: describeProblem("The company was removed between the token being resolved and this statement."),
         },
       },
@@ -99,19 +103,21 @@ export function companyRoutes(deps: RouteDeps) {
         operationId: "patchCompany",
         summary: "Change the caller's company",
         description:
-          "Changes the names, the registration number or the country of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5). Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. The status is not here: onboarding to active is an operator's act.",
-        module: MODULE,
+          "Changes the names, the registration number or the country of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5). Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. The status is not here: onboarding to active is an operator's act. A role with `configure.finance` and not `configure.organization` changes the invoice identity and the postal address alone (403 for any other field).",
+        module: orFinance(MODULE, "edit"),
         action: "edit",
         body: CompanyPatch,
         invalid: ["the patch is empty, names a field the caller does not own, or holds a value of the wrong shape"],
         responses: {
           200: describeJson("The company as it now stands.", Company),
           404: describeProblem("The company was removed between the token being resolved and this statement."),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "edit")}, or the patch names a field other than the invoice identity under \`configure.finance\`.`),
           409: describeProblem("Another company is already registered with that registration number in that country, or the creditor number is cleared while a project references its invoices by a FI card."),
         },
       },
       async (c) => {
         const patch = c.req.valid("json")
+        requireFinanceFields(c.get("principal"), MODULE, patch, COMPANY_FINANCE_FIELDS)
         const companyId = c.get("principal").companyId
         const tx = c.get("tx")
         if (patch.fikCreditorNumber === null) {

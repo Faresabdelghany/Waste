@@ -8,7 +8,7 @@ import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-ro
 
 import type { Grants } from "@/lib/modules/grants"
 import { navItems } from "@/lib/data/sidebar"
-import { afterSignIn, carriesNext, gateOf, landingOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
+import { afterSignIn, carriesNext, gateOf, landingOf, providerRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const DRIVER = { driver: { id: "01a0d2a4-a280-7019-8000-000000000001" }, serviceProvider: null }
@@ -186,5 +186,26 @@ describe("the sidebar's pages", () => {
       const pages = navItems.filter(viewsNavItem(role.grants))
       assert.ok(pages.length === 0 ? landing === "/operate" : pages.some((item) => item.paths.includes(landing)), `${role.key} lands on ${landing}, one of ${pages.map((item) => item.href).join(", ")}`)
     }
+  })
+})
+
+describe("a Service Provider's account on a page not its own (#704)", () => {
+  test("is sent to its workspace from any office page", () => {
+    for (const page of ["/operate", "/performance", "/customers", "/route-studio", "/plan", "/commercial", "/driver"]) {
+      assert.equal(providerRedirectOf(PROVIDER, page), "/service-provider-workspace", page)
+    }
+  })
+
+  test("stays on its workspace, its settings, /login and the public pages", () => {
+    for (const page of ["/service-provider-workspace", "/service-provider-workspace/team", "/settings", "/login", "/p/kystbyen/calendar"]) {
+      assert.equal(providerRedirectOf(PROVIDER, page), null, page)
+    }
+    assert.equal(providerRedirectOf(PROVIDER, "/service-provider-workspace-x"), "/service-provider-workspace", "a page merely named like it is not its own")
+  })
+
+  test("never moves the office, a provider's driver, or anyone before /me has answered", () => {
+    assert.equal(providerRedirectOf(OFFICE, "/operate"), null)
+    assert.equal(providerRedirectOf(PROVIDERS_DRIVER, "/driver"), null)
+    assert.equal(providerRedirectOf(null, "/operate"), null)
   })
 })

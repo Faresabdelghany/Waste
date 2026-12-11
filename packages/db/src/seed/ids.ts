@@ -34,7 +34,9 @@ const BUCKET = "01a0d2a4-a280-7"
  * Exceptions' contaminant codes and their fractions (M5 of #293) follow
  * Finance's, the decommission reasons (O30 of #290, row 9.6) take 0x02e,
  * the default ticket types (#545 of #544) 0x02f, and the Holiday Lists and
- * their days 0x030 and 0x031; 0x02c and 0x02d were the fleet's emission
+ * their days 0x030 and 0x031, Copenhagen Central's drop-off points with
+ * their fractions and hours 0x032 to 0x034 and the billing message templates
+ * 0x035 (#701, the demo's seed gaps); 0x02c and 0x02d were the fleet's emission
  * factors and its vehicle types' consumption (M10 of #293), since removed.
  */
 export const DEMO_KINDS = {
@@ -85,6 +87,10 @@ export const DEMO_KINDS = {
   ticketType: 0x02f,
   holidayList: 0x030,
   holidayListHoliday: 0x031,
+  dropOffPoint: 0x032,
+  dropOffPointFraction: 0x033,
+  dropOffPointHours: 0x034,
+  messageTemplate: 0x035,
 } as const
 
 export type DemoKind = keyof typeof DEMO_KINDS

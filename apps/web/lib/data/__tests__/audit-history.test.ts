@@ -8,7 +8,8 @@ import { describe, test } from "node:test"
 
 import type { AuditEvent } from "@waste/contracts/audit"
 
-import { historyEntriesOf } from "../audit-history"
+import { fieldIdOf, historyEntriesOf, historyFieldsOf } from "../audit-history"
+import { INSPECTION_FORM } from "../inspections"
 
 const AGREEMENT = "0199a000-0000-7000-8000-000000000001"
 const CUSTOMER = "0199a000-0000-7000-8000-000000000002"
@@ -72,7 +73,15 @@ describe("a row's history", () => {
     assert.deepEqual(entry.lines[0].changes, [
       { label: "Payer customer", before: "Østerbro Boligselskab", after: "Nordhavn Ejendomme" },
       { label: "Price list", before: "0199a000-0000-7000-8000-0000000000ff", after: null },
-      { label: "Valid to", before: "2027-01-01", after: null },
+      { label: "Valid to", before: "2026-12-31", after: null },
+    ])
+  })
+
+  test("a period's end is its last day in, as the record's facts say it, never the log's first day out", () => {
+    const [entry] = read([event({ changed: { valid_from: ["2026-11-01", "2026-11-01"], valid_to: [null, "2027-02-01"] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Valid from", before: "2026-11-01", after: "2026-11-01" },
+      { label: "Valid to", before: null, after: "2027-01-31" },
     ])
   })
 
@@ -140,5 +149,18 @@ describe("a row's history", () => {
       { label: "Status", before: "Open", after: "Closed" },
       { label: "Valid from", before: "2026-12-01", after: "2026-12-15" },
     ])
+  })
+})
+
+describe("a column its form names otherwise (QA of #705)", () => {
+  test("reads as the form asks it: an inspection's outcome is its Verdict, in the option's words; a column no field names keeps the database's", () => {
+    const inspection = { table: "field_inspection", rowId: AGREEMENT } as const
+    const fieldOf = historyFieldsOf(INSPECTION_FORM.sections.flatMap((section) => section.fields))
+    const [entry] = historyEntriesOf([event({ table: "field_inspection", changed: { outcome: ["compliant", "major"], legacy_note: ["a", "b"] } })], inspection, { nameOf: () => undefined, when: (at) => at, fieldOf })
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Verdict", before: "Compliant", after: "Major finding" },
+      { label: "Legacy note", before: "a", after: "b" },
+    ])
+    assert.equal(fieldIdOf("shared_collection_point_id"), "sharedCollectionPointId")
   })
 })

@@ -19,8 +19,9 @@ import { typedString } from "../record-values"
 import { formatWorkingDays } from "./calendar-list"
 import { holidayListEntries, holidayListNamed } from "./holiday-list-records"
 import { holidayListOf } from "@waste/domain/planning/generation"
-import type { SchemeCalendar } from "@waste/domain/planning/occurrences"
+import { holidayDecision, type SchemeCalendar } from "@waste/domain/planning/occurrences"
 import { type HolidayList, NO_HOLIDAYS, type ServiceDay } from "@waste/domain/days"
+import type { HolidayPolicy } from "@waste/domain/planning/vocabulary"
 import { DEFAULT_WEEKEND } from "@waste/domain/planning/vocabulary"
 import { parseServiceDays } from "./recurrence-values"
 
@@ -89,4 +90,21 @@ export function weekendLabel(weekend: readonly ServiceDay[]): string {
 
 export function projectCalendarLabel(calendar: ProjectCalendar): string {
   return `${calendar.list?.name ?? NO_HOLIDAY_LIST_LABEL} · ${weekendLabel(calendar.weekend)} weekend`
+}
+
+/**
+ * The dates a scheme collects on, of the recurrence's dates in order, once
+ * the project's holidays have had their say under the scheme's policy, as
+ * generation decides them (`holidayDecision`): a skipped holiday drops out, a
+ * shifted one moves to its working day, and the list stays in date order,
+ * each date once, `count` long at most. A preview that showed the raw dates
+ * listed Christmas Day on a scheme that skips it.
+ */
+export function collectionDatesOf(dates: readonly string[], calendar: SchemeCalendar, holidayPolicy: HolidayPolicy, count: number): string[] {
+  const kept = new Set<string>()
+  for (const date of dates) {
+    const decision = holidayDecision(date, holidayPolicy, calendar)
+    if (decision.status !== "skipped") kept.add(decision.date)
+  }
+  return [...kept].sort().slice(0, count)
 }

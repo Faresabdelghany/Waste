@@ -207,6 +207,13 @@ describe("decide: start-route", () => {
     // A trailer named but not hitched is not judged: the body did not name it.
     assert.equal(applied(decide(start(), mads, readyToStart({ trailer: { ...trailer, status: "retired" } }), clock)).length, 3)
   })
+
+  test("a vehicle that cannot serve the route's planned stops is the fleet rules' 409, after its status; one that fits starts", () => {
+    const misfit = "WH-24 has no compartment for Glass, which a stop of route RC-1042 collects"
+    assert.deepEqual(rejected(decide(start(), mads, readyToStart({ vehicleMisfit: misfit }), clock)), { status: 409, detail: misfit })
+    assert.deepEqual(rejected(decide(start(), mads, readyToStart({ vehicle: { ...truck, status: "maintenance" }, vehicleMisfit: misfit }), clock)), { status: 409, detail: notInService("WH-24", "maintenance", "vehicle") }, "the status first")
+    assert.equal(applied(decide(start(), mads, readyToStart(), clock)).length, 3)
+  })
 })
 
 describe("decide: every later command", () => {

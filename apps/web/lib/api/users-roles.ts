@@ -216,6 +216,73 @@ export function inviteRecord(invite: Invite, id: string): BusinessRecord {
   }
 }
 
+/** What Edit user starts from: the account's name, role and access as the store holds them, by the pickers' ids. */
+export type UserEditDraft = {
+  fullName: string
+  roleId: string
+  accessKind: InviteAccess["kind"]
+  projectIds: string[]
+  providerId: string
+}
+
+export function userEditDraftOf(record: BusinessRecord): UserEditDraft {
+  const providerId = typed(record, "serviceProviderId") ?? record.serviceProviderId ?? ""
+  const projectIds = (typed(record, "projectIds") ?? "").split(",").map((id) => id.trim()).filter((id) => id !== "")
+  const accessKind: InviteAccess["kind"] =
+    providerId !== "" ? "service-provider" : projectIds.length === 0 && typed(record, "projectAccess") === ALL_PROJECTS_ACCESS ? "all-projects" : "projects"
+  return { fullName: typed(record, "fullName") ?? record.name, roleId: typed(record, "roleId") ?? "", accessKind, projectIds, providerId }
+}
+
+/** What Edit user is missing before it can be sent, named one by one; null when nothing is. */
+export function userEditMissing(draft: { fullName: string; role: PickerOption | undefined; accessKind: InviteAccess["kind"]; access: InviteAccess | null }): string | null {
+  return addMissing([
+    ...(draft.fullName.trim() === "" ? ["the full name"] : []),
+    ...(draft.role === undefined ? ["a role"] : []),
+    ...(draft.access !== null ? [] : draft.accessKind === "projects" ? ["at least one project"] : ["the service provider"]),
+  ])
+}
+
+/**
+ * The record Edit user hands the store: the account as it stands with its
+ * name, role and access replaced, which `userAdapter.toPatchBody` compares
+ * with the record it was read as. The address and the status are the
+ * account's and stay.
+ */
+export function editedUserRecord(record: BusinessRecord, edit: { fullName: string; role: PickerOption; access: InviteAccess }): BusinessRecord {
+  const fullName = edit.fullName.trim()
+  const { access } = edit
+  const label =
+    access.kind === "all-projects" ? ALL_PROJECTS_ACCESS : access.kind === "service-provider" ? SERVICE_PROVIDER_ACCESS : access.projects.map((project) => project.name).join(", ")
+  const provider = access.kind === "service-provider" ? access.provider : undefined
+  const projectIds = access.kind === "projects" ? access.projects.map((project) => project.id) : undefined
+  const facts = without(record.facts, ["Service provider"])
+  const values = without(record.submittedValues ?? {}, ["serviceProvider", "serviceProviderId", "projectIds"])
+  return {
+    ...record,
+    projectIds: undefined,
+    serviceProviderId: undefined,
+    name: fullName,
+    context: `${provider?.name ?? "Company"} · ${label.toLowerCase()}`,
+    facts: { ...facts, Roles: edit.role.name, Projects: label, ...(provider === undefined ? {} : { "Service provider": provider.name }) },
+    ...(projectIds === undefined ? {} : { projectIds }),
+    ...(provider === undefined ? {} : { serviceProviderId: provider.id }),
+    submittedValues: {
+      ...values,
+      fullName,
+      role: edit.role.name,
+      roleId: edit.role.id,
+      projectAccess: label,
+      projectIds: (projectIds ?? []).join(", "),
+      ...(provider === undefined ? {} : { serviceProvider: provider.name, serviceProviderId: provider.id }),
+    },
+  }
+}
+
+/** A copy of the object without the keys named: what an edit leaves out of the record it was read as. */
+function without<Value>(object: Readonly<Record<string, Value>>, keys: readonly string[]): Record<string, Value> {
+  return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)))
+}
+
 const mintedSuffix = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`)
 
 /** The id an invitation is minted under, the generic create path's shape, `access-user-<random>`: on the API it keeps it through the session's reads (#240). */

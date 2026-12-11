@@ -89,6 +89,9 @@ export type ValidityPeriod = {
   validTo: string
 }
 
+/** What an entry whose date is empty or not a day of the calendar is told. */
+export const HOLIDAY_DATE_INCOMPLETE = "Enter the whole date: its day, month and year."
+
 /**
  * Why a date cannot go on the list, in a sentence, or null when it can: not
  * a calendar day, already listed (the entry being edited excepted), or
@@ -100,7 +103,8 @@ export function holidayEntryIssue(
   validity: ValidityPeriod | null,
   editingDate?: string,
 ): string | null {
-  if (!isIsoDate(date)) return "Enter a date as yyyy-mm-dd."
+  // The field is the browser's date picker, which shows the person's own order (dd/mm/yyyy in Denmark): the sentence names no format.
+  if (!isIsoDate(date)) return HOLIDAY_DATE_INCOMPLETE
   if (date !== editingDate && entries.some((entry) => entry.date === date)) {
     return "This date is already on the list."
   }

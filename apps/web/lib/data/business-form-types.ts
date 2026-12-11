@@ -1,3 +1,5 @@
+import type { SchemeCalendar } from "@waste/domain/planning/occurrences"
+import type { HolidayPolicy } from "@waste/domain/planning/vocabulary"
 import type { WorkspaceId } from "@/lib/data/business-modules"
 
 export type BusinessFormMode = "create" | "action" | "disabled"
@@ -51,6 +53,8 @@ export type BusinessFormField = {
   readOnly?: boolean
   description?: string
   placeholder?: string
+  /** What a picker says when none of its module's rows is offered; "No permitted options" otherwise. */
+  emptyLabel?: string
   defaultValue?: string | boolean
   options?: readonly BusinessFormOption[]
   /**
@@ -139,6 +143,9 @@ export type BusinessFormExecution = {
  * the named fields into the recurrence engine and shows the upcoming service
  * dates as the planner edits.
  */
+/** What the "Next dates" preview holds the recurrence's dates to: the project's holidays under the scheme's policy, as generation decides them. */
+export type RecurrenceCalendar = { calendar: SchemeCalendar; holidayPolicy: HolidayPolicy }
+
 export type BusinessFormRecurrencePreview = {
   sectionId: string
   count: number
@@ -170,7 +177,11 @@ export type BusinessFormSchema = {
    * presenting a misleading generic form.
    */
   disabledReason?: string
+  /** What the module's table says beneath "No records yet" when it has no rows at all: why a list may stay empty, and what fills it. */
+  emptyHint?: string
   nameField?: string
+  /** A new row's name while its name field is blank and the server has not numbered it ("The new bale"), told in a refusal's toast; else the kind and the minute. */
+  pendingName?: string
   contextFieldIds?: readonly string[]
   execution?: BusinessFormExecution
   validationRules?: readonly BusinessFormValidationRule[]

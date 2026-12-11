@@ -421,7 +421,7 @@ describe("a scheme the quick form makes", () => {
     const { fetch, calls } = scripted([])
     const outcome = await writeRecord(clientOver(fetch), routeSchemesModule, loaded({ records: [], serverIds: new Map() }, 1), quickRecord({ group: { fractions: ["Residual", "Garden waste"] } }), { state, now: NOW })
     assert.equal(calls.length, 0)
-    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'The request body is invalid — wasteFraction: The API holds no waste fraction named "Garden waste"')
+    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'Waste fraction: The API holds no waste fraction named "Garden waste"')
   })
 })
 
@@ -675,16 +675,16 @@ describe("an edit of a scheme", () => {
   test("a group that picks containers picks one at least, added or restated, refused before the API", async () => {
     const empty = await edited(central, withGroups((current) => [current[0], { id: "group-2", name: "Picks", days: ["friday"], fractions: [], stopSource: "manual", containerIds: [] }]), [])
     assert.equal(empty.calls.length, 0)
-    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "The request body is invalid — containerIds: A group that picks containers picks one at least")
+    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "Containers: A group that picks containers picks one at least")
   })
 
   test("is refused before the API where the wire cannot follow: a group changing how it finds its stops, a scheme changing project", async () => {
     const moved = await edited(central, withValues({ stopSelection: "manual", containerIds: `asset-${PICKS[0]}` }), [])
     assert.equal(moved.outcome.kind, "refused")
     assert.equal(moved.calls.length, 0)
-    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "The request body is invalid — stopSelection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
+    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "Stop selection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
     const elsewhere = await edited(central, withValues({ projectId: "project-harbor" }), [])
-    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "The request body is invalid — projectId: A scheme stays in its project")
+    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "Project: A scheme stays in its project")
   })
 
   test("a refusal writes nothing: the one request's 409 is the API's sentence, and the row stays as it was", async () => {

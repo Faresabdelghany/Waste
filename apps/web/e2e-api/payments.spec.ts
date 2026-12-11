@@ -15,7 +15,7 @@ import { uniqueName } from "./env"
 type Project = { id: string; name: string }
 type Product = { id: string; name: string }
 type Agreement = { id: string; number: string; customerId: string }
-type Invoice = { id: string; label: string; grossMinor: number; paidMinor: number; outstandingMinor: number; paymentStatus: string | null; lines: { billableEventId: string | null }[] }
+type Invoice = { id: string; label: string; customerId: string; grossMinor: number; paidMinor: number; outstandingMinor: number; paymentStatus: string | null; lines: { billableEventId: string | null }[] }
 type Payment = { id: string; source: string; amountMinor: number; allocatedMinor: number; unallocatedMinor: number; allocations?: { id: string; invoiceId: string; amountMinor: number }[] }
 type ListPage<T> = { items: T[]; nextCursor: string | null }
 
@@ -81,12 +81,14 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   const register = dialogTitled(page, "Register payment")
   await pick(register, page, /^Project/, /^Copenhagen Central/)
   await pick(register, page, /^Invoice/, new RegExp(`^${invoice.label}`))
+  // The invoice picked names its payer, the one the API takes.
+  await expect(register.getByRole("combobox", { name: /^Payer/ })).not.toHaveText(/^Select/)
   await register.getByLabel(/^Amount/).fill("20")
   await register.getByLabel(/^Paid on/).fill(day)
   await register.getByLabel(/^Payer's reference/).fill("Counter")
   const [registered] = await Promise.all([answerOf(page, "POST", /^\/payments$/), register.getByRole("button", { name: "Register payment" }).click()])
   expect(registered.status(), await registered.text()).toBe(201)
-  expect(registered.request().postDataJSON()).toEqual({ projectId: project.id, invoiceId: invoice.id, amountMinor: 2000, currency: "DKK", paidOn: day, reference: "Counter" })
+  expect(registered.request().postDataJSON()).toEqual({ projectId: project.id, invoiceId: invoice.id, customerId: invoice.customerId, amountMinor: 2000, currency: "DKK", paidOn: day, reference: "Counter" })
   expect((await registered.json()) as Payment).toMatchObject({ source: "manual", allocatedMinor: 2000, unallocatedMinor: 0 })
   expect(await invoiceRead(api, invoice.id)).toMatchObject({ paymentStatus: "partially-paid", paidMinor: 2000 })
   // The new payment opens in its details, allocated to the invoice; closed, the toolbar is the module's again.

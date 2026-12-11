@@ -4,6 +4,8 @@
  * module is Route Studio's (lib/modules/route-studio.ts), and this is the one
  * place that spells where the records live.
  */
+import { resolveProjectCalendar, schemeCalendarOf } from "@/lib/prototype/route-schemes/project-calendar"
+import { isHolidayPolicy } from "@waste/domain/planning/occurrences"
 import { schemeLicenceDay, type JudgedDay } from "@waste/domain/planning/checks"
 import { PLAN_AHEAD_DAYS_DEFAULT, planAheadDaysAllowed } from "@waste/domain/planning/lifecycle"
 import { moduleAt } from "@/lib/modules/keys"
@@ -18,7 +20,7 @@ import { count } from "@waste/domain/text"
 import { typed } from "@/lib/records/fields"
 import { dayIn } from "@/lib/format/clock"
 
-import type { BusinessFormValues } from "./business-form-types"
+import type { BusinessFormValues, RecurrenceCalendar } from "./business-form-types"
 import type { BusinessRecord, ModuleLocation } from "./business-modules"
 import { serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
@@ -123,6 +125,26 @@ export function timezoneOfProject(projects: readonly BusinessRecord[], projectId
 export function licenceDayOf(effectiveFrom: string, timezone: string | undefined, now: Date = new Date()): JudgedDay {
   const today = dayIn(now, timezone)
   return schemeLicenceDay(isIsoDate(effectiveFrom) ? effectiveFrom : today, today)
+}
+
+/**
+ * What the quick form's "Next dates" holds the recurrence to: the calendar of
+ * the project the form names (its holiday list and weekend) and the form's
+ * holiday policy, `skip` where it names none — the policy a quick scheme is
+ * written with — so the preview leaves out Christmas Day as generation does.
+ * No project named, no calendar: the recurrence's own dates.
+ */
+export function quickSchemeRecurrenceCalendar(
+  values: BusinessFormValues,
+  projects: readonly BusinessRecord[],
+  calendars: readonly BusinessRecord[],
+): RecurrenceCalendar | undefined {
+  const projectId = typeof values.projectId === "string" && values.projectId !== "" ? values.projectId : undefined
+  if (projectId === undefined) return undefined
+  return {
+    calendar: schemeCalendarOf(resolveProjectCalendar(projectId, { projects, calendars })),
+    holidayPolicy: isHolidayPolicy(values.holidayPolicy) ? values.holidayPolicy : "skip",
+  }
 }
 
 /**

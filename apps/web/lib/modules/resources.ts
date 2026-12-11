@@ -25,6 +25,13 @@ export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "i
   return true
 }
 
+/** A bale's station field: a transfer station alone, since bales are pressed only where material is held. */
+export const BALE_STATION_FIELD = "transferStationId"
+
+/** Whether a depot or unloading row is a transfer station: an unloading station with Transfer station ticked. */
+export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean =>
+  record.submittedValues?.locationType === "unloading" && record.submittedValues?.transferStation === true
+
 export const RESOURCES = workspaceSpec("resources", {
   label: "Assets & Inventory",
   description: "Manage the office asset registry, container groups, stock, and warehouse movements.",
@@ -85,11 +92,11 @@ export const RESOURCES = workspaceSpec("resources", {
     },
     depots: {
       shown: "tab",
+      // A Departure depot offers the depots, an Unloading station the stations, and a bale's station a transfer station alone, since the API refuses a depot or any other unloading station there.
+      picked: { offers: (fieldId, record) => placeRowOffered(fieldId, record) && (fieldId !== BALE_STATION_FIELD || isTransferStation(record)) },
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",
-      // A Departure depot offers the depots, an Unloading station the stations.
-      picked: { offers: placeRowOffered },
       entityLabel: "Location",
       contextLabel: "Type · project",
       valueLabel: "Operating status",

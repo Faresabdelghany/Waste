@@ -21,6 +21,7 @@ import { dunningPolicyIssues, REMINDER_DAYS_OVERDUE, REMINDER_FEE_VAT_PERCENT, R
 
 import { formatMinor, majorOf, minorOf } from "@/lib/commercial/money"
 import { type Grants, mayOn } from "@/lib/modules/grants"
+import { settingsHref } from "@/lib/modules/settings-panes"
 
 export const PAYMENT_REMINDERS_MODULE_KEY: ModuleKey = "configure.finance"
 
@@ -93,4 +94,34 @@ export function remindersLine(policy: DunningPolicy, currency: string): string {
   if (policy.steps.length === 0) return "Off: no reminder is sent and no fee charged."
   const steps = policy.steps.map((step) => `${step.daysOverdue} days${step.feeMinor > 0 ? ` (${formatMinor(step.feeMinor, currency)})` : ""}`).join(", ")
   return `${policy.steps.length === 1 ? "One reminder" : `${policy.steps.length} reminders`} past the due day: ${steps}; invoices due from ${policy.appliesFrom ?? "today"}.`
+}
+
+/** One thing a project still lacks for its reminders, with where it is added. */
+export type RemindersMissing = { key: "template" | "fee-product"; sentence: string; where: string; href: string }
+
+/**
+ * What the pane says a project lacks before its reminders can be turned on,
+ * or a fee charged: a billing template a reminder can be sent from (without
+ * one no reminder can be added), and a 0 % VAT product to invoice a fee as,
+ * where the currency allows a fee at all.
+ */
+export function remindersMissing(projectName: string, templates: number, feeProducts: number, feesAllowed = true): RemindersMissing[] {
+  const missing: RemindersMissing[] = []
+  if (templates === 0) {
+    missing.push({
+      key: "template",
+      sentence: `Reminders can't be turned on for ${projectName} yet: it has no active billing message template a reminder can be sent from. Add one with the purpose Billing, using only the placeholders a reminder fills.`,
+      where: "Open Message templates",
+      href: settingsHref("message-templates"),
+    })
+  }
+  if (feesAllowed && feeProducts === 0) {
+    missing.push({
+      key: "fee-product",
+      sentence: `To charge a reminder fee, ${projectName} needs an active product at 0 % VAT to invoice it as. Reminders without a fee need none.`,
+      where: "Open Products",
+      href: settingsHref("commercial-products"),
+    })
+  }
+  return missing
 }
