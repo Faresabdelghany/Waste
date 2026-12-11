@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, unreachableBanner, waitingOn } from "../route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, unreachableBanner, waitingOn } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "./driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -42,6 +42,11 @@ describe("the stops", () => {
   test("say what they collect beneath the address: the container and the fraction, or at an address-only stop the office added, the fraction alone (#111)", () => {
     assert.equal(stopCollects(pickup(1)), "BIN-91001 · Residual")
     assert.equal(stopCollects(pickup(2, { containerId: null, origin: "office", containerLabel: null })), "Residual", "no container, no separator")
+  })
+
+  test("ask how full a stop was with its container named once beneath the question (M23 of #293)", () => {
+    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001 · Residual" })
+    assert.equal(fillQuestion(pickup(2, { containerId: null, origin: "office", containerLabel: null }), 2).description, "Residual")
   })
 
   test("say what they are for where it is more than their collection, read once for the route: a work order by its service, an office emptying beside generation's emptying of the container its extra emptying (O3 of #290)", () => {
