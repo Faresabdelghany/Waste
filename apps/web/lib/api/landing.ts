@@ -37,7 +37,7 @@ import type { Me } from "@waste/contracts/me"
 import type { ModuleKey } from "@waste/domain/access/modules"
 import type { SystemRoleKey } from "@waste/domain/access/system-roles"
 
-import { DASHBOARD, navItems, type NavItemId } from "../data/sidebar"
+import { DASHBOARD, navItems, type NavItem, type NavItemId } from "../data/sidebar"
 import { PERFORMANCE_MODULE } from "../insight/dashboard"
 import { pageModuleIds } from "../modules/manifest"
 import { PROVIDER_WORKSPACE_PATH } from "../modules/provider-pages"
@@ -66,6 +66,19 @@ export type LandingFacts = Pick<Me, "driver" | "serviceProvider"> & { role?: (Pi
 function viewsPage(id: NavItemId, viewed: ReadonlySet<ModuleKey>): boolean {
   if (id === DASHBOARD.id) return viewed.has(PERFORMANCE_MODULE)
   return pageModuleIds(id).some((moduleId) => viewed.has(moduleKeyOf(id, moduleId)))
+}
+
+/**
+ * The sidebar's pages a role views anything on, by the same reading the
+ * landing makes: every page where nothing holds the account back (null
+ * grants: fixture mode's office, or the Pilot's while `/me` is unread), and
+ * otherwise only those the role views a module of, so a role is never
+ * offered a page that would only say it may view nothing there.
+ */
+export function viewsNavItem(grants: Grants | null): (item: Pick<NavItem, "id">) => boolean {
+  if (grants === null) return () => true
+  const viewed = viewedModules(grants)
+  return (item) => viewsPage(item.id, viewed)
 }
 
 /**

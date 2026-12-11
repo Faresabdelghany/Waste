@@ -7,7 +7,8 @@ import { describe, test } from "node:test"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
 
 import type { Grants } from "@/lib/modules/grants"
-import { afterSignIn, carriesNext, gateOf, landingOf, returnPath, signInTarget, type GateState } from "../landing"
+import { navItems } from "@/lib/data/sidebar"
+import { afterSignIn, carriesNext, gateOf, landingOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const DRIVER = { driver: { id: "01a0d2a4-a280-7019-8000-000000000001" }, serviceProvider: null }
@@ -152,5 +153,31 @@ describe("the sign-in gate", () => {
     assert.equal(carriesNext({ reason: "expired" }), true)
     assert.equal(carriesNext({ reason: "signed-out" }), false)
     assert.equal(carriesNext({ reason: "refused", detail: "No active account in this company is bound to this login", by: "api" }), false)
+  })
+})
+
+describe("the sidebar's pages", () => {
+  const shown = (grants: Parameters<typeof viewsNavItem>[0]) => navItems.filter(viewsNavItem(grants)).map((item) => item.href)
+  const seeded = (key: SystemRoleKey) => SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? []
+
+  test("are every page where nothing holds the account back: fixture mode's office, or while /me is unread", () => {
+    assert.deepEqual(shown(null), navItems.map((item) => item.href))
+  })
+
+  test("are only those a role views anything on, by the landing's own reading", () => {
+    assert.deepEqual(shown(seeded("company-administrator")), navItems.map((item) => item.href))
+    assert.deepEqual(shown(seeded("dispatcher")), ["/performance", "/tickets", "/route-studio", "/fleet", "/customers"])
+    assert.deepEqual(shown([{ moduleKey: "fleet.vehicles", actions: ["view"] }]), ["/fleet"])
+    // The Driver App is no office page, so the Driver role is offered none.
+    assert.deepEqual(shown(seeded("driver")), [])
+    assert.deepEqual(shown([]), [])
+  })
+
+  test("the landing is always among them where it is not operations' own refusal", () => {
+    for (const role of SYSTEM_ROLES) {
+      const landing = landingOf({ ...OFFICE, role: { key: null, grants: role.grants } })
+      const pages = navItems.filter(viewsNavItem(role.grants))
+      assert.ok(pages.length === 0 ? landing === "/operate" : pages.some((item) => item.paths.includes(landing)), `${role.key} lands on ${landing}, one of ${pages.map((item) => item.href).join(", ")}`)
+    }
   })
 })
