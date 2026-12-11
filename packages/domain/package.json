@@ -26,6 +26,7 @@
     "./notifications/__tests__/*": null,
     "./outbox/__tests__/*": null,
     "./scale-house/__tests__/*": null,
+    "./sales/__tests__/*": null,
     "./*": "./src/*.ts"
   },
   "scripts": {
