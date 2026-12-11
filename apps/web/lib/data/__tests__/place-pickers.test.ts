@@ -9,7 +9,7 @@ import { describe, test } from "node:test"
 
 import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
-import { keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "../place-pickers"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
 
 const row = (id: string, name: string, status: string, over: Partial<BusinessRecord> = {}): BusinessRecord => ({
@@ -86,5 +86,53 @@ describe("an optional single pick", () => {
       { value: NO_ONE, label: "None" },
       { value: "contact-mikkel", label: "Mikkel Sørensen" },
     ])
+  })
+})
+
+describe("the fleet and the places a route names (#673)", () => {
+  const cairo = "project-cairo"
+  const copenhagen = "project-copenhagen"
+  const truck = row("vehicle-1", "WH-24", "Active", { projectIds: [cairo], submittedValues: { resourceKind: "powered-vehicle" } })
+  const trailer = row("vehicle-2", "TR-3", "Active", { projectIds: [cairo], submittedValues: { resourceKind: "trailer" } })
+  const truckElsewhere = row("vehicle-3", "WH-11", "Active", { projectIds: [copenhagen], submittedValues: { resourceKind: "powered-vehicle" } })
+  const trailerElsewhere = row("vehicle-4", "TR-9", "Active", { projectIds: [copenhagen], submittedValues: { resourceKind: "trailer" } })
+  const driver = row("driver-1", "Freja Holm", "Active", { projectIds: [cairo] })
+  const driverElsewhere = row("driver-2", "Mads Jensen", "Active", { projectIds: [copenhagen] })
+  const depot = row("depot-1", "Cairo Yard", "Active", { projectIds: [cairo] })
+  const depotElsewhere = row("depot-2", "Copenhagen Central Yard", "Active", { projectIds: [copenhagen] })
+  const station = row("station-1", "ARC Amager", "Active")
+  const rows = { fleet: [truck, trailer, truckElsewhere, trailerElsewhere], drivers: [driver, driverElsewhere], depots: [depot, depotElsewhere], stations: [station] }
+  const ids = (fieldId: string, projectId: string | undefined) => fleetAndPlaceRows(fieldId, rows, projectId)?.map((record) => record.id)
+
+  test("offers the project's powered vehicles, trailers, drivers and depots alone, each field its own kind", () => {
+    assert.deepEqual(ids("vehicleId", cairo), ["vehicle-1"])
+    assert.deepEqual(ids("trailerId", cairo), ["vehicle-2"])
+    assert.deepEqual(ids("driverId", cairo), ["driver-1"])
+    assert.deepEqual(ids("depotId", cairo), ["depot-1"])
+  })
+
+  test("offers the company's unloading stations in every project, since a station names none", () => {
+    assert.deepEqual(ids("unloadingStationId", cairo), ["station-1"])
+    assert.deepEqual(ids("unloadingStationId", copenhagen), ["station-1"])
+  })
+
+  test("follows the project: another one picked offers its own", () => {
+    assert.deepEqual(ids("vehicleId", copenhagen), ["vehicle-3"])
+    assert.deepEqual(ids("driverId", copenhagen), ["driver-2"])
+    assert.deepEqual(ids("depotId", copenhagen), ["depot-2"])
+  })
+
+  test("offers every row of the kind before a project is picked", () => {
+    assert.deepEqual(ids("vehicleId", undefined), ["vehicle-1", "vehicle-3"])
+    assert.deepEqual(ids("trailerId", ""), ["vehicle-2", "vehicle-4"])
+  })
+
+  test("hides no row by status: a retired vehicle of the project is offered, and the API says why it is refused", () => {
+    const retired = row("vehicle-5", "WH-99", "Retired", { projectIds: [cairo], submittedValues: { resourceKind: "powered-vehicle" } })
+    assert.deepEqual(fleetAndPlaceRows("vehicleId", { ...rows, fleet: [truck, retired] }, cairo)?.map((record) => record.id), ["vehicle-1", "vehicle-5"])
+  })
+
+  test("answers nothing for a field of another kind", () => {
+    assert.equal(fleetAndPlaceRows("containerId", rows, cairo), undefined)
   })
 })
