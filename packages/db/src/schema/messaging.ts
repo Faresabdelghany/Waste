@@ -25,7 +25,9 @@
 // company's own user account it went to, its text rendered by the domain from
 // the outbox event it was sent for (`source_event_id`), which with the
 // recipient keys it once (`queueStaffMessage`); a customer's notice of a
-// booking (part b) is keyed the same way, by its event and its customer.
+// booking (part b) is keyed the same way, by its event and its customer. A
+// document's delivery (C16) names the message it was queued as through the
+// project key.
 import { MESSAGE_CHANNELS, MESSAGE_PURPOSES, MESSAGE_STATUSES, MESSAGE_TEMPLATE_PURPOSES, MESSAGE_TEMPLATE_STATUSES } from "@waste/domain/messaging/vocabulary"
 import { sql } from "drizzle-orm"
 import { check, integer, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
@@ -105,7 +107,8 @@ export const message = wms.table(
     tenantReference(t, [t.customerId], customer),
     tenantReference(t, [t.contactId], customerContact),
     tenantReference(t, [t.userAccountId], userAccount),
-    tenantIndex(t, t.projectId),
+    // What a document's delivery (#291 C16) names its message by, so a delivery and its message are one project's; it leads with the project, so it serves as the project's index too.
+    projectKey(t),
     tenantIndex(t, t.templateId),
     tenantIndex(t, t.customerId),
     tenantIndex(t, t.contactId),

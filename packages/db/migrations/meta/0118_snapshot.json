@@ -1,5 +1,5 @@
 {
-  "id": "878a70ce-66ed-474d-a193-31346ff12e4c",
+  "id": "4dc443d9-73ab-4719-b134-293d263a69e4",
   "prevId": "bfcb17b5-5469-489e-b63b-0488512a1075",
   "version": "7",
   "dialect": "postgresql",
@@ -22013,6 +22013,634 @@
       },
       "isRLSEnabled": false
     },
+    "wms.refund": {
+      "name": "refund",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refunded_on": {
+          "name": "refunded_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_note_id": {
+          "name": "credit_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payee_name": {
+          "name": "payee_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payee_account": {
+          "name": "payee_account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverses_refund_id": {
+          "name": "reverses_refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "refund_reverses_refund_id_idx": {
+          "name": "refund_reverses_refund_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reverses_refund_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"wms\".\"refund\".\"reverses_refund_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_customer_id_idx": {
+          "name": "refund_customer_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_payment_id_idx": {
+          "name": "refund_payment_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_credit_note_id_idx": {
+          "name": "refund_credit_note_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "credit_note_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_project_id_refunded_on_idx": {
+          "name": "refund_project_id_refunded_on_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "refunded_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_recorded_by_idx": {
+          "name": "refund_recorded_by_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recorded_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refund_company_id_fk": {
+          "name": "refund_company_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_project_id_fk": {
+          "name": "refund_project_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_customer_id_fk": {
+          "name": "refund_customer_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "customer",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_payment_id_fk": {
+          "name": "refund_payment_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "payment",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "payment_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_credit_note_id_fk": {
+          "name": "refund_credit_note_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "invoice",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_reverses_refund_id_fk": {
+          "name": "refund_reverses_refund_id_fk",
+          "tableFrom": "refund",
+          "tableTo": "refund",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "reverses_refund_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_recorded_by_fk": {
+          "name": "refund_recorded_by_fk",
+          "tableFrom": "refund",
+          "tableTo": "user_account",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "refund_project_key": {
+          "name": "refund_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "refund_number_key": {
+          "name": "refund_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "refund_reason_one_of": {
+          "name": "refund_reason_one_of",
+          "value": "\"wms\".\"refund\".\"reason\" in ('overpaid', 'credited', 'paid-twice', 'account-closed', 'other')"
+        },
+        "refund_source_exactly_one": {
+          "name": "refund_source_exactly_one",
+          "value": "(\"wms\".\"refund\".\"payment_id\" is not null)::int + (\"wms\".\"refund\".\"credit_note_id\" is not null)::int = 1"
+        },
+        "refund_amount_shape": {
+          "name": "refund_amount_shape",
+          "value": "\"wms\".\"refund\".\"amount_minor\" <> 0 and (\"wms\".\"refund\".\"amount_minor\" < 0) = (\"wms\".\"refund\".\"reverses_refund_id\" is not null) and \"wms\".\"refund\".\"reverses_refund_id\" <> \"wms\".\"refund\".\"id\""
+        },
+        "refund_number_shape": {
+          "name": "refund_number_shape",
+          "value": "(\"wms\".\"refund\".\"number\" is null) = (\"wms\".\"refund\".\"reverses_refund_id\" is not null) and (\"wms\".\"refund\".\"number\" is null or \"wms\".\"refund\".\"number\" > 0)"
+        },
+        "refund_payee_account_shape": {
+          "name": "refund_payee_account_shape",
+          "value": "\"wms\".\"refund\".\"payee_account\" is null or \"wms\".\"refund\".\"payee_account\" ~ '^([A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}|[0-9]{4}-[0-9]{1,10})$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.refund_bank_line": {
+      "name": "refund_bank_line",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booked_on": {
+          "name": "booked_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "line_text": {
+          "name": "line_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_line_key": {
+          "name": "bank_line_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "refund_bank_line_bank_line_key_idx": {
+          "name": "refund_bank_line_bank_line_key_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "bank_line_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_bank_line_refund_id_idx": {
+          "name": "refund_bank_line_refund_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "refund_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_bank_line_recorded_by_idx": {
+          "name": "refund_bank_line_recorded_by_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recorded_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refund_bank_line_company_id_fk": {
+          "name": "refund_bank_line_company_id_fk",
+          "tableFrom": "refund_bank_line",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_bank_line_project_id_fk": {
+          "name": "refund_bank_line_project_id_fk",
+          "tableFrom": "refund_bank_line",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_bank_line_refund_id_fk": {
+          "name": "refund_bank_line_refund_id_fk",
+          "tableFrom": "refund_bank_line",
+          "tableTo": "refund",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "refund_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_bank_line_recorded_by_fk": {
+          "name": "refund_bank_line_recorded_by_fk",
+          "tableFrom": "refund_bank_line",
+          "tableTo": "user_account",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "refund_bank_line_amount_outgoing": {
+          "name": "refund_bank_line_amount_outgoing",
+          "value": "\"wms\".\"refund_bank_line\".\"amount_minor\" < 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "wms.service_area": {
       "name": "service_area",
       "schema": "wms",
@@ -23751,299 +24379,6 @@
         "settlement_line_priced_shape": {
           "name": "settlement_line_priced_shape",
           "value": "(\"wms\".\"settlement_line\".\"service_provider_price_id\" is null) = (\"wms\".\"settlement_line\".\"net_minor\" is null) and (\"wms\".\"settlement_line\".\"net_minor\" is null) = (\"wms\".\"settlement_line\".\"unit_price_minor\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.settlement_statement": {
-      "name": "settlement_statement",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "settlement_id": {
-          "name": "settlement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_event_id": {
-          "name": "source_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issued_on": {
-          "name": "issued_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_from": {
-          "name": "period_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_to": {
-          "name": "period_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "line_count": {
-          "name": "line_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net_minor": {
-          "name": "net_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "closed_by": {
-          "name": "closed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "parties": {
-          "name": "parties",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lines": {
-          "name": "lines",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "settlement_statement_source_event_id_idx": {
-          "name": "settlement_statement_source_event_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "settlement_statement_settlement_id_idx": {
-          "name": "settlement_statement_settlement_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "settlement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "settlement_statement_project_id_idx": {
-          "name": "settlement_statement_project_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "settlement_statement_closed_by_idx": {
-          "name": "settlement_statement_closed_by_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "closed_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "settlement_statement_company_id_fk": {
-          "name": "settlement_statement_company_id_fk",
-          "tableFrom": "settlement_statement",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "settlement_statement_project_id_fk": {
-          "name": "settlement_statement_project_id_fk",
-          "tableFrom": "settlement_statement",
-          "tableTo": "project",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "settlement_statement_settlement_id_fk": {
-          "name": "settlement_statement_settlement_id_fk",
-          "tableFrom": "settlement_statement",
-          "tableTo": "settlement",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "settlement_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "settlement_statement_closed_by_fk": {
-          "name": "settlement_statement_closed_by_fk",
-          "tableFrom": "settlement_statement",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "closed_by"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "settlement_statement_number_key": {
-          "name": "settlement_statement_number_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "number"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "settlement_statement_number_positive": {
-          "name": "settlement_statement_number_positive",
-          "value": "\"wms\".\"settlement_statement\".\"number\" > 0"
-        },
-        "settlement_statement_period_shape": {
-          "name": "settlement_statement_period_shape",
-          "value": "\"wms\".\"settlement_statement\".\"period_to\" >= \"wms\".\"settlement_statement\".\"period_from\""
-        },
-        "settlement_statement_parties_shape": {
-          "name": "settlement_statement_parties_shape",
-          "value": "jsonb_typeof(\"wms\".\"settlement_statement\".\"parties\" -> 'provider') is not distinct from 'object' and jsonb_typeof(\"wms\".\"settlement_statement\".\"parties\" -> 'company') is not distinct from 'object' and jsonb_typeof(\"wms\".\"settlement_statement\".\"parties\" -> 'serviceArea') is not distinct from 'object'"
-        },
-        "settlement_statement_lines_shape": {
-          "name": "settlement_statement_lines_shape",
-          "value": "jsonb_typeof(\"wms\".\"settlement_statement\".\"lines\") = 'array' and jsonb_array_length(\"wms\".\"settlement_statement\".\"lines\") = \"wms\".\"settlement_statement\".\"line_count\""
         }
       },
       "isRLSEnabled": false

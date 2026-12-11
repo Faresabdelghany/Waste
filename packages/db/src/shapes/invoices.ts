@@ -5,12 +5,13 @@
 // contracts' one spelling of `INV-26007188` and `CN-26007189`.
 import type { Invoice, InvoiceDetail, InvoiceLine } from "@waste/contracts/invoices"
 import { invoicePayment, type InvoicePaymentStatus } from "@waste/domain/finance/payments"
-import type { InvoiceKind } from "@waste/domain/finance/vocabulary"
+import type { InvoiceDeliveryStatus, InvoiceKind } from "@waste/domain/finance/vocabulary"
 import { invoiceLabel } from "@waste/domain/numbering"
 import { and, asc, eq, inArray, sum } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { invoice, invoiceLine, paymentAllocation } from "../schema/finance"
+import { deliveryReadingsOf } from "./invoice-deliveries"
 
 export const invoiceColumns = {
   id: invoice.id,
@@ -87,8 +88,8 @@ export async function standingsOf(tx: Tx, companyId: string, rows: readonly Invo
   return standings
 }
 
-/** The document on the wire, standing as given or, where none is, as it stood on the day it was issued. */
-export function invoiceOf(row: InvoiceRow, standing: InvoiceStanding = issueStanding(row)): Invoice {
+/** The document on the wire, standing as given or, where none is, as it stood on the day it was issued; its e-mail as given (#291 C16), none where it was never delivered, as on the day it was issued. */
+export function invoiceOf(row: InvoiceRow, standing: InvoiceStanding = issueStanding(row), delivery: InvoiceDeliveryStatus | null = null): Invoice {
   return {
     id: row.id,
     recordedAt: row.recordedAt.toISOString(),
@@ -112,6 +113,7 @@ export function invoiceOf(row: InvoiceRow, standing: InvoiceStanding = issueStan
     issuedBy: row.issuedBy,
     paymentReference: row.paymentReference,
     ...standing,
+    delivery,
   }
 }
 
@@ -170,8 +172,13 @@ export async function creditNotesOf(tx: Tx, companyId: string, invoiceId: string
     .orderBy(asc(invoice.id))
 }
 
-/** The document with its lines by position and the credit notes naming it, standing as given: what the read answers and what `invoice-issued` carries. */
+/** The document with its lines by position and the credit notes naming it, standing as given and each delivered as its deliveries say (#291 C16): what the read answers. */
 export async function invoiceDetailOf(tx: Tx, companyId: string, row: InvoiceRow, standing?: InvoiceStanding): Promise<InvoiceDetail> {
   const [lines, creditNotes] = await Promise.all([linesOf(tx, companyId, row.id), creditNotesOf(tx, companyId, row.id)])
-  return { ...invoiceOf(row, standing), lines: lines.map(lineOf), creditNotes: creditNotes.map((note) => invoiceOf(note)) }
+  const delivered = await deliveryReadingsOf(tx, companyId, [row.id, ...creditNotes.map((note) => note.id)])
+  return {
+    ...invoiceOf(row, standing, delivered.get(row.id) ?? null),
+    lines: lines.map(lineOf),
+    creditNotes: creditNotes.map((note) => invoiceOf(note, undefined, delivered.get(note.id) ?? null)),
+  }
 }

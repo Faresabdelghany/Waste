@@ -32,7 +32,7 @@ const RECORDED = { recordedAt: "2026-10-12T08:00:00.000Z" }
 const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "fik-71", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
 const osterbro: Customer = { id: "01a0d2a4-a280-700b-8000-000000000002", ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
 const ADMIN = "01a0d2a4-a280-7003-8000-000000000001"
-const invoice: Invoice = { ...RECORDED, id: "01a0d2a4-a280-7080-8000-000000000001", projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: "01a0d2a4-a280-7070-8000-000000000001", creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 66650, vatMinor: 16663, grossMinor: 83313, issuedBy: ADMIN, paymentReference: "000000260071881", paidMinor: 30000, outstandingMinor: 53313, paymentStatus: "partially-paid" }
+const invoice: Invoice = { ...RECORDED, id: "01a0d2a4-a280-7080-8000-000000000001", projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: "01a0d2a4-a280-7070-8000-000000000001", creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 66650, vatMinor: 16663, grossMinor: 83313, issuedBy: ADMIN, paymentReference: "000000260071881", paidMinor: 30000, outstandingMinor: 53313, paymentStatus: "partially-paid", delivery: null }
 const creditNote: Invoice = { ...invoice, id: "01a0d2a4-a280-7080-8000-000000000002", number: 26007189, label: "CN-26007189", kind: "credit-note", billingRunId: null, creditsInvoiceId: invoice.id, creditReason: "duplicate", paymentReference: null, paidMinor: 0, outstandingMinor: 0, paymentStatus: null, netMinor: -10000, vatMinor: -2500, grossMinor: -12500 }
 
 const NO_CONTEXT = (): MappingContext => ({ resolve: NOTHING_RESOLVED, now: NOW })
@@ -64,6 +64,7 @@ const payment: PaymentDetail = {
   note: null,
   recordedBy: ADMIN,
   allocatedMinor: 30000,
+  refundedMinor: 0,
   unallocatedMinor: 20000,
   allocations: [{ id: "01a0d2a4-a280-7091-8000-000000000001", ...RECORDED, paymentId: "01a0d2a4-a280-7090-8000-000000000001", invoiceId: invoice.id, amountMinor: 30000, reversesAllocationId: null, recordedBy: ADMIN }],
 }
@@ -158,7 +159,7 @@ describe("the payments module", () => {
 describe("the reads a payments surface asks", () => {
   test("sends a statement's lines as the browser read them, without the key the server computes", async () => {
     const file = bankFileOf("booked_on;amount;currency;reference;text\n2026-10-12;625,00;DKK;+71<000000260071881+85123456<;Østerbro Housing")
-    const result = { dryRun: true, lines: [{ row: 2, outcome: "matched", paymentId: null, invoiceId: invoice.id, allocatedMinor: 53313, by: "reference" }], counts: { matched: 1, unmatched: 0, duplicate: 0 } }
+    const result = { dryRun: true, lines: [{ row: 2, outcome: "matched", paymentId: null, invoiceId: invoice.id, allocatedMinor: 53313, by: "reference", refundId: null }], counts: { matched: 1, unmatched: 0, duplicate: 0, skipped: 0 } }
     const { fetch, calls } = scripted([() => json(result)])
     const lines = wireLinesOf(file)
     const answer = await importBankLines(clientOver(fetch), { projectId: copenhagen.id, dryRun: true, lines })

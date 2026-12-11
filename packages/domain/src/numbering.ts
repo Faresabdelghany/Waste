@@ -2,10 +2,11 @@
 // its company's unbroken series, under the series' prefix — a route `RC-1042`,
 // a ticket `T-8831`, an invoice `INV-26007188` and a credit note
 // `CN-26007189` (one series, the prefix telling the kinds apart), a scale
-// ticket `ST-12`, a bale `BL-7` and a sales contract `SC-3` (M25 of #293),
-// and a settlement statement `SB-3` (self-billing, #291 C25). The prefix is
-// presentation, never stored, so a series is renamed here alone; a label read
-// back — a bank line naming an invoice — is parsed by the same table.
+// ticket `ST-12`, a bale `BL-7` and a sales contract `SC-3` (M25 of #293), a
+// refund `RF-7` (#429) and a settlement statement `SB-3` (self-billing, #291
+// C25). The prefix is presentation, never stored, so a series is renamed here
+// alone; a label read back — a bank line naming an invoice — is parsed by the
+// same table.
 import { WHOLE_NUMBER_PATTERN } from "./requests"
 
 export const NUMBER_PREFIXES = {
@@ -16,6 +17,7 @@ export const NUMBER_PREFIXES = {
   "scale-ticket": "ST-",
   bale: "BL-",
   "sales-contract": "SC-",
+  refund: "RF-",
   "settlement-statement": "SB-",
 } as const
 
@@ -49,6 +51,9 @@ export const salesContractLabel = (number: number): string => numberLabel("sales
 
 /** A scale ticket's label: `ST-12`. */
 export const scaleTicketLabel = (number: number): string => numberLabel("scale-ticket", number)
+
+/** A refund's label: `RF-7`, which the transfer paying it out quotes so its bank line finds it (#429). */
+export const refundLabel = (number: number): string => numberLabel("refund", number)
 
 /** A settlement statement's label (#291 C25): `SB-3`, the company's self-billing series. */
 export const settlementStatementLabel = (number: number): string => numberLabel("settlement-statement", number)

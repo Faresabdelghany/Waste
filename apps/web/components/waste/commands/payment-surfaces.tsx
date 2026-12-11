@@ -8,8 +8,9 @@
 // in the browser (`bankFileOf`, @waste/domain/finance/payments), and asks the
 // API for a dry run of its lines a batch at a time: each line's outcome — the
 // invoice it pays and how it was found, unmatched, or a line a statement
-// already brought — beside the rows the file could not read. Only then does
-// Import write them; the payments and the invoices are read again after.
+// already brought, and for an outgoing line the refund it pays out or that it
+// is skipped — beside the rows the file could not read. Only then does Import
+// write them; the payments and the invoices are read again after.
 //
 // A payment's details read it with its allocations, each undone by Undo
 // match while it stands, and offer Match to invoice while anything of it
@@ -34,7 +35,7 @@ import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
+import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
 import { formatMinor } from "@/lib/commercial/money"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
@@ -75,12 +76,6 @@ async function sendLines(client: ApiClient, projectId: string, file: BankFile, d
   const outcomes: BankLineResult[] = []
   for (const lines of batchesOf(file)) outcomes.push(...(await importBankLines(client, { projectId, dryRun, lines })).lines)
   return outcomes
-}
-
-function outcomeText(outcome: BankLineResult, invoiceName: (serverId: string) => string, currency: string): string {
-  if (outcome.outcome === "duplicate") return "Imported already"
-  if (outcome.outcome === "unmatched" || outcome.invoiceId === null) return "Unmatched: the office matches it"
-  return `${invoiceName(outcome.invoiceId)} by its ${outcome.by === "reference" ? "payment reference" : "label"}, ${formatMinor(outcome.allocatedMinor, currency)}`
 }
 
 function ImportBankStatement() {
@@ -138,7 +133,8 @@ function ImportBankStatement() {
       void refreshModule(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId)
       void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
       close()
-      toast.success("Bank statement imported", { description: `${count("matched")} matched, ${count("unmatched")} unmatched, ${count("duplicate")} imported already.` })
+      // A refund paid out reads so on its customer's details, which read it when opened.
+      toast.success("Bank statement imported", { description: `${count("matched")} matched, ${count("unmatched")} unmatched, ${count("duplicate")} imported already, ${count("skipped")} outgoing skipped.` })
     } catch (error) {
       // A batch the API took stays taken: importing the file again adds only what it has not.
       void refreshModule(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId)
@@ -166,7 +162,7 @@ function ImportBankStatement() {
             {read !== null && (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground" data-testid="bank-import-summary">
-                  {read.name}: {read.file.lines.length} incoming line{read.file.lines.length === 1 ? "" : "s"}, {read.file.skipped.length} outgoing skipped, {read.file.refusals.length} not read.
+                  {bankFileSummary(read.name, read.file)}
                 </p>
                 {read.file.refusals.length > 0 && (
                   <ul className="text-sm text-destructive" data-testid="bank-import-refusals">
@@ -199,7 +195,7 @@ function ImportBankStatement() {
                               <TableCell className="whitespace-nowrap text-sm">{line?.bookedOn}</TableCell>
                               <TableCell className="whitespace-nowrap text-sm">{line === undefined ? "" : formatMinor(line.amountMinor, line.currency)}</TableCell>
                               <TableCell className="text-sm">{line?.reference || line?.text}</TableCell>
-                              <TableCell className="text-sm">{outcomeText(outcome, invoiceName, line?.currency ?? "DKK")}</TableCell>
+                              <TableCell className="text-sm">{bankOutcomeText(outcome, invoiceName, line?.currency ?? "DKK")}</TableCell>
                             </TableRow>
                           )
                         })}
@@ -213,7 +209,7 @@ function ImportBankStatement() {
               <Button variant="outline" disabled={busy} onClick={() => setStep("project")}>
                 Back
               </Button>
-              <Button disabled={busy || outcomes === null || outcomes.every((outcome) => outcome.outcome === "duplicate")} onClick={() => void importIt()}>
+              <Button disabled={busy || outcomes === null || outcomes.every((outcome) => outcome.outcome === "duplicate" || outcome.outcome === "skipped")} onClick={() => void importIt()}>
                 Import
               </Button>
             </DialogFooter>
@@ -288,7 +284,7 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
   )
 }
 
-const KIND_LABELS: Readonly<Record<CustomerStatement["lines"][number]["kind"], string>> = { invoice: "Invoice", "credit-note": "Credit note", payment: "Payment" }
+const KIND_LABELS: Readonly<Record<CustomerStatement["lines"][number]["kind"], string>> = { invoice: "Invoice", "credit-note": "Credit note", payment: "Payment", refund: "Refund" }
 
 export function CustomerStatementSurface({ record }: RowSurfaceProps) {
   const client = useApiClient()

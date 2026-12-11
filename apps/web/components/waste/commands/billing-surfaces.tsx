@@ -30,7 +30,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import type { BillingRunCreate, BillingRunDetail, BillingRunPreview } from "@waste/contracts/billing"
-import type { Invoice, InvoiceDetail } from "@waste/contracts/invoices"
+import type { Invoice, InvoiceDelivery, InvoiceDetail } from "@waste/contracts/invoices"
 import type { Payment } from "@waste/contracts/payments"
 
 import { Button } from "@/components/ui/button"
@@ -49,7 +49,7 @@ import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, webIdOf } from "@/lib/records/fields"
-import { billingRunBody, billingRunDetail, billingRunInvoices, eventCommandsOffered, eventPricedByList, eventQuestion, exclusionWords, invoiceDetail, invoiceDocument, previewBillingRun } from "@/lib/api/records/billing"
+import { billingRunBody, billingRunDetail, billingRunInvoices, eventCommandsOffered, eventPricedByList, eventQuestion, exclusionWords, deliveryLine, invoiceDeliveries, invoiceDetail, invoiceDocument, previewBillingRun, resendInvoice } from "@/lib/api/records/billing"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { paymentsOfInvoice } from "@/lib/api/records/payments"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
@@ -360,7 +360,10 @@ const readInvoice = (client: ApiClient, serverId: string) => invoiceDetail(clien
 /** The payments with an allocation to the invoice, as a history its surface reads. */
 const readPayments = (client: ApiClient, serverId: string): Promise<Payment[]> => paymentsOfInvoice(client, serverId)
 
-/** An invoice's or a credit note's details: its lines by position, the credit notes naming it, Download PDF (#291 C5), and — on an invoice — New credit note and its payments (#291 C6). */
+/** A document's e-mails to its payer (#291 C16), as a history its surface reads. */
+const readDeliveries = (client: ApiClient, serverId: string): Promise<InvoiceDelivery[]> => invoiceDeliveries(client, serverId)
+
+/** An invoice's or a credit note's details: its lines by position, the credit notes naming it, Download PDF (#291 C5), its e-mails to the payer with Send again (#291 C16), and — on an invoice — New credit note and its payments (#291 C6). */
 export function InvoiceSurface({ record }: RowSurfaceProps) {
   const client = useApiClient()
   const { upsertRecord, refreshModule } = useBusinessRecordStore()
@@ -372,6 +375,8 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
   // Read again whenever what the invoice has been paid moves: a payment registered or matched elsewhere re-reads the invoices.
   const payments = useRowHistory(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId, record, `${version}|${record.facts.Paid ?? ""}`, readPayments)
   const openPayment = useOpenRecord(PAYMENTS_MODULE.moduleId)
+  // Read again whenever the document's reading of its e-mail moves: the worker sends what was queued.
+  const deliveries = useRowHistory(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId, record, `${version}|${record.facts["E-mailed"] ?? ""}`, readDeliveries)
   const detail = read.rows?.[0]
   const isInvoice = record.submittedValues?.kind === "invoice"
   const money = (minor: number) => formatMinor(minor, detail?.currency ?? record.facts.Currency ?? "DKK")
@@ -405,6 +410,23 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
     }
   }
 
+  /** Sends the document to its payer again; the API refuses while the last one is still being sent, or where the project e-mails no such document. */
+  const sendAgain = async () => {
+    const serverId = detail?.id
+    if (client === null || serverId === undefined || busy) return
+    setBusy(true)
+    try {
+      const delivery = await resendInvoice(client, serverId)
+      setVersion((current) => current + 1)
+      void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
+      toast.success("Sending again", { description: `${record.name} is queued to ${delivery.recipient ?? "the payer"}.` })
+    } catch (error) {
+      toast.error(`${record.name} was not sent`, { description: problemSentence(problemOfError(error)) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const issue = (values: BusinessFormValues) => {
     if (busy) return
     const note = createCreditNoteRecord(record, values, Date.now())
@@ -428,6 +450,9 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={busy || detail === undefined} onClick={() => void download()}>
           Download PDF
+        </Button>
+        <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || detail.delivery === "sending"} onClick={() => void sendAgain()}>
+          Send again
         </Button>
         {isInvoice && (
           <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || record.status === "Credited"} onClick={() => void openCredit()}>
@@ -478,6 +503,10 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
           <ReadRows read={{ rows: detail === undefined ? (read.rows === null ? null : []) : detail.creditNotes, problem: read.problem }} label="Reading the document…" empty="No credit note yet." testId="invoice-credit-notes" line={(note) => `${note.label} · ${note.issuedOn} · ${money(note.grossMinor)}`} />
         </div>
       )}
+      <div className="space-y-2">
+        <h4 className="text-xs font-medium text-muted-foreground">E-mails</h4>
+        <ReadRows read={deliveries} label="Reading the e-mails…" empty="Not e-mailed yet." testId="invoice-deliveries" line={deliveryLine} />
+      </div>
       {isInvoice && record.facts.Payment !== undefined && (
         <div className="space-y-2">
           <h4 className="text-xs font-medium text-muted-foreground">Payments</h4>
