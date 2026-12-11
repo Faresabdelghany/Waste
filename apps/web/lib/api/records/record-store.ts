@@ -108,6 +108,14 @@ export type RecordStoreState = {
   sessionSignal: ExternalStore<AbortSignal | null>
   /** Whether the session's load is still reading its modules: a module read again for what it read waits for it, since a module the load has yet to read may answer what the mapping missed. */
   loading: ExternalStore<boolean>
+  /**
+   * The module the page in front of the person shows, by key, or null: the
+   * session's load reads it next (`loadSlots`, #707), so its list does not
+   * wait for every module ahead of it in SERVER_MODULES. Set by the workspace
+   * (`useLoadFirst`); optional, so a context built without one reads in
+   * SERVER_MODULES' order.
+   */
+  loadFirst?: ExternalStore<string | null>
 }
 
 export type RecordStoreContext = RecordStoreState & { notices: RecordStoreNotices }
@@ -155,6 +163,7 @@ export function createRecordStore(notices: RecordStoreNotices): RecordStore {
     generation: createExternalStore(0),
     sessionSignal: createExternalStore<AbortSignal | null>(null),
     loading: createExternalStore(false),
+    loadFirst: createExternalStore<string | null>(null),
     notices,
   }
   return {
@@ -199,8 +208,9 @@ function reportRead(context: RecordStoreContext, module: ServerModule, problem: 
  * hour, changes neither and reloads nothing, since a request in flight reads
  * the current client at the moment it is sent. No session (signed out,
  * adapter off, expired and not refreshed) empties them. The switched modules'
- * lists are asked for a few at a time (`LOAD_READS_IN_FLIGHT`, #649) and land
- * in SERVER_MODULES' order, each mapped once the one before it has landed, so
+ * lists are asked for a few at a time (`LOAD_READS_IN_FLIGHT`, #649), the
+ * page's own module first after the organisation (`loadSlots`, #707), and land
+ * in the order they went out, each mapped once the one before it has landed, so
  * a later module's mapping resolves the earlier ones' rows (a user names its
  * role and its projects) as when they were read one after the other; a
  * module that fails is reported
@@ -230,24 +240,72 @@ function reportRead(context: RecordStoreContext, module: ServerModule, problem: 
  */
 export const LOAD_READS_IN_FLIGHT = 3
 
-/** At most `size` fetches at once; the next starts as one settles, in the order they asked. */
-function fetchSlots(size: number): <T>(fetch: () => Promise<T>) => Promise<T> {
+/**
+ * The session load's slots (#649) and the order its modules take them in
+ * (#707). At most `size` modules' lists are out at once; when a slot frees,
+ * the next module to take it is the organisation while it waits — its
+ * projects scope and label every other module's rows —, then the module the
+ * page in front of the person shows (`first`, read as the slot frees, so a
+ * page opened while the load is under way is next), then the rest in the
+ * order they asked, SERVER_MODULES'. A module is mapped once the module that
+ * took a slot before it has landed (`turn`), as when they were read one after
+ * the other, so a list on the Pilot waits for the organisation and the reads
+ * already out, not for every module ahead of it. A row the page's module
+ * names in a module not yet read is found once that module lands, when the
+ * store reads the page's module again (`readsChanged`), as for any module
+ * read before one it names: the order decides how many reads a load takes,
+ * never which rows it ends up showing.
+ */
+export function loadSlots(size: number, first: () => string | null) {
+  const organisation = moduleKeyOf(organisationModule.workspaceId, organisationModule.moduleId)
   let out = 0
-  const waiting: (() => void)[] = []
-  return (fetch) =>
-    new Promise((resolve, reject) => {
-      const run = () => {
-        out += 1
-        fetch()
-          .then(resolve, reject)
-          .finally(() => {
-            out -= 1
-            waiting.shift()?.()
+  let draining = false
+  const waiting: { key: string; run: () => void }[] = []
+  const turns = new Map<string, (before: Promise<unknown>) => void>()
+  const settled = new Map<string, Promise<unknown>>()
+  /** Every module's turn: the read of the one that took a slot before it, settled. */
+  let lastTaken: Promise<unknown> = Promise.resolve()
+  const next = () => {
+    const focused = first()
+    const at = [waiting.findIndex((entry) => entry.key === organisation), waiting.findIndex((entry) => entry.key === focused), 0].find((index) => index >= 0) ?? 0
+    const [taken] = waiting.splice(at, 1)
+    turns.get(taken.key)?.(lastTaken)
+    lastTaken = settled.get(taken.key) ?? Promise.resolve()
+    taken.run()
+  }
+  // The modules ask in one go; the slots are handed out once they all have, so the first picks see every one.
+  const drain = () => {
+    draining = false
+    while (out < size && waiting.length > 0) next()
+  }
+  return {
+    /** The module's turn, which settles once its slot is taken and the module before it has landed. */
+    turn: (key: string): Promise<unknown> => new Promise((resolve) => turns.set(key, resolve)),
+    /** The module's read, settled, which the module after it waits for. */
+    landed: (key: string, read: Promise<unknown>) => settled.set(key, read.catch(() => null)),
+    /** The module's fetch, sent once it has a slot. */
+    slot:
+      (key: string) =>
+      <T,>(fetch: () => Promise<T>): Promise<T> =>
+        new Promise((resolve, reject) => {
+          waiting.push({
+            key,
+            run: () => {
+              out += 1
+              fetch()
+                .then(resolve, reject)
+                .finally(() => {
+                  out -= 1
+                  if (waiting.length > 0 && out < size) next()
+                })
+            },
           })
-      }
-      if (out < size) run()
-      else waiting.push(run)
-    })
+          if (!draining) {
+            draining = true
+            queueMicrotask(drain)
+          }
+        }),
+  }
 }
 
 /** How a session's load is run; a test hands its own waits. */
@@ -291,15 +349,14 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
       // Where the role does not view the organisation, a row's project resolves through `/me`'s projects (Issue #217).
       return projects !== undefined && !modules.includes(organisationModule) ? withMeProjects(marked, projects) : marked
     })
-    // Every module's read is queued at once, in order, so a read again after a
-    // command (Issue #198) still follows the load's read of its module. The
-    // lists go out a few at a time (#649) and each module is mapped only once
-    // the one before it has landed, as when they were read one after the other.
-    const slot = fetchSlots(LOAD_READS_IN_FLIGHT)
-    let turn: Promise<unknown> = Promise.resolve()
+    // Every module's read is queued at once, so a read again after a command
+    // (Issue #198) still follows the load's read of its module. The lists go
+    // out a few at a time (#649), the page's module the first after the
+    // organisation (#707), and each module is mapped only once the one that
+    // went out before it has landed, as when they were read one after the other.
+    const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => context.loadFirst?.getSnapshot() ?? null)
     const reads = modules.map((module) => {
       const key = moduleKeyOf(module.workspaceId, module.moduleId)
-      const after = turn
       const read = enqueue(context.pendingReads, key, () =>
         // The token as it stands when this module's lists are asked for; the
         // one the session began with if it lapsed under it, so the read goes
@@ -307,12 +364,12 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
         readModuleInto(server, sessionClient(context, initial, controller.signal), module, {
           alive,
           retryDelaysMs,
-          fetchSlot: slot,
-          turn: after,
+          fetchSlot: slots.slot(key),
+          turn: slots.turn(key),
           grantsUnknown,
         }),
       )
-      turn = read.catch(() => null)
+      slots.landed(key, read)
       return { module, read }
     })
     for (const { module, read } of reads) {

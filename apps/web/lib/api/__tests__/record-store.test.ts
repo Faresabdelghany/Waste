@@ -104,12 +104,13 @@ describe("the session's load (#649)", () => {
   const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["customers.contacts", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
   const LISTS: Record<string, string> = { "/customers": "customers.contacts", "/warehouses": "resources.warehouses", "/vehicles": "fleet.vehicles", "/drivers": "fleet.drivers", "/products": "commercial.products", "/price-lists": "commercial.products" }
 
-  /** A session whose every read waits until the test answers it. */
-  function heldSession() {
+  /** A session whose every read waits until the test answers it; `loadFirst` names the page's module, as the workspace does (#707). */
+  function heldSession(loadFirst: string | null = null) {
     const held = new Map<string, () => void>()
     const { calls, client } = apiAnswering((call) => new Promise<Response>((resolve) => held.set(new URL(call.url).pathname, () => resolve(json({ items: [], nextCursor: null })))))
     const store = createRecordStore(QUIET)
     store.client.set(client)
+    store.loadFirst?.set(loadFirst)
     const landed: string[] = []
     store.server.subscribe(() => {
       for (const [key, state] of store.server.getSnapshot()) if (state.status === "ready" && (VIEWED as string[]).includes(key) && !landed.includes(key)) landed.push(key)
@@ -147,6 +148,73 @@ describe("the session's load (#649)", () => {
     while (held.size > 0) await answer([...held.keys()][0])
     while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
     assert.deepEqual(landed, VIEWED)
+  })
+})
+
+// #707: on the Pilot a page whose module came late in SERVER_MODULES waited
+// for every module ahead of it, 10 to 27 s. The page's module now takes the
+// first slot after the organisation, and the next free one when the page is
+// opened while the load is under way.
+describe("the session's load reads the page's module first (#707)", () => {
+  const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["configure.organization", "customers.contacts", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
+  const LISTS: Record<string, string> = { "/company": "configure.organization", "/projects": "configure.organization", "/customers": "customers.contacts", "/warehouses": "resources.warehouses", "/vehicles": "fleet.vehicles", "/drivers": "fleet.drivers", "/products": "commercial.products", "/price-lists": "commercial.products" }
+  const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
+
+  function heldSession(loadFirst: string | null) {
+    const held = new Map<string, () => void>()
+    const order: string[] = []
+    const { client } = apiAnswering((call) => {
+      const pathname = new URL(call.url).pathname
+      order.push(LISTS[pathname] ?? pathname)
+      return new Promise<Response>((resolve) => held.set(pathname, () => resolve(pathname === "/company" ? json(company) : json({ items: [], nextCursor: null }))))
+    })
+    const store = createRecordStore(QUIET)
+    store.client.set(client)
+    store.loadFirst?.set(loadFirst)
+    const landed: string[] = []
+    store.server.subscribe(() => {
+      for (const [key, state] of store.server.getSnapshot()) if (state.status === "ready" && !landed.includes(key) && (VIEWED as string[]).includes(key)) landed.push(key)
+    })
+    store.startSession(true, async () => me(VIEWED.map((moduleKey) => ({ moduleKey, actions: ["view"] }))))
+    const settle = async () => {
+      for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
+    }
+    const answer = async (pathname: string) => {
+      held.get(pathname)?.()
+      held.delete(pathname)
+      await settle()
+    }
+    const answerAll = async () => {
+      while (held.size > 0) await answer([...held.keys()][0])
+      while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    }
+    return { store, order, held, landed, settle, answer, answerAll }
+  }
+
+  const modulesOut = (held: Map<string, () => void>) => [...new Set([...held.keys()].map((pathname) => LISTS[pathname]))]
+
+  test("the page's module goes out with the organisation, ahead of the modules before it, and lands right after it", async () => {
+    const { held, landed, settle, answer, answerAll } = heldSession("fleet.drivers")
+    await settle()
+    assert.deepEqual(modulesOut(held), ["configure.organization", "fleet.drivers", "customers.contacts"], "the organisation, the page's module, then SERVER_MODULES' order")
+    await answer("/drivers")
+    assert.deepEqual(landed, [], "the page's module maps after the organisation")
+    await answer("/company")
+    await answer("/projects")
+    assert.deepEqual(landed, ["configure.organization", "fleet.drivers"])
+    await answerAll()
+    assert.deepEqual(landed, ["configure.organization", "fleet.drivers", "customers.contacts", "resources.warehouses", "fleet.vehicles", "commercial.products"])
+  })
+
+  test("a page opened while the load is under way takes the next free slot", async () => {
+    const { store, order, settle, answer, answerAll } = heldSession(null)
+    await settle()
+    assert.deepEqual([...new Set(order)], ["configure.organization", "customers.contacts", "resources.warehouses"], "no page named: SERVER_MODULES' order")
+    store.loadFirst?.set("commercial.products")
+    await answer("/customers")
+    assert.equal(order.at(-1), "commercial.products", "the products went out next, ahead of the vehicles and the drivers")
+    await answerAll()
+    assert.deepEqual([...new Set(order)], ["configure.organization", "customers.contacts", "resources.warehouses", "commercial.products", "fleet.vehicles", "fleet.drivers"])
   })
 })
 

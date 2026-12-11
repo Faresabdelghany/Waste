@@ -277,6 +277,18 @@ export function BusinessRecordStoreProvider({
   )
 }
 
+/**
+ * Names the module a page shows as the one the session's load reads first
+ * (`loadOrder`, #707): set while the page shows it, so the load that starts
+ * once `/me` answers reads its list ahead of the rest.
+ */
+export function useLoadFirst(workspaceId: WorkspaceId, moduleId: string): void {
+  const stores = useContext(BusinessRecordStoreContext)
+  useEffect(() => {
+    stores?.api.loadFirst?.set(moduleKeyOf(workspaceId, moduleId))
+  }, [stores, workspaceId, moduleId])
+}
+
 /** True once stored records have been loaded — see BusinessRecordStores. */
 export function useBusinessRecordsHydrated(): boolean {
   const stores = useContext(BusinessRecordStoreContext)
