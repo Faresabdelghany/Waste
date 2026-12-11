@@ -51,7 +51,7 @@ import { PROMISED_RATE_KEY } from "@/lib/prototype/service-frequencies"
 import { SHARED_POINT_PREFIX } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { formLabels } from "@/lib/data/business-form-records"
-import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, OWNERSHIP_LABELS, SERVED_PUBLICLY, type OfferedContainerCommand } from "@/lib/data/containers"
+import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, OWNERSHIP_LABELS, SERVED_PUBLICLY, type OfferedContainerCommand } from "@/lib/data/containers"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isSharedPointRecord } from "@/lib/data/properties"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
@@ -70,8 +70,7 @@ export const INVENTORY_MODULE = moduleAt("resources.inventory")
 /** A container as the adapter reads it: the resource, and every placement it has had. */
 export type ContainerResource = Container & { placements: ContainerServicePlacement[] }
 
-/** What a container with no movement yet reads as: it has no asset state. */
-export const NO_STOCK_RECORD = "No stock record"
+export { NO_STOCK_RECORD }
 
 const CONTAINER_PREFIX = "asset"
 const MOVEMENT_PREFIX = "movement"
