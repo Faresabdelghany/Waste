@@ -32,6 +32,8 @@ import { quoted } from "../names"
 export type Audit = {
   /** The column of this table naming the row it is a set or a child of. */
   parent?: PgColumn
+  /** Columns whose values are no history and stay out of the log: an API Key's hash (M8 of #293). */
+  ignored?: readonly PgColumn[]
 }
 
 export type Door = { columns: readonly PgColumn[]; rows: string }

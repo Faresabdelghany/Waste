@@ -113,7 +113,7 @@ import { SchemeArchiveDialog, SchemePlanAheadWindowDialog, SchemeSuccessorDialog
 import { dayIn } from "@/lib/format/clock"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
-import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, schemeOwnerOf, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeSeasonsCard } from "@/components/waste/scheme-seasons"
@@ -643,7 +643,7 @@ function SchemeDetailsTab({
                 : facts.Effective ?? "—"
             }
           />
-          <StatRow label="Owner" value={record.owner} />
+          {schemeOwnerOf(record) !== null && <StatRow label="Owner" value={schemeOwnerOf(record)} />}
           <StatRow label="Plan Ahead" value={planAheadOn ? (facts["Plan ahead window"] ? `On · ${facts["Plan ahead window"]} ahead` : "On") : "Off"} />
           {/* How an edit of the running scheme applies (issue #38), read the way the edit-save planner reads it. */}
           <StatRow

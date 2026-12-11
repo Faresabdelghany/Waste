@@ -29,9 +29,10 @@ import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, Busines
 import { type BusinessRecord, type ModuleLocation, type WorkspaceId } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import type { MasterDataKind } from "@/lib/data/master-data-kinds"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "@/lib/data/place-pickers"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
 import { recordsForProject } from "@/lib/data/project-scope"
 import { SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
+import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
@@ -164,8 +165,11 @@ export function useRelationPickers(): RelationPickers {
     const ofProject = (records: readonly BusinessRecord[]) => recordsForProject(live(records), project)
     // A member property: the form's project's, since a set holds its own project's properties alone.
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(PROPERTIES_MODULE)) return rowOptions(ofProject(properties.records))
-    // A container or a shared point a route's added stop collects at (#111): the route's project's, with its status beside it.
-    if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTAINERS_MODULE)) return ofProject(containers.records).map((record) => optionOf(record, true))
+    // A container or a shared point a route's added stop collects at (#111): the route's project's, with its status beside it; Add stop's container one its placement serves (`stopContainerRows`).
+    if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTAINERS_MODULE)) {
+      const rows = ofProject(containers.records)
+      return (field.id === "containerId" && values.stopAt === STOP_AT_CONTAINER ? stopContainerRows(rows, values.service) : rows).map((record) => optionOf(record, true))
+    }
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) return ofProject(points.records).map((record) => optionOf(record, true))
     // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations.
     const crew = fleetAndPlaceRows(field.id, fleetAndPlaces, project)

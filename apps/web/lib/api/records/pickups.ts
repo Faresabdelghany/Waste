@@ -66,11 +66,11 @@ const clockOn = (instant: string, timezone: string | undefined) => wallClockIn(i
 /** Who put a stop on its route, under its Added by fact (#111): the office's alone, a generated stop saying nothing. */
 export const ADDED_BY_THE_OFFICE = "The office"
 
-/** The place a stop is collected at, by web id, name and street address: the property's or the shared collection point's, whichever it names; the address is its record's, once its module is loaded. */
-function placeOf(pickup: Pickup, context: MappingContext): { key: "propertyId" | "sharedCollectionPointId"; webId: string; name: string; address: string | undefined } | undefined {
+/** The place a stop is collected at, by web id, name and street address: the property's or the shared collection point's, whichever it names; the address is its record's, once its module is loaded. `named` is its name alone, where the reader reads it. */
+function placeOf(pickup: Pickup, context: MappingContext): { key: "propertyId" | "sharedCollectionPointId"; webId: string; name: string; named: string | undefined; address: string | undefined } | undefined {
   const of = (key: "propertyId" | "sharedCollectionPointId", prefix: string, serverId: string) => {
     const { webId, name } = referenced(context, prefix, serverId)
-    return { key, webId, name: name ?? webId, address: context.resolve.byServerId(serverId)?.facts.Address }
+    return { key, webId, name: name ?? webId, named: name, address: context.resolve.byServerId(serverId)?.facts.Address }
   }
   if (pickup.propertyId !== null) return of("propertyId", PROPERTY_PREFIX, pickup.propertyId)
   if (pickup.sharedCollectionPointId !== null) return of("sharedCollectionPointId", SHARED_POINT_PREFIX, pickup.sharedCollectionPointId)
@@ -94,12 +94,13 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
   const stop = stopNumber(pickup)
   const status = statusLabel(pickup.status)
   const facts: Record<string, string> = {
-    Route: route?.name ?? routeWebId,
+    // A role that reads no routes (Customer Service) is told no route rather than its id.
+    ...(route === undefined ? {} : { Route: route.name }),
     Stop: String(stop),
     // An emptying reads as the collection it always was; a work order by its service (O3 of #290).
     Type: service === "empty" ? "Collection" : PICKUP_SERVICE_LABELS[service],
     "Waste fraction": fraction.name ?? fraction.webId,
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   // The label a fixture container is linked by on the map; a container the store has not loaded has none to give.
   const label = containerRecord?.facts["Container ID"] ?? containerRecord?.name
@@ -140,9 +141,10 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
     return value === undefined ? {} : { [key]: value }
   }
   return {
-    name: `Stop ${stop} · ${container !== undefined ? (label ?? container.webId) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fraction.name ?? fraction.webId)}`,
-    // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it.
-    context: [route?.name ?? routeWebId, fraction.name ?? fraction.webId].join(" · "),
+    // A container the reader does not read is named by its place, then its fraction, before its id; a clearance by its point (M12 of #293).
+    name: `Stop ${stop} · ${container !== undefined ? (label ?? place?.named ?? fraction.name ?? container.webId) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fraction.name ?? fraction.webId)}`,
+    // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it; what the reader does not read is left out, never its id.
+    context: [route?.name, fraction.name].filter(Boolean).join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],
     description: byTheOffice

@@ -240,6 +240,14 @@ describe("a ticket", () => {
     assert.equal(completed.facts["Re-collection stop"], undefined)
   })
 
+  test("says the product its completion charged its work at, by its id chip until the products load; none where the type's or kind's charge applies", () => {
+    const productId = "01a0d2a4-a280-700a-8000-000000000006"
+    const charged = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", chargeProductId: productId, closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(charged.facts["Charged at"], `product-${productId}`)
+    const atItsKind = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(atItsKind.facts["Charged at"], undefined)
+  })
+
   test("is read back one ticket at a time, as its details read it: a stop booked from it names the stop on the row (O3c of #290)", async () => {
     const { fetch, calls } = scripted([() => json({ ...missed, kind: "overflow", bookedRouteId: routeId, bookedPickupId: pickupId, events: [] })])
     const read = await ticketAdapter.read?.(clientOver(fetch), missed.id)

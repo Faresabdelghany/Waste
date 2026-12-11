@@ -10,12 +10,13 @@ import { describe, test } from "node:test"
 
 import { FieldInspectionCreate, FieldInspectionPatch, type FieldInspection } from "@waste/contracts/field-inspections"
 
-import { COMMAND_SURFACES, genericEditOffered } from "@/components/waste/commands/command-surfaces"
+import { COMMAND_SURFACES, genericEditOffered, someRowsEditable } from "@/components/waste/commands/command-surfaces"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { mintedRecord } from "../../data/containers"
 import { FILL_LABELS } from "../../data/fill-levels"
-import { INSPECTION_RECORD_KIND, INSPECTIONS_MODULE } from "../../data/inspections"
+import { filledRuleBreaks } from "../../data/business-form-records"
+import { INSPECTION_FORM, INSPECTION_RECORD_KIND, INSPECTIONS_MODULE } from "../../data/inspections"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { addInspectionPhoto, CLOSE_INSPECTION, inspectionAdapter, toInspectionCreateBody, toInspectionPatchBody } from "../records/inspections"
@@ -71,6 +72,14 @@ describe("a field inspection as a record", () => {
     assert.equal(genericEditOffered(surface, recordFrom(inspectionAdapter, { ...atTheBin, status: "closed", closedAt: NOW.toISOString() }, context)), false)
     assert.ok(inspectionAdapter.commands?.[CLOSE_INSPECTION] !== undefined)
   })
+
+  test("its details offer Edit to a role that edits inspections, though its list draws no row menu", () => {
+    const surface = COMMAND_SURFACES["operate.inspections"]
+    assert.equal(someRowsEditable(surface, true, true), true)
+    assert.equal(someRowsEditable(surface, true, false), false, "not without the edit grant")
+    assert.equal(someRowsEditable(surface, false, true), false, "not without a form that writes")
+    assert.equal(someRowsEditable(COMMAND_SURFACES["resources.sensors"], true, true), false, "a surface whose every row edits is the table's own Edit")
+  })
 })
 
 describe("the form's row as the wire's", () => {
@@ -88,6 +97,17 @@ describe("the form's row as the wire's", () => {
     }
     const off = toInspectionCreateBody(row({ containerId: `asset-${id(3)}`, findings: "melted" }), context)
     assert.ok(isLocalRefusal(off) && off.path === "findings")
+  })
+
+  test("the form asks for one subject before it is sent, at the container, in the form's words — never the API's refusal under a minted name", () => {
+    const rule = INSPECTION_FORM.validationRules?.find((candidate) => candidate.type === "filled")
+    assert.ok(rule && rule.type === "filled" && rule.exactly, "an exactly-one rule over the two subjects")
+    assert.deepEqual([...rule.fields], ["containerId", "propertyId"])
+    assert.equal(rule.message, "Pick a container or a property, one of the two.")
+    assert.deepEqual(filledRuleBreaks(rule, { outcome: "compliant" }), ["containerId"])
+    assert.deepEqual(filledRuleBreaks(rule, { containerId: `asset-${id(3)}`, propertyId: `property-${id(6)}` }), ["containerId"])
+    assert.deepEqual(filledRuleBreaks(rule, { containerId: `asset-${id(3)}` }), [])
+    assert.deepEqual(filledRuleBreaks(rule, { propertyId: `property-${id(6)}` }), [])
   })
 
   test("a patch moves the verdict, the findings and the note, never the subject", () => {

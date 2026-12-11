@@ -152,7 +152,7 @@ export const serviceAreaAdapter: ResourceAdapter<ServiceAreaResource, unknown, A
       description: area.boundaryText,
       facts: {
         Code: area.code,
-        Project: project.name ?? project.webId,
+        ...(project.name === undefined ? {} : { Project: project.name }),
         ...(holder === undefined ? {} : { "Service provider": holder.name }),
         "Planning areas": zones.map((zone) => zone.name).join(" · "),
         ...(fractionNames === "" ? {} : { "Waste fractions": fractionNames }),

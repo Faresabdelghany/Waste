@@ -190,6 +190,10 @@ describe("a vehicle", () => {
     assert.ok(!vehicleAdapter.owns(nordhavnRecord))
   })
 
+  test("lists its fractions by name only where the role reads every one, never by id: a Dispatcher or a Service Provider reads no master data", () => {
+    assert.equal(recordFrom(vehicleAdapter, wh24, noResolve).facts.Fractions, undefined)
+  })
+
   test("is what the wizard's fleet readers read: the callsign, the canonical type, the tonnage, the licence class; a trailer is a trailer", () => {
     assert.deepEqual(vehicleProfile(record), { id: record.id, callsign: "WH-24", type: "Rear loader", capacityT: 18, licenceClass: "C", isTrailer: false })
     const towed = recordFrom(vehicleAdapter, trailer, context())
@@ -429,7 +433,7 @@ describe("a driver", () => {
     assert.deepEqual(record.projectIds, [COPENHAGEN_WEB_ID])
     assert.equal(record.serviceProviderId, NORDREN_WEB_ID)
     assert.deepEqual(record.facts, {
-      Licence: "C · valid to 2026-09-05",
+      Licence: "C · Expired · valid to 2026-09-05",
       Employer: "NordRen ApS",
       Employment: "Service provider",
       Shift: "None on record",
@@ -467,6 +471,15 @@ describe("a driver", () => {
     assert.equal(hire.submittedValues?.licenceClass, "")
     assert.equal(hire.submittedValues?.licenceExpiry, "")
     assert.deepEqual(driverProfile(hire), { id: hire.id, name: "Jonas Lind", licenceClass: null, licenceExpiry: null })
+  })
+
+  test("a licence past its last day on the project's day says Expired; on its last day, and with no expiry, it does not", () => {
+    // NOW is 2026-09-30: Lars's licence held to 2026-09-05.
+    assert.equal(record.facts.Licence, "C · Expired · valid to 2026-09-05")
+    const lastDay = recordFrom(driverAdapter, { ...lars, licenceExpiry: "2026-09-30" }, context())
+    assert.equal(lastDay.facts.Licence, "C · valid to 2026-09-30")
+    const open = recordFrom(driverAdapter, { ...lars, licenceExpiry: null }, context())
+    assert.equal(open.facts.Licence, "C")
   })
 
   test("a driver with a login names the account by the web id the store knows it under", () => {

@@ -101,6 +101,8 @@ export const NOTICE_VALUES: Readonly<Record<CustomerNoticeEvent, readonly Messag
   "ticket-completed": ["ticketNumber"],
   "route-cancelled": ["collectionDate"],
   "route-late": ["collectionDate"],
+  "invoice-issued": ["invoiceNumber", "invoiceAmount", "dueDate"],
+  "credit-note-issued": ["invoiceNumber", "invoiceAmount"],
 }
 
 /** The placeholders of a template's text a notice does not fill: what a rule mapping the notice to it is refused for. */

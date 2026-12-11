@@ -1,4 +1,4 @@
-import { RestrictedWorkspaceShell } from "@/components/waste/restricted-workspace-shell"
+import { PortalHome } from "@/components/portal/portal-home"
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
 // Remove this opt-out after verifying the segment passes validation without it.
@@ -6,5 +6,5 @@ import { RestrictedWorkspaceShell } from "@/components/waste/restricted-workspac
 export const instant = false;
 
 export default function CitizenPortalPage() {
-  return <RestrictedWorkspaceShell persona="citizen" />
+  return <PortalHome />
 }

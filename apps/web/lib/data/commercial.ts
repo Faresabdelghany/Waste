@@ -14,6 +14,7 @@
 // command surface's `shows`), and Settings › Commercial › Price lists reads
 // the lists.
 import type { InvoicePaymentStatus } from "@waste/domain/finance/payments"
+import type { InvoiceDeliveryStatus } from "@waste/domain/finance/vocabulary"
 import { BILLABLE_EVENT_KINDS, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, type BillableEventKind, type BlockReason, type CancelReason, type CreditReason, type PaymentSource } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS, PRODUCT_KINDS, PRODUCT_UNITS, type CustomerKind, type ProductKind, type ProductUnit } from "@waste/domain/registry/vocabulary"
 
@@ -42,6 +43,9 @@ export const PAYMENT_PREFIX = "payment"
 
 /** The prefix of the fields a partial credit note's dialog names a line's quantity under: `line:<uuid>`; the adapter reads the body's lines from them. */
 export const CREDIT_LINE_KEY = "line:"
+
+/** What a credit note of the lines one names says when it names none. */
+export const CREDIT_A_LINE = "Name a line and the quantity to credit, or credit every line"
 
 export const PRODUCT_RECORD_KIND = "Product"
 export const PRICE_LIST_RECORD_KIND = "Price list"
@@ -98,6 +102,9 @@ export const CREDIT_REASON_LABELS: Readonly<Record<CreditReason, string>> = {
 
 /** What an invoice reads as from its payments (@waste/domain/finance/payments, `invoicePayment`). */
 export const PAYMENT_STATUS_LABELS: Readonly<Record<InvoicePaymentStatus, string>> = { open: "Open", "partially-paid": "Partially paid", paid: "Paid", overdue: "Overdue", credited: "Credited" }
+
+/** How a document's latest e-mail to its payer stands (#291 C16, `Invoice.delivery`). */
+export const DELIVERY_STATUS_LABELS: Readonly<Record<InvoiceDeliveryStatus, string>> = { sending: "Sending", sent: "Sent", failed: "Failed" }
 
 export const PAYMENT_SOURCE_LABELS: Readonly<Record<PaymentSource, string>> = { manual: "By hand", "bank-file": "Bank statement" }
 

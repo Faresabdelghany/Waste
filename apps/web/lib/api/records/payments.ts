@@ -5,7 +5,7 @@
 // stamps, and never edited: every patch is refused, a wrong match undone by
 // its reversal. It reads Unmatched, Partially allocated or Allocated by what
 // its allocations apply (`paymentRecordStatus`), the rest a credit on its
-// payer's balance.
+// payer's balance, less what refunds drew on it (#429).
 //
 // Register payment is the module's create: a project, the amount and the day,
 // the reference the payer gave, and the invoice it pays where the office
@@ -14,8 +14,9 @@
 // `reverse`, an allocation's undoing; both change what the invoices owe, so
 // the invoices are read again after either. A bank statement's lines and a
 // customer's statement are reads the surfaces ask through the client
-// (`importBankLines`, `customerStatement`), as Run billing's preview is.
-import type { BankLine, BankLines, BankLinesResult, CustomerStatement, Payment, PaymentCreate, PaymentDetail } from "@waste/contracts/payments"
+// (`importBankLines`, `customerStatement`), as Run billing's preview is; a
+// statement's outgoing lines pay out the refunds they name.
+import type { BankLine, BankLineResult, BankLines, BankLinesResult, CustomerStatement, Payment, PaymentCreate, PaymentDetail } from "@waste/contracts/payments"
 import type { BankFile } from "@waste/domain/finance/payments"
 
 import { formatMinor, minorOf } from "@/lib/commercial/money"
@@ -55,7 +56,23 @@ export function importBankLines(client: Client, body: BankLines): Promise<BankLi
   return command<BankLinesResult>(client, "/payments/bank-lines", body)
 }
 
-/** `GET /customers/:id/statement`: a payer's invoices, credit notes and payments in one currency over a window. */
+/** What a statement file holds as the browser read it: the money in, the money out — which pays out the refunds it names — and the rows it could not read. */
+export function bankFileSummary(name: string, file: BankFile): string {
+  const incoming = file.lines.filter((line) => line.amountMinor > 0).length
+  const outgoing = file.lines.length - incoming
+  return `${name}: ${incoming} incoming line${incoming === 1 ? "" : "s"}, ${outgoing} outgoing, ${file.refusals.length} not read.`
+}
+
+/** What one line of a statement is, or would be: the invoice it pays, the refund it pays out, or why it is neither. */
+export function bankOutcomeText(outcome: BankLineResult, invoiceName: (serverId: string) => string, currency: string): string {
+  if (outcome.outcome === "duplicate") return "Imported already"
+  if (outcome.outcome === "skipped") return "Outgoing: names no refund to pay out"
+  if (outcome.refundId !== null) return "Pays out the refund it names"
+  if (outcome.outcome === "unmatched" || outcome.invoiceId === null) return "Unmatched: the office matches it"
+  return `${invoiceName(outcome.invoiceId)} by its ${outcome.by === "reference" ? "payment reference" : "label"}, ${formatMinor(outcome.allocatedMinor, currency)}`
+}
+
+/** `GET /customers/:id/statement`: a payer's invoices, credit notes, payments and refunds in one currency over a window. */
 export function customerStatement(client: Client, customerServerId: string, query: { currency: string; from: string; to: string }): Promise<CustomerStatement> {
   const search = new URLSearchParams(query)
   return get<CustomerStatement>(client, `/customers/${customerServerId}/statement?${search.toString()}`)
@@ -88,7 +105,9 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
           ? `Paid on ${payment.paidOn} and matched to no invoice yet: match it to the invoice it pays.`
           : status === "Allocated"
             ? `Paid on ${payment.paidOn}, all of it allocated.`
-            : `Paid on ${payment.paidOn}; ${money(payment.unallocatedMinor)} is a credit on ${payer?.name ?? "the payer"}'s balance.`,
+            : payment.unallocatedMinor === 0
+              ? `Paid on ${payment.paidOn}; what it did not allocate was refunded.`
+              : `Paid on ${payment.paidOn}; ${money(payment.unallocatedMinor)} is a credit on ${payer?.name ?? "the payer"}'s balance.`,
       facts: {
         Kind: PAYMENT_RECORD_KIND,
         Source: PAYMENT_SOURCE_LABELS[payment.source],
@@ -100,6 +119,7 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
         ...(payment.note === null ? {} : { Note: payment.note }),
         Amount: money(payment.amountMinor),
         Allocated: money(payment.allocatedMinor),
+        ...(payment.refundedMinor === 0 ? {} : { Refunded: money(payment.refundedMinor) }),
         Unallocated: money(payment.unallocatedMinor),
         ...(payment.recordedBy === null ? {} : { "Recorded by": nameVia(context, "user", payment.recordedBy) }),
       },

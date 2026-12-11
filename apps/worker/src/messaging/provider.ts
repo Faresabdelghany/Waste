@@ -11,6 +11,17 @@
 // counts against the message's attempts.
 import type { MessageChannel } from "@waste/domain/messaging/vocabulary"
 
+/**
+ * A file sent with a message (#291 C16): an invoice's or a credit note's PDF.
+ * Its bytes are made only when a provider asks for them, so the log-only
+ * sender, which names the file and sends nothing, never renders a document.
+ */
+export type OutgoingAttachment = {
+  fileName: string
+  contentType: string
+  render(): Promise<Uint8Array>
+}
+
 /** One message as the provider is handed it: rendered, addressed, on its channel. */
 export type OutgoingMessage = {
   /** The delivery log's id, which a provider may carry as its own reference. */
@@ -21,6 +32,8 @@ export type OutgoingMessage = {
   /** An e-mail's subject; null for a text message. */
   subject: string | null
   body: string
+  /** The files that go with it; none for most messages. */
+  attachments: readonly OutgoingAttachment[]
 }
 
 export type SendReceipt = { providerMessageId: string }

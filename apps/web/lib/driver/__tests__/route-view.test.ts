@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, unreachableBanner, waitingOn } from "../route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, tapConfirmation, unreachableBanner, waitingOn } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "./driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -42,6 +42,11 @@ describe("the stops", () => {
   test("say what they collect beneath the address: the container and the fraction, or at an address-only stop the office added, the fraction alone (#111)", () => {
     assert.equal(stopCollects(pickup(1)), "BIN-91001 · Residual")
     assert.equal(stopCollects(pickup(2, { containerId: null, origin: "office", containerLabel: null })), "Residual", "no container, no separator")
+  })
+
+  test("ask how full a stop was with its container named once beneath the question (M23 of #293)", () => {
+    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001 · Residual" })
+    assert.equal(fillQuestion(pickup(2, { containerId: null, origin: "office", containerLabel: null }), 2).description, "Residual")
   })
 
   test("say what they are for where it is more than their collection, read once for the route: a work order by its service, an office emptying beside generation's emptying of the container its extra emptying (O3 of #290)", () => {
@@ -257,5 +262,31 @@ function sessionOf() {
 describe("a read the display cache stands in for (O25 of #290)", () => {
   test("says it is the server's last answer and when it came, on the phone's clock", () => {
     assert.equal(keptNotice("2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Offline copy: the server's answer at 07:42. What you do now is sent when the connection returns.")
+  })
+})
+
+describe("a tap the screen confirms", () => {
+  const reported = { ...queued({ kind: "report-problem", body: { reason: "safety", note: "Gate blocked" } as PilotCommand["body"] }) }
+  const tap = { commandId: reported.command.id, kind: "report-problem" } as const
+
+  test("a problem waiting in the queue is saved on the phone, and reported once it has left the queue", () => {
+    assert.equal(tapConfirmation(tap, [reported], []), "Problem saved on this phone. It goes to the office as soon as the server answers.")
+    assert.equal(tapConfirmation(tap, [], []), "Problem reported to the office.")
+  })
+
+  test("an unload is saved on the phone, then recorded", () => {
+    const unload = queued({ kind: "record-unload", body: { unloadingStationId: "station", weights: [] } as unknown as PilotCommand["body"] })
+    const unloadTap = { commandId: unload.command.id, kind: "record-unload" } as const
+    assert.equal(tapConfirmation(unloadTap, [unload], []), "Unload saved on this phone. It is recorded as soon as the server answers.")
+    assert.equal(tapConfirmation(unloadTap, [], []), "Unload recorded.")
+  })
+
+  test("a rejected tap is told by its rejection alone", () => {
+    assert.equal(tapConfirmation(tap, [], [{ commandId: tap.commandId }]), null)
+  })
+
+  test("another command waiting does not hold the confirmation back", () => {
+    const other = queued({ kind: "pause", body: {} as PilotCommand["body"] })
+    assert.equal(tapConfirmation(tap, [other], []), "Problem reported to the office.")
   })
 })

@@ -60,6 +60,13 @@ export function factOf(record: BusinessRecord, label: string, fallback = "—"):
   return value || fallback
 }
 
+/**
+ * A provider's team member's role, as the Team table and its export show it:
+ * the fixture's `Role` or `Service provider role`, else the Pilot's `Roles`,
+ * the fact the user adapter names an account's role by.
+ */
+export const teamMemberRole = (record: BusinessRecord): string => factOf(record, "Role", factOf(record, "Service provider role", factOf(record, "Roles")))
+
 /** A container's sensor cell, as its two lines read: the fill level and the sensor, or that it has none. */
 function sensorCell(record: BusinessRecord): string {
   const sensor = factOf(record, "Sensor", "Not fitted")
@@ -108,7 +115,7 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
     columns.push(
       { header: "Email", cell: (record) => factOf(record, "Email", factOf(record, "User email")) },
       fact("Phone number"),
-      { header: "Role", cell: (record) => factOf(record, "Role", factOf(record, "Service provider role")) },
+      { header: "Role", cell: teamMemberRole },
     )
   } else if (options.showContext) {
     columns.push(

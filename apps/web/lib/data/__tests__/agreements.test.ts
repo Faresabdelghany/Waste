@@ -190,6 +190,14 @@ describe("the agreements module", () => {
     assert.deepEqual(subscriptionProductOptions(records, {}).map((option) => option.value), ["product-res-240", "product-bulky", "product-harbor"], "every project's, where the agreement names none")
   })
 
+  test("Add subscription's form, which keeps no project of its own, offers the picked agreement's project's products", () => {
+    const product = (id: string, project: string) => ({ id, name: id, status: "Active", projectIds: [project] }) as unknown as BusinessRecord
+    const records = [product("product-cph", "project-copenhagen"), product("product-harbor", "project-harbor")]
+    const agreement = { id: "agreement-1", name: "AGR-1", status: "Active", projectIds: ["project-copenhagen"] } as unknown as BusinessRecord
+    assert.deepEqual(subscriptionProductOptions(records, { agreementId: "agreement-1" }, [agreement]).map((option) => option.value), ["product-cph"])
+    assert.deepEqual(subscriptionProductOptions(records, { agreementId: "agreement-gone" }, [agreement]).map((option) => option.value), ["product-cph", "product-harbor"], "every project's, where the agreement is not held")
+  })
+
   test("a role that reads no products gives the product by its id: the picker would offer nothing to pick", () => {
     assert.equal(subscriptionFormSchemaFor(true), subscriptionFormSchema)
     const byId = subscriptionFormSchemaFor(false)

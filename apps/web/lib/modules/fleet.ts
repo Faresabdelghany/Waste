@@ -14,6 +14,19 @@ export function isTrailerRecord(record: BusinessRecord): boolean {
   return typeof kind === "string" && kind !== "" ? kind === "trailer" : record.id.startsWith("trailer-")
 }
 
+/**
+ * Whether a vehicles-module row is offered by a field of this id: a trailer
+ * field its trailers alone, a vehicle field — a route's or an allocation's
+ * `vehicleId`, the route scheme quick form's `plannedVehicleId` — no trailer,
+ * since the API takes a powered vehicle there alone ("Not a powered vehicle
+ * of this project"), and any other field every row.
+ */
+export function vehicleRowOffered(fieldId: string, record: BusinessRecord): boolean {
+  if (fieldId === "trailerId") return isTrailerRecord(record)
+  if (fieldId === "vehicleId" || fieldId === "plannedVehicleId") return !isTrailerRecord(record)
+  return true
+}
+
 export const FLEET = workspaceSpec("fleet", {
   label: "Fleet",
   description: "Manage vehicles, drivers, availability, compatibility, and planned allocation.",
@@ -23,7 +36,7 @@ export const FLEET = workspaceSpec("fleet", {
       shown: "tab",
       providerOperated: true,
       picked: {
-        offers: (fieldId, record) => (fieldId === "trailerId" ? isTrailerRecord(record) : fieldId === "vehicleId" ? !isTrailerRecord(record) : true),
+        offers: vehicleRowOffered,
         // A vehicle's name carries its registration plate; its facts show the callsign.
         named: (record) => record.name.split(" · ")[0],
       },

@@ -7,11 +7,15 @@
 // been read, so fixture data never flashes, and a visitor without one is sent
 // to /login, carrying where they were going unless their session ended by a
 // sign-out or a refusal (lib/api/landing.ts holds the rules and their tests).
+// A portal session (#382) is kept to the portal's pages
+// (lib/api/portal-session.ts), and a visitor to them signs in at the
+// portal's own sign-in.
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useEffect, type ReactNode } from "react"
 
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { gateOf, signInTarget } from "@/lib/api/landing"
+import { portalRedirectOf } from "@/lib/api/portal-session"
 
 export function SignInGate({ children }: { children: ReactNode }) {
   if (!useApiConfigured()) return children
@@ -25,14 +29,17 @@ export function SignInGate({ children }: { children: ReactNode }) {
 }
 
 function PilotGate({ children }: { children: ReactNode }) {
-  const { hydrated, session, ended } = useApiSession()
+  const { hydrated, session, ended, portal } = useApiSession()
   const pathname = usePathname()
   const router = useRouter()
   const gate = gateOf({ configured: true, hydrated, signedIn: session !== null }, pathname)
+  // A portal session (#382) lives under /portal alone: any other page sends it there.
+  const portalElsewhere = gate === "show" && session !== null ? portalRedirectOf(portal, pathname) : null
 
   useEffect(() => {
     if (gate === "sign-in") router.replace(signInTarget(ended, `${window.location.pathname}${window.location.search}`))
-  }, [gate, ended, router])
+    else if (portalElsewhere !== null) router.replace(portalElsewhere)
+  }, [gate, ended, router, portalElsewhere])
 
-  return gate === "show" ? children : null
+  return gate === "show" && portalElsewhere === null ? children : null
 }

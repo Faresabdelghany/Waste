@@ -9,6 +9,7 @@ import type { Routes } from "./operation"
 import { accessCredentialRoutes } from "./routes/access-credentials"
 import { addressRoutes } from "./routes/addresses"
 import { agreementRoutes } from "./routes/agreements"
+import { apiClientRoutes } from "./routes/api-clients"
 import { alertRoutes } from "./routes/alerts"
 import { applicationRoutes } from "./routes/applications"
 import { auditEventRoutes } from "./routes/audit-events"
@@ -39,6 +40,7 @@ import { holidayListRoutes } from "./routes/holiday-lists"
 import { importRoutes } from "./routes/imports"
 import { integrationRoutes } from "./routes/integrations"
 import { invoiceRoutes } from "./routes/invoices"
+import { leadRoutes } from "./routes/leads"
 import { lifecycleRoutes } from "./routes/lifecycle"
 import { liveRoutes } from "./routes/live"
 import { maintenanceRoutes } from "./routes/maintenance"
@@ -60,9 +62,13 @@ import { priceListRoutes } from "./routes/price-lists"
 import { productRoutes } from "./routes/products"
 import { projectRoutes } from "./routes/projects"
 import { proofObjectRoutes } from "./routes/proof-objects"
+import { portalRoutes } from "./routes/portal"
+import { portalAccountRoutes } from "./routes/portal-accounts"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
+import { quotationRoutes } from "./routes/quotations"
+import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
 import { rightSizingRoutes } from "./routes/right-sizing"
 import { roleRoutes } from "./routes/roles"
@@ -113,6 +119,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   serviceProviderRoutes,
   userRoutes,
   roleRoutes,
+  apiClientRoutes,
   auditEventRoutes,
   catalogueRoutes,
   productRoutes,
@@ -122,12 +129,16 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   messageTemplateRoutes,
   messageRoutes,
   addressRoutes,
+  portalRoutes,
+  portalAccountRoutes,
   propertyRoutes,
   propertyGroupRoutes,
   sharedCollectionPointRoutes,
   agreementRoutes,
   moveRoutes,
   applicationRoutes,
+  leadRoutes,
+  quotationRoutes,
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,
@@ -196,6 +207,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   billingRunRoutes,
   invoiceRoutes,
   paymentRoutes,
+  refundRoutes,
   settlementRoutes,
   weightControlRoutes,
   reportRoutes,

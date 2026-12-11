@@ -54,6 +54,7 @@ import { PROVIDER_PRICES_LIST, SCALE_HOUSE_LIST, SERVICE_AREAS_LIST, SETTLEMENTS
 import { CreateServiceAreaSurface, OpenSettlementSurface, ProviderPriceCommandsSurface, ProviderPricesPrimarySurface, RecordUnloadSurface, ServiceAreaCommandsSurface, ServiceAreasRead, SettlementSurface, WeightReviewSurface } from "./provider-money-surfaces"
 import { InspectionSurface } from "./inspection-surfaces"
 import { ProposeRightSizingSurface, RightSizingSurface } from "./right-sizing-surfaces"
+import { SalesPrimarySurface, SalesRowSurface } from "./sales-surfaces"
 import { ScaleHousePrimarySurface, ScaleHouseRowSurface } from "./scale-house-surfaces"
 import { SensorPairingSurface } from "./sensor-surfaces"
 import { InviteTeamMemberSurface, TeamMemberCommandsSurface } from "./team-surfaces"
@@ -129,6 +130,17 @@ export function genericEditOffered(surface: CommandSurface | undefined, record: 
   return typeof surface?.genericEdit === "function" && record != null && surface.genericEdit(record)
 }
 
+/**
+ * Whether a module keeps the generic Edit for some of its rows, offered in a
+ * row's details where the surface's rule reads the row (M7 of #293): with a
+ * form that writes and the edit grant, whatever its list draws. A module with
+ * no rich table has no row menu, yet its details edit the rows the rule keeps
+ * (an open inspection, an undecided application).
+ */
+export function someRowsEditable(surface: CommandSurface | undefined, formWrites: boolean, granted: boolean): boolean {
+  return formWrites && granted && typeof surface?.genericEdit === "function"
+}
+
 export function primaryGranted(surface: CommandSurface | undefined, module: ModuleLocation, grants: Grants | null): boolean {
   return (surface?.primaryActions ?? [{ module, action: "create" }]).some((action) => mayTake(grants, action))
 }
@@ -141,6 +153,14 @@ export function primaryOf(surface: CommandSurface | undefined, granted: boolean,
 
 export function initialFiltersOf(surface: CommandSurface | undefined): BusinessFilters {
   return { ...emptyBusinessFilters, ...surface?.list?.initial }
+}
+
+const fact = (key: string) => (record: BusinessRecord) => singleFilterValue(record.facts[key])
+
+/** The leads and the quotations in one list: filtered by their kind, their status, and a lead's source. */
+const SALES_LIST: ModuleList = {
+  readers: (): FilterValueReaders => ({ kinds: fact("Kind"), statuses: (record) => [record.status], sources: fact("Source") }),
+  initial: {},
 }
 
 const TEAM_LIST: ModuleList = {
@@ -200,6 +220,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "operate.inspections": { primary: "form", rowActions: InspectionSurface, genericEdit: inspectionOpen },
   // M23b of #293: proposals the run makes, Propose now the primary; approved or dismissed in their details.
   "customers.right-sizing": { primary: ProposeRightSizingSurface, rowActions: RightSizingSurface },
+  // M9 of #293: a lead and a quotation each by its own dialog — New lead the primary, New quotation beside it — and moved, corrected and quoted in their details; the list filters the two kinds by their Kind.
+  "customers.sales": { primary: SalesPrimarySurface, rowActions: SalesRowSurface, list: SALES_LIST },
   // Slice 8 (#182, #147): a ticket opened by the office's own form and worked
   // in its own details (LiveTicketDetailsDialog), the list opening on the open
   // ones; an alert raised by hand and moved by its commands, the queue
