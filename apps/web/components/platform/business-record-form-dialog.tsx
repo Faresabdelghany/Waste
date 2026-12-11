@@ -236,7 +236,7 @@ function MultiSelectField({
               ? summary
               : options.length > 0
                 ? field.placeholder ?? `Select ${field.label.toLowerCase()}`
-                : "No permitted options"}
+                : field.emptyLabel ?? "No permitted options"}
           </span>
           <CaretDown className="size-4 shrink-0 opacity-50" />
         </Button>
@@ -738,7 +738,7 @@ export function BusinessRecordFormDialog({
                                     options.length > 0
                                       ? field.placeholder ??
                                         `Select ${field.label.toLowerCase()}`
-                                      : "No permitted options"
+                                      : field.emptyLabel ?? "No permitted options"
                                   }
                                 />
                               </SelectTrigger>

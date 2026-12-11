@@ -51,6 +51,8 @@ export type BusinessFormField = {
   readOnly?: boolean
   description?: string
   placeholder?: string
+  /** What a picker says when none of its module's rows is offered; "No permitted options" otherwise. */
+  emptyLabel?: string
   defaultValue?: string | boolean
   options?: readonly BusinessFormOption[]
   /**

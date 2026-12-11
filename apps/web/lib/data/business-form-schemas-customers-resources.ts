@@ -3,6 +3,7 @@ import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
+import { BALE_STATION_FIELD, NO_TRANSFER_STATION, TRANSFER_STATION_WHERE } from "@/lib/data/commodities"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
 const projectRelation = moduleAt("configure.organization")
@@ -1855,14 +1856,14 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
     submitLabel: "Save bale",
     nameField: "location",
-    contextFieldIds: ["gradeId", "unloadingStationId"],
+    contextFieldIds: ["gradeId", BALE_STATION_FIELD],
     sections: [
       {
         id: "bale",
         title: "Bale",
         fields: [
           { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: "unloadingStationId", label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), description: "Bales are pressed only where material is held." },
+          { id: BALE_STATION_FIELD, label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), emptyLabel: NO_TRANSFER_STATION, description: TRANSFER_STATION_WHERE },
           { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
           { id: "netKg", label: "Net", type: "number", required: true, min: 1, unit: "kg" },
           { id: "baledAt", label: "Pressed", type: "datetime", required: true, description: "On the project's clock." },

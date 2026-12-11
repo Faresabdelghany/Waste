@@ -1,3 +1,5 @@
+import { BALE_STATION_FIELD } from "@/lib/data/commodities"
+import { isTransferStation } from "@/lib/data/haul-out"
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
 
 import { workspaceSpec } from "./spec"
@@ -85,6 +87,8 @@ export const RESOURCES = workspaceSpec("resources", {
     },
     depots: {
       shown: "tab",
+      // A bale's station is a transfer station alone; the API refuses a depot or any other unloading station.
+      picked: { offers: (fieldId, record) => fieldId !== BALE_STATION_FIELD || isTransferStation(record) },
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",

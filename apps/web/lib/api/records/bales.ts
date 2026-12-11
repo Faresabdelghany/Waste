@@ -15,7 +15,7 @@
 import type { Bale, CommodityStock, CommodityStockRow } from "@waste/contracts/commodities"
 import { baleLabel } from "@waste/domain/numbering"
 
-import { BALE_PREFIX, BALE_RECORD_KIND, BALE_STATUS_LABELS, BALES_MODULE, VOID_BALE, wholeKilograms } from "@/lib/data/commodities"
+import { BALE_PREFIX, BALE_RECORD_KIND, BALE_STATION_FIELD, BALE_STATUS_LABELS, BALES_MODULE, VOID_BALE, wholeKilograms } from "@/lib/data/commodities"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 import { kilograms } from "@/lib/format/measures"
@@ -68,7 +68,7 @@ export function toBaleRecord(bale: Bale, context: MappingContext): RecordFields 
     recordKind: BALE_RECORD_KIND,
     submittedValues: {
       projectId: project.webId,
-      unloadingStationId: webIdVia(context, STATION_PREFIX, bale.unloadingStationId),
+      [BALE_STATION_FIELD]: webIdVia(context, STATION_PREFIX, bale.unloadingStationId),
       gradeId: webIdVia(context, GRADE_PREFIX, bale.gradeId),
       netKg: String(bale.netKg),
       baledAt: wallClockIn(bale.baledAt, timezone),
@@ -94,7 +94,7 @@ export const baleAdapter: ResourceAdapter<Bale> = {
   toCreateBody: (record, context) => {
     const projectId = projectServerIdOf(record, context)
     if (isLocalRefusal(projectId)) return projectId
-    const unloadingStationId = typedReference(record, "unloadingStationId", STATION_PREFIX, context, PICK_A_STATION) ?? refusal("unloadingStationId", PICK_A_STATION)
+    const unloadingStationId = typedReference(record, BALE_STATION_FIELD, STATION_PREFIX, context, PICK_A_STATION) ?? refusal(BALE_STATION_FIELD, PICK_A_STATION)
     if (isLocalRefusal(unloadingStationId)) return unloadingStationId
     const gradeId = typedReference(record, "gradeId", GRADE_PREFIX, context, PICK_A_GRADE) ?? refusal("gradeId", PICK_A_GRADE)
     if (isLocalRefusal(gradeId)) return gradeId
@@ -109,7 +109,7 @@ export const baleAdapter: ResourceAdapter<Bale> = {
   },
   toPatchBody: (before, after) => {
     if (projectMoved(before, after)) return refusal("projectId", BALE_SET_ONCE)
-    for (const key of ["unloadingStationId", "gradeId", "baledAt"]) {
+    for (const key of [BALE_STATION_FIELD, "gradeId", "baledAt"]) {
       if (typed(before, key) !== typed(after, key)) return refusal(key, BALE_SET_ONCE)
     }
     const netKg = netOf(after)

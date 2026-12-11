@@ -23,7 +23,7 @@ import {
 } from "@waste/contracts/commodities"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { baleCommandsOffered, CANCEL_CONTRACT, CHANGE_PRICE, contractCommandsOffered, VOID_BALE, wholeKilograms } from "../../data/commodities"
+import { BALE_STATION_FIELD, baleCommandsOffered, CANCEL_CONTRACT, NO_TRANSFER_STATION, CHANGE_PRICE, contractCommandsOffered, VOID_BALE, wholeKilograms } from "../../data/commodities"
 import { createMasterDataRecord, masterDataKindOf } from "../../data/master-data"
 import { isLocalRefusal, type LocalRefusal } from "@/lib/records/fields"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
@@ -124,13 +124,15 @@ describe("a bale on the adapter", () => {
     assert.equal(record.facts.Pressed, "2026-10-28 14:30", "Copenhagen's clock, an hour ahead in October")
     assert.equal(record.facts.Location, "Bay 3")
     assert.equal(record.submittedValues?.baledAt, "2026-10-28T14:30")
+    // Read back under the form's station field, so an edit keeps it.
+    assert.equal(record.submittedValues?.transferStationId, `station-${SERVER.station}`)
     const voided = recordFrom(baleAdapter, { ...bale, status: "voided", voidedAt: "2026-10-29T08:00:00.000Z", voidReason: "Pressed on the wrong grade" }, context)
     assert.equal(voided.status, "Voided")
     assert.equal(voided.description, "Voided: Pressed on the wrong grade")
   })
 
   test("is pressed with the body the contract takes, the instant the project's", () => {
-    const typed: BusinessRecord = { ...projectRow, id: "bales-1", name: "", projectIds: [WEB.project], submittedValues: { projectId: WEB.project, unloadingStationId: WEB.station, gradeId: WEB.grade, netKg: "480", baledAt: "2026-10-28T14:30", location: "Bay 3" } }
+    const typed: BusinessRecord = { ...projectRow, id: "bales-1", name: "", projectIds: [WEB.project], submittedValues: { projectId: WEB.project, transferStationId: WEB.station, gradeId: WEB.grade, netKg: "480", baledAt: "2026-10-28T14:30", location: "Bay 3" } }
     assert.deepEqual(BaleCreate.parse(baleAdapter.toCreateBody?.(typed, context)), {
       projectId: SERVER.project,
       unloadingStationId: SERVER.station,
@@ -151,7 +153,7 @@ describe("a bale on the adapter", () => {
     const edit = (values: Record<string, string>) => ({ ...before, submittedValues: { ...before.submittedValues, ...values } })
     assert.deepEqual(BalePatch.parse(baleAdapter.toPatchBody?.(before, edit({ netKg: "470", location: "" }), context)), { netKg: 470, location: null })
     assert.equal(baleAdapter.toPatchBody?.(before, edit({}), context), null)
-    for (const key of ["unloadingStationId", "gradeId", "baledAt"]) assert.equal(refusalOf(baleAdapter.toPatchBody?.(before, edit({ [key]: "x" }), context)).message, BALE_SET_ONCE)
+    for (const key of ["transferStationId", "gradeId", "baledAt"]) assert.equal(refusalOf(baleAdapter.toPatchBody?.(before, edit({ [key]: "x" }), context)).message, BALE_SET_ONCE)
   })
 
   test("is voided saying why, offered only while it stands", () => {
@@ -271,5 +273,23 @@ describe("New sales contract's period", () => {
     const { getBusinessFormSchema } = await import("../../data/business-form-schemas")
     const rules = getBusinessFormSchema("commercial", "sales-contracts")?.validationRules ?? []
     assert.deepEqual(rules, [{ type: "date-order", startField: "validFrom", endField: "lastDay", allowSame: true, message: "The last day in force is on or after the first" }])
+  })
+})
+
+describe("Press bale's station", () => {
+  test("is offered transfer stations alone, and says so when the project has none", async () => {
+    const { getBusinessFormSchema } = await import("../../data/business-form-schemas")
+    const { moduleSpecOfKey } = await import("@/lib/modules/manifest")
+    const field = getBusinessFormSchema("resources", "bales")?.sections.flatMap((section) => section.fields).find((candidate) => candidate.label === "Transfer station")
+    assert.equal(field?.id, BALE_STATION_FIELD)
+    assert.equal(field?.emptyLabel, NO_TRANSFER_STATION)
+    const offers = moduleSpecOfKey("resources.depots")?.picked?.offers
+    assert.ok(offers)
+    const place = (values: Record<string, unknown>) => ({ id: "location-1", submittedValues: values }) as unknown as BusinessRecord
+    assert.equal(offers(BALE_STATION_FIELD, place({ locationType: "unloading", transferStation: true })), true)
+    assert.equal(offers(BALE_STATION_FIELD, place({ locationType: "unloading", transferStation: false })), false)
+    assert.equal(offers(BALE_STATION_FIELD, place({ locationType: "depot" })), false)
+    // A route's unloading station is offered as before.
+    assert.equal(offers("unloadingStationId", place({ locationType: "unloading", transferStation: false })), true)
   })
 })
