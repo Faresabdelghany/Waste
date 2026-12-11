@@ -35,13 +35,13 @@ import { customer, property, sharedCollectionPoint } from "@waste/db/schema/cust
 import { message, messageTemplate } from "@waste/db/schema/messaging"
 import { notificationRule, notificationRuleArea } from "@waste/db/schema/notifications"
 import { outboxEvent, pickup, proofOfService, route, unload } from "@waste/db/schema/execution"
-import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine, priceList, priceListRow, ticketKindProduct, weightReview } from "@waste/db/schema/finance"
+import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine, priceList, priceListRow, serviceArea, serviceAreaAssignment, serviceProviderPrice, settlement, settlementLine, settlementStatement, ticketKindProduct, weightReview } from "@waste/db/schema/finance"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { dropOffPoint, dropOffPointFraction } from "@waste/db/schema/drop-off-points"
 import { accessCredential, siteVisit, siteVisitFraction, visitRule, visitRuleFreeFraction, visitRuleStep } from "@waste/db/schema/site-visits"
 import { vehicleType } from "@waste/db/schema/fleet-types"
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
-import { company, project } from "@waste/db/schema/organisation"
+import { company, project, serviceProvider } from "@waste/db/schema/organisation"
 import { pickupExceptionRule, pickupExceptionRuleStep } from "@waste/db/schema/pickup-exceptions"
 import { unloadingStation, warehouse } from "@waste/db/schema/places"
 import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-areas"
@@ -431,6 +431,9 @@ export async function seedCorrectionProof(pool: Database, tenant: FinanceTenant,
 
 /** Deletes everything of the company, the ledgers as the owner first, children before parents. */
 export async function dropFinanceTenant(pool: Database, owner: Database, companyId: string): Promise<void> {
+  // A closed settlement's statements (#291 C25), a ledger naming the settlement, and its lines, which name the billable events: both before the events.
+  await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
+  await owner.db.delete(settlementLine).where(eq(settlementLine.companyId, companyId))
   await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
   await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
   await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
@@ -445,6 +448,12 @@ export async function dropFinanceTenant(pool: Database, owner: Database, company
   await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
   await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
   await withCompany(pool.db, companyId, async (tx: Tx) => {
+    // A settlement names its assignment, the assignment its area and its provider, a provider price its assignment and its product.
+    await tx.delete(settlement).where(eq(settlement.companyId, companyId))
+    await tx.delete(serviceProviderPrice).where(eq(serviceProviderPrice.companyId, companyId))
+    await tx.delete(serviceAreaAssignment).where(eq(serviceAreaAssignment.companyId, companyId))
+    await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
+    await tx.delete(serviceProvider).where(eq(serviceProvider.companyId, companyId))
     await tx.delete(billingRun).where(eq(billingRun.companyId, companyId))
     await tx.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
     // Recycling-centre visits (M4 of #293): a charge names its visit, and a visit its site, its credential, its agreement and its property.

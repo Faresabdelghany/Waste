@@ -438,6 +438,10 @@ _Avoid_: Settlement, billable event
 The period calculation and record of amounts due to or from a service provider.
 _Avoid_: Invoice, service provider price
 
+**Settlement Statement**:
+A closed Settlement frozen as the self-billing document the company issues to the service provider, numbered `SB-<n>`, one per close; a reopening supersedes it and never withdraws it.
+_Avoid_: Provider invoice, credit note, Settlement
+
 **Price List**:
 An effective-dated set of explainable customer pricing rules and price rows.
 _Avoid_: Service provider price, invoice
