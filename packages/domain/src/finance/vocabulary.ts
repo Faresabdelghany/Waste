@@ -82,6 +82,10 @@ export const INDEX_SKIP_REASONS = ["starts-on-index-day", "scheduled", "product-
 export const PAYMENT_REFERENCE_SCHEMES = ["none", "fik-71", "fik-75"] as const
 /** Where a payment came from (#291 C6): registered by the office, or a line of an imported bank statement. A card provider (#293 M15) is a later value here. */
 export const PAYMENT_SOURCES = ["manual", "bank-file"] as const
+/** Why a document was delivered (#291 C16): e-mailed on its issue by the worker, or sent again by the office. */
+export const INVOICE_DELIVERY_TRIGGERS = ["issued", "resend"] as const
+/** How a delivery stands (#291 C16): its message waiting for the send, sent, or failed — past its attempts, or never queued since the payer had no address. A reading of the delivery's message, never a column. */
+export const INVOICE_DELIVERY_STATUSES = ["sending", "sent", "failed"] as const
 /** Why the office paid a payer's credit back (#429): paid more than was owed, credited after paying, paid the same twice, no longer a customer, or another reason its note says. */
 export const REFUND_REASONS = ["overpaid", "credited", "paid-twice", "account-closed", "other"] as const
 
@@ -101,6 +105,8 @@ export type IndexBase = (typeof INDEX_BASES)[number]
 export type IndexSkipReason = (typeof INDEX_SKIP_REASONS)[number]
 export type PaymentReferenceScheme = (typeof PAYMENT_REFERENCE_SCHEMES)[number]
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number]
+export type InvoiceDeliveryTrigger = (typeof INVOICE_DELIVERY_TRIGGERS)[number]
+export type InvoiceDeliveryStatus = (typeof INVOICE_DELIVERY_STATUSES)[number]
 export type RefundReason = (typeof REFUND_REASONS)[number]
 
 /** The statuses a Settlement is recalculated in: open, or calculated and not yet closed. A value of `SETTLEMENT_STATUSES`, not a vocabulary. */
@@ -134,5 +140,7 @@ export const FINANCE_VOCABULARIES = {
   INDEX_SKIP_REASONS,
   PAYMENT_REFERENCE_SCHEMES,
   PAYMENT_SOURCES,
+  INVOICE_DELIVERY_TRIGGERS,
+  INVOICE_DELIVERY_STATUSES,
   REFUND_REASONS,
 } as const satisfies Record<string, readonly [string, ...string[]]>

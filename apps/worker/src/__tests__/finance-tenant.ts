@@ -31,7 +31,8 @@ import { role, roleGrant, userAccount } from "@waste/db/schema/access"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { containerType, product, wasteFraction } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, customerContact, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { invoiceDelivery } from "@waste/db/schema/invoice-delivery"
 import { message, messageTemplate } from "@waste/db/schema/messaging"
 import { notificationRule, notificationRuleArea } from "@waste/db/schema/notifications"
 import { outboxEvent, pickup, proofOfService, route, unload } from "@waste/db/schema/execution"
@@ -432,6 +433,8 @@ export async function seedCorrectionProof(pool: Database, tenant: FinanceTenant,
 /** Deletes everything of the company, the ledgers as the owner first, children before parents. */
 export async function dropFinanceTenant(pool: Database, owner: Database, companyId: string): Promise<void> {
   await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
+  // An invoice's deliveries (C16 of #291), a ledger naming the document and its message.
+  await owner.db.delete(invoiceDelivery).where(eq(invoiceDelivery.companyId, companyId))
   await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
   await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
   await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
@@ -496,6 +499,7 @@ export async function dropFinanceTenant(pool: Database, owner: Database, company
     await tx.delete(product).where(eq(product.companyId, companyId))
     await tx.delete(property).where(eq(property.companyId, companyId))
     await tx.delete(sharedCollectionPoint).where(eq(sharedCollectionPoint.companyId, companyId))
+    await tx.delete(customerContact).where(eq(customerContact.companyId, companyId))
     await tx.delete(customer).where(eq(customer.companyId, companyId))
     await tx.delete(containerType).where(eq(containerType.companyId, companyId))
     await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, companyId))
