@@ -21,7 +21,11 @@
 //   (`withCreated`), since the address bar, the selection and its links
 //   already carry it, across every read again of its module (`mapModule`,
 //   #240), as every row keeps the id it was first read under; the adapter's
-//   id is the next session's.
+//   id is the next session's. That one is its lasting id (`lastingIds`,
+//   #674), and an address names the row by it (`addressIdOf`): the minted id
+//   means nothing to another session, and an address is what a person
+//   copies to a colleague. Either id finds the row this session
+//   (`heldIdOf`).
 //
 //   A write is optimistic and reconciled: the record the workspace handed
 //   over replaces the row at once, so a form closes on a list that already
@@ -97,6 +101,12 @@ export type ModuleState = {
   loadedAt: number | null
   /** What the last read's mapping read beside the module's own rows; absent until a read has landed. */
   reads?: MappingReads
+  /**
+   * The id a session holding none of the module's rows reads a row under, by
+   * the web id this one holds it under, for each row where the two differ —
+   * one made this session, under its minted id (#674); absent where none does.
+   */
+  lastingIds?: ReadonlyMap<string, string>
 }
 
 /**
@@ -367,7 +377,7 @@ function rowsById(records: readonly BusinessRecord[]): ReadonlyMap<string, Busin
   return index
 }
 
-export type LoadResult = { records: BusinessRecord[]; serverIds: Map<string, string>; reads?: MappingReads }
+export type LoadResult = { records: BusinessRecord[]; serverIds: Map<string, string>; reads?: MappingReads; lastingIds?: Map<string, string> }
 
 export type LoadOptions = {
   state: ServerRecordsState
@@ -420,6 +430,9 @@ export function mapModule(module: ServerModule, lists: ModuleLists, { state, now
   const held = state.get(key)
   const heldIds = heldIdsOf(held, lists)
   const claimed = new Set(heldIds.values())
+  // The ids a session holding none of these rows reads them under, as far as the read has come, and where a row's is not the id held here (#674).
+  const firstReadIds = new Set<string>()
+  const lastingIds = new Map<string, string>()
   const noted = noting()
   const today = (timezone: string | undefined) => {
     const day = dayIn(now ?? new Date(), timezone)
@@ -437,13 +450,22 @@ export function mapModule(module: ServerModule, lists: ModuleLists, { state, now
       // write or a command looks the server id up by it and would reach the
       // wrong row.
       const id = heldIds.get(resource.id) ?? (serverIds.has(mapped.id) || claimed.has(mapped.id) ? webIdOf(adapter.prefix, resource.id) : mapped.id)
+      // The same rule in a session that holds nothing yet, where only the rows listed before it hold an id.
+      const lasting = firstReadIds.has(mapped.id) ? webIdOf(adapter.prefix, resource.id) : mapped.id
+      firstReadIds.add(lasting)
+      if (lasting !== id) lastingIds.set(id, lasting)
       const record = id === mapped.id ? mapped : { ...mapped, id }
       records.push(record)
       serverIds.set(record.id, resource.id)
       byServerId.set(resource.id, record)
     }
   }
-  return { records: keptWhereSame(held?.status === "ready" ? held.records : [], records), serverIds, reads: readsOf(noted, began, key) }
+  return {
+    records: keptWhereSame(held?.status === "ready" ? held.records : [], records),
+    serverIds,
+    reads: readsOf(noted, began, key),
+    ...(lastingIds.size === 0 ? {} : { lastingIds }),
+  }
 }
 
 export async function loadModule(client: ApiClient, module: ServerModule, options: LoadOptions): Promise<LoadResult> {
@@ -501,7 +523,15 @@ export function loading(module: ModuleState): ModuleState {
 }
 
 export function loaded(result: LoadResult, now: number): ModuleState {
-  return { status: "ready", records: result.records, serverIds: result.serverIds, problem: null, loadedAt: now, ...(result.reads === undefined ? {} : { reads: result.reads }) }
+  return {
+    status: "ready",
+    records: result.records,
+    serverIds: result.serverIds,
+    problem: null,
+    loadedAt: now,
+    ...(result.reads === undefined ? {} : { reads: result.reads }),
+    ...(result.lastingIds === undefined ? {} : { lastingIds: result.lastingIds }),
+  }
 }
 
 /** Whether a row reads now as it did to the mapping that named it: there still, or not there still, and the same in every field it read. */
@@ -766,7 +796,18 @@ export function withRecord(module: ModuleState, record: BusinessRecord, serverId
 export function withoutRecord(module: ModuleState, recordId: string): ModuleState {
   const serverIds = new Map(module.serverIds)
   serverIds.delete(recordId)
-  return { ...module, records: module.records.filter((candidate) => candidate.id !== recordId), serverIds }
+  return { ...withLastingId(module, recordId, undefined), records: module.records.filter((candidate) => candidate.id !== recordId), serverIds }
+}
+
+/** The module with the lasting id of the row held under `webId` noted, or dropped where it is undefined. */
+function withLastingId(module: ModuleState, webId: string, lasting: string | undefined): ModuleState {
+  if (module.lastingIds?.get(webId) === lasting) return module
+  const lastingIds = new Map(module.lastingIds)
+  if (lasting === undefined) lastingIds.delete(webId)
+  else lastingIds.set(webId, lasting)
+  const next: ModuleState = { ...module, lastingIds }
+  if (lastingIds.size === 0) delete next.lastingIds
+  return next
 }
 
 /**
@@ -776,14 +817,42 @@ export function withoutRecord(module: ModuleState, recordId: string): ModuleStat
  * in the address bar, selected it and may have linked to it, and the
  * prototype treats a minted id as canonical — across every read again of the
  * module in the session (`mapModule`, #240); the adapter's own id
- * (`<prefix>-<uuid>`) is the next session's. The server id is
+ * (`<prefix>-<uuid>`) is the next session's, noted as the row's lasting id
+ * for its address (#674). The server id is
  * what the row is written under either way. A read that landed before the
  * answer holds the row already, under the adapter's id: the minted one takes
  * its place, so one server row is one row here.
  */
 export function withCreated(module: ModuleState, optimisticId: string, written: BusinessRecord, serverId: string): ModuleState {
   const readFirst = [...module.serverIds].filter(([webId, id]) => id === serverId && webId !== optimisticId).map(([webId]) => webId)
-  return withRecord(readFirst.reduce(withoutRecord, module), { ...written, id: optimisticId }, serverId)
+  const created = withRecord(readFirst.reduce(withoutRecord, module), { ...written, id: optimisticId }, serverId)
+  // A row written as typed (a create whose answer could not be mapped) has no adapter's id yet: the module's read again brings it.
+  return withLastingId(created, optimisticId, written.id === optimisticId ? undefined : written.id)
+}
+
+/**
+ * The id an address names a row by (#674): the one every session reads it
+ * under. A row made this session is held under the id the workspace minted
+ * for it, which no other session knows, so its address is its lasting id —
+ * the adapter's, as the create's answer or a read again mapped it — unless
+ * another row is held under that id here, which an address naming it would
+ * open instead. Every other row's is the id it is held under.
+ */
+export function addressIdOf(module: ModuleState, webId: string): string {
+  const lasting = module.lastingIds?.get(webId)
+  return lasting === undefined || rowsById(module.records).has(lasting) ? webId : lasting
+}
+
+/**
+ * The web id the store holds the row an address names under (#674): the
+ * address's own where a row is held under it, else the row it is the lasting
+ * id of — one made this session, named as another session names it — else
+ * the address's own, which no row holds.
+ */
+export function heldIdOf(module: ModuleState, addressId: string): string {
+  if (rowsById(module.records).has(addressId)) return addressId
+  for (const [webId, lasting] of module.lastingIds ?? []) if (lasting === addressId) return webId
+  return addressId
 }
 
 export type WriteOutcome =

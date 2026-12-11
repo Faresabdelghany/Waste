@@ -25,6 +25,7 @@ import {
   PushPin,
   ShieldCheck,
   Star,
+  WarningCircle,
 } from "@phosphor-icons/react/dist/ssr"
 
 import {
@@ -134,7 +135,9 @@ import {
 import { awaitedRowsSentence, recordCountLabel } from "@/lib/table-copy"
 import { cn, slugify } from "@/lib/utils"
 import { createModuleSync } from "@/lib/url/module-sync"
+import { addressedQuery, recordNotFound, rowsAllIn } from "@/lib/url/record-address"
 import { CONTENT_FRAME, PageActions, PageTopBar, PillTab, PillTabsList, TableCard } from "@/components/page-layout"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -226,7 +229,7 @@ import {
 } from "@/components/waste/scheme-create-flow"
 import { CollectionGroupsEditorDialog } from "@/components/waste/collection-groups-editor"
 import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
-import { useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
+import { useBusinessRecordsHydrated, useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
@@ -331,13 +334,19 @@ function WorkspaceQuerySync({
   landingModuleId,
   onModuleChange,
   onRecordOpen,
+  onRecordUnresolved,
   resolveRecord,
+  addressIdOf,
 }: {
   workspace: WorkspaceDefinition
   landingModuleId: string
   onModuleChange: (moduleId: string) => void
   onRecordOpen: (record: BusinessRecord | null) => void
+  /** The record the address names in the module it names, while that module holds no such row; null otherwise (#674). */
+  onRecordUnresolved: (recordId: string | null) => void
   resolveRecord: (moduleId: string, recordId: string) => BusinessRecord | null
+  /** The id an address names a record of a module by: the one every session reads it under (#674). */
+  addressIdOf: (moduleId: string, recordId: string) => string
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -370,16 +379,31 @@ function WorkspaceQuerySync({
         ? resolveRecord(requestedModule.id, requestedRecordId)
         : null
       onRecordOpen(requestedRecord ?? null)
+      // Said over the list rather than the list shown as if the address named nothing (#674); the workspace says it once the module's rows are all in.
+      onRecordUnresolved(requestedModuleId && requestedModule && !requestedRecord ? requestedRecordId : null)
+      // The address names the record as every session does (#674): one made
+      // this session was opened under the id minted for it, which a
+      // colleague's session would not find. Replaced in place — no history
+      // entry, nothing remounted — once retired ids are rewritten, below.
+      const addressId = requestedModule && requestedRecord ? addressIdOf(requestedModule.id, requestedRecord.id) : null
+      const addressed = hasLegacyParams || addressId === null ? null : addressedQuery(searchParams, addressId)
+      if (addressed !== null) window.history.replaceState(null, "", `${pathname}?${addressed}`)
     } else {
       onRecordOpen(null)
+      onRecordUnresolved(null)
     }
   }, [
+    addressIdOf,
+    hasLegacyParams,
     landingModuleId,
     onModuleChange,
     onRecordOpen,
+    onRecordUnresolved,
+    pathname,
     resolveRecord,
     requestedModuleId,
     requestedRecordId,
+    searchParams,
     workspace,
   ])
 
@@ -808,7 +832,7 @@ export function BusinessWorkspace({
 }: BusinessWorkspaceProps) {
   const actorName = useActorName()
   const sourceWorkspace = getWorkspaceDefinition(workspaceId)
-  const { getRecords, upsertRecord } = useBusinessRecordStore()
+  const { getRecords, upsertRecord, addressIdOf, recordIdAt } = useBusinessRecordStore()
   // Whether a guided scheme's zero match is evidence: the API's containers placed (#207).
   const containersPlaced = useContainersPlaced()
   // Whether the adapter is on (Issue #81): what the switched modules' own surfaces show, and fixture mode does not.
@@ -890,6 +914,8 @@ export function BusinessWorkspace({
     [recordsAt],
   )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
+  // The record the address names that the module it names does not hold (#674).
+  const [unresolvedRecordId, setUnresolvedRecordId] = useState<string | null>(null)
   const [editingRecord, setEditingRecord] = useState<BusinessRecord | null>(null)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
   // A governed action's write out to the API: its dialog's confirm waits (#210).
@@ -1265,6 +1291,12 @@ export function BusinessWorkspace({
   const rowsAwaited = awaitedRowsSentence(activeModuleOnApi)
   // Where no API is configured a switched module has nothing to show or make: its table says so, and no action stands over it.
   const keptOnApi = activeModuleOnApi?.status === "kept-on-api"
+  // A record the address names that the module does not hold, once its rows are all in: said over the list, not left for the list to stand in for it (#674).
+  const browserRecordsLoaded = useBusinessRecordsHydrated()
+  const missingRecord =
+    unresolvedRecordId !== null && selectedRecord === null && rowsAllIn(activeModuleOnApi, browserRecordsLoaded)
+      ? recordNotFound(activeModule.entityLabel, unresolvedRecordId)
+      : null
   // Queue vs rich vs standard table is a property of the module, never of the
   // viewing persona (lib/data/business-view-kinds.ts) — the operator's Tickets
   // page and the service provider workspace render the same rich record table.
@@ -1624,9 +1656,11 @@ export function BusinessWorkspace({
         (candidate) => candidate.id === moduleId,
       )
       if (!module) return null
+      // An address may name a record made this session by the id every session reads it under, the store's by the one minted for it (#674).
+      const heldId = recordIdAt(workspace.id, module.id, recordId)
       let record =
         getRecords(workspace.id, module.id).find(
-          (candidate) => candidate.id === recordId && recordAllowed(candidate),
+          (candidate) => candidate.id === heldId && recordAllowed(candidate),
         ) ?? null
       // Deep-linked schemes show the derived lifecycle status (issue #25)
       // and derived row context (issue #30) too.
@@ -1653,7 +1687,12 @@ export function BusinessWorkspace({
       }
       return record
     },
-    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, workspace],
+    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, recordIdAt, workspace],
+  )
+
+  const addressIdOfRecord = useCallback(
+    (moduleId: string, recordId: string) => addressIdOf(workspace.id, moduleId, recordId),
+    [addressIdOf, workspace.id],
   )
 
   const openRecord = (record: BusinessRecord) => {
@@ -3330,6 +3369,21 @@ export function BusinessWorkspace({
         )}
       </header>
 
+      {missingRecord && (
+        <div className="px-4 pt-3">
+          <Alert>
+            <WarningCircle />
+            <AlertTitle>{missingRecord.title}</AlertTitle>
+            <AlertDescription>
+              <p>{missingRecord.description}</p>
+              <Button variant="outline" size="sm" className="mt-1" onClick={closeRecord}>
+                Show the list
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
+
       {isMapPlanningView && mapPlanningRecords ? (
         <MapPlanningView
           containers={mapPlanningRecords.containers}
@@ -4011,7 +4065,9 @@ export function BusinessWorkspace({
           landingModuleId={landingModuleId}
           onModuleChange={syncModuleFromQuery}
           onRecordOpen={setSelectedRecord}
+          onRecordUnresolved={setUnresolvedRecordId}
           resolveRecord={resolveWorkspaceRecord}
+          addressIdOf={addressIdOfRecord}
         />
       </Suspense>
     </div>
