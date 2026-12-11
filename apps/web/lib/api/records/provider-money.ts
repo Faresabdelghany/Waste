@@ -30,7 +30,7 @@
 // Ids, rule (b) of #81's plan closing with this slice: `provider-price-<uuid>`
 // and `settlement-<uuid>`; no fixture lends its id.
 import type { ServiceProviderPrice, ServiceProviderPriceCreate, ServiceProviderPriceIndex } from "@waste/contracts/service-provider-prices"
-import type { Settlement, SettlementDetail, SettlementEvent } from "@waste/contracts/settlements"
+import type { Settlement, SettlementDetail, SettlementEvent, SettlementStatement } from "@waste/contracts/settlements"
 import { priceEnded, priceEndedBy, SETTLEMENT_COMMANDS, settlementTransition, type SettlementCommand, type SettlementState } from "@waste/domain/finance/transitions"
 import { INDEX_BASES, SETTLEMENT_STATUSES } from "@waste/domain/finance/vocabulary"
 import { PRODUCT_UNITS } from "@waste/domain/registry/vocabulary"
@@ -54,7 +54,7 @@ import {
   SETTLEMENTS_MODULE,
 } from "@/lib/data/provider-money"
 
-import { command, create, get, listAll, patch } from "../client"
+import { command, create, get, getFile, listAll, patch, type ApiFile } from "../client"
 import { patchOf, said, type Client, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
 import { statusLabel, typed, webIdOf } from "@/lib/records/fields"
 import { shownOn } from "@/lib/format/clock"
@@ -296,6 +296,21 @@ export function settlementDetail(client: Client, serverId: string): Promise<Sett
 /** `GET /settlements/:id/events`: the settlement's history, oldest first. */
 export function settlementHistory(client: Client, serverId: string): Promise<SettlementEvent[]> {
   return listAll<SettlementEvent>(client, `/settlements/${serverId}/events`)
+}
+
+/** `GET /settlements/:id/statements` (#291 C25): the statements its closes issued, oldest first, each `superseded` once the settlement is reopened or closed again. */
+export function settlementStatements(client: Client, serverId: string): Promise<SettlementStatement[]> {
+  return listAll<SettlementStatement>(client, `/settlements/${serverId}/statements`)
+}
+
+/** One statement's PDF, rendered by the API from the statement as it was issued: the self-billing document the provider is told. */
+export function settlementStatementDocument(client: Client, statementId: string): Promise<ApiFile> {
+  return getFile(client, `/settlement-statements/${statementId}/document`, "application/pdf")
+}
+
+/** What a statement's line in a settlement's details says: its number, its day and its total, and whether a later close or a reopening has superseded it. */
+export function statementLine(statement: Pick<SettlementStatement, "label" | "issuedOn" | "lineCount" | "netMinor" | "currency" | "superseded">): string {
+  return `${statement.label} · issued ${statement.issuedOn} · ${statement.lineCount} line${statement.lineCount === 1 ? "" : "s"}, ${formatMinor(statement.netMinor, statement.currency)}${statement.superseded ? " · superseded" : ""}`
 }
 
 /** What a patch of a settlement is told: it moves by its commands. */

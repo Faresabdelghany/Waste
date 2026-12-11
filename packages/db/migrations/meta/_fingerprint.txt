@@ -3990,6 +3990,40 @@ index wms.settlement_line settlement_line_service_provider_price_id_idx CREATE I
 index wms.settlement_line settlement_line_settlement_id_billable_event_id_key CREATE UNIQUE INDEX settlement_line_settlement_id_billable_event_id_key ON wms.settlement_line USING btree (company_id, settlement_id, billable_event_id)
 trigger wms.settlement_line settlement_line_touch_updated_at enabled=O CREATE TRIGGER settlement_line_touch_updated_at BEFORE UPDATE ON wms.settlement_line FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.settlement_line settlement_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.settlement_statement kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
+column wms.settlement_statement 1 id uuid not-null default=wms.uuidv7()
+column wms.settlement_statement 2 company_id uuid not-null
+column wms.settlement_statement 3 project_id uuid not-null
+column wms.settlement_statement 4 recorded_at timestamp with time zone not-null default=now()
+column wms.settlement_statement 5 settlement_id uuid not-null
+column wms.settlement_statement 6 source_event_id uuid not-null
+column wms.settlement_statement 7 number integer not-null
+column wms.settlement_statement 8 issued_on date not-null
+column wms.settlement_statement 9 period_from date not-null
+column wms.settlement_statement 10 period_to date not-null
+column wms.settlement_statement 11 currency text not-null
+column wms.settlement_statement 12 line_count integer not-null
+column wms.settlement_statement 13 net_minor bigint not-null
+column wms.settlement_statement 14 closed_by uuid not-null
+column wms.settlement_statement 15 parties jsonb not-null
+column wms.settlement_statement 16 lines jsonb not-null
+constraint wms.settlement_statement settlement_statement_closed_by_fk FOREIGN KEY (company_id, closed_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.settlement_statement settlement_statement_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.settlement_statement settlement_statement_lines_shape CHECK (((jsonb_typeof(lines) = 'array'::text) AND (jsonb_array_length(lines) = line_count)))
+constraint wms.settlement_statement settlement_statement_number_key UNIQUE (company_id, number)
+constraint wms.settlement_statement settlement_statement_number_positive CHECK ((number > 0))
+constraint wms.settlement_statement settlement_statement_parties_shape CHECK (((NOT (jsonb_typeof((parties -> 'provider'::text)) IS DISTINCT FROM 'object'::text)) AND (NOT (jsonb_typeof((parties -> 'company'::text)) IS DISTINCT FROM 'object'::text)) AND (NOT (jsonb_typeof((parties -> 'serviceArea'::text)) IS DISTINCT FROM 'object'::text))))
+constraint wms.settlement_statement settlement_statement_period_shape CHECK ((period_to >= period_from))
+constraint wms.settlement_statement settlement_statement_pkey PRIMARY KEY (id)
+constraint wms.settlement_statement settlement_statement_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.settlement_statement settlement_statement_settlement_id_fk FOREIGN KEY (company_id, project_id, settlement_id) REFERENCES wms.settlement(company_id, project_id, id)
+index wms.settlement_statement settlement_statement_closed_by_idx CREATE INDEX settlement_statement_closed_by_idx ON wms.settlement_statement USING btree (company_id, closed_by)
+index wms.settlement_statement settlement_statement_number_key CREATE UNIQUE INDEX settlement_statement_number_key ON wms.settlement_statement USING btree (company_id, number)
+index wms.settlement_statement settlement_statement_pkey CREATE UNIQUE INDEX settlement_statement_pkey ON wms.settlement_statement USING btree (id)
+index wms.settlement_statement settlement_statement_project_id_idx CREATE INDEX settlement_statement_project_id_idx ON wms.settlement_statement USING btree (company_id, project_id)
+index wms.settlement_statement settlement_statement_settlement_id_idx CREATE INDEX settlement_statement_settlement_id_idx ON wms.settlement_statement USING btree (company_id, settlement_id, id)
+index wms.settlement_statement settlement_statement_source_event_id_idx CREATE UNIQUE INDEX settlement_statement_source_event_id_idx ON wms.settlement_statement USING btree (company_id, source_event_id)
+policy wms.settlement_statement settlement_statement_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.shared_collection_point kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.shared_collection_point 1 id uuid not-null default=wms.uuidv7()
 column wms.shared_collection_point 2 company_id uuid not-null
@@ -5503,4 +5537,5 @@ journal 1796991079016 d62512903cace8d3411a9e174626eedb5957bbe77881884010fe3163d5
 journal 1797001395116 e75b3235fe1e4ee1f85bc31c1bbfa63569be3dc7c17f6021d872135baf6a596e
 journal 1797003994618 4fb01205737d6611d551287296c956e4e7cc69a95f7e21d1998941de596b808b
 journal 1797004281921 c17b270eb51f1133a764836e99f85f2bf47ce909f6e110a88d0a4bdead1a1631
+journal 1797004847137 b8875e92de3f5c0224bd956812251d97d09e8a554d2cb1f1cb1e247fca37a959
 pgboss-version 42

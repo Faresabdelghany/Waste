@@ -386,6 +386,7 @@ GET /service-providers/{id} getServiceProvider bearer 200 400 401 403 404
 PATCH /service-providers/{id} patchServiceProvider bearer 200 400 401 403 404 409
 GET /sessions listSessions bearer 200 400 401 403
 GET /sessions/{id} getSession bearer 200 400 401 403 404
+GET /settlement-statements/{id}/document getSettlementStatementDocument bearer 200 304 400 401 403 404
 GET /settlements listSettlements bearer 200 400 401 403
 POST /settlements createSettlement bearer 201+Location 400 401 403 409
 GET /settlements/{id} getSettlement bearer 200 400 401 403 404
@@ -393,6 +394,7 @@ POST /settlements/{id}/calculate calculateSettlement bearer 200 400 401 403 404 
 POST /settlements/{id}/close closeSettlement bearer 200 400 401 403 404 409
 GET /settlements/{id}/events listSettlementEvents bearer 200 400 401 403 404
 POST /settlements/{id}/reopen reopenSettlement bearer 200 400 401 403 404
+GET /settlements/{id}/statements listSettlementStatements bearer 200 400 401 403 404
 GET /shared-collection-points listSharedCollectionPoints bearer 200 400 401 403
 POST /shared-collection-points createSharedCollectionPoint bearer 201+Location 400 401 403 409
 GET /shared-collection-points/{id} getSharedCollectionPoint bearer 200 400 401 403 404

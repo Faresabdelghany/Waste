@@ -848,6 +848,13 @@
       "when": 1797004281921,
       "tag": "0120_invoice_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1797004847137,
+      "tag": "0121_settlement_statement",
+      "breakpoints": true
     }
   ]
 }

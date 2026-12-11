@@ -53,6 +53,7 @@ import {
   settlement,
   settlementEvent,
   settlementLine,
+  settlementStatement,
   ticketKindProduct,
   weightReview,
 } from "@waste/db/schema/finance"
@@ -366,6 +367,8 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
     await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
     await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
+    // A closed settlement's statements (#291 C25), a ledger naming the settlement.
+    await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
     await owner.db.delete(settlementEvent).where(eq(settlementEvent.companyId, companyId))
     await owner.db.delete(weightReview).where(eq(weightReview.companyId, companyId))
     await owner.db.delete(planLeg).where(eq(planLeg.companyId, companyId))
