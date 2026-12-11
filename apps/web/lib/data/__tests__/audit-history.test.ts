@@ -132,4 +132,13 @@ describe("a row's history", () => {
       { label: "Location", before: null, after: '{"type":"Point","coordinates":[12.5,55.7]}' },
     ])
   })
+
+  test("an instant is said on the project's clock as the entry's own time, never the log's UTC spelling; a bare day stays as it is", () => {
+    const [entry] = read([event({ changed: { closed_at: [null, "2026-12-11T16:08:41.706+00:00"], status: ["open", "closed"], valid_from: ["2026-12-01", "2026-12-15"] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Closed at", before: null, after: "at 16:08" },
+      { label: "Status", before: "Open", after: "Closed" },
+      { label: "Valid from", before: "2026-12-01", after: "2026-12-15" },
+    ])
+  })
 })
