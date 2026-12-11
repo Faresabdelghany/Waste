@@ -607,6 +607,11 @@ export const teamUserAdapter: ResourceAdapter<User> = {
   // The accounts' history is `configure.access`'s, which a provider's role does not read: Settings › Users & roles shows it.
   auditTable: undefined,
   list: (client) => listAll<User>(client, "/users").then((users) => users.filter((user) => user.serviceProviderId !== null)),
+  // The team's table, its filter and its grouping read a member's role under `Role`, as a provider's user has always carried it; Settings' table reads `Roles`.
+  toRecord: (user, context) => {
+    const record = userAdapter.toRecord(user, context)
+    return { ...record, facts: { ...record.facts, Role: record.facts.Roles } }
+  },
 }
 
 /** The roles a team reads beside its members, to name them and to offer them; their history is Settings' too. */
