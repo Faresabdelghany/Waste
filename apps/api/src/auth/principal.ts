@@ -43,28 +43,44 @@
 // the context carries an error or the response is an error status, and
 // committed otherwise: a request that failed leaves nothing behind, whether
 // the handler threw a problem or returned one.
+//
+// An API Client (M8 of #293, ADR-0012) comes the same way with another
+// credential: a bearer token that begins `wsk_` is an API Key, never a JWT
+// (api-key.ts). The key names its company, and inside `withCompany` for it
+// the key's row is read by its id, its secret's hash compared, and the
+// account it belongs to resolved by the same function a Login's is, with two
+// differences: the account must be an API Client's, and the modules that
+// administer accounts are withheld from its grants (`machineGrants`). A key
+// malformed, unknown, revoked, of another company, or of a deactivated
+// client is one 401 with one sentence, `invalid_token`: a machine is never
+// told which, and never gets the account refusal a person's session ends on.
+// Each key's requests are counted against its own allowance a minute, a 429
+// with Retry-After beyond it, after the key is proven, so a key nobody holds
+// cannot spend another's allowance.
 import type { Database, Tx } from "@waste/db/client"
 import type { Actor } from "@waste/db/commands/shared"
-import { projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
+import { apiKey, projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
 import { driver } from "@waste/db/schema/fleet"
 import { company, project, serviceProvider } from "@waste/db/schema/organisation"
 import { withCompany } from "@waste/db/tenant"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
+import { API_KEY_REFUSED, machineGrants } from "@waste/domain/access/api-clients"
 import { PORTAL_CUSTOMER_CLAIM, PORTAL_LOGIN_ON_OFFICE_ROUTE } from "@waste/domain/access/portal"
 import type { Grant } from "@waste/domain/access/grants"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import type { DriverStatus } from "@waste/domain/resources/vocabulary"
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
 import type { MiddlewareHandler } from "hono"
 
 import { grantsOfRows } from "../access-shape"
 import { problem } from "../problem"
+import { isApiKey, presentedKey, secretMatches, type PresentedKey } from "./api-key"
 import { writtenBy } from "./audit"
 import { bearerToken, type VerifiedClaims, type Verifier } from "./verify"
 
 export type Principal = {
-  /** The auth user id: the token's `sub`, what `user_account.auth_user_id` is bound to. */
-  userId: string
+  /** The auth user id: the token's `sub`, what `user_account.auth_user_id` is bound to; null for an API Client, which no Login is bound to. */
+  userId: string | null
   /** The home company from the token, and the company the request's transaction is set to. */
   companyId: string
   user: { id: string; email: string; fullName: string; allProjects: boolean; primaryAdministrator: boolean }
@@ -77,6 +93,8 @@ export type Principal = {
   serviceProvider: { id: string; legalName: string } | null
   /** The driver profile bound to the account (`driver.user_account_id`) while it is `active`; null otherwise. The driver door resolves the whole profile itself (driver.ts). */
   driver: { id: string } | null
+  /** The API Key the request presented (M8 of #293); null for a Login's token. The account is the API Client's, in `user`. */
+  apiKey: { id: string } | null
 }
 
 /** The context variables an authenticated route reads: `c.get("principal")` and `c.get("tx")`, on a `Hono<AuthEnv>`. */
@@ -100,7 +118,13 @@ export const actorOf = (principal: Principal): Actor => ({ companyId: principal.
 
 /** The name of the security scheme in the OpenAPI document, and the requirement every authenticated route declares. */
 export const BEARER_AUTH = "bearerAuth"
-export const BEARER_SECURITY_SCHEME = { type: "http", scheme: "bearer", bearerFormat: "JWT" } as const
+export const BEARER_SECURITY_SCHEME = {
+  type: "http",
+  scheme: "bearer",
+  bearerFormat: "JWT or API key",
+  description:
+    "A signed-in user's Supabase access token (a JWT), or an API client's key (`wsk_…`, M8 of #293), which holds its role's grants in its one project, less `configure.access`. A key malformed, unknown, revoked or of a deactivated client is a 401 `invalid_token`; past its requests a minute, a 429 with Retry-After.",
+} as const
 export const BEARER_SECURITY = [{ [BEARER_AUTH]: [] }]
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -155,7 +179,31 @@ export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Pr
   // such: handing it to Postgres would be a 22P02 and a logged 500 for a
   // request that was only ever going to be refused.
   if (!UUID.test(userId)) return null
+  // A Login signs in as a person's account alone: the hook binds none to an API Client, and the shape check holds its `auth_user_id` null besides.
+  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.authUserId, userId), eq(userAccount.kind, "person")))
+  return resolved === null ? null : { ...resolved, userId, apiKey: null }
+}
 
+/**
+ * The Principal for an API Key as presented (M8 of #293), inside a
+ * transaction `withCompany` opened for the company the key names; null when
+ * that company holds no such key, the key is revoked, its secret is not the
+ * one whose hash the row keeps, or its API Client is deactivated. Its grants
+ * are its role's less the modules that administer accounts.
+ */
+export async function resolveApiClient(tx: Tx, { companyId, keyId, secret }: PresentedKey): Promise<Principal | null> {
+  const [key] = await tx
+    .select({ userAccountId: apiKey.userAccountId, secretSha256: apiKey.secretSha256 })
+    .from(apiKey)
+    .where(and(eq(apiKey.companyId, companyId), eq(apiKey.id, keyId), isNull(apiKey.revokedAt)))
+    .limit(1)
+  if (key === undefined || !secretMatches(secret, key.secretSha256)) return null
+  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.id, key.userAccountId), eq(userAccount.kind, "api-client")))
+  return resolved === null ? null : { ...resolved, grants: machineGrants(resolved.grants), userId: null, apiKey: { id: keyId } }
+}
+
+/** The account `which` names in the company, active, as a Principal but for its credential. */
+async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined): Promise<Omit<Principal, "userId" | "apiKey"> | null> {
   const [found] = await tx
     .select({
       id: userAccount.id,
@@ -183,7 +231,7 @@ export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Pr
     .innerJoin(role, and(eq(role.companyId, userAccount.companyId), eq(role.id, userAccount.roleId)))
     .innerJoin(company, eq(company.id, userAccount.companyId))
     .leftJoin(driver, and(eq(driver.companyId, companyId), eq(driver.userAccountId, userAccount.id), eq(driver.status, ACTIVE_DRIVER)))
-    .where(and(eq(userAccount.companyId, companyId), eq(userAccount.authUserId, userId), isNull(userAccount.deactivatedAt)))
+    .where(and(eq(userAccount.companyId, companyId), which, isNull(userAccount.deactivatedAt)))
     .limit(1)
   if (found === undefined) return null
 
@@ -211,7 +259,6 @@ export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Pr
           .limit(1)
 
   return {
-    userId,
     companyId: found.companyId,
     user: {
       id: found.id,
@@ -231,10 +278,15 @@ export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Pr
   }
 }
 
+/** What counts an API Key's requests a minute (the public door's `Allowance`, by the key's id). */
+export type KeyAllowance = { take(key: string): { allowed: true } | { allowed: false; retryAfterSeconds: number } }
+
 export type AuthenticateOptions = {
   /** The request pool, as the API role; every authenticated request is one of its transactions. */
   pool: Database
   verifier: Verifier
+  /** Each API Key's requests a minute (M8 of #293); unbounded where none is given, as in a test that does not count. */
+  apiKeyAllowance?: KeyAllowance
 }
 
 /** Thrown out of the transaction to roll it back when the response is already decided; never an Error, so nothing logs it. */
@@ -245,12 +297,10 @@ const CHALLENGE_INVALID_REQUEST = 'Bearer error="invalid_request"'
 const CHALLENGE_INVALID_TOKEN = 'Bearer error="invalid_token"'
 
 /**
- * The token's verified claims, or the 401 every door answers without one:
- * none sent, not one Bearer token, or one this project did not sign. The
- * office's guards and the portal's door (portal.ts) read the token through
- * this one function, so the three cannot disagree on what a usable token is.
+ * The Bearer credential a request presents, or the 401 every door answers
+ * without one: none sent, or not one Bearer credential.
  */
-export async function verifiedClaims(authorization: string | undefined, verifier: Verifier): Promise<VerifiedClaims> {
+function presentedBearer(authorization: string | undefined): string {
   const header = bearerToken(authorization)
   if (header.kind === "absent") {
     throw problem(401, {
@@ -261,7 +311,12 @@ export async function verifiedClaims(authorization: string | undefined, verifier
   if (header.kind === "malformed") {
     throw problem(401, { detail: header.detail, headers: { "www-authenticate": CHALLENGE_INVALID_REQUEST } })
   }
-  const verified = await verifier(header.token)
+  return header.token
+}
+
+/** An access token's verified claims, or the 401 for one this project did not sign. */
+async function claimsOfToken(token: string, verifier: Verifier): Promise<VerifiedClaims> {
+  const verified = await verifier(token)
   if (!verified.ok) {
     throw problem(401, { detail: verified.refusal.detail, headers: { "www-authenticate": CHALLENGE_INVALID_TOKEN } })
   }
@@ -269,11 +324,24 @@ export async function verifiedClaims(authorization: string | undefined, verifier
 }
 
 /**
+ * The token's verified claims, or the 401 every door answers without one:
+ * none sent, not one Bearer token, or one this project did not sign. The
+ * office's guards and the portal's door (portal.ts) read a token through
+ * these same two steps, so they cannot disagree on what a usable token is.
+ * An API Key (#396) is no access token, so the portal's door refuses one as
+ * a token this project did not sign.
+ */
+export async function verifiedClaims(authorization: string | undefined, verifier: Verifier): Promise<VerifiedClaims> {
+  return claimsOfToken(presentedBearer(authorization), verifier)
+}
+
+/**
  * The checks both guards make, spelled once so the two cannot drift: 401
- * without a usable token, 403 for a portal token, 403 without a company
- * claim, and — inside the transaction `withCompany` opens for the claim's
- * company — 403 without an active account there; then `within` runs in that
- * transaction with the Principal, and whatever it throws rolls it back.
+ * without a usable credential; an API Key's checks (`guardKey`); for an
+ * access token, 403 for a portal token, 403 without a company claim, and —
+ * inside the transaction `withCompany` opens for the claim's company — 403
+ * without an active account there; then `within` runs in that transaction
+ * with the Principal, and whatever it throws rolls it back.
  *
  * A portal token (#382) is refused before the database is asked, by its
  * claim, and as a plain 403 rather than the account's refusal: the Login is
@@ -282,8 +350,11 @@ export async function verifiedClaims(authorization: string | undefined, verifier
  * its Login anyway, so the lookup below would refuse it too; the claim makes
  * that refusal the API's own rule and not an accident of the data.
  */
-async function guard(authorization: string | undefined, { pool, verifier }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
-  const claims = await verifiedClaims(authorization, verifier)
+async function guard(authorization: string | undefined, options: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+  const { pool, verifier } = options
+  const token = presentedBearer(authorization)
+  if (isApiKey(token)) return guardKey(token, options, within)
+  const claims = await claimsOfToken(token, verifier)
   if (claimsACustomer(claims)) throw problem(403, { detail: PORTAL_LOGIN_ON_OFFICE_ROUTE })
   const companyId = companyIdOf(claims)
   if (companyId === undefined) {
@@ -293,6 +364,25 @@ async function guard(authorization: string | undefined, { pool, verifier }: Auth
     const principal = await resolvePrincipal(tx, { userId: claims.sub, companyId })
     if (principal === null) {
       throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "No active account in this company is bound to this login" })
+    }
+    await within(principal, tx)
+  })
+}
+
+/** The API Key's half of the guard: 401 for anything but a live key of an active API Client, 429 past the key's allowance, then `within` in the key's company. */
+async function guardKey(token: string, { pool, apiKeyAllowance }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+  const refused = () => problem(401, { detail: API_KEY_REFUSED, headers: { "www-authenticate": CHALLENGE_INVALID_TOKEN } })
+  const key = presentedKey(token)
+  if (key === null) throw refused()
+  await withCompany(pool.db, key.companyId, async (tx) => {
+    const principal = await resolveApiClient(tx, key)
+    if (principal === null) throw refused()
+    const taken = apiKeyAllowance?.take(key.keyId) ?? { allowed: true }
+    if (!taken.allowed) {
+      throw problem(429, {
+        detail: `Too many requests with this API key; send again in ${taken.retryAfterSeconds} s`,
+        headers: { "Retry-After": String(taken.retryAfterSeconds) },
+      })
     }
     await within(principal, tx)
   })

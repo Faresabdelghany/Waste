@@ -27,6 +27,15 @@ import type { Guards } from "./operation"
  */
 export const PREVIEW_CALLS_PER_MINUTE = 10
 
+/**
+ * Each API Key's requests a minute unless API_KEY_REQUESTS_PER_MINUTE says
+ * otherwise (M8 of #293): ten a second on average, room for an in-cab system
+ * or a gate posting as events happen and for a sync paging through a list,
+ * and a ceiling on what one leaked key can do before it is revoked. Counted
+ * per API instance, in memory, as the public door's allowance is (ADR-0010).
+ */
+export const API_KEY_REQUESTS_PER_MINUTE = 600
+
 /** The quota engine the guided setup's preview asks through (#173): the provider's, interactive and never waiting inside a request, at `callsPerMinute` or the preview's own. */
 export const previewEngine = (provider: RoutingProvider, callsPerMinute = PREVIEW_CALLS_PER_MINUTE): QuotaEngine =>
   new QuotaEngine(provider, { ...quotaKnobs({ callsPerMinute }), waits: false })
@@ -71,6 +80,10 @@ export type AppOptions = {
   publicRequestsPerMinute?: number
   /** The public door's allowance itself, where a test injects one with a small allowance or a pinned clock. */
   publicAllowance?: Allowance
+  /** Each API Key's requests a minute (M8 of #293): API_KEY_REQUESTS_PER_MINUTE unless set, on the app's clock. */
+  apiKeyRequestsPerMinute?: number
+  /** The keys' allowance itself, where a test injects a small one or a pinned clock. */
+  apiKeyAllowance?: Allowance
   /** Each company's ingest batches a minute at `POST /sensor-readings` (O26 of #290); the module's own unless a test injects a small allowance or a pinned clock. */
   sensorIngestAllowance?: Allowance
   /** An address's calendar feed's own allowance, per client and address and per client across addresses; a test injects small bounds or a pinned clock. */
@@ -116,6 +129,8 @@ export function routeDeps({
   routing = { name: routingEngine.name },
   publicRequestsPerMinute = PUBLIC_REQUESTS_PER_MINUTE,
   publicAllowance = new Allowance(publicRequestsPerMinute, now),
+  apiKeyRequestsPerMinute = API_KEY_REQUESTS_PER_MINUTE,
+  apiKeyAllowance = new Allowance(apiKeyRequestsPerMinute, now),
   feedAllowance = new FeedAllowance(FEED_REQUESTS_PER_ADDRESS, FEED_ADDRESSES_PER_CLIENT, now),
   peer = () => undefined,
   trustedProxies = 0,
@@ -126,8 +141,8 @@ export function routeDeps({
   weighbridgeMaxBodyBytes,
 }: AppOptions): RouteDeps {
   return {
-    authenticate: authenticate({ pool, verifier }),
-    identify: identify({ pool, verifier }),
+    authenticate: authenticate({ pool, verifier, apiKeyAllowance }),
+    identify: identify({ pool, verifier, apiKeyAllowance }),
     portal: portalDoor({ pool, verifier }),
     now,
     log,

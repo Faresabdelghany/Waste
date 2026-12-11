@@ -81,6 +81,9 @@ CREATE TRIGGER "portal_account_login_is_one_kind" BEFORE INSERT OR UPDATE OF "au
 --   companies' office invitations were (#76), so a Login is never bound as
 --   both, and the API's 403 says there is no account.
 -- * A deactivated Portal Account is refused as a deactivated User Account is.
+-- * Kept from the API Keys' replacement (#396): a Login is bound to, and signs
+--   in as, a person's User Account alone (`kind = 'person'`), never an API
+--   Client's, whose address no mailbox answers.
 CREATE OR REPLACE FUNCTION public.custom_access_token_hook(event jsonb) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -103,7 +106,8 @@ begin
   select company_id, deactivated_at
     into bound_company, bound_deactivated
     from wms.user_account
-   where auth_user_id = login;
+   where auth_user_id = login
+     and kind = 'person';
   if found then
     bound_kind := 'office';
   else
@@ -123,7 +127,8 @@ begin
       from wms.user_account
      where email = address
        and auth_user_id is null
-       and deactivated_at is null;
+       and deactivated_at is null
+       and kind = 'person';
     select count(*)
       into portal_invitations
       from wms.portal_account
@@ -139,6 +144,7 @@ begin
        where email = address
          and auth_user_id is null
          and deactivated_at is null
+         and kind = 'person'
       returning company_id, deactivated_at into bound_company, bound_deactivated;
       bound_kind := 'office';
     else

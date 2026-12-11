@@ -1,5 +1,5 @@
 {
-  "id": "6930f8c8-66af-45ea-91ae-802d5216f3ca",
+  "id": "5d99d9bc-720e-4820-a2de-d278fc6f7ba7",
   "prevId": "bfcb17b5-5469-489e-b63b-0488512a1075",
   "version": "7",
   "dialect": "postgresql",
@@ -724,6 +724,131 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "wms.api_key": {
+      "name": "api_key",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "user_account_id": {
+          "name": "user_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_kind": {
+          "name": "account_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'api-client'"
+        },
+        "secret_sha256": {
+          "name": "secret_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "api_key_user_account_id_idx": {
+          "name": "api_key_user_account_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "api_key_user_account_id_account_kind_fk": {
+          "name": "api_key_user_account_id_account_kind_fk",
+          "tableFrom": "api_key",
+          "tableTo": "user_account",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "user_account_id",
+            "account_kind"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "api_key_account_kind": {
+          "name": "api_key_account_kind",
+          "value": "\"wms\".\"api_key\".\"account_kind\" = 'api-client'"
+        },
+        "api_key_secret_sha256_shape": {
+          "name": "api_key_secret_sha256_shape",
+          "value": "\"wms\".\"api_key\".\"secret_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "api_key_hint_shape": {
+          "name": "api_key_hint_shape",
+          "value": "length(\"wms\".\"api_key\".\"hint\") = 4"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "wms.project_access": {
       "name": "project_access",
       "schema": "wms",
@@ -1198,6 +1323,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'person'"
         }
       },
       "indexes": {
@@ -1342,6 +1474,15 @@
             "id",
             "service_provider_id"
           ]
+        },
+        "user_account_id_kind_key": {
+          "name": "user_account_id_kind_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id",
+            "kind"
+          ]
         }
       },
       "policies": {},
@@ -1349,6 +1490,14 @@
         "user_account_email_lowercase": {
           "name": "user_account_email_lowercase",
           "value": "\"wms\".\"user_account\".\"email\" = lower(\"wms\".\"user_account\".\"email\")"
+        },
+        "user_account_kind_one_of": {
+          "name": "user_account_kind_one_of",
+          "value": "\"wms\".\"user_account\".\"kind\" in ('person', 'api-client')"
+        },
+        "user_account_api_client_shape": {
+          "name": "user_account_api_client_shape",
+          "value": "\"wms\".\"user_account\".\"kind\" = 'person' or (\"wms\".\"user_account\".\"auth_user_id\" is null and \"wms\".\"user_account\".\"service_provider_id\" is null and not \"wms\".\"user_account\".\"all_projects\" and not \"wms\".\"user_account\".\"primary_administrator\")"
         }
       },
       "isRLSEnabled": false
@@ -38182,167 +38331,6 @@
         "sales_contract_price_price_not_negative": {
           "name": "sales_contract_price_price_not_negative",
           "value": "\"wms\".\"sales_contract_price\".\"price_per_tonne_minor\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.portal_account": {
-      "name": "portal_account",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth_user_id": {
-          "name": "auth_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deactivated_at": {
-          "name": "deactivated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "portal_account_email_idx": {
-          "name": "portal_account_email_idx",
-          "columns": [
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "portal_account_customer_id_idx": {
-          "name": "portal_account_customer_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "portal_account_company_id_fk": {
-          "name": "portal_account_company_id_fk",
-          "tableFrom": "portal_account",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "portal_account_customer_id_fk": {
-          "name": "portal_account_customer_id_fk",
-          "tableFrom": "portal_account",
-          "tableTo": "customer",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "portal_account_auth_user_id_key": {
-          "name": "portal_account_auth_user_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "auth_user_id"
-          ]
-        },
-        "portal_account_email_key": {
-          "name": "portal_account_email_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "email"
-          ]
-        },
-        "portal_account_tenant_key": {
-          "name": "portal_account_tenant_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "portal_account_email_lowercase": {
-          "name": "portal_account_email_lowercase",
-          "value": "\"wms\".\"portal_account\".\"email\" = lower(\"wms\".\"portal_account\".\"email\")"
         }
       },
       "isRLSEnabled": false

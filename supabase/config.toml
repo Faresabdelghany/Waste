@@ -59,7 +59,7 @@ minimum_password_length = 8
 # The citizen portal's magic link (#382) comes back to /portal/sign-in, which
 # Auth follows only when the address is allowed here or is the site URL. These
 # are the local web's; the Pilot's portal address, and whether a portal link
-# is mailed there at all, are the Owner's to decide (ADR-0012).
+# is mailed there at all, are the Owner's to decide (ADR-0013).
 additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.0.0.1:3000/portal/sign-in"]
 # The built-in mailer is deliberately not relied on for account delivery or
 # recovery on the Pilot: it reaches only the members of the Supabase
@@ -68,7 +68,7 @@ additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.
 # and its password reset, by the Owner. The other Auth e-mail settings stay at
 # their defaults. The citizen portal's magic link (#382) is the one mail the
 # web asks for, and only for a Login that exists (`create_user: false`): where
-# the Pilot's portal Logins and that mail come from is open (ADR-0012).
+# the Pilot's portal Logins and that mail come from is open (ADR-0013).
 
 [auth.hook.custom_access_token]
 # `public.custom_access_token_hook`, created by migration
@@ -78,6 +78,6 @@ additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.
 # into the token as `app_metadata.company_id`. Since the portal_accounts migration
 # (#382) it binds a Portal Account the same way and adds its Customer as
 # `app_metadata.customer_id`, the claim that makes a token the portal's
-# (ADR-0012). It runs on every token issue, refresh included.
+# (ADR-0013). It runs on every token issue, refresh included.
 enabled = true
 uri = "pg-functions://postgres/public/custom_access_token_hook"

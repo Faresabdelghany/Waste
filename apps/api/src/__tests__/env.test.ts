@@ -155,6 +155,14 @@ describe("parseEnv", () => {
     }
   })
 
+  test("reads API_KEY_REQUESTS_PER_MINUTE, each API Key's allowance (M8 of #293), as a whole number of at least one, absent — 600 — unless set", () => {
+    assert.deepEqual(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "" }), expected, "empty: not set")
+    assert.equal(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "60" }).API_KEY_REQUESTS_PER_MINUTE, 60)
+    for (const value of ["0", "-1", "2.5", "many"]) {
+      assert.throws(() => parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: value }), (error: unknown) => error instanceof Error && /API_KEY_REQUESTS_PER_MINUTE/.test(error.message), value)
+    }
+  })
+
   test("reads ROUTING_PREVIEW_CALLS_PER_MINUTE, the preview's own pacing (#173), as a whole number of at least one, absent — the preview's 10 — unless set; the worker's ROUTING_CALLS_PER_MINUTE is not the API's", () => {
     assert.deepEqual(parseEnv({ ...base, ROUTING_PREVIEW_CALLS_PER_MINUTE: "" }), expected, "empty: not set")
     assert.equal(parseEnv({ ...base, ROUTING_PREVIEW_CALLS_PER_MINUTE: "5" }).ROUTING_PREVIEW_CALLS_PER_MINUTE, 5)

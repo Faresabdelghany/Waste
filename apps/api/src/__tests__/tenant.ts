@@ -19,7 +19,7 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 
 import type { Database, Tx } from "@waste/db/client"
-import { projectAccess, role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
+import { apiKey, projectAccess, role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { containerType, product, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
 import { collectionCalendar } from "@waste/db/schema/collection-calendars"
@@ -518,6 +518,7 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, companyId))
     await tx.delete(serviceProviderAccess).where(eq(serviceProviderAccess.companyId, companyId))
     await tx.delete(projectAccess).where(eq(projectAccess.companyId, companyId))
+    await tx.delete(apiKey).where(eq(apiKey.companyId, companyId))
     await tx.delete(roleGrant).where(eq(roleGrant.companyId, companyId))
     await tx.delete(notificationPreference).where(eq(notificationPreference.companyId, companyId))
     await tx.delete(userAccount).where(eq(userAccount.companyId, companyId))

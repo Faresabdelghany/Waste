@@ -36,7 +36,8 @@
         "ADDRESS_REGISTER_URL",
         "DATABASE_POOL_MAX",
         "PUBLIC_REQUESTS_PER_MINUTE",
-        "PUBLIC_TRUSTED_PROXIES"
+        "PUBLIC_TRUSTED_PROXIES",
+        "API_KEY_REQUESTS_PER_MINUTE"
       ]
     },
     "@waste/worker#dev": {
