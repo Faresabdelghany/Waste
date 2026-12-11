@@ -64,6 +64,7 @@ const payment: PaymentDetail = {
   note: null,
   recordedBy: ADMIN,
   allocatedMinor: 30000,
+  refundedMinor: 0,
   unallocatedMinor: 20000,
   allocations: [{ id: "01a0d2a4-a280-7091-8000-000000000001", ...RECORDED, paymentId: "01a0d2a4-a280-7090-8000-000000000001", invoiceId: invoice.id, amountMinor: 30000, reversesAllocationId: null, recordedBy: ADMIN }],
 }
@@ -158,7 +159,7 @@ describe("the payments module", () => {
 describe("the reads a payments surface asks", () => {
   test("sends a statement's lines as the browser read them, without the key the server computes", async () => {
     const file = bankFileOf("booked_on;amount;currency;reference;text\n2026-10-12;625,00;DKK;+71<000000260071881+85123456<;Østerbro Housing")
-    const result = { dryRun: true, lines: [{ row: 2, outcome: "matched", paymentId: null, invoiceId: invoice.id, allocatedMinor: 53313, by: "reference" }], counts: { matched: 1, unmatched: 0, duplicate: 0 } }
+    const result = { dryRun: true, lines: [{ row: 2, outcome: "matched", paymentId: null, invoiceId: invoice.id, allocatedMinor: 53313, by: "reference", refundId: null }], counts: { matched: 1, unmatched: 0, duplicate: 0, skipped: 0 } }
     const { fetch, calls } = scripted([() => json(result)])
     const lines = wireLinesOf(file)
     const answer = await importBankLines(clientOver(fetch), { projectId: copenhagen.id, dryRun: true, lines })

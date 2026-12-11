@@ -2843,6 +2843,73 @@ index wms.property_party property_party_property_id_idx CREATE INDEX property_pa
 trigger wms.property_party property_party_audit_trail enabled=O CREATE TRIGGER property_party_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.audit_row('property', 'property_id')
 trigger wms.property_party property_party_touch_updated_at enabled=O CREATE TRIGGER property_party_touch_updated_at BEFORE UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.property_party property_party_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.refund kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
+column wms.refund 1 id uuid not-null default=wms.uuidv7()
+column wms.refund 2 company_id uuid not-null
+column wms.refund 3 project_id uuid not-null
+column wms.refund 4 recorded_at timestamp with time zone not-null default=now()
+column wms.refund 5 number integer
+column wms.refund 6 customer_id uuid
+column wms.refund 7 amount_minor bigint not-null
+column wms.refund 8 currency text not-null
+column wms.refund 9 refunded_on date not-null
+column wms.refund 10 payment_id uuid
+column wms.refund 11 credit_note_id uuid
+column wms.refund 12 reason text not-null
+column wms.refund 13 note text
+column wms.refund 14 payee_name text
+column wms.refund 15 payee_account text
+column wms.refund 16 reverses_refund_id uuid
+column wms.refund 17 recorded_by uuid
+constraint wms.refund refund_amount_shape CHECK (((amount_minor <> 0) AND ((amount_minor < 0) = (reverses_refund_id IS NOT NULL)) AND (reverses_refund_id <> id)))
+constraint wms.refund refund_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.refund refund_credit_note_id_fk FOREIGN KEY (company_id, project_id, credit_note_id) REFERENCES wms.invoice(company_id, project_id, id)
+constraint wms.refund refund_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
+constraint wms.refund refund_number_key UNIQUE (company_id, number)
+constraint wms.refund refund_number_shape CHECK ((((number IS NULL) = (reverses_refund_id IS NOT NULL)) AND ((number IS NULL) OR (number > 0))))
+constraint wms.refund refund_payee_account_shape CHECK (((payee_account IS NULL) OR (payee_account ~ '^([A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}|[0-9]{4}-[0-9]{1,10})$'::text)))
+constraint wms.refund refund_payment_id_fk FOREIGN KEY (company_id, project_id, payment_id) REFERENCES wms.payment(company_id, project_id, id)
+constraint wms.refund refund_pkey PRIMARY KEY (id)
+constraint wms.refund refund_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.refund refund_project_key UNIQUE (company_id, project_id, id)
+constraint wms.refund refund_reason_one_of CHECK ((reason = ANY (ARRAY['overpaid'::text, 'credited'::text, 'paid-twice'::text, 'account-closed'::text, 'other'::text])))
+constraint wms.refund refund_recorded_by_fk FOREIGN KEY (company_id, recorded_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.refund refund_reverses_refund_id_fk FOREIGN KEY (company_id, project_id, reverses_refund_id) REFERENCES wms.refund(company_id, project_id, id)
+constraint wms.refund refund_source_exactly_one CHECK (((((payment_id IS NOT NULL))::integer + ((credit_note_id IS NOT NULL))::integer) = 1))
+index wms.refund refund_credit_note_id_idx CREATE INDEX refund_credit_note_id_idx ON wms.refund USING btree (company_id, credit_note_id)
+index wms.refund refund_customer_id_idx CREATE INDEX refund_customer_id_idx ON wms.refund USING btree (company_id, customer_id)
+index wms.refund refund_number_key CREATE UNIQUE INDEX refund_number_key ON wms.refund USING btree (company_id, number)
+index wms.refund refund_payment_id_idx CREATE INDEX refund_payment_id_idx ON wms.refund USING btree (company_id, payment_id)
+index wms.refund refund_pkey CREATE UNIQUE INDEX refund_pkey ON wms.refund USING btree (id)
+index wms.refund refund_project_id_refunded_on_idx CREATE INDEX refund_project_id_refunded_on_idx ON wms.refund USING btree (company_id, project_id, refunded_on)
+index wms.refund refund_project_key CREATE UNIQUE INDEX refund_project_key ON wms.refund USING btree (company_id, project_id, id)
+index wms.refund refund_recorded_by_idx CREATE INDEX refund_recorded_by_idx ON wms.refund USING btree (company_id, recorded_by)
+index wms.refund refund_reverses_refund_id_idx CREATE UNIQUE INDEX refund_reverses_refund_id_idx ON wms.refund USING btree (company_id, reverses_refund_id) WHERE (reverses_refund_id IS NOT NULL)
+policy wms.refund refund_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.refund_bank_line kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
+column wms.refund_bank_line 1 id uuid not-null default=wms.uuidv7()
+column wms.refund_bank_line 2 company_id uuid not-null
+column wms.refund_bank_line 3 project_id uuid not-null
+column wms.refund_bank_line 4 recorded_at timestamp with time zone not-null default=now()
+column wms.refund_bank_line 5 refund_id uuid not-null
+column wms.refund_bank_line 6 booked_on date not-null
+column wms.refund_bank_line 7 amount_minor bigint not-null
+column wms.refund_bank_line 8 currency text not-null
+column wms.refund_bank_line 9 reference text
+column wms.refund_bank_line 10 line_text text
+column wms.refund_bank_line 11 bank_line_key text not-null
+column wms.refund_bank_line 12 recorded_by uuid
+constraint wms.refund_bank_line refund_bank_line_amount_outgoing CHECK ((amount_minor < 0))
+constraint wms.refund_bank_line refund_bank_line_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.refund_bank_line refund_bank_line_pkey PRIMARY KEY (id)
+constraint wms.refund_bank_line refund_bank_line_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.refund_bank_line refund_bank_line_recorded_by_fk FOREIGN KEY (company_id, recorded_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.refund_bank_line refund_bank_line_refund_id_fk FOREIGN KEY (company_id, project_id, refund_id) REFERENCES wms.refund(company_id, project_id, id)
+index wms.refund_bank_line refund_bank_line_bank_line_key_idx CREATE UNIQUE INDEX refund_bank_line_bank_line_key_idx ON wms.refund_bank_line USING btree (company_id, bank_line_key)
+index wms.refund_bank_line refund_bank_line_pkey CREATE UNIQUE INDEX refund_bank_line_pkey ON wms.refund_bank_line USING btree (id)
+index wms.refund_bank_line refund_bank_line_recorded_by_idx CREATE INDEX refund_bank_line_recorded_by_idx ON wms.refund_bank_line USING btree (company_id, recorded_by)
+index wms.refund_bank_line refund_bank_line_refund_id_idx CREATE UNIQUE INDEX refund_bank_line_refund_id_idx ON wms.refund_bank_line USING btree (company_id, refund_id)
+policy wms.refund_bank_line refund_bank_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.right_sizing_proposal kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.right_sizing_proposal 1 id uuid not-null default=wms.uuidv7()
 column wms.right_sizing_proposal 2 company_id uuid not-null
@@ -5352,5 +5419,6 @@ journal 1794039635419 ff6ce42c431fb5de4aeed0b4a98dc2b2cdcaa6d0824a7646308030a57b
 journal 1794384670715 a14a1e26dc688f3ab8bca728e6bc924cfcc42bfb0df65a4053c78bdee4128d2e
 journal 1794387671833 50efd668ddcfbb21a0fd4396048de9e4e25cfc1efb9d2158658557f36a8d105e
 journal 1796991079016 d62512903cace8d3411a9e174626eedb5957bbe77881884010fe3163d52f2a09
-journal 1797001385679 65e3921faca0bdda0c8440572622f02506e2135afa4e25199fb4988e5e266595
+journal 1797000881329 4fb01205737d6611d551287296c956e4e7cc69a95f7e21d1998941de596b808b
+journal 1797002234404 65e3921faca0bdda0c8440572622f02506e2135afa4e25199fb4988e5e266595
 pgboss-version 42

@@ -104,6 +104,7 @@ GET /customers/{id} getCustomer bearer 200 400 401 403 404
 PATCH /customers/{id} patchCustomer bearer 200 400 401 403 404 409
 GET /customers/{id}/contacts listCustomerContacts bearer 200 400 401 403 404
 POST /customers/{id}/contacts createCustomerContact bearer 201+Location 400 401 403 404 409
+GET /customers/{id}/refundable getCustomerRefundable bearer 200 400 401 403 404
 GET /customers/{id}/statement getCustomerStatement bearer 200 400 401 403 404
 GET /decommission-reasons listDecommissionReasons bearer 200 400 401 403
 POST /decommission-reasons createDecommissionReason bearer 201+Location 400 401 403 409
@@ -269,6 +270,10 @@ GET /public/{slug}/addresses/{id}/collection-days getPublicCollectionDays open 2
 GET /public/{slug}/addresses/{id}/collection-days.ics getPublicCollectionDaysCalendar open 200 400 404 429
 GET /public/{slug}/drop-off-points getPublicDropOffPoints open 200 400 404 429
 GET /readyz getReadiness open 200 503
+GET /refunds listRefunds bearer 200 400 401 403
+POST /refunds createRefund bearer 201+Location 400 401 403 409
+GET /refunds/{id} getRefund bearer 200 400 401 403 404
+POST /refunds/{id}/reverse reverseRefund bearer 201 400 401 403 404 409
 GET /reports/service getServiceReport bearer 200 400 401 403
 GET /reports/tickets getTicketReport bearer 200 400 401 403
 GET /right-sizing-proposals listRightSizingProposals bearer 200 400 401 403
