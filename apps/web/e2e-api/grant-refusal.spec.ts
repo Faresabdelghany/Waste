@@ -52,7 +52,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     expect((await customersRead).status()).toBe(200)
 
     expect(asked.filter((call) => /\/waste-api\/(company|projects)\b/.test(call))).toEqual([])
-    await expect(page.getByText("configure.organization could not be read from the API")).toHaveCount(0)
+    await expect(page.getByText("Company & Projects could not be read from the API")).toHaveCount(0)
 
     // The search is typed once: the modules landing after it no longer clear it (#197), and a module not granted loses no row (#200).
     await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(name)

@@ -9,8 +9,9 @@ import { listAll, projectNamed } from "./tester"
 // The dispatch day's tooling on the API (O5 of #290). Dispatch day beside
 // New route sends a project's planned routes of a day, or the ones left
 // ticked, in one request, and says what became of each: a route with a
-// planned driver is dispatched, one without is refused in its own dispatch's
-// words, one left unticked stays planned. A route's details ask the
+// planned driver is dispatched, one without is listed unticked and cannot be
+// ticked, since its own dispatch would refuse it, an empty one is listed
+// unticked, and one left unticked stays planned (#678). A route's details ask the
 // optimiser for a Plan, read its distance and duration once the worker has
 // measured it, and list its Plans with the active one marked. Reschedule onto
 // a day the project rests on is refused in the domain's sentence until the
@@ -42,10 +43,12 @@ async function routeOfDay(api: APIRequestContext, name: string, day: string): Pr
   const [route, ...more] = await listAll<ApiRoute>(api, "/routes", { routeSchemeId: scheme.id })
   expect(more, `${name} generated one route`).toHaveLength(0)
   expect(route?.status).toBe("planned")
+  // Dispatch day leaves an empty route unticked (#678): this one is ticked for its stops.
+  expect(route?.progress.planned, `${name}'s route has stops`).toBeGreaterThan(0)
   return route
 }
 
-test("Dispatch day sends a project's planned routes of a day, the ones left ticked, in one request: each dispatched, or refused in its own dispatch's words", async ({ api, page }) => {
+test("Dispatch day sends a project's planned routes of a day, the ones left ticked, in one request, and ticks none it cannot send: one with no planned driver, or with no stop", async ({ api, page }) => {
   test.setTimeout(180_000)
   const day = farWeekday()
   const [project, driver] = await Promise.all([projectNamed(api, "Copenhagen Central"), driverNamed(api, SEEDED_DRIVER.name)])
@@ -56,6 +59,10 @@ test("Dispatch day sends a project's planned routes of a day, the ones left tick
     const assigned = await api.post(`/routes/${route.id}/assign`, { data: { driverId: driver.id, acceptSameDay: true } })
     expect(assigned.status(), await assigned.text()).toBe(200)
   }
+  // The office's own route of the day, crewed and with no stop yet.
+  const made = await api.post("/routes", { data: { projectId: project.id, operatingDate: day, driverId: driver.id, acceptSameDay: true } })
+  expect(made.status(), await made.text()).toBe(201)
+  const empty = (await made.json()) as ApiRoute
 
   const listed = answerOf(page, "GET", "/routes")
   await page.goto("/route-studio?module=routes")
@@ -69,27 +76,33 @@ test("Dispatch day sends a project's planned routes of a day, the ones left tick
   await form.getByRole("textbox", { name: /^Operating date/ }).fill(day)
   await form.getByRole("button", { name: "Show the routes" }).click()
 
-  // The day's planned routes, each ticked: this run's three — and, on a developer's stack, anything else planned that day, left out here.
+  // The day's planned routes: each crewed one with stops ticked — this run's two, and, on a developer's stack, anything else planned that day, left out here.
   const dialog = page.getByTestId("dispatch-day")
   const routesOfDay = dialog.getByTestId("dispatch-day-routes")
-  for (const route of [crewed, uncrewed, leftOut]) await expect(routesOfDay.getByRole("checkbox", { name: new RegExp(`^${route.label} `) })).toBeChecked()
+  const box = (label: string) => routesOfDay.getByRole("checkbox", { name: new RegExp(`^${label} `) })
+  for (const route of [crewed, leftOut]) await expect(box(route.label)).toBeChecked()
+  // A route with no planned driver is listed unticked, and cannot be ticked: its dispatch would be refused (#678).
   await expect(routesOfDay).toContainText(`${uncrewed.label} · No planned driver`)
-  const ours = new Set([crewed.label, uncrewed.label])
+  await expect(box(uncrewed.label)).not.toBeChecked()
+  await expect(box(uncrewed.label)).toBeDisabled()
+  // An empty route is listed unticked, to be ticked only knowingly.
+  await expect(routesOfDay).toContainText(`${empty.label} · ${SEEDED_DRIVER.name} · No open stop`)
+  await expect(box(empty.label)).not.toBeChecked()
+  await expect(box(empty.label)).toBeEnabled()
   for (const label of (await routesOfDay.locator("li").allTextContents()).map((text) => text.split(" · ")[0])) {
-    if (!ours.has(label)) await routesOfDay.getByRole("checkbox", { name: new RegExp(`^${label} `) }).click()
+    if (label !== crewed.label && (await box(label).isChecked())) await box(label).click()
   }
-  await expect(routesOfDay.getByRole("checkbox", { name: new RegExp(`^${leftOut.label} `) })).not.toBeChecked()
+  await expect(box(leftOut.label)).not.toBeChecked()
 
-  const [sent] = await Promise.all([answerOf(page, "POST", "/routes/dispatch"), dialog.getByRole("button", { name: "Dispatch 2 routes" }).click()])
+  const [sent] = await Promise.all([answerOf(page, "POST", "/routes/dispatch"), dialog.getByRole("button", { name: "Dispatch 1 route" }).click()])
   expect(sent.status(), await sent.text()).toBe(200)
-  expect(new Set((sent.request().postDataJSON() as { routeIds: string[] }).routeIds)).toEqual(new Set([crewed.id, uncrewed.id]))
+  expect((sent.request().postDataJSON() as { routeIds: string[] }).routeIds).toEqual([crewed.id])
   const results = dialog.getByTestId("dispatch-day-results")
   await expect(results).toContainText(`${crewed.label} · Dispatched`)
-  await expect(results).toContainText(`${uncrewed.label} · Not dispatched: Route ${uncrewed.label} has no planned driver; assign one first`)
-  await expect(toasts(page)).toContainText("1 of 2 routes dispatched")
+  await expect(toasts(page)).toContainText("1 of 1 route dispatched")
 
-  const [dispatched, refused, untouched] = await Promise.all([crewed, uncrewed, leftOut].map((route) => routeRead(api, route.id)))
-  expect([dispatched.status, refused.status, untouched.status]).toEqual(["ready", "planned", "planned"])
+  const [dispatched, ...unsent] = await Promise.all([crewed, uncrewed, leftOut, empty].map((route) => routeRead(api, route.id)))
+  expect([dispatched.status, ...unsent.map((route) => route.status)]).toEqual(["ready", "planned", "planned", "planned"])
 })
 
 test("Optimise from a route's details asks for a Plan; once the worker has measured it, the route says its distance and duration, and its Plans mark the active one", async ({ api, page }) => {

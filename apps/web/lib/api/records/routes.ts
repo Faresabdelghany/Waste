@@ -243,6 +243,8 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
       depotId: reference("depot", route.planned.depotId),
       unloadingStationId: reference("station", route.planned.unloadingStationId),
       status: route.status,
+      // The stops still to collect, which Dispatch asks about where there are none (#678).
+      openStops: String(route.progress.planned),
       cancelReasonCode: route.cancelReasonCode ?? "",
       heldAt: route.heldAt ?? "",
       ...("activePlan" in route ? { [ROUTE_ACTIVE_PLAN_KEY]: JSON.stringify(route.activePlan ?? null) } : {}),

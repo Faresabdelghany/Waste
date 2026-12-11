@@ -111,5 +111,22 @@ export const RESOURCES = workspaceSpec("resources", {
         "A sensor is retired, never deleted.",
       ],
     },
+    bales: {
+      shown: "more",
+      // The Bales a sorting facility presses (M25 of #293): on the API only, so no fixture records (lib/api/records/bales.ts); a bale's void is its details' (components/waste/commands/commodity-surfaces.tsx), and a transfer station's commodity stock is read in its details beside the loose stock.
+      label: "Bales",
+      title: "Bales",
+      description: "The bales a transfer station presses from its sorted material: the grade, the net, where each stands in the yard, and what the station holds of each grade.",
+      entityLabel: "Bale",
+      contextLabel: "Grade · station",
+      valueLabel: "Net",
+      primaryAction: "Press bale",
+      lifecycle: ["In stock", "Voided"],
+      rules: [
+        "A bale is pressed only at a transfer station, of an active grade.",
+        "A bale's kilograms leave the station's loose stock of the fraction its grade is sorted from; a voided bale's come back.",
+        "A bale is voided saying why, never deleted.",
+      ],
+    },
   },
 })

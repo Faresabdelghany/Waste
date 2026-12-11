@@ -9,17 +9,20 @@
 // command log. A stop's details offer remove and correct outcome, with its
 // proofs — a photo or a signature shown from the URL the API signs for it
 // (O1 of #290) — a live row its track, the estimates at its stops (O8 of
-// #290), its sessions and the way to its route. Every command is
-// offered whatever the status, and the API's 409 says why one does not apply
-// (the rules on #81): a dispatch without a planned driver, a reorder of an
-// active route. A route without a Plan is complete — nothing here waits on
+// #290), its sessions and the way to its route. A route and a stop offer
+// only the commands their status takes, by the domain's machines (#678,
+// `routeCommandsTaken`, `pickupCommandsTaken`), and say why where a stop
+// takes none; Dispatch waits on a planned driver, saying so, and asks before
+// it sends. A route without a Plan is complete — nothing here waits on
 // routing. The forms are lib/data/routes.ts's; nothing is offered until the
 // module reads the API's rows.
 //
 // The dispatch day's tooling (O5 of #290): Dispatch day beside New route
 // dispatches a project's planned routes of a day, or the ones left ticked, in
-// one request and says what became of each; a route's details offer Optimise
-// on a route that has not started and list its Plans, the active one marked.
+// one request and says what became of each — a route with no planned driver
+// listed unticked and not to be ticked, an empty one unticked (#678); a
+// route's details offer Optimise on a route that has not started and list
+// its Plans, the active one marked.
 //
 // Balance day (O15 of #290) beside it weighs a project's day, proposes moving
 // stops off the routes over their payload or shift, and moves the ticked ones
@@ -71,7 +74,7 @@ import { shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP } from "@/lib/api/records/pickups"
-import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
+import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
 import { ADD_STOP, applyBalance, ASSIGN_ROUTE, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
@@ -90,9 +93,6 @@ import { stopNumber } from "@waste/domain/execution/routes"
 const readRoute = (client: ApiClient, serverId: string) => routeDetail(client, serverId).then((detail): RouteDetail[] => [detail])
 
 const ROUTE_COMMAND_OF: Readonly<Record<RouteCommandWithForm, string>> = { assign: ASSIGN_ROUTE, reschedule: RESCHEDULE_ROUTE, cancel: CANCEL_ROUTE, "add-stop": ADD_STOP }
-
-/** The statuses a stop may be added in (#111): a route that has not started. */
-const TAKES_A_STOP = new Set(["planned", "ready"])
 
 /** The routes module's primary actions, each under the grant its API route checks: Dispatch day's `POST /routes/dispatch`, Balance day's `/routes/balance-preview` and `/routes/balance`, New route's `POST /routes`. */
 export const ROUTES_PRIMARY_ACTIONS = {
@@ -272,17 +272,19 @@ function DispatchDaySurface() {
   const routeState = useServerModuleState(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   const [step, setStep] = useState<"closed" | "day" | "routes">("closed")
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
+  // What the dispatcher ticked or unticked, over each row's own reading (`dispatchDayRow`).
+  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [answered, setAnswered] = useState<readonly { line: string; dispatched: boolean }[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const offered = dispatchDayRows(routes.records, day?.projectId, day?.operatingDate ?? "")
-  const picked = offered.filter((record) => !unticked.has(record.id))
+  const offered = dispatchDayRows(routes.records, day?.projectId, day?.operatingDate ?? "").map((record) => ({ record, ...dispatchDayRow(record) }))
+  const checked = (row: (typeof offered)[number]) => row.tickable && (ticks.get(row.record.id) ?? row.ticked)
+  const picked = offered.filter(checked).map((row) => row.record)
 
   const pickDay = (values: BusinessFormValues) => {
     const projectId = typeof values.projectId === "string" ? values.projectId : ""
     const operatingDate = typeof values.operatingDate === "string" ? values.operatingDate : ""
     setDay({ projectId, operatingDate })
-    setUnticked(new Set())
+    setTicks(new Map())
     setAnswered(null)
     setStep("routes")
   }
@@ -359,9 +361,9 @@ function DispatchDaySurface() {
               <p className="text-sm text-muted-foreground">No planned route runs that day.</p>
             ) : (
               <ul className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="dispatch-day-routes">
-                {offered.map((record) => (
-                  <DispatchDayRow key={record.id} checked={!unticked.has(record.id)} onToggle={(checked) => setUnticked((was) => toggled(was, record.id, !checked))}>
-                    {[record.name, record.facts.Driver ?? "No planned driver", record.facts.Vehicle].filter(Boolean).join(" · ")}
+                {offered.map((row) => (
+                  <DispatchDayRow key={row.record.id} checked={checked(row)} disabled={!row.tickable} onToggle={(tick) => setTicks((was) => new Map(was).set(row.record.id, tick))}>
+                    {row.line}
                   </DispatchDayRow>
                 ))}
               </ul>
@@ -390,11 +392,11 @@ const toggled = (set: ReadonlySet<string>, id: string, inIt: boolean): ReadonlyS
   return next
 }
 
-function DispatchDayRow({ checked, onToggle, children }: { checked: boolean; onToggle: (checked: boolean) => void; children: ReactNode }) {
+function DispatchDayRow({ checked, disabled = false, onToggle, children }: { checked: boolean; disabled?: boolean; onToggle: (checked: boolean) => void; children: ReactNode }) {
   return (
     <li className="py-1.5">
-      <label className="flex items-center gap-2">
-        <Checkbox checked={checked} onCheckedChange={(state) => onToggle(state === true)} />
+      <label className={cn("flex items-center gap-2", disabled && "text-muted-foreground")}>
+        <Checkbox checked={checked} disabled={disabled} onCheckedChange={(state) => onToggle(state === true)} />
         <span>{children}</span>
       </label>
     </li>
@@ -445,7 +447,7 @@ const DONE_SAYS: Readonly<Record<string, string>> = {
   [MERGE_ROUTE]: "Its open stops are on this route now, after the last stop, and it is cancelled as merged.",
 }
 
-type RouteOpen = { kind: "form"; name: RouteCommandWithForm; values: BusinessFormValues } | { kind: "reorder"; order: string[] } | { kind: "stops"; mode: StopsMode }
+type RouteOpen = { kind: "form"; name: RouteCommandWithForm; values: BusinessFormValues } | { kind: "reorder"; order: string[] } | { kind: "stops"; mode: StopsMode } | { kind: "dispatch" }
 
 /** The grant a route's messages are written under (O24 of #290): the routes' own. */
 const ROUTE_MESSAGES_MODULE_KEY = "route-studio.routes" satisfies ModuleKey
@@ -533,7 +535,11 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     })
 
   const sendable = moduleReady && !busy
-  const status = typeof record.submittedValues?.status === "string" ? record.submittedValues.status : ""
+  // What the route's status takes (#678): nothing is offered that the API can only refuse.
+  const taken = routeCommandsTaken(record.submittedValues?.status)
+  const dispatchWaits = taken.dispatch ? dispatchHeldBack(record) : undefined
+  // The stops Dispatch asks about: the route's own read once it has answered, its row's count before.
+  const openCount = detail === undefined ? openStopsOf(record) : openStops.length
   const openForm = (name: RouteCommandWithForm) => setOpen({ kind: "form", name, values: name === "assign" || name === "reschedule" ? routeCommandValues(record) : {} })
   // What the account signed in sends: a provider's crews a route it runs and sends it to its own driver alone (#291 C24).
   const offered = useCommandOffered(ROUTES_MODULE)
@@ -554,21 +560,23 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
 
   // Every command, in the order the side panel draws them.
   const allCommands: RouteCommandEntry[] = [
-    { name: "Assign", place: "route", offered: offered(ASSIGN_ROUTE), disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS.assign), select: () => openForm("assign") },
-    { name: "Dispatch", place: "primary", offered: offered(DISPATCH_ROUTE), disabled: !sendable, select: () => run(DISPATCH_ROUTE) },
-    { name: "Reschedule", place: "route", offered: offered(RESCHEDULE_ROUTE), disabled: !sendable, select: () => openForm("reschedule") },
+    { name: "Assign", place: "route", offered: offered(ASSIGN_ROUTE) && taken.notStarted, disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS.assign), select: () => openForm("assign") },
+    // A planned route goes to its planned driver, asked first (#678): one click released it.
+    { name: "Dispatch", place: "primary", offered: offered(DISPATCH_ROUTE) && taken.dispatch, disabled: !sendable || dispatchWaits !== undefined || openCount === undefined, select: () => setOpen({ kind: "dispatch" }) },
+    { name: "Reschedule", place: "route", offered: offered(RESCHEDULE_ROUTE) && taken.notStarted, disabled: !sendable, select: () => openForm("reschedule") },
     // A route the office holds goes back to its scheme on a word: the next generation run brings back its day, start and assignment (#226).
     { name: "Release hold", place: "route", offered: offered(RELEASE_HOLD) && isHeldRoute(record) && record.submittedValues?.status === "planned", disabled: !sendable, select: () => run(RELEASE_HOLD) },
     // A stop of the office's own goes onto a route that has not started (#111).
-    { name: "Add stop", place: "stops", offered: offered(ADD_STOP) && TAKES_A_STOP.has(status), disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS["add-stop"]), select: () => openForm("add-stop") },
+    { name: "Add stop", place: "stops", offered: offered(ADD_STOP) && taken.notStarted, disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS["add-stop"]), select: () => openForm("add-stop") },
     // Open stops onto another route, a new one of the day, or another route's taken in (O23 of #290), on a route that has not started.
-    { name: "Move stops", place: "stops", offered: offered(MOVE_STOPS) && TAKES_A_STOP.has(status), disabled: !sendable || openStops.length === 0, select: () => setOpen({ kind: "stops", mode: "move" }) },
-    { name: "Split route", place: "stops", offered: offered(SPLIT_ROUTE) && TAKES_A_STOP.has(status), disabled: !sendable || openStops.length < 2, select: () => setOpen({ kind: "stops", mode: "split" }) },
-    { name: "Merge route", place: "stops", offered: offered(MERGE_ROUTE) && TAKES_A_STOP.has(status), disabled: !sendable, select: () => setOpen({ kind: "stops", mode: "merge" }) },
-    { name: "Reorder stops", place: "stops", offered: offered(REORDER_ROUTE), disabled: !sendable || detail === undefined || openStops.length < 2, select: () => setOpen({ kind: "reorder", order: openStops.map((pickup) => pickup.id) }) },
+    { name: "Move stops", place: "stops", offered: offered(MOVE_STOPS) && taken.notStarted, disabled: !sendable || openStops.length === 0, select: () => setOpen({ kind: "stops", mode: "move" }) },
+    { name: "Split route", place: "stops", offered: offered(SPLIT_ROUTE) && taken.notStarted, disabled: !sendable || openStops.length < 2, select: () => setOpen({ kind: "stops", mode: "split" }) },
+    { name: "Merge route", place: "stops", offered: offered(MERGE_ROUTE) && taken.notStarted, disabled: !sendable, select: () => setOpen({ kind: "stops", mode: "merge" }) },
+    // The order is frozen once a session has started (ADR-0002).
+    { name: "Reorder stops", place: "stops", offered: offered(REORDER_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length < 2, select: () => setOpen({ kind: "reorder", order: openStops.map((pickup) => pickup.id) }) },
     // A Plan over the open stops, on a route that has not started (O5 of #290): the optimiser's order, or a measured baseline where it cannot take the route.
-    { name: "Optimise", place: "stops", offered: offered(OPTIMISE_ROUTE) && TAKES_A_STOP.has(status), disabled: !sendable || detail === undefined || openStops.length === 0, select: () => run(OPTIMISE_ROUTE) },
-    { name: "Cancel route", place: "route", offered: offered(CANCEL_ROUTE), disabled: !sendable, select: () => openForm("cancel") },
+    { name: "Optimise", place: "stops", offered: offered(OPTIMISE_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length === 0, select: () => run(OPTIMISE_ROUTE) },
+    { name: "Cancel route", place: "route", offered: offered(CANCEL_ROUTE) && taken.cancel, disabled: !sendable, select: () => openForm("cancel") },
   ]
   const commands = allCommands.filter((command) => command.offered)
   const stopsEmpty = record.facts.Origin === undefined ? "No stop: generation matched no container for this route." : "No stop yet: add the route's stops."
@@ -592,8 +600,28 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       line={(receipt) => `${shownOn(receipt.occurredAt, timezone)} · ${statusLabel(receipt.kind)} · ${statusLabel(receipt.outcome)}${receipt.problem?.detail ? ` · ${receipt.problem.detail}` : ""}`}
     />
   )
+  const question = open?.kind === "dispatch" && taken.dispatch && openCount !== undefined ? dispatchQuestion(record, openCount) : undefined
   const dialogs = (
     <>
+      {question !== undefined && (
+        // Dispatch releases the route to its driver's device and freezes it: asked before it is sent, an empty route as such (#678).
+        <Dialog open onOpenChange={(isOpen) => !isOpen && !busy && setOpen(null)}>
+          <DialogContent className="sm:max-w-md" data-testid="dispatch-route">
+            <DialogHeader>
+              <DialogTitle>{question.title}</DialogTitle>
+              <DialogDescription>{question.description}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setOpen(null)}>
+                Cancel
+              </Button>
+              <Button disabled={busy} onClick={() => run(DISPATCH_ROUTE)}>
+                {question.confirm}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {open?.kind === "form" && (
         <BusinessRecordFormDialog
           schema={ROUTE_COMMAND_FORMS[open.name]}
@@ -703,7 +731,12 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                     <p className="text-xs text-muted-foreground">
                       {stops === undefined ? "Reading the route's stops…" : attentionOnly || query !== "" ? `${shownStops.length} of ${stops.length} stops` : `${stops.length} ${stops.length === 1 ? "stop" : "stops"} · ${openStops.length} open`}
                     </p>
-                    <div data-testid="route-commands">
+                    <div className="flex flex-wrap items-center justify-end gap-3" data-testid="route-commands">
+                      {dispatch !== undefined && dispatchWaits !== undefined && (
+                        <p className="text-xs text-muted-foreground" data-testid="route-dispatch-held-back">
+                          {dispatchWaits}.
+                        </p>
+                      )}
                       <PageActions>
                         {dispatch && (
                           <Button size="sm" disabled={dispatch.disabled} onClick={dispatch.select}>
@@ -864,6 +897,11 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           </Button>
         ))}
       </div>
+      {commands.some((command) => command.place === "primary") && dispatchWaits !== undefined && (
+        <p className="text-sm text-muted-foreground" data-testid="route-dispatch-held-back">
+          {dispatchWaits}.
+        </p>
+      )}
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">Stops, in the order they will be visited</h4>
         <ReadRows
@@ -1046,6 +1084,10 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
   const projectId = record.projectIds?.[0]
   const timezone = pickers.timezoneOf(projectId)
   const routeId = typeof record.submittedValues?.routeId === "string" ? record.submittedValues.routeId : undefined
+  // What the stop's status and its route's take (#678): no removal of a decided stop or of one on a running route, no correction before the route has run.
+  const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
+  const route = routeId === undefined ? undefined : routes.records.find((row) => row.id === routeId)
+  const taken = pickupCommandsTaken({ status: record.submittedValues?.status, position: Number(record.submittedValues?.position) }, route === undefined ? undefined : { status: route.submittedValues?.status, label: route.name })
 
   const run = (name: PickupCommandWithForm, values: BusinessFormValues) =>
     send(name === "remove" ? REMOVE_PICKUP : CORRECT_PICKUP, values, (outcome) => {
@@ -1058,12 +1100,12 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
       <h3 className="text-sm font-semibold">Stop commands</h3>
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("stops", "their commands follow")}</p>}
       <div className="flex flex-wrap gap-2">
-        {offered(REMOVE_PICKUP) && (
+        {offered(REMOVE_PICKUP) && taken.remove && (
           <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("remove")}>
             Remove stop
           </Button>
         )}
-        {offered(CORRECT_PICKUP) && (
+        {offered(CORRECT_PICKUP) && taken.correct && (
           <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("correct")}>
             Correct outcome
           </Button>
@@ -1075,6 +1117,11 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
           </Button>
         )}
       </div>
+      {(offered(REMOVE_PICKUP) || offered(CORRECT_PICKUP)) && taken.heldBack !== undefined && (
+        <p className="text-sm text-muted-foreground" data-testid="pickup-held-back">
+          {taken.heldBack}.
+        </p>
+      )}
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">Proofs of service</h4>
         <ReadRows
@@ -1091,7 +1138,7 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
         />
         {objects.problem !== null && proofs.rows?.some((proof) => proof.objectKey !== null) && <p className="text-xs text-muted-foreground">{objects.problem}</p>}
       </div>
-      {open !== null && (
+      {open !== null && (open === "remove" ? taken.remove : taken.correct) && (
         <BusinessRecordFormDialog
           schema={PICKUP_COMMAND_FORMS[open]}
           open
