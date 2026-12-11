@@ -190,8 +190,10 @@ describe("a vehicle", () => {
     assert.ok(!vehicleAdapter.owns(nordhavnRecord))
   })
 
-  test("lists its fractions by name only where the role reads every one, never by id: a Dispatcher or a Service Provider reads no master data", () => {
-    assert.equal(recordFrom(vehicleAdapter, wh24, noResolve).facts.Fractions, undefined)
+  test("lists its fractions by name, never by id: a Dispatcher or a Service Provider reads no master data, so the read's own names say them (#700), and with none it lists none", () => {
+    assert.equal(recordFrom(vehicleAdapter, wh24, noResolve).facts.Fractions, `Fraction ${residual.id.slice(-4)} · Fraction ${mixed.id.slice(-4)}`)
+    const unnamed: Vehicle = { ...wh24, compartments: [{ ...compartment([residual.id, mixed.id]), wasteFractionNames: [] }] }
+    assert.equal(recordFrom(vehicleAdapter, unnamed, noResolve).facts.Fractions, undefined)
   })
 
   test("is what the wizard's fleet readers read: the callsign, the canonical type, the tonnage, the licence class; a trailer is a trailer", () => {

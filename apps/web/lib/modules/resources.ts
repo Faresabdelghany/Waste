@@ -92,13 +92,11 @@ export const RESOURCES = workspaceSpec("resources", {
     },
     depots: {
       shown: "tab",
-      // A bale's station is a transfer station alone; the API refuses a depot or any other unloading station.
-      picked: { offers: (fieldId, record) => fieldId !== BALE_STATION_FIELD || isTransferStation(record) },
+      // A Departure depot offers the depots, an Unloading station the stations, and a bale's station a transfer station alone, since the API refuses a depot or any other unloading station there.
+      picked: { offers: (fieldId, record) => placeRowOffered(fieldId, record) && (fieldId !== BALE_STATION_FIELD || isTransferStation(record)) },
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",
-      // A Departure depot offers the depots, an Unloading station the stations.
-      picked: { offers: placeRowOffered },
       entityLabel: "Location",
       contextLabel: "Type · project",
       valueLabel: "Operating status",

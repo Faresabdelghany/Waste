@@ -469,8 +469,8 @@ describe("a stop the store cannot name (#700)", () => {
     assert.equal(record.facts["Container ID"], "BIN-66420")
     assert.equal(record.facts.Address, "Jagtvej 101, 2200 København N", "where the container stop is, since its container's record is not there to say")
     assert.equal(record.facts.Project, undefined, "a project the store does not hold goes unnamed")
-    assert.match(record.context, / · Residual$/)
-    assert.doesNotMatch(JSON.stringify([record.name, record.context, record.facts]), /asset-|fraction-|project-|property-/)
+    assert.equal(record.context, "Residual", "a route the store does not hold is left out, never its id")
+    assert.doesNotMatch(JSON.stringify([record.name, record.context, record.facts]), /asset-|fraction-|project-|property-|route-/)
   })
 
   test("an address-only stop is named by its place's address", () => {
