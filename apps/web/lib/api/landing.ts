@@ -148,18 +148,34 @@ export function afterSignIn(me: LandingFacts, next: string | null | undefined): 
 /** The office's pages a Service Provider's account still reaches: its account's settings, which its account menu opens. */
 const PROVIDER_REACHES = ["/settings"] as const
 
+/** The Driver App, where an account whose landing it is stays: its start screen and a route's. */
+const DRIVER_APP_PATH = "/driver"
+
 const under = (pathname: string, path: string): boolean => pathname === path || pathname.startsWith(`${path}/`)
 
 /**
- * Where a Service Provider's account is sent from a page that is not its own
- * (#704): its workspace, from any office page, which would otherwise draw the
- * office's sidebar and project picker around a refusal. Null where it may
- * stay — its workspace, its settings, /login, the public pages — and for
- * everyone else: the office, and a provider's driver, who is a driver first.
+ * Where an account whose landing is a surface of its own is sent from a page
+ * that is not its own, which would otherwise draw the office's sidebar around
+ * a refusal and ask the office's endpoints what the account may not read:
+ * a Service Provider's account to its workspace (#704), and an account that
+ * lands on the Driver App — a driver, a provider's driver, an account of the
+ * Driver role — to the Driver App (#710), by `landingOf`. Null where it may
+ * stay — its own surface, a provider's settings, a provider's driver's
+ * workspace too, /login, the public pages — and for everyone else: the office,
+ * and anyone before /me has answered.
  */
-export function providerRedirectOf(me: LandingFacts | null, pathname: string): string | null {
-  if (me === null || me.serviceProvider?.id === undefined || me.driver?.id !== undefined) return null
-  if (pathname === SIGN_IN_PATH || isPublicPath(pathname) || under(pathname, PROVIDER_WORKSPACE_PATH)) return null
+export function landingRedirectOf(me: LandingFacts | null, pathname: string): string | null {
+  if (me === null) return null
+  if (pathname === SIGN_IN_PATH || isPublicPath(pathname)) return null
+  const landing = landingOf(me)
+  const provider = me.serviceProvider?.id !== undefined
+  if (landing === DRIVER_APP_PATH) {
+    if (under(pathname, DRIVER_APP_PATH)) return null
+    if (provider && under(pathname, PROVIDER_WORKSPACE_PATH)) return null
+    return DRIVER_APP_PATH
+  }
+  if (landing !== PROVIDER_WORKSPACE_PATH) return null
+  if (under(pathname, PROVIDER_WORKSPACE_PATH)) return null
   if (PROVIDER_REACHES.some((path) => under(pathname, path))) return null
   return PROVIDER_WORKSPACE_PATH
 }

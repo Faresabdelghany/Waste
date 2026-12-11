@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { invoiceLabel, numberLabel, numberOf, routeLabel, scaleTicketLabel, settlementStatementLabel, ticketLabel } from "../numbering"
+import { invoiceLabel, leadLabel, numberLabel, numberOf, quotationLabel, routeLabel, scaleTicketLabel, settlementStatementLabel, ticketLabel } from "../numbering"
 
 describe("a numbered document's label", () => {
   test("is the number under its series' prefix", () => {
@@ -10,6 +10,8 @@ describe("a numbered document's label", () => {
     assert.equal(ticketLabel(8831), "T-8831")
     assert.equal(scaleTicketLabel(12), "ST-12")
     assert.equal(settlementStatementLabel(3), "SB-3")
+    assert.equal(leadLabel(4), "L-4")
+    assert.equal(quotationLabel(17), "Q-17")
   })
 
   test("an invoice and a credit note share one series, the prefix telling the kinds apart", () => {

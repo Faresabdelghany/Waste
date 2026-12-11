@@ -230,9 +230,12 @@ describe("GET /openapi.json", () => {
     assert.match(spec_(document), /within 500 ms/)
   })
 
-  test("declares the bearer token as its one security scheme", async () => {
+  test("declares the bearer token as its one security scheme, a Login's JWT or an API client's key (M8 of #293)", async () => {
     const document = await spec()
-    assert.deepEqual(document.components?.securitySchemes, { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } })
+    assert.deepEqual(Object.keys(document.components?.securitySchemes ?? {}), ["bearerAuth"])
+    const scheme = document.components?.securitySchemes?.bearerAuth as { type: string; scheme: string; bearerFormat: string; description: string }
+    assert.deepEqual({ type: scheme.type, scheme: scheme.scheme, bearerFormat: scheme.bearerFormat }, { type: "http", scheme: "bearer", bearerFormat: "JWT or API key" })
+    assert.match(scheme.description, /wsk_/)
   })
 
   test("names the account's problem type where a client learns what ends its session: the document's description and /me's 403 (Issue #150)", async () => {

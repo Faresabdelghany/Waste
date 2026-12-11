@@ -353,7 +353,8 @@ export const NOT_A_USER_ACCOUNT = "Not a user account of this company"
 /** A user account a body names as a driver's login: this company's, active or invited — a deactivated account is no login to drive under. */
 export async function requireUserAccount(tx: Tx, companyId: string, id: string | null | undefined, path = "userAccountId"): Promise<void> {
   if (id == null) return
-  await requireRow(tx, userAccount, { companyId, id, also: isNull(userAccount.deactivatedAt) }, { path, message: NOT_A_USER_ACCOUNT })
+  // A person's account alone (M8 of #293): an API Client signs in as nobody and drives nothing.
+  await requireRow(tx, userAccount, { companyId, id, also: and(isNull(userAccount.deactivatedAt), eq(userAccount.kind, "person")) }, { path, message: NOT_A_USER_ACCOUNT })
 }
 
 /** What a provider's account naming a login outside its own team is told. */

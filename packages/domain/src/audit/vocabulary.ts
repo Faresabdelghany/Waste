@@ -28,6 +28,7 @@ export const AUDITED_TABLES = {
   role_grant: "configure.access",
   user_account: "configure.access",
   project_access: "configure.access",
+  api_key: "configure.access",
   service_provider_access: "configure.access",
   waste_fraction: "configure.master",
   container_type: "configure.master",
@@ -131,6 +132,9 @@ export const AUDITED_TABLES = {
   sales_contract_price: "commercial.sales-contracts",
   dunning_policy: "configure.finance",
   dunning_step: "configure.finance",
+  lead: "customers.sales",
+  quotation: "customers.sales",
+  quotation_line: "customers.sales",
 } as const satisfies Record<string, ModuleKey>
 export type AuditedTableName = keyof typeof AUDITED_TABLES
 
