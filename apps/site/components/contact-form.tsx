@@ -17,7 +17,8 @@ async function deliver(form: HTMLFormElement): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      signal: AbortSignal.timeout(20_000),
+      // FormSubmit sends the email before it answers, which has taken 45 s.
+      signal: AbortSignal.timeout(90_000),
     })
     const result = (await response.json()) as { success?: string | boolean }
     return response.ok && String(result.success) === "true"
@@ -69,6 +70,11 @@ export function ContactForm() {
       <button className="pill pill--ink pill--plain" type="submit" disabled={status === "sending"}>
         {status === "sending" ? "Sending…" : "Send message"}
       </button>
+      {status === "sending" ? (
+        <p className="form__wide" role="status">
+          This can take up to a minute. Please keep this page open.
+        </p>
+      ) : null}
       {status === "failed" ? (
         <p className="form__wide form__failed" role="alert">
           Your message could not be sent. Please write to{" "}
