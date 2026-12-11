@@ -13,7 +13,7 @@ import { BillableEventCancel, BillableEventCreate, BillableEventHold, BillableEv
 import { BillingRunCreate, type BillingRun, type BillingRunDetail, type BillingRunPreview } from "@waste/contracts/billing"
 import type { Product } from "@waste/contracts/catalogue"
 import type { Customer } from "@waste/contracts/customers"
-import { CreditNoteCreate, type Invoice, type InvoiceDetail, type InvoiceLine } from "@waste/contracts/invoices"
+import { CreditNoteCreate, InvoiceDeliveryCreate, type Invoice, type InvoiceDelivery, type InvoiceDetail, type InvoiceLine } from "@waste/contracts/invoices"
 import type { Project } from "@waste/contracts/organisation"
 import { OVERRIDE_WITH_A_REASON } from "@waste/domain/finance/billable-events"
 import { PERIOD_ENDS_BY_TODAY, PERIOD_ORDERED } from "@waste/domain/finance/billing-runs"
@@ -29,14 +29,17 @@ import {
   billingModule,
   billingRunAdapter,
   billingRunBody,
+  deliveryLine,
   eventCommandsOffered,
   eventPricedByList,
   eventQuestion,
   eventsModule,
   exclusionWords,
   invoiceAdapter,
+  invoiceDeliveries,
   invoicesModule,
   previewBillingRun,
+  resendInvoice,
 } from "../records/billing"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
@@ -450,7 +453,7 @@ describe("the billing runs module", () => {
 })
 
 describe("the invoices module", () => {
-  const invoice: Invoice = { ...RECORDED, id: "01a0d2a4-a280-7080-8000-000000000001", projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: "01a0d2a4-a280-7070-8000-000000000001", creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 66650, vatMinor: 16663, grossMinor: 83313, issuedBy: ADMIN, paymentReference: null, paidMinor: 0, outstandingMinor: 83313, paymentStatus: "open" }
+  const invoice: Invoice = { ...RECORDED, id: "01a0d2a4-a280-7080-8000-000000000001", projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: "01a0d2a4-a280-7070-8000-000000000001", creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 66650, vatMinor: 16663, grossMinor: 83313, issuedBy: ADMIN, paymentReference: null, paidMinor: 0, outstandingMinor: 83313, paymentStatus: "open", delivery: null }
   const creditNote: Invoice = { ...invoice, id: "01a0d2a4-a280-7080-8000-000000000002", number: 26007189, label: "CN-26007189", kind: "credit-note", dueOn: "2026-09-30", periodFrom: null, periodTo: null, billingRunId: null, creditsInvoiceId: invoice.id, creditReason: "quantity-correction", creditNote: "One sofa", netMinor: -30000, vatMinor: -7500, grossMinor: -37500 }
   const line: InvoiceLine = { ...RECORDED, id: "01a0d2a4-a280-7081-8000-000000000001", invoiceId: invoice.id, position: 1, billableEventId: manual.id, creditsLineId: null, description: "Bulky waste pickup 2026-09-29", productId: bulky.id, serviceDate: "2026-09-29", quantity: 2, unitPriceMinor: 30000, netMinor: 60000, vatPercent: 25, vatMinor: 15000 }
 
@@ -506,6 +509,21 @@ describe("the invoices module", () => {
     const refused = await writeRecord(clientOver(fetch), invoicesModule, current, made("invoices-credit-note-7", "Credit note", { creditsInvoiceId: shown.id, reason: "duplicate", scope: "all" }, "Issued"), { state: withInvoice })
     assert.equal(refused.kind, "refused")
     if (refused.kind === "refused") assert.equal(problemSentence(refused.problem), "Invoice INV-26007188 is fully credited")
+  })
+
+  test("says how a document's e-mail to its payer stands, reads its deliveries and sends it again (#291 C16)", async () => {
+    const asRead = (document: Invoice) => ({ ...document, createdAt: document.recordedAt, updatedAt: document.recordedAt })
+    assert.equal(recordFrom(invoiceAdapter, asRead(invoice), context()).facts["E-mailed"], undefined, "never e-mailed: no fact")
+    assert.equal(recordFrom(invoiceAdapter, asRead({ ...invoice, delivery: "failed" }), context()).facts["E-mailed"], "Failed")
+    const delivery: InvoiceDelivery = { ...RECORDED, id: "01a0d2a4-a280-7090-8000-000000000001", projectId: copenhagen.id, invoiceId: invoice.id, trigger: "issued", requestedBy: null, messageId: null, contactId: null, recipient: null, status: "failed", reason: "Østerbro Housing has no e-mail address", sentAt: null }
+    assert.equal(deliveryLine(delivery), `${RECORDED.recordedAt.slice(0, 16).replace("T", " ")} · on issue · no address · Failed — Østerbro Housing has no e-mail address`)
+    const sentAgain: InvoiceDelivery = { ...delivery, trigger: "resend", requestedBy: ADMIN, messageId: "01a0d2a4-a280-7091-8000-000000000001", recipient: "kontor@osterbro.example", status: "sent", reason: null, sentAt: "2026-10-01T08:30:00.000Z" }
+    assert.equal(deliveryLine(sentAgain), "2026-10-01 08:30 · sent again · kontor@osterbro.example · Sent")
+    const { fetch, calls } = scripted([() => json({ items: [delivery] }), () => json({ ...sentAgain, status: "sending", sentAt: null }, 201)])
+    assert.deepEqual(await invoiceDeliveries(clientOver(fetch), invoice.id), [delivery])
+    assert.equal((await resendInvoice(clientOver(fetch), invoice.id)).status, "sending")
+    assert.deepEqual(calls.map((call) => [call.init.method ?? "GET", call.url]), [["GET", `http://api.test/invoices/${invoice.id}/deliveries`], ["POST", `http://api.test/invoices/${invoice.id}/deliveries`]])
+    assert.ok(InvoiceDeliveryCreate.safeParse(bodyOf(calls[1])).success)
   })
 
   test("refuses a credit note against a credit note, and every edit of an issued document", () => {
