@@ -20,7 +20,7 @@ import type { BusinessRecord } from "@/lib/data/business-modules"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 import { kilograms } from "@/lib/format/measures"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
-import { isLocalRefusal, typed, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, ofKind, typed, type LocalRefusal } from "@/lib/records/fields"
 
 import { command, create, get, listAll, patch, type ApiClient } from "../client"
 import { patchOf, said, type MappingContext, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -84,7 +84,8 @@ const netOf = (record: Pick<BusinessRecord, "submittedValues">): number | LocalR
 export const baleAdapter: ResourceAdapter<Bale> = {
   prefix: BALE_PREFIX,
   auditTable: "bale",
-  owns: (record) => record.id.startsWith(`${BALE_PREFIX}-`),
+  // The generic create mints `<module>-<kind>-<now>`: the row is ours by its kind until the server answers.
+  owns: ofKind(BALE_PREFIX, [BALE_RECORD_KIND]),
   // A bale's status moves by its void alone.
   statuses: undefined,
   list: (client) => listAll<Bale>(client, "/bales"),

@@ -23,7 +23,7 @@ import { CANCEL_CONTRACT, CHANGE_PRICE, SALES_CONTRACT_PREFIX, SALES_CONTRACT_RE
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 import { kilograms } from "@/lib/format/measures"
-import { isLocalRefusal, typed, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, ofKind, typed, type LocalRefusal } from "@/lib/records/fields"
 
 import { command, create, get, listAll, patch } from "../client"
 import { commandOf, patchOf, said, type CommandInput, type MappingContext, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -121,7 +121,8 @@ function validToOf(record: Pick<BusinessRecord, "submittedValues">): string | nu
 export const salesContractAdapter: ResourceAdapter<SalesContract> = {
   prefix: SALES_CONTRACT_PREFIX,
   auditTable: "sales_contract",
-  owns: (record) => record.id.startsWith(`${SALES_CONTRACT_PREFIX}-`),
+  // The generic create mints `<module>-<kind>-<now>`: the row is ours by its kind until the server answers.
+  owns: ofKind(SALES_CONTRACT_PREFIX, [SALES_CONTRACT_RECORD_KIND]),
   // A contract's status moves by its cancel alone.
   statuses: undefined,
   list: (client) => listAll<SalesContract>(client, "/sales-contracts"),

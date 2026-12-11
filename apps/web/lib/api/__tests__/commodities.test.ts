@@ -253,3 +253,15 @@ describe("a sales contract on the adapter", () => {
     assert.deepEqual(SalesContractCancel.parse(cancel?.({ reason: "Buyer withdrew" }, record, context)), { reason: "Buyer withdrew" })
   })
 })
+
+describe("a bale or a contract the generic create has just minted", () => {
+  // business-workspace.tsx mints `<module>-<kind>-<now>` and stamps the form's record kind.
+  test("is the adapter's by its kind until the server answers, so its write has a resource", () => {
+    assert.equal(baleAdapter.owns({ id: "bales-bale-1797023847189", recordKind: "Bale" } as BusinessRecord), true)
+    assert.equal(salesContractAdapter.owns({ id: "sales-contracts-sales-contract-1797023847189", recordKind: "Sales contract" } as BusinessRecord), true)
+    assert.equal(baleAdapter.owns({ id: "bale-01a0d2a4-a280-7091-8000-000000000001" } as BusinessRecord), true)
+    assert.equal(salesContractAdapter.owns({ id: "sales-contract-01a0d2a4-a280-7091-8000-000000000001" } as BusinessRecord), true)
+    assert.equal(baleAdapter.owns({ id: "sales-contracts-sales-contract-1797023847189", recordKind: "Sales contract" } as BusinessRecord), false)
+    assert.equal(salesContractAdapter.owns({ id: "bales-bale-1797023847189", recordKind: "Bale" } as BusinessRecord), false)
+  })
+})
