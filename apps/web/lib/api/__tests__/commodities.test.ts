@@ -315,3 +315,11 @@ describe("a commodity command's toast", () => {
     assert.equal(commandMovedSentence({ status: "Pressed" }, { name: "B-1", status: "Voided" }), "B-1 is now voided.")
   })
 })
+
+describe("the commodity forms' buttons", () => {
+  test("say what their dialog does, as New product's Create product does", async () => {
+    const { getBusinessFormSchema } = await import("../../data/business-form-schemas")
+    assert.equal(getBusinessFormSchema("resources", "bales")?.submitLabel, "Press bale")
+    assert.equal(getBusinessFormSchema("commercial", "sales-contracts")?.submitLabel, "Create sales contract")
+  })
+})
