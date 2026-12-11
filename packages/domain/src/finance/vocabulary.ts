@@ -82,6 +82,8 @@ export const INDEX_SKIP_REASONS = ["starts-on-index-day", "scheduled", "product-
 export const PAYMENT_REFERENCE_SCHEMES = ["none", "fik-71", "fik-75"] as const
 /** Where a payment came from (#291 C6): registered by the office, or a line of an imported bank statement. A card provider (#293 M15) is a later value here. */
 export const PAYMENT_SOURCES = ["manual", "bank-file"] as const
+/** Why the office paid a payer's credit back (#429): paid more than was owed, credited after paying, paid the same twice, no longer a customer, or another reason its note says. */
+export const REFUND_REASONS = ["overpaid", "credited", "paid-twice", "account-closed", "other"] as const
 
 export type BillableEventKind = (typeof BILLABLE_EVENT_KINDS)[number]
 export type BlockReason = (typeof BLOCK_REASONS)[number]
@@ -99,6 +101,7 @@ export type IndexBase = (typeof INDEX_BASES)[number]
 export type IndexSkipReason = (typeof INDEX_SKIP_REASONS)[number]
 export type PaymentReferenceScheme = (typeof PAYMENT_REFERENCE_SCHEMES)[number]
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number]
+export type RefundReason = (typeof REFUND_REASONS)[number]
 
 /** The statuses a Settlement is recalculated in: open, or calculated and not yet closed. A value of `SETTLEMENT_STATUSES`, not a vocabulary. */
 export const OPEN_SETTLEMENT_STATUSES = ["open", "calculated"] as const satisfies readonly SettlementStatus[]
@@ -131,4 +134,5 @@ export const FINANCE_VOCABULARIES = {
   INDEX_SKIP_REASONS,
   PAYMENT_REFERENCE_SCHEMES,
   PAYMENT_SOURCES,
+  REFUND_REASONS,
 } as const satisfies Record<string, readonly [string, ...string[]]>

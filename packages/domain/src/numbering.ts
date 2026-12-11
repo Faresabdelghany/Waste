@@ -2,7 +2,7 @@
 // its company's unbroken series, under the series' prefix — a route `RC-1042`,
 // a ticket `T-8831`, an invoice `INV-26007188` and a credit note
 // `CN-26007189` (one series, the prefix telling the kinds apart), a scale
-// ticket `ST-12`. The prefix is presentation, never stored, so a series is
+// ticket `ST-12`, a refund `RF-7` (#429). The prefix is presentation, never stored, so a series is
 // renamed here alone; a label read back — a bank line naming an invoice — is
 // parsed by the same table.
 import { WHOLE_NUMBER_PATTERN } from "./requests"
@@ -13,6 +13,7 @@ export const NUMBER_PREFIXES = {
   invoice: "INV-",
   "credit-note": "CN-",
   "scale-ticket": "ST-",
+  refund: "RF-",
 } as const
 
 export type NumberedDocument = keyof typeof NUMBER_PREFIXES
@@ -39,3 +40,6 @@ export const invoiceLabel = (kind: "invoice" | "credit-note", number: number): s
 
 /** A scale ticket's label: `ST-12`. */
 export const scaleTicketLabel = (number: number): string => numberLabel("scale-ticket", number)
+
+/** A refund's label: `RF-7`, which the transfer paying it out quotes so its bank line finds it (#429). */
+export const refundLabel = (number: number): string => numberLabel("refund", number)
