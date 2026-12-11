@@ -24,6 +24,24 @@ export type HistoryReading = {
   nameOf: (serverId: string) => string | undefined
   /** An event's instant as a person reads it: on its project's clock. */
   when: (recordedAt: string, event: AuditEvent) => string
+  /**
+   * The row's own column as its module's form asks it, where the form has a field of it: the field's label, and the label of each
+   * option a value may be. A field the form calls something else than its column — an inspection's `outcome` is its Verdict — is
+   * read as the form says it, never in the database's words.
+   */
+  fieldOf?: (column: string) => HistoryField | undefined
+}
+
+/** A form's field as the history reads a column through it. */
+export type HistoryField = { label: string; options?: ReadonlyArray<{ value: string; label: string }> }
+
+/** `container_id` → `containerId`: the form's id of a column. */
+export const fieldIdOf = (column: string): string => column.replace(/_([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase())
+
+/** The fields of a form by the column each is the database's, for `fieldOf`. */
+export function historyFieldsOf(fields: ReadonlyArray<{ id: string; label: string; options?: ReadonlyArray<{ value: string; label: string }> }>): (column: string) => HistoryField | undefined {
+  const byId = new Map(fields.map((field) => [field.id, field]))
+  return (column) => byId.get(fieldIdOf(column))
 }
 
 const tableWords = (table: string): string => table.replaceAll("_", " ")
@@ -65,7 +83,15 @@ function lineOf(event: AuditEvent, subject: { table: string; rowId: string }, re
   if (own && event.action !== "update") return { what: OWN[event.action], changes: [] }
   const changes = Object.entries(event.changed)
     .filter(([column, [before, after]]) => own || !(column.endsWith("_id") && (before === event.parentId || after === event.parentId) && event.parentId !== null))
-    .map(([column, [before, after]]) => ({ label: labelOf(column), before: valueOf(column, before, values), after: valueOf(column, after, values) }))
+    .map(([column, [before, after]]) => {
+      // The row's own columns as its form asks them; a set's rows are other tables, which the form does not name.
+      const field = own ? reading.fieldOf?.(column) : undefined
+      const said = (value: unknown) => {
+        const option = typeof value === "string" ? field?.options?.find((candidate) => candidate.value === value) : undefined
+        return option?.label ?? valueOf(column, value, values)
+      }
+      return { label: field?.label ?? labelOf(column), before: said(before), after: said(after) }
+    })
   return { what: own ? OWN.update : `${OF_A_SET[event.action]} ${tableWords(event.table)}`, changes }
 }
 
