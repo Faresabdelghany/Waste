@@ -222,10 +222,16 @@ function stockPlaceOf(input: CommandInput): { toKind?: string } | LocalRefusal {
 }
 
 /** The wire's first day out from the dialog's last day in service; a refusal when it is no day. */
-function endOf(input: CommandInput): string | undefined | LocalRefusal {
+/** Told where a placement's last day would come before its first, which the API refuses by the wire's validTo. */
+export const endsBeforePlaced = (placementFrom: string) => `It serves from ${placementFrom}: the last day in service is that day or later`
+
+function endOf(input: CommandInput, record: BusinessRecord): string | undefined | LocalRefusal {
   const lastDay = said(input, "lastDay")
   if (lastDay === undefined) return undefined
-  return ISO_DAY.test(lastDay) ? firstDayOut(lastDay) : refusal("lastDay", "Give the last day it serves")
+  if (!ISO_DAY.test(lastDay)) return refusal("lastDay", "Give the last day it serves")
+  const placementFrom = typed(record, "placementFrom")
+  if (placementFrom !== undefined && lastDay < placementFrom) return refusal("lastDay", endsBeforePlaced(placementFrom))
+  return firstDayOut(lastDay)
 }
 
 function bodyOf(...parts: Array<Record<string, unknown> | LocalRefusal>): Record<string, unknown> | LocalRefusal {
@@ -262,7 +268,7 @@ export const CONTAINER_COMMANDS = {
   }),
   return: lifecycle("return", "returned", (input, record, context) => {
     const warehouseId = warehouseOf(input, context)
-    const validTo = endOf(input) ?? refusal("lastDay", "Give the last day it serves")
+    const validTo = endOf(input, record) ?? refusal("lastDay", "Give the last day it serves")
     return bodyOf(isLocalRefusal(warehouseId) ? warehouseId : { warehouseId }, stockPlaceOf(input), isLocalRefusal(validTo) ? validTo : { validTo }, occurredOf(input, record, context), wordsOf(input, ["reason", "reference"]))
   }),
   transfer: lifecycle("transfer", "transferred", (input, record, context) => {
@@ -271,7 +277,7 @@ export const CONTAINER_COMMANDS = {
   }),
   decommission: lifecycle("decommission", "decommissioned", (input, record, context) => {
     // In service the API requires the last day, out of service it refuses one: the route knows which.
-    const validTo = endOf(input)
+    const validTo = endOf(input, record)
     // Why: one of the master data's reasons (O30 of #290), a note beside it if the person says more.
     const decommissionReasonId = inputReference(input, "decommissionReasonId", MASTER_DATA_KIND_DETAILS["decommission-reason"].prefix, context, KIND.decommissionReason)
     if (decommissionReasonId === undefined) return refusal("decommissionReasonId", PICK_REASON)
