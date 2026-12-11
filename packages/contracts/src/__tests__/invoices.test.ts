@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
 import { CREDIT_LINES_MAX, EACH_LINE_ONCE, GROSS_IS_NET_PLUS_VAT, LABEL_IS_THE_NUMBER, ONE_SOURCE, oneSource, totalsAgree } from "@waste/domain/finance/invoices"
 
-import { CreditNoteCreate, Invoice, InvoiceDetail, InvoiceLine, InvoiceListQuery, labelMatches } from "../invoices"
+import { CreditNoteCreate, Invoice, InvoiceDelivery, InvoiceDeliveryCreate, InvoiceDetail, InvoiceLine, InvoiceListQuery, labelMatches } from "../invoices"
 import { refusal, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -37,6 +37,7 @@ const invoice = {
   paidMinor: 0,
   outstandingMinor: 12_500,
   paymentStatus: "open",
+  delivery: "sent",
 }
 
 const creditNote = {
@@ -208,5 +209,41 @@ describe("InvoiceListQuery", () => {
     assert.deepEqual(InvoiceListQuery.parse(whole), { limit: 50, ...whole })
     assert.deepEqual(refusal(InvoiceListQuery.safeParse({ from: "2026-11-30", to: "2026-11-01" })), [{ path: "to", message: DAY_WINDOW_ORDERED }])
     assert.deepEqual(refusal(InvoiceListQuery.safeParse({ kind: "receipt" })).map((issue) => issue.path), ["kind"])
+  })
+})
+
+describe("a document's delivery (#291 C16)", () => {
+  const delivery = {
+    id: THIRD,
+    recordedAt: WHEN,
+    projectId: OTHER,
+    invoiceId: ID,
+    trigger: "issued",
+    requestedBy: null,
+    messageId: OTHER,
+    contactId: null,
+    recipient: "payer@example.test",
+    status: "sent",
+    reason: null,
+    sentAt: WHEN,
+  }
+
+  test("is read on the invoice as sending, sent, failed or never delivered", () => {
+    for (const reading of ["sending", "sent", "failed", null]) assert.equal(Invoice.parse({ ...invoice, delivery: reading }).delivery, reading)
+    assert.equal(Invoice.safeParse({ ...invoice, delivery: "unsent" }).success, false)
+  })
+
+  test("is a ledger row naming its message, or none with the reason where none could be queued", () => {
+    assert.deepEqual(InvoiceDelivery.parse(delivery), delivery)
+    const refused = { ...delivery, messageId: null, recipient: null, status: "failed", reason: "Kystbyen has no e-mail address to send this e-mail to", sentAt: null }
+    assert.deepEqual(InvoiceDelivery.parse(refused), refused)
+    assert.equal(InvoiceDelivery.safeParse({ ...delivery, trigger: "reminder" }).success, false)
+  })
+
+  test("is sent again with an optional contact person, and nothing the server owns", () => {
+    assert.deepEqual(InvoiceDeliveryCreate.parse({}), {})
+    assert.deepEqual(InvoiceDeliveryCreate.parse({ contactId: null }), { contactId: null })
+    assert.deepEqual(InvoiceDeliveryCreate.parse({ contactId: ID }), { contactId: ID })
+    assert.equal(InvoiceDeliveryCreate.safeParse({ recipient: "someone@example.test" }).success, false, "the address is the contact's or the payer's")
   })
 })
