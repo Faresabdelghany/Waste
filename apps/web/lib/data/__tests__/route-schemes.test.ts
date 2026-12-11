@@ -13,7 +13,7 @@ import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-creat
 import { statusLabel } from "@/lib/records/fields"
 import { IDLE, type ModuleState, type ModuleStatus } from "../../api/records/server-records"
 import type { BusinessRecord } from "../business-modules"
-import { containersPlaced, licenceDayOf, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeOwnerOf, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
+import { containersPlaced, licenceDayOf, quickSchemeLicenceDay, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeOwnerOf, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
 
 describe("the guided setup's routes a week, as it says them (#280)", () => {
   test("whole counts as they are, one route in the singular", () => {
@@ -153,6 +153,13 @@ describe("the day a group's driver is judged on", () => {
     assert.deepEqual(licenceDayOf("2026-10-05", "Europe/Copenhagen", lateEvening), { day: "2026-10-05", meaning: "the scheme starts" })
     assert.deepEqual(licenceDayOf("2026-09-01", "Europe/Copenhagen", lateEvening), { day: "2026-10-01", meaning: "today" })
     assert.deepEqual(licenceDayOf("", "Europe/Copenhagen", lateEvening), { day: "2026-10-01", meaning: "the scheme starts" }, "a draft without a first day is judged on today")
+  })
+
+  test("the quick form's driver is judged on the API's day on the Pilot, by the picked project's clock, and on no day in fixture mode", () => {
+    const projects = [{ id: "project-cph", submittedValues: { timezone: "Europe/Copenhagen" } }] as unknown as BusinessRecord[]
+    assert.deepEqual(quickSchemeLicenceDay({ effectiveFrom: "2026-10-05", projectId: "project-cph" }, projects, true, lateEvening), { day: "2026-10-05", meaning: "the scheme starts" })
+    assert.deepEqual(quickSchemeLicenceDay({ effectiveFrom: "2026-09-01", projectId: "project-cph" }, projects, true, lateEvening), { day: "2026-10-01", meaning: "today" })
+    assert.equal(quickSchemeLicenceDay({ effectiveFrom: "2026-10-05", projectId: "project-cph" }, projects, false, lateEvening), undefined)
   })
 })
 

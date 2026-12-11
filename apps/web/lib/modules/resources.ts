@@ -1,4 +1,29 @@
+import type { BusinessRecord } from "@/lib/prototype/prototype-record"
+
 import { workspaceSpec } from "./spec"
+
+/**
+ * Whether a place is an unloading station: its typed kind, which the server's
+ * rows and the fixture form carry (`locationType`), else the server id's
+ * `station-` prefix. The depots module holds the depots and the unloading
+ * stations alike.
+ */
+export function isUnloadingStationRecord(record: Pick<BusinessRecord, "id" | "submittedValues">): boolean {
+  const kind = record.submittedValues?.locationType
+  return typeof kind === "string" && kind !== "" ? kind === "unloading" : record.id.startsWith("station-")
+}
+
+/**
+ * Whether a depots-module row is offered by a field of this id: a depot field
+ * (a route scheme's Departure depot) the depots alone, an unloading station
+ * field the stations alone, as the route's own pickers split them (#179), and
+ * any other field every row.
+ */
+export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "id" | "submittedValues">): boolean {
+  if (fieldId === "depotId") return !isUnloadingStationRecord(record)
+  if (fieldId === "unloadingStationId") return isUnloadingStationRecord(record)
+  return true
+}
 
 export const RESOURCES = workspaceSpec("resources", {
   label: "Assets & Inventory",
@@ -63,6 +88,8 @@ export const RESOURCES = workspaceSpec("resources", {
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",
+      // A Departure depot offers the depots, an Unloading station the stations.
+      picked: { offers: placeRowOffered },
       entityLabel: "Location",
       contextLabel: "Type · project",
       valueLabel: "Operating status",

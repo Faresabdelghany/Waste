@@ -20,7 +20,8 @@ import { ADD_STOP, ASSIGN_ROUTE, CANCEL_ROUTE, RESCHEDULE_ROUTE, routeAdapter } 
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import { AGREEMENTS_MODULE } from "../agreements"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "../allocations"
-import { isTrailerRecord } from "@/lib/modules/fleet"
+import { isTrailerRecord, vehicleRowOffered } from "@/lib/modules/fleet"
+import { placeRowOffered } from "@/lib/modules/resources"
 import { type BusinessRecord } from "../business-modules"
 import type { BusinessFormSchema } from "../business-form-types"
 import { ORGANISATION_MODULE, WAREHOUSES_MODULE } from "../containers"
@@ -74,6 +75,25 @@ describe("the vehicle pickers", () => {
     assert.equal(isTrailerRecord(row("vehicle-01a0d2a5", { resourceKind: "powered-vehicle" })), false)
     assert.equal(isTrailerRecord(row("trailer-wh12", { requiredLicenceClass: "CE" })), true)
     assert.equal(isTrailerRecord(row("vehicle-wh24", { requiredLicenceClass: "C" })), false)
+  })
+
+  test("a vehicle field offers no trailer — the route scheme quick form's Planned vehicle among them — a trailer field the trailers alone, and any other field every row", () => {
+    const trailer = row("vehicle-01a0d2a4", { resourceKind: "trailer" })
+    const truck = row("vehicle-01a0d2a5", { resourceKind: "powered-vehicle" })
+    for (const fieldId of ["vehicleId", "plannedVehicleId"]) {
+      assert.deepEqual([vehicleRowOffered(fieldId, truck), vehicleRowOffered(fieldId, trailer)], [true, false], fieldId)
+    }
+    assert.deepEqual([vehicleRowOffered("trailerId", truck), vehicleRowOffered("trailerId", trailer)], [false, true])
+    assert.deepEqual([vehicleRowOffered("assetId", truck), vehicleRowOffered("assetId", trailer)], [true, true])
+  })
+
+  test("a Departure depot offers the depots and an Unloading station the stations — the route scheme form's among them — by typed kind, else the server id's prefix", () => {
+    const depot = row("depot-01a0d2a4", { locationType: "depot" })
+    const station = row("station-01a0d2a4", { locationType: "unloading" })
+    const untyped = row("station-01a0d2a5")
+    assert.deepEqual([placeRowOffered("depotId", depot), placeRowOffered("depotId", station), placeRowOffered("depotId", untyped)], [true, false, false])
+    assert.deepEqual([placeRowOffered("unloadingStationId", depot), placeRowOffered("unloadingStationId", station), placeRowOffered("unloadingStationId", untyped)], [false, true, true])
+    assert.deepEqual([placeRowOffered("locationId", depot), placeRowOffered("locationId", station)], [true, true])
   })
 })
 

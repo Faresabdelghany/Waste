@@ -125,6 +125,24 @@ export function licenceDayOf(effectiveFrom: string, timezone: string | undefined
   return schemeLicenceDay(isIsoDate(effectiveFrom) ? effectiveFrom : today, today)
 }
 
+/**
+ * The day the quick form's driver is held to their licence on (#178): on the
+ * API, the scheme's first day or the project's today, whichever is later, as
+ * the API judges a group's driver; in fixture mode none, and the class alone
+ * is judged, as before.
+ */
+export function quickSchemeLicenceDay(
+  values: { readonly [key: string]: unknown },
+  projects: readonly BusinessRecord[],
+  onApi: boolean,
+  now: Date = new Date(),
+): JudgedDay | undefined {
+  if (!onApi) return undefined
+  const effectiveFrom = typeof values.effectiveFrom === "string" ? values.effectiveFrom : ""
+  const projectId = typeof values.projectId === "string" ? values.projectId : undefined
+  return licenceDayOf(effectiveFrom, timezoneOfProject(projects, projectId), now)
+}
+
 export const PREVIEW_UNPLACED = "The containers' places are not read, so this preview cannot count them; the API matches containers when it generates routes."
 
 type ModuleRead = { readonly status: string }
