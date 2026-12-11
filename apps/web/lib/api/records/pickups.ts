@@ -103,6 +103,11 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
   // The label a fixture container is linked by on the map; a container the store has not loaded has none to give.
   const label = containerRecord?.facts["Container ID"] ?? containerRecord?.name
   if (label !== undefined) facts["Container ID"] = label
+  // The wire names neither (#676): the container's type and the route's planned driver are their records', which the scheme's Stops tab and the Pickups table read; the resolver notes both, so a container retyped or a route reassigned reads the stops again.
+  const containerType = containerRecord?.facts["Container type"]
+  if (containerType !== undefined) facts["Container Type"] = containerType
+  const driver = route?.facts.Driver
+  if (driver !== undefined) facts.Driver = driver
   if (container === undefined && place !== undefined) facts.Address = place.address ?? place.name
   // What a delivery, a removal or a swap books beside its container (O3b of #290): the ledger moves it so when the driver completes the stop.
   if (pickup.subscriptionId != null) facts.Subscription = nameVia(context, SUBSCRIPTION_PREFIX, pickup.subscriptionId)
