@@ -578,6 +578,8 @@ export const userAdapter: ResourceAdapter<User, UserInvite, UserPatch> = {
 export const organisationModule = {
   ...moduleAt("configure.organization"),
   resources: [companyAdapter, projectAdapter],
+  // Settings › Finance & invoicing is these rows' invoice identity and terms: the API reads them under the finance grant too, and takes those fields alone from it.
+  alsoViewedUnder: ["configure.finance"],
 } satisfies ServerModule
 
 /** Service providers, the company's external haulers. */
