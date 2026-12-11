@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { ReadRows } from "@/components/waste/commands/read-rows"
+import { StationBalesSection } from "@/components/waste/commands/commodity-surfaces"
 import { useModuleReady, useRecordsByServerId, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { dayAndTimeOn, wallClockIn } from "@/lib/format/clock"
 import { actOnStation, ADJUST_STOCK, CANCEL_LOAD, DISPUTE_LOAD, loadLine, RECEIVE_LOAD, RECONCILE_LOAD, SEND_LOAD, stationLoads, stationStock, stockLine } from "@/lib/api/records/haul-out"
@@ -132,6 +133,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
           </div>
         )}
       />
+      <StationBalesSection record={record} version={version} />
       <h3 className="text-sm font-semibold">Outbound loads</h3>
       <ReadRows
         read={loads}
