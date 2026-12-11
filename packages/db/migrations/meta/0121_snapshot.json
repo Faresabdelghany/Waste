@@ -1,6 +1,6 @@
 {
-  "id": "d2dd55e2-521f-4fbb-a93c-bd224b280533",
-  "prevId": "32e5d6bd-be07-47cd-b08f-d4b7b743350c",
+  "id": "40e93f6e-de1c-4fa2-adf7-eca4d68f6429",
+  "prevId": "6770e9c4-e1d0-486e-8ff3-0b2ed6740e6c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -18698,6 +18698,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reminder_id": {
+          "name": "reminder_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source_event_id": {
           "name": "source_event_id",
           "type": "uuid",
@@ -18911,6 +18917,28 @@
           ],
           "isUnique": true,
           "where": "\"wms\".\"billable_event\".\"kind\" = 'hire'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "billable_event_reminder_fee_idx": {
+          "name": "billable_event_reminder_fee_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reminder_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"wms\".\"billable_event\".\"reminder_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -19489,6 +19517,24 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "billable_event_reminder_id_fk": {
+          "name": "billable_event_reminder_id_fk",
+          "tableFrom": "billable_event",
+          "tableTo": "invoice_reminder",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "reminder_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "billable_event_created_by_fk": {
           "name": "billable_event_created_by_fk",
           "tableFrom": "billable_event",
@@ -19554,7 +19600,7 @@
       "checkConstraints": {
         "billable_event_kind_one_of": {
           "name": "billable_event_kind_one_of",
-          "value": "\"wms\".\"billable_event\".\"kind\" in ('pickup', 'ticket', 'manual', 'reversal', 'subscription', 'job', 'hire', 'pickup-exception', 'visit', 'weight', 'scale-ticket')"
+          "value": "\"wms\".\"billable_event\".\"kind\" in ('pickup', 'ticket', 'manual', 'reversal', 'subscription', 'job', 'hire', 'pickup-exception', 'visit', 'weight', 'scale-ticket', 'reminder-fee')"
         },
         "billable_event_block_reason_one_of": {
           "name": "billable_event_block_reason_one_of",
@@ -19590,7 +19636,7 @@
         },
         "billable_event_row_shape": {
           "name": "billable_event_row_shape",
-          "value": "\"wms\".\"billable_event\".\"price_list_row_id\" is not null or \"wms\".\"billable_event\".\"block_reason\" is not null or \"wms\".\"billable_event\".\"kind\" in ('manual', 'reversal')"
+          "value": "\"wms\".\"billable_event\".\"price_list_row_id\" is not null or \"wms\".\"billable_event\".\"block_reason\" is not null or \"wms\".\"billable_event\".\"kind\" in ('manual', 'reversal', 'reminder-fee')"
         },
         "billable_event_override_shape": {
           "name": "billable_event_override_shape",
@@ -19602,7 +19648,7 @@
         },
         "billable_event_kind_shape": {
           "name": "billable_event_kind_shape",
-          "value": "case \"wms\".\"billable_event\".\"kind\" when 'pickup' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'ticket' then \"wms\".\"billable_event\".\"ticket_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'manual' then \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null and \"wms\".\"billable_event\".\"created_by\" is not null when 'reversal' then \"wms\".\"billable_event\".\"reverses_event_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"net_minor\" is not null and \"wms\".\"billable_event\".\"net_minor\" <= 0 when 'subscription' then \"wms\".\"billable_event\".\"subscription_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'job' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'hire' then \"wms\".\"billable_event\".\"subscription_id\" is not null and \"wms\".\"billable_event\".\"placement_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'pickup-exception' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'visit' then \"wms\".\"billable_event\".\"visit_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'weight' then \"wms\".\"billable_event\".\"unload_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'scale-ticket' then \"wms\".\"billable_event\".\"scale_ticket_line_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null else false end"
+          "value": "case \"wms\".\"billable_event\".\"kind\" when 'pickup' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'ticket' then \"wms\".\"billable_event\".\"ticket_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'manual' then \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null and \"wms\".\"billable_event\".\"created_by\" is not null when 'reversal' then \"wms\".\"billable_event\".\"reverses_event_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"net_minor\" is not null and \"wms\".\"billable_event\".\"net_minor\" <= 0 when 'subscription' then \"wms\".\"billable_event\".\"subscription_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'job' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'hire' then \"wms\".\"billable_event\".\"subscription_id\" is not null and \"wms\".\"billable_event\".\"placement_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'pickup-exception' then \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'visit' then \"wms\".\"billable_event\".\"visit_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'weight' then \"wms\".\"billable_event\".\"unload_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is not null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'scale-ticket' then \"wms\".\"billable_event\".\"scale_ticket_line_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null when 'reminder-fee' then \"wms\".\"billable_event\".\"reminder_id\" is not null and \"wms\".\"billable_event\".\"pickup_id\" is null and \"wms\".\"billable_event\".\"ticket_id\" is null and \"wms\".\"billable_event\".\"reverses_event_id\" is null else false end"
         },
         "billable_event_evidence_shape": {
           "name": "billable_event_evidence_shape",
@@ -19616,13 +19662,17 @@
           "name": "billable_event_weight_shape",
           "value": "(\"wms\".\"billable_event\".\"kind\" = 'weight') = (\"wms\".\"billable_event\".\"unload_id\" is not null) and (\"wms\".\"billable_event\".\"kind\" in ('weight', 'scale-ticket')) = (\"wms\".\"billable_event\".\"weight_kg\" is not null)"
         },
+        "billable_event_reminder_shape": {
+          "name": "billable_event_reminder_shape",
+          "value": "(\"wms\".\"billable_event\".\"kind\" = 'reminder-fee') = (\"wms\".\"billable_event\".\"reminder_id\" is not null)"
+        },
         "billable_event_scale_ticket_shape": {
           "name": "billable_event_scale_ticket_shape",
           "value": "(\"wms\".\"billable_event\".\"kind\" = 'scale-ticket') = (\"wms\".\"billable_event\".\"scale_ticket_line_id\" is not null)"
         },
         "billable_event_origin_shape": {
           "name": "billable_event_origin_shape",
-          "value": "case when \"wms\".\"billable_event\".\"kind\" in ('subscription', 'hire') then \"wms\".\"billable_event\".\"created_by\" is null and \"wms\".\"billable_event\".\"source_event_id\" is null else (\"wms\".\"billable_event\".\"created_by\" is null) = (\"wms\".\"billable_event\".\"source_event_id\" is not null) end"
+          "value": "case when \"wms\".\"billable_event\".\"kind\" in ('subscription', 'hire', 'reminder-fee') then \"wms\".\"billable_event\".\"created_by\" is null and \"wms\".\"billable_event\".\"source_event_id\" is null else (\"wms\".\"billable_event\".\"created_by\" is null) = (\"wms\".\"billable_event\".\"source_event_id\" is not null) end"
         },
         "billable_event_charge_shape": {
           "name": "billable_event_charge_shape",
@@ -20794,6 +20844,208 @@
         "invoice_line_vat_shape": {
           "name": "invoice_line_vat_shape",
           "value": "\"wms\".\"invoice_line\".\"vat_minor\" = round(\"wms\".\"invoice_line\".\"net_minor\"::numeric * \"wms\".\"invoice_line\".\"vat_percent\" / 100.0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.invoice_reminder": {
+      "name": "invoice_reminder",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reminded_on": {
+          "name": "reminded_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outstanding_minor": {
+          "name": "outstanding_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_minor": {
+          "name": "fee_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "invoice_reminder_message_id_idx": {
+          "name": "invoice_reminder_message_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_reminder_company_id_fk": {
+          "name": "invoice_reminder_company_id_fk",
+          "tableFrom": "invoice_reminder",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invoice_reminder_project_id_fk": {
+          "name": "invoice_reminder_project_id_fk",
+          "tableFrom": "invoice_reminder",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invoice_reminder_invoice_id_fk": {
+          "name": "invoice_reminder_invoice_id_fk",
+          "tableFrom": "invoice_reminder",
+          "tableTo": "invoice",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invoice_reminder_message_id_fk": {
+          "name": "invoice_reminder_message_id_fk",
+          "tableFrom": "invoice_reminder",
+          "tableTo": "message",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "message_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invoice_reminder_project_key": {
+          "name": "invoice_reminder_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "invoice_reminder_invoice_position_key": {
+          "name": "invoice_reminder_invoice_position_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "invoice_id",
+            "position"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "invoice_reminder_position_positive": {
+          "name": "invoice_reminder_position_positive",
+          "value": "\"wms\".\"invoice_reminder\".\"position\" > 0"
+        },
+        "invoice_reminder_outstanding_positive": {
+          "name": "invoice_reminder_outstanding_positive",
+          "value": "\"wms\".\"invoice_reminder\".\"outstanding_minor\" > 0"
+        },
+        "invoice_reminder_fee_not_negative": {
+          "name": "invoice_reminder_fee_not_negative",
+          "value": "\"wms\".\"invoice_reminder\".\"fee_minor\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -39096,6 +39348,350 @@
       },
       "isRLSEnabled": false
     },
+    "wms.dunning_policy": {
+      "name": "dunning_policy",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "applies_from": {
+          "name": "applies_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_product_id": {
+          "name": "fee_product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dunning_policy_fee_product_id_idx": {
+          "name": "dunning_policy_fee_product_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fee_product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dunning_policy_company_id_fk": {
+          "name": "dunning_policy_company_id_fk",
+          "tableFrom": "dunning_policy",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dunning_policy_project_id_fk": {
+          "name": "dunning_policy_project_id_fk",
+          "tableFrom": "dunning_policy",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dunning_policy_fee_product_id_fk": {
+          "name": "dunning_policy_fee_product_id_fk",
+          "tableFrom": "dunning_policy",
+          "tableTo": "product",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "fee_product_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dunning_policy_project_key": {
+          "name": "dunning_policy_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "dunning_policy_project_id_key": {
+          "name": "dunning_policy_project_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "wms.dunning_step": {
+      "name": "dunning_step",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "policy_id": {
+          "name": "policy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days_overdue": {
+          "name": "days_overdue",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fee_minor": {
+          "name": "fee_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "dunning_step_template_id_idx": {
+          "name": "dunning_step_template_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "template_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dunning_step_company_id_fk": {
+          "name": "dunning_step_company_id_fk",
+          "tableFrom": "dunning_step",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dunning_step_project_id_fk": {
+          "name": "dunning_step_project_id_fk",
+          "tableFrom": "dunning_step",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dunning_step_policy_id_fk": {
+          "name": "dunning_step_policy_id_fk",
+          "tableFrom": "dunning_step",
+          "tableTo": "dunning_policy",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "policy_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dunning_step_template_id_fk": {
+          "name": "dunning_step_template_id_fk",
+          "tableFrom": "dunning_step",
+          "tableTo": "message_template",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "template_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dunning_step_project_key": {
+          "name": "dunning_step_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "dunning_step_policy_position_key": {
+          "name": "dunning_step_policy_position_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "policy_id",
+            "position"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "dunning_step_position_range": {
+          "name": "dunning_step_position_range",
+          "value": "\"wms\".\"dunning_step\".\"position\" between 1 and 3"
+        },
+        "dunning_step_days_overdue_range": {
+          "name": "dunning_step_days_overdue_range",
+          "value": "\"wms\".\"dunning_step\".\"days_overdue\" between 1 and 365"
+        },
+        "dunning_step_fee_minor_range": {
+          "name": "dunning_step_fee_minor_range",
+          "value": "\"wms\".\"dunning_step\".\"fee_minor\" between 0 and 10000"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "wms.invoice_delivery": {
       "name": "invoice_delivery",
       "schema": "wms",
@@ -39349,1415 +39945,6 @@
         "invoice_delivery_trigger_shape": {
           "name": "invoice_delivery_trigger_shape",
           "value": "(\"wms\".\"invoice_delivery\".\"trigger\" = 'issued') = (\"wms\".\"invoice_delivery\".\"source_event_id\" is not null) and (\"wms\".\"invoice_delivery\".\"trigger\" = 'resend') = (\"wms\".\"invoice_delivery\".\"requested_by\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.lead": {
-      "name": "lead",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "registration_number": {
-          "name": "registration_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_address": {
-          "name": "billing_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lost_reason": {
-          "name": "lost_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "lead_project_id_idx": {
-          "name": "lead_project_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lead_customer_id_idx": {
-          "name": "lead_customer_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "lead_company_id_fk": {
-          "name": "lead_company_id_fk",
-          "tableFrom": "lead",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "lead_project_id_fk": {
-          "name": "lead_project_id_fk",
-          "tableFrom": "lead",
-          "tableTo": "project",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "lead_customer_id_fk": {
-          "name": "lead_customer_id_fk",
-          "tableFrom": "lead",
-          "tableTo": "customer",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "lead_project_key": {
-          "name": "lead_project_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "project_id",
-            "id"
-          ]
-        },
-        "lead_number_key": {
-          "name": "lead_number_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "number"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "lead_kind_one_of": {
-          "name": "lead_kind_one_of",
-          "value": "\"wms\".\"lead\".\"kind\" in ('person', 'organisation')"
-        },
-        "lead_source_one_of": {
-          "name": "lead_source_one_of",
-          "value": "\"wms\".\"lead\".\"source\" in ('phone', 'email', 'web-form', 'referral', 'tender', 'walk-in', 'other')"
-        },
-        "lead_status_one_of": {
-          "name": "lead_status_one_of",
-          "value": "\"wms\".\"lead\".\"status\" in ('open', 'qualified', 'won', 'lost')"
-        },
-        "lead_email_lowercase": {
-          "name": "lead_email_lowercase",
-          "value": "\"wms\".\"lead\".\"email\" = lower(\"wms\".\"lead\".\"email\")"
-        },
-        "lead_name_given": {
-          "name": "lead_name_given",
-          "value": "length(btrim(\"wms\".\"lead\".\"name\")) > 0"
-        },
-        "lead_lost_shape": {
-          "name": "lead_lost_shape",
-          "value": "(\"wms\".\"lead\".\"status\" = 'lost') = (\"wms\".\"lead\".\"lost_reason\" is not null)"
-        },
-        "lead_won_shape": {
-          "name": "lead_won_shape",
-          "value": "\"wms\".\"lead\".\"status\" <> 'won' or \"wms\".\"lead\".\"customer_id\" is not null"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.lead_activity": {
-      "name": "lead_activity",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "lead_id": {
-          "name": "lead_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "lead_activity_lead_id_idx": {
-          "name": "lead_activity_lead_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lead_activity_project_id_idx": {
-          "name": "lead_activity_project_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lead_activity_recorded_by_idx": {
-          "name": "lead_activity_recorded_by_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "recorded_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "lead_activity_company_id_fk": {
-          "name": "lead_activity_company_id_fk",
-          "tableFrom": "lead_activity",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "lead_activity_project_id_fk": {
-          "name": "lead_activity_project_id_fk",
-          "tableFrom": "lead_activity",
-          "tableTo": "project",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "lead_activity_lead_id_fk": {
-          "name": "lead_activity_lead_id_fk",
-          "tableFrom": "lead_activity",
-          "tableTo": "lead",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "lead_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "lead_activity_recorded_by_fk": {
-          "name": "lead_activity_recorded_by_fk",
-          "tableFrom": "lead_activity",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "lead_activity_kind_one_of": {
-          "name": "lead_activity_kind_one_of",
-          "value": "\"wms\".\"lead_activity\".\"kind\" in ('call', 'email', 'meeting', 'site-visit', 'note')"
-        },
-        "lead_activity_summary_given": {
-          "name": "lead_activity_summary_given",
-          "value": "length(btrim(\"wms\".\"lead_activity\".\"summary\")) > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.quotation": {
-      "name": "quotation",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lead_id": {
-          "name": "lead_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_list_id": {
-          "name": "price_list_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_cadence": {
-          "name": "billing_cadence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_starts_on": {
-          "name": "service_starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offered_from": {
-          "name": "offered_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offered_to": {
-          "name": "offered_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_by": {
-          "name": "sent_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_to": {
-          "name": "sent_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_by": {
-          "name": "accepted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_on": {
-          "name": "accepted_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "acceptance_channel": {
-          "name": "acceptance_channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "acceptance_recorded_by": {
-          "name": "acceptance_recorded_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "agreement_id": {
-          "name": "agreement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_reason": {
-          "name": "closed_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "quotation_project_id_idx": {
-          "name": "quotation_project_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_lead_id_idx": {
-          "name": "quotation_lead_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_price_list_id_idx": {
-          "name": "quotation_price_list_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "price_list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_customer_id_idx": {
-          "name": "quotation_customer_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_agreement_id_idx": {
-          "name": "quotation_agreement_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "agreement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_message_id_idx": {
-          "name": "quotation_message_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "message_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "quotation_company_id_fk": {
-          "name": "quotation_company_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_project_id_fk": {
-          "name": "quotation_project_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "project",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_lead_id_fk": {
-          "name": "quotation_lead_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "lead",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "lead_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_price_list_id_fk": {
-          "name": "quotation_price_list_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "price_list",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "price_list_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_sent_by_fk": {
-          "name": "quotation_sent_by_fk",
-          "tableFrom": "quotation",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "sent_by"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_acceptance_recorded_by_fk": {
-          "name": "quotation_acceptance_recorded_by_fk",
-          "tableFrom": "quotation",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "acceptance_recorded_by"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_customer_id_fk": {
-          "name": "quotation_customer_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "customer",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_agreement_id_fk": {
-          "name": "quotation_agreement_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "agreement",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "agreement_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "quotation_project_key": {
-          "name": "quotation_project_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "project_id",
-            "id"
-          ]
-        },
-        "quotation_number_key": {
-          "name": "quotation_number_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "number"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "quotation_status_one_of": {
-          "name": "quotation_status_one_of",
-          "value": "\"wms\".\"quotation\".\"status\" in ('draft', 'sent', 'accepted', 'declined', 'withdrawn')"
-        },
-        "quotation_billing_cadence_one_of": {
-          "name": "quotation_billing_cadence_one_of",
-          "value": "\"wms\".\"quotation\".\"billing_cadence\" in ('monthly', 'quarterly', 'annual', 'manual')"
-        },
-        "quotation_acceptance_channel_one_of": {
-          "name": "quotation_acceptance_channel_one_of",
-          "value": "\"wms\".\"quotation\".\"acceptance_channel\" in ('signed-copy', 'email', 'phone', 'counter')"
-        },
-        "quotation_offer_shape": {
-          "name": "quotation_offer_shape",
-          "value": "\"wms\".\"quotation\".\"offered_from\" is null or \"wms\".\"quotation\".\"offered_to\" is null or \"wms\".\"quotation\".\"offered_to\" > \"wms\".\"quotation\".\"offered_from\""
-        },
-        "quotation_sent_shape": {
-          "name": "quotation_sent_shape",
-          "value": "case \"wms\".\"quotation\".\"status\" when 'draft' then \"wms\".\"quotation\".\"sent_at\" is null and \"wms\".\"quotation\".\"sent_by\" is null and \"wms\".\"quotation\".\"offered_from\" is null when 'withdrawn' then (\"wms\".\"quotation\".\"sent_at\" is null) = (\"wms\".\"quotation\".\"offered_from\" is null) else \"wms\".\"quotation\".\"sent_at\" is not null and \"wms\".\"quotation\".\"sent_by\" is not null and \"wms\".\"quotation\".\"offered_from\" is not null and \"wms\".\"quotation\".\"offered_to\" is not null and \"wms\".\"quotation\".\"service_starts_on\" is not null end"
-        },
-        "quotation_acceptance_shape": {
-          "name": "quotation_acceptance_shape",
-          "value": "(\"wms\".\"quotation\".\"status\" = 'accepted') = (\"wms\".\"quotation\".\"accepted_by\" is not null and \"wms\".\"quotation\".\"accepted_on\" is not null and \"wms\".\"quotation\".\"acceptance_channel\" is not null and \"wms\".\"quotation\".\"acceptance_recorded_by\" is not null and \"wms\".\"quotation\".\"customer_id\" is not null and \"wms\".\"quotation\".\"agreement_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "wms.quotation_line": {
-      "name": "quotation_line",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "quotation_id": {
-          "name": "quotation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "property_id": {
-          "name": "property_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shared_collection_point_id": {
-          "name": "shared_collection_point_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unit_price_minor": {
-          "name": "unit_price_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "net_minor": {
-          "name": "net_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vat_percent": {
-          "name": "vat_percent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vat_minor": {
-          "name": "vat_minor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "block_reason": {
-          "name": "block_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price_list_id": {
-          "name": "price_list_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "priced_on": {
-          "name": "priced_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "planning_area_id": {
-          "name": "planning_area_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "price_list_row_id": {
-          "name": "price_list_row_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "matched": {
-          "name": "matched",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        }
-      },
-      "indexes": {
-        "quotation_line_product_id_idx": {
-          "name": "quotation_line_product_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "product_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_line_property_id_idx": {
-          "name": "quotation_line_property_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "property_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_line_shared_collection_point_id_idx": {
-          "name": "quotation_line_shared_collection_point_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "shared_collection_point_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_line_price_list_id_idx": {
-          "name": "quotation_line_price_list_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "price_list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_line_planning_area_id_idx": {
-          "name": "quotation_line_planning_area_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "planning_area_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "quotation_line_price_list_row_id_idx": {
-          "name": "quotation_line_price_list_row_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "price_list_row_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "quotation_line_company_id_fk": {
-          "name": "quotation_line_company_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "company",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_project_id_fk": {
-          "name": "quotation_line_project_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "project",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_quotation_id_fk": {
-          "name": "quotation_line_quotation_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "quotation",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "quotation_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_product_id_fk": {
-          "name": "quotation_line_product_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "product",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "product_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_property_id_fk": {
-          "name": "quotation_line_property_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "property",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "property_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_shared_collection_point_id_fk": {
-          "name": "quotation_line_shared_collection_point_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "shared_collection_point",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "shared_collection_point_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_price_list_id_fk": {
-          "name": "quotation_line_price_list_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "price_list",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "price_list_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_planning_area_id_fk": {
-          "name": "quotation_line_planning_area_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "planning_area",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "planning_area_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "quotation_line_price_list_row_id_fk": {
-          "name": "quotation_line_price_list_row_id_fk",
-          "tableFrom": "quotation_line",
-          "tableTo": "price_list_row",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "project_id",
-            "price_list_row_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "quotation_line_quotation_id_position_key": {
-          "name": "quotation_line_quotation_id_position_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "quotation_id",
-            "position"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "quotation_line_block_reason_one_of": {
-          "name": "quotation_line_block_reason_one_of",
-          "value": "\"wms\".\"quotation_line\".\"block_reason\" in ('no-subscription', 'agreement-draft', 'no-price-list', 'no-price-row', 'no-product', 'no-vat-rate', 'amount-too-large')"
-        },
-        "quotation_line_position_positive": {
-          "name": "quotation_line_position_positive",
-          "value": "\"wms\".\"quotation_line\".\"position\" > 0"
-        },
-        "quotation_line_quantity_positive": {
-          "name": "quotation_line_quantity_positive",
-          "value": "\"wms\".\"quotation_line\".\"quantity\" > 0"
-        },
-        "quotation_line_place_exactly_one": {
-          "name": "quotation_line_place_exactly_one",
-          "value": "(\"wms\".\"quotation_line\".\"property_id\" is not null)::int + (\"wms\".\"quotation_line\".\"shared_collection_point_id\" is not null)::int = 1"
-        },
-        "quotation_line_priced_shape": {
-          "name": "quotation_line_priced_shape",
-          "value": "case when \"wms\".\"quotation_line\".\"block_reason\" is null then \"wms\".\"quotation_line\".\"unit_price_minor\" is not null and \"wms\".\"quotation_line\".\"net_minor\" is not null and \"wms\".\"quotation_line\".\"vat_percent\" is not null and \"wms\".\"quotation_line\".\"vat_minor\" is not null and \"wms\".\"quotation_line\".\"price_list_row_id\" is not null else \"wms\".\"quotation_line\".\"unit_price_minor\" is null and \"wms\".\"quotation_line\".\"net_minor\" is null and \"wms\".\"quotation_line\".\"vat_percent\" is null and \"wms\".\"quotation_line\".\"vat_minor\" is null and \"wms\".\"quotation_line\".\"price_list_row_id\" is null end"
         }
       },
       "isRLSEnabled": false

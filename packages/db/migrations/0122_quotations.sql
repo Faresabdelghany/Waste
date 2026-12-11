@@ -1,6 +1,6 @@
 -- The sales pipeline (M9 of #293, #397): leads, their activities (a ledger),
--- quotations and their lines. Numbered 0121, after the
--- settlement statement's 0120 (migrations/README.md).
+-- quotations and their lines. Numbered 0122, after the
+-- settlement statement's 0121 (migrations/README.md).
 CREATE TABLE "wms"."lead" (
 	"id" uuid PRIMARY KEY DEFAULT wms.uuidv7() NOT NULL,
 	"company_id" uuid NOT NULL,

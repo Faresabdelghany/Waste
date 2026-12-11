@@ -540,6 +540,7 @@ column wms.billable_event 40 visit_id uuid
 column wms.billable_event 41 unload_id uuid
 column wms.billable_event 42 weight_kg integer
 column wms.billable_event 43 scale_ticket_line_id uuid
+column wms.billable_event 44 reminder_id uuid
 constraint wms.billable_event billable_event_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
 constraint wms.billable_event billable_event_amounts_shape CHECK (((net_minor IS NULL) OR (net_minor = ((
 CASE kind
@@ -557,7 +558,7 @@ constraint wms.billable_event billable_event_created_by_fk FOREIGN KEY (company_
 constraint wms.billable_event billable_event_evidence_shape CHECK (((evidence_proof_id IS NULL) OR (kind = 'pickup-exception'::text)))
 constraint wms.billable_event billable_event_held_by_fk FOREIGN KEY (company_id, held_by) REFERENCES wms.user_account(company_id, id)
 constraint wms.billable_event billable_event_hold_shape CHECK ((((held_at IS NULL) = (hold_reason IS NULL)) AND ((held_by IS NULL) OR (held_at IS NOT NULL)) AND ((held_at IS NULL) OR (block_reason IS NULL))))
-constraint wms.billable_event billable_event_kind_one_of CHECK ((kind = ANY (ARRAY['pickup'::text, 'ticket'::text, 'manual'::text, 'reversal'::text, 'subscription'::text, 'job'::text, 'hire'::text, 'pickup-exception'::text, 'visit'::text, 'weight'::text, 'scale-ticket'::text])))
+constraint wms.billable_event billable_event_kind_one_of CHECK ((kind = ANY (ARRAY['pickup'::text, 'ticket'::text, 'manual'::text, 'reversal'::text, 'subscription'::text, 'job'::text, 'hire'::text, 'pickup-exception'::text, 'visit'::text, 'weight'::text, 'scale-ticket'::text, 'reminder-fee'::text])))
 constraint wms.billable_event billable_event_kind_shape CHECK (
 CASE kind
     WHEN 'pickup'::text THEN ((pickup_id IS NOT NULL) AND (ticket_id IS NULL) AND (reverses_event_id IS NULL))
@@ -571,11 +572,12 @@ CASE kind
     WHEN 'visit'::text THEN ((visit_id IS NOT NULL) AND (pickup_id IS NULL) AND (ticket_id IS NULL) AND (reverses_event_id IS NULL))
     WHEN 'weight'::text THEN ((unload_id IS NOT NULL) AND (pickup_id IS NOT NULL) AND (ticket_id IS NULL) AND (reverses_event_id IS NULL))
     WHEN 'scale-ticket'::text THEN ((scale_ticket_line_id IS NOT NULL) AND (pickup_id IS NULL) AND (ticket_id IS NULL) AND (reverses_event_id IS NULL))
+    WHEN 'reminder-fee'::text THEN ((reminder_id IS NOT NULL) AND (pickup_id IS NULL) AND (ticket_id IS NULL) AND (reverses_event_id IS NULL))
     ELSE false
 END)
 constraint wms.billable_event billable_event_origin_shape CHECK (
 CASE
-    WHEN (kind = ANY (ARRAY['subscription'::text, 'hire'::text])) THEN ((created_by IS NULL) AND (source_event_id IS NULL))
+    WHEN (kind = ANY (ARRAY['subscription'::text, 'hire'::text, 'reminder-fee'::text])) THEN ((created_by IS NULL) AND (source_event_id IS NULL))
     ELSE ((created_by IS NULL) = (source_event_id IS NOT NULL))
 END)
 constraint wms.billable_event billable_event_override_shape CHECK ((((kind = 'manual'::text) AND (price_list_row_id IS NULL) AND (block_reason IS NULL)) = (override_reason IS NOT NULL)))
@@ -588,10 +590,12 @@ constraint wms.billable_event billable_event_product_id_fk FOREIGN KEY (company_
 constraint wms.billable_event billable_event_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.billable_event billable_event_project_key UNIQUE (company_id, project_id, id)
 constraint wms.billable_event billable_event_quantity_positive CHECK ((quantity > 0))
+constraint wms.billable_event billable_event_reminder_id_fk FOREIGN KEY (company_id, project_id, reminder_id) REFERENCES wms.invoice_reminder(company_id, project_id, id)
+constraint wms.billable_event billable_event_reminder_shape CHECK (((kind = 'reminder-fee'::text) = (reminder_id IS NOT NULL)))
 constraint wms.billable_event billable_event_reverses_event_id_fk FOREIGN KEY (company_id, project_id, reverses_event_id) REFERENCES wms.billable_event(company_id, project_id, id)
 constraint wms.billable_event billable_event_route_id_fk FOREIGN KEY (company_id, project_id, route_id) REFERENCES wms.route(company_id, project_id, id)
 constraint wms.billable_event billable_event_route_id_pickup_id_fk FOREIGN KEY (company_id, project_id, route_id, pickup_id) REFERENCES wms.pickup(company_id, project_id, route_id, id)
-constraint wms.billable_event billable_event_row_shape CHECK (((price_list_row_id IS NOT NULL) OR (block_reason IS NOT NULL) OR (kind = ANY (ARRAY['manual'::text, 'reversal'::text]))))
+constraint wms.billable_event billable_event_row_shape CHECK (((price_list_row_id IS NOT NULL) OR (block_reason IS NOT NULL) OR (kind = ANY (ARRAY['manual'::text, 'reversal'::text, 'reminder-fee'::text]))))
 constraint wms.billable_event billable_event_scale_ticket_line_id_fk FOREIGN KEY (company_id, project_id, scale_ticket_line_id) REFERENCES wms.scale_ticket_line(company_id, project_id, id)
 constraint wms.billable_event billable_event_scale_ticket_shape CHECK (((kind = 'scale-ticket'::text) = (scale_ticket_line_id IS NOT NULL)))
 constraint wms.billable_event billable_event_subscription_id_fk FOREIGN KEY (company_id, project_id, subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
@@ -615,6 +619,7 @@ index wms.billable_event billable_event_price_list_row_id_idx CREATE INDEX billa
 index wms.billable_event billable_event_product_id_idx CREATE INDEX billable_event_product_id_idx ON wms.billable_event USING btree (company_id, product_id)
 index wms.billable_event billable_event_project_id_service_date_idx CREATE INDEX billable_event_project_id_service_date_idx ON wms.billable_event USING btree (company_id, project_id, service_date)
 index wms.billable_event billable_event_project_key CREATE UNIQUE INDEX billable_event_project_key ON wms.billable_event USING btree (company_id, project_id, id)
+index wms.billable_event billable_event_reminder_fee_idx CREATE UNIQUE INDEX billable_event_reminder_fee_idx ON wms.billable_event USING btree (company_id, reminder_id) WHERE (reminder_id IS NOT NULL)
 index wms.billable_event billable_event_reverses_event_id_idx CREATE UNIQUE INDEX billable_event_reverses_event_id_idx ON wms.billable_event USING btree (company_id, reverses_event_id) WHERE (reverses_event_id IS NOT NULL)
 index wms.billable_event billable_event_route_id_idx CREATE INDEX billable_event_route_id_idx ON wms.billable_event USING btree (company_id, route_id)
 index wms.billable_event billable_event_scale_ticket_charge_idx CREATE UNIQUE INDEX billable_event_scale_ticket_charge_idx ON wms.billable_event USING btree (company_id, scale_ticket_line_id) WHERE (kind = 'scale-ticket'::text)
@@ -1494,6 +1499,55 @@ policy wms.drop_off_point_hours drop_off_point_hours_public_door permissive SELE
    FROM wms.drop_off_point point
   WHERE ((point.company_id = drop_off_point_hours.company_id) AND (point.id = drop_off_point_hours.drop_off_point_id) AND (point.status = 'active'::text))))) check=none
 policy wms.drop_off_point_hours drop_off_point_hours_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.dunning_policy kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.dunning_policy 1 id uuid not-null default=wms.uuidv7()
+column wms.dunning_policy 2 company_id uuid not-null
+column wms.dunning_policy 3 project_id uuid not-null
+column wms.dunning_policy 4 created_at timestamp with time zone not-null default=now()
+column wms.dunning_policy 5 updated_at timestamp with time zone not-null default=now()
+column wms.dunning_policy 6 applies_from date not-null
+column wms.dunning_policy 7 fee_product_id uuid
+constraint wms.dunning_policy dunning_policy_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.dunning_policy dunning_policy_fee_product_id_fk FOREIGN KEY (company_id, project_id, fee_product_id) REFERENCES wms.product(company_id, project_id, id)
+constraint wms.dunning_policy dunning_policy_pkey PRIMARY KEY (id)
+constraint wms.dunning_policy dunning_policy_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.dunning_policy dunning_policy_project_id_key UNIQUE (company_id, project_id)
+constraint wms.dunning_policy dunning_policy_project_key UNIQUE (company_id, project_id, id)
+index wms.dunning_policy dunning_policy_fee_product_id_idx CREATE INDEX dunning_policy_fee_product_id_idx ON wms.dunning_policy USING btree (company_id, fee_product_id)
+index wms.dunning_policy dunning_policy_pkey CREATE UNIQUE INDEX dunning_policy_pkey ON wms.dunning_policy USING btree (id)
+index wms.dunning_policy dunning_policy_project_id_key CREATE UNIQUE INDEX dunning_policy_project_id_key ON wms.dunning_policy USING btree (company_id, project_id)
+index wms.dunning_policy dunning_policy_project_key CREATE UNIQUE INDEX dunning_policy_project_key ON wms.dunning_policy USING btree (company_id, project_id, id)
+trigger wms.dunning_policy dunning_policy_audit_trail enabled=O CREATE TRIGGER dunning_policy_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.dunning_policy FOR EACH ROW EXECUTE FUNCTION wms.audit_row('project', 'project_id')
+trigger wms.dunning_policy dunning_policy_touch_updated_at enabled=O CREATE TRIGGER dunning_policy_touch_updated_at BEFORE UPDATE ON wms.dunning_policy FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.dunning_policy dunning_policy_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.dunning_step kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.dunning_step 1 id uuid not-null default=wms.uuidv7()
+column wms.dunning_step 2 company_id uuid not-null
+column wms.dunning_step 3 project_id uuid not-null
+column wms.dunning_step 4 created_at timestamp with time zone not-null default=now()
+column wms.dunning_step 5 updated_at timestamp with time zone not-null default=now()
+column wms.dunning_step 6 policy_id uuid not-null
+column wms.dunning_step 7 position integer not-null
+column wms.dunning_step 8 days_overdue integer not-null
+column wms.dunning_step 9 template_id uuid not-null
+column wms.dunning_step 10 fee_minor integer not-null
+constraint wms.dunning_step dunning_step_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.dunning_step dunning_step_days_overdue_range CHECK (((days_overdue >= 1) AND (days_overdue <= 365)))
+constraint wms.dunning_step dunning_step_fee_minor_range CHECK (((fee_minor >= 0) AND (fee_minor <= 10000)))
+constraint wms.dunning_step dunning_step_pkey PRIMARY KEY (id)
+constraint wms.dunning_step dunning_step_policy_id_fk FOREIGN KEY (company_id, project_id, policy_id) REFERENCES wms.dunning_policy(company_id, project_id, id)
+constraint wms.dunning_step dunning_step_policy_position_key UNIQUE (company_id, policy_id, "position")
+constraint wms.dunning_step dunning_step_position_range CHECK ((("position" >= 1) AND ("position" <= 3)))
+constraint wms.dunning_step dunning_step_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.dunning_step dunning_step_project_key UNIQUE (company_id, project_id, id)
+constraint wms.dunning_step dunning_step_template_id_fk FOREIGN KEY (company_id, project_id, template_id) REFERENCES wms.message_template(company_id, project_id, id)
+index wms.dunning_step dunning_step_pkey CREATE UNIQUE INDEX dunning_step_pkey ON wms.dunning_step USING btree (id)
+index wms.dunning_step dunning_step_policy_position_key CREATE UNIQUE INDEX dunning_step_policy_position_key ON wms.dunning_step USING btree (company_id, policy_id, "position")
+index wms.dunning_step dunning_step_project_key CREATE UNIQUE INDEX dunning_step_project_key ON wms.dunning_step USING btree (company_id, project_id, id)
+index wms.dunning_step dunning_step_template_id_idx CREATE INDEX dunning_step_template_id_idx ON wms.dunning_step USING btree (company_id, template_id)
+trigger wms.dunning_step dunning_step_audit_trail enabled=O CREATE TRIGGER dunning_step_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.dunning_step FOR EACH ROW EXECUTE FUNCTION wms.audit_row('dunning_policy', 'policy_id')
+trigger wms.dunning_step dunning_step_touch_updated_at enabled=O CREATE TRIGGER dunning_step_touch_updated_at BEFORE UPDATE ON wms.dunning_step FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.dunning_step dunning_step_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.field_inspection kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.field_inspection 1 id uuid not-null default=wms.uuidv7()
 column wms.field_inspection 2 company_id uuid not-null
@@ -1844,6 +1898,33 @@ index wms.invoice_line invoice_line_pkey CREATE UNIQUE INDEX invoice_line_pkey O
 index wms.invoice_line invoice_line_product_id_idx CREATE INDEX invoice_line_product_id_idx ON wms.invoice_line USING btree (company_id, product_id)
 index wms.invoice_line invoice_line_project_key CREATE UNIQUE INDEX invoice_line_project_key ON wms.invoice_line USING btree (company_id, project_id, id)
 policy wms.invoice_line invoice_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.invoice_reminder kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
+column wms.invoice_reminder 1 id uuid not-null default=wms.uuidv7()
+column wms.invoice_reminder 2 company_id uuid not-null
+column wms.invoice_reminder 3 project_id uuid not-null
+column wms.invoice_reminder 4 recorded_at timestamp with time zone not-null default=now()
+column wms.invoice_reminder 5 invoice_id uuid not-null
+column wms.invoice_reminder 6 position integer not-null
+column wms.invoice_reminder 7 reminded_on date not-null
+column wms.invoice_reminder 8 outstanding_minor bigint not-null
+column wms.invoice_reminder 9 currency text not-null
+column wms.invoice_reminder 10 fee_minor integer not-null
+column wms.invoice_reminder 11 message_id uuid not-null
+constraint wms.invoice_reminder invoice_reminder_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.invoice_reminder invoice_reminder_fee_not_negative CHECK ((fee_minor >= 0))
+constraint wms.invoice_reminder invoice_reminder_invoice_id_fk FOREIGN KEY (company_id, project_id, invoice_id) REFERENCES wms.invoice(company_id, project_id, id)
+constraint wms.invoice_reminder invoice_reminder_invoice_position_key UNIQUE (company_id, invoice_id, "position")
+constraint wms.invoice_reminder invoice_reminder_message_id_fk FOREIGN KEY (company_id, project_id, message_id) REFERENCES wms.message(company_id, project_id, id)
+constraint wms.invoice_reminder invoice_reminder_outstanding_positive CHECK ((outstanding_minor > 0))
+constraint wms.invoice_reminder invoice_reminder_pkey PRIMARY KEY (id)
+constraint wms.invoice_reminder invoice_reminder_position_positive CHECK (("position" > 0))
+constraint wms.invoice_reminder invoice_reminder_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.invoice_reminder invoice_reminder_project_key UNIQUE (company_id, project_id, id)
+index wms.invoice_reminder invoice_reminder_invoice_position_key CREATE UNIQUE INDEX invoice_reminder_invoice_position_key ON wms.invoice_reminder USING btree (company_id, invoice_id, "position")
+index wms.invoice_reminder invoice_reminder_message_id_idx CREATE INDEX invoice_reminder_message_id_idx ON wms.invoice_reminder USING btree (company_id, message_id)
+index wms.invoice_reminder invoice_reminder_pkey CREATE UNIQUE INDEX invoice_reminder_pkey ON wms.invoice_reminder USING btree (id)
+index wms.invoice_reminder invoice_reminder_project_key CREATE UNIQUE INDEX invoice_reminder_project_key ON wms.invoice_reminder USING btree (company_id, project_id, id)
+policy wms.invoice_reminder invoice_reminder_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.lead kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.lead 1 id uuid not-null default=wms.uuidv7()
 column wms.lead 2 company_id uuid not-null
@@ -5629,8 +5710,9 @@ journal 1794039635419 ff6ce42c431fb5de4aeed0b4a98dc2b2cdcaa6d0824a7646308030a57b
 journal 1794384670715 a14a1e26dc688f3ab8bca728e6bc924cfcc42bfb0df65a4053c78bdee4128d2e
 journal 1794387671833 50efd668ddcfbb21a0fd4396048de9e4e25cfc1efb9d2158658557f36a8d105e
 journal 1796991079016 d62512903cace8d3411a9e174626eedb5957bbe77881884010fe3163d52f2a09
-journal 1797000881329 4fb01205737d6611d551287296c956e4e7cc69a95f7e21d1998941de596b808b
-journal 1797002234404 65e3921faca0bdda0c8440572622f02506e2135afa4e25199fb4988e5e266595
-journal 1797002562478 b8875e92de3f5c0224bd956812251d97d09e8a554d2cb1f1cb1e247fca37a959
-journal 1797002988577 2274e0b9485540fd24f66193f02a6656a71f7f204f21052e734d2cc9ec0b431b
+journal 1797001395116 e75b3235fe1e4ee1f85bc31c1bbfa63569be3dc7c17f6021d872135baf6a596e
+journal 1797003994618 4fb01205737d6611d551287296c956e4e7cc69a95f7e21d1998941de596b808b
+journal 1797004281921 c17b270eb51f1133a764836e99f85f2bf47ce909f6e110a88d0a4bdead1a1631
+journal 1797004847137 b8875e92de3f5c0224bd956812251d97d09e8a554d2cb1f1cb1e247fca37a959
+journal 1797023405477 0971cce8f2b9e93bd5d840ee68867c696982cfca5e167c9ae7f53e1d2cb0fe6d
 pgboss-version 42

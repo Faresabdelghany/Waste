@@ -102,8 +102,8 @@ describe("messaging", { skip: database.skip || owner.skip }, () => {
     test("refuse a name taken in the project, a placeholder no message fills, a project the caller does not work in, and a channel moved without its subject", async () => {
       const taken = await refused(await olivia("/message-templates", { method: "POST", body: { projectId: a.projects.copenhagen.id, name: "Collection moved", purpose: "service", channel: "sms", body: "Hi" } }), 409)
       assert.equal(taken.detail, nameTaken("Collection moved"))
-      const unknown = await refused(await olivia("/message-templates", { method: "POST", body: { projectId: a.projects.copenhagen.id, name: "Bad", purpose: "service", channel: "sms", body: "Invoice {{invoiceTotal}}" } }), 400)
-      assert.deepEqual(unknown.errors, [{ path: "body", message: unknownPlaceholderSentence(["invoiceTotal"]) }])
+      const unknown = await refused(await olivia("/message-templates", { method: "POST", body: { projectId: a.projects.copenhagen.id, name: "Bad", purpose: "service", channel: "sms", body: "Order {{orderNumber}}" } }), 400)
+      assert.deepEqual(unknown.errors, [{ path: "body", message: unknownPlaceholderSentence(["orderNumber"]) }])
       await refused(await other("/message-templates", { method: "POST", body: { projectId: a.projects.copenhagen.id, name: "Theirs", purpose: "service", channel: "sms", body: "Hi" } }), 400)
       const moved = await refused(await olivia(`/message-templates/${sms.id}`, { method: "PATCH", body: { channel: "email" } }), 400)
       assert.deepEqual(moved.errors, [{ path: "subject", message: "An e-mail template has a subject" }])

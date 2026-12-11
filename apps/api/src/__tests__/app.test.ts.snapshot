@@ -169,6 +169,7 @@ POST /invoices/{id}/credit-notes createCreditNote bearer 201+Location 400 401 40
 GET /invoices/{id}/deliveries listInvoiceDeliveries bearer 200 400 401 403 404
 POST /invoices/{id}/deliveries createInvoiceDelivery bearer 201 400 401 403 404 409 503
 GET /invoices/{id}/document getInvoiceDocument bearer 200 304 400 401 403 404
+GET /invoices/{id}/reminders listInvoiceReminders bearer 200 400 401 403 404
 GET /leads listLeads bearer 200 400 401 403
 POST /leads createLead bearer 201+Location 400 401 403
 GET /leads/{id} getLead bearer 200 400 401 403 404
@@ -254,6 +255,8 @@ POST /projects createProject bearer 201+Location 400 401 403 409
 GET /projects/{id} getProject bearer 200 400 401 403 404
 PATCH /projects/{id} patchProject bearer 200 400 401 403 404 409
 PUT /projects/{id}/branding replaceProjectBranding bearer 200 400 401 403 404
+GET /projects/{id}/dunning-policy getDunningPolicy bearer 200 400 401 403 404
+PUT /projects/{id}/dunning-policy putDunningPolicy bearer 200 400 401 403 404 409
 GET /projects/{id}/notification-rules getNotificationRules bearer 200 400 401 403 404
 PUT /projects/{id}/notification-rules putNotificationRules bearer 200 400 401 403 404 409
 GET /projects/{id}/ticket-sla getTicketSla bearer 200 400 401 403 404
