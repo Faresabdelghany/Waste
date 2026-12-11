@@ -13,7 +13,7 @@ import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-creat
 import { statusLabel } from "@/lib/records/fields"
 import { IDLE, type ModuleState, type ModuleStatus } from "../../api/records/server-records"
 import type { BusinessRecord } from "../business-modules"
-import { containersPlaced, licenceDayOf, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
+import { containersPlaced, licenceDayOf, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeOwnerOf, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
 
 describe("the guided setup's routes a week, as it says them (#280)", () => {
   test("whole counts as they are, one route in the singular", () => {
@@ -469,5 +469,16 @@ describe("what turning Plan Ahead on or off says, from the row menu and the sche
 
   test("off: its routes stay", () => {
     assert.equal(planAheadToggledSentence(scheme({ planAheadDays: "14" }), false), "Central A stops auto-generating; already-generated routes remain.")
+  })
+})
+
+describe("a scheme's owner", () => {
+  test("a scheme read from the API names no owner, so its details show no Owner row", () => {
+    assert.equal(schemeOwnerOf({ owner: "" }), null)
+    assert.equal(schemeOwnerOf({ owner: "  " }), null)
+  })
+
+  test("a scheme that names an owner shows it", () => {
+    assert.equal(schemeOwnerOf({ owner: "Route planning" }), "Route planning")
   })
 })

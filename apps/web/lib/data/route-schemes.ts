@@ -39,6 +39,12 @@ export function planAheadToggledSentence(scheme: BusinessRecord, enabled: boolea
     : `${scheme.name} stops auto-generating; already-generated routes remain.`
 }
 
+/** The owner a scheme's details name, or none: the API's scheme carries no owner, so its record's is empty and the row is left out rather than shown blank. */
+export function schemeOwnerOf(record: Pick<BusinessRecord, "owner">): string | null {
+  const owner = record.owner.trim()
+  return owner === "" ? null : owner
+}
+
 /**
  * "1 route", "1.5 routes", "0.3 routes": the guided setup's routes a week
  * (`draftRoutesPerWeek`, #280), an average over the recurrence's rotation and
