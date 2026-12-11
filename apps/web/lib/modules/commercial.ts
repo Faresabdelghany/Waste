@@ -1,4 +1,5 @@
 import { RESOLUTION_RULE } from "@waste/domain/finance/pricing"
+import { BILLING_RUN_STATUSES } from "@waste/domain/finance/vocabulary"
 
 import { workspaceSpec } from "./spec"
 
@@ -71,7 +72,8 @@ export const COMMERCIAL = workspaceSpec("commercial", {
       contextLabel: "Scope · period",
       valueLabel: "Result",
       primaryAction: "Run billing",
-      lifecycle: ["Scheduled", "Running", "Completed", "Failed"],
+      // A run is requested, then completed or failed: the way it ends, a failure is told apart from the way, never after Completed.
+      lifecycle: BILLING_RUN_STATUSES.filter((status) => status !== "failed").map((status) => status[0].toUpperCase() + status.slice(1)),
       rules: [
         "No customer is silently skipped; every exclusion has a result reason.",
         "Run inputs, selection, bundling, counts, errors, and output are retained.",
