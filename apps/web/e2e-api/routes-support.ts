@@ -149,9 +149,11 @@ export const routeMenu = (details: Locator): Locator => details.getByTestId("rou
 export async function openRoute(page: Page, route: Pick<Route, "id" | "label">) {
   await page.goto(`/route-studio?module=routes&record=route-${route.id}`)
   const details = routePage(page, route)
-  // The route's own read has answered: its commands stand as its status offers them, Dispatch on a planned route alone (#678).
-  await expect(details.getByTestId("route-commands")).toBeVisible({ timeout: 30_000 })
-  await expect(details.getByText("Reading the route's stops…")).toHaveCount(0, { timeout: 30_000 })
+  // The route's reads have answered: the routes module (its status, so its commands) and its stops, whose count heads them.
+  // Waits on what every route's page shows whatever its status: a completed or cancelled route offers no command at all (#678),
+  // so its commands' row stands empty and hidden.
+  await expect(details.getByText(/^\d+ stops? · \d+ open$/)).toBeVisible({ timeout: 30_000 })
+  await expect(details.getByText(/^The routes are being read from the API;/)).toHaveCount(0, { timeout: 30_000 })
   return details
 }
 
