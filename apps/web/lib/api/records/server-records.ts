@@ -716,6 +716,23 @@ export type ReadOptions = {
    * and the module is not granted, never failed (#679).
    */
   grantsUnknown?: boolean
+  /** Handed the lists the read mapped, and the module as that mapping left it, once it has landed: the session's load maps them again where the module went out ahead of a module before it (`remapModule`, #707). */
+  landedWith?: (lists: ModuleLists, mapped: ModuleState) => void
+}
+
+/**
+ * A module mapped again from the lists its read landed with (#707), once the
+ * modules a page's module went out ahead of have landed: as if it had been
+ * read after them, with no second request. Only while the store still holds
+ * the module exactly as that read left it — a write, a command or a read
+ * again since has rows these lists do not, and the store's own rules read it
+ * again instead.
+ */
+export function remapModule(store: ServerStore, module: ServerModule, lists: ModuleLists, mapped: ModuleState, now: number = Date.now()): void {
+  const key = moduleKeyOf(module.workspaceId, module.moduleId)
+  const state = store.getSnapshot()
+  if (state.get(key) !== mapped) return
+  store.set((current) => (current.get(key) === mapped ? new Map(current).set(key, loaded(mapModule(module, lists, { state: current }), now)) : current))
 }
 
 /**
@@ -762,7 +779,7 @@ export async function askedAgain<T>(ask: () => Promise<T>, alive: () => boolean,
  * a module asked for blind (`grantsUnknown`) whose view the API refuses the
  * role: not granted, as `/me` would have said, and nothing to report.
  */
-export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn, grantsUnknown = false }: ReadOptions): Promise<Problem | null> {
+export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn, grantsUnknown = false, landedWith }: ReadOptions): Promise<Problem | null> {
   if (!alive()) return null
   const key = moduleKeyOf(module.workspaceId, module.moduleId)
   store.set((state) => new Map(state).set(key, loading(state.get(key) ?? IDLE)))
@@ -781,6 +798,8 @@ export async function readModuleInto(store: ServerStore, client: ApiClient, modu
     const state = store.getSnapshot()
     const result = mapModule(module, lists, { state, began: turn === undefined ? started : stampedAt(started, state) })
     store.set((state) => new Map(state).set(key, loaded(result, now())))
+    const mapped = store.getSnapshot().get(key)
+    if (landedWith !== undefined && mapped !== undefined) landedWith(lists, mapped)
     return null
   } catch (error) {
     const problem = problemOfError(error)

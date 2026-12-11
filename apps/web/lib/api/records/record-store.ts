@@ -30,6 +30,7 @@ import {
   readModuleInto,
   readsChanged,
   readSourcesNow,
+  remapModule,
   READ_RETRY_DELAYS_MS,
   rereadRecord,
   rereadsOf,
@@ -41,6 +42,8 @@ import {
   writeRecord,
   type ActionOutcome,
   type CommandOutcome,
+  type ModuleLists,
+  type ModuleState,
   type RereadOutcome,
   type SendAction,
   type ServerRecordsState,
@@ -355,8 +358,22 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
     // organisation (#707), and each module is mapped only once the one that
     // went out before it has landed, as when they were read one after the other.
     const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => context.loadFirst?.getSnapshot() ?? null)
-    const reads = modules.map((module) => {
+    const landed = new Set<string>()
+    const reads: { module: ServerModule; read: Promise<Problem | null> }[] = []
+    modules.forEach((module, index) => {
       const key = moduleKeyOf(module.workspaceId, module.moduleId)
+      // The page's module, mapped before modules ahead of it in SERVER_MODULES
+      // had landed, is mapped again from the same lists once they all have
+      // (#707): its rows then read as they would have in that order, and the
+      // store has no reason to send its read a second time.
+      const ahead = reads.map((earlier) => earlier.read.catch(() => null))
+      const landedWith = (lists: ModuleLists, mapped: ModuleState) => {
+        landed.add(key)
+        if (modules.slice(0, index).every((earlier) => landed.has(moduleKeyOf(earlier.workspaceId, earlier.moduleId)))) return
+        void Promise.all(ahead).then(() => {
+          if (alive()) remapModule(server, module, lists, mapped)
+        })
+      }
       const read = enqueue(context.pendingReads, key, () =>
         // The token as it stands when this module's lists are asked for; the
         // one the session began with if it lapsed under it, so the read goes
@@ -367,10 +384,11 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
           fetchSlot: slots.slot(key),
           turn: slots.turn(key),
           grantsUnknown,
-        }),
+          landedWith,
+        }).finally(() => landed.add(key)),
       )
       slots.landed(key, read)
-      return { module, read }
+      reads.push({ module, read })
     })
     for (const { module, read } of reads) {
       const problem = await read.catch(problemOfError)
@@ -725,6 +743,13 @@ export function watchReads(context: RecordStoreContext, { onReturn = pageReturns
         return
       }
       due.delete(key)
+      // What it read may have come right while it waited: the page's module
+      // mapped again from its own lists once the load had read the modules it
+      // went out ahead of (`remapModule`, #707) has nothing left to read again.
+      if (forWhatItRead && readsChanged(context.server.getSnapshot(), key).length === 0) {
+        asked.delete(key)
+        return
+      }
       const client = context.client.getSnapshot()
       if (client === null) return
       if (forWhatItRead) counted(key)

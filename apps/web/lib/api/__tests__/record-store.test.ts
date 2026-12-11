@@ -15,6 +15,7 @@ import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { ME_PROJECTS } from "../records/me-projects"
 import { createRecordStore, LOAD_READS_IN_FLIGHT, type RecordStore, type RecordStoreNotices } from "../records/record-store"
 import { customerAdapter } from "../records/registry"
+import { readsChanged } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, type Call } from "./scripted-fetch"
 
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -194,7 +195,7 @@ describe("the session's load reads the page's module first (#707)", () => {
   const modulesOut = (held: Map<string, () => void>) => [...new Set([...held.keys()].map((pathname) => LISTS[pathname]))]
 
   test("the page's module goes out with the organisation, ahead of the modules before it, and lands right after it", async () => {
-    const { held, landed, settle, answer, answerAll } = heldSession("fleet.drivers")
+    const { store, order, held, landed, settle, answer, answerAll } = heldSession("fleet.drivers")
     await settle()
     assert.deepEqual(modulesOut(held), ["configure.organization", "fleet.drivers", "customers.contacts"], "the organisation, the page's module, then SERVER_MODULES' order")
     await answer("/drivers")
@@ -202,8 +203,14 @@ describe("the session's load reads the page's module first (#707)", () => {
     await answer("/company")
     await answer("/projects")
     assert.deepEqual(landed, ["configure.organization", "fleet.drivers"])
+    assert.equal(store.server.getSnapshot().get("fleet.drivers")?.reads?.seen.get("fleet.vehicles"), null, "mapped before the vehicles had landed")
     await answerAll()
     assert.deepEqual(landed, ["configure.organization", "fleet.drivers", "customers.contacts", "resources.warehouses", "fleet.vehicles", "commercial.products"])
+    // Mapped again from the same lists once the modules it went out ahead of had landed: no second request, and nothing for the watcher to read again.
+    const state = store.server.getSnapshot()
+    assert.notEqual(state.get("fleet.drivers")?.reads?.seen.get("fleet.vehicles"), null, "mapped again against the vehicles")
+    assert.deepEqual(readsChanged(state, "fleet.drivers"), [])
+    assert.equal(order.filter((module) => module === "fleet.drivers").length, 1, "the drivers were asked for once")
   })
 
   test("a page opened while the load is under way takes the next free slot", async () => {
