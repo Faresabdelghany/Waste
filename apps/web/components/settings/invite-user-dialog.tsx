@@ -170,96 +170,21 @@ export function InviteUserDialog({
                 required
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="invite-user-role">Role</Label>
-              <Select value={roleId} onValueChange={setRoleId}>
-                <SelectTrigger id="invite-user-role">
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {roles.map((candidate) => (
-                    <SelectItem key={candidate.id} value={candidate.id}>
-                      {candidate.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="invite-user-access">Access</Label>
-              <Select
-                value={kind}
-                onValueChange={(value) => setAccessKind(value as AccessKind)}
-                disabled={administrator}
-              >
-                <SelectTrigger id="invite-user-access">
-                  <SelectValue placeholder="Select access" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(ACCESS_LABELS) as AccessKind[]).map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {ACCESS_LABELS[value]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {administrator && (
-                <p className="text-xs text-muted-foreground">
-                  Company administrators always cover all projects.
-                </p>
-              )}
-            </div>
-            {kind === "projects" && (
-              <fieldset className="space-y-2 sm:col-span-2">
-                <legend className="text-sm font-medium">Projects</legend>
-                {projects.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No project has been read from the API yet.
-                  </p>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {projects.map((project) => (
-                      <label key={project.id} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={projectIds.includes(project.id)}
-                          onCheckedChange={(checked) =>
-                            setProjectIds((current) =>
-                              checked
-                                ? [...current, project.id]
-                                : current.filter((id) => id !== project.id),
-                            )
-                          }
-                        />
-                        {project.name}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </fieldset>
-            )}
-            {kind === "service-provider" && (
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="invite-user-service-provider">Service provider</Label>
-                <Select value={providerId} onValueChange={setProviderId}>
-                  <SelectTrigger id="invite-user-service-provider">
-                    <SelectValue placeholder="Select service provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {providers.length === 0 ? (
-                      <SelectItem value="no-service-providers" disabled>
-                        No service provider has been read from the API yet
-                      </SelectItem>
-                    ) : (
-                      providers.map((provider) => (
-                        <SelectItem key={provider.id} value={provider.id}>
-                          {provider.name}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <UserRoleAndAccessFields
+              idPrefix="invite-user"
+              roles={roles}
+              roleId={roleId}
+              onRoleId={setRoleId}
+              kind={kind}
+              onAccessKind={setAccessKind}
+              administrator={administrator}
+              projects={projects}
+              projectIds={projectIds}
+              onProjectIds={setProjectIds}
+              providers={providers}
+              providerId={providerId}
+              onProviderId={setProviderId}
+            />
             {refusal && (
               <p role="alert" className="text-sm text-destructive sm:col-span-2">
                 {refusal}
@@ -283,5 +208,135 @@ export function InviteUserDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The role and the one way the account reaches something: Add user's fields, and Edit user's. */
+export function UserRoleAndAccessFields({
+  idPrefix,
+  roles,
+  roleId,
+  onRoleId,
+  kind,
+  onAccessKind,
+  administrator,
+  projects,
+  projectIds,
+  onProjectIds,
+  providers,
+  providerId,
+  onProviderId,
+  locked = false,
+}: {
+  idPrefix: string
+  roles: readonly PickerOption[]
+  roleId: string
+  onRoleId: (roleId: string) => void
+  kind: AccessKind
+  onAccessKind: (kind: AccessKind) => void
+  administrator: boolean
+  projects: readonly PickerOption[]
+  projectIds: readonly string[]
+  onProjectIds: (projectIds: string[]) => void
+  providers: readonly PickerOption[]
+  providerId: string
+  onProviderId: (providerId: string) => void
+  /** The primary administrator's: the API keeps its role and its reach, so both are shown and not offered. */
+  locked?: boolean
+}) {
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor={`${idPrefix}-role`}>Role</Label>
+        <Select value={roleId} onValueChange={onRoleId} disabled={locked}>
+          <SelectTrigger id={`${idPrefix}-role`}>
+            <SelectValue placeholder="Select role" />
+          </SelectTrigger>
+          <SelectContent>
+            {roles.map((candidate) => (
+              <SelectItem key={candidate.id} value={candidate.id}>
+                {candidate.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${idPrefix}-access`}>Access</Label>
+        <Select
+          value={kind}
+          onValueChange={(value) => onAccessKind(value as AccessKind)}
+          disabled={administrator || locked}
+        >
+          <SelectTrigger id={`${idPrefix}-access`}>
+            <SelectValue placeholder="Select access" />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(ACCESS_LABELS) as AccessKind[]).map((value) => (
+              <SelectItem key={value} value={value}>
+                {ACCESS_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {administrator && (
+          <p className="text-xs text-muted-foreground">
+            Company administrators always cover all projects.
+          </p>
+        )}
+      </div>
+      {kind === "projects" && (
+        <fieldset className="space-y-2 sm:col-span-2">
+          <legend className="text-sm font-medium">Projects</legend>
+          {projects.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No project has been read from the API yet.
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {projects.map((project) => (
+                <label key={project.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    disabled={locked}
+                    checked={projectIds.includes(project.id)}
+                    onCheckedChange={(checked) =>
+                      onProjectIds(
+                        checked
+                          ? [...projectIds, project.id]
+                          : projectIds.filter((id) => id !== project.id),
+                      )
+                    }
+                  />
+                  {project.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      )}
+      {kind === "service-provider" && (
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor={`${idPrefix}-service-provider`}>Service provider</Label>
+          <Select value={providerId} onValueChange={onProviderId} disabled={locked}>
+            <SelectTrigger id={`${idPrefix}-service-provider`}>
+              <SelectValue placeholder="Select service provider" />
+            </SelectTrigger>
+            <SelectContent>
+              {providers.length === 0 ? (
+                <SelectItem value="no-service-providers" disabled>
+                  No service provider has been read from the API yet
+                </SelectItem>
+              ) : (
+                providers.map((provider) => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    {provider.name}
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+    </>
   )
 }

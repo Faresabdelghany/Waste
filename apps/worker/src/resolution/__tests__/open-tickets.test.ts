@@ -91,7 +91,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal(row.id, (outcome as { ticketId: string }).ticketId)
     assert.deepEqual(
       [row.kind, row.priority, row.source, row.status, row.subject, row.description],
-      ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: not-presented. Note: No bin at the kerb"],
+      ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: Not presented. Note: No bin at the kerb"],
     )
     assert.deepEqual(
       [row.routeId, row.pickupId, row.containerId, row.propertyId, row.sharedCollectionPointId, row.driverId, row.customerId, row.agreementId, row.parentTicketId],
@@ -256,7 +256,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [byEnd] = await ticketsFrom(endedEvent.id)
     assert.deepEqual([byEnd.kind, byEnd.priority, byEnd.source, byEnd.subject, byEnd.driverId, byEnd.containerId, byEnd.propertyId], ["missed-collection", "medium", "driver-app", "Missed collection: BIN-2 at Havnegade 3, 1058 København K", tenant.driverId, tenant.containers.bin2.id, tenant.properties.havnegade.id])
     assert.deepEqual([byEnd.customerId, byEnd.agreementId], [null, null], "BIN-2 served under no agreement that day")
-    assert.equal(byEnd.description, "The route ended before this stop was collected. Reason: route-ended.")
+    assert.equal(byEnd.description, "The route ended before this stop was collected. Reason: Route ended.")
 
     const cancelled = await seedRoute(pool, tenant, { status: "cancelled", pickups: [{ container: "bin1", status: "skipped", reason: "route-cancelled" }] })
     const [cancelledStop] = cancelled.pickupIds
@@ -324,7 +324,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [stopTicket] = await ticketsFrom(onStop.id)
     assert.deepEqual(
       [stopTicket.kind, stopTicket.priority, stopTicket.source, stopTicket.subject, stopTicket.description, stopTicket.routeId, stopTicket.pickupId, stopTicket.containerId, stopTicket.propertyId, stopTicket.driverId],
-      ["reported-problem", "medium", "driver-app", "Problem reported: inaccessible at BIN-1", "The driver reported a problem. Reason: inaccessible. Note: Car parked in front of the bin", seeded.id, stop, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId],
+      ["reported-problem", "medium", "driver-app", "Problem reported: Inaccessible at BIN-1", "The driver reported a problem. Reason: Inaccessible. Note: Car parked in front of the bin", seeded.id, stop, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId],
     )
 
     const onRoute = outboxJob(tenant, {
@@ -337,7 +337,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [routeTicket] = await ticketsFrom(onRoute.id)
     assert.deepEqual(
       [routeTicket.kind, routeTicket.subject, routeTicket.routeId, routeTicket.pickupId, routeTicket.containerId, routeTicket.propertyId, routeTicket.sharedCollectionPointId, routeTicket.driverId],
-      ["reported-problem", "Problem reported: safety", seeded.id, null, null, null, null, tenant.driverId],
+      ["reported-problem", "Problem reported: Safety", seeded.id, null, null, null, null, tenant.driverId],
       "on the route: no stop, so no container and no place",
     )
     assert.deepEqual([routeTicket.customerId, routeTicket.agreementId], [null, null], "nor a customer or an agreement")
@@ -346,7 +346,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       [tenant.customerId, tenant.agreementId],
       "a problem on a stop names whom the stop served",
     )
-    assert.equal(routeTicket.description, "The driver reported a problem. Reason: safety. Note: Road closed at the harbour")
+    assert.equal(routeTicket.description, "The driver reported a problem. Reason: Safety. Note: Road closed at the harbour")
 
     // A payload the outbox took before the route had its hold (#209) carries no `heldAt`, and is still a ticket rather than a dead letter.
     const { heldAt: _heldAt, ...before209 } = routePayload(tenant, seeded)
@@ -502,8 +502,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       history.map((entry) => [entry.kind, entry.status, entry.visibility, entry.recordedBy, entry.sourceEventId, entry.body]),
       [
         ["created", "open", "internal", null, null, null],
-        ["comment", "open", "internal", null, problems[0].id, "The driver reported a problem. Reason: inaccessible. Note: Please send someone back today"],
-        ["comment", "open", "internal", null, problems[1].id, "The driver reported a problem. Reason: inaccessible. Note: The gate is open now"],
+        ["comment", "open", "internal", null, problems[0].id, "The driver reported a problem. Reason: Inaccessible. Note: Please send someone back today"],
+        ["comment", "open", "internal", null, problems[1].id, "The driver reported a problem. Reason: Inaccessible. Note: The gate is open now"],
       ],
     )
     const row = await ticketById(ticketId)
@@ -566,7 +566,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       (await historyOf(problemId)).map((entry) => [entry.kind, entry.status, entry.resolution, entry.recordedBy, entry.sourceEventId, entry.body]),
       [
         ["created", "open", null, null, null, null],
-        ["comment", "open", null, null, again.id, "The driver reported a problem. Reason: inaccessible. Note: Gate open now, come back today"],
+        ["comment", "open", null, null, again.id, "The driver reported a problem. Reason: Inaccessible. Note: Gate open now, come back today"],
         ["status-changed", "completed", "duplicate", null, null, `The stop was not collected: this problem is part of T-${missed.number}, its missed collection.`],
       ],
       "a status change nobody recorded, as the office's complete shapes it",
@@ -576,8 +576,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       (await historyOf(missedId)).map((entry) => [entry.kind, entry.recordedBy, entry.body]),
       [
         ["created", null, null],
-        ["comment", null, `From T-${problem.number}, completed as a duplicate of this case: The driver reported a problem. Reason: inaccessible. Note: Gate locked, please come back`],
-        ["comment", null, `From T-${problem.number}: The driver reported a problem. Reason: inaccessible. Note: Gate open now, come back today`],
+        ["comment", null, `From T-${problem.number}, completed as a duplicate of this case: The driver reported a problem. Reason: Inaccessible. Note: Gate locked, please come back`],
+        ["comment", null, `From T-${problem.number}: The driver reported a problem. Reason: Inaccessible. Note: Gate open now, come back today`],
       ],
       "the problem's words, and the problem folded into it since",
     )

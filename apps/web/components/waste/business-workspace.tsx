@@ -40,14 +40,16 @@ import {
 } from "@/lib/data/business-modules"
 import { actionDecisionShape, actionRecordedSentence } from "@/lib/data/action-decision"
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { containerAddress } from "@/lib/data/containers"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
-import { planAheadToggledSentence, quickSchemeLicenceDay, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, quickSchemeLicenceDay, quickSchemeRecurrenceCalendar, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
   clearedFactKeys,
   deriveFormRecord,
   displayFormValue as displayFormRecordValue,
   type FormRecordResolvers,
+  unnamedRecordName,
 } from "@/lib/data/business-form-records"
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
@@ -924,6 +926,11 @@ export function BusinessWorkspace({
   const schemeLicenceDayOf = useCallback(
     (values: BusinessFormValues) => quickSchemeLicenceDay(values, projectRecords, apiConfigured),
     [apiConfigured, projectRecords],
+  )
+  // The quick scheme form's "Next dates": the project's holidays under the form's policy (skip where unsaid), as generation decides them.
+  const schemeRecurrenceCalendar = useCallback(
+    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, projectRecords, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
+    [moduleRecords, projectRecords],
   )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
@@ -2578,7 +2585,7 @@ export function BusinessWorkspace({
           `RC-${String(now).slice(-4)}`
         : formSchema.mode === "action"
         ? `${formSchema.recordKind} · ${nameValue || "submitted"}`
-        : nameValue || `${formSchema.recordKind} · ${now}`
+        : nameValue || unnamedRecordName(formSchema, now)
     const projectIds = selectedProjectIds(projectScope, values, projectRecords)
 
     // A scheme's recurrence is machine-readable in submittedValues (frequency,
@@ -3484,7 +3491,7 @@ export function BusinessWorkspace({
             ) : isQueueView ? (
               <div className="divide-y divide-border/60 p-1">
                 {filteredRecords.length === 0 ? (
-                  <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} />
+                  <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} hint={activeModuleFormSchema?.emptyHint} />
                 ) : (
                   filteredRecords.map((record) => (
                     <CheckRow
@@ -3653,7 +3660,7 @@ export function BusinessWorkspace({
                       {filteredRecords.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={visibleTableColumnCount}>
-                            <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} />
+                            <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} hint={activeModuleFormSchema?.emptyHint} />
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -3738,7 +3745,7 @@ export function BusinessWorkspace({
                                   <TableCell className="min-w-[230px]">
                                     <div className="space-y-1">
                                       <p className="text-sm text-foreground">
-                                        {recordFactValue(record, "Address", record.context)}
+                                        {containerAddress(record)}
                                       </p>
                                       {recordFactValue(record, "Curb location") !== "—" && (
                                         <p className="text-xs text-muted-foreground">
@@ -4039,6 +4046,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}
       {relatedCreateTarget &&
@@ -4077,6 +4085,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}
       <Suspense fallback={null}>

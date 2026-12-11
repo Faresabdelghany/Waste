@@ -28,6 +28,7 @@ import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 import { type LocalRefusal, webIdOf } from "@/lib/records/fields"
 
 import type { ApiClient } from "../client"
+import type { FieldLabels } from "../problem"
 
 export type Resource = { id: string; createdAt: string; updatedAt: string }
 
@@ -105,6 +106,8 @@ export type RecordCommand<R extends Resource, Body = unknown> = {
   toBody?(input: CommandInput, record: BusinessRecord, context: MappingContext): Body | LocalRefusal
   run(client: Client, serverId: string, body: Body): Promise<R>
   refused(record: Pick<BusinessRecord, "name">): string
+  /** The form's label of each path a refusal of it may name, the wire's and the form's (`formLabels`); a path not listed is told in words. */
+  labels?: FieldLabels
   /**
    * The other switched modules, by key, whose rows the command changes
    * beside its own row's — a container's movement appended to the ledger,
@@ -128,6 +131,8 @@ export type RecordAction<Answer, Body = unknown> = {
   toBody?(input: CommandInput, record: BusinessRecord, context: MappingContext): Body | LocalRefusal
   run(client: Client, serverId: string, body: Body): Promise<Answer>
   refused(record: Pick<BusinessRecord, "name">): string
+  /** As a command's: the form's label of each path a refusal may name. */
+  labels?: FieldLabels
 }
 
 /** A command whose body is what its `toBody` answers, so its `run` reads that body as it is typed: one entry of a module's map. */
@@ -155,6 +160,8 @@ export type RecordFields = Omit<BusinessRecord, Envelope> & Partial<Pick<Busines
 export type ResourceAdapter<R extends Resource, Create = unknown, Patch = unknown> = {
   /** The id prefix a record of this kind carries: `project`, `customer`, … */
   prefix: string
+  /** The form's label of each path a refused create or patch may name, the wire's and the form's (`formLabels`); a path not listed is told in words. */
+  labels?: FieldLabels
   /** The table the API's audit log names a row of this kind by (#291), absent for a kind whose table keeps no history (a ledger, execution, the money the work makes). */
   auditTable?: AuditedTable
   /** Whether a record of the module is one of this kind; the composed module asks each adapter in turn. */

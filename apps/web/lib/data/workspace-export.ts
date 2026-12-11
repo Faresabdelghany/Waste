@@ -19,6 +19,7 @@
 // the table draws them today. The rows go out in the table's order before
 // any grouping, every page of them.
 import type { BusinessRecord } from "./business-modules"
+import { containerAddress } from "./containers"
 import { csvFileName, csvOf, downloadCsv } from "./csv"
 
 export type ExportColumn = { header: string; cell: (record: BusinessRecord) => string }
@@ -90,7 +91,7 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
             {
               header: "Address / location",
               cell: (record: BusinessRecord) => {
-                const address = factOf(record, "Address", record.context)
+                const address = containerAddress(record)
                 const curb = factOf(record, "Curb location")
                 return curb === "—" ? address : `${address} · ${curb}`
               },

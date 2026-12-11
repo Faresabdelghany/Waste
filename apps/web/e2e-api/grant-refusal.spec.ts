@@ -134,7 +134,7 @@ test("a pane backed by a module the role does not view says so in place of rows,
     // Each page's whole load runs, the modules the role views included, and nothing is told on any of them.
     await page.goto("/settings?pane=master-data")
     await expect(page.getByText("The master data is not shown to your role.")).toBeVisible()
-    await expect(page.getByText("Your role does not allow view on configure.master")).toBeVisible()
+    await expect(page.getByText("Your role is not allowed to view Configure › Operational Master Data.")).toBeVisible()
     await expect(page.getByText(/could not be read from the API/)).toHaveCount(0)
     await expect(page.getByText("Reading the master data from the API…")).toHaveCount(0)
     await chainLanded(page)
@@ -143,13 +143,13 @@ test("a pane backed by a module the role does not view says so in place of rows,
     // A pane over two modules says the one that holds it back: the projects, which the role does not view.
     await page.goto("/settings?pane=holiday-lists")
     await expect(page.getByText("The holiday lists are not shown to your role.")).toBeVisible()
-    await expect(page.getByText("Your role does not allow view on configure.organization")).toBeVisible()
+    await expect(page.getByText("Your role is not allowed to view Configure › Company & Projects.")).toBeVisible()
     await chainLanded(page)
     expect(await toastsOf(page)).toEqual([])
 
     await page.goto("/settings?pane=access")
     await expect(page.getByText("The users are not shown to your role.")).toBeVisible()
-    await expect(page.getByText("Your role does not allow view on configure.access").first()).toBeVisible()
+    await expect(page.getByText("Your role is not allowed to view Configure › Users, Roles & Teams.").first()).toBeVisible()
     await expect(page.getByText("Reading the company's users from the API…")).toHaveCount(0)
     await chainLanded(page)
     expect(await toastsOf(page)).toEqual([])

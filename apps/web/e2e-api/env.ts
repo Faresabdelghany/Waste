@@ -28,5 +28,8 @@ export const E2E = {
   workerUrl: (process.env.E2E_WORKER_URL ?? "http://127.0.0.1:3002").replace(/\/+$/, ""),
 } as const
 
-/** A name no other run has used: the tenant is shared and nothing is cleaned up. */
+/** A name no other run has used: the tenant is shared, and only the route schemes are put away after a run (tenant.teardown.ts). */
 export const uniqueName = (prefix: string) => `${prefix} ${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+
+/** Whether a route scheme is one the suite made: every spec names its schemes `E2E …`, through `uniqueName` or the guided setup (#702). */
+export const madeByTheSuite = (name: string): boolean => /^E2E /.test(name)

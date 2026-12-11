@@ -33,7 +33,7 @@ import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptio
 import { recordsForProject } from "@/lib/data/project-scope"
 import { SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { STOP_AT_CONTAINER } from "@/lib/data/routes"
-import { CONTACTS_MODULE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 
@@ -170,7 +170,11 @@ export function useRelationPickers(): RelationPickers {
       const rows = ofProject(containers.records)
       return (field.id === "containerId" && values.stopAt === STOP_AT_CONTAINER ? stopContainerRows(rows, values.service) : rows).map((record) => optionOf(record, true))
     }
-    if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) return ofProject(points.records).map((record) => optionOf(record, true))
+    // A placement's or a subscription's point (`sharedPointId`) is a new reference, which a draft or a closed point refuses; a stop or a ticket may name any.
+    if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) {
+      const rows = ofProject(points.records)
+      return (field.id === "sharedPointId" ? rows.filter(pointTakesNewPlacements) : rows).map((record) => optionOf(record, true))
+    }
     // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations.
     const crew = fleetAndPlaceRows(field.id, fleetAndPlaces, project)
     if (crew !== undefined) return crew.map((record) => optionOf(record, true))

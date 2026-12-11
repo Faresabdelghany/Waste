@@ -47,16 +47,25 @@ export const TERMINATE_FORM: BusinessFormSchema = dialog("Agreement", "Terminate
   { id: "lastDay", label: "Last day of service", type: "date", required: true },
 ], "The agreement, its subscriptions and their placements end after this day.")
 
+/**
+ * What a pause offers on the project's day: its cancel before it begins and on
+ * its first day — a resume that day would leave it no day, which the API
+ * refuses, so the API removes it instead — its resume while it runs after
+ * that, and nothing once it has ended.
+ */
 export function pauseOffers(pause: Pick<SubscriptionPause, "validFrom" | "validTo">, today: string): "cancel" | "resume" | null {
-  return PAUSE_OFFERS[periodOn(pause, today)]
+  const standing = periodOn(pause, today)
+  if (standing === "in-force" && pause.validFrom === today) return "cancel"
+  return PAUSE_OFFERS[standing]
 }
 
 const PAUSE_OFFERS: Record<PeriodStanding, "cancel" | "resume" | null> = { upcoming: "cancel", "in-force": "resume", ended: null }
 
+const PAUSE_STANDS: Record<PeriodStanding, string> = { upcoming: "planned", "in-force": "running", ended: "ended" }
+
 export function pauseLine(pause: Pick<SubscriptionPause, "validFrom" | "validTo">, today: string): string {
   const span = pause.validTo === null ? `from ${pause.validFrom} until resumed` : `${pause.validFrom} – ${lastDayIn(pause.validTo)}`
-  const offers = pauseOffers(pause, today)
-  return `Paused ${span} · ${offers === "cancel" ? "planned" : offers === "resume" ? "running" : "ended"}`
+  return `Paused ${span} · ${PAUSE_STANDS[periodOn(pause, today)]}`
 }
 
 const NAMED = 3
