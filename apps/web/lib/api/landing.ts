@@ -43,6 +43,7 @@ import { pageModuleIds } from "../modules/manifest"
 import { PROVIDER_WORKSPACE_PATH } from "../modules/provider-pages"
 import { viewedModules, type Grants } from "@/lib/modules/grants"
 import { moduleKeyOf } from "@/lib/modules/keys"
+import { isPortalPath, PORTAL_SIGN_IN_PATH } from "./portal-session"
 import type { SessionEnding } from "./session"
 
 /** The one page the gate never stands in front of. */
@@ -51,8 +52,8 @@ export const SIGN_IN_PATH = "/login"
 /** Where a published project's public pages live, `/p/<slug>/…` (ADR-0010): read by anyone, so the gate never stands in front of them. */
 export const PUBLIC_PATH_PREFIX = "/p/"
 
-/** Whether a path is one of the public pages, which need no session. */
-export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX)
+/** Whether a path is one of the public pages, which need no session: a published project's, and the portal's sign-in (#382). */
+export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || pathname === PORTAL_SIGN_IN_PATH
 
 /** The seeded role whose accounts land on the check-in. */
 export const SITE_ATTENDANT_ROLE: SystemRoleKey = "site-attendant"
@@ -150,8 +151,13 @@ export function carriesNext(ended: SessionEnding | null): boolean {
   return ended === null || ended.reason === "expired"
 }
 
-/** The sign-in page for a visitor at `here` (a path and query): `/login?next=` while they carry it, else bare `/login`. */
+/**
+ * The sign-in page for a visitor at `here` (a path and query): `/login?next=`
+ * while they carry it, else bare `/login`; the portal's own sign-in for a
+ * visitor on one of the portal's pages (#382), which lands on the portal.
+ */
 export function signInTarget(ended: SessionEnding | null, here: string): string {
+  if (isPortalPath(here.split(/[?#]/)[0] ?? "")) return PORTAL_SIGN_IN_PATH
   const next = carriesNext(ended) ? returnPath(here) : null
   return next === null ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`
 }
