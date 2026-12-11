@@ -19,6 +19,18 @@
 // claims is the owner's call, and the stricter cap is the reversible default.
 // A currency no rule names may be reminded but never charged a fee.
 //
+// The cap counts across a payer's invoices, not per invoice: stk. 2's second
+// sentence holds a debtor "til stadighed" in arrears on the same debt
+// relationship within one continuous period to fees on at most three letters
+// about all its arrears in that period, and its last sentence spaces every
+// letter with a fee ten days from the one before. The same debt relationship
+// is read as the same payer in the project, the widest reading and so the
+// one that charges fewest fees; the continuous period is the run of days in
+// which some invoice of the payer was overdue and owing, each invoice from
+// the day after its due day to the last day money moved on it, or to today
+// while it still owes (`ArrearsSpan`). Where the period cannot be read, the
+// letter is sent without a fee (`payerFeeAllowed`).
+//
 // A reminder fee is compensation for the creditor's cost and no supply, so it
 // carries no VAT (`REMINDER_FEE_VAT_PERCENT`); the policy's fee product, which
 // names the fee's line and its account, must say the same.
@@ -48,7 +60,7 @@ export const REMINDER_FEE_VAT_PERCENT = 0
 /** The hour on a project's clock from which its day's reminders are sent: office hours, never at midnight. */
 export const DUNNING_HOUR = 8
 
-/** A market's legal cap on a reminder fee: the most a letter may charge, for how many letters of one debt, how far apart, and the law it is read from. */
+/** A market's legal cap on a reminder fee: the most a letter may charge, on how many letters to a payer in one continuous period in arrears across its invoices, how far apart any two letters with a fee to the payer, and the law it is read from. */
 export type ReminderFeeCap = {
   currency: string
   feeMaxMinor: number
@@ -57,7 +69,7 @@ export type ReminderFeeCap = {
   basis: string
 }
 
-/** The legal caps by currency. Denmark's: 100 kr. a letter, three letters, ten days apart (renteloven § 9 b, stk. 2). */
+/** The legal caps by currency. Denmark's: 100 kr. a letter, three letters with a fee in a payer's continuous period in arrears, ten days apart (renteloven § 9 b, stk. 2, all three sentences; LBK nr 459 af 13/05/2014). */
 export const REMINDER_FEE_CAPS: Readonly<Record<string, ReminderFeeCap>> = {
   DKK: { currency: "DKK", feeMaxMinor: 10_000, feeRemindersMax: 3, minDaysApart: 10, basis: "Renteloven § 9 b, stk. 2" },
 }
@@ -98,6 +110,49 @@ export function dunningPolicyIssues(policy: { steps: readonly ReminderStep[]; fe
   })
   if (policy.feeProductId === null && policy.steps.some((step) => step.feeMinor > 0)) issues.push({ path: "feeProductId", message: NAME_A_FEE_PRODUCT })
   return issues
+}
+
+/** One invoice's days in arrears: from the day after its due day to the last day it owed, or null while it still owes. A span ending before it starts was settled in time. */
+export type ArrearsSpan = { from: string; to: string | null }
+
+/** What the sweep knows of the payer: every invoice's days in arrears, and every reminder sent the payer, with its fee. */
+export type PayerArrears = { spans: readonly ArrearsSpan[]; reminders: readonly Pick<SentReminder, "remindedOn" | "feeMinor">[] }
+
+/**
+ * The first day of the payer's continuous period in arrears that holds
+ * `today`, or null where no span holds it: the spans that overlap or touch
+ * day to day are one period, an open span reaching today.
+ */
+export function arrearsPeriodStart(spans: readonly ArrearsSpan[], today: string): string | null {
+  const days = spans
+    .map((span) => ({ from: span.from, to: span.to === null || span.to > today ? today : span.to }))
+    .filter((span) => span.from <= span.to)
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+  let start: string | null = null
+  let end: string | null = null
+  for (const span of days) {
+    if (end === null || span.from > addDays(end, 1)) {
+      if (start !== null && end !== null && start <= today && today <= end) return start
+      start = span.from
+      end = span.to
+    } else if (span.to > end) end = span.to
+  }
+  return start !== null && end !== null && start <= today && today <= end ? start : null
+}
+
+/**
+ * Whether the payer may be charged a fee on a letter sent `today` under the
+ * cap (renteloven § 9 b, stk. 2, 2. and 3. pkt.): fewer than the cap's
+ * letters with a fee in the continuous period in arrears, and the last letter
+ * with a fee to the payer, of any invoice and any period, the cap's days
+ * behind. A period that cannot be read charges nothing.
+ */
+export function payerFeeAllowed(payer: PayerArrears, cap: Pick<ReminderFeeCap, "feeRemindersMax" | "minDaysApart">, today: string): boolean {
+  const start = arrearsPeriodStart(payer.spans, today)
+  if (start === null) return false
+  const charged = payer.reminders.filter((reminder) => reminder.feeMinor > 0)
+  if (charged.filter((reminder) => reminder.remindedOn >= start).length >= cap.feeRemindersMax) return false
+  return charged.every((reminder) => addDays(reminder.remindedOn, cap.minDaysApart) <= today)
 }
 
 /** A reminder already recorded on an invoice: its step, its day on the project's clock and the fee it charged. */
@@ -141,9 +196,11 @@ export function chargeableFee(stepFeeMinor: number, invoiceCurrency: string, pol
  * The reminder an invoice is due on `today` (the project's day), or null: an
  * invoice that owes nothing, has had every step, or whose next step's day has
  * not come is reminded of nothing. The next step is the one after the last
- * recorded; `sent` is the invoice's reminders in any order.
+ * recorded; `sent` is the invoice's reminders in any order. Its fee is the
+ * invoice's (`chargeableFee`) where the payer's arrears allow one
+ * (`payerFeeAllowed`); the letter goes either way.
  */
-export function nextReminder(policy: { steps: readonly ReminderStep[]; currency: string }, invoice: RemindedInvoice, sent: readonly SentReminder[], today: string): DueReminder | null {
+export function nextReminder(policy: { steps: readonly ReminderStep[]; currency: string }, invoice: RemindedInvoice, sent: readonly SentReminder[], today: string, payer: PayerArrears): DueReminder | null {
   if (invoice.outstandingMinor <= 0 || today <= invoice.dueOn) return null
   const ordered = [...sent].sort((a, b) => a.position - b.position)
   const position = ordered.length + 1
@@ -151,7 +208,9 @@ export function nextReminder(policy: { steps: readonly ReminderStep[]; currency:
   if (step === undefined) return null
   const day = reminderDayOf(policy.steps, position, invoice.dueOn, ordered.at(-1))
   if (day === null || day > today) return null
-  return { position, step, feeMinor: chargeableFee(step.feeMinor, invoice.currency, policy.currency, ordered, today) }
+  const fee = chargeableFee(step.feeMinor, invoice.currency, policy.currency, ordered, today)
+  const cap = reminderFeeCapOf(invoice.currency)
+  return { position, step, feeMinor: fee > 0 && cap !== null && payerFeeAllowed(payer, cap, today) ? fee : 0 }
 }
 
 /** The values a reminder fills beyond the three every message does: the invoice's label and due day, what it still owes, and the reminder's fee. */

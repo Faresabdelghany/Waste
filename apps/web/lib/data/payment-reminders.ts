@@ -85,7 +85,7 @@ export const feeProductOptions = (products: readonly Product[], projectId: strin
 /** The cap the fees are held to, as the pane says it. */
 export function feeCapSentence(cap: ReminderFeeCap | null, currency: string): string {
   if (cap === null) return `No reminder fee may be charged in ${currency}: no legal cap for it is known here.`
-  return `A fee is at most ${formatMinor(cap.feeMaxMinor, cap.currency)} a reminder, on at most ${cap.feeRemindersMax} reminders of an invoice sent at least ${cap.minDaysApart} days apart (${cap.basis}).`
+  return `A fee is at most ${formatMinor(cap.feeMaxMinor, cap.currency)} a reminder, on at most ${cap.feeRemindersMax} reminders to a payer while it stays in arrears, across its invoices, at least ${cap.minDaysApart} days apart (${cap.basis}). A letter past that is sent without a fee.`
 }
 
 /** The policy in a line. */

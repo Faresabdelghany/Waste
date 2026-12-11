@@ -26,9 +26,9 @@ import { Minor, NonNegativeInt, PositiveInt } from "./resource"
 export const ReminderFeeCap = z.object({
   currency: Currency,
   feeMaxMinor: PositiveInt,
-  /** How many reminders of one invoice may charge a fee. */
+  /** How many reminders to one payer may charge a fee in one continuous period in arrears, across its invoices. */
   feeRemindersMax: PositiveInt,
-  /** The fewest days between two charged reminders. */
+  /** The fewest days between two charged reminders to one payer. */
   minDaysApart: PositiveInt,
   /** The law it is read from. */
   basis: z.string(),
