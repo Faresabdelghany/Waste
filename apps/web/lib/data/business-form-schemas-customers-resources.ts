@@ -1846,6 +1846,33 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     ],
   },
   {
+    // The Bales a sorting facility presses (M25 of #293): at a transfer
+    // station, of a grade of the company's master data, on the project's clock.
+    key: "resources.bales",
+    mode: "create",
+    recordKind: "Bale",
+    title: "Press bale",
+    description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
+    submitLabel: "Save bale",
+    nameField: "location",
+    contextFieldIds: ["gradeId", "unloadingStationId"],
+    sections: [
+      {
+        id: "bale",
+        title: "Bale",
+        fields: [
+          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
+          { id: "unloadingStationId", label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), description: "Bales are pressed only where material is held." },
+          { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
+          { id: "netKg", label: "Net", type: "number", required: true, min: 1, unit: "kg" },
+          { id: "baledAt", label: "Pressed", type: "datetime", required: true, description: "On the project's clock." },
+          { id: "location", label: "Where it stands", type: "text", placeholder: "Bay 3" },
+          { id: "note", label: "Note", type: "textarea" },
+        ],
+      },
+    ],
+  },
+  {
     // The Drop-off Points (#293 M3c): a project's recycling centres and bring
     // banks, on the API. The weekly hours and the exceptions are typed as text
     // and read by lib/data/drop-off-points.ts in the domain's words.
