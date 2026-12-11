@@ -153,7 +153,6 @@ describe("a route", () => {
     assert.deepEqual(record.projectIds, [projectRecord.id])
     assert.deepEqual(record.facts, {
       Project: "Copenhagen Central",
-      "Route scheme": `scheme-${schemeId}`,
       "Service date": "2026-10-01",
       "Operating date": "2026-10-01",
       "Planned start": "06:30",
@@ -195,6 +194,15 @@ describe("a route", () => {
     assert.equal(record.submittedValues?.unloadingStationId, `station-${arc.id}`)
     assert.equal(record.submittedValues?.schemeId, `scheme-${schemeId}`, "the web id #177's adapter gives the scheme, so a link lands once the schemes load")
     assert.deepEqual(record.projectIds, [`project-${copenhagen.id}`])
+  })
+
+  test("says no project and no scheme it cannot name, as a Service Provider's account, which reads neither, sees it", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined, "the Routes table's Project column shows no id chip")
+    assert.equal(record.facts["Route scheme"], undefined)
+    assert.equal(record.context, "", "the route page's subtitle starts at its description")
+    assert.equal(record.description, "Generated from its route scheme for 2026-10-01.")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the reference itself still travels back as its id")
   })
 
   test("once the schemes are loaded, names its scheme and files itself under the scheme's planning area", () => {
