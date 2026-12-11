@@ -1,9 +1,8 @@
 -- Invoice delivery (#291 C16): the `invoice_delivery` ledger, one row each
 -- time an issued document was e-mailed to its payer, naming the message of
--- the delivery log it was queued as (so `message` gains its project key, which
--- leads with the project and takes the place of its project index); and the
--- notification rules' two billing notices, `invoice-issued` and
--- `credit-note-issued`, in the event's check.
+-- the delivery log it was queued as through the message's project key, which
+-- 0118_dunning gave it; and the notification rules' two billing notices,
+-- `invoice-issued` and `credit-note-issued`, in the event's check.
 CREATE TABLE "wms"."invoice_delivery" (
 	"id" uuid PRIMARY KEY DEFAULT wms.uuidv7() NOT NULL,
 	"company_id" uuid NOT NULL,
@@ -21,9 +20,6 @@ CREATE TABLE "wms"."invoice_delivery" (
 );
 --> statement-breakpoint
 ALTER TABLE "wms"."notification_rule" DROP CONSTRAINT "notification_rule_event_one_of";--> statement-breakpoint
-DROP INDEX "wms"."message_project_id_idx";--> statement-breakpoint
--- The message gains its project key before the delivery's reference to it: drizzle-kit writes a created table's keys before an altered table's unique constraint, and Postgres wants the key first.
-ALTER TABLE "wms"."message" ADD CONSTRAINT "message_project_key" UNIQUE("company_id","project_id","id");--> statement-breakpoint
 ALTER TABLE "wms"."invoice_delivery" ADD CONSTRAINT "invoice_delivery_company_id_fk" FOREIGN KEY ("company_id") REFERENCES "wms"."company"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "wms"."invoice_delivery" ADD CONSTRAINT "invoice_delivery_project_id_fk" FOREIGN KEY ("company_id","project_id") REFERENCES "wms"."project"("company_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "wms"."invoice_delivery" ADD CONSTRAINT "invoice_delivery_invoice_id_fk" FOREIGN KEY ("company_id","project_id","invoice_id") REFERENCES "wms"."invoice"("company_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -33,7 +29,7 @@ CREATE INDEX "invoice_delivery_invoice_id_idx" ON "wms"."invoice_delivery" USING
 CREATE INDEX "invoice_delivery_message_id_idx" ON "wms"."invoice_delivery" USING btree ("company_id","message_id");--> statement-breakpoint
 CREATE INDEX "invoice_delivery_requested_by_idx" ON "wms"."invoice_delivery" USING btree ("company_id","requested_by");--> statement-breakpoint
 CREATE UNIQUE INDEX "invoice_delivery_source_event_id_idx" ON "wms"."invoice_delivery" USING btree ("company_id","source_event_id") WHERE "wms"."invoice_delivery"."source_event_id" is not null;--> statement-breakpoint
-ALTER TABLE "wms"."notification_rule" ADD CONSTRAINT "notification_rule_event_one_of" CHECK ("wms"."notification_rule"."event" in ('bulky-booking-booked', 'bulky-booking-cancelled', 'bulky-booking-collected', 'bulky-booking-not-collected', 'collection-reminder', 'ticket-replied', 'ticket-completed', 'route-cancelled', 'route-late', 'invoice-issued', 'credit-note-issued')); --> statement-breakpoint
+ALTER TABLE "wms"."notification_rule" ADD CONSTRAINT "notification_rule_event_one_of" CHECK ("wms"."notification_rule"."event" in ('bulky-booking-booked', 'bulky-booking-cancelled', 'bulky-booking-collected', 'bulky-booking-not-collected', 'collection-reminder', 'ticket-replied', 'ticket-completed', 'route-cancelled', 'route-late', 'invoice-issued', 'credit-note-issued'));--> statement-breakpoint
 ALTER TABLE "wms"."invoice_delivery" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
 CREATE POLICY "invoice_delivery_tenant_fence" ON "wms"."invoice_delivery" AS PERMISSIVE FOR ALL TO wms_api USING ("company_id" = (select wms.current_company_id())) WITH CHECK ("company_id" = (select wms.current_company_id()));

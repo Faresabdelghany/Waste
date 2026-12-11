@@ -140,6 +140,8 @@ function originOf(event: BillableEvent, context: MappingContext): string {
       return "Reviewed weight charged by the tonne"
     case "scale-ticket":
       return "Load weighed at the scale house, charged by the tonne or the cubic metre"
+    case "reminder-fee":
+      return "Payment reminder fee charged by its project's policy"
   }
 }
 

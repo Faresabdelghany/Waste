@@ -14,7 +14,7 @@ import type { MessageChannel, MessagePurpose } from "./vocabulary"
  * invoice's number, a collection's day) adds its names here and its values
  * where it queues.
  */
-export const MESSAGE_VARIABLES = ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText", "invoiceNumber", "invoiceAmount", "dueDate"] as const
+export const MESSAGE_VARIABLES = ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText", "invoiceNumber", "invoiceAmount", "dueDate", "invoiceDueDate", "amountOwed", "reminderFee"] as const
 export type MessageVariable = (typeof MESSAGE_VARIABLES)[number]
 /** The values every message fills. */
 export const EVERY_MESSAGE_FILLS = ["recipientName", "customerName", "companyName"] as const satisfies readonly MessageVariable[]
@@ -23,10 +23,11 @@ export const EVERY_MESSAGE_FILLS = ["recipientName", "customerName", "companyNam
  * has — `collectionDate`, the day of the collection a booking's notice is
  * about (O16 of #290, part b), which an office's send from a customer's
  * details does not have; a ticket's notice its `ticketNumber` and, for a
- * reply, the `replyText` (C18 of #291); and a document's e-mail (C16 of
- * #291) its `invoiceNumber` (`INV-26007188`), its `invoiceAmount` (the gross
- * with its currency) and, on an invoice, its `dueDate`, both in the project's
- * language.
+ * reply, the `replyText` (C18 of #291); a document's e-mail (C16 of #291)
+ * its `invoiceNumber` (`INV-26007188`), its `invoiceAmount` (the gross with
+ * its currency) and, on an invoice, its `dueDate`, both in the project's
+ * language; and a payment reminder the overdue invoice's number and due day,
+ * what it still owes and the reminder's fee (C17 of #291).
  */
 export type MessageValues = Readonly<Record<(typeof EVERY_MESSAGE_FILLS)[number], string>> & Readonly<Partial<Record<MessageVariable, string>>>
 
