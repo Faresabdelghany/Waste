@@ -1,3 +1,10 @@
+-- Commodity sales, part a (M25 of #293, #413): a sorting facility's Grades,
+-- the Bales it presses from its sorted stock and the Sales Contracts that sell
+-- a grade to a Customer, with their effective-dated prices. drizzle-kit's
+-- statements first; then each table's tenant fence, its updated_at trigger and
+-- its audit trail (a price's history is its contract's), and the two
+-- exclusion constraints: a contract's number holds one period at a time, like
+-- an Agreement's, and a contract's prices never overlap (ADR-0005).
 CREATE TABLE "wms"."bale" (
 	"id" uuid PRIMARY KEY DEFAULT wms.uuidv7() NOT NULL,
 	"company_id" uuid NOT NULL,
@@ -96,3 +103,39 @@ CREATE INDEX "sales_contract_number_idx" ON "wms"."sales_contract" USING btree (
 CREATE INDEX "sales_contract_customer_id_idx" ON "wms"."sales_contract" USING btree ("company_id","customer_id");--> statement-breakpoint
 CREATE INDEX "sales_contract_grade_id_idx" ON "wms"."sales_contract" USING btree ("company_id","grade_id");--> statement-breakpoint
 CREATE INDEX "sales_contract_price_sales_contract_id_idx" ON "wms"."sales_contract_price" USING btree ("company_id","sales_contract_id");
+--> statement-breakpoint
+ALTER TABLE "wms"."commodity_grade" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "commodity_grade_tenant_fence" ON "wms"."commodity_grade" AS PERMISSIVE FOR ALL TO wms_api USING ("company_id" = (select wms.current_company_id())) WITH CHECK ("company_id" = (select wms.current_company_id()));
+--> statement-breakpoint
+CREATE TRIGGER "commodity_grade_touch_updated_at" BEFORE UPDATE ON "wms"."commodity_grade" FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at();
+--> statement-breakpoint
+CREATE TRIGGER "commodity_grade_audit_trail" AFTER INSERT OR UPDATE OR DELETE ON "wms"."commodity_grade" FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '');
+--> statement-breakpoint
+ALTER TABLE "wms"."bale" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "bale_tenant_fence" ON "wms"."bale" AS PERMISSIVE FOR ALL TO wms_api USING ("company_id" = (select wms.current_company_id())) WITH CHECK ("company_id" = (select wms.current_company_id()));
+--> statement-breakpoint
+CREATE TRIGGER "bale_touch_updated_at" BEFORE UPDATE ON "wms"."bale" FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at();
+--> statement-breakpoint
+CREATE TRIGGER "bale_audit_trail" AFTER INSERT OR UPDATE OR DELETE ON "wms"."bale" FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '');
+--> statement-breakpoint
+ALTER TABLE "wms"."sales_contract" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "sales_contract_tenant_fence" ON "wms"."sales_contract" AS PERMISSIVE FOR ALL TO wms_api USING ("company_id" = (select wms.current_company_id())) WITH CHECK ("company_id" = (select wms.current_company_id()));
+--> statement-breakpoint
+ALTER TABLE "wms"."sales_contract" ADD CONSTRAINT "sales_contract_no_overlap" EXCLUDE USING gist ("company_id" WITH =, "number" WITH =, daterange("valid_from", "valid_to", '[)') WITH &&);
+--> statement-breakpoint
+CREATE TRIGGER "sales_contract_touch_updated_at" BEFORE UPDATE ON "wms"."sales_contract" FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at();
+--> statement-breakpoint
+CREATE TRIGGER "sales_contract_audit_trail" AFTER INSERT OR UPDATE OR DELETE ON "wms"."sales_contract" FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '');
+--> statement-breakpoint
+ALTER TABLE "wms"."sales_contract_price" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+CREATE POLICY "sales_contract_price_tenant_fence" ON "wms"."sales_contract_price" AS PERMISSIVE FOR ALL TO wms_api USING ("company_id" = (select wms.current_company_id())) WITH CHECK ("company_id" = (select wms.current_company_id()));
+--> statement-breakpoint
+ALTER TABLE "wms"."sales_contract_price" ADD CONSTRAINT "sales_contract_price_no_overlap" EXCLUDE USING gist ("company_id" WITH =, "sales_contract_id" WITH =, daterange("valid_from", "valid_to", '[)') WITH &&);
+--> statement-breakpoint
+CREATE TRIGGER "sales_contract_price_touch_updated_at" BEFORE UPDATE ON "wms"."sales_contract_price" FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at();
+--> statement-breakpoint
+CREATE TRIGGER "sales_contract_price_audit_trail" AFTER INSERT OR UPDATE OR DELETE ON "wms"."sales_contract_price" FOR EACH ROW EXECUTE FUNCTION wms.audit_row('sales_contract', 'sales_contract_id');
