@@ -157,6 +157,15 @@ GET /invoices listInvoices bearer 200 400 401 403
 GET /invoices/{id} getInvoice bearer 200 400 401 403 404
 POST /invoices/{id}/credit-notes createCreditNote bearer 201+Location 400 401 403 404 409
 GET /invoices/{id}/document getInvoiceDocument bearer 200 304 400 401 403 404
+GET /leads listLeads bearer 200 400 401 403
+POST /leads createLead bearer 201+Location 400 401 403
+GET /leads/{id} getLead bearer 200 400 401 403 404
+PATCH /leads/{id} patchLead bearer 200 400 401 403 404 409
+GET /leads/{id}/activities listLeadActivities bearer 200 400 401 403 404
+POST /leads/{id}/activities recordLeadActivity bearer 201 400 401 403 404
+POST /leads/{id}/lose loseLead bearer 200 400 401 403 404 409
+POST /leads/{id}/qualify qualifyLead bearer 200 400 401 403 404 409
+POST /leads/{id}/reopen reopenLead bearer 200 400 401 403 404 409
 GET /maintenance-orders listMaintenanceOrders bearer 200 400 401 403
 POST /maintenance-orders createMaintenanceOrder bearer 201+Location 400 401 403
 GET /maintenance-orders/{id} getMaintenanceOrder bearer 200 400 401 403 404
@@ -257,6 +266,15 @@ GET /public/{slug}/addresses searchPublicAddresses open 200 400 404 429
 GET /public/{slug}/addresses/{id}/collection-days getPublicCollectionDays open 200 400 404 429
 GET /public/{slug}/addresses/{id}/collection-days.ics getPublicCollectionDaysCalendar open 200 400 404 429
 GET /public/{slug}/drop-off-points getPublicDropOffPoints open 200 400 404 429
+GET /quotations listQuotations bearer 200 400 401 403
+POST /quotations createQuotation bearer 201+Location 400 401 403 409
+GET /quotations/{id} getQuotation bearer 200 400 401 403 404
+PATCH /quotations/{id} patchQuotation bearer 200 400 401 403 404 409
+POST /quotations/{id}/accept acceptQuotation bearer 200 400 401 403 404 409
+POST /quotations/{id}/decline declineQuotation bearer 200 400 401 403 404 409
+PUT /quotations/{id}/lines putQuotationLines bearer 200 400 401 403 404 409
+POST /quotations/{id}/send sendQuotation bearer 200 400 401 403 404 409 503
+POST /quotations/{id}/withdraw withdrawQuotation bearer 200 400 401 403 404 409
 GET /readyz getReadiness open 200 503
 GET /reports/service getServiceReport bearer 200 400 401 403
 GET /reports/tickets getTicketReport bearer 200 400 401 403
