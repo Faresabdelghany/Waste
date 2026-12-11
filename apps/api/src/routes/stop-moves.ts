@@ -105,11 +105,19 @@ function requireOpenStops(named: readonly string[], stops: readonly PickupRow[],
   if (strangers.length > 0) throw invalidRequest("body", [{ path: "pickupIds", message: notOpenStopsOf(strangers.length, labelOf(current)) }])
 }
 
+/** What a clearance whose fly-tipping ticket is no longer open is told when it is moved. */
+export const CLEARS_NO_OPEN_TICKET = "A clearance moves with the open fly-tipping ticket it clears, and its ticket is closed; take the stop off instead"
+
 function addedAs(row: PickupRow, ticketId: string | undefined): PickupAdd {
   const service = row.service
   const answers = ticketId === undefined ? {} : { ticketId }
   const note = { note: row.note }
   if (service === "bulky") return { service, bulkyBookingId: row.bulkyBookingId, ...note }
+  // A clearance (M12 of #293) moves with the open ticket it clears, whose point it stands at; one whose ticket closed has nothing left to clear.
+  if (service === "clear") {
+    if (ticketId === undefined) throw problem(409, { detail: CLEARS_NO_OPEN_TICKET })
+    return { service, ticketId, wasteFractionId: row.wasteFractionId, ...note }
+  }
   if (row.containerId === null) return { service, propertyId: row.propertyId, sharedCollectionPointId: row.sharedCollectionPointId, wasteFractionId: row.wasteFractionId, ...note, ...answers }
   switch (service) {
     case "deliver":

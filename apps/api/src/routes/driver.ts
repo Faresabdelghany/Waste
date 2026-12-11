@@ -357,8 +357,11 @@ async function openSessionOf(tx: Tx, companyId: string, profile: DriverProfile):
  * container is a left join: an address-only stop the office added (#111)
  * names none, and is on the list with its address and a null label; a bulky
  * collection (O11 of #290) carries its booking's items, what the driver
- * takes away; and a stop at a tank (M11 of #293) the tank its container
- * stands for on the route's service date, what the driver pumps.
+ * takes away; a stop at a tank (M11 of #293) the tank its container
+ * stands for on the route's service date, what the driver pumps; and a
+ * clearance of fly-tipping (M12 of #293), which stands at a point and at no
+ * address, carries its point as `location` and the point's coordinates as its
+ * address, what the driver's map opens at.
  */
 async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string): Promise<DriverPickup[]> {
   // A swap's replacement, by its label (O3b of #290): what the driver brings.
@@ -392,10 +395,10 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
   const confirmed = await confirmationsOfRoute(tx, companyId, routeId)
   const tanks = await tanksOfRoute(tx, companyId, routeId)
   return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, replacementContainerLabel, wasteFractionName, ...stop }) => {
-    const address = propertyAddress ?? pointAddress
-    if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
     // The columns are `geometry(Point, 4326)`, flat: what they hold is the contracts' `FlatPoint`, however the column's type spells the altitude as optional.
-    const location = (propertyLocation ?? pointLocation) as FlatPoint | null
+    const location = (stop.location ?? propertyLocation ?? pointLocation) as FlatPoint | null
+    const address = propertyAddress ?? pointAddress ?? (stop.location === null ? null : pointAddressOf(stop.location as FlatPoint))
+    if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
     // The place's own words for the driver; a property's `notes` are the office's and never reach a phone.
     const driverInstructions = propertyInstructions ?? pointInstructions
     const bulkyItems = stop.bulkyBookingId === null ? [] : (items.get(stop.bulkyBookingId) ?? [])
@@ -404,6 +407,9 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
     return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank }
   })
 }
+
+/** A point as the driver reads it in place of an address (M12 of #293): latitude then longitude, five decimals (about a metre), as a map's search box takes it. */
+export const pointAddressOf = (point: FlatPoint): string => `${point.coordinates[1].toFixed(5)}, ${point.coordinates[0].toFixed(5)}`
 
 /** The tanks a route's containers stand for on its service date (M11 of #293), by container. */
 async function tanksOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, NonNullable<DriverPickup["tank"]>>> {

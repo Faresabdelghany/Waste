@@ -23,6 +23,7 @@
 // UUIDv7 by hand.
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Database, Tx } from "@waste/db/client"
 import { nextNumber } from "@waste/db/commands/shared"
 import { defaultTicketTypeOf } from "@waste/db/commands/ticket-types"
@@ -250,6 +251,8 @@ export type StopSeed = {
   warehouseId?: string
   replacementContainerId?: string
   bulkyBookingId?: string
+  /** A clearance's point (M12 of #293), with no container and no place. */
+  location?: FlatPoint
   /** The stop a move took this one from (O23 of #290), on its route: an office stop. */
   movedFrom?: { routeId: string; pickupId: string }
 }
@@ -311,6 +314,7 @@ export async function seedCompletedRoute(pool: Database, tenant: FinanceTenant, 
           bulkyBookingId: stop.bulkyBookingId ?? null,
           propertyId: stop.propertyId,
           sharedCollectionPointId: stop.sharedCollectionPointId ?? null,
+          location: stop.location ?? null,
           wasteFractionId: stop.wasteFractionId ?? tenant.fractions.residual.id,
           arrivedAt: status === "planned" ? null : at(serviceDate, "06:40"),
           outcomeAt: status === "planned" ? null : at(serviceDate, "06:45"),
