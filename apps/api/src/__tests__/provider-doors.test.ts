@@ -354,6 +354,15 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       for (const call of [mikkel, otherLars]) assert.equal(ids(TicketPage.parse(await ok(await call("/tickets?limit=200")))).includes(aboutReady.id), false)
     })
 
+    test("Lars is told the names of NordRen's people and the route, never the office's people (QA of the Pilot's demo)", async () => {
+      const raised = Ticket.parse(await createdBy(lars, "/tickets", ticketBody()))
+      const ofRaised = TicketDetail.parse(await ok(await lars(`/tickets/${raised.id}`))).names
+      assert.equal(ofRaised[a.users.lars.id], "Lars Mikkelsen", "his own provider's people by name")
+      assert.equal(ofRaised[ex.routes.ready.id], ex.routes.ready.label)
+      assert.equal(TicketDetail.parse(await ok(await lars(`/tickets/${aboutReady.id}`))).names[a.users.olivia.id], undefined, "the office's staff are not his to read")
+      assert.equal(TicketDetail.parse(await ok(await olivia(`/tickets/${raised.id}`))).names[a.users.lars.id], "Lars Mikkelsen", "the office reads the provider's people")
+    })
+
     test("Lars reads and writes the ticket's provider thread alone: never the office's internal notes, the customer's thread or the alerts", async () => {
       TicketEvent.parse(await createdBy(olivia, `/tickets/${aboutReady.id}/comments`, { body: "NordRen keeps missing this street", visibility: "internal" }))
       TicketEvent.parse(await createdBy(olivia, `/tickets/${aboutReady.id}/comments`, { body: "We will send someone", visibility: "customer" }))

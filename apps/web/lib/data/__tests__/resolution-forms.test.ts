@@ -21,7 +21,7 @@ import { ALERT_COMMAND_FORMS, ALERT_FORM, ALERT_LIST_INITIAL, alertListReaders, 
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
 import { type BusinessRecord } from "../business-modules"
 import { NO_ONE } from "../properties"
-import { createTicketRecord, MINE, offersSubTicket, opennessOf, recollectionStopOptions, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LIST_INITIAL, ticketListReaders, updateTicketRecord } from "../tickets"
+import { createTicketRecord, MINE, offersSubTicket, opennessOf, recollectionStopOptions, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LIST_INITIAL, ticketAssigneeOptions, ticketListReaders, updateTicketRecord } from "../tickets"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
@@ -267,5 +267,13 @@ describe("the lists' categories", () => {
     const alert = { ...row("alert-x", "Alert"), status: "New", facts: { Severity: "High", Kind: "Resource" } }
     assert.deepEqual(alertListReaders().severities?.(alert), ["High"])
     assert.deepEqual(alertListReaders().kinds?.(alert), ["Resource"])
+  })
+})
+
+describe("the Assign picker of a role that reads no users (QA of the Pilot's demo)", () => {
+  test("offers the accounts GET /ticket-assignees answers, by name, under the id chip the assign command resolves", () => {
+    const olivia = "01a0d2a4-a280-7004-8000-0000000000AA"
+    assert.deepEqual(ticketAssigneeOptions([{ id: olivia, fullName: "Olivia Larsen" }]), [{ value: "user-01a0d2a4-a280-7004-8000-0000000000aa", label: "Olivia Larsen" }])
+    assert.deepEqual(ticketAssigneeOptions([]), [])
   })
 })
