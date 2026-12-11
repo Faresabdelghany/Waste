@@ -62,6 +62,7 @@ import { generationMatch, generationRun } from "@waste/db/schema/generation"
 import { importRun, importRunRow } from "@waste/db/schema/imports"
 import { plan, planLeg, planStop, routingQuota } from "@waste/db/schema/routing"
 import { dropOffPoint, dropOffPointException, dropOffPointFraction, dropOffPointHours } from "@waste/db/schema/drop-off-points"
+import { bale, commodityGrade, salesContract, salesContractPrice } from "@waste/db/schema/commodities"
 import { materialAdjustment, outboundLoad } from "@waste/db/schema/haul-out"
 import { fillReading, sensor, sensorPairing } from "@waste/db/schema/sensors"
 import { depot, unloadingStation, unloadingStationFraction, warehouse } from "@waste/db/schema/places"
@@ -469,6 +470,11 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(vehicleCompartment).where(eq(vehicleCompartment.companyId, companyId))
     // A transfer station's outbound loads (M17 of #293) name a vehicle and two stations; the adjustments went above, as the owner.
     await tx.delete(outboundLoad).where(eq(outboundLoad.companyId, companyId))
+    // Commodity sales (M25 of #293): a contract's prices before it, the contract before its customer, the bales before their station, and the grades they name before the fractions.
+    await tx.delete(salesContractPrice).where(eq(salesContractPrice.companyId, companyId))
+    await tx.delete(salesContract).where(eq(salesContract.companyId, companyId))
+    await tx.delete(bale).where(eq(bale.companyId, companyId))
+    await tx.delete(commodityGrade).where(eq(commodityGrade.companyId, companyId))
     await tx.delete(vehicle).where(eq(vehicle.companyId, companyId))
     await tx.delete(driver).where(eq(driver.companyId, companyId))
     await tx.delete(unloadingStationFraction).where(eq(unloadingStationFraction.companyId, companyId))
