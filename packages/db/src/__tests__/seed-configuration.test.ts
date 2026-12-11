@@ -91,7 +91,7 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     assert.equal(trailerPairs, 0, "a trailer empties no container")
   })
 
-  test("Resources: the Nordhavn depot, three warehouses and ARC Amager with the fractions it accepts, each code its fixture id", async () => {
+  test("Resources: the Nordhavn depot, three warehouses, ARC Amager and the Prøvestenen transfer station with the fractions each accepts, each code its fixture id", async () => {
     const { resources, registry, projects } = DEMO_IDS
     const stamped = <T extends { createdAt: Date; updatedAt: Date }>(row: T) => ({ ...row, createdAt: undefined, updatedAt: undefined })
 
@@ -130,8 +130,8 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       ],
     )
 
-    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours.
-    const stations = await owner.db.select().from(unloadingStation)
+    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours. Prøvestenen is the demo's one transfer station, where bales are pressed.
+    const stations = await owner.db.select().from(unloadingStation).orderBy(unloadingStation.id)
     assert.deepEqual(stations.map(stamped), [
       {
         id: resources.unloadingStations["station-arc"],
@@ -151,6 +151,24 @@ describe("the pilot's configuration against a fresh database", { skip: database.
         createdAt: undefined,
         updatedAt: undefined,
       },
+      {
+        id: resources.unloadingStations["station-provestenen"],
+        companyId: DEMO_IDS.company,
+        code: "STATION-PROVESTENEN",
+        name: "Prøvestenen Transfer Station",
+        address: "Prøvestensbroen 1, 2300 København S",
+        location: { type: "Point", coordinates: [12.6233, 55.6873] },
+        ownership: "company",
+        serviceProviderId: null,
+        opensAt: null,
+        closesAt: null,
+        weighbridge: true,
+        transfer: true,
+        status: "active",
+        notes: null,
+        createdAt: undefined,
+        updatedAt: undefined,
+      },
     ])
     const accepts = await owner.db.select().from(unloadingStationFraction).orderBy(unloadingStationFraction.id)
     assert.deepEqual(
@@ -158,6 +176,11 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       [
         [resources.unloadingStationFractions["station-arc:residual"], resources.unloadingStations["station-arc"], registry.wasteFractions.residual],
         [resources.unloadingStationFractions["station-arc:mixed"], resources.unloadingStations["station-arc"], registry.wasteFractions.mixed],
+        ...["paper", "cardboard", "plastic", "metal"].map((fraction) => [
+          resources.unloadingStationFractions[`station-provestenen:${fraction}`],
+          resources.unloadingStations["station-provestenen"],
+          registry.wasteFractions[fraction],
+        ]),
       ],
     )
   })
