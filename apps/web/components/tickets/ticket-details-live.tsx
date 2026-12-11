@@ -412,6 +412,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
                   {live.facts.Resolution !== undefined && <Row label="Resolution" value={live.facts.Resolution} />}
+                  {live.facts["Charged at"] !== undefined && <Row label="Charged at" value={live.facts["Charged at"]} />}
                   {live.facts["Re-collection route"] !== undefined && <Row label="Re-collection route" value={live.facts["Re-collection route"]} />}
                   {live.facts["Re-collection stop"] !== undefined && <Row label="Re-collection stop" value={live.facts["Re-collection stop"]} />}
                   {live.facts.Closed !== undefined && <Row label="Closed" value={live.facts.Closed} />}

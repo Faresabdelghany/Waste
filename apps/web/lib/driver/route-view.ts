@@ -58,6 +58,11 @@ export function stopCollects(stop: Pick<DriverPickup, "containerLabel" | "wasteF
   return stop.containerLabel === null ? stop.wasteFractionName : `${stop.containerLabel} · ${stop.wasteFractionName}`
 }
 
+/** The fill estimate's question (M23 of #293): the stop by its number, beneath it what the stop collects, its container named once. */
+export function fillQuestion(stop: Pick<DriverPickup, "containerLabel" | "wasteFractionName">, number: number): { title: string; description: string } {
+  return { title: `How full was stop ${number}?`, description: stopCollects(stop) }
+}
+
 /** What an office emptying of a container generation's plan empties on the route as well is: a second visit the office asked for. */
 export const EXTRA_EMPTYING = "Extra emptying"
 

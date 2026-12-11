@@ -37,7 +37,7 @@ import type { DriverAppController, Tap } from "@/lib/driver/driver-app"
 import { STOP_PHOTOS } from "@/lib/driver/proof-images"
 import { tankSummary } from "@/lib/data/tank-words"
 import { sessionRecords } from "@/lib/driver/position-recorder"
-import { endRouteWarning, entriesInOrder, mapsHref, routeActions, routeMapsHref, stopActions, stopCollects, stopServices, waitingOn, type ConfirmedTap } from "@/lib/driver/route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, mapsHref, routeActions, routeMapsHref, stopActions, stopCollects, stopServices, waitingOn, type ConfirmedTap } from "@/lib/driver/route-view"
 import { stopsInOrder } from "@waste/domain/execution/routes"
 import { PICKUP_STATUS_LABELS, pickupReasonLabel, ROUTE_STATUS_LABELS } from "@/lib/data/route-labels"
 import { FILL_LABELS } from "@/lib/data/fill-levels"
@@ -401,8 +401,7 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
       <FillDialog
         open={dialog === "fill"}
         onOpenChange={close}
-        title={`How full was stop ${number}?`}
-        description={stop.containerLabel === null ? stopCollects(stop) : `${stop.containerLabel} · ${stopCollects(stop)}`}
+        {...fillQuestion(stop, number)}
         current={stop.fill ?? null}
         onConfirm={(fill) => void app.tap({ kind: "record-fill", routeId: detail.id, body: { pickupId: stop.id, fill } })}
       />
