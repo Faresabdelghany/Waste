@@ -14,6 +14,7 @@ import { deliverInvoices } from "./finance/deliver-invoices"
 import { recordBillableEvents } from "./finance/record-billable-events"
 import { runScheduledBilling } from "./finance/run-billing"
 import { collectionRemindersJob } from "./messaging/collection-reminders"
+import { dunningJob } from "./finance/dunning"
 import type { MessagingDoor } from "./messaging/provider"
 import { sendMessageJob } from "./messaging/send-message"
 import { noticeCustomers } from "./notifications/customer-notices"
@@ -56,5 +57,6 @@ export const JOBS: readonly AnyJob<WorkerContext>[] = [
   purgePositionsJob,
   sendMessageJob,
   collectionRemindersJob,
+  dunningJob,
   proposeRightSizingJob,
 ]

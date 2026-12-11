@@ -107,7 +107,7 @@ export const message = wms.table(
     tenantReference(t, [t.customerId], customer),
     tenantReference(t, [t.contactId], customerContact),
     tenantReference(t, [t.userAccountId], userAccount),
-    // What a document's delivery (#291 C16) names its message by, so a delivery and its message are one project's; it leads with the project, so it serves as the project's index too.
+    // What a payment reminder (#291 C17) and a document's delivery (#291 C16) name their message by, so each and its message are one project's. The project's index is this key's lead.
     projectKey(t),
     tenantIndex(t, t.templateId),
     tenantIndex(t, t.customerId),
