@@ -37,6 +37,7 @@ export const BOOKED_WITH: Readonly<Record<PickupService, readonly BookedField[]>
   repair: [],
   wash: [],
   bulky: [],
+  clear: [],
 }
 
 /** The movements a completed stop makes, in order: the swap returns the container taken before it issues the replacement. */

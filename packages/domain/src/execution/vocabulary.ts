@@ -71,8 +71,8 @@ export const PICKUP_OUTCOMES = without(PICKUP_STATUSES, "planned")
 export const PICKUP_REASONS = ["inaccessible", "contamination", "not-presented", "capacity", "safety", "other", "route-ended", "route-cancelled", "removed-by-dispatcher", "regeneration"] as const
 /** Who put a stop on its route (#111): generation, or the office by hand, whose stop a refresh never skips or moves. */
 export const PICKUP_ORIGINS = ["generation", "office"] as const
-/** What a stop is for (O3 of #290): emptying its container — generation's only service, and the office's too — or one of the office's work orders: a container delivered, removed or swapped, repaired or washed where it stands; or, since O11, a Bulky Booking's collection, the office's stop at an address with no container. */
-export const PICKUP_SERVICES = ["empty", "deliver", "remove", "swap", "repair", "wash", "bulky"] as const
+/** What a stop is for (O3 of #290): emptying its container — generation's only service, and the office's too — or one of the office's work orders: a container delivered, removed or swapped, repaired or washed where it stands; or, since O11, a Bulky Booking's collection, the office's stop at an address with no container; and, since M12 of #293, a fly-tipping ticket's clearance, the office's stop at the ticket's point with no container. */
+export const PICKUP_SERVICES = ["empty", "deliver", "remove", "swap", "repair", "wash", "bulky", "clear"] as const
 /** Where a Bulky Booking stands (O11 of #290): a reading of its cancel stamp and the stop that names it, never stored. */
 export const BULKY_BOOKING_STATUSES = ["booked", "routed", "collected", "cancelled"] as const
 /** Why a route was cancelled (O5 of #290): the office's eight, then the one the system writes when a run no longer plans the route. */
@@ -140,19 +140,20 @@ export type DriverPickupReason = (typeof DRIVER_PICKUP_REASONS)[number]
  * a wash, each of a container where it stands, and since O3b a delivery, a
  * removal and a swap, which move a container through the ledger as the stop
  * is completed (execution/work-orders.ts), and since O11 a Bulky Booking's
- * collection, at the booking's address with no container. Generation's stops
- * are emptyings alone. A value beside the lists, like the driver's six reasons.
+ * collection, at the booking's address with no container, and since M12 of
+ * #293 a fly-tipping ticket's clearance, at the ticket's point with no
+ * container. Generation's stops are emptyings alone. A value beside the lists, like the driver's six reasons.
  */
 export const OFFICE_STOP_SERVICES = PICKUP_SERVICES
 export type OfficeStopService = (typeof OFFICE_STOP_SERVICES)[number]
 
 /**
  * The office's work orders (O3 of #290): every office service but an
- * emptying, which is a collection, and a bulky collection, which is a
- * booking's. A value beside the lists, like the office's services it is drawn
+ * emptying, which is a collection, a bulky collection, which is a
+ * booking's, and a clearance, which is a fly-tipping ticket's. A value beside the lists, like the office's services it is drawn
  * from.
  */
-export const WORK_ORDER_SERVICES = without(OFFICE_STOP_SERVICES, "empty", "bulky")
+export const WORK_ORDER_SERVICES = without(OFFICE_STOP_SERVICES, "empty", "bulky", "clear")
 export type WorkOrderService = (typeof WORK_ORDER_SERVICES)[number]
 
 /**

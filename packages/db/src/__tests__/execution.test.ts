@@ -540,6 +540,23 @@ describe("the Execution tables against a fresh database", { skip: database.skip 
       ])
     }))
 
+  test("a clearance of fly-tipping is the office's stop at a point with no container and no address, and a point is a clearance's alone (23514 pickup_location_shape, pickup_place_exactly_one; M12 of #293)", () =>
+    seeded(async (tx) => {
+      const POINT = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
+      const clearance = (values: Partial<typeof pickup.$inferInsert> = {}) => stop({ id: a.third, routeId: a.spare, containerId: null, origin: "office", service: "clear", propertyId: null, location: POINT, position: 1, ...values })
+      const refuse = (values: Partial<typeof pickup.$inferInsert>, constraint: RegExp, why: string) =>
+        assert.rejects(tx.transaction((savepoint) => savepoint.insert(pickup).values(clearance(values))), refusedWith("23514", constraint), why)
+      await tx.insert(route).values(planned({ routeSchemeId: null, collectionGroupId: null }))
+      await refuse({ location: null }, /pickup_location_shape|pickup_place_exactly_one/, "a clearance without its point")
+      await refuse({ propertyId: a.property }, /pickup_place_exactly_one/, "a clearance at an address as well as its point")
+      await refuse({ service: "empty" }, /pickup_location_shape/, "an emptying at a point")
+      await refuse({ origin: "generation", containerId: a.container }, /pickup_service_origin_shape/, "generation plans no clearance")
+      await refuse({ location: { type: "Point", coordinates: [200, 55] } }, /pickup_location_valid/, "a point off the globe")
+      await tx.insert(pickup).values(clearance())
+      const [row] = await tx.select({ location: pickup.location }).from(pickup).where(eq(pickup.id, a.third))
+      assert.deepEqual(row.location, POINT, "the point reads back as GeoJSON")
+    }))
+
   test("a proof names a pickup where its kind is a stop's, a session where the driver recorded it, and the kind CASE agrees with the domain's proofShape over every kind with each column set and unset (23514)", () =>
     seeded(async (tx) => {
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(proofOfService).values(proof({ pickupId: null }))), refusedWith("23514", /proof_of_service_pickup_shape/), "a completion on the route alone")

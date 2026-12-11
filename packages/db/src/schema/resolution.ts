@@ -125,6 +125,7 @@ import { role, userAccount } from "./access"
 import { agreement } from "./agreements"
 import { containerType, product, wasteFraction } from "./catalogue"
 import { exactlyOne, literal, lowercase, oneOf, positive } from "./checks"
+import { geometry, validGeometry } from "./geometry"
 import { id, projectScoped, recorded, tenant, timestamps } from "./columns"
 import { container } from "./containers"
 import { customer, property, sharedCollectionPoint } from "./customers"
@@ -457,6 +458,8 @@ export const ticket = wms.table(
     agreementId: uuid(),
     driverId: uuid(),
     customerId: uuid(),
+    /** Where the case is, as a point (M12 of #293): fly-tipping's, which a clearance booked for it stands at; null for none. */
+    location: geometry.point(),
     /** A sub-case's parent; never itself. */
     parentTicketId: uuid(),
     /** What a completed ticket ended in; null otherwise. */
@@ -534,6 +537,7 @@ export const ticket = wms.table(
     uniqueIndex(tableObjectName(t.id.table, "counting_key", "ticket")).on(t.companyId, t.countingRuleId, t.propertyId, t.countedFrom, t.countedTo).where(sql`${t.countingRuleId} is not null`),
     uniqueIndex(tableObjectName(t.id.table, "booked_pickup_id_key", "ticket")).on(t.companyId, t.bookedPickupId).where(sql`${t.bookedPickupId} is not null`),
     check(tableObjectName(t.id.table, "field_values_shape", "ticket"), sql`jsonb_typeof(${t.fieldValues}) = 'object'`),
+    validGeometry(t.location),
     check(tableObjectName(t.id.table, "closed_shape", "ticket"), sql`(${t.status} in ('completed', 'rejected')) = (${t.closedAt} is not null)`),
     // The consumer's idempotency key: one ticket per outbox event, the rows with one in the index and only those.
     uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "ticket")).on(t.companyId, t.sourceEventId).where(sql`${t.sourceEventId} is not null`),
