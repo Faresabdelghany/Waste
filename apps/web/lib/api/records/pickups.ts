@@ -98,7 +98,7 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
     // An emptying reads as the collection it always was; a work order by its service (O3 of #290).
     Type: service === "empty" ? "Collection" : PICKUP_SERVICE_LABELS[service],
     "Waste fraction": fraction.name ?? fraction.webId,
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   // The label a fixture container is linked by on the map; a container the store has not loaded has none to give.
   const label = containerRecord?.facts["Container ID"] ?? containerRecord?.name

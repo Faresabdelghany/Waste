@@ -60,7 +60,7 @@ export function toBaleRecord(bale: Bale, context: MappingContext): RecordFields 
       Pressed: shownOn(bale.baledAt, timezone),
       ...(bale.location === null ? {} : { Location: bale.location }),
       ...(bale.voidedAt === null ? {} : { Voided: shownOn(bale.voidedAt, timezone) }),
-      Project: project.name ?? project.webId,
+      ...(project.name === undefined ? {} : { Project: project.name }),
     },
     related: [station, grade],
     allowedTransitions: [],

@@ -143,7 +143,7 @@ export function toTicketRecord(ticket: Ticket, context: MappingContext): RecordF
     Due: ticket.dueAt === null ? "None" : shownOn(ticket.dueAt, project.timezone),
     // As the list was read: a ticket that falls due while the list is open reads overdue at the next read.
     [TICKET_SLA_FACT]: SLA_STATE_LABELS[slaStateOf(ticket, context.now ?? new Date())],
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   for (const link of links) facts[link.fact] = link.name
   if (ticket.resolution !== null) facts.Resolution = statusLabel(ticket.resolution)

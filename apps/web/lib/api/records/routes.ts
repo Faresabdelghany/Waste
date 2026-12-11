@@ -169,7 +169,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   // The route carries no area on the wire: it is filed under its scheme's, once the schemes are loaded (#177).
   const area = scheme?.facts["Planning area"]
   const facts: Record<string, string> = {
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
     ...(area === undefined ? {} : { Area: area }),
     // An ad-hoc route says whose it is where a generated one names its scheme.
     ...(route.routeSchemeId === null ? { Origin: MADE_BY_THE_OFFICE } : { "Route scheme": nameVia(context, SCHEME_PREFIX, route.routeSchemeId) }),
@@ -217,7 +217,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const reference = (prefix: string, serverId: string | null) => (serverId === null ? "" : webIdVia(context, prefix, serverId))
   return {
     name: route.label,
-    context: [project.name ?? project.webId, area].filter(Boolean).join(" · "),
+    context: [project.name, area].filter(Boolean).join(" · "),
     status: statusLabel(route.status),
     owner: driver ?? "Unassigned",
     value: stopsValue(route.progress),
