@@ -53,4 +53,12 @@ describe("the dialogs", () => {
     const products = [{ value: "product-1", label: "Residual 240 L" }]
     assert.deepEqual(CHANGE_SERVICE_FORM(products).sections[0].fields.find((field) => field.id === "productId")?.options, products, "the product picker offers what it is handed")
   })
+
+  test("a pause's last day before its first is told at the field, not left to the API's refusal of validTo", () => {
+    assert.deepEqual(
+      PAUSE_FORM.validationRules?.map((rule) => rule.type === "date-order" && [rule.startField, rule.endField, rule.allowSame]),
+      [["from", "lastDay", true]],
+      "a one-day pause is a pause",
+    )
+  })
 })
