@@ -39,7 +39,7 @@ import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, p
 import { formatMinor } from "@/lib/commercial/money"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_FILE_HINT, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
@@ -159,7 +159,7 @@ function ImportBankStatement() {
           <DialogContent className="sm:max-w-3xl" data-testid="bank-import">
             <DialogHeader>
               <DialogTitle>Import bank statement</DialogTitle>
-              <DialogDescription>Our CSV: booked_on, amount, currency, reference and text, separated by semicolons.</DialogDescription>
+              <DialogDescription>{BANK_FILE_HINT}</DialogDescription>
             </DialogHeader>
             <input type="file" accept=".csv,text/csv" aria-label="Bank statement file" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
             {read !== null && (

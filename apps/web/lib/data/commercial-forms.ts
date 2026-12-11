@@ -546,6 +546,9 @@ export function allocateForm(payment: BusinessRecord): BusinessFormSchema {
   }
 }
 
+/** What Import bank statement says of its file: the columns, by either separator the reader takes (`separatorOf`). */
+export const BANK_FILE_HINT = "Our CSV: booked_on, amount, currency, reference and text, separated by commas or semicolons."
+
 /** Import bank statement's first question: the project the lines that match nothing land in. */
 export const BANK_IMPORT_FORM: BusinessFormSchema = {
   key: "commercial.payments",

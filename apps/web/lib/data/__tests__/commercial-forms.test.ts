@@ -48,7 +48,7 @@ import {
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
-  invoiceMatchesPayment, paymentFills,
+  invoiceMatchesPayment, paymentFills, BANK_FILE_HINT,
   remainingByLine,
   RUN_BILLING_FORM,
   updatePriceListRecord,
@@ -251,5 +251,17 @@ describe("Register payment's payer", () => {
     assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-2" }, invoices), {})
     assert.deepEqual(paymentFills("invoiceId", { invoiceId: "__none__" }, invoices), {})
     assert.deepEqual(paymentFills("amount", { invoiceId: "invoice-1" }, invoices), {})
+  })
+})
+
+describe("Import bank statement's hint", () => {
+  test("names both separators the reader takes, as a file of either is read", async () => {
+    const { bankFileOf } = await import("@waste/domain/finance/payments")
+    assert.match(BANK_FILE_HINT, /separated by commas or semicolons/)
+    const header = ["booked_on", "amount", "currency", "reference", "text"]
+    for (const separator of [",", ";"]) {
+      const file = bankFileOf([header.join(separator), ["2026-12-10", "9.88", "DKK", "", "Betaling INV-1000"].join(separator)].join("\n"))
+      assert.deepEqual([file.refusals, file.lines.length], [[], 1], `a file separated by ${separator} is read`)
+    }
   })
 })
