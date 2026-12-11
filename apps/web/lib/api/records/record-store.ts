@@ -16,18 +16,21 @@ import { createExternalStore, type ExternalStore } from "../../external-store"
 import { genericProblem, isAccountRefusal, problemOfError, type Problem } from "../problem"
 import { type CommandInput, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
+import { moduleSpecOf } from "@/lib/modules/manifest"
 import { withMeProjects, type MeProject } from "./me-projects"
 import { MODULES_WITHOUT_ME, SERVER_MODULES, serverModuleOf, viewableModules } from "./modules"
 import { organisationModule } from "./organisation"
 import {
   actOnRecord,
   adapterFor,
+  askedAgain,
   clocksRead,
   commandRecord,
   dayTurnRereads,
   readModuleInto,
   readsChanged,
   readSourcesNow,
+  READ_RETRY_DELAYS_MS,
   rereadRecord,
   rereadsOf,
   sameSources,
@@ -121,7 +124,7 @@ export type RecordStore = RecordStoreContext & {
    * signed in; answers the stop, which aborts what is still out. See
    * `startSession`.
    */
-  startSession: (signedIn: boolean, loadMe: () => Promise<Me>) => () => void
+  startSession: (signedIn: boolean, loadMe: () => Promise<Me>, options?: SessionOptions) => () => void
   /** Reads a module again for what it read or the day it read; answers the stop. See `watchReads`. */
   watch: (options?: WatchOptions) => () => void
   /**
@@ -156,7 +159,7 @@ export function createRecordStore(notices: RecordStoreNotices): RecordStore {
   }
   return {
     ...context,
-    startSession: (signedIn, loadMe) => startSession(context, signedIn, loadMe),
+    startSession: (signedIn, loadMe, options) => startSession(context, signedIn, loadMe, options),
     watch: (options) => watchReads(context, options),
     write: (workspaceId, moduleId, record, target, options) => write(context, workspaceId, moduleId, record, target, options),
     sendCommand: (workspaceId, moduleId, recordId, name, input) => sendCommand(context, workspaceId, moduleId, recordId, name, input),
@@ -181,9 +184,12 @@ function enqueue<T>(pending: Map<string, Promise<unknown>>, key: string, turn: (
   return next
 }
 
+/** A module as a person knows it: its label, never its key (`route-studio.weighbridge` is a name nobody outside the code knows, #679). */
+const moduleNameOf = (module: ServerModule): string => moduleSpecOf(module)?.label ?? "A list"
+
 /** A module's read the API refused or did not answer, told as the load tells it; the account's own refusal is /login's to say. */
-function reportRead(context: RecordStoreContext, key: string, problem: Problem) {
-  if (!isAccountRefusal(problem)) context.notices.refused(`${key} could not be read from the API`, problem)
+function reportRead(context: RecordStoreContext, module: ServerModule, problem: Problem) {
+  if (!isAccountRefusal(problem)) context.notices.refused(`${moduleNameOf(module)} could not be read from the API`, problem)
 }
 
 /**
@@ -204,9 +210,13 @@ function reportRead(context: RecordStoreContext, key: string, problem: Problem) 
  * grants `view` on are read (`viewableModules`, Issue #145); the rest are
  * never requested and are marked not granted, told to nobody (Issue #200), so
  * nobody meets a refusal for a pane they cannot open and a pane they do open
- * says why it is empty. A `/me` that cannot be read leaves the grants
- * unknown, and every module is tried as before but a provider's own
- * (`MODULES_WITHOUT_ME`, #291 C24). A load the session outlives — the person
+ * says why it is empty. A `/me` that fails on the way — a 5xx, or an API that
+ * did not answer — is read again first, as a module's lists are
+ * (`READ_RETRY_DELAYS_MS`, #679). One that still cannot be read leaves the
+ * grants unknown, and every module is tried as before but a provider's own
+ * (`MODULES_WITHOUT_ME`, #291 C24), blind: a module whose view the API then
+ * refuses the role is not granted, as `/me` would have said, and told to
+ * nobody (`grantsUnknown`, #679). A load the session outlives — the person
  * signs out mid-way — is aborted by the stop, not left to finish into a store
  * that no longer wants it, and a write it outlives is dropped when it answers
  * (`generation`). Every change of person or API empties the modules first, a
@@ -240,10 +250,16 @@ function fetchSlots(size: number): <T>(fetch: () => Promise<T>) => Promise<T> {
     })
 }
 
+/** How a session's load is run; a test hands its own waits. */
+export type SessionOptions = {
+  /** The waits before `/me` or a module's lists, failed on the way, are asked again (`READ_RETRY_DELAYS_MS`). */
+  retryDelaysMs?: readonly number[]
+}
+
 /** The client a load's read is sent with: the token as it stands, or the one the session began with, under the session's signal. */
 const sessionClient = (context: RecordStoreContext, initial: ApiClient, signal: AbortSignal): ApiClient => ({ ...(context.client.getSnapshot() ?? initial), signal })
 
-export function startSession(context: RecordStoreContext, signedIn: boolean, loadMe: () => Promise<Me>): () => void {
+export function startSession(context: RecordStoreContext, signedIn: boolean, loadMe: () => Promise<Me>, { retryDelaysMs = READ_RETRY_DELAYS_MS }: SessionOptions = {}): () => void {
   const { server } = context
   context.generation.set((generation) => generation + 1)
   server.set(NO_SERVER_MODULES)
@@ -254,12 +270,17 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
   context.sessionSignal.set(controller.signal)
   context.loading.set(true)
   const run = async () => {
+    const alive = () => !controller.signal.aborted
     let modules = MODULES_WITHOUT_ME
     let projects: readonly MeProject[] | undefined
+    let grantsUnknown = true
     try {
-      const me = await loadMe()
+      // Asked again while the API does not answer, before the modules are tried blind (#679).
+      const me = await askedAgain(loadMe, alive, retryDelaysMs)
+      if (me === undefined) return
       modules = viewableModules(me.role.grants, SERVER_MODULES, { provider: me.serviceProvider !== null })
       projects = me.projects
+      grantsUnknown = false
     } catch (error) {
       // The account's refusal has ended the session; anything else leaves the grants unknown.
       if (controller.signal.aborted || isAccountRefusal(problemOfError(error))) return
@@ -284,20 +305,22 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
         // one the session began with if it lapsed under it, so the read goes
         // out and the API's refusal is reported rather than nothing at all.
         readModuleInto(server, sessionClient(context, initial, controller.signal), module, {
-          alive: () => !controller.signal.aborted,
+          alive,
+          retryDelaysMs,
           fetchSlot: slot,
           turn: after,
+          grantsUnknown,
         }),
       )
       turn = read.catch(() => null)
-      return { key, read }
+      return { module, read }
     })
-    for (const { key, read } of reads) {
+    for (const { module, read } of reads) {
       const problem = await read.catch(problemOfError)
       if (controller.signal.aborted) return
       if (problem === null) continue
       if (isAccountRefusal(problem)) return
-      reportRead(context, key, problem)
+      reportRead(context, module, problem)
     }
   }
   void run().finally(() => {
@@ -327,9 +350,9 @@ function rereadModule(context: RecordStoreContext, module: ServerModule, outlive
     try {
       const client: ApiClient = { ...(context.client.getSnapshot() ?? commandClient), signal }
       const problem = await readModuleInto(context.server, client, module, { alive })
-      if (problem !== null && alive()) reportRead(context, key, problem)
+      if (problem !== null && alive()) reportRead(context, module, problem)
     } catch (error) {
-      if (alive()) reportRead(context, key, problemOfError(error))
+      if (alive()) reportRead(context, module, problemOfError(error))
     }
   })
 }

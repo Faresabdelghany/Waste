@@ -82,7 +82,9 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     await page.goto(`/service-provider-workspace/routes?module=routes&record=route-${route.id}`)
     const details = routePage(page, route)
     const commands = details.getByTestId("route-commands")
-    await expect(commands.getByRole("button", { name: "Dispatch" })).toBeEnabled({ timeout: 30_000 })
+    // The route names no driver yet, so Dispatch waits on one, saying so (#678).
+    await expect(commands.getByRole("button", { name: "Dispatch" })).toBeVisible({ timeout: 30_000 })
+    await expect(commands.getByTestId("route-dispatch-held-back")).toHaveText(`${route.label} has no planned driver: assign one, then dispatch it.`)
     // Dispatch and Assign alone: the Actions menu offers the provider none of the office's commands.
     await routeMenu(details).click()
     await expect(page.getByRole("menuitem", { name: "Assign" })).toBeVisible()

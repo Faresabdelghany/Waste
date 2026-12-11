@@ -45,7 +45,7 @@ import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEve
 import { plan, planLeg, planStop, routingQuota } from "@waste/db/schema/routing"
 import { collectionGroup, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
 import { withCompany } from "@waste/db/tenant"
-import type { PickupOrigin, PickupReason, PickupStatus, RouteStatus } from "@waste/domain/execution/vocabulary"
+import type { OfficeCancelReasonCode, PickupOrigin, PickupReason, PickupStatus, RouteStatus } from "@waste/domain/execution/vocabulary"
 import type { AggregateOf, OutboxKind } from "@waste/domain/outbox/vocabulary"
 import { eq } from "drizzle-orm"
 
@@ -147,6 +147,11 @@ export type RouteSeed = {
   pickups?: StopSeed[]
   /** The office's ad-hoc route (#111): no scheme and no group. */
   adHoc?: boolean
+  /** The route's days, `FIXTURE_DAY` unless said; the operating date the service date unless said, as generation writes it. */
+  serviceDate?: string
+  operatingDate?: string
+  /** Why a `cancelled` route was cancelled: one of the office's codes, or none, as a route cancelled before the codes (O5 of #290). */
+  cancelReasonCode?: OfficeCancelReasonCode
 }
 
 /** One stop: a bin, or none for an address-only stop; generation's unless said, and an address-only one is always the office's. */
@@ -192,8 +197,9 @@ export async function seedRoute(pool: Database, tenant: ConsumerTenant, seed: Ro
       projectId,
       routeSchemeId: seed.adHoc === true ? null : tenant.schemeId,
       collectionGroupId: seed.adHoc === true ? null : collectionGroupId,
-      serviceDate: FIXTURE_DAY,
-      operatingDate: FIXTURE_DAY,
+      serviceDate: seed.serviceDate ?? FIXTURE_DAY,
+      operatingDate: seed.operatingDate ?? seed.serviceDate ?? FIXTURE_DAY,
+      cancelReasonCode: seed.cancelReasonCode ?? null,
       status,
       number,
       plannedDriverId: tenant.driverId,

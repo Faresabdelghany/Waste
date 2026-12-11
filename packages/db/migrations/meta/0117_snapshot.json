@@ -1,5 +1,5 @@
 {
-  "id": "ff04cac8-925d-4186-9ba1-1b3896248ae0",
+  "id": "bfcb17b5-5469-489e-b63b-0488512a1075",
   "prevId": "e406f289-6f2e-40f3-accc-41d6a9cf93db",
   "version": "7",
   "dialect": "postgresql",
@@ -724,131 +724,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "wms.api_key": {
-      "name": "api_key",
-      "schema": "wms",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "wms.uuidv7()"
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "user_account_id": {
-          "name": "user_account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_kind": {
-          "name": "account_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'api-client'"
-        },
-        "secret_sha256": {
-          "name": "secret_sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hint": {
-          "name": "hint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "api_key_user_account_id_idx": {
-          "name": "api_key_user_account_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "api_key_user_account_id_account_kind_fk": {
-          "name": "api_key_user_account_id_account_kind_fk",
-          "tableFrom": "api_key",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "user_account_id",
-            "account_kind"
-          ],
-          "columnsTo": [
-            "company_id",
-            "id",
-            "kind"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "api_key_account_kind": {
-          "name": "api_key_account_kind",
-          "value": "\"wms\".\"api_key\".\"account_kind\" = 'api-client'"
-        },
-        "api_key_secret_sha256_shape": {
-          "name": "api_key_secret_sha256_shape",
-          "value": "\"wms\".\"api_key\".\"secret_sha256\" ~ '^[0-9a-f]{64}$'"
-        },
-        "api_key_hint_shape": {
-          "name": "api_key_hint_shape",
-          "value": "length(\"wms\".\"api_key\".\"hint\") = 4"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "wms.project_access": {
       "name": "project_access",
       "schema": "wms",
@@ -1323,13 +1198,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'person'"
         }
       },
       "indexes": {
@@ -1474,15 +1342,6 @@
             "id",
             "service_provider_id"
           ]
-        },
-        "user_account_id_kind_key": {
-          "name": "user_account_id_kind_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "id",
-            "kind"
-          ]
         }
       },
       "policies": {},
@@ -1490,14 +1349,6 @@
         "user_account_email_lowercase": {
           "name": "user_account_email_lowercase",
           "value": "\"wms\".\"user_account\".\"email\" = lower(\"wms\".\"user_account\".\"email\")"
-        },
-        "user_account_kind_one_of": {
-          "name": "user_account_kind_one_of",
-          "value": "\"wms\".\"user_account\".\"kind\" in ('person', 'api-client')"
-        },
-        "user_account_api_client_shape": {
-          "name": "user_account_api_client_shape",
-          "value": "\"wms\".\"user_account\".\"kind\" = 'person' or (\"wms\".\"user_account\".\"auth_user_id\" is null and \"wms\".\"user_account\".\"service_provider_id\" is null and not \"wms\".\"user_account\".\"all_projects\" and not \"wms\".\"user_account\".\"primary_administrator\")"
         }
       },
       "isRLSEnabled": false
@@ -37512,6 +37363,825 @@
         "outbound_load_costs_not_negative": {
           "name": "outbound_load_costs_not_negative",
           "value": "(\"wms\".\"outbound_load\".\"haul_cost_minor\" is null or \"wms\".\"outbound_load\".\"haul_cost_minor\" >= 0) and (\"wms\".\"outbound_load\".\"disposal_cost_minor\" is null or \"wms\".\"outbound_load\".\"disposal_cost_minor\" >= 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.bale": {
+      "name": "bale",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unloading_station_id": {
+          "name": "unloading_station_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grade_id": {
+          "name": "grade_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "net_kg": {
+          "name": "net_kg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "baled_at": {
+          "name": "baled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "location": {
+          "name": "location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bale_station_idx": {
+          "name": "bale_station_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unloading_station_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "grade_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bale_grade_id_idx": {
+          "name": "bale_grade_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "grade_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bale_company_id_fk": {
+          "name": "bale_company_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bale_project_id_fk": {
+          "name": "bale_project_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bale_unloading_station_id_fk": {
+          "name": "bale_unloading_station_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "unloading_station",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "unloading_station_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bale_grade_id_fk": {
+          "name": "bale_grade_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "commodity_grade",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "grade_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "bale_project_key": {
+          "name": "bale_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "bale_number_key": {
+          "name": "bale_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "bale_number_positive": {
+          "name": "bale_number_positive",
+          "value": "\"wms\".\"bale\".\"number\" > 0"
+        },
+        "bale_net_kg_positive": {
+          "name": "bale_net_kg_positive",
+          "value": "\"wms\".\"bale\".\"net_kg\" > 0"
+        },
+        "bale_status_one_of": {
+          "name": "bale_status_one_of",
+          "value": "\"wms\".\"bale\".\"status\" in ('in-stock', 'voided')"
+        },
+        "bale_void_shape": {
+          "name": "bale_void_shape",
+          "value": "(\"wms\".\"bale\".\"status\" = 'voided') = (\"wms\".\"bale\".\"voided_at\" is not null) and (\"wms\".\"bale\".\"voided_at\" is null) = (\"wms\".\"bale\".\"void_reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.commodity_grade": {
+      "name": "commodity_grade",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "waste_fraction_id": {
+          "name": "waste_fraction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        }
+      },
+      "indexes": {
+        "commodity_grade_waste_fraction_id_idx": {
+          "name": "commodity_grade_waste_fraction_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "waste_fraction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commodity_grade_company_id_fk": {
+          "name": "commodity_grade_company_id_fk",
+          "tableFrom": "commodity_grade",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commodity_grade_waste_fraction_id_fk": {
+          "name": "commodity_grade_waste_fraction_id_fk",
+          "tableFrom": "commodity_grade",
+          "tableTo": "waste_fraction",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "waste_fraction_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commodity_grade_code_key": {
+          "name": "commodity_grade_code_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "code"
+          ]
+        },
+        "commodity_grade_name_key": {
+          "name": "commodity_grade_name_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "name"
+          ]
+        },
+        "commodity_grade_tenant_key": {
+          "name": "commodity_grade_tenant_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commodity_grade_code_lowercase": {
+          "name": "commodity_grade_code_lowercase",
+          "value": "\"wms\".\"commodity_grade\".\"code\" = lower(\"wms\".\"commodity_grade\".\"code\")"
+        },
+        "commodity_grade_status_one_of": {
+          "name": "commodity_grade_status_one_of",
+          "value": "\"wms\".\"commodity_grade\".\"status\" in ('active', 'inactive')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.sales_contract": {
+      "name": "sales_contract",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grade_id": {
+          "name": "grade_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity_kg": {
+          "name": "quantity_kg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms": {
+          "name": "terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sales_contract_number_idx": {
+          "name": "sales_contract_number_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_contract_customer_id_idx": {
+          "name": "sales_contract_customer_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_contract_grade_id_idx": {
+          "name": "sales_contract_grade_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "grade_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_contract_company_id_fk": {
+          "name": "sales_contract_company_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_project_id_fk": {
+          "name": "sales_contract_project_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_customer_id_fk": {
+          "name": "sales_contract_customer_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "customer",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_grade_id_fk": {
+          "name": "sales_contract_grade_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "commodity_grade",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "grade_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_contract_project_key": {
+          "name": "sales_contract_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_contract_validity": {
+          "name": "sales_contract_validity",
+          "value": "\"wms\".\"sales_contract\".\"valid_to\" is null or \"wms\".\"sales_contract\".\"valid_to\" > \"wms\".\"sales_contract\".\"valid_from\""
+        },
+        "sales_contract_number_positive": {
+          "name": "sales_contract_number_positive",
+          "value": "\"wms\".\"sales_contract\".\"number\" > 0"
+        },
+        "sales_contract_quantity_kg_positive": {
+          "name": "sales_contract_quantity_kg_positive",
+          "value": "\"wms\".\"sales_contract\".\"quantity_kg\" > 0"
+        },
+        "sales_contract_status_one_of": {
+          "name": "sales_contract_status_one_of",
+          "value": "\"wms\".\"sales_contract\".\"status\" in ('open', 'cancelled')"
+        },
+        "sales_contract_cancel_shape": {
+          "name": "sales_contract_cancel_shape",
+          "value": "(\"wms\".\"sales_contract\".\"status\" = 'cancelled') = (\"wms\".\"sales_contract\".\"cancel_reason\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.sales_contract_price": {
+      "name": "sales_contract_price",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sales_contract_id": {
+          "name": "sales_contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_per_tonne_minor": {
+          "name": "price_per_tonne_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sales_contract_price_sales_contract_id_idx": {
+          "name": "sales_contract_price_sales_contract_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sales_contract_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_contract_price_company_id_fk": {
+          "name": "sales_contract_price_company_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_price_project_id_fk": {
+          "name": "sales_contract_price_project_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_price_sales_contract_id_fk": {
+          "name": "sales_contract_price_sales_contract_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "sales_contract",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "sales_contract_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sales_contract_price_validity": {
+          "name": "sales_contract_price_validity",
+          "value": "\"wms\".\"sales_contract_price\".\"valid_to\" is null or \"wms\".\"sales_contract_price\".\"valid_to\" > \"wms\".\"sales_contract_price\".\"valid_from\""
+        },
+        "sales_contract_price_price_not_negative": {
+          "name": "sales_contract_price_price_not_negative",
+          "value": "\"wms\".\"sales_contract_price\".\"price_per_tonne_minor\" >= 0"
         }
       },
       "isRLSEnabled": false
