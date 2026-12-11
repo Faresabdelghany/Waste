@@ -29,7 +29,15 @@ export const ROUTE_ACTIVE_PLAN_KEY = "activePlan"
 // Since O23 of #290 a route's open stops move onto another route of its
 // project, split off onto a new one of its day, or come over from a route
 // merged into it: the other route is one `routesToJoin` offers.
-import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PICKUP_REASONS } from "@waste/domain/execution/vocabulary"
+//
+// Since #678 a route and a stop offer only the commands their status takes,
+// by the domain's two machines (`routeCommandsTaken`, `pickupCommandsTaken`),
+// so nothing is offered that the API can only refuse; Dispatch waits on a
+// planned driver (`dispatchHeldBack`) and asks before it sends, an empty
+// route asked as such (`dispatchQuestion`).
+import { activeAnd, doesNotChange, hasNotRun, orderIsOpen, pickupCorrection, pickupTransition, routeTransition } from "@waste/domain/execution/transitions"
+import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_STATUSES, RAN_ROUTE_STATUSES, ROUTE_STATUSES, type PickupStatus, type RouteStatus } from "@waste/domain/execution/vocabulary"
+import { count } from "@waste/domain/text"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { statusLabel } from "@/lib/records/fields"
@@ -278,8 +286,8 @@ export const BALANCE_DAY_FORM: BusinessFormSchema = {
  * The routes Dispatch day offers (O5 of #290): the project's routes running
  * on the day that are still planned, by their number — a ready one is
  * dispatched already, and an active or ended one past dispatching. The
- * dialog lists them all, ticked, so the office dispatches the day or the
- * selection it leaves ticked.
+ * dialog lists them all, each ticked as `dispatchDayRow` says, so the office
+ * dispatches the day or the selection it leaves ticked.
  */
 export function dispatchDayRows(records: readonly BusinessRecord[], projectId: string | undefined, day: string): BusinessRecord[] {
   if (projectId === undefined || projectId === "" || day === "") return []
@@ -300,4 +308,97 @@ export function routesToJoin(records: readonly BusinessRecord[], route: Business
   return records
     .filter((record) => record.recordKind === "Route" && record.id !== route.id && (record.projectIds ?? []).includes(projectId) && (record.submittedValues?.status === "planned" || record.submittedValues?.status === "ready"))
     .sort((a, b) => day(a).localeCompare(day(b)) || a.name.localeCompare(b.name, "en", { numeric: true }))
+}
+
+const isRouteStatus = (value: unknown): value is RouteStatus => typeof value === "string" && (ROUTE_STATUSES as readonly string[]).includes(value)
+
+const isPickupStatus = (value: unknown): value is PickupStatus => typeof value === "string" && (PICKUP_STATUSES as readonly string[]).includes(value)
+
+/** What a route's status takes of its commands (#678). */
+export type RouteCommandsTaken = {
+  /** Dispatch: where the machine moves the route, a planned one. A ready route is dispatched already, which the API answers unchanged. */
+  dispatch: boolean
+  /** Cancel route: where the machine moves the route, one that has not ended. */
+  cancel: boolean
+  /** Assign, Reschedule, Add stop, the stops' moves, Reorder stops and Optimise: a route that has not started, the API's `requireNotStarted`. */
+  notStarted: boolean
+}
+
+/**
+ * Which of a route's commands its status takes (#678), by the domain's route
+ * machine (`routeTransition`, `orderIsOpen`) as the API judges each, so a
+ * route offers nothing the API can only refuse: no Dispatch on a ready route,
+ * and nothing at all on a completed or cancelled one. A status not read takes
+ * none.
+ */
+export function routeCommandsTaken(status: unknown): RouteCommandsTaken {
+  if (!isRouteStatus(status)) return { dispatch: false, cancel: false, notStarted: false }
+  // The machine's sentences name the route; only whether it moves is asked here.
+  return { dispatch: routeTransition(status, "dispatch", "").kind === "move", cancel: routeTransition(status, "cancel", "").kind === "move", notStarted: orderIsOpen(status) }
+}
+
+/** Whether a route names a planned driver, which its dispatch demands: the driver door reaches a route through its assignment. */
+export const hasPlannedDriver = (record: Pick<BusinessRecord, "submittedValues">): boolean => typeof record.submittedValues?.driverId === "string" && record.submittedValues.driverId !== ""
+
+/** Why Dispatch waits on a planned route, or undefined where it may go: a route is dispatched to its planned driver, and the API refuses one with none. */
+export function dispatchHeldBack(record: Pick<BusinessRecord, "name" | "submittedValues">): string | undefined {
+  return hasPlannedDriver(record) ? undefined : `${record.name} has no planned driver: assign one, then dispatch it`
+}
+
+/** The open stops a route's read counted (`openStops`, its progress's planned stops), or undefined for a route not read from the API. */
+export function openStopsOf(record: Pick<BusinessRecord, "submittedValues">): number | undefined {
+  const value = record.submittedValues?.openStops
+  return typeof value === "string" && /^\d+$/.test(value) ? Number(value) : undefined
+}
+
+/**
+ * What Dispatch asks before it sends (#678): one click released a route to
+ * its driver. The route goes to the driver's device with its open stops, and
+ * one with none is asked about as such, since the API takes it all the same.
+ */
+export function dispatchQuestion(record: Pick<BusinessRecord, "name" | "facts">, openStops: number): { title: string; description: string; confirm: string } {
+  const driver = record.facts.Driver ?? "its planned driver"
+  if (openStops === 0) return { title: `Dispatch ${record.name}`, description: `${record.name} has no open stop: ${driver} is sent a route with nothing to collect. Dispatch it all the same?`, confirm: "Dispatch with no stops" }
+  return { title: `Dispatch ${record.name}`, description: `${record.name} goes to ${driver}'s device with its ${count(openStops, "open stop")}, and from here no generation run changes it.`, confirm: "Dispatch" }
+}
+
+/**
+ * How Dispatch day lists a planned route of its day (#678): ticked where its
+ * dispatch can go; with no planned driver unticked, and not to be ticked,
+ * since the API refuses it; with no open stop unticked, to be ticked only
+ * knowingly, since the API sends an empty route all the same.
+ */
+export function dispatchDayRow(record: Pick<BusinessRecord, "name" | "facts" | "submittedValues">): { line: string; ticked: boolean; tickable: boolean } {
+  const crewed = hasPlannedDriver(record)
+  const empty = openStopsOf(record) === 0
+  const line = [record.name, crewed ? record.facts.Driver : "No planned driver", record.facts.Vehicle, empty ? "No open stop" : undefined].filter(Boolean).join(" · ")
+  return { line, ticked: crewed && !empty, tickable: crewed }
+}
+
+/** The consequence the API names for a stop of a route that runs: the driver's to skip, not the office's to remove. */
+const A_STOP_IS_THE_DRIVERS = "a stop is skipped by the driver"
+
+/** What a stop's status and its route's take of the stop's commands (#678); `heldBack` says why where it takes neither. */
+export type PickupCommandsTaken = { remove: boolean; correct: boolean; heldBack?: string }
+
+/**
+ * Which of a stop's commands its status and its route's take (#678), by the
+ * domain's pickup machine as the API judges each: Remove stop on a planned
+ * stop (`pickupTransition` skips it) of a route that has not started, Correct
+ * outcome on a decided stop (`pickupCorrection` moves it) of a route that ran
+ * (`RAN_ROUTE_STATUSES`). Where it takes neither, `heldBack` is the machine's
+ * sentence. A route not read leaves the stop judged by its own status.
+ */
+export function pickupCommandsTaken(stop: { status: unknown; position: number }, route: { status: unknown; label: string } | undefined): PickupCommandsTaken {
+  if (!isPickupStatus(stop.status)) return { remove: false, correct: false }
+  const routeStatus = route !== undefined && isRouteStatus(route.status) ? route.status : undefined
+  const open = pickupTransition(stop.status, "skip", stop.position).kind === "move"
+  // Any outcome moves a decided stop and none a planned one: the outcome asked for is the dialog's, not the offer's.
+  const decided = pickupCorrection(stop.status, "completed", stop.position).kind === "move"
+  const remove = open && (routeStatus === undefined || orderIsOpen(routeStatus))
+  const correct = decided && (routeStatus === undefined || (RAN_ROUTE_STATUSES as readonly RouteStatus[]).includes(routeStatus))
+  if (remove || correct || route === undefined || routeStatus === undefined) return { remove, correct }
+  const heldBack =
+    routeStatus === "cancelled" || routeStatus === "completed" ? doesNotChange(route.label, routeStatus) : open ? activeAnd(route.label, A_STOP_IS_THE_DRIVERS) : hasNotRun(route.label)
+  return { remove, correct, heldBack }
 }

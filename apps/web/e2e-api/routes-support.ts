@@ -149,6 +149,17 @@ export const routeMenu = (details: Locator): Locator => details.getByTestId("rou
 export async function openRoute(page: Page, route: Pick<Route, "id" | "label">) {
   await page.goto(`/route-studio?module=routes&record=route-${route.id}`)
   const details = routePage(page, route)
-  await expect(details.getByTestId("route-commands").getByRole("button", { name: "Dispatch" })).toBeEnabled({ timeout: 30_000 })
+  // The route's own read has answered: its commands stand as its status offers them, Dispatch on a planned route alone (#678).
+  await expect(details.getByTestId("route-commands")).toBeVisible({ timeout: 30_000 })
+  await expect(details.getByText("Reading the route's stops…")).toHaveCount(0, { timeout: 30_000 })
   return details
+}
+
+/** Dispatch from a route's page: the page's own button, then the question it asks before it sends (#678) answered yes — "Dispatch", or "Dispatch with no stops" for an empty route. */
+export async function dispatchFromPage(page: Page, details: Locator, route: Pick<Route, "id" | "label">) {
+  await details.getByTestId("route-commands").getByRole("button", { name: "Dispatch" }).click()
+  const question = page.getByRole("dialog", { name: `Dispatch ${route.label}` })
+  const [answer] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), question.getByRole("button", { name: /^Dispatch/ }).click()])
+  await expect(question).toBeHidden()
+  return answer
 }
