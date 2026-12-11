@@ -35,7 +35,7 @@ test("the office registers a drop-off point with what it takes, its hours and an
 
   const name = uniqueName("E2E Genbrugsstation")
   const code = uniqueCode("GS")
-  await page.getByRole("button", { name: "Save drop-off point" }).click()
+  await page.getByRole("button", { name: "Create drop-off point" }).click()
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "New drop-off point" }) })
   await expect(dialog).toBeVisible()
   await pick(dialog, page, "Project", TESTER_PROJECT)
@@ -54,14 +54,14 @@ test("the office registers a drop-off point with what it takes, its hours and an
   await dialog.getByLabel("Note on the public map").fill("Husk ID.")
 
   await dialog.getByLabel("Weekly hours").fill("Mon 18:00–10:00")
-  await dialog.getByRole("button", { name: "Save drop-off point" }).click()
+  await dialog.getByRole("button", { name: "Create drop-off point" }).click()
   await expect(page.getByText(`${name} was not saved`)).toBeVisible()
   await expect(page.getByText("Monday: a window must open before it closes (18:00–10:00)")).toBeVisible()
   await expect(dialog, "the dialog stays open on a refusal").toBeVisible()
 
   await dialog.getByLabel("Weekly hours").fill("Mon–Fri 10:00–18:00\nSat 09:00–12:00, 13:00–17:00")
   await dialog.getByLabel("Exceptions").fill("2099-12-24 09:00–12:00 Juleaften")
-  const [created] = await Promise.all([answerOf(page, "POST", "/drop-off-points"), dialog.getByRole("button", { name: "Save drop-off point" }).click()])
+  const [created] = await Promise.all([answerOf(page, "POST", "/drop-off-points"), dialog.getByRole("button", { name: "Create drop-off point" }).click()])
   expect(created.status()).toBe(201)
   const point = (await created.json()) as DropOffPoint
   expect(point).toMatchObject({ code, name, status: "active", closedOnHolidays: true })

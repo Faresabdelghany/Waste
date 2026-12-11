@@ -108,6 +108,14 @@ describe("the team", () => {
     assert.deepEqual(UserInvite.parse(body), { email: "mette@nordren.example", fullName: "Mette Holm", roleId, serviceProviderId: providerId })
   })
 
+  test("a member names its role under the fact the team's table, filter and grouping read", () => {
+    const role = record("role-service-provider-foreman", { name: "Service Provider Foreman", recordKind: "Role" })
+    const member = { id: "01a0d2a4-a280-7005-8000-000000000009", createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-24T09:00:00.000Z", email: "mette@nordren.example", fullName: "Mette Holm", status: "active" as const, roleId, allProjects: false, projectIds: [], serviceProviderId: providerId, primaryAdministrator: false, deactivatedAt: null }
+    const mapped = teamUserAdapter.toRecord(member, context(resolverOf([[role, roleId]])))
+    assert.equal(mapped.facts.Role, "Service Provider Foreman")
+    assert.equal(mapped.facts.Roles, "Service Provider Foreman", "Settings' table keeps its own")
+  })
+
   test("an invite names its provider by its chip where the providers module is not read", () => {
     const role = record("role-service-provider-foreman", { recordKind: "Role" })
     const invited = createTeamMemberRecord({ fullName: "Mette Holm", email: "mette@nordren.example", roleId: role.id }, webIdOf("service-provider", providerId), 1)

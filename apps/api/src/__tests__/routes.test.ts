@@ -595,8 +595,8 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
         const [skipped, ...more] = await eventsAbout(stop.id)
         assert.equal(more.length, 0)
         assert.deepEqual([skipped.kind, skipped.aggregateKind, skipped.occurredAt.toISOString()], ["pickup-skipped", "pickup", NOON.toISOString()])
-        // `sequence` is a route read's computation (#170), not the event's: the payload is the stop itself.
-        const { sequence: _sequence, ...asEmitted } = stop
+        // `sequence` is a route read's computation (#170), and its names a read's join (#700), not the event's: the payload is the stop itself.
+        const { sequence: _sequence, containerLabel: _label, wasteFractionName: _fraction, address: _address, ...asEmitted } = stop
         assert.deepEqual(skipped.payload, asEmitted, "the pickup as the cancellation left it")
       }
       const again = await commanded(seeded.id, "cancel", { reasonCode: "other", reason: "Once more" })

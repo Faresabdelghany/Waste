@@ -154,8 +154,8 @@ describe("the vehicle endpoints", { skip: database.skip }, () => {
       )
       assert.deepEqual([created.callsign, created.capacityKg, created.fuel, created.requiredLicenceClass], ["WH-24", 12_000, "diesel", "c"])
       assert.deepEqual(created.compartments, [
-        { position: 1, name: "Left", capacityKg: 6_000, volumeLitres: null, wasteFractionIds: [glass.id, residual.id] },
-        { position: 2, name: "Right", capacityKg: null, volumeLitres: 9_000, wasteFractionIds: [residual.id] },
+        { position: 1, name: "Left", capacityKg: 6_000, volumeLitres: null, wasteFractionIds: [glass.id, residual.id], wasteFractionNames: ["Glass", "Residual waste"] },
+        { position: 2, name: "Right", capacityKg: null, volumeLitres: 9_000, wasteFractionIds: [residual.id], wasteFractionNames: ["Residual waste"] },
       ])
       assert.deepEqual(await one(olivia, created.id), created, "what the write answered is what the next read says")
     })
@@ -526,7 +526,7 @@ describe("the vehicle endpoints", { skip: database.skip }, () => {
       })
       await nextMillisecond()
       const replaced = await putCompartments(olivia, created.id, [{ name: "Body", capacityKg: 11_000, wasteFractionIds: [glass.id, residual.id] }])
-      assert.deepEqual(replaced.compartments, [{ position: 1, name: "Body", capacityKg: 11_000, volumeLitres: null, wasteFractionIds: [glass.id, residual.id] }])
+      assert.deepEqual(replaced.compartments, [{ position: 1, name: "Body", capacityKg: 11_000, volumeLitres: null, wasteFractionIds: [glass.id, residual.id], wasteFractionNames: ["Glass", "Residual waste"] }], "each fraction named beside its id, in its order (#700)")
       assert.ok(replaced.updatedAt > created.updatedAt, "the record the set belongs to moved")
       assert.deepEqual([replaced.registration, replaced.status], [created.registration, created.status], "and nothing else did")
       assert.deepEqual(await one(olivia, created.id), replaced)

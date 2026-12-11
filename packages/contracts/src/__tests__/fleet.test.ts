@@ -17,8 +17,8 @@ const providerIssue = { path: "serviceProviderId", message: PROVIDER_WITH_PROVID
 /** A driver body has no ownership to be told about: the same rule over its employment, in its own words. */
 const employmentIssue = { path: "serviceProviderId", message: PROVIDER_WITH_PROVIDER_EMPLOYMENT }
 
-const body = { position: 1, name: "Body", capacityKg: 9000, volumeLitres: 18000, wasteFractionIds: [THIRD] }
-const left = { position: 2, name: "Left", capacityKg: 4000, volumeLitres: null, wasteFractionIds: [THIRD, FOURTH] }
+const body = { position: 1, name: "Body", capacityKg: 9000, volumeLitres: 18000, wasteFractionIds: [THIRD], wasteFractionNames: ["Residual"] }
+const left = { position: 2, name: "Left", capacityKg: 4000, volumeLitres: null, wasteFractionIds: [THIRD, FOURTH], wasteFractionNames: ["Residual", "Paper"] }
 
 const vehicle = {
   id: ID,
@@ -61,8 +61,9 @@ const driver = {
 describe("VehicleCompartment", () => {
   test("is a positioned part of the vehicle carrying one or more fractions, each once", () => {
     assert.deepEqual(VehicleCompartment.parse(body), body)
-    assert.deepEqual(refusal(VehicleCompartment.safeParse({ ...body, wasteFractionIds: [] })).map((issue) => issue.path), ["wasteFractionIds"])
-    assert.deepEqual(refusal(VehicleCompartment.safeParse({ ...body, wasteFractionIds: [THIRD, THIRD] })), [{ path: "wasteFractionIds", message: EACH_FRACTION_ONCE }])
+    assert.deepEqual(refusal(VehicleCompartment.safeParse({ ...body, wasteFractionIds: [], wasteFractionNames: [] })).map((issue) => issue.path), ["wasteFractionIds"])
+    assert.deepEqual(refusal(VehicleCompartment.safeParse({ ...left, wasteFractionNames: undefined })).map((issue) => issue.path), ["wasteFractionNames"], "a read names each fraction beside its id (#700)")
+    assert.deepEqual(refusal(VehicleCompartment.safeParse({ ...body, wasteFractionIds: [THIRD, THIRD], wasteFractionNames: ["Residual", "Residual"] })), [{ path: "wasteFractionIds", message: EACH_FRACTION_ONCE }])
     for (const position of [0, -1, 1.5]) assert.equal(VehicleCompartment.safeParse({ ...body, position }).success, false, String(position))
     assert.equal(VehicleCompartment.safeParse({ ...body, capacityKg: 0 }).success, false)
   })

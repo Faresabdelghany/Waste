@@ -13,7 +13,7 @@
 import { isAgreementRecord } from "./agreements"
 import type { BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
-import { isInvoiceDocument, isPriceListRecord } from "./commercial"
+import { invoiceOwes, isInvoiceDocument, isPriceListRecord } from "./commercial"
 import { masterDataKindOf } from "./master-data-kinds"
 import { isPlanningAreaRecord } from "./planning-areas"
 import { isAssignmentRecord, isServiceAreaRecord } from "./provider-money"
@@ -63,7 +63,8 @@ export function commercialRowsFor(fieldId: string, values: BusinessFormValues, r
     case "serviceAreaId":
       return (rows.serviceAreas ?? []).filter(isServiceAreaRecord).filter(ofProject(projectOf(values, rows, projectId)))
     case "invoiceId":
-      return (rows.invoices ?? []).filter((record) => isInvoiceDocument(record) && record.submittedValues?.kind === "invoice").filter(ofProject(projectOf(values, rows, projectId)))
+      // An invoice that owes something still: a paid or credited one takes no payment.
+      return (rows.invoices ?? []).filter((record) => isInvoiceDocument(record) && record.submittedValues?.kind === "invoice" && invoiceOwes(record)).filter(ofProject(projectOf(values, rows, projectId)))
     case "serviceAreaAssignmentId":
       return (rows.serviceAreas ?? []).filter(isAssignmentRecord).filter(ofProject(projectOf(values, rows, projectId)))
     default:

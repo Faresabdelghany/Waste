@@ -6,12 +6,13 @@
 // renders without a session: nothing is drawn until the browser's session has
 // been read, so fixture data never flashes, and a visitor without one is sent
 // to /login, carrying where they were going unless their session ended by a
-// sign-out or a refusal (lib/api/landing.ts holds the rules and their tests).
+// sign-out or a refusal, and a Service Provider's account on an office page is
+// sent to its own workspace (lib/api/landing.ts holds the rules and their tests).
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useEffect, type ReactNode } from "react"
 
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
-import { gateOf, signInTarget } from "@/lib/api/landing"
+import { gateOf, providerRedirectOf, signInTarget } from "@/lib/api/landing"
 
 export function SignInGate({ children }: { children: ReactNode }) {
   if (!useApiConfigured()) return children
@@ -25,14 +26,17 @@ export function SignInGate({ children }: { children: ReactNode }) {
 }
 
 function PilotGate({ children }: { children: ReactNode }) {
-  const { hydrated, session, ended } = useApiSession()
+  const { hydrated, session, ended, me } = useApiSession()
   const pathname = usePathname()
   const router = useRouter()
   const gate = gateOf({ configured: true, hydrated, signedIn: session !== null }, pathname)
+  // A Service Provider's account on an office page goes to its own workspace (#704).
+  const elsewhere = gate === "show" && session !== null ? providerRedirectOf(me, pathname) : null
 
   useEffect(() => {
     if (gate === "sign-in") router.replace(signInTarget(ended, `${window.location.pathname}${window.location.search}`))
-  }, [gate, ended, router])
+    else if (elsewhere !== null) router.replace(elsewhere)
+  }, [gate, ended, elsewhere, router])
 
-  return gate === "show" ? children : null
+  return gate === "show" && elsewhere === null ? children : null
 }

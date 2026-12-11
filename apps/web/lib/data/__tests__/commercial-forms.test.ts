@@ -48,7 +48,7 @@ import {
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
-  invoiceMatchesPayment,
+  invoiceMatchesPayment, paymentFills, BANK_FILE_HINT,
   remainingByLine,
   RUN_BILLING_FORM,
   updatePriceListRecord,
@@ -237,5 +237,31 @@ describe("Match to invoice", () => {
 
   test("a payment naming no payer yet may be matched to any payer's invoice", () => {
     assert.equal(invoiceMatchesPayment({ submittedValues: { currency: "DKK" } }, invoice({ ...owing, customerId: "customer-b" })), true)
+  })
+})
+
+describe("Register payment's payer", () => {
+  const invoices: { id: string; submittedValues: BusinessFormValues; projectIds?: string[] }[] = [{ id: "invoice-1", submittedValues: { customerId: "customer-osterbro" }, projectIds: ["project-copenhagen"] }, { id: "invoice-2", submittedValues: {} }]
+
+  test("is filled from the invoice picked, with its project: the payer and project the API takes", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-1" }, invoices), { customerId: "customer-osterbro", projectId: "project-copenhagen" })
+  })
+
+  test("is left as it is by an invoice naming no payer, None, or any other field", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-2" }, invoices), {})
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "__none__" }, invoices), {})
+    assert.deepEqual(paymentFills("amount", { invoiceId: "invoice-1" }, invoices), {})
+  })
+})
+
+describe("Import bank statement's hint", () => {
+  test("names both separators the reader takes, as a file of either is read", async () => {
+    const { bankFileOf } = await import("@waste/domain/finance/payments")
+    assert.match(BANK_FILE_HINT, /separated by commas or semicolons/)
+    const header = ["booked_on", "amount", "currency", "reference", "text"]
+    for (const separator of [",", ";"]) {
+      const file = bankFileOf([header.join(separator), ["2026-12-10", "9.88", "DKK", "", "Betaling INV-1000"].join(separator)].join("\n"))
+      assert.deepEqual([file.refusals, file.lines.length], [[], 1], `a file separated by ${separator} is read`)
+    }
   })
 })

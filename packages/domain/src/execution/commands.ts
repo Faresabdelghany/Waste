@@ -152,6 +152,15 @@ export type Lookups = {
   vehicle: VehicleState | undefined
   /** The trailer a `start-route` names, of the route's project. */
   trailer: VehicleState | undefined
+  /**
+   * For a `start-route`, the fleet rules' sentence (`firstMisfit`,
+   * resources/fleet-fit) where the vehicle it names cannot serve a stop of the
+   * route still planned — a fraction no compartment carries, a container its
+   * type does not lift, a stop heavier than one trip — as the office's
+   * `assign` refuses the same pair. Absent where it fits, and for every other
+   * command.
+   */
+  vehicleMisfit?: string
   /** Whether the station a `record-unload` names is the company's. */
   stationKnown: boolean
   /** Whether the fraction a `record-unload` names is the company's. */
@@ -445,7 +454,7 @@ function decidePositions(command: Command<"record-positions">, session: SessionS
   return { apply: [{ kind: "append-positions", points: command.body.points }] }
 }
 
-/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle requires on the operating date. */
+/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle requires on the operating date, and the vehicle serves the route's planned stops. */
 function decideStart(command: Command<"start-route">, driver: CommandDriver, route: RouteState, state: Lookups): Decision {
   const transition = routeTransition(route.status, "start", route.label)
   if (transition.kind !== "move") return reject(409, transition.kind === "refuse" ? transition.sentence : notActive(route.label))
@@ -459,6 +468,8 @@ function decideStart(command: Command<"start-route">, driver: CommandDriver, rou
   // Only an active vehicle goes out: one in the workshop or otherwise unavailable is planned with for next month, not driven today.
   if (!takesReference(vehicle.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(vehicle.label, vehicle.status, "vehicle"))
   if (trailer !== undefined && body.trailerId !== undefined && !takesReference(trailer.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(trailer.label, trailer.status, "trailer"))
+  // The vehicle serves the stops it is taken out to: the office's assign refuses a vehicle that does not, and a start is no way around it.
+  if (state.vehicleMisfit !== undefined) return reject(409, state.vehicleMisfit)
   return {
     apply: [
       { kind: "start-route", sessionId: command.id, vehicleId: vehicle.id, trailerId: body.trailerId ?? null, appVersion: body.appVersion ?? null, at: command.occurredAt },

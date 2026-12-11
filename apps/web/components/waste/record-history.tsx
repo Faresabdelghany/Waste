@@ -17,7 +17,8 @@ import { typed } from "@/lib/records/fields"
 import { historyPage, historySubjectOf } from "@/lib/api/records/audit"
 import { shownOn } from "@/lib/format/clock"
 import { serverModuleOf } from "@/lib/api/records/modules"
-import { historyEntriesOf } from "@/lib/data/audit-history"
+import { historyEntriesOf, historyFieldsOf } from "@/lib/data/audit-history"
+import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 /** Each row object the store hands out, numbered the first time it is seen: a replaced row is a new number, and its history is read again. */
@@ -53,6 +54,7 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
       : historyEntriesOf(read.shown.items, subject, {
           nameOf: (serverId) => resolve.byServerId(serverId)?.name,
           when: (recordedAt, event) => shownOn(recordedAt, timezoneOf(event)),
+          fieldOf: historyFieldsOf(getBusinessFormSchema(workspaceId, moduleId)?.sections.flatMap((section) => section.fields) ?? []),
         })
 
   return (

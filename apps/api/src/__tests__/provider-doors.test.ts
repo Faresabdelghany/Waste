@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { Role, User } from "@waste/contracts/access"
+import { WasteFraction } from "@waste/contracts/catalogue"
 import { Driver, Vehicle } from "@waste/contracts/fleet"
 import { Page } from "@waste/contracts/pagination"
 import { RouteDetail } from "@waste/contracts/routes"
@@ -198,6 +199,19 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       assert.deepEqual(await fieldErrors(await lars(`/vehicles?projectId=${a.projects.harbor.id}`)), [["projectId", notAHeldProject(NORDREN)]])
     })
 
+    test("Lars's own vehicles name each compartment's fractions as the office's master data does, which Lars is refused (#700)", async () => {
+      const his = VehiclePage.parse(await ok(await lars("/vehicles?limit=200"))).items.find((vehicle) => vehicle.id === truck.id)
+      assert.ok(his !== undefined && his.compartments.length > 0)
+      const fractions = Page(WasteFraction).parse(await ok(await olivia("/waste-fractions?limit=200"))).items
+      for (const compartment of his.compartments) {
+        assert.deepEqual(
+          compartment.wasteFractionNames,
+          compartment.wasteFractionIds.map((id) => fractions.find((fraction) => fraction.id === id)?.name),
+        )
+      }
+      await refused(await lars("/waste-fractions"), 403)
+    })
+
     test("a create is in a project NordRen holds an award in, owned by NordRen alone: anything else is refused at its field", async () => {
       assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ projectId: a.projects.harbor.id }))), [["projectId", notAHeldProject(NORDREN)]])
       assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ ownership: "company", serviceProviderId: null }))), [
@@ -352,6 +366,15 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       }
       assert.deepEqual((await refused(await lars(`/tickets?projectId=${a.projects.copenhagen.id}`), 400)).errors?.map((error) => error.path), ["projectId"])
       for (const call of [mikkel, otherLars]) assert.equal(ids(TicketPage.parse(await ok(await call("/tickets?limit=200")))).includes(aboutReady.id), false)
+    })
+
+    test("Lars is told the names of NordRen's people and the route, never the office's people (QA of the Pilot's demo)", async () => {
+      const raised = Ticket.parse(await createdBy(lars, "/tickets", ticketBody()))
+      const ofRaised = TicketDetail.parse(await ok(await lars(`/tickets/${raised.id}`))).names
+      assert.equal(ofRaised[a.users.lars.id], "Lars Mikkelsen", "his own provider's people by name")
+      assert.equal(ofRaised[ex.routes.ready.id], ex.routes.ready.label)
+      assert.equal(TicketDetail.parse(await ok(await lars(`/tickets/${aboutReady.id}`))).names[a.users.olivia.id], undefined, "the office's staff are not his to read")
+      assert.equal(TicketDetail.parse(await ok(await olivia(`/tickets/${raised.id}`))).names[a.users.lars.id], "Lars Mikkelsen", "the office reads the provider's people")
     })
 
     test("Lars reads and writes the ticket's provider thread alone: never the office's internal notes, the customer's thread or the alerts", async () => {

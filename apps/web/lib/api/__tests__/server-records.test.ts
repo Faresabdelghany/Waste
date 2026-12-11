@@ -142,8 +142,10 @@ describe("a module's state", () => {
   test("a module the person's role does not view is not granted: no rows, and the sentence a pane shows, with nothing read", () => {
     const withheld = notGranted("configure.master")
     assert.equal(withheld.status, "not-granted")
-    assert.deepEqual(withheld.problem, { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role does not allow view on configure.master" })
+    assert.deepEqual(withheld.problem, { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role is not allowed to view Configure › Operational Master Data." })
     assert.deepEqual([withheld.records, withheld.serverIds.size, withheld.loadedAt], [[], 0, null])
+    assert.doesNotMatch(notGranted("commercial.price-rows").problem?.detail ?? "", /commercial\.price-rows/, "never the module's key")
+    assert.equal(notGranted("nowhere.at-all").problem?.detail, "Your role is not allowed to view these records.")
   })
 
   test("withNotGranted marks exactly the modules it is handed, leaves every other module as it stands, and hands back the same state when there are none", () => {
@@ -204,7 +206,7 @@ describe("what a pane reading its own module is told on the Pilot", () => {
       ready: false,
       pending: false,
       notGranted: true,
-      problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role does not allow view on configure.organization" },
+      problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role is not allowed to view Configure › Company & Projects." },
     })
   })
 

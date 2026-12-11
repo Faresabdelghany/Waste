@@ -53,9 +53,9 @@
 // grant is `operate.tickets`, `view` to read, `create` to open a ticket and
 // to comment, `edit` for the patch and the seven commands.
 import { Page } from "@waste/contracts/pagination"
-import { Ticket, TicketAssign, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
+import { NamedTicket, TicketAssign, TicketAssignees, TicketAssigneesQuery, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
 import type { Tx } from "@waste/db/client"
-import { assignTicket } from "@waste/db/commands/ticket-assignment"
+import { assigneesIn, assignTicket } from "@waste/db/commands/ticket-assignment"
 import { moveTicket, type TicketMoveColumns } from "@waste/db/commands/ticket-automation"
 import { propertyParty } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
@@ -83,6 +83,7 @@ import { providerIdOf, providerNameOf } from "../auth/provider"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
+import { namedTicket, namesFor, ticketNames } from "./ticket-names"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
 import { findReachedRoute } from "./execution-shapes"
@@ -111,7 +112,7 @@ import { openingIssues, refuseRetiredType, requireFieldsToComplete, requireMayGi
 
 const MODULE = "operate.tickets"
 
-const TicketPage = Page(Ticket)
+const TicketPage = Page(NamedTicket)
 const EventPage = Page(TicketEvent)
 
 /** What a body naming the ticket as its own parent is told, at `links.parentTicketId`. */
@@ -257,7 +258,9 @@ async function detailOf(tx: Tx, principal: Principal, row: TicketRow): Promise<T
   const companyId = principal.companyId
   const office = providerIdOf(principal) === null
   const [events, alerts] = await Promise.all([eventsOfTicket(tx, companyId, row.id, historyReadable(principal)), office ? alertsNamingTicket(tx, companyId, row.id) : []])
-  return { ...ticketOf(row), events: events.map(eventOf), alerts: alerts.map(alertOf) }
+  const answered = ticketOf(row)
+  const history = events.map(eventOf)
+  return { ...answered, names: await ticketNames(tx, principal, [answered], history), events: history, alerts: alerts.map(alertOf) }
 }
 
 /** The tickets a customer may see: those naming the customer, or a property a party row names them on today, in any role (#374) — one `exists`, so two roles at one property is one ticket and not two. */
@@ -388,7 +391,31 @@ export function ticketRoutes(deps: RouteDeps) {
           driverId === undefined ? undefined : eq(ticket.driverId, driverId),
           dayWindow(ticket.occurredAt, from, to),
         )
-        return c.json(mapPage(page, ticketOf))
+        const answered = mapPage(page, ticketOf)
+        const names = await ticketNames(tx, principal, answered.items)
+        return c.json({ ...answered, items: answered.items.map((row) => ({ ...row, names: namesFor(row, names) })) })
+      },
+    )
+    .get(
+      "/ticket-assignees",
+      {
+        operationId: "listTicketAssignees",
+        summary: "Who a ticket of a project may be assigned to",
+        description:
+          "Every account a ticket of `projectId` may be assigned to — this company's, not deactivated, working in that project (every project, or a Project Access row), as the `assign` command and a create's `assigneeUserAccountId` judge it — by id and full name alone, ordered by name. Read under `operate.tickets` `view`, so a role that works tickets offers its Assign picker without reading Users & Roles. `projectId` is a project the caller works in (400 on the query otherwise); a Service Provider's account works in none, the office alone assigning.",
+        module: MODULE,
+        action: "view",
+        query: TicketAssigneesQuery,
+        invalid: ["`projectId` is missing, malformed, or not a project this account works in"],
+        responses: {
+          200: describeJson("The accounts, by name.", TicketAssignees),
+        },
+      },
+      async (c) => {
+        const { projectId } = c.req.valid("query")
+        const principal = c.get("principal")
+        requireProject(principal, projectId, "projectId", "query")
+        return c.json({ items: await assigneesIn(c.get("tx"), { companyId: principal.companyId, projectId }) })
       },
     )
     .post(
@@ -403,7 +430,7 @@ export function ticketRoutes(deps: RouteDeps) {
         body: TicketCreate,
         invalid: ["the body is missing a field, names neither a type nor a kind, names a member the server owns, names a source the office may not write, dates the ticket more than five minutes after the request, names a pickup without its route, or names a type, a value, a project, link, assignee or alert the rules above refuse, or leaves a field its type requires to open empty — each at the field that is wrong"],
         responses: {
-          201: describeCreated("The ticket as opened, or completed `answered` where the stop's record answered it.", Ticket),
+          201: describeCreated("The ticket as opened, or completed `answered` where the stop's record answered it.", NamedTicket),
           409: describeProblem("The type named is retired, the team named is retired, or the alert named is resolved or linked to another ticket; the detail says which."),
         },
       },
@@ -454,16 +481,16 @@ export function ticketRoutes(deps: RouteDeps) {
           now: () => at,
           automation: { send: jobs.send, by: principal.user.id },
         })
-        if (kind !== "missed-collection" || !body.answerFromRecord || links.pickupId === null) return created(c, "/tickets", answered)
+        if (kind !== "missed-collection" || !body.answerFromRecord || links.pickupId === null) return created(c, "/tickets", await namedTicket(tx, principal, answered))
         // A missed collection the stop's record answers is answered as it opens (M6): the reply that quotes the record, then the case completed `answered`, in this transaction.
         const opened = await findTicket(tx, principal, answered.id)
         const evidence = opened === undefined ? null : await stopEvidenceFor(tx, principal.companyId, opened)
-        if (opened === undefined || evidence === null || !evidence.answeredByRecord) return created(c, "/tickets", answered)
+        if (opened === undefined || evidence === null || !evidence.answeredByRecord) return created(c, "/tickets", await namedTicket(tx, principal, answered))
         await recordCustomerReply(tx, { companyId: principal.companyId, projectId: opened.projectId, id: opened.id }, { status: opened.status, assigneeUserAccountId: opened.assigneeUserAccountId }, evidence.reply, principal.user.id)
         // The type's opening actions may have closed it already: the reply stands, and the case is not closed twice.
-        if (isClosedTicketStatus(opened.status)) return created(c, "/tickets", ticketOf(opened))
+        if (isClosedTicketStatus(opened.status)) return created(c, "/tickets", await namedTicket(tx, principal, ticketOf(opened)))
         const { row } = await moved(tx, principal, opened.id, "complete", ANSWERED_BY_RECORD, async () => ({ resolution: "answered", recollectionRouteId: null, recollectionPickupId: null }), { asPerson: false, at })
-        return created(c, "/tickets", ticketOf(row))
+        return created(c, "/tickets", await namedTicket(tx, principal, ticketOf(row)))
       },
     )
     .get(
@@ -504,7 +531,7 @@ export function ticketRoutes(deps: RouteDeps) {
         body: TicketPatch,
         invalid: ["the body changes nothing, names a member the patch does not take, or names a type, a value or a link the rules above refuse — at the field that is wrong"],
         responses: {
-          200: describeJson("The ticket as it now stands.", Ticket),
+          200: describeJson("The ticket as it now stands.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected; reopen it first. Or the type or the team named is retired, or the patch moves a counting rule's ticket off the property it counted."),
         },
@@ -545,7 +572,7 @@ export function ticketRoutes(deps: RouteDeps) {
           .where(and(ticketScope(principal), eq(ticket.id, id)))
           .returning(ticketColumns)
         if (row === undefined) throw noSuchTicket(id)
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -562,7 +589,7 @@ export function ticketRoutes(deps: RouteDeps) {
         body: TicketAssign,
         invalid: ["the body is missing `assigneeUserAccountId`, names a member the command does not take, or names an account the rules above refuse"],
         responses: {
-          200: describeJson("The ticket as it now stands.", Ticket),
+          200: describeJson("The ticket as it now stands.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected; reopen it first."),
         },
@@ -574,11 +601,10 @@ export function ticketRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const current = await lockedTicket(tx, principal, id)
         requireOpen(current)
-        if (current.assigneeUserAccountId === assigneeUserAccountId) return c.json(ticketOf(current))
+        if (current.assigneeUserAccountId === assigneeUserAccountId) return c.json(await namedTicket(tx, principal, ticketOf(current)))
         await requireAccountInProject(tx, { companyId: principal.companyId, projectId: current.projectId }, assigneeUserAccountId)
         const row = await assignTicket(tx, current, assigneeUserAccountId, { companyId: principal.companyId, by: principal.user.id, note: note ?? null, at: now() })
-        const answered = ticketOf(row)
-        return c.json(answered)
+        return c.json(await namedTicket(tx, principal, ticketOf(row)))
       },
     )
     .post(
@@ -595,7 +621,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body names a member the command does not take"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, in progress.", Ticket),
+          200: describeJson("The ticket, in progress.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected; reopen it first."),
         },
@@ -604,7 +630,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const { id } = c.req.valid("param")
         const { note } = c.req.valid("json")
         const { row } = await moved(c.get("tx"), c.get("principal"), id, "start", note ?? null)
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -621,7 +647,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body has no note or names a member the command does not take"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, pending.", Ticket),
+          200: describeJson("The ticket, pending.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected; reopen it first."),
         },
@@ -630,7 +656,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const { id } = c.req.valid("param")
         const { note } = c.req.valid("json")
         const { row } = await moved(c.get("tx"), c.get("principal"), id, "wait", note)
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -647,7 +673,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body has no note or names a member the command does not take"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, on hold.", Ticket),
+          200: describeJson("The ticket, on hold.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected; reopen it first."),
         },
@@ -656,7 +682,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const { id } = c.req.valid("param")
         const { note } = c.req.valid("json")
         const { row } = await moved(c.get("tx"), c.get("principal"), id, "hold", note)
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -678,7 +704,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body is missing the resolution or the note, names a member the command does not take, names a re-collection route with another resolution, a re-collection stop without its route, a route that is not the project's or a stop that is not that route's, or a product with a resolution nothing is charged for, a product that is not the project's or one sold by the month"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, completed.", Ticket),
+          200: describeJson("The ticket, completed.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected already, leaves a field its type requires empty, the re-collection route has ended, the re-collection stop was missed, or the product is not offered; the detail says which."),
         },
@@ -697,7 +723,7 @@ export function ticketRoutes(deps: RouteDeps) {
           refuseUnofferedProduct(productStatus)
           return { resolution, recollectionRouteId: recollectionRouteId ?? null, recollectionPickupId: recollectionPickupId ?? null, chargeProductId: productId ?? null }
         }, { at })
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -718,7 +744,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body has no reason or names a member the command does not take"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, rejected.", Ticket),
+          200: describeJson("The ticket, rejected.", NamedTicket),
           ...commandProblems("edit"),
           409: describeProblem("The ticket is completed or rejected already; reopen it first."),
         },
@@ -730,7 +756,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const at = now()
         const { row } = await moved(tx, principal, id, "reject", reason, undefined, { at })
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .post(
@@ -747,7 +773,7 @@ export function ticketRoutes(deps: RouteDeps) {
         invalid: ["the body has no note or names a member the command does not take"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
-          200: describeJson("The ticket, open again.", Ticket),
+          200: describeJson("The ticket, open again.", NamedTicket),
           ...commandProblems("edit"),
         },
       },
@@ -755,7 +781,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const { id } = c.req.valid("param")
         const { note } = c.req.valid("json")
         const { row } = await moved(c.get("tx"), c.get("principal"), id, "reopen", note)
-        return c.json(ticketOf(row))
+        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
     )
     .get(

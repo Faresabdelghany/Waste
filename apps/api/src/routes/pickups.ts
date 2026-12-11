@@ -100,7 +100,7 @@ import { routeLabel } from "@waste/domain/numbering"
 import { labelOf, type RouteRow } from "@waste/db/shapes/routes"
 import { pickupColumns, pickupOf, type PickupRow } from "@waste/db/shapes/pickups"
 import { proofOf, proofsOfPickup } from "@waste/db/shapes/proofs"
-import { findPickup, findRoute, getReachedPickup, lockedRoute, noSuchPickup, pickupReach, pickupScope, requireReachedRoute } from "./execution-shapes"
+import { findPickup, findRoute, getReachedPickup, lockedRoute, named, noSuchPickup, pickupReach, pickupScope, requireReachedRoute, stopNamesOf } from "./execution-shapes"
 import { sequenceIn, sequencesOfRoutes } from "./plan-shapes"
 import { requireProperty, requireSharedCollectionPoint, requireWarehouse, requireWasteFraction, type Scope } from "./references"
 import { ORDER_IS_FROZEN, requireNotStarted, requireRan } from "./routes"
@@ -490,7 +490,7 @@ export function pickupRoutes(deps: RouteDeps) {
         operationId: "listPickups",
         summary: "The pickups of the caller's projects",
         description:
-          "One page of pickups, oldest first (ids are time-ordered), from the projects the caller works in — or, for a Service Provider's account, which works in none, the stops of the routes its provider runs, as `GET /routes` reaches them. `projectId` narrows it to one of the caller's projects; naming another, or any from a provider's account, is refused. `routeId` is one route's stops, and must be a route the caller reads — of the project named, where one is (400 on the query); `containerId` a container's history of stops, `status` one of the four, `propertyId` the stops at one service address, and `from` and `to` the stops of routes operating over a window of days (both inclusive, `to` on or after `from`). Each pickup carries its `sequence` (#219), its place in its route's current execution order, the one `GET /routes/{id}` gives it: the active Plan's order where the route has one, the generated baseline's otherwise, counted over the whole route whatever the page holds; `position` stays the baseline. Each pickup's proofs are `GET /pickups/{id}`. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of pickups, oldest first (ids are time-ordered), each with its names (#700) — its container's label, its waste fraction's name and its place's address — from the projects the caller works in — or, for a Service Provider's account, which works in none, the stops of the routes its provider runs, as `GET /routes` reaches them. `projectId` narrows it to one of the caller's projects; naming another, or any from a provider's account, is refused. `routeId` is one route's stops, and must be a route the caller reads — of the project named, where one is (400 on the query); `containerId` a container's history of stops, `status` one of the four, `propertyId` the stops at one service address, and `from` and `to` the stops of routes operating over a window of days (both inclusive, `to` on or after `from`). Each pickup carries its `sequence` (#219), its place in its route's current execution order, the one `GET /routes/{id}` gives it: the active Plan's order where the route has one, the generated baseline's otherwise, counted over the whole route whatever the page holds; `position` stays the baseline. Each pickup's proofs are `GET /pickups/{id}`. Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         query: PickupListQuery,
@@ -528,12 +528,15 @@ export function pickupRoutes(deps: RouteDeps) {
           .orderBy(asc(pickup.id))
           .limit(fetchLimit(limit))
         const { items, nextCursor } = pageOf(rows, limit)
-        const sequences = await sequencesOfRoutes(
-          tx,
-          principal,
-          items.map((row) => row.routeId),
-        )
-        const page: PickupListItem[] = items.map((row) => ({ ...pickupOf(row), sequence: sequenceIn(sequences, row) }))
+        const [sequences, names] = await Promise.all([
+          sequencesOfRoutes(
+            tx,
+            principal,
+            items.map((row) => row.routeId),
+          ),
+          stopNamesOf(tx, principal.companyId, items),
+        ])
+        const page: PickupListItem[] = items.map((row) => named({ ...pickupOf(row), sequence: sequenceIn(sequences, row) }, names))
         return c.json({ items: page, nextCursor })
       },
     )

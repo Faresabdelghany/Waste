@@ -27,6 +27,7 @@ import {
   CHANGE_PRICE_FORM,
   contractCommandsOffered,
   SALES_CONTRACTS_MODULE,
+  commandMovedSentence,
   VOID_BALE,
   VOID_BALE_FORM,
 } from "@/lib/data/commodities"
@@ -48,7 +49,7 @@ function CommandButtons({ record, location, offered, forms, noun, heading, testI
   const send = (name: string, values: BusinessFormValues) =>
     run(name, values, (outcome) => {
       setOpen(null)
-      toast.success(forms[name]?.execution?.completionMessage ?? "Recorded", { description: `${outcome.record.name} is now ${outcome.record.status.toLowerCase()}.` })
+      toast.success(forms[name]?.execution?.completionMessage ?? "Recorded", { description: commandMovedSentence(record, outcome.record) })
     })
   const form = open === null ? undefined : forms[open]
   return (

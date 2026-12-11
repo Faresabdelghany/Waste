@@ -85,6 +85,8 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     // The route names no driver yet, so Dispatch waits on one, saying so (#678).
     await expect(commands.getByRole("button", { name: "Dispatch" })).toBeVisible({ timeout: 30_000 })
     await expect(commands.getByTestId("route-dispatch-held-back")).toHaveText(`${route.label} has no planned driver: assign one, then dispatch it.`)
+    // Its stops are named by the route's read — a provider reads no containers, master data or places — never by an id chip (#700).
+    await expect(details.getByText(/\b(asset|property|shared-point)-[0-9a-f]{8}-/)).toHaveCount(0)
     // Dispatch and Assign alone: the Actions menu offers the provider none of the office's commands.
     await routeMenu(details).click()
     await expect(page.getByRole("menuitem", { name: "Assign" })).toBeVisible()
@@ -98,6 +100,9 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     expect((await fleetRead).status()).toBe(200)
     await expect(page.getByRole("main").getByText(/^NR-08/).first()).toBeVisible()
     await expect(page.getByRole("main").getByText(/^WH-24/)).toHaveCount(0)
+    // Its compartments' fractions by name, from the vehicle's read, never by an id chip (#700).
+    await expect(page.getByRole("main").getByRole("cell", { name: "Organic", exact: true }).first()).toBeVisible()
+    await expect(page.getByRole("main").getByText(/\bfraction-[0-9a-f]{8}-/)).toHaveCount(0)
 
     // A ticket about the route, in its project, from the provider's workspace: no project, source or assignee asked.
     const ticketsRead = answerOf(page, "GET", "/tickets")

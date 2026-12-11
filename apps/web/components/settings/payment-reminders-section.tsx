@@ -8,6 +8,7 @@
 // until a messaging provider is chosen, and charges a fee on the payer's next
 // invoice. The rules are lib/data/payment-reminders.ts's.
 
+import Link from "next/link"
 import { FloppyDisk, Plus, Trash } from "@phosphor-icons/react/dist/ssr"
 
 import type { Product } from "@waste/contracts/catalogue"
@@ -20,6 +21,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { statusToneClasses } from "@/components/ui/status-badge"
+import { cn } from "@/lib/utils"
 import { get, listAll, put } from "@/lib/api/client"
 import { problemSentence } from "@/lib/api/problem"
 import { readSentence } from "@/lib/api/read-state"
@@ -32,6 +35,7 @@ import {
   nextRow,
   paymentRemindersAccessOf,
   reminderTemplateOptions,
+  remindersMissing,
   remindersBodyOf,
   remindersDraftOf,
   remindersLine,
@@ -60,6 +64,9 @@ export function PaymentRemindersSection() {
   const templateOptions = reminderTemplateOptions(templates.report ?? [])
   const productOptions = projectId === null ? [] : feeProductOptions(products.report ?? [], projectId)
   const editable = access.edit && base !== null && !saving
+  // Said once both reads have answered: what the project lacks, and where it is added.
+  const missing = templates.report === null || products.report === null ? [] : remindersMissing(project?.name ?? "The project", templateOptions.length, productOptions.length, base?.feeCap !== null)
+  const noTemplate = missing.some((item) => item.key === "template")
 
   const change = (next: RemindersDraft) => setting.edit(next)
   const changeRow = (index: number, values: Partial<ReminderRow>) => shown !== null && change({ ...shown, rows: shown.rows.map((row, at) => (at === index ? { ...row, ...values } : row)) })
@@ -89,6 +96,18 @@ export function PaymentRemindersSection() {
           <>
             <p className="text-sm text-foreground">{remindersLine(base, currency)}</p>
             <p className="text-xs text-muted-foreground">{feeCapSentence(base.feeCap, currency)}</p>
+            {missing.length > 0 && (
+              <ul className={cn("space-y-1.5 rounded-lg px-3 py-2 text-xs", statusToneClasses.warning)} data-testid="reminders-missing">
+                {missing.map((item) => (
+                  <li key={item.key}>
+                    {item.sentence}{" "}
+                    <Link href={item.href} className="font-medium underline underline-offset-2">
+                      {item.where}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             {shown.rows.map((row, index) => (
               <div key={index} className="grid gap-3 sm:grid-cols-[8rem_1fr_8rem_auto] sm:items-end" data-testid={`reminder-step-${index + 1}`}>
                 <div className="grid gap-1.5">
@@ -128,7 +147,6 @@ export function PaymentRemindersSection() {
               </div>
             ))}
             {refusal?.steps !== undefined && <p className="text-xs text-destructive">{refusal.steps}</p>}
-            {templates.report !== null && templateOptions.length === 0 && <p className="text-xs text-muted-foreground">The project has no active billing template whose placeholders a reminder fills: add one under Message templates.</p>}
             <div className="grid gap-1.5 sm:max-w-sm">
               <Label htmlFor="reminder-fee-product">Fee invoiced as</Label>
               <Select value={shown.feeProductId === NO_FEE_PRODUCT ? "none" : shown.feeProductId} onValueChange={(value) => change({ ...shown, feeProductId: value === "none" ? NO_FEE_PRODUCT : value })} disabled={!editable}>
@@ -147,7 +165,7 @@ export function PaymentRemindersSection() {
               {refusal?.feeProductId !== undefined ? <p className="text-xs text-destructive">{refusal.feeProductId}</p> : <p className="text-xs text-muted-foreground">An active product of the project at 0 % VAT: a reminder fee is not subject to VAT.</p>}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button variant="outline" size="sm" disabled={!editable || !mayAddRow(shown.rows)} onClick={() => change({ ...shown, rows: [...shown.rows, nextRow(shown.rows, templateOptions[0]?.id ?? "")] })}>
+              <Button variant="outline" size="sm" disabled={!editable || noTemplate || !mayAddRow(shown.rows)} onClick={() => change({ ...shown, rows: [...shown.rows, nextRow(shown.rows, templateOptions[0]?.id ?? "")] })}>
                 <Plus className="h-4 w-4" />
                 Add reminder
               </Button>

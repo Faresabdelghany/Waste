@@ -145,6 +145,25 @@ export function afterSignIn(me: LandingFacts, next: string | null | undefined): 
   return returnPath(next) ?? landingOf(me)
 }
 
+/** The office's pages a Service Provider's account still reaches: its account's settings, which its account menu opens. */
+const PROVIDER_REACHES = ["/settings"] as const
+
+const under = (pathname: string, path: string): boolean => pathname === path || pathname.startsWith(`${path}/`)
+
+/**
+ * Where a Service Provider's account is sent from a page that is not its own
+ * (#704): its workspace, from any office page, which would otherwise draw the
+ * office's sidebar and project picker around a refusal. Null where it may
+ * stay — its workspace, its settings, /login, the public pages — and for
+ * everyone else: the office, and a provider's driver, who is a driver first.
+ */
+export function providerRedirectOf(me: LandingFacts | null, pathname: string): string | null {
+  if (me === null || me.serviceProvider?.id === undefined || me.driver?.id !== undefined) return null
+  if (pathname === SIGN_IN_PATH || isPublicPath(pathname) || under(pathname, PROVIDER_WORKSPACE_PATH)) return null
+  if (PROVIDER_REACHES.some((path) => under(pathname, path))) return null
+  return PROVIDER_WORKSPACE_PATH
+}
+
 export type GateState = {
   /** Whether the adapter is on (`API_CONFIG`); off, the gate lets every page through. */
   configured: boolean

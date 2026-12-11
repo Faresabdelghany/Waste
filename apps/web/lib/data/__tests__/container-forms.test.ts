@@ -16,7 +16,7 @@ import { containerTypeAdapter, decommissionReasonAdapter, wasteFractionAdapter }
 import { projectAdapter } from "../../api/records/organisation"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
-import { CONTAINER_COMMAND_FORMS, CONTAINER_COMMANDS_OFFERED, CONTAINER_FORM, containerEditForm, containerFormValues, createContainerRecord, updateContainerRecord } from "../containers"
+import { CONTAINER_COMMAND_FORMS, CONTAINER_COMMANDS_OFFERED, CONTAINER_FORM, containerCommandsTaken, containerEditForm, containerFormValues, createContainerRecord, NO_STOCK_RECORD, updateContainerRecord } from "../containers"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -122,3 +122,14 @@ describe("the container's command dialogs", () => {
   })
 })
 
+
+describe("the container commands a state takes", () => {
+  test("by the movement shapes: receive only a container never received, issue and transfer from stock, return only from service, nothing but adjust once retired", () => {
+    assert.deepEqual(containerCommandsTaken(NO_STOCK_RECORD), ["receive", "adjust"])
+    assert.deepEqual(containerCommandsTaken("In warehouse"), ["issue", "transfer", "decommission", "adjust"])
+    assert.deepEqual(containerCommandsTaken("In maintenance"), ["issue", "transfer", "decommission", "adjust"])
+    assert.deepEqual(containerCommandsTaken("In service"), ["return", "decommission"])
+    assert.deepEqual(containerCommandsTaken("Retired"), ["adjust"])
+    assert.deepEqual(containerCommandsTaken("Somewhere new"), CONTAINER_COMMANDS_OFFERED, "a state it does not know leaves the API to decide")
+  })
+})

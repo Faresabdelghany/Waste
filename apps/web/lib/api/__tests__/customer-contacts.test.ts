@@ -13,7 +13,8 @@ import { ADD_CONTACT, contactBody, contactLine, draftOf, EDIT_CONTACT, NEW_CONTA
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { customerAdapter, customerKindOf, customersModule } from "../records/registry"
 import { actOnRecord, loaded, type ServerRecordsState } from "../records/server-records"
-import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { problemSentence } from "../problem"
+import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const CUSTOMER_ID = "01a0d2a4-a280-7004-8000-000000000101"
@@ -44,6 +45,16 @@ describe("an organisation's contact persons (#291 C14)", () => {
     assert.ok(!("message" in edit))
     assert.equal(edit.contactId, CONTACT_ID)
     assert.ok(CustomerContactPatch.safeParse(edit.body).success)
+  })
+
+  test("a contact refused, here or by the API, is told by the dialog's own labels, never the request's", async () => {
+    const current = state.get("customers.contacts")
+    assert.ok(current !== undefined)
+    const empty = await actOnRecord(clientOver(scripted([]).fetch), customersModule, current, organisation, ADD_CONTACT, { contact: { ...NEW_CONTACT, email: "x@example.dk" } }, { state, now: NOW })
+    assert.equal(empty.kind === "refused" ? problemSentence(empty.problem) : empty.kind, "Name: A contact needs a name")
+    const { fetch } = scripted([() => problem(400, "The request body is invalid", [{ path: "email", message: "Invalid email address" }])])
+    const refused = await actOnRecord(clientOver(fetch), customersModule, current, organisation, ADD_CONTACT, { contact: { ...NEW_CONTACT, name: "Hanne Holm", email: "not-an-email" } }, { state, now: NOW })
+    assert.equal(refused.kind === "refused" ? problemSentence(refused.problem) : refused.kind, "E-mail: Invalid email address")
   })
 
   test("a new contact is posted under its customer and a change patched at the contact, the customer's row as it was", async () => {

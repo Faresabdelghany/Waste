@@ -6,7 +6,10 @@
 // projects and `GET /subscription-pauses/:id` reads one, `PATCH` moves it —
 // its first day while it has not begun, its end, the day collections resume,
 // while it has not ended, which is how the office resumes a pause — and
-// `POST /subscription-pauses/:id/cancel` removes one that has not begun. The
+// `POST /subscription-pauses/:id/cancel` removes one that has not begun, or
+// begins today — on its first day nothing has been planned without it yet that
+// a resume today would not give back, and a resume today would leave it no
+// day at all, which the period cannot hold. The
 // audit log is its history; the pause is a set of its subscription there.
 //
 // The rules the period holds: inside the subscription's (400 naming the
@@ -279,9 +282,9 @@ export function subscriptionPauseRoutes(deps: RouteDeps) {
       "/subscription-pauses/:id/cancel",
       {
         operationId: "cancelSubscriptionPause",
-        summary: "Cancel a pause that has not begun",
+        summary: "Cancel a pause that has not begun, or begins today",
         description:
-          "Removes one pause that has not begun on the project's clock; one that has is ended instead, through its patch (409). Its days are given back to the subscription's containers, whose stops come back through the runs `POST /subscriptions/{id}/pauses` asks — best effort, and never a refusal. The audit log keeps that it was. Answers the pause as it stood. Takes no body. Under the agreement's lock and then the subscription's.",
+          "Removes one pause that has not begun on the project's clock, or begins today — on its first day it cannot be resumed, which would leave it no day; one that began before today is ended instead, through its patch (409). Its days are given back to the subscription's containers, whose stops come back through the runs `POST /subscriptions/{id}/pauses` asks — best effort, and never a refusal. The audit log keeps that it was. Answers the pause as it stood. Takes no body. Under the agreement's lock and then the subscription's.",
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -290,7 +293,7 @@ export function subscriptionPauseRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The pause as it stood, now removed.", SubscriptionPause),
           404: describeProblem("No pause with that id in the projects this account works in."),
-          409: describeProblem("The pause has begun: give it an end instead."),
+          409: describeProblem("The pause began before today: give it an end instead."),
         },
       },
       async (c) => {
@@ -304,7 +307,7 @@ export function subscriptionPauseRoutes(deps: RouteDeps) {
         const current = await getPause(tx, principal, id)
         const within = { companyId: principal.companyId, projectId: parent.projectId }
         const today = await projectToday(tx, within, now)()
-        if (current.validFrom <= today) throw problem(409, { detail: pauseBegun(current.validFrom) })
+        if (current.validFrom < today) throw problem(409, { detail: pauseBegun(current.validFrom) })
 
         await tx.delete(subscriptionPause).where(and(scope(principal), eq(subscriptionPause.id, id)))
         const period = windowOf(current)

@@ -16,8 +16,9 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import type { RoutingQuota } from "@waste/contracts/routing-quota"
 import { useApiClient } from "@/components/platform/api-session-store"
+import { useGrants } from "@/components/platform/use-grants"
 import type { ApiClient } from "@/lib/api/client"
-import { routingQuota } from "@/lib/api/routing"
+import { readsRoutingQuota, routingQuota } from "@/lib/api/routing"
 
 export const QUOTA_REREAD_MS = 60_000
 
@@ -76,7 +77,9 @@ const subscribe = (listener: () => void) => {
 }
 
 export function useRoutingQuota(): RoutingQuota | null {
-  const client = useApiClient()
+  // A role the API would refuse the quota is never asked it: no reading, so no banner.
+  const signedIn = useApiClient()
+  const client = readsRoutingQuota(useGrants()) ? signedIn : null
   const quota = useSyncExternalStore(
     subscribe,
     () => reading,

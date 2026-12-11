@@ -10,7 +10,14 @@ import type { OptimiseAnswer, PlanDetail } from "@waste/contracts/plans"
 import type { RoutingPreview } from "@waste/contracts/routing-preview"
 import type { RoutingQuota } from "@waste/contracts/routing-quota"
 
+import { mayOn, type Grants } from "@/lib/modules/grants"
+
 import { command, get, type ApiClient } from "./client"
+
+/** Whether a role is asked the quota at all: the API answers it under `view` on the routes, whose Plans it measures, and refuses every other role, so a Customer Service or an Integration Writer is never asked (a refusal on every Route Studio page). Fixture mode, with no grants, may. */
+export function readsRoutingQuota(grants: Grants | null): boolean {
+  return mayOn(grants, "route-studio.routes", "view")
+}
 
 /** The road through the points in order, or the estimate and why; `signal` ends the request when nobody wants the answer any more. */
 export function previewRoad(client: ApiClient, points: readonly Position2D[], signal?: AbortSignal): Promise<RoutingPreview> {

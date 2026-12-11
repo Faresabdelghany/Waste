@@ -5,6 +5,7 @@ import { workspaceHref } from "@/lib/data/workspace-href"
 import { migrateLegacyHref } from "@/lib/data/legacy-ids"
 import { DEFAULT_SETTINGS_PANE, settingsAddressShown, settingsHref, settingsNav, settingsPaneDrawnWithoutApi, settingsPaneHeading, settingsPaneOf, SETTINGS_PANES, settingsTabsOf } from "../settings-panes"
 import { footerItems } from "@/lib/data/sidebar"
+import { charterOf } from "../grants"
 
 const shown = (id: string | undefined, params: Record<string, string> = {}) => settingsAddressShown(id, params)
 const paneShown = (id: string | undefined) => shown(id).pane
@@ -143,5 +144,28 @@ describe("Settings addresses", () => {
     assert.equal(paneShown(templates.pane), "message-templates")
     const settings = footerItems.find((item) => item.id === "settings")
     assert.equal(paneShown(settings?.pane), "account")
+  })
+})
+
+describe("the nav a role is listed", () => {
+  const ids = (role: string | null) => settingsNav("", () => [], role === null ? null : charterOf(role)).flatMap((section) => section.panes.map((pane) => pane.id))
+
+  test("lists a Dispatcher, who views no configuration, its own panes and the bulky schedules it reads, never Users & roles or Master data", () => {
+    assert.deepEqual(ids("dispatcher"), ["account", "notifications-on-api", "operations-bulky-schedules"])
+  })
+
+  test("lists a Finance Specialist its finance, products and price lists, and the Integration Writer its integrations", () => {
+    assert.deepEqual(ids("finance-specialist"), ["account", "notifications-on-api", "tickets", "finance-invoicing", "commercial-products", "commercial-price-lists", "commercial-visit-rules", "pickup-exception-charges"])
+    assert.deepEqual(ids("integration-writer"), ["account", "notifications-on-api", "integrations-on-api"])
+  })
+
+  test("lists the Company Administrator, and fixture mode, every pane", () => {
+    assert.equal(ids("company-administrator").length, SETTINGS_PANES.length)
+    assert.equal(ids(null).length, SETTINGS_PANES.length)
+  })
+
+  test("names a module the domain knows for every pane but a person's own", () => {
+    const own = SETTINGS_PANES.filter((pane) => pane.reads === undefined).map((pane) => pane.id)
+    assert.deepEqual(own, ["account", "notifications-on-api"])
   })
 })

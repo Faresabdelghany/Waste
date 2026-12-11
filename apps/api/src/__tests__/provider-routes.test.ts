@@ -15,6 +15,9 @@ import { after, before, describe, test } from "node:test"
 
 import { DriverCommandReceipt } from "@waste/contracts/driver-commands"
 import { Page } from "@waste/contracts/pagination"
+import { WasteFraction } from "@waste/contracts/catalogue"
+import { Container } from "@waste/contracts/containers"
+import { Property, SharedCollectionPoint } from "@waste/contracts/customers"
 import { PickupDetail, PickupListItem } from "@waste/contracts/pickups"
 import { Plan, PlanDetail } from "@waste/contracts/plans"
 import { ProofObjectLinks } from "@waste/contracts/proof-objects"
@@ -289,6 +292,35 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
       // The office's rule is the one it was: a route of the project named, or of any it works in.
       assert.deepEqual(await pickupIds(olivia, `?routeId=${routes.beforeAssignment.id}`), [...routes.beforeAssignment.pickupIds].sort())
       await refused(await olivia(`/pickups?routeId=${ex.routes.ready.id}&projectId=${a.projects.harbor.id}`), 400)
+    })
+
+    test("Lars's stops say what they are called — the container's label, the fraction's name, the place's address — which the office reads off rows Lars is refused (#700)", async () => {
+      const his = (await pickupPage(lars)).items
+      assert.ok(his.length > 0)
+      const fractions = Page(WasteFraction).parse(await ok(await olivia("/waste-fractions?limit=200"))).items
+      const expected = async (stop: PickupListItem) => ({
+        containerLabel: stop.containerId === null ? null : Container.parse(await ok(await olivia(`/containers/${stop.containerId}`))).label,
+        wasteFractionName: fractions.find((fraction) => fraction.id === stop.wasteFractionId)?.name,
+        address:
+          stop.propertyId !== null
+            ? Property.parse(await ok(await olivia(`/properties/${stop.propertyId}`))).address
+            : SharedCollectionPoint.parse(await ok(await olivia(`/shared-collection-points/${stop.sharedCollectionPointId}`))).address,
+      })
+      for (const stop of his) {
+        assert.deepEqual({ containerLabel: stop.containerLabel, wasteFractionName: stop.wasteFractionName, address: stop.address }, await expected(stop), stop.id)
+      }
+      // The route's own read names its stops the same way.
+      const detail = RouteDetail.parse(await ok(await lars(`/routes/${ex.routes.ready.id}`)))
+      for (const stop of detail.pickups) {
+        const listed = his.find((item) => item.id === stop.id)
+        assert.deepEqual([stop.containerLabel, stop.wasteFractionName, stop.address], [listed?.containerLabel, listed?.wasteFractionName, listed?.address], stop.id)
+      }
+      // The names came with the stops: the rows they name stay the office's.
+      const first = his.find((stop) => stop.containerId !== null && stop.propertyId !== null)
+      assert.ok(first !== undefined)
+      await refused(await lars(`/containers/${first.containerId}`), 403)
+      await refused(await lars(`/properties/${first.propertyId}`), 403)
+      await refused(await lars("/waste-fractions"), 403)
     })
 
     test("a stop NordRen runs reads as the office reads it, its proof objects too; any other is the family's 404", async () => {
