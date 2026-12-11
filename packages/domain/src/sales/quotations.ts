@@ -152,3 +152,7 @@ export function quotationTotals(lines: readonly { netMinor: number | null; vatMi
 
 /** The most lines a quotation holds: a quotation is read whole, never paged. */
 export const QUOTATION_LINES_MAX = 50
+
+/** A line is a subscription to be: one product at one place. */
+export const ONE_PLACE_A_LINE = "A line is delivered at one place: a property or a shared collection point"
+export const EACH_LINE_ONCE = "Name each product at a place once: the agreement would subscribe to it once there"

@@ -23,7 +23,7 @@
 import { placesNamed } from "@waste/domain/registry/served-places"
 import { CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { eachOnce } from "@waste/domain/requests"
-import { QUOTATION_LINES_MAX } from "@waste/domain/sales/quotations"
+import { EACH_LINE_ONCE, ONE_PLACE_A_LINE, QUOTATION_LINES_MAX } from "@waste/domain/sales/quotations"
 import { ACCEPTANCE_CHANNELS, LEAD_ACTIVITY_KINDS, LEAD_SOURCES, LEAD_STATUSES, QUOTATION_STATUSES } from "@waste/domain/sales/vocabulary"
 import * as z from "zod"
 
@@ -137,8 +137,6 @@ const lineFields = {
   note: Paragraph.nullable().optional(),
 }
 
-export const ONE_PLACE_A_LINE = "A line is delivered at one place: a property or a shared collection point"
-
 export const QuotationLineInput = z.strictObject(lineFields).refine((line) => placesNamed(line) === 1, { message: ONE_PLACE_A_LINE, path: ["propertyId"] })
 export type QuotationLineInput = z.infer<typeof QuotationLineInput>
 
@@ -224,8 +222,6 @@ export const QuotationCreate = quotationBodies.create
 export type QuotationCreate = z.infer<typeof QuotationCreate>
 export const QuotationPatch = quotationBodies.patch
 export type QuotationPatch = z.infer<typeof QuotationPatch>
-
-export const EACH_LINE_ONCE = "Name each product at a place once: the agreement would subscribe to it once there"
 
 /** `PUT /quotations/{id}/lines`: a draft's lines, whole, in the order they read. */
 export const QuotationLines = z.strictObject({

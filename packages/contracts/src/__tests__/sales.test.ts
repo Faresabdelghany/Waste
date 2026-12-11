@@ -4,9 +4,9 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { QUOTATION_LINES_MAX } from "@waste/domain/sales/quotations"
+import { EACH_LINE_ONCE, ONE_PLACE_A_LINE, QUOTATION_LINES_MAX } from "@waste/domain/sales/quotations"
 
-import { EACH_LINE_ONCE, LeadActivityCreate, LeadCreate, LeadLose, LeadPatch, ONE_PLACE_A_LINE, QuotationAccept, QuotationCreate, QuotationLines, QuotationPatch, QuotationSend } from "../sales"
+import { LeadActivityCreate, LeadCreate, LeadLose, LeadPatch, QuotationAccept, QuotationCreate, QuotationLines, QuotationPatch, QuotationSend } from "../sales"
 
 const ID = "018f7c31-a000-7000-8000-000000000001"
 const OTHER = "018f7c31-a000-7000-8000-000000000002"
