@@ -1,0 +1,25 @@
+{
+  "name": "@waste/site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The public marketing website: static pages that describe the platform. It reads no domain data and calls no API.",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev -p 3003",
+    "lint": "eslint . --max-warnings 0",
+    "start": "next start -p 3003",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.3.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

@@ -19,6 +19,7 @@ export default defineConfig([
     "**/test-results/**",
     "**/test-results-api/**",
     "apps/web/next-env.d.ts",
+    "apps/site/next-env.d.ts",
   ]),
 
   // The Next.js app: Next's own core-web-vitals and TypeScript rule sets.
@@ -41,12 +42,19 @@ export default defineConfig([
     },
   },
 
+  // The marketing site: Next's rule sets with nothing relaxed. It is static
+  // pages and a stylesheet, so it carries none of the prototype's stores.
+  {
+    files: ["apps/site/**/*.{js,jsx,mjs,ts,tsx}"],
+    extends: [nextCoreWebVitals, nextTypescript],
+  },
+
   // ADR-0001: the web app never talks to the database. @waste/db and the
   // packages beneath it are server-only; the Hono API is the web's one way in,
   // so a database client or a connection string can never reach the browser
   // bundle by accident.
   {
-    files: ["apps/web/**/*.{js,jsx,mjs,ts,tsx}"],
+    files: ["apps/web/**/*.{js,jsx,mjs,ts,tsx}", "apps/site/**/*.{js,jsx,mjs,ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

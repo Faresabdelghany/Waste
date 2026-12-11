@@ -5,6 +5,7 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 - `apps/web` — the Next.js prototype. It runs on fixture records and browser storage, and is being switched onto the API one module at a time.
 - `apps/api` — the Hono API, the only way the web reaches domain data (ADR-0001).
 - `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing.
+- `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and its contact address is the one constant in `lib/site.ts`.
 - `packages/` — shared code, see Workspace packages.
 
 The target backend is described in `docs/architecture/backend-architecture.md`, decisions are in `docs/adr/`, and the glossary is `CONTEXT.md`.
@@ -15,7 +16,7 @@ This file, and the `CLAUDE.md` in `apps/web`, `apps/api`, `apps/worker` and `pac
 
 Scripts live in each `package.json`; these are the ones with a catch.
 
-- `pnpm dev` — web on :3000, API on :3001, worker probes on :3002, through turbo. The API needs `DATABASE_URL` and `SUPABASE_URL`. The worker needs `WORKER_DATABASE_URL` and `DATABASE_URL` through a session pooler; it refuses port 6543, the transaction pooler.
+- `pnpm dev` — web on :3000, API on :3001, worker probes on :3002, the marketing site on :3003, through turbo. The API needs `DATABASE_URL` and `SUPABASE_URL`. The worker needs `WORKER_DATABASE_URL` and `DATABASE_URL` through a session pooler; it refuses port 6543, the transaction pooler.
 - Environment — turbo runs in strict env mode: a variable reaches a task only when `turbo.json` lists it on that task. A new variable goes into `turbo.json` beside the app's `env.ts`. The root `.env` reaches the API, the worker and the `packages/db` scripts through `--env-file-if-exists=../../.env`, and the shell wins over the file.
 - `pnpm typecheck` — TypeScript 7's native `tsc`. `next build` skips type errors (`ignoreBuildErrors`), so run it explicitly. The `typescript` package is TypeScript 6 because ESLint's parser needs its JavaScript API.
 - `pnpm lint` — one flat config, `eslint.config.mjs`. Everything but `apps/web` runs with `--max-warnings 0`, and a rule switched off carries its reason in a comment.

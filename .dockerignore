@@ -2,8 +2,8 @@
 # copies only the two apps, the workspace packages they run and the workspace
 # manifests, so everything here is either a secret,
 # a build output, another tool's state, or bulk the image has no use for. The
-# web app is left out whole but for its manifest, which the frozen-lockfile
-# check reads.
+# web app and the marketing site are left out whole but for their manifests,
+# which the frozen-lockfile check reads.
 .git
 .github
 .claude
@@ -26,7 +26,9 @@ playwright-report
 .windsurf
 **/*.md
 apps/web/**
+apps/site/**
 !apps/web/package.json
+!apps/site/package.json
 # The DAWA snapshot, reference data for an import that has not been written.
 packages/db/reference
 # Tests, which run in CI and have no reader in the image.
