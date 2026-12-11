@@ -132,7 +132,7 @@ import {
   subscriptionInitialValues,
   subscriptionProductOptions,
 } from "@/lib/data/agreements"
-import { awaitedRowsSentence, recordCountLabel } from "@/lib/table-copy"
+import { awaitedRowsSentence, listCountLabel } from "@/lib/table-copy"
 import { cn, slugify } from "@/lib/utils"
 import { createModuleSync } from "@/lib/url/module-sync"
 import { addressedQuery, recordNotFound, rowsAllIn } from "@/lib/url/record-address"
@@ -1289,6 +1289,8 @@ export function BusinessWorkspace({
   const narrowed = visibleScopedRecords.length > 0
   // A switched module's rows are the API's alone: the empty table says they are loading, why they are not, or that the API keeps them.
   const rowsAwaited = awaitedRowsSentence(activeModuleOnApi)
+  // Until then the table counts nothing and says no "No matching records": a zero would read as an answer (#655, #679).
+  const rowsAnswered = rowsAwaited === null
   // Where no API is configured a switched module has nothing to show or make: its table says so, and no action stands over it.
   const keptOnApi = activeModuleOnApi?.status === "kept-on-api"
   // A record the address names that the module does not hold, once its rows are all in: said over the list, not left for the list to stand in for it (#674).
@@ -3452,7 +3454,7 @@ export function BusinessWorkspace({
           </section>
 
           <TableCard
-            summary={`${recordCountLabel(filteredRecords.length, visibleScopedRecords.length)}${fixedScopeLabel ? ` · ${fixedScopeLabel}` : ""}`}
+            summary={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel].filter(Boolean).join(" · ")}
             actions={moduleActions}
           >
             {isFleetPlanningView ? (
@@ -3938,6 +3940,7 @@ export function BusinessWorkspace({
                   pageCount={tablePageCount}
                   totalCount={tableTotalCount}
                   onPageChange={setTablePage}
+                  answered={rowsAnswered}
                 />
               </>
             )}
