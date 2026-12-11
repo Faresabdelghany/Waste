@@ -105,7 +105,7 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   const [dry] = await Promise.all([answerOf(page, "POST", /^\/payments\/bank-lines$/), importer.getByLabel("Bank statement file").setInputFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") })])
   expect(dry.status(), await dry.text()).toBe(200)
   expect(dry.request().postDataJSON()).toMatchObject({ projectId: project.id, dryRun: true, lines: [{ row: 2, amountMinor: rest, occurrence: 0 }, { row: 3, amountMinor: 1234 }] })
-  await expect(importer.getByTestId("bank-import-summary")).toContainText("2 incoming lines, 0 outgoing skipped, 0 not read")
+  await expect(importer.getByTestId("bank-import-summary")).toContainText("2 incoming lines, 0 outgoing, 0 not read")
   const preview = importer.getByTestId("bank-import-lines")
   await expect(preview.getByText(`${invoice.label} by its label, DKK ${filed(rest).replace(",", ".")}`)).toBeVisible()
   await expect(preview.getByText("Unmatched: the office matches it")).toBeVisible()
@@ -114,7 +114,7 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   expect(imported.status(), await imported.text()).toBe(201)
   const outcome = (await imported.json()) as { lines: { outcome: string; paymentId: string | null }[] }
   expect(outcome.lines.map((line) => line.outcome)).toEqual(["matched", "unmatched"])
-  await expect(page.getByText("1 matched, 1 unmatched, 0 imported already.")).toBeVisible()
+  await expect(page.getByText("1 matched, 1 unmatched, 0 imported already, 0 outgoing skipped.")).toBeVisible()
   expect(await invoiceRead(api, invoice.id)).toMatchObject({ paymentStatus: "paid", outstandingMinor: 0 })
 
   const bankPaymentId = outcome.lines[0].paymentId!

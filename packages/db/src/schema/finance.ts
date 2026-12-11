@@ -91,7 +91,8 @@
 // the product it was priced at.
 import type { InvoiceParties } from "@waste/domain/finance/invoice-document"
 import { PAYMENT_REFERENCE_PATTERN } from "@waste/domain/finance/payment"
-import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
+import { PAYEE_ACCOUNT_PATTERN } from "@waste/domain/finance/refunds"
+import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, REFUND_REASONS, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
 import { sql } from "drizzle-orm"
@@ -1002,5 +1003,104 @@ export const invoiceReminder = wms.table(
     check(tableObjectName(t.id.table, "outstanding_positive", "invoiceReminder"), sql`${t.outstandingMinor} > 0`),
     check(tableObjectName(t.id.table, "fee_not_negative", "invoiceReminder"), sql`${t.feeMinor} >= 0`),
     tenantIndex(t, t.messageId),
+  ],
+)
+
+/**
+ * Money paid back to a payer out of its credit (#429): an outgoing payment,
+ * its own ledger row and never an edit of the payment it refunds. It draws on
+ * exactly one source, a payment's remainder or what a credit note leaves
+ * owing to the payer, and takes its project, payer and currency from it; the
+ * API holds it to at most what the source holds under the project's row lock,
+ * then the issuing run's, then the company's for its number (`RF-<n>`, one
+ * past the company's highest). A refund recorded by mistake is undone by a
+ * negative row naming it, once, numbered by nothing. `payee_name`,
+ * `payee_account` and `note` are personal data the GDPR slice (#381) keeps
+ * and erases with the customer's.
+ */
+export const refund = wms.table(
+  "refund",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    /** The company's refund series; null on a reversal, which is named by the refund it undoes. */
+    number: integer(),
+    /** The payer, its source's; null where the source is a payment nobody's. */
+    customerId: uuid(),
+    /** Positive pays out, negative undoes the refund it reverses. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    /** The day it was paid out; a reversal's, the day it was undone. */
+    refundedOn: date().notNull(),
+    paymentId: uuid(),
+    creditNoteId: uuid(),
+    reason: text({ enum: REFUND_REASONS }).notNull(),
+    note: text(),
+    payeeName: text(),
+    payeeAccount: text(),
+    reversesRefundId: uuid(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    tenantReference(t, [t.customerId], customer),
+    projectReference(t, [t.paymentId], payment),
+    projectReference(t, [t.creditNoteId], invoice),
+    projectReference(t, [t.reversesRefundId], t as ProjectTable),
+    tenantReference(t, [t.recordedBy], userAccount),
+    projectKey(t),
+    tenantUnique(t, t.number),
+    oneOf(t.reason),
+    exactlyOne(t, "source", [t.paymentId, t.creditNoteId]),
+    check(tableObjectName(t.id.table, "amount_shape", "refund"), sql`${t.amountMinor} <> 0 and (${t.amountMinor} < 0) = (${t.reversesRefundId} is not null) and ${t.reversesRefundId} <> ${t.id}`),
+    check(tableObjectName(t.id.table, "number_shape", "refund"), sql`(${t.number} is null) = (${t.reversesRefundId} is not null) and (${t.number} is null or ${t.number} > 0)`),
+    check(tableObjectName(t.id.table, "payee_account_shape", "refund"), sql`${t.payeeAccount} is null or ${t.payeeAccount} ~ ${sql.raw(`'${PAYEE_ACCOUNT_PATTERN}'`)}`),
+    // A refund is reversed once.
+    uniqueIndex(tableObjectName(t.companyId.table, "reverses_refund_id_idx", "refund")).on(t.companyId, t.reversesRefundId).where(sql`${t.reversesRefundId} is not null`),
+    tenantIndex(t, t.customerId),
+    tenantIndex(t, t.paymentId),
+    tenantIndex(t, t.creditNoteId),
+    tenantIndex(t, t.projectId, t.refundedOn),
+    tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * The bank statement's outgoing line that paid a refund out (#429), as the
+ * bank gave it: the way an incoming line becomes a payment, matched by the
+ * refund's label. One line per refund and one row per line of the company's
+ * statements, so a statement imported twice adds nothing. A ledger: the
+ * refund reads paid out from it. `reference` and `line_text` are what the
+ * bank said about the payee, personal data for the GDPR slice (#381).
+ */
+export const refundBankLine = wms.table(
+  "refund_bank_line",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    refundId: uuid().notNull(),
+    bookedOn: date().notNull(),
+    /** Negative: money out. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    reference: text(),
+    lineText: text(),
+    /** The line's key (@waste/domain/finance/payments, `bankLineKey`). */
+    bankLineKey: text().notNull(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.refundId], refund),
+    tenantReference(t, [t.recordedBy], userAccount),
+    check(tableObjectName(t.id.table, "amount_outgoing", "refundBankLine"), sql`${t.amountMinor} < 0`),
+    uniqueIndex(tableObjectName(t.companyId.table, "bank_line_key_idx", "refundBankLine")).on(t.companyId, t.bankLineKey),
+    // A refund is paid out by one line.
+    uniqueIndex(tableObjectName(t.companyId.table, "refund_id_idx", "refundBankLine")).on(t.companyId, t.refundId),
+    tenantIndex(t, t.recordedBy),
   ],
 )
