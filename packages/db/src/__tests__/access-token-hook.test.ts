@@ -44,6 +44,8 @@ const accounts = {
   invitedTwice: { id: "018f7c2e-c000-7000-8000-000000000014", email: "invited.by.both@hook-test.example" },
   /** The other company's invitation of the same address. */
   invitedTwiceElsewhere: { id: "018f7c2e-c000-7000-8000-000000000015", email: "invited.by.both@hook-test.example" },
+  /** An API Client (M8 of #293): an open account in the invitation's shape, whose address a Login carries. */
+  apiClient: { id: "018f7c2e-c000-7000-8000-000000000016", email: "gate.system@hook-test.example" },
 }
 /** The auth users, one per person and one nobody invited into a company. */
 const authUsers = {
@@ -52,6 +54,7 @@ const authUsers = {
   neverBound: "018f7c2e-c000-7000-8000-0000000000a3",
   unknown: "018f7c2e-c000-7000-8000-0000000000a4",
   invitedTwice: "018f7c2e-c000-7000-8000-0000000000a5",
+  apiClient: "018f7c2e-c000-7000-8000-0000000000a6",
 }
 
 type Event = { user_id: string; claims: Record<string, unknown>; authentication_method: string }
@@ -119,6 +122,7 @@ describe("the access token hook against the database", { skip: database.skip }, 
       { id: accounts.neverBound.id, companyId, email: accounts.neverBound.email, fullName: "Left Before Signing In", roleId, deactivatedAt: new Date("2026-09-02T09:00:00Z") },
       { id: accounts.invitedTwice.id, companyId, email: accounts.invitedTwice.email, fullName: "Invited By Both", roleId },
       { id: accounts.invitedTwiceElsewhere.id, companyId: otherCompanyId, email: accounts.invitedTwiceElsewhere.email, fullName: "Invited By Both", roleId: otherRoleId },
+      { id: accounts.apiClient.id, companyId, email: accounts.apiClient.email, fullName: "Gate system", roleId, kind: "api-client" },
     ])
     // The auth users, as Auth's invitation would have created them: the columns a row needs and nothing Auth fills in later.
     for (const [name, id] of Object.entries(authUsers)) {
@@ -206,6 +210,26 @@ describe("the access token hook against the database", { skip: database.skip }, 
     assert.deepEqual(await hook(input), { ...input, claims: { ...input.claims, app_metadata: { provider: "email", company_id: companyId } } })
     assert.equal(await boundTo(accounts.invitedTwice.id), authUsers.invitedTwice)
     assert.equal(await boundTo(accounts.invitedTwiceElsewhere.id), null)
+  })
+
+  test("an API Client's account is bound to no Login, even one carrying its address, and the event comes back unchanged (M8 of #293)", async () => {
+    const input = event(authUsers.apiClient, accounts.apiClient.email, { provider: "email" })
+    assert.deepEqual(await hook(input), input)
+    assert.equal(await boundTo(accounts.apiClient.id), null)
+  })
+
+  test("an API Client's account holds no Login, no provider, not every project and not the primary administrator; a person's may (M8 of #293)", async () => {
+    for (const change of [{ authUserId: authUsers.unknown }, { allProjects: true }, { primaryAdministrator: true }]) {
+      await assert.rejects(
+        rolledBack(owner.db, (tx) => tx.update(userAccount).set(change).where(eq(userAccount.id, accounts.apiClient.id))),
+        refusedWith("23514", /user_account_api_client_shape/),
+        JSON.stringify(change),
+      )
+    }
+    await assert.rejects(
+      rolledBack(owner.db, (tx) => tx.update(userAccount).set({ kind: "robot" as never }).where(eq(userAccount.id, accounts.apiClient.id))),
+      refusedWith("23514", /user_account_kind_one_of/),
+    )
   })
 
   test("the first-sign-in lookup by e-mail has a plain index over the address across the whole database (#75)", async () => {

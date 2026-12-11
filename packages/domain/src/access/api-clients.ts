@@ -25,6 +25,9 @@ export function machineGrants(grants: readonly Grant[]): Grant[] {
 /** What every API Key begins with, so a key is told from a Login's access token (a JWT, `eyJ…`) by its first characters. */
 export const API_KEY_PREFIX = "wsk_"
 
+/** How many of a key's last characters the office sees, to tell two keys apart: the hint, never enough of it to use. */
+export const API_KEY_HINT_CHARS = 4
+
 /** What a key that is not one, or no longer one, is told: the same sentence for a malformed key, an unknown one, a revoked one and one whose client is switched off, so a refusal says nothing about which keys exist. */
 export const API_KEY_REFUSED = "The API key is not one this API accepts: it is malformed, unknown or revoked, or its API client is deactivated"
 

@@ -17,7 +17,7 @@
 // ride the one `Authorization: Bearer` header and every route takes either.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
-import { API_KEY_PREFIX } from "@waste/domain/access/api-clients"
+import { API_KEY_HINT_CHARS, API_KEY_PREFIX } from "@waste/domain/access/api-clients"
 
 const UUID_BYTES = 16
 const SECRET_BYTES = 32
@@ -27,8 +27,6 @@ const ID_CHARS = encodedLength(UUID_BYTES)
 const SECRET_CHARS = encodedLength(SECRET_BYTES)
 /** How many characters a key is: the prefix, two ids and the secret. */
 export const API_KEY_LENGTH = API_KEY_PREFIX.length + 2 * ID_CHARS + SECRET_CHARS
-/** How many characters of the secret the office sees, to tell two keys apart. */
-export const HINT_CHARS = 4
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 
@@ -65,7 +63,7 @@ export function mintApiKey(companyId: string, keyId: string): MintedKey {
   const secret = randomBytes(SECRET_BYTES)
   const encoded = secret.toString("base64url")
   const id = (uuid: string) => Buffer.from(hexOfUuid(uuid), "hex").toString("base64url")
-  return { token: `${API_KEY_PREFIX}${id(companyId)}${id(keyId)}${encoded}`, secretSha256: secretSha256(secret), hint: encoded.slice(-HINT_CHARS) }
+  return { token: `${API_KEY_PREFIX}${id(companyId)}${id(keyId)}${encoded}`, secretSha256: secretSha256(secret), hint: encoded.slice(-API_KEY_HINT_CHARS) }
 }
 
 /** Whether a bearer token claims to be an API Key; whether it is one is `presentedKey`'s question. */

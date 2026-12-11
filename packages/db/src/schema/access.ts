@@ -52,6 +52,7 @@
 // account); `service_provider_access` is a provider user's grant for their
 // provider. What that unlocks (the Service Areas assigned to the provider) is
 // resolved when Finance & Contracting lands.
+import { API_KEY_HINT_CHARS } from "@waste/domain/access/api-clients"
 import { USER_ACCOUNT_KINDS } from "@waste/domain/access/vocabulary"
 import { sql } from "drizzle-orm"
 import { boolean, check, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
@@ -165,7 +166,7 @@ export const apiKey = wms.table(
     tenantReference(t, [t.userAccountId, t.accountKind], userAccount, [userAccount.id, userAccount.kind]),
     check(tableObjectName(t.id.table, "account_kind", "apiKey"), sql`${t.accountKind} = 'api-client'`),
     check(tableObjectName(t.id.table, "secret_sha256_shape", "apiKey"), sql`${t.secretSha256} ~ '^[0-9a-f]{64}$'`),
-    check(tableObjectName(t.id.table, "hint_shape", "apiKey"), sql`length(${t.hint}) = 4`),
+    check(tableObjectName(t.id.table, "hint_shape", "apiKey"), sql`length(${t.hint}) = ${sql.raw(String(API_KEY_HINT_CHARS))}`),
     // An API Client's keys, listed; the reference leads with the kind as well.
     tenantIndex(t, t.userAccountId),
   ],

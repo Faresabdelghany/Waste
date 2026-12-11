@@ -117,7 +117,13 @@ export const actorOf = (principal: Principal): Actor => ({ companyId: principal.
 
 /** The name of the security scheme in the OpenAPI document, and the requirement every authenticated route declares. */
 export const BEARER_AUTH = "bearerAuth"
-export const BEARER_SECURITY_SCHEME = { type: "http", scheme: "bearer", bearerFormat: "JWT" } as const
+export const BEARER_SECURITY_SCHEME = {
+  type: "http",
+  scheme: "bearer",
+  bearerFormat: "JWT or API key",
+  description:
+    "A signed-in user's Supabase access token (a JWT), or an API client's key (`wsk_…`, M8 of #293), which holds its role's grants in its one project, less `configure.access`. A key malformed, unknown, revoked or of a deactivated client is a 401 `invalid_token`; past its requests a minute, a 429 with Retry-After.",
+} as const
 export const BEARER_SECURITY = [{ [BEARER_AUTH]: [] }]
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

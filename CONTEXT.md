@@ -36,6 +36,14 @@ _Avoid_: Account, credentials, auth user
 A User Account no Login is bound to yet.
 _Avoid_: Pending user, unconfirmed account
 
+**API Client**:
+A User Account for a system rather than a person, such as a gate system, an in-cab system or a reader, working in one project under one role. It signs in with an API Key, never a Login, and is not a User.
+_Avoid_: Integration user, service account, bot
+
+**API Key**:
+The credential an API Client presents. It is shown once when minted and can be revoked for good. A client may hold several, which is how a key is rotated.
+_Avoid_: Token, secret, password
+
 **Published Project**:
 A project the company has made readable to the public under its public slug (`kystbyen`), through the public door: anonymous pages a municipality links from its own website. An unpublished project has no public pages.
 _Avoid_: Public tenant, open project, portal (the portal is for signed-in customers)
