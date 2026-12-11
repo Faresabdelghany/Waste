@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { DunningPolicyPut } from "@waste/contracts/dunning"
 import { NAME_A_FEE_PRODUCT, noFeeIn, REMINDER_FEE_CAPS, stepTooSoon } from "@waste/domain/finance/dunning"
 
-import { feeCapSentence, feeProductOptions, isRemindersRefusal, mayAddRow, nextRow, PICK_A_TEMPLATE, reminderTemplateOptions, remindersBodyOf, remindersDraftOf, remindersLine } from "../payment-reminders"
+import { feeCapSentence, feeProductOptions, isRemindersRefusal, mayAddRow, nextRow, PICK_A_TEMPLATE, reminderTemplateOptions, remindersBodyOf, remindersMissing, remindersDraftOf, remindersLine } from "../payment-reminders"
 
 const PROJECT = "01a0d3a5-e5e0-7000-8000-000000000001"
 const TEMPLATE = "01a0d3a5-e5e0-7000-8000-000000000002"
@@ -63,5 +63,26 @@ describe("Settings › Finance & invoicing's payment reminders (#291 C17)", () =
     assert.equal(feeCapSentence(null, "EGP"), "No reminder fee may be charged in EGP: no legal cap for it is known here.")
     assert.equal(remindersLine({ projectId: PROJECT, appliesFrom: null, feeProductId: null, steps: [], feeCap: null }, "DKK"), "Off: no reminder is sent and no fee charged.")
     assert.match(remindersLine({ projectId: PROJECT, appliesFrom: "2026-12-01", feeProductId: PRODUCT, steps: [{ position: 1, daysOverdue: 7, templateId: TEMPLATE, feeMinor: 0 }, { position: 2, daysOverdue: 17, templateId: TEMPLATE, feeMinor: 10_000 }], feeCap: null }, "DKK"), /^2 reminders past the due day: 7 days, 17 days \(.*100.*\); invoices due from 2026-12-01\.$/)
+  })
+})
+
+describe("what a project lacks for its reminders", () => {
+  test("says plainly that reminders can't be turned on without a billing template, and links to where one is added", () => {
+    const [template, ...rest] = remindersMissing("Copenhagen Central", 0, 1)
+    assert.equal(rest.length, 0)
+    assert.equal(template?.key, "template")
+    assert.match(template?.sentence ?? "", /^Reminders can't be turned on for Copenhagen Central yet: it has no active billing message template/)
+    assert.equal(template?.where, "Open Message templates")
+    assert.match(template?.href ?? "", /^\/settings\?pane=message-templates/)
+  })
+
+  test("names the 0 % VAT product a fee needs, and nothing once both are there", () => {
+    const missing = remindersMissing("Copenhagen Central", 2, 0)
+    assert.deepEqual(missing.map((item) => item.key), ["fee-product"])
+    assert.match(missing[0]?.sentence ?? "", /0 % VAT/)
+    assert.match(missing[0]?.href ?? "", /^\/settings\?pane=commercial-products/)
+    assert.deepEqual(remindersMissing("Copenhagen Central", 1, 1), [])
+    // No fee may be charged where no legal cap is known (EGP), so no fee product is asked for.
+    assert.deepEqual(remindersMissing("Cairo Operations", 1, 0, false), [])
   })
 })
