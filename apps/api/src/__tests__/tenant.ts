@@ -41,6 +41,8 @@ import {
   invoiceLine,
   payment,
   paymentAllocation,
+  refund,
+  refundBankLine,
   priceList,
   priceListRow,
   serviceArea,
@@ -341,7 +343,9 @@ export async function grantRole(pool: Database, companyId: string, roleId: strin
  * A driver's absences and a vehicle's unavailability (O6 of #290) go before
  * the drivers and the vehicles they name. The payments' two ledgers (#291 C6)
  * go before `invoice`, as the owner: `payment_allocation` (it names
- * payments, invoices and the allocation it reverses), then `payment`.
+ * payments, invoices and the allocation it reverses), then `payment`. The
+ * refunds' two (#429) go before them: `refund_bank_line` (it names a refund),
+ * then `refund` (it names payments, credit notes and the refund it reverses).
  */
 export async function dropTenant(pool: Database, companyId: string, owner?: Database): Promise<void> {
   if (owner !== undefined) {
@@ -351,6 +355,8 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     // A tank's inspections (M11 of #293), a ledger naming the tank and an account.
     await owner.db.delete(tankInspection).where(eq(tankInspection.companyId, companyId))
     await owner.db.delete(importRunRow).where(eq(importRunRow.companyId, companyId))
+    await owner.db.delete(refundBankLine).where(eq(refundBankLine.companyId, companyId))
+    await owner.db.delete(refund).where(eq(refund.companyId, companyId))
     await owner.db.delete(paymentAllocation).where(eq(paymentAllocation.companyId, companyId))
     await owner.db.delete(payment).where(eq(payment.companyId, companyId))
     await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
