@@ -78,6 +78,8 @@
 // answered as a 409 listing every sentence, and "no container on two groups
 // the same day", a 400 at the entry. Both are applied here to the shapes the
 // routes hand in, under the scheme's row lock the routes take first.
+import { fitsOf } from "@waste/db/commands/fleet-fit"
+import { carriesFraction, fractionsCarried, noCompartmentFor } from "@waste/domain/resources/fleet-fit"
 import type { CollectionGroup, GenerationMatchStamp, RouteScheme, SchemeGeneration, SchemeSeason, StopMatchingRule } from "@waste/contracts/route-schemes"
 import type { Tx } from "@waste/db/client"
 import { validOn } from "@waste/db/query/valid-on"
@@ -578,6 +580,34 @@ export async function requireFleetThere(tx: Tx, scope: Scope, scheme: { validFro
     return day === undefined ? [] : [{ vehicleId: crew.vehicleId, driverId: crew.driverId, days: oneDay(day) }]
   })
   await refuseCrewsAway(tx, scope, asked, "a collection group")
+}
+
+/** "NR-12 has no compartment for Residual waste, which the group collects": a rule group's fraction its vehicle does not carry. */
+export const groupFractionUncarried = (vehicle: string, fraction: string): string => `${noCompartmentFor(vehicle, fraction)}, which the group collects`
+
+/**
+ * A rule group naming a vehicle names one that carries every fraction its
+ * rule matches (O7 of #290's first fleet rule, `fractionsCarried`): a vehicle
+ * whose compartments name none carries any. Refused as a 400 at `path` —
+ * the vehicle where the body moved it, the rule's fractions where the rule
+ * moved — in the fleet's words, since generation would otherwise plan routes
+ * the office's assign then refuses. A manual group's containers, and the
+ * container types and weights, are judged by assign on its routes.
+ */
+export async function requireGroupCarries(
+  tx: Tx,
+  companyId: string,
+  group: { vehicleId?: string | null; rule?: { wasteFractionIds: readonly string[] } | null },
+  path: string,
+): Promise<void> {
+  if (group.vehicleId == null || group.rule == null) return
+  const fit = (await fitsOf(tx, companyId, [group.vehicleId])).get(group.vehicleId)
+  if (fit === undefined) return
+  const carried = fractionsCarried(fit.compartments)
+  const missing = group.rule.wasteFractionIds.find((id) => !carriesFraction(carried, id))
+  if (missing === undefined) return
+  const [named] = await tx.select({ name: wasteFraction.name }).from(wasteFraction).where(and(eq(wasteFraction.companyId, companyId), eq(wasteFraction.id, missing))).limit(1)
+  throw invalidRequest("body", [{ path, message: groupFractionUncarried(fit.label, named?.name ?? missing) }])
 }
 
 /**
