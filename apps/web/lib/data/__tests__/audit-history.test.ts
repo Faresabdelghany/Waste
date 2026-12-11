@@ -72,7 +72,15 @@ describe("a row's history", () => {
     assert.deepEqual(entry.lines[0].changes, [
       { label: "Payer customer", before: "Østerbro Boligselskab", after: "Nordhavn Ejendomme" },
       { label: "Price list", before: "0199a000-0000-7000-8000-0000000000ff", after: null },
-      { label: "Valid to", before: "2027-01-01", after: null },
+      { label: "Valid to", before: "2026-12-31", after: null },
+    ])
+  })
+
+  test("a period's end is its last day in, as the record's facts say it, never the log's first day out", () => {
+    const [entry] = read([event({ changed: { valid_from: ["2026-11-01", "2026-11-01"], valid_to: [null, "2027-02-01"] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Valid from", before: "2026-11-01", after: "2026-11-01" },
+      { label: "Valid to", before: null, after: "2027-01-31" },
     ])
   })
 

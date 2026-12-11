@@ -7,8 +7,10 @@
 // lists the columns that moved, in words, a reference named by the row it
 // points at where the store holds that row, and the column naming the row
 // itself — a set row's parent — left out, since the whole history is the
-// row's.
+// row's. A period's end is said as its last day in, never the wire's first
+// day out.
 import type { AuditEvent } from "@waste/contracts/audit"
+import { lastDayIn } from "@waste/domain/periods"
 import { capitalised } from "@/lib/format/words"
 import { statusLabel } from "@/lib/records/fields"
 
@@ -34,6 +36,9 @@ function labelOf(column: string): string {
 /** A `timestamptz` as the log spells it (`2026-12-11T16:08:41.706+00:00`): an instant, never a bare day. */
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/
 
+/** A day as the database keeps it, which a period's end is. */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
 /** How a column's value reads: a reference by the row's name, a status in words, an instant on the project's clock as the entry's own. */
 type Reading = { nameOf: HistoryReading["nameOf"]; instant: (value: string) => string }
 
@@ -42,6 +47,8 @@ function valueOf(column: string, value: unknown, { nameOf, instant }: Reading): 
   if (typeof value === "string") {
     if (column.endsWith("_id")) return nameOf(value) ?? value
     if (INSTANT.test(value)) return instant(value)
+    // A period's `valid_to` is its first day out (ADR-0005); a person reads every end as its last day in, as the record's facts and forms do.
+    if (column === "valid_to" && ISO_DAY.test(value)) return lastDayIn(value)
     return column === "status" ? statusLabel(value) : value
   }
   if (typeof value === "boolean") return value ? "Yes" : "No"
