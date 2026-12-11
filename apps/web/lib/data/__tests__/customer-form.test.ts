@@ -9,7 +9,7 @@ import { CUSTOMER_FIELDS_ON_API, CUSTOMERS_MODULE, customerFormSchemaOnApi } fro
 
 const registered = getBusinessFormSchema(CUSTOMERS_MODULE.workspaceId, CUSTOMERS_MODULE.moduleId)
 
-const fieldIds = (sections: { fields: { id: string }[] }[]) => sections.flatMap((section) => section.fields.map((field) => field.id))
+const fieldIds = (sections: readonly { readonly fields: readonly { id: string }[] }[]) => sections.flatMap((section) => section.fields.map((field) => field.id))
 
 describe("customerFormSchemaOnApi", () => {
   test("keeps the customer's kind, name and details, in the registry's order", () => {
