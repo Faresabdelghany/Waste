@@ -56,6 +56,13 @@ describe("the landing", () => {
     assert.equal(landingOf({ ...OFFICE, role: { key: null, grants: [{ moduleKey: "configure.access", actions: ["view"] }] } }), "/operate")
   })
 
+  test("an account of the Driver role lands on the driver's app before a Driver names its Login, where the app says why; a provider's comes to its workspace first", () => {
+    const driverRole = { role: { key: "driver", grants: SYSTEM_ROLES.find((role) => role.key === "driver")?.grants ?? [] } }
+    assert.equal(landingOf({ ...OFFICE, ...driverRole }), "/driver")
+    assert.equal(landingOf({ ...DRIVER, ...driverRole }), "/driver")
+    assert.equal(landingOf({ ...PROVIDER, ...driverRole }), "/service-provider-workspace")
+  })
+
   test("a provider's driver is a driver first: the phone is where the work is", () => {
     assert.equal(landingOf(PROVIDERS_DRIVER), "/driver")
   })
