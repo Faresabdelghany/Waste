@@ -79,7 +79,7 @@ import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 import { UNREACHABLE_STATUS, type ApiClient } from "../client"
-import { ApiProblem, genericProblem, isAccountRefusal, problemOfError, type Problem } from "../problem"
+import { ApiProblem, genericProblem, isAccountRefusal, isGrantRefusal, problemOfError, type Problem } from "../problem"
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
@@ -671,6 +671,13 @@ export type ReadOptions = {
    * rows of those ahead of it (#649).
    */
   turn?: Promise<unknown>
+  /**
+   * The person's grants are not known — `/me` could not be read — so the
+   * module was asked for blind (`MODULES_WITHOUT_ME`): the API refusing the
+   * role's view of it is then the answer `viewableModules` would have given,
+   * and the module is not granted, never failed (#679).
+   */
+  grantsUnknown?: boolean
 }
 
 /**
@@ -686,11 +693,15 @@ export const READ_RETRY_DELAYS_MS: readonly number[] = [300, 1_000]
 
 const failedOnTheWay = (error: unknown): boolean => error instanceof ApiProblem && (error.problem.status === UNREACHABLE_STATUS || error.problem.status >= 500)
 
-/** The module's lists, asked again after each delay while the failure is on the way; undefined once the session ended during a wait. */
-async function listModuleAgain(client: ApiClient, module: ServerModule, alive: () => boolean, delays: readonly number[]): Promise<ModuleLists | undefined> {
+/**
+ * `ask`, asked again after each delay while its failure is on the way
+ * (`READ_RETRY_DELAYS_MS`): a module's lists, and the session's `/me` (#679);
+ * undefined once the session ended during a wait.
+ */
+export async function askedAgain<T>(ask: () => Promise<T>, alive: () => boolean, delays: readonly number[]): Promise<T | undefined> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await listModule(client, module)
+      return await ask()
     } catch (error) {
       const delay = delays[attempt]
       if (delay === undefined || !failedOnTheWay(error)) throw error
@@ -709,15 +720,17 @@ async function listModuleAgain(client: ApiClient, module: ServerModule, alive: (
  * `alive` says the session is over nothing is written, not even the
  * `loading` mark, which would land in the next session's store. The account's
  * own refusal is written nowhere either, since it has ended the session and
- * /login says why. The problem comes back for the caller to report.
+ * /login says why. The problem comes back for the caller to report, but for
+ * a module asked for blind (`grantsUnknown`) whose view the API refuses the
+ * role: not granted, as `/me` would have said, and nothing to report.
  */
-export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn }: ReadOptions): Promise<Problem | null> {
+export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn, grantsUnknown = false }: ReadOptions): Promise<Problem | null> {
   if (!alive()) return null
   const key = moduleKeyOf(module.workspaceId, module.moduleId)
   store.set((state) => new Map(state).set(key, loading(state.get(key) ?? IDLE)))
   try {
     const started = store.getSnapshot()
-    const lists = await fetchSlot(() => listModuleAgain(client, module, alive, retryDelaysMs))
+    const lists = await fetchSlot(() => askedAgain(() => listModule(client, module), alive, retryDelaysMs))
     if (lists === undefined || !alive()) return null
     await turn
     if (!alive()) return null
@@ -733,6 +746,10 @@ export async function readModuleInto(store: ServerStore, client: ApiClient, modu
     return null
   } catch (error) {
     const problem = problemOfError(error)
+    if (grantsUnknown && isGrantRefusal(problem)) {
+      if (alive()) store.set((state) => new Map(state).set(key, notGranted(key)))
+      return null
+    }
     if (alive() && !isAccountRefusal(problem)) store.set((state) => new Map(state).set(key, loadFailed(state.get(key) ?? IDLE, problem)))
     return problem
   }
