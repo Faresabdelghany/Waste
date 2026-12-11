@@ -7,7 +7,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { RoleCreate, RoleGrants, UserInvite, type Role, type User } from "@waste/contracts/access"
+import { RoleCreate, RoleGrants, UserInvite, UserPatch, type Role, type User } from "@waste/contracts/access"
 import type { Company, Project, ServiceProvider } from "@waste/contracts/organisation"
 import { systemRoleKept } from "@waste/domain/access/system-roles"
 
@@ -17,8 +17,11 @@ import {
   accessChanged,
   COMPANY_ADMINISTRATOR_ROLE_ID,
   coversEveryProject,
+  editedUserRecord,
   inviteRecord,
   newRoleRecord,
+  userEditDraftOf,
+  userEditMissing,
   pilotEmptyState,
   projectPickerOptions,
   providerPickerOptions,
@@ -422,5 +425,60 @@ describe("New role's missing parts", () => {
     assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "", description: "Depot work" }), "Add a scope.")
     assert.equal(newRoleMissing({ name: " ", scope: "", description: "" }), "Add the role name, a scope and the description.")
     assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "Company", description: "Depot work" }), null)
+  })
+})
+
+describe("the patch Edit user sends", () => {
+  const patchOf = (before: typeof madsRecord, after: typeof madsRecord) => userAdapter.toPatchBody?.(before, after, invitedContext())
+  const dispatcherOption = { id: dispatcherRecord.id, name: "Dispatcher" }
+  const copenhagenOption = { id: copenhagenRecord.id, name: "Copenhagen Central" }
+  const harborOption = { id: harborRecord.id, name: "Harbor Commercial" }
+
+  test("starts from the account as it stands: its name, role and projects by the pickers' ids", () => {
+    assert.deepEqual(userEditDraftOf(madsRecord), { fullName: "Mads Jensen", roleId: dispatcherRecord.id, accessKind: "projects", projectIds: [copenhagenRecord.id], providerId: "" })
+    assert.equal(userEditDraftOf(oliviaRecord).accessKind, "all-projects")
+    assert.deepEqual({ kind: userEditDraftOf(larsRecord).accessKind, provider: userEditDraftOf(larsRecord).providerId }, { kind: "service-provider", provider: nordrenRecord.id })
+  })
+
+  test("a name changed alone is the name alone: the role and the access are left as they stand", () => {
+    const after = editedUserRecord(madsRecord, { fullName: " Mads B. Jensen ", role: dispatcherOption, access: { kind: "projects", projects: [copenhagenOption] } })
+    const body = patchOf(madsRecord, after)
+    assert.deepEqual(body, { fullName: "Mads B. Jensen" })
+    assert.ok(UserPatch.safeParse(body).success)
+  })
+
+  test("another role is its server id", () => {
+    const after = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: { id: nightShiftRecord.id, name: "Night Dispatch" }, access: { kind: "projects", projects: [copenhagenOption] } })
+    assert.deepEqual(patchOf(madsRecord, after), { roleId: nightShift.id })
+  })
+
+  test("projects ticked or unticked send the access whole, as the projects' server ids", () => {
+    const after = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "projects", projects: [copenhagenOption, harborOption] } })
+    const body = patchOf(madsRecord, after)
+    assert.deepEqual(body, { projectIds: [copenhagen.id, harbor.id] })
+    assert.ok(UserPatch.safeParse(body).success)
+    assert.equal(after.facts.Projects, "Copenhagen Central, Harbor Commercial")
+  })
+
+  test("every project, or a provider, is the one way named and no other", () => {
+    const everyProject = patchOf(madsRecord, editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "all-projects" } }))
+    assert.deepEqual(everyProject, { allProjects: true })
+    const provider = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "service-provider", provider: { id: nordrenRecord.id, name: "NordRen ApS" } } })
+    assert.deepEqual(patchOf(madsRecord, provider), { serviceProviderId: nordren.id })
+    assert.equal(provider.facts["Service provider"], "NordRen ApS")
+    // And back from a provider to projects: the provider is dropped from the record, not kept beside them.
+    const back = editedUserRecord(larsRecord, { fullName: "Lars Mikkelsen", role: { id: nightShiftRecord.id, name: "Night Dispatch" }, access: { kind: "projects", projects: [copenhagenOption] } })
+    assert.equal(back.serviceProviderId, undefined)
+    assert.equal(back.facts["Service provider"], undefined)
+    assert.deepEqual(patchOf(larsRecord, back), { projectIds: [copenhagen.id] })
+  })
+
+  test("nothing moved is no patch at all", () => {
+    assert.equal(patchOf(oliviaRecord, editedUserRecord(oliviaRecord, { fullName: "Olivia Larsen", role: { id: administratorRecord.id, name: "Company Administrator" }, access: { kind: "all-projects" } })), null)
+  })
+
+  test("what is missing is named before anything is sent", () => {
+    assert.equal(userEditMissing({ fullName: " ", role: undefined, accessKind: "projects", access: null }), "Add the full name, a role and at least one project.")
+    assert.equal(userEditMissing({ fullName: "Mads", role: dispatcherOption, accessKind: "all-projects", access: { kind: "all-projects" } }), null)
   })
 })
