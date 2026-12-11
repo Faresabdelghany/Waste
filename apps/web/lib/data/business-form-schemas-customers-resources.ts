@@ -1819,7 +1819,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Sensor",
     title: "New sensor",
     description: "A fill-level sensor the company owns, by the identifier its network knows it by: the key a vendor's integration sends its readings under.",
-    submitLabel: "Save sensor",
+    submitLabel: "Add sensor",
     nameField: "identifier",
     contextFieldIds: ["projectId", "network"],
     sections: [
