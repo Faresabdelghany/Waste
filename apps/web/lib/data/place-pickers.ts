@@ -9,6 +9,7 @@
 // (#673), as the API judges them.
 import { isTrailerRecord } from "@/lib/modules/fleet"
 import { splitList } from "@/lib/prototype/record-values"
+import { containerServesAhead } from "@/lib/prototype/route-schemes/matching"
 
 import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormValues } from "./business-form-types"
@@ -78,6 +79,18 @@ export function fleetAndPlaceRows(fieldId: string, rows: FleetAndPlaces, project
     default:
       return undefined
   }
+}
+
+/**
+ * The containers Add stop offers for a stop at a container (#111): a stop
+ * empties, repairs or takes away a container where its placement serves on
+ * the route's service date, so a container no placement serves today or
+ * later is left out — the API refuses it as having no place to collect it
+ * at. A delivery brings a container from stock, which serves nowhere yet, so
+ * it is offered every container.
+ */
+export function stopContainerRows(records: readonly BusinessRecord[], service: unknown): BusinessRecord[] {
+  return service === "deliver" ? [...records] : records.filter(containerServesAhead)
 }
 
 /**

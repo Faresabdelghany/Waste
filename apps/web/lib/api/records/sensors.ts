@@ -70,7 +70,7 @@ export function toSensorRecord(sensor: Sensor, context: MappingContext): RecordF
     Container: pairing === null || container === undefined ? "Not paired today" : pairingLine(pairing, container),
     "Fill level": reading === null ? "No reading yet" : `${reading.fillPercent}%`,
     "Last measurement": reading === null ? "Never" : shownOn(reading.measuredAt, timezone),
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   if (reading?.batteryPercent != null) facts.Battery = `${reading.batteryPercent}%`
   if (reading?.rssiDbm != null) facts.RSSI = `${reading.rssiDbm} dBm`

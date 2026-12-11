@@ -143,10 +143,12 @@ export function toTicketRecord(ticket: Ticket, context: MappingContext): RecordF
     Due: ticket.dueAt === null ? "None" : shownOn(ticket.dueAt, project.timezone),
     // As the list was read: a ticket that falls due while the list is open reads overdue at the next read.
     [TICKET_SLA_FACT]: SLA_STATE_LABELS[slaStateOf(ticket, context.now ?? new Date())],
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   for (const link of links) facts[link.fact] = link.name
   if (ticket.resolution !== null) facts.Resolution = statusLabel(ticket.resolution)
+  // The product its completion named its work charged at (#291 C3); none when the type's or the kind's charge applies.
+  if (ticket.chargeProductId !== null) facts["Charged at"] = nameVia(context, "product", ticket.chargeProductId)
   if (ticket.recollectionRouteId !== null) facts["Re-collection route"] = nameVia(context, "route", ticket.recollectionRouteId)
   if (ticket.recollectionPickupId !== null) facts["Re-collection stop"] = nameVia(context, "pickup", ticket.recollectionPickupId)
   // The stop the office booked to answer it (O3c of #290): the latest booking.

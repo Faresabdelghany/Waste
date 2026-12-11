@@ -48,7 +48,7 @@ import { KEY_MAX, SLUG_PATTERN } from "@waste/domain/text"
 import { moduleAt } from "@/lib/modules/keys"
 import { splitList } from "@/lib/prototype/record-values"
 
-import type { BusinessFormSchema, BusinessFormValues } from "./business-form-types"
+import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { type BusinessRecord } from "./business-modules"
 import { MASTER_DATA_KIND_DETAILS, MASTER_DATA_KIND_KEY, masterDataKindOf, type MasterDataKind } from "./master-data-kinds"
 
@@ -132,6 +132,23 @@ export type MasterDataLookups = {
   containerTypeName: (containerTypeId: string) => string | undefined
   /** A contaminant code's fractions by name; absent where the caller has none to name. */
   wasteFractionName?: (wasteFractionId: string) => string | undefined
+}
+
+/** The records a pane's relation fields offer, each kind's live rows. */
+export type MasterDataRelations = {
+  projects: readonly Pick<BusinessRecord, "id" | "name">[]
+  containerTypes: readonly Pick<BusinessRecord, "id" | "name">[]
+  wasteFractions: readonly Pick<BusinessRecord, "id" | "name">[]
+}
+
+/** What a master-data form's field offers: a relation field its kind's rows, by web id and name; any other field its own options. */
+export function masterDataRelationOptions(field: Pick<BusinessFormField, "id" | "options">, relations: MasterDataRelations): readonly BusinessFormOption[] {
+  const named = (records: readonly Pick<BusinessRecord, "id" | "name">[]) => records.map((record) => ({ value: record.id, label: record.name }))
+  if (field.id === "projectId") return named(relations.projects)
+  if (field.id === "containerTypeIds") return named(relations.containerTypes)
+  // A contaminant code's fractions and a grade's one fraction.
+  if (field.id === "wasteFractionIds" || field.id === "wasteFractionId") return named(relations.wasteFractions)
+  return field.options ?? []
 }
 
 const KIND_FIELD_IDS: Readonly<Record<MasterDataKind, readonly string[]>> = {

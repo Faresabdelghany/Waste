@@ -141,14 +141,21 @@ const changeServiceAction: RecordAction<Subscription> = {
   refused: (record) => `${record.name}'s service was not changed`,
 }
 
+/** Told where a pause would outlast the subscription it pauses, whose last day in is `lastDay`. */
+export const pauseOutlasts = (lastDay: string) => `The subscription's last day is ${lastDay}: the pause ends on or before it`
+
 /** The pause: its first day as the wire's, its last day in as the form spells every end, blank for a pause until it is resumed. */
 const pauseAction: RecordAction<SubscriptionPaused> = {
-  toBody: (input) => {
+  toBody: (input, record) => {
     const validFrom = dayOf(input.from)
     if (validFrom === undefined) return refusal("from", "Pick the first day paused")
     const last = textOf(input.lastDay)
     const lastDay = last === undefined ? undefined : dayOf(last)
     if (last !== undefined && lastDay === undefined) return refusal("lastDay", "Pick the last day paused, or leave it blank")
+    // The API holds a pause inside its subscription's period, and refuses one that outlasts it by the wire's validTo.
+    const subscriptionLastDay = typed(record, "validTo")
+    if (subscriptionLastDay !== undefined && validFrom > subscriptionLastDay) return refusal("from", pauseOutlasts(subscriptionLastDay))
+    if (subscriptionLastDay !== undefined && (lastDay === undefined || lastDay > subscriptionLastDay)) return refusal("lastDay", pauseOutlasts(subscriptionLastDay))
     return { validFrom, ...(lastDay === undefined ? {} : { validTo: firstDayOut(lastDay) }) } satisfies SubscriptionPauseCreate
   },
   run: (client, serverId, body) => create<SubscriptionPaused>(client, `/subscriptions/${serverId}/pauses`, body).then((created) => created.body),

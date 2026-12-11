@@ -19,6 +19,7 @@ import {
   CHANGE_SERVICE,
   MOVE_PAUSE,
   PAUSE,
+  pauseOutlasts,
   QUANTITY_REFUSAL,
   subscriptionAdapter,
   subscriptionPauses,
@@ -92,6 +93,23 @@ describe("a pause", () => {
     assert.deepEqual(sent(cancelled.calls), [["POST", `/subscription-pauses/${PAUSE_ID}/cancel`, {}]])
     const nameless = await act(subscriptionRecord, MOVE_PAUSE, { resumeOn: "2026-11-09" }, {})
     assert.equal(nameless.calls.length, 0)
+  })
+
+  test("of a subscription that ends is refused at its field when it would outlast it, as the API would by the wire's validTo", async () => {
+    const ending = recordFrom(subscriptionAdapter, { ...subscription, validTo: "2027-01-01" }, context)
+    for (const [input, path] of [
+      [{ from: "2026-12-20", lastDay: "" }, "lastDay"],
+      [{ from: "2026-12-20", lastDay: "2027-01-01" }, "lastDay"],
+      [{ from: "2027-01-01", lastDay: "2027-01-02" }, "from"],
+    ] as const) {
+      const { outcome, calls } = await act(ending, PAUSE, input, {})
+      assert.equal(calls.length, 0, JSON.stringify(input))
+      assert.equal(outcome.kind, "refused")
+      if (outcome.kind === "refused") assert.deepEqual(outcome.problem.errors, [{ path, message: pauseOutlasts("2026-12-31") }])
+    }
+    const answer: SubscriptionPaused = { pause, stopsToRemove: [] }
+    const onItsLastDay = await act(ending, PAUSE, { from: "2026-12-20", lastDay: "2026-12-31" }, answer)
+    assert.deepEqual(sent(onItsLastDay.calls), [["POST", `/subscriptions/${subscription.id}/pauses`, { validFrom: "2026-12-20", validTo: "2027-01-01" }]], "through the subscription's last day")
   })
 
   test("of a subscription is listed by the subscription", async () => {

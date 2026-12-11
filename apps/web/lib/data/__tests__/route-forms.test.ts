@@ -10,6 +10,7 @@ import { PickupAdd, PickupCorrection, PickupRemove, type Pickup } from "@waste/c
 import { RouteAssign, RouteCancel, RouteReschedule, type Route } from "@waste/contracts/routes"
 import { A_WORK_ORDER_OF_A_CONTAINER } from "@waste/domain/execution/office-stops"
 import { OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES } from "@waste/domain/execution/vocabulary"
+import { sameDayUnconfirmed } from "@waste/domain/execution/crew-day"
 
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../../api/records/adapter"
 import { driverAdapter } from "../../api/records/fleet"
@@ -19,14 +20,15 @@ import { ADD_STOP, ASSIGN_ROUTE, CANCEL_ROUTE, RESCHEDULE_ROUTE, routeAdapter } 
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import { AGREEMENTS_MODULE } from "../agreements"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "../allocations"
-import { isTrailerRecord } from "@/lib/modules/fleet"
+import { isTrailerRecord, vehicleRowOffered } from "@/lib/modules/fleet"
+import { placeRowOffered } from "@/lib/modules/resources"
 import { type BusinessRecord } from "../business-modules"
 import type { BusinessFormSchema } from "../business-form-types"
 import { ORGANISATION_MODULE, WAREHOUSES_MODULE } from "../containers"
 import { MASTER_DATA_MODULE } from "../master-data"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "../properties"
 import { SERVICE_PROVIDERS_MODULE } from "../provider-money"
-import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, routesToJoin } from "../routes"
+import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, routesToJoin, SAME_DAY_LABEL } from "../routes"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -73,6 +75,25 @@ describe("the vehicle pickers", () => {
     assert.equal(isTrailerRecord(row("vehicle-01a0d2a5", { resourceKind: "powered-vehicle" })), false)
     assert.equal(isTrailerRecord(row("trailer-wh12", { requiredLicenceClass: "CE" })), true)
     assert.equal(isTrailerRecord(row("vehicle-wh24", { requiredLicenceClass: "C" })), false)
+  })
+
+  test("a vehicle field offers no trailer — the route scheme quick form's Planned vehicle among them — a trailer field the trailers alone, and any other field every row", () => {
+    const trailer = row("vehicle-01a0d2a4", { resourceKind: "trailer" })
+    const truck = row("vehicle-01a0d2a5", { resourceKind: "powered-vehicle" })
+    for (const fieldId of ["vehicleId", "plannedVehicleId"]) {
+      assert.deepEqual([vehicleRowOffered(fieldId, truck), vehicleRowOffered(fieldId, trailer)], [true, false], fieldId)
+    }
+    assert.deepEqual([vehicleRowOffered("trailerId", truck), vehicleRowOffered("trailerId", trailer)], [false, true])
+    assert.deepEqual([vehicleRowOffered("assetId", truck), vehicleRowOffered("assetId", trailer)], [true, true])
+  })
+
+  test("a Departure depot offers the depots and an Unloading station the stations — the route scheme form's among them — by typed kind, else the server id's prefix", () => {
+    const depot = row("depot-01a0d2a4", { locationType: "depot" })
+    const station = row("station-01a0d2a4", { locationType: "unloading" })
+    const untyped = row("station-01a0d2a5")
+    assert.deepEqual([placeRowOffered("depotId", depot), placeRowOffered("depotId", station), placeRowOffered("depotId", untyped)], [true, false, false])
+    assert.deepEqual([placeRowOffered("unloadingStationId", depot), placeRowOffered("unloadingStationId", station), placeRowOffered("unloadingStationId", untyped)], [false, true, true])
+    assert.deepEqual([placeRowOffered("locationId", depot), placeRowOffered("locationId", station)], [true, true])
   })
 })
 
@@ -282,5 +303,20 @@ describe("the stop's dialogs", () => {
     const body = pickupAdapter.commands?.[CORRECT_PICKUP]?.toBody?.({ outcome: "failed", reason: "inaccessible", note: "Gate locked" }, stop, context)
     assert.deepEqual(body, { outcome: "failed", reason: "inaccessible", note: "Gate locked" })
     assert.ok(PickupCorrection.safeParse(body).success)
+  })
+})
+
+describe("the box that plans the crew beside another route of the day", () => {
+  const boxes = [ROUTE_CREATE_FORM, ROUTE_COMMAND_FORMS.assign, ROUTE_COMMAND_FORMS.reschedule].map((schema) => schema.sections.flatMap((section) => section.fields).find((field) => field.id === "acceptSameDay"))
+
+  test("is one label on New route, Assign and Reschedule", () => {
+    assert.deepEqual(boxes.map((box) => box?.label), [SAME_DAY_LABEL, SAME_DAY_LABEL, SAME_DAY_LABEL])
+  })
+
+  test("ends in what the API's refusal tells the office to do, so the refusal points at it", () => {
+    const refusal = sameDayUnconfirmed("Mads Jensen", "RC-1013", "RC-1230")
+    const asked = SAME_DAY_LABEL.slice(SAME_DAY_LABEL.indexOf(": ") + 2)
+    assert.equal(asked, "confirm the same day")
+    assert.ok(refusal.includes(`; ${asked} to plan Mads Jensen on both`), refusal)
   })
 })

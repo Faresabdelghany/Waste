@@ -31,10 +31,17 @@ function labelOf(column: string): string {
   return capitalised(column.replace(/_id$/, "").replaceAll("_", " "))
 }
 
-function valueOf(column: string, value: unknown, nameOf: HistoryReading["nameOf"]): string | null {
+/** A `timestamptz` as the log spells it (`2026-12-11T16:08:41.706+00:00`): an instant, never a bare day. */
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/
+
+/** How a column's value reads: a reference by the row's name, a status in words, an instant on the project's clock as the entry's own. */
+type Reading = { nameOf: HistoryReading["nameOf"]; instant: (value: string) => string }
+
+function valueOf(column: string, value: unknown, { nameOf, instant }: Reading): string | null {
   if (value === null || value === undefined) return null
   if (typeof value === "string") {
     if (column.endsWith("_id")) return nameOf(value) ?? value
+    if (INSTANT.test(value)) return instant(value)
     return column === "status" ? statusLabel(value) : value
   }
   if (typeof value === "boolean") return value ? "Yes" : "No"
@@ -45,12 +52,13 @@ function valueOf(column: string, value: unknown, nameOf: HistoryReading["nameOf"
 const OWN: Record<AuditEvent["action"], string> = { insert: "Created", update: "Changed", delete: "Deleted" }
 const OF_A_SET: Record<AuditEvent["action"], string> = { insert: "Added", update: "Changed", delete: "Removed" }
 
-function lineOf(event: AuditEvent, subject: { table: string; rowId: string }, nameOf: HistoryReading["nameOf"]): HistoryLine {
+function lineOf(event: AuditEvent, subject: { table: string; rowId: string }, reading: HistoryReading): HistoryLine {
+  const values: Reading = { nameOf: reading.nameOf, instant: (value) => reading.when(value, event) }
   const own = event.table === subject.table && event.rowId === subject.rowId
   if (own && event.action !== "update") return { what: OWN[event.action], changes: [] }
   const changes = Object.entries(event.changed)
     .filter(([column, [before, after]]) => own || !(column.endsWith("_id") && (before === event.parentId || after === event.parentId) && event.parentId !== null))
-    .map(([column, [before, after]]) => ({ label: labelOf(column), before: valueOf(column, before, nameOf), after: valueOf(column, after, nameOf) }))
+    .map(([column, [before, after]]) => ({ label: labelOf(column), before: valueOf(column, before, values), after: valueOf(column, after, values) }))
   return { what: own ? OWN.update : `${OF_A_SET[event.action]} ${tableWords(event.table)}`, changes }
 }
 
@@ -65,7 +73,7 @@ export function historyEntriesOf(events: readonly AuditEvent[], subject: { table
   const entries = new Map<string, HistoryEntry>()
   for (const event of events) {
     const entry = entries.get(event.transactionId)
-    const line = lineOf(event, subject, reading.nameOf)
+    const line = lineOf(event, subject, reading)
     if (entry === undefined) {
       entries.set(event.transactionId, { key: event.transactionId, when: reading.when(event.recordedAt, event), who: whoOf(event.actor), reason: event.reason, lines: [line] })
     } else {

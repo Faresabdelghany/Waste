@@ -37,6 +37,7 @@ import {
   pointOf,
   projectMoved,
   projectServerIdOf,
+  namesOf,
   referenced,
   refusal,
   requiredText,
@@ -103,7 +104,8 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
       Opening: opening === "" ? "No hours yet" : opening,
     }
     if (point.closedOnHolidays) facts.Holidays = "Closed on the project's holidays"
-    if (fractions.length > 0) facts.Takes = fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ")
+    const takes = namesOf(fractions)
+    if (takes !== undefined) facts.Takes = takes
     if (point.exceptions.length > 0) facts.Exceptions = String(point.exceptions.length)
     if (point.publicNote !== null) facts["Public note"] = point.publicNote
     if (project.name !== undefined) facts.Project = project.name
