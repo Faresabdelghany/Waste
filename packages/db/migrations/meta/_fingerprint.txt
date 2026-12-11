@@ -1925,6 +1925,67 @@ index wms.invoice_reminder invoice_reminder_message_id_idx CREATE INDEX invoice_
 index wms.invoice_reminder invoice_reminder_pkey CREATE UNIQUE INDEX invoice_reminder_pkey ON wms.invoice_reminder USING btree (id)
 index wms.invoice_reminder invoice_reminder_project_key CREATE UNIQUE INDEX invoice_reminder_project_key ON wms.invoice_reminder USING btree (company_id, project_id, id)
 policy wms.invoice_reminder invoice_reminder_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.lead kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.lead 1 id uuid not-null default=wms.uuidv7()
+column wms.lead 2 company_id uuid not-null
+column wms.lead 3 project_id uuid not-null
+column wms.lead 4 created_at timestamp with time zone not-null default=now()
+column wms.lead 5 updated_at timestamp with time zone not-null default=now()
+column wms.lead 6 number integer not-null
+column wms.lead 7 kind text not-null
+column wms.lead 8 name text not-null
+column wms.lead 9 registration_number text
+column wms.lead 10 email text
+column wms.lead 11 phone text
+column wms.lead 12 billing_address text
+column wms.lead 13 source text not-null
+column wms.lead 14 status text not-null default='open'::text
+column wms.lead 15 customer_id uuid
+column wms.lead 16 notes text
+column wms.lead 17 lost_reason text
+constraint wms.lead lead_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.lead lead_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
+constraint wms.lead lead_email_lowercase CHECK ((email = lower(email)))
+constraint wms.lead lead_kind_one_of CHECK ((kind = ANY (ARRAY['person'::text, 'organisation'::text])))
+constraint wms.lead lead_lost_shape CHECK (((status = 'lost'::text) = (lost_reason IS NOT NULL)))
+constraint wms.lead lead_name_given CHECK ((length(btrim(name)) > 0))
+constraint wms.lead lead_number_key UNIQUE (company_id, number)
+constraint wms.lead lead_pkey PRIMARY KEY (id)
+constraint wms.lead lead_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.lead lead_project_key UNIQUE (company_id, project_id, id)
+constraint wms.lead lead_source_one_of CHECK ((source = ANY (ARRAY['phone'::text, 'email'::text, 'web-form'::text, 'referral'::text, 'tender'::text, 'walk-in'::text, 'other'::text])))
+constraint wms.lead lead_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'qualified'::text, 'won'::text, 'lost'::text])))
+constraint wms.lead lead_won_shape CHECK (((status <> 'won'::text) OR (customer_id IS NOT NULL)))
+index wms.lead lead_customer_id_idx CREATE INDEX lead_customer_id_idx ON wms.lead USING btree (company_id, customer_id)
+index wms.lead lead_number_key CREATE UNIQUE INDEX lead_number_key ON wms.lead USING btree (company_id, number)
+index wms.lead lead_pkey CREATE UNIQUE INDEX lead_pkey ON wms.lead USING btree (id)
+index wms.lead lead_project_id_idx CREATE INDEX lead_project_id_idx ON wms.lead USING btree (company_id, project_id)
+index wms.lead lead_project_key CREATE UNIQUE INDEX lead_project_key ON wms.lead USING btree (company_id, project_id, id)
+trigger wms.lead lead_audit_trail enabled=O CREATE TRIGGER lead_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.lead FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.lead lead_touch_updated_at enabled=O CREATE TRIGGER lead_touch_updated_at BEFORE UPDATE ON wms.lead FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.lead lead_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.lead_activity kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
+column wms.lead_activity 1 id uuid not-null default=wms.uuidv7()
+column wms.lead_activity 2 company_id uuid not-null
+column wms.lead_activity 3 project_id uuid not-null
+column wms.lead_activity 4 recorded_at timestamp with time zone not-null default=now()
+column wms.lead_activity 5 lead_id uuid not-null
+column wms.lead_activity 6 kind text not-null
+column wms.lead_activity 7 occurred_at timestamp with time zone not-null
+column wms.lead_activity 8 summary text not-null
+column wms.lead_activity 9 recorded_by uuid not-null
+constraint wms.lead_activity lead_activity_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.lead_activity lead_activity_kind_one_of CHECK ((kind = ANY (ARRAY['call'::text, 'email'::text, 'meeting'::text, 'site-visit'::text, 'note'::text])))
+constraint wms.lead_activity lead_activity_lead_id_fk FOREIGN KEY (company_id, project_id, lead_id) REFERENCES wms.lead(company_id, project_id, id)
+constraint wms.lead_activity lead_activity_pkey PRIMARY KEY (id)
+constraint wms.lead_activity lead_activity_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.lead_activity lead_activity_recorded_by_fk FOREIGN KEY (company_id, recorded_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.lead_activity lead_activity_summary_given CHECK ((length(btrim(summary)) > 0))
+index wms.lead_activity lead_activity_lead_id_idx CREATE INDEX lead_activity_lead_id_idx ON wms.lead_activity USING btree (company_id, lead_id, id)
+index wms.lead_activity lead_activity_pkey CREATE UNIQUE INDEX lead_activity_pkey ON wms.lead_activity USING btree (id)
+index wms.lead_activity lead_activity_project_id_idx CREATE INDEX lead_activity_project_id_idx ON wms.lead_activity USING btree (company_id, project_id)
+index wms.lead_activity lead_activity_recorded_by_idx CREATE INDEX lead_activity_recorded_by_idx ON wms.lead_activity USING btree (company_id, recorded_by)
+policy wms.lead_activity lead_activity_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.maintenance_order kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.maintenance_order 1 id uuid not-null default=wms.uuidv7()
 column wms.maintenance_order 2 company_id uuid not-null
@@ -2924,6 +2985,121 @@ index wms.property_party property_party_property_id_idx CREATE INDEX property_pa
 trigger wms.property_party property_party_audit_trail enabled=O CREATE TRIGGER property_party_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.audit_row('property', 'property_id')
 trigger wms.property_party property_party_touch_updated_at enabled=O CREATE TRIGGER property_party_touch_updated_at BEFORE UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.property_party property_party_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.quotation kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.quotation 1 id uuid not-null default=wms.uuidv7()
+column wms.quotation 2 company_id uuid not-null
+column wms.quotation 3 project_id uuid not-null
+column wms.quotation 4 created_at timestamp with time zone not-null default=now()
+column wms.quotation 5 updated_at timestamp with time zone not-null default=now()
+column wms.quotation 6 number integer not-null
+column wms.quotation 7 lead_id uuid not-null
+column wms.quotation 8 status text not-null default='draft'::text
+column wms.quotation 9 currency text not-null
+column wms.quotation 10 price_list_id uuid
+column wms.quotation 11 billing_cadence text not-null
+column wms.quotation 12 service_starts_on date
+column wms.quotation 13 offered_from date
+column wms.quotation 14 offered_to date
+column wms.quotation 15 notes text
+column wms.quotation 16 sent_at timestamp with time zone
+column wms.quotation 17 sent_by uuid
+column wms.quotation 18 sent_to text
+column wms.quotation 19 message_id uuid
+column wms.quotation 20 accepted_by text
+column wms.quotation 21 accepted_on date
+column wms.quotation 22 acceptance_channel text
+column wms.quotation 23 acceptance_recorded_by uuid
+column wms.quotation 24 customer_id uuid
+column wms.quotation 25 agreement_id uuid
+column wms.quotation 26 closed_reason text
+constraint wms.quotation quotation_acceptance_channel_one_of CHECK ((acceptance_channel = ANY (ARRAY['signed-copy'::text, 'email'::text, 'phone'::text, 'counter'::text])))
+constraint wms.quotation quotation_acceptance_recorded_by_fk FOREIGN KEY (company_id, acceptance_recorded_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.quotation quotation_acceptance_shape CHECK (((status = 'accepted'::text) = ((accepted_by IS NOT NULL) AND (accepted_on IS NOT NULL) AND (acceptance_channel IS NOT NULL) AND (acceptance_recorded_by IS NOT NULL) AND (customer_id IS NOT NULL) AND (agreement_id IS NOT NULL))))
+constraint wms.quotation quotation_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
+constraint wms.quotation quotation_billing_cadence_one_of CHECK ((billing_cadence = ANY (ARRAY['monthly'::text, 'quarterly'::text, 'annual'::text, 'manual'::text])))
+constraint wms.quotation quotation_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.quotation quotation_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
+constraint wms.quotation quotation_lead_id_fk FOREIGN KEY (company_id, project_id, lead_id) REFERENCES wms.lead(company_id, project_id, id)
+constraint wms.quotation quotation_number_key UNIQUE (company_id, number)
+constraint wms.quotation quotation_offer_shape CHECK (((offered_from IS NULL) OR (offered_to IS NULL) OR (offered_to > offered_from)))
+constraint wms.quotation quotation_pkey PRIMARY KEY (id)
+constraint wms.quotation quotation_price_list_id_fk FOREIGN KEY (company_id, project_id, price_list_id) REFERENCES wms.price_list(company_id, project_id, id)
+constraint wms.quotation quotation_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.quotation quotation_project_key UNIQUE (company_id, project_id, id)
+constraint wms.quotation quotation_sent_by_fk FOREIGN KEY (company_id, sent_by) REFERENCES wms.user_account(company_id, id)
+constraint wms.quotation quotation_sent_shape CHECK (
+CASE status
+    WHEN 'draft'::text THEN ((sent_at IS NULL) AND (sent_by IS NULL) AND (offered_from IS NULL))
+    WHEN 'withdrawn'::text THEN ((sent_at IS NULL) = (offered_from IS NULL))
+    ELSE ((sent_at IS NOT NULL) AND (sent_by IS NOT NULL) AND (offered_from IS NOT NULL) AND (offered_to IS NOT NULL) AND (service_starts_on IS NOT NULL))
+END)
+constraint wms.quotation quotation_status_one_of CHECK ((status = ANY (ARRAY['draft'::text, 'sent'::text, 'accepted'::text, 'declined'::text, 'withdrawn'::text])))
+index wms.quotation quotation_agreement_id_idx CREATE INDEX quotation_agreement_id_idx ON wms.quotation USING btree (company_id, agreement_id)
+index wms.quotation quotation_customer_id_idx CREATE INDEX quotation_customer_id_idx ON wms.quotation USING btree (company_id, customer_id)
+index wms.quotation quotation_lead_id_idx CREATE INDEX quotation_lead_id_idx ON wms.quotation USING btree (company_id, lead_id)
+index wms.quotation quotation_message_id_idx CREATE INDEX quotation_message_id_idx ON wms.quotation USING btree (company_id, message_id)
+index wms.quotation quotation_number_key CREATE UNIQUE INDEX quotation_number_key ON wms.quotation USING btree (company_id, number)
+index wms.quotation quotation_pkey CREATE UNIQUE INDEX quotation_pkey ON wms.quotation USING btree (id)
+index wms.quotation quotation_price_list_id_idx CREATE INDEX quotation_price_list_id_idx ON wms.quotation USING btree (company_id, price_list_id)
+index wms.quotation quotation_project_id_idx CREATE INDEX quotation_project_id_idx ON wms.quotation USING btree (company_id, project_id)
+index wms.quotation quotation_project_key CREATE UNIQUE INDEX quotation_project_key ON wms.quotation USING btree (company_id, project_id, id)
+trigger wms.quotation quotation_audit_trail enabled=O CREATE TRIGGER quotation_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.quotation FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.quotation quotation_touch_updated_at enabled=O CREATE TRIGGER quotation_touch_updated_at BEFORE UPDATE ON wms.quotation FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.quotation quotation_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.quotation_line kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.quotation_line 1 id uuid not-null default=wms.uuidv7()
+column wms.quotation_line 2 company_id uuid not-null
+column wms.quotation_line 3 project_id uuid not-null
+column wms.quotation_line 4 created_at timestamp with time zone not-null default=now()
+column wms.quotation_line 5 updated_at timestamp with time zone not-null default=now()
+column wms.quotation_line 6 quotation_id uuid not-null
+column wms.quotation_line 7 position integer not-null
+column wms.quotation_line 8 product_id uuid not-null
+column wms.quotation_line 9 quantity integer not-null
+column wms.quotation_line 10 property_id uuid
+column wms.quotation_line 11 shared_collection_point_id uuid
+column wms.quotation_line 12 note text
+column wms.quotation_line 13 unit_price_minor integer
+column wms.quotation_line 14 net_minor integer
+column wms.quotation_line 15 vat_percent integer
+column wms.quotation_line 16 vat_minor integer
+column wms.quotation_line 17 block_reason text
+column wms.quotation_line 18 price_list_id uuid
+column wms.quotation_line 19 priced_on date not-null
+column wms.quotation_line 20 planning_area_id uuid
+column wms.quotation_line 21 price_list_row_id uuid
+column wms.quotation_line 22 matched text[] not-null default='{}'::text[]
+constraint wms.quotation_line quotation_line_block_reason_one_of CHECK ((block_reason = ANY (ARRAY['no-subscription'::text, 'agreement-draft'::text, 'no-price-list'::text, 'no-price-row'::text, 'no-product'::text, 'no-vat-rate'::text, 'amount-too-large'::text])))
+constraint wms.quotation_line quotation_line_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.quotation_line quotation_line_pkey PRIMARY KEY (id)
+constraint wms.quotation_line quotation_line_place_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
+constraint wms.quotation_line quotation_line_planning_area_id_fk FOREIGN KEY (company_id, project_id, planning_area_id) REFERENCES wms.planning_area(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_position_positive CHECK (("position" > 0))
+constraint wms.quotation_line quotation_line_price_list_id_fk FOREIGN KEY (company_id, project_id, price_list_id) REFERENCES wms.price_list(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_price_list_row_id_fk FOREIGN KEY (company_id, project_id, price_list_row_id) REFERENCES wms.price_list_row(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_priced_shape CHECK (
+CASE
+    WHEN (block_reason IS NULL) THEN ((unit_price_minor IS NOT NULL) AND (net_minor IS NOT NULL) AND (vat_percent IS NOT NULL) AND (vat_minor IS NOT NULL) AND (price_list_row_id IS NOT NULL))
+    ELSE ((unit_price_minor IS NULL) AND (net_minor IS NULL) AND (vat_percent IS NULL) AND (vat_minor IS NULL) AND (price_list_row_id IS NULL))
+END)
+constraint wms.quotation_line quotation_line_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.quotation_line quotation_line_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_quantity_positive CHECK ((quantity > 0))
+constraint wms.quotation_line quotation_line_quotation_id_fk FOREIGN KEY (company_id, project_id, quotation_id) REFERENCES wms.quotation(company_id, project_id, id)
+constraint wms.quotation_line quotation_line_quotation_id_position_key UNIQUE (company_id, quotation_id, "position")
+constraint wms.quotation_line quotation_line_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
+index wms.quotation_line quotation_line_pkey CREATE UNIQUE INDEX quotation_line_pkey ON wms.quotation_line USING btree (id)
+index wms.quotation_line quotation_line_planning_area_id_idx CREATE INDEX quotation_line_planning_area_id_idx ON wms.quotation_line USING btree (company_id, planning_area_id)
+index wms.quotation_line quotation_line_price_list_id_idx CREATE INDEX quotation_line_price_list_id_idx ON wms.quotation_line USING btree (company_id, price_list_id)
+index wms.quotation_line quotation_line_price_list_row_id_idx CREATE INDEX quotation_line_price_list_row_id_idx ON wms.quotation_line USING btree (company_id, price_list_row_id)
+index wms.quotation_line quotation_line_product_id_idx CREATE INDEX quotation_line_product_id_idx ON wms.quotation_line USING btree (company_id, product_id)
+index wms.quotation_line quotation_line_property_id_idx CREATE INDEX quotation_line_property_id_idx ON wms.quotation_line USING btree (company_id, property_id)
+index wms.quotation_line quotation_line_quotation_id_position_key CREATE UNIQUE INDEX quotation_line_quotation_id_position_key ON wms.quotation_line USING btree (company_id, quotation_id, "position")
+index wms.quotation_line quotation_line_shared_collection_point_id_idx CREATE INDEX quotation_line_shared_collection_point_id_idx ON wms.quotation_line USING btree (company_id, shared_collection_point_id)
+trigger wms.quotation_line quotation_line_audit_trail enabled=O CREATE TRIGGER quotation_line_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.quotation_line FOR EACH ROW EXECUTE FUNCTION wms.audit_row('quotation', 'quotation_id')
+trigger wms.quotation_line quotation_line_touch_updated_at enabled=O CREATE TRIGGER quotation_line_touch_updated_at BEFORE UPDATE ON wms.quotation_line FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.quotation_line quotation_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.refund kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
 column wms.refund 1 id uuid not-null default=wms.uuidv7()
 column wms.refund 2 company_id uuid not-null
@@ -5538,4 +5714,5 @@ journal 1797001395116 e75b3235fe1e4ee1f85bc31c1bbfa63569be3dc7c17f6021d872135baf
 journal 1797003994618 4fb01205737d6611d551287296c956e4e7cc69a95f7e21d1998941de596b808b
 journal 1797004281921 c17b270eb51f1133a764836e99f85f2bf47ce909f6e110a88d0a4bdead1a1631
 journal 1797004847137 b8875e92de3f5c0224bd956812251d97d09e8a554d2cb1f1cb1e247fca37a959
+journal 1797023405477 0971cce8f2b9e93bd5d840ee68867c696982cfca5e167c9ae7f53e1d2cb0fe6d
 pgboss-version 42

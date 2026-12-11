@@ -56,7 +56,7 @@ describe("the module manifest", () => {
 describe("a workspace's page", () => {
   test("shows its tabs and its More, in the manifest's order, and nothing shown elsewhere", () => {
     assert.deepEqual(pageModuleIds("operate"), ["tickets", "bulky-bookings", "exceptions", "site-visits", "scale-house", "inspections"])
-    assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "shared", "contacts", "agreements", "applications", "site-access", "right-sizing"])
+    assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "shared", "contacts", "agreements", "applications", "site-access", "right-sizing", "sales"])
     assert.deepEqual(pageModuleIds("service-providers"), ["service-providers", "service-areas", "activities"])
     assert.deepEqual(pageModuleIds("route-studio"), Object.keys(WORKSPACES["route-studio"].modules), "every Route Studio module is on its page")
   })

@@ -96,6 +96,14 @@ _Avoid_: Request, case (that is a Ticket), exemption (that is one kind)
 The office's verdict on an Application: granted, partly granted or refused, with what it holds the customer to, the period a grant is in force, and how to appeal anything less than a grant in full. Appended, never rewritten: an appeal reopens the Application and the next Decision follows the last.
 _Avoid_: Approval (a controlled change's), ruling
 
+**Lead**:
+A prospect the office is working to win, in one project: who they are, as the Customer made from them would carry it, where they came from, and the calls, e-mails, meetings and site visits recorded on them. Open, qualified, won or lost; won only by a Quotation's acceptance, which makes the Customer or names the one the lead already was.
+_Avoid_: Prospect (as a record), opportunity, deal, contact (that is a Customer's)
+
+**Quotation**:
+An offer to a Lead: products at places, each priced by the Price Engine on the day service would start and frozen with the row that won, and the first day the offer no longer stands. Drafted, sent, then accepted, declined or withdrawn; expired is a reading of its validity, never a status. Its acceptance converts it into a Customer, an Agreement and its Subscriptions.
+_Avoid_: Quote (in UI copy), offer, estimate, proposal (that is a right-sizing's)
+
 **Service frequency**:
 The promised collection cadence — a small reusable, project-scoped frequency record (collections per week plus weeks or days between) referenced by containers and products; agreements store none of their own and display what the assigned container inherits. It constrains scheme recurrence, never generates dates.
 _Avoid_: Pickup setting, billing frequency, recurrence (the scheme's cadence)

@@ -39,6 +39,7 @@ import { holidayListRoutes } from "./routes/holiday-lists"
 import { importRoutes } from "./routes/imports"
 import { integrationRoutes } from "./routes/integrations"
 import { invoiceRoutes } from "./routes/invoices"
+import { leadRoutes } from "./routes/leads"
 import { lifecycleRoutes } from "./routes/lifecycle"
 import { liveRoutes } from "./routes/live"
 import { maintenanceRoutes } from "./routes/maintenance"
@@ -63,6 +64,7 @@ import { proofObjectRoutes } from "./routes/proof-objects"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
+import { quotationRoutes } from "./routes/quotations"
 import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
 import { rightSizingRoutes } from "./routes/right-sizing"
@@ -129,6 +131,8 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   agreementRoutes,
   moveRoutes,
   applicationRoutes,
+  leadRoutes,
+  quotationRoutes,
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,

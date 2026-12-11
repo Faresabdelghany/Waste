@@ -855,6 +855,13 @@
       "when": 1797004847137,
       "tag": "0121_settlement_statement",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797023405477,
+      "tag": "0122_quotations",
+      "breakpoints": true
     }
   ]
 }

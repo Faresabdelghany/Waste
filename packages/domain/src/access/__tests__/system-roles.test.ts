@@ -101,6 +101,14 @@ describe("the seeded system roles", () => {
     for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key), undefined, key)
   })
 
+  test("the sales pipeline (#293, M9) is the customers' workspace's: Customer Service works the leads and quotations, the administrator holds all, the roles that view the customers read them, and no provider or driver does", () => {
+    const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "customers.sales")?.actions
+    assert.deepEqual(actionsOn("customer-service"), ["view", "edit", "create"])
+    assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])
+    for (const key of ["operations-manager", "dispatcher", "route-planner", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
+    for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key), undefined, key)
+  })
+
   test("the Service Provider Activities (#474) are opened by both sides' managers and decided by the office: the Operations Manager and the provider's manager create, the foreman reads", () => {
     const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "service-providers.activities")?.actions
     assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])

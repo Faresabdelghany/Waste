@@ -89,6 +89,7 @@ import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-ar
 import { defaultTicketTypeRows } from "@waste/db/commands/company-defaults"
 import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEvent, ticketSla, ticketTeamDefault, ticketType, ticketTypeAction, ticketTypeField, ticketTypePermission } from "@waste/db/schema/resolution"
 import { application, applicationDecision } from "@waste/db/schema/applications"
+import { lead, leadActivity, quotation, quotationLine } from "@waste/db/schema/sales"
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
 import { serviceProviderActivity, serviceProviderActivityContainer, serviceProviderActivityFraction } from "@waste/db/schema/service-provider-activities"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
@@ -376,6 +377,8 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
     await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
     await owner.db.delete(applicationDecision).where(eq(applicationDecision.companyId, companyId))
+    // A lead's activities (M9 of #293), a ledger naming the lead and an account.
+    await owner.db.delete(leadActivity).where(eq(leadActivity.companyId, companyId))
     await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
     await owner.db.delete(routeMessage).where(eq(routeMessage.companyId, companyId))
     await owner.db.delete(sessionPosition).where(eq(sessionPosition.companyId, companyId))
@@ -425,6 +428,10 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(serviceAreaWasteFraction).where(eq(serviceAreaWasteFraction.companyId, companyId))
     await tx.delete(serviceAreaPlanningArea).where(eq(serviceAreaPlanningArea.companyId, companyId))
     await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
+    // The sales pipeline (M9 of #293): a line names a price row, a product and a place, a quotation a lead, an agreement and a customer, a lead a customer — before all of them.
+    await tx.delete(quotationLine).where(eq(quotationLine.companyId, companyId))
+    await tx.delete(quotation).where(eq(quotation.companyId, companyId))
+    await tx.delete(lead).where(eq(lead.companyId, companyId))
     await tx.delete(priceListRow).where(eq(priceListRow.companyId, companyId))
     await tx.delete(ticketKindProduct).where(eq(ticketKindProduct.companyId, companyId))
     // The Pickup Exceptions' rules (M5 of #293): a step names a product, so the ladders go before the products.
