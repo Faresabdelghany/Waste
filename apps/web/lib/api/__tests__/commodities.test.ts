@@ -293,3 +293,16 @@ describe("Press bale's station", () => {
     assert.equal(offers("unloadingStationId", place({ locationType: "unloading", transferStation: false })), true)
   })
 })
+
+describe("a bale or a contract not yet numbered", () => {
+  test("is the new bale or contract in a refusal's toast, never its kind and a timestamp", async () => {
+    const { getBusinessFormSchema } = await import("../../data/business-form-schemas")
+    const { unnamedRecordName } = await import("../../data/business-form-records")
+    const bale = getBusinessFormSchema("resources", "bales")
+    const contract = getBusinessFormSchema("commercial", "sales-contracts")
+    assert.ok(bale && contract)
+    assert.equal(unnamedRecordName(bale, 1797024102470), "The new bale")
+    assert.equal(unnamedRecordName(contract, 1797024102470), "The new sales contract")
+    assert.equal(unnamedRecordName({ recordKind: "Ticket" }, 1797024102470), "Ticket · 1797024102470", "a form without one keeps the kind and the minute")
+  })
+})

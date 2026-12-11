@@ -1856,6 +1856,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
     submitLabel: "Save bale",
     nameField: "location",
+    // Its number is the server's; a bale with no place typed is the new bale until then.
+    pendingName: "The new bale",
     contextFieldIds: ["gradeId", BALE_STATION_FIELD],
     sections: [
       {

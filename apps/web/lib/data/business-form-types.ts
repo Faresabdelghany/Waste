@@ -175,6 +175,8 @@ export type BusinessFormSchema = {
   /** What the module's table says beneath "No records yet" when it has no rows at all: why a list may stay empty, and what fills it. */
   emptyHint?: string
   nameField?: string
+  /** A new row's name while its name field is blank and the server has not numbered it ("The new bale"), told in a refusal's toast; else the kind and the minute. */
+  pendingName?: string
   contextFieldIds?: readonly string[]
   execution?: BusinessFormExecution
   validationRules?: readonly BusinessFormValidationRule[]

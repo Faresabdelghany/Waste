@@ -49,6 +49,7 @@ import {
   deriveFormRecord,
   displayFormValue as displayFormRecordValue,
   type FormRecordResolvers,
+  unnamedRecordName,
 } from "@/lib/data/business-form-records"
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
@@ -2579,7 +2580,7 @@ export function BusinessWorkspace({
           `RC-${String(now).slice(-4)}`
         : formSchema.mode === "action"
         ? `${formSchema.recordKind} · ${nameValue || "submitted"}`
-        : nameValue || `${formSchema.recordKind} · ${now}`
+        : nameValue || unnamedRecordName(formSchema, now)
     const projectIds = selectedProjectIds(projectScope, values, projectRecords)
 
     // A scheme's recurrence is machine-readable in submittedValues (frequency,
