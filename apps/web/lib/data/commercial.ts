@@ -106,6 +106,10 @@ export const PAYMENT_STATUS_LABELS: Readonly<Record<InvoicePaymentStatus, string
 /** How a document's latest e-mail to its payer stands (#291 C16, `Invoice.delivery`). */
 export const DELIVERY_STATUS_LABELS: Readonly<Record<InvoiceDeliveryStatus, string>> = { sending: "Sending", sent: "Sent", failed: "Failed" }
 
+/** Whether an invoice still owes something: neither paid nor credited, by the standing its row reads. */
+export const invoiceOwes = (invoice: Pick<BusinessRecord, "facts">): boolean =>
+  invoice.facts.Payment !== PAYMENT_STATUS_LABELS.paid && invoice.facts.Payment !== PAYMENT_STATUS_LABELS.credited
+
 export const PAYMENT_SOURCE_LABELS: Readonly<Record<PaymentSource, string>> = { manual: "By hand", "bank-file": "Bank statement" }
 
 export function paymentRecordStatus(payment: { allocatedMinor: number; unallocatedMinor: number }): "Unmatched" | "Partially allocated" | "Allocated" {

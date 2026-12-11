@@ -466,6 +466,7 @@ POST /teams createTeam bearer 201+Location 400 401 403 409
 GET /teams/{id} getTeam bearer 200 400 401 403 404
 PATCH /teams/{id} patchTeam bearer 200 400 401 403 404 409
 PUT /teams/{id}/members putTeamMembers bearer 200 400 401 403 404
+GET /ticket-assignees listTicketAssignees bearer 200 400 401 403
 GET /ticket-charges getTicketCharges bearer 200 400 401 403
 PUT /ticket-charges putTicketCharges bearer 200 400 401 403 409
 GET /ticket-types listTicketTypes bearer 200 400 401 403

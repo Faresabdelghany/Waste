@@ -235,18 +235,36 @@ const missOf = (facts: PickupEventFacts): { kind: TicketKind; subject: string } 
 export const missedCollectionSubject = (containerLabel: string | null, address: string | null): string =>
   boundedSubject(`Missed collection${containerLabel === null ? "" : `: ${containerLabel}`}${address === null ? "" : ` at ${address}`}`)
 
-/** "Problem reported: inaccessible at BIN-82014", the place after the reason where the worker found one. */
+/**
+ * A stop's reason as a ticket's reader reads it: the Driver App's words for
+ * the driver's six ("Over capacity" for `capacity`), and the system's four
+ * spelled out, never the wire's token.
+ */
+export const PICKUP_REASON_LABELS: Readonly<Record<PickupReason, string>> = {
+  inaccessible: "Inaccessible",
+  contamination: "Contamination",
+  "not-presented": "Not presented",
+  capacity: "Over capacity",
+  safety: "Safety",
+  other: "Other",
+  "route-ended": "Route ended",
+  "route-cancelled": "Route cancelled",
+  "removed-by-dispatcher": "Removed by the dispatcher",
+  regeneration: "Regeneration",
+}
+
+/** "Problem reported: Inaccessible at BIN-82014", the place after the reason's label where the worker found one. */
 export const reportedProblemSubject = (reason: PickupReason | null, containerLabel: string | null, address: string | null): string => {
   const where = containerLabel ?? address
-  return boundedSubject(`Problem reported${reason === null ? "" : `: ${reason}`}${where === null ? "" : ` at ${where}`}`)
+  return boundedSubject(`Problem reported${reason === null ? "" : `: ${PICKUP_REASON_LABELS[reason]}`}${where === null ? "" : ` at ${where}`}`)
 }
 
 /** "Rejected command: Pickup 12 is already completed", cut to the bound where the detail runs long. */
 export const rejectedCommandSubject = (detail: string): string => boundedSubject(`Rejected command: ${detail}`)
 
-/** The description: the sentence, then the reason and the note where there are any, each its own sentence, cut to the bound. */
-export const describe = (sentence: string, reason: string | null, note: string | null): string =>
-  boundedDescription([`${sentence}.`, reason === null ? undefined : `Reason: ${reason}.`, note === null ? undefined : `Note: ${note}`].filter((part) => part !== undefined).join(" "))
+/** The description: the sentence, then the reason's label and the note where there are any, each its own sentence, cut to the bound. */
+export const describe = (sentence: string, reason: PickupReason | null, note: string | null): string =>
+  boundedDescription([`${sentence}.`, reason === null ? undefined : `Reason: ${PICKUP_REASON_LABELS[reason]}.`, note === null ? undefined : `Note: ${note}`].filter((part) => part !== undefined).join(" "))
 
 const pickupLinks = (facts: PickupEventFacts, driverId: string | null): TicketDraftLinks => ({
   routeId: facts.routeId,

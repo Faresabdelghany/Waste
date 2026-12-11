@@ -66,8 +66,8 @@ const CONFIGURATION_COUNTS = {
   containerTypeVehicleTypes: 15,
   depots: 1,
   warehouses: 3,
-  unloadingStations: 1,
-  unloadingStationFractions: 2,
+  unloadingStations: 2,
+  unloadingStationFractions: 6,
   vehicles: 5,
   vehicleCompartments: 4,
   vehicleCompartmentFractions: 5,
@@ -87,6 +87,10 @@ const CONFIGURATION_COUNTS = {
   ticketTypes: 12,
   holidayLists: 2,
   holidayListHolidays: 31,
+  dropOffPoints: 4,
+  dropOffPointFractions: 18,
+  dropOffPointHours: 14,
+  messageTemplates: 4,
 }
 
 /** Every id the seed spells, wherever it sits in DEMO_IDS. */
@@ -160,12 +164,16 @@ describe("the demo seed's fixed ids", () => {
       ticketType: 0x02f,
       holidayList: 0x030,
       holidayListHoliday: 0x031,
+      dropOffPoint: 0x032,
+      dropOffPointFraction: 0x033,
+      dropOffPointHours: 0x034,
+      messageTemplate: 0x035,
     })
     assert.equal(demoId("routeScheme", 1), "01a0d2a4-a280-701a-8000-000000000001")
   })
 
   test("the configuration's ids are keyed by the prototype's record ids, each in its table's kind, as many as the counts", () => {
-    const { planning, resources, finance, pickupExceptions } = DEMO_IDS
+    const { planning, resources, finance, pickupExceptions, dropOffPoints } = DEMO_IDS
     assert.ok(planning.routeSchemes["scheme-central-a"] && planning.collectionGroups["scheme-osterbro-b:default"] && planning.planningAreaBoundaries["area-harbor-1"])
     assert.ok(planning.collectionCalendars["calendar-cairo-2027"] && planning.collectionGroupContainers["scheme-osterbro-b:default:asset-seed-91007"])
     assert.ok(resources.vehicleTypes["rear-loader"] && resources.containerTypeVehicleTypes["glass-crane:igloo-2500"] && resources.vehicleCompartmentFractions["vehicle-wh24:1:mixed"])
@@ -173,7 +181,8 @@ describe("the demo seed's fixed ids", () => {
     assert.ok(finance.priceLists["price-list-harbor-2026"] && finance.priceListRows.copenhagen["price-row-res-osterbro"] && finance.priceListRows.harbor["price-row-glass-default"])
     assert.equal(planning.planningAreaBoundaries["area-cairo-nasr"], undefined, "Cairo's area has no located container")
     assert.ok(pickupExceptions.contaminantCodes["plastic-in-organic"] && pickupExceptions.contaminantCodeFractions["food-in-paper:cardboard"])
-    const tables = { ...resources, ...planning, ...finance, ...pickupExceptions }
+    assert.ok(resources.unloadingStations["station-provestenen"] && dropOffPoints.dropOffPointHours["gs-sydhavn:saturday:09:00:00"])
+    const tables = { ...resources, ...planning, ...finance, ...pickupExceptions, ...dropOffPoints }
     const kinds: Record<keyof typeof tables, DemoKind> = {
       vehicleTypes: "vehicleType",
       containerTypeVehicleTypes: "containerTypeVehicleType",
@@ -196,6 +205,9 @@ describe("the demo seed's fixed ids", () => {
       priceListRows: "priceListRow",
       contaminantCodes: "contaminantCode",
       contaminantCodeFractions: "contaminantCodeFraction",
+      dropOffPoints: "dropOffPoint",
+      dropOffPointFractions: "dropOffPointFraction",
+      dropOffPointHours: "dropOffPointHours",
     }
     for (const [table, ids] of Object.entries(tables)) {
       const spelled = allIds(ids)
@@ -208,6 +220,9 @@ describe("the demo seed's fixed ids", () => {
     const types = Object.values(DEMO_IDS.ticketTypes)
     assert.equal(types.length, CONFIGURATION_COUNTS.ticketTypes)
     for (const [ordinal, id] of types.entries()) assert.equal(id, demoId("ticketType", ordinal + 1), "the default ticket types count from 1 in the kinds' order")
+    const templates = Object.values(DEMO_IDS.messageTemplates)
+    assert.equal(templates.length, CONFIGURATION_COUNTS.messageTemplates)
+    for (const [ordinal, id] of templates.entries()) assert.equal(id, demoId("messageTemplate", ordinal + 1), "the billing templates count from 1, project by project")
   })
 
   test("the Registry ids are keyed by the prototype's record ids, its agreement numbers and its memberships", () => {
@@ -331,14 +346,14 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
       },
     )
 
-    // With their working weeks (Issue #97): Cairo rests Friday–Saturday, Harbor has no holiday list and rests on its weekend only.
+    // With their working weeks (Issue #97): Cairo rests Friday–Saturday, Harbor has no holiday list and rests on its weekend only. Copenhagen Central alone is published on the public door (#701).
     const projects = await owner.db.select().from(project).orderBy(project.name)
     assert.deepEqual(
-      projects.map((row) => [row.id, row.name, row.kind, row.language, row.currency, row.timezone, row.status, row.weekend, row.holidayList]),
+      projects.map((row) => [row.id, row.name, row.kind, row.language, row.currency, row.timezone, row.status, row.weekend, row.holidayList, row.publicSlug]),
       [
-        [DEMO_IDS.projects.cairo, "Cairo Operations", "Municipality", "ar", "EGP", "Africa/Cairo", "active", ["friday", "saturday"], "Egyptian public holidays"],
-        [DEMO_IDS.projects.copenhagen, "Copenhagen Central", "Municipality", "da", "DKK", "Europe/Copenhagen", "active", ["saturday", "sunday"], "Danish public holidays"],
-        [DEMO_IDS.projects.harbor, "Harbor Commercial", "Business unit", "da", "DKK", "Europe/Copenhagen", "onboarding", ["saturday", "sunday"], null],
+        [DEMO_IDS.projects.cairo, "Cairo Operations", "Municipality", "ar", "EGP", "Africa/Cairo", "active", ["friday", "saturday"], "Egyptian public holidays", null],
+        [DEMO_IDS.projects.copenhagen, "Copenhagen Central", "Municipality", "da", "DKK", "Europe/Copenhagen", "active", ["saturday", "sunday"], "Danish public holidays", "copenhagen-central"],
+        [DEMO_IDS.projects.harbor, "Harbor Commercial", "Business unit", "da", "DKK", "Europe/Copenhagen", "onboarding", ["saturday", "sunday"], null, null],
       ],
     )
 

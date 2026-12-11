@@ -65,6 +65,7 @@ import {
   referencesOf,
   requireFleetInService,
   requireFleetThere,
+  requireGroupCarries,
   requireGroupDriver,
   requireGroupReferences,
   requireNotPickedTwice,
@@ -129,6 +130,8 @@ export async function requireGroupEdit(
   for (const [n, restating] of edit.entries()) {
     const crewMoved = moves(restating, "vehicleId") || moves(restating, "driverId")
     if (crewMoved || scheme.startsLater) await requireGroupDriver(tx, scope, scheme, restating.entry, { path: crewMoved ? `${path(n)}driverId` : "validFrom", rows, today })
+    const ruleMoved = restating.group === undefined || JSON.stringify(restating.entry.rule?.wasteFractionIds ?? null) !== JSON.stringify(restating.group.rule?.wasteFractionIds ?? null)
+    if (moves(restating, "vehicleId") || ruleMoved) await requireGroupCarries(tx, scope.companyId, restating.entry, moves(restating, "vehicleId") ? `${path(n)}vehicleId` : `${path(n)}rule.wasteFractionIds`)
   }
   // A group the list leaves out keeps its crew parked, and un-parking it asks no licence, so a later start judges it too, as the patch without the list judges every stored group.
   if (scheme.startsLater) for (const group of leftOut) await requireGroupDriver(tx, scope, scheme, group, { path: "validFrom", today })

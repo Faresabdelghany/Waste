@@ -115,10 +115,12 @@ describe("Route", () => {
   })
 
   test("a detail carries the pickups by position, the open session, every session and the unloads; a live route its open session and its readings", () => {
-    const detail = { ...route, pickups: [pickup], activePlan: null, workload, shift, session, sessions: [session], unloads: [] }
+    const named = { ...pickup, containerLabel: "BIN-91001", wasteFractionName: "Residual", address: "Jagtvej 101, 2200 København N" }
+    const detail = { ...route, pickups: [named], activePlan: null, workload, shift, session, sessions: [session], unloads: [] }
     assert.deepEqual(RouteDetail.parse(detail), detail)
-    const extra = { ...pickup, id: THIRD, containerId: null, origin: "office", position: 2, note: "Re-collection of T-8831" }
-    assert.deepEqual(RouteDetail.parse({ ...detail, pickups: [pickup, extra] }), { ...detail, pickups: [pickup, extra] }, "an address-only stop the office added sits beside the generated ones (#111)")
+    const extra = { ...named, id: THIRD, containerId: null, containerLabel: null, origin: "office", position: 2, note: "Re-collection of T-8831" }
+    assert.deepEqual(RouteDetail.parse({ ...detail, pickups: [named, extra] }), { ...detail, pickups: [named, extra] }, "an address-only stop the office added sits beside the generated ones (#111)")
+    assert.equal(RouteDetail.safeParse({ ...detail, pickups: [pickup] }).success, false, "each stop says what it is called (#700)")
     const lastPosition = { at: "2026-10-05T06:04:00.000Z", location: { type: "Point", coordinates: [12.5951, 55.7089] }, accuracyM: 9, speedKmh: null, headingDeg: null }
     const eta = { nextPickupId: THIRD, nextAt: "2026-10-05T06:20:00.000Z", finishAt: "2026-10-05T10:00:00.000Z" }
     const live = { ...route, activePlan: null, session, lastLocation: { type: "Point", coordinates: [12.5951, 55.7089] }, lastPosition, eta, lastSeenAt: "2026-10-05T06:05:00.000Z", paused: false }

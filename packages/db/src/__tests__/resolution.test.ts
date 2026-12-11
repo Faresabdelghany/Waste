@@ -161,7 +161,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
     priority: "high",
     source: "office",
     subject: "Missed collection: BIN-82014 at Parkvej 18",
-    description: "The driver could not collect this stop. Reason: inaccessible.",
+    description: "The driver could not collect this stop. Reason: Inaccessible.",
     occurredAt: at(6, 25),
     createdBy: own.account,
     routeId: own.route,

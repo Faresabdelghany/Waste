@@ -210,12 +210,12 @@ describe("a session whose /me the API does not answer (#679)", () => {
       },
     )
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
-    assert.deepEqual(told, [{ what: "Contacts & Companies could not be read from the API", detail: "The API could not be reached" }])
+    assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "The API could not be reached" }])
   })
 
   test("with /me read, a refusal of a module the grants said it views is still a failed read, told", async () => {
     const { store, told } = await session(viewRefused, async () => me([{ moduleKey: CUSTOMERS, actions: ["view"] }]))
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
-    assert.deepEqual(told, [{ what: "Contacts & Companies could not be read from the API", detail: "This account's role does not allow view on this module" }])
+    assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "This account's role does not allow view on this module" }])
   })
 })

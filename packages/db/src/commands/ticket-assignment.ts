@@ -5,7 +5,7 @@
 // the account through `assigneeOf` and answers it in its own words — a 400
 // at the body's field, or the automation's line; the write is here: the
 // assignee, one `assigned` row, and `ticket-assigned` to an account.
-import { and, eq } from "drizzle-orm"
+import { and, asc, eq, exists, isNull, or } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import type { IdMinter } from "../ids"
@@ -43,6 +43,19 @@ export async function assigneeOf(tx: Tx, scope: { companyId: string; projectId: 
     .where(and(eq(projectAccess.companyId, scope.companyId), eq(projectAccess.userAccountId, userAccountId), eq(projectAccess.projectId, scope.projectId)))
     .limit(1)
   return { name: found.name, serviceProvider, worksInProject: access !== undefined }
+}
+
+/** Every account a ticket of the project may be assigned to, by `assigneeOf`'s rule — this company's, not deactivated, working in the project — by name: what the office's Assign picker offers. */
+export async function assigneesIn(tx: Tx, scope: { companyId: string; projectId: string }): Promise<{ id: string; fullName: string }[]> {
+  const access = tx
+    .select({ id: projectAccess.id })
+    .from(projectAccess)
+    .where(and(eq(projectAccess.companyId, scope.companyId), eq(projectAccess.userAccountId, userAccount.id), eq(projectAccess.projectId, scope.projectId)))
+  return tx
+    .select({ id: userAccount.id, fullName: userAccount.fullName })
+    .from(userAccount)
+    .where(and(eq(userAccount.companyId, scope.companyId), isNull(userAccount.deactivatedAt), or(eq(userAccount.allProjects, true), exists(access))))
+    .orderBy(asc(userAccount.fullName), asc(userAccount.id))
 }
 
 /** Who assigns and why: the person, or null for the system's own; the note the `assigned` row carries; the instant `ticket-assigned` is dated; and the minter the row's id comes from, the process's where none is named. */

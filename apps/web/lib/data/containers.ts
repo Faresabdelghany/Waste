@@ -18,10 +18,12 @@
 // agreements, slice 9a), offered with the place it is delivered at (#184),
 // since that is where the container will serve; the API's 409 says when the
 // place is not served (#79).
-import { STOCK_PLACES, ADJUSTMENT_TARGETS } from "@waste/domain/resources/vocabulary"
+import { MOVEMENT_SHAPES } from "@waste/domain/resources/asset-state"
+import { ADJUSTMENT_TARGETS, ASSET_STATUSES, STOCK_PLACES, type AssetStatus, type StockMovementKind, type StockPlaceKind } from "@waste/domain/resources/vocabulary"
 import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
+import { statusToken } from "@/lib/records/fields"
 
 import { AGREEMENTS_MODULE } from "./agreements"
 import { type BusinessRecord } from "./business-modules"
@@ -35,6 +37,43 @@ export const CONTAINERS_MODULE = moduleAt("resources.containers")
 /** The container's commands as the dialogs offer them, in the ledger's order: into stock, into service, back, between places, out, and the correction door. */
 export const CONTAINER_COMMANDS_OFFERED = ["receive", "issue", "return", "transfer", "decommission", "adjust"] as const
 export type OfferedContainerCommand = (typeof CONTAINER_COMMANDS_OFFERED)[number]
+
+/** What a container with no movement yet reads as: it has no asset state. */
+export const NO_STOCK_RECORD = "No stock record"
+
+/**
+ * What a container's row says under Address: its place's address, else where
+ * it serves (a place not located yet), else where the ledger has it — its
+ * asset state and warehouse — and only a row with none of these, a fixture's,
+ * its own context line, which is its type and project on the Pilot.
+ */
+export function containerAddress(record: Pick<BusinessRecord, "facts" | "context">): string {
+  const place = record.facts.Address ?? record.facts["Serves at"]
+  if (place !== undefined && place !== "") return place
+  const state = record.facts["Asset state"]
+  if (state === undefined) return record.context
+  const warehouse = record.facts.Warehouse
+  return warehouse === undefined ? state : `${state} · ${warehouse}`
+}
+
+/** The Stock Movement each command appends. */
+const MOVEMENT_OF: Readonly<Record<OfferedContainerCommand, StockMovementKind>> = { receive: "receipt", issue: "issue", return: "return", transfer: "transfer", decommission: "decommission", adjust: "adjustment" }
+
+/** Where a container stands in each asset state, the place its next movement leaves from; with no stock record it has yet to come from its supplier. */
+const PLACE_OF: Readonly<Record<AssetStatus, StockPlaceKind>> = { "in-warehouse": "warehouse", "in-maintenance": "maintenance", "in-service": "service", retired: "scrap" }
+
+/**
+ * The commands a container's asset state takes, by the movement shapes the
+ * API and the database hold it to (`MOVEMENT_SHAPES`): no Issue before it is
+ * received, no second Receive, no Return out of a warehouse. A state this
+ * does not know offers every command, and the API decides.
+ */
+export function containerCommandsTaken(assetStatus: string): readonly OfferedContainerCommand[] {
+  const token = statusToken(assetStatus)
+  const from: StockPlaceKind | undefined = token === statusToken(NO_STOCK_RECORD) ? "supplier" : (ASSET_STATUSES as readonly string[]).includes(token) ? PLACE_OF[token as AssetStatus] : undefined
+  if (from === undefined) return CONTAINER_COMMANDS_OFFERED
+  return CONTAINER_COMMANDS_OFFERED.filter((name) => MOVEMENT_SHAPES[MOVEMENT_OF[name]].from.includes(from))
+}
 
 /** How a form and a fact spell an ownership, as the fixtures do. */
 export const OWNERSHIP_LABELS: Readonly<Record<(typeof CONTAINER_OWNERSHIPS)[number], string>> = { company: "Company owned", customer: "Customer owned", unrecorded: "Unrecorded" }

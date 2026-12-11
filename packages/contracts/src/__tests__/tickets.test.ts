@@ -7,7 +7,7 @@ import { TICKET_EVENT_SHAPES, ticketEventShape, ticketEventShapeIssue, type Tick
 import { CHARGE_WITH_A_BILLABLE_RESOLUTION, KIND_CHARGED_ONCE, REPLY_NOTE_MAX, LABEL_IS_THE_NUMBER, PICKUP_WITH_ITS_ROUTE, pickupWithItsRoute, pickupWithItsRouteOnPatch, RECOLLECTION_ROUTE_WITH_RECOLLECTED, RECOLLECTION_STOP_WITH_ITS_ROUTE, recollectionRouteWithRecollected, recollectionStopWithItsRoute } from "@waste/domain/resolution/tickets"
 import { TICKET_EVENT_KINDS, TICKET_STATUSES, TICKET_VISIBILITIES, type TicketEventKind } from "@waste/domain/resolution/vocabulary"
 
-import { EvidenceProof, StopEvidence, TicketEvidence, TicketReplyWithEvidence, labelMatches, Ticket, TicketAssign, TicketCharges, TicketChargesQuery, TicketChargesSet, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
+import { EvidenceProof, StopEvidence, TicketEvidence, TicketReplyWithEvidence, labelMatches, NamedTicket, Ticket, TicketAssign, TicketCharges, TicketChargesQuery, TicketChargesSet, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -31,7 +31,7 @@ const ticket = {
   priority: "high",
   source: "office",
   subject: "Missed collection: BIN-82014 at Parkvej 18",
-  description: "The driver could not collect this stop. Reason: inaccessible.",
+  description: "The driver could not collect this stop. Reason: Inaccessible.",
   occurredAt: WHEN,
   dueAt: null,
   assigneeUserAccountId: THIRD,
@@ -146,8 +146,14 @@ describe("Ticket", () => {
   })
 
   test("TicketDetail is the ticket with its history in recording order and the alerts naming it", () => {
-    const detail = { ...ticket, events: [event("created", { ...exemplar("created"), status: "open" }), event("comment")], alerts: [alert] }
+    const detail = { ...ticket, names: { [ticket.projectId]: "Copenhagen Central" }, events: [event("created", { ...exemplar("created"), status: "open" }), event("comment")], alerts: [alert] }
     assert.deepEqual(TicketDetail.parse(detail), detail)
+    // The names an older API never answered read as none (QA of the Pilot's demo).
+    const { names: _names, ...unnamed } = detail
+    assert.deepEqual(TicketDetail.parse(unnamed).names, {})
+    assert.deepEqual(NamedTicket.parse(ticket).names, {})
+    assert.equal(Ticket.parse({ ...ticket, names: { [ticket.projectId]: "x" } }).label, ticket.label, "the outbox's ticket never carries them")
+    assert.equal("names" in Ticket.parse({ ...ticket, names: {} }), false)
     assert.deepEqual(refusal(TicketDetail.safeParse({ ...detail, label: "T-1" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
     assert.deepEqual(TicketDetail.parse({ ...detail, events: [], alerts: [] }), { ...detail, events: [], alerts: [] })
   })

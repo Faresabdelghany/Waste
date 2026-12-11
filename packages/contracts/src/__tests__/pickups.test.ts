@@ -3,7 +3,7 @@ import { describe, test } from "node:test"
 
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
 import { A_CONTAINER_OR_AN_ADDRESS, A_DELIVERY_AT_ITS_SUBSCRIPTION, A_SWAP_FOR_ANOTHER, A_WORK_ORDER_OF_A_CONTAINER, AN_ADDRESS_WITH_ITS_FRACTION, BOOKED_BY_NO_OTHER, BOOKS, ONE_ADDRESS, REASON_WITH_A_MISS, reasonWithOutcome, THE_CONTAINER_ALONE } from "@waste/domain/execution/office-stops"
-import { Pickup, PickupAdd, PickupCorrection, PickupDetail, PickupListItem, PickupListQuery, PickupRemove } from "../pickups"
+import { NamedPickup, Pickup, PickupAdd, PickupCorrection, PickupDetail, PickupListItem, PickupListQuery, PickupRemove } from "../pickups"
 import { refusal } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -39,6 +39,9 @@ const pickup = {
   fill: null,
   ...STAMPS,
 }
+
+/** What the stop is called (#700). */
+const names = { containerLabel: "BIN-91001", wasteFractionName: "Residual", address: "Jagtvej 101, 2200 København N" }
 
 const proof = {
   id: OTHER,
@@ -96,12 +99,25 @@ describe("Pickup", () => {
   })
 
   test("a listed pickup carries its sequence, the place in its route's execution order, beside the baseline position (#219)", () => {
-    const listed = { ...pickup, sequence: 3 }
+    const listed = { ...pickup, sequence: 3, ...names }
     assert.deepEqual(PickupListItem.parse(listed), listed)
-    assert.deepEqual(refusal(PickupListItem.safeParse(pickup)).map((issue) => issue.path), ["sequence"], "always there on the list")
-    assert.equal(PickupListItem.safeParse({ ...pickup, sequence: 0 }).success, false, "an ordinal, from 1")
-    assert.equal(PickupListItem.safeParse({ ...pickup, sequence: null }).success, false)
+    assert.deepEqual(refusal(PickupListItem.safeParse({ ...pickup, ...names })).map((issue) => issue.path), ["sequence"], "always there on the list")
+    assert.equal(PickupListItem.safeParse({ ...listed, sequence: 0 }).success, false, "an ordinal, from 1")
+    assert.equal(PickupListItem.safeParse({ ...listed, sequence: null }).success, false)
     assert.deepEqual(Pickup.parse(pickup), pickup, "while one stop's read and an event payload go without")
+  })
+
+  test("a listed stop says what it is called, as the driver door does: its container's label, its fraction and its place's address (#700)", () => {
+    const listed = { ...pickup, sequence: 3, ...names }
+    assert.deepEqual(
+      refusal(PickupListItem.safeParse({ ...pickup, sequence: 3 })).map((issue) => issue.path),
+      ["containerLabel", "wasteFractionName", "address"],
+      "always there on the list",
+    )
+    const addressOnly = { ...listed, containerId: null, containerLabel: null }
+    assert.deepEqual(PickupListItem.parse(addressOnly), addressOnly, "an address-only stop names no container")
+    assert.equal(PickupListItem.safeParse({ ...listed, address: null }).success, false, "every stop is collected somewhere")
+    assert.deepEqual(NamedPickup.parse({ ...pickup, ...names }), { ...pickup, ...names })
   })
 })
 

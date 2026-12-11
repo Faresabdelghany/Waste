@@ -208,8 +208,9 @@ export const commercialImproveBusinessFormSchemas = [
     recordKind: "Sales contract",
     title: "New sales contract",
     description: "A grade sold to a buyer over a period: so many kilograms at a price per tonne in the project's currency, which runs over the whole period until a change cuts it.",
-    submitLabel: "Save sales contract",
+    submitLabel: "Create sales contract",
     nameField: "reference",
+    pendingName: "The new sales contract",
     contextFieldIds: ["customerId", "gradeId"],
     sections: [
       {

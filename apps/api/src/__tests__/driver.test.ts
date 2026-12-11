@@ -13,7 +13,7 @@ import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { property as propertyTable, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { pickup as pickupTable } from "@waste/db/schema/execution"
-import { vehicle as vehicleTable } from "@waste/db/schema/fleet"
+import { vehicle as vehicleTable, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import { withCompany } from "@waste/db/tenant"
@@ -490,6 +490,28 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       await rejected(envelope("start-route", sofies.id, { vehicleId: fleet.vehicles.wh24.id }), 400, "Sofie Nielsen's licence expires on 2026-09-05, before the operating date", sofie)
       // The licence is judged before the status: a retired truck Freja may not drive is her licence's refusal first.
       await rejected(envelope("start-route", frejas.id, { vehicleId: fleet.vehicles.retired.id }), 400, "Freja Holm needs a C licence for WH-99", freja)
+    })
+
+    test("refuses a vehicle that cannot serve the route's planned stops in the fleet rules' sentence (409), as the office's assign does", async () => {
+      const route = await minted()
+      const glass = { id: mint(), key: "glass-only", name: "Glass" }
+      const chamber = { id: mint(), companyId: a.companyId, projectId: a.projects.copenhagen.id, vehicleId: fleet.vehicles.wh25.id, position: 1 }
+      await withCompany(pool.db, a.companyId, async (tx) => {
+        await tx.insert(wasteFraction).values({ ...glass, companyId: a.companyId })
+        await tx.insert(vehicleCompartment).values(chamber)
+        await tx.insert(vehicleCompartmentFraction).values({ id: mint(), companyId: a.companyId, projectId: a.projects.copenhagen.id, vehicleCompartmentId: chamber.id, wasteFractionId: glass.id })
+      })
+      try {
+        await rejected(envelope("start-route", route.id, { vehicleId: fleet.vehicles.wh25.id }), 409, `WH-25 has no compartment for Residual waste, which 2 stops of route ${route.label} collect`)
+        // WH-24, whose compartments name nothing, carries anything: the route starts with it.
+        await started(route)
+      } finally {
+        await withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.delete(vehicleCompartmentFraction).where(and(eq(vehicleCompartmentFraction.companyId, a.companyId), eq(vehicleCompartmentFraction.vehicleCompartmentId, chamber.id)))
+          await tx.delete(vehicleCompartment).where(and(eq(vehicleCompartment.companyId, a.companyId), eq(vehicleCompartment.id, chamber.id)))
+          await tx.delete(wasteFraction).where(and(eq(wasteFraction.companyId, a.companyId), eq(wasteFraction.id, glass.id)))
+        })
+      }
     })
   })
 

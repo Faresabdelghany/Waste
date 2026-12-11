@@ -34,7 +34,7 @@ import { COMPANY_IDENTITY_FIELDS, holdForReviewLabel, paymentReferenceSchemeLabe
 import { isRoleAccessMap, type RoleAccessMap } from "@/lib/data/role-permissions"
 
 import { command, create, get, listAll, patch, put } from "../client"
-import { countryCode, countryName, languageName, patchOf, type ResourceAdapter, type ServerModule } from "./adapter"
+import { countryCode, countryName, languageName, patchOf, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
 import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { projectWebIdOf } from "./me-projects"
 import { referencedServerId } from "./references"
@@ -444,6 +444,32 @@ function projectAccessLabel(user: User, projectName: (projectId: string) => stri
   return user.projectIds.map(projectName).join(", ")
 }
 
+/**
+ * The one way a user record reaches something, as `UserPatch` names it: its
+ * service provider, every project, or the projects it was given (none is an
+ * empty list). The account's own record and the one Edit hands the store
+ * say it the same way, so the two compare.
+ */
+function userAccessHeld(record: BusinessRecord): { provider: string } | { allProjects: true } | { projects: string[] } {
+  const provider = typed(record, "serviceProviderId") ?? record.serviceProviderId
+  if (provider !== undefined) return { provider }
+  const projects = (typed(record, "projectIds") ?? "").split(",").map((id) => id.trim()).filter((id) => id !== "")
+  if (projects.length === 0 && typed(record, "projectAccess") === ALL_PROJECTS_ACCESS) return { allProjects: true }
+  return { projects: [...projects].sort() }
+}
+
+function userAccessOf(record: BusinessRecord, context: MappingContext): Pick<UserPatch, "allProjects" | "projectIds" | "serviceProviderId"> | LocalRefusal {
+  const held = userAccessHeld(record)
+  if ("provider" in held) {
+    const serviceProviderId = referencedServerId(held.provider, "service-provider", context)
+    return serviceProviderId === undefined ? refusal("serviceProviderId", "Not a service provider of this company") : { serviceProviderId }
+  }
+  if ("allProjects" in held) return { allProjects: true }
+  const projectIds = held.projects.map((webId) => context.resolve.serverIdOf(webId))
+  if (!projectIds.every((id): id is string => id !== undefined)) return refusal("projectIds", "Pick the projects the user works in, or all of them")
+  return { projectIds }
+}
+
 /** The user adapter's commands, by the names the Users & roles pane sends (Issue #163). */
 export const DEACTIVATE_USER = "deactivate"
 export const REACTIVATE_USER = "reactivate"
@@ -518,11 +544,20 @@ export const userAdapter: ResourceAdapter<User, UserInvite, UserPatch> = {
     }
     return { email, fullName, roleId, projectIds }
   },
-  toPatchBody: (before, after, context) =>
-    patchOf(before, after, (record) => ({
+  toPatchBody: (before, after, context) => {
+    const named = patchOf<UserPatch>(before, after, (record) => ({
       fullName: typed(record, "fullName") ?? record.name,
       roleId: typed(record, "roleId") === undefined ? undefined : context.resolve.serverIdOf(typed(record, "roleId") as string),
-    })),
+    }))
+    // The access goes out whole, and only where it moved: a patch naming none
+    // of the three leaves it as it is. Compared by web ids, so a name changed
+    // by a role whose projects the store could not resolve still goes out.
+    const moved = JSON.stringify(userAccessHeld(before)) !== JSON.stringify(userAccessHeld(after))
+    const access = moved ? userAccessOf(after, context) : {}
+    if (isLocalRefusal(access)) return access
+    const body = { ...named, ...access }
+    return Object.keys(body).length === 0 ? null : body
+  },
   create: (client, body) => create<User>(client, "/users", body).then((created) => created.body),
   update: (client, serverId, body) => patch<User>(client, `/users/${serverId}`, body),
   // Both need `edit` on `configure.access`; the primary administrator's
@@ -543,6 +578,8 @@ export const userAdapter: ResourceAdapter<User, UserInvite, UserPatch> = {
 export const organisationModule = {
   ...moduleAt("configure.organization"),
   resources: [companyAdapter, projectAdapter],
+  // Settings › Finance & invoicing is these rows' invoice identity and terms: the API reads them under the finance grant too, and takes those fields alone from it.
+  alsoViewedUnder: ["configure.finance"],
 } satisfies ServerModule
 
 /** Service providers, the company's external haulers. */
@@ -570,6 +607,11 @@ export const teamUserAdapter: ResourceAdapter<User> = {
   // The accounts' history is `configure.access`'s, which a provider's role does not read: Settings › Users & roles shows it.
   auditTable: undefined,
   list: (client) => listAll<User>(client, "/users").then((users) => users.filter((user) => user.serviceProviderId !== null)),
+  // The team's table, its filter and its grouping read a member's role under `Role`, as a provider's user has always carried it; Settings' table reads `Roles`.
+  toRecord: (user, context) => {
+    const record = userAdapter.toRecord(user, context)
+    return { ...record, facts: { ...record.facts, Role: record.facts.Roles } }
+  },
 }
 
 /** The roles a team reads beside its members, to name them and to offer them; their history is Settings' too. */

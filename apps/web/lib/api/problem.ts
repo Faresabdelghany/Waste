@@ -128,14 +128,47 @@ export function isApiProblem(error: unknown): error is ApiProblem {
   return error instanceof ApiProblem
 }
 
+/** The detail of a 400 that refuses a body, the API's and the store's own: its field errors say what, so a person is told those alone. */
+export const BODY_INVALID = "The request body is invalid"
+
+/** The words a person reads a body's paths by: the form's own label of each, keyed by the wire's path or the form's field id. */
+export type FieldLabels = Readonly<Record<string, string>>
+
+/** A problem carrying the labels its refused paths are told by, where the adapter that sent the body knows its form. Still a problem. */
+export type LabelledProblem = Problem & { labels?: FieldLabels }
+
+/** The problem with the labels its paths are told by; as it is where there are none, or no field errors to name. */
+export function labelled(problem: Problem, labels: FieldLabels | undefined): LabelledProblem {
+  return labels === undefined || problem.errors === undefined || problem.errors.length === 0 ? problem : { ...problem, labels }
+}
+
+/**
+ * A wire path in words, for a path no form labels: `validTo` is "Valid to",
+ * `parties.2.customerId` "Parties 3 customer", an index counted from one, a
+ * reference's `Id` dropped and a segment that repeats the one before said
+ * once (`boundary.boundary`), as a person names the thing and not its key.
+ */
+export function pathWords(path: string): string {
+  const words = path
+    .split(".")
+    .map((segment) => (/^\d+$/.test(segment) ? String(Number(segment) + 1) : segment.replace(/Ids$/, "s").replace(/Id$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()))
+    .filter((word, at, all) => word !== "" && word !== all[at - 1])
+    .join(" ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /**
  * One sentence for a person: the detail when there is one, else the title,
- * with the refused fields appended as `path: message`, the request as a
- * whole (`path` "") spelled as "body". This is the text the store's toast
- * shows and the message of the thrown error.
+ * with the refused fields appended as `field: message`, each field by its
+ * form's label where the problem carries one (`labelled`) and in words
+ * otherwise (`pathWords`), the request as a whole (`path` "") by its message
+ * alone. A body refused for its fields (`BODY_INVALID`) is told by those
+ * alone: the lead adds nothing a person acts on. This is the text the store's
+ * toast shows and the message of the thrown error.
  */
-export function problemSentence(problem: Problem): string {
+export function problemSentence(problem: LabelledProblem): string {
   const lead = problem.detail ?? problem.title
-  const errors = (problem.errors ?? []).map((error) => `${error.path === "" ? "body" : error.path}: ${error.message}`)
-  return errors.length === 0 ? lead : `${lead} — ${errors.join("; ")}`
+  const errors = (problem.errors ?? []).map((error) => (error.path === "" ? error.message : `${problem.labels?.[error.path] ?? pathWords(error.path)}: ${error.message}`))
+  if (errors.length === 0) return lead
+  return lead === BODY_INVALID ? errors.join("; ") : `${lead} — ${errors.join("; ")}`
 }

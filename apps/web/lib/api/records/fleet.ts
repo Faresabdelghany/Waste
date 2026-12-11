@@ -248,7 +248,12 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
     const type = referenced(context, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix, vehicle.vehicleTypeId)
     const depot = vehicle.homeDepotId === null ? undefined : referenced(context, "depot", vehicle.homeDepotId)
     const fractionIds = [...new Set(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds))]
-    const fractions = fractionIds.map((id) => referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id))
+    // The read names each fraction beside its id (#700): what the store does not hold — a Service Provider's account reads no master data — is named by it, never by an id chip.
+    const wireNames = new Map(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds.map((id, index) => [id, compartment.wasteFractionNames?.[index]] as const)))
+    const fractions = fractionIds.map((id) => {
+      const found = referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id)
+      return { ...found, name: found.name ?? wireNames.get(id) }
+    })
     const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].name ?? fractions[index].webId]))
     const fractionName = (id: string) => fractionNames.get(id) ?? id
     const fractionList = namesOf(fractions)

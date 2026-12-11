@@ -149,7 +149,8 @@ function vehicleOf(row: Row, compartments: VehicleCompartment[]): Vehicle {
 
 /**
  * The compartments of every vehicle asked for, by vehicle, in position order,
- * each with its fractions in the order they were written: two queries however
+ * each with its fractions in the order they were written, and their names
+ * beside them (#700): two queries however
  * many vehicles the page holds. A vehicle with no compartments — a trailer —
  * is absent from the map, so a caller reads `?? []`.
  */
@@ -169,9 +170,11 @@ async function compartmentsOf(tx: Tx, companyId: string, vehicleIds: readonly st
     .where(and(eq(vehicleCompartment.companyId, companyId), inArray(vehicleCompartment.vehicleId, [...vehicleIds])))
     .orderBy(asc(vehicleCompartment.vehicleId), asc(vehicleCompartment.position))
   if (rows.length === 0) return byVehicle
+  // Each fraction with its name (#700): a provider reads its own fleet's compartments but no master data.
   const fractions = await tx
-    .select({ compartment: vehicleCompartmentFraction.vehicleCompartmentId, wasteFractionId: vehicleCompartmentFraction.wasteFractionId })
+    .select({ compartment: vehicleCompartmentFraction.vehicleCompartmentId, wasteFractionId: vehicleCompartmentFraction.wasteFractionId, name: wasteFraction.name })
     .from(vehicleCompartmentFraction)
+    .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, vehicleCompartmentFraction.companyId), eq(wasteFraction.id, vehicleCompartmentFraction.wasteFractionId)))
     .where(
       and(
         eq(vehicleCompartmentFraction.companyId, companyId),
@@ -182,11 +185,14 @@ async function compartmentsOf(tx: Tx, companyId: string, vehicleIds: readonly st
       ),
     )
     .orderBy(asc(vehicleCompartmentFraction.id))
-  const byCompartment = new Map<string, string[]>()
+  const byCompartment = new Map<string, { ids: string[]; names: string[] }>()
   for (const row of fractions) {
     const found = byCompartment.get(row.compartment)
-    if (found === undefined) byCompartment.set(row.compartment, [row.wasteFractionId])
-    else found.push(row.wasteFractionId)
+    if (found === undefined) byCompartment.set(row.compartment, { ids: [row.wasteFractionId], names: [row.name] })
+    else {
+      found.ids.push(row.wasteFractionId)
+      found.names.push(row.name)
+    }
   }
   for (const row of rows) {
     const compartment: VehicleCompartment = {
@@ -194,7 +200,8 @@ async function compartmentsOf(tx: Tx, companyId: string, vehicleIds: readonly st
       name: row.name,
       capacityKg: row.capacityKg,
       volumeLitres: row.volumeLitres,
-      wasteFractionIds: byCompartment.get(row.id) ?? [],
+      wasteFractionIds: byCompartment.get(row.id)?.ids ?? [],
+      wasteFractionNames: byCompartment.get(row.id)?.names ?? [],
     }
     const found = byVehicle.get(row.vehicleId)
     if (found === undefined) byVehicle.set(row.vehicleId, [compartment])

@@ -32,6 +32,7 @@ import { CUSTOMER_STATUSES } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { CUSTOMER_LABELS } from "@/lib/data/customer-form"
 import { paymentTermsLabel } from "@/lib/data/finance-settings"
 
 import { create, listAll, patch } from "../client"
@@ -80,6 +81,7 @@ function customerFields(record: BusinessRecord) {
 }
 
 export const customerAdapter: ResourceAdapter<Customer> = {
+  labels: CUSTOMER_LABELS,
   prefix: "customer",
   auditTable: "customer",
   // Both prefixes, and nothing else the module could hold.
@@ -151,7 +153,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
   },
 }
 
-/** Customers → Contacts & Companies. */
+/** Customers → Customers (the module once called Contacts & Companies). */
 export const customersModule = {
   ...moduleAt("customers.contacts"),
   resources: [customerAdapter],

@@ -4,10 +4,13 @@ import { describe, test } from "node:test"
 import type { BusinessRecord } from "../../prototype-record"
 import { egyptianHolidayName, holidayListFromDates, holidayNamesFor } from "@waste/domain/planning/holiday-names"
 import { generateOccurrences, occurrencePreview } from "@waste/domain/planning/occurrences"
+import { quickSchemeRecurrenceCalendar } from "../../../data/route-schemes"
 import {
+  collectionDatesOf,
   NO_HOLIDAY_LIST_LABEL,
   projectCalendarLabel,
   resolveProjectCalendar,
+  schemeCalendarOf,
   weekendLabel,
 } from "../project-calendar"
 import { EGYPT_HOLIDAY_DATES, EGYPT_WEEKEND, calendarOf, sunToThu } from "./cairo-fixture"
@@ -202,5 +205,31 @@ describe("holiday names follow the list", () => {
     assert.equal(holidayNamesFor("Egyptian public holidays")("2026-10-06"), "Armed Forces Day")
     assert.equal(holidayNamesFor("Somewhere else")("2026-12-24"), undefined)
     assert.equal(holidayListFromDates(["2026-12-24"], holidayNamesFor("Somewhere else")).get("2026-12-24"), "Holiday")
+  })
+})
+
+// The quick form's "Next dates" (QA of the pilot, 2026-12-11): it listed
+// Christmas Day on a scheme generation skips it on.
+describe("the dates a scheme collects on, the holidays having had their say", () => {
+  const thursdaysAndFridays = ["2026-12-17", "2026-12-18", "2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"]
+  const danish = schemeCalendarOf(resolveProjectCalendar("project-copenhagen", { projects, calendars }))
+
+  test("skip drops the holidays and keeps the count from the dates after them", () => {
+    assert.deepEqual(collectionDatesOf(thursdaysAndFridays, danish, "skip", 4), ["2026-12-17", "2026-12-18", "2026-12-31", "2027-01-01"])
+  })
+
+  test("a shift moves a holiday to its working day, each date once and in order; collect keeps it", () => {
+    // Christmas Eve and Day shift forward onto Monday 28 December, once.
+    assert.deepEqual(collectionDatesOf(thursdaysAndFridays, danish, "shift-next", 10), ["2026-12-17", "2026-12-18", "2026-12-28", "2026-12-31", "2027-01-01"])
+    assert.deepEqual(collectionDatesOf(thursdaysAndFridays, danish, "collect", 10), thursdaysAndFridays)
+  })
+
+  test("the quick form holds its preview to the named project's calendar under its policy, skip where unsaid, and to nothing without a project", () => {
+    const unsaid = quickSchemeRecurrenceCalendar({ projectId: "project-copenhagen" }, projects, calendars)
+    assert.equal(unsaid?.holidayPolicy, "skip")
+    assert.equal(unsaid?.calendar.holidays.get("2026-12-25"), "Christmas Day")
+    assert.equal(quickSchemeRecurrenceCalendar({ projectId: "project-copenhagen", holidayPolicy: "shift-next" }, projects, calendars)?.holidayPolicy, "shift-next")
+    assert.equal(quickSchemeRecurrenceCalendar({ projectId: "project-harbor" }, projects, calendars)?.calendar.holidays.size, 0, "a project with no list rests on no holiday")
+    assert.equal(quickSchemeRecurrenceCalendar({}, projects, calendars), undefined)
   })
 })

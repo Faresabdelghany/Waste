@@ -35,7 +35,7 @@ import { Id } from "./ids"
 import { ProofOfService } from "./proofs"
 import { dayWindow, ProjectScopedListQuery } from "./queries"
 import { PositiveInt, stamped } from "./resource"
-import { Paragraph } from "./text"
+import { Label, Paragraph } from "./text"
 
 export const Pickup = z.object({
   ...stamped,
@@ -104,13 +104,34 @@ export const Pickup = z.object({
 export type Pickup = z.infer<typeof Pickup>
 
 /**
+ * What a stop is called (#700), as the driver door's `DriverPickup` names it:
+ * its container's label — null on an address-only stop the office added
+ * (#111) — its waste fraction's name, and the address of the property or the
+ * shared collection point it is collected at on the service date. A read of
+ * the routes and pickups families carries them, so whoever reads a stop
+ * reads what it is called without a read of the containers, the master data
+ * or the places — which a Service Provider's account, running the route, is
+ * granted none of.
+ */
+export const stopNames = {
+  containerLabel: Label.nullable(),
+  wasteFractionName: Label,
+  address: Paragraph,
+}
+
+/** A stop with its names, as `GET /routes/{id}` lists its route's (#700). */
+export const NamedPickup = Pickup.extend(stopNames)
+export type NamedPickup = z.infer<typeof NamedPickup>
+
+/**
  * A pickup as `GET /pickups` lists it (#219): with its `sequence` always, the
  * place its route's detail gives it — the active Plan's order, the baseline's
  * until the route has one — so a list of stops across routes reads the
- * order the driver reads, without a read per route.
+ * order the driver reads, without a read per route; and its names (#700).
  */
 export const PickupListItem = Pickup.extend({
   sequence: PositiveInt,
+  ...stopNames,
 })
 export type PickupListItem = z.infer<typeof PickupListItem>
 

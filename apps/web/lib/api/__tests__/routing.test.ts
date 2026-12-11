@@ -6,7 +6,8 @@ import { describe, test } from "node:test"
 
 import { RoutingPreviewRequest } from "@waste/contracts/routing-preview"
 
-import { optimiseRoute, planDetail, previewRoad, routingQuota } from "../routing"
+import { optimiseRoute, planDetail, previewRoad, readsRoutingQuota, routingQuota } from "../routing"
+import { charterOf } from "../../modules/grants"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
 
 const PLAN = "01a0d3a5-e5e0-7000-8000-000000000011"
@@ -44,5 +45,15 @@ describe("the routing calls", () => {
       [`GET http://api.test/routing/quota`, `GET http://api.test/plans/${PLAN}`, `POST http://api.test/routes/${ROUTE}/optimise`],
     )
     assert.equal(calls[2].init.body, undefined, "optimise takes no body")
+  })
+})
+
+describe("who is asked the routing quota", () => {
+  test("a role viewing the routes is, and one the API would refuse is never asked (Customer Service, Integration Writer)", () => {
+    assert.equal(readsRoutingQuota(charterOf("route-planner")), true)
+    assert.equal(readsRoutingQuota(charterOf("dispatcher")), true)
+    assert.equal(readsRoutingQuota(charterOf("customer-service")), false)
+    assert.equal(readsRoutingQuota(charterOf("integration-writer")), false)
+    assert.equal(readsRoutingQuota(null), true, "fixture mode has no grants to refuse by")
   })
 })
