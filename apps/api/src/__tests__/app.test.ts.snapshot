@@ -95,6 +95,8 @@ GET /customers/{id} getCustomer bearer 200 400 401 403 404
 PATCH /customers/{id} patchCustomer bearer 200 400 401 403 404 409
 GET /customers/{id}/contacts listCustomerContacts bearer 200 400 401 403 404
 POST /customers/{id}/contacts createCustomerContact bearer 201+Location 400 401 403 404 409
+GET /customers/{id}/portal-accounts listCustomerPortalAccounts bearer 200 400 401 403 404
+POST /customers/{id}/portal-accounts inviteCustomerPortalAccount bearer 201+Location 400 401 403 404 409
 GET /customers/{id}/statement getCustomerStatement bearer 200 400 401 403 404
 GET /decommission-reasons listDecommissionReasons bearer 200 400 401 403
 POST /decommission-reasons createDecommissionReason bearer 201+Location 400 401 403 409
@@ -214,6 +216,12 @@ PATCH /planning-areas/{id} patchPlanningArea bearer 200 400 401 403 404 409
 GET /planning-areas/{id}/boundaries listPlanningAreaBoundaries bearer 200 400 401 403 404
 POST /planning-areas/{id}/boundaries createPlanningAreaBoundary bearer 201+Location 400 401 403 404 409
 GET /plans/{id} getPlan bearer 200 400 401 403 404
+GET /portal-accounts/{id} getPortalAccount bearer 200 400 401 403 404
+POST /portal-accounts/{id}/deactivate deactivatePortalAccount bearer 200 400 401 403 404
+POST /portal-accounts/{id}/reactivate reactivatePortalAccount bearer 200 400 401 403 404
+GET /portal/me getPortalMe bearer 200 401 403
+GET /portal/properties listPortalProperties bearer 200 400 401 403
+GET /portal/properties/{id} getPortalProperty bearer 200 400 401 403 404
 GET /price-list-rows/{id} getPriceListRow bearer 200 400 401 403 404
 PATCH /price-list-rows/{id} patchPriceListRow bearer 200 400 401 403 404 409
 GET /price-lists listPriceLists bearer 200 400 401 403

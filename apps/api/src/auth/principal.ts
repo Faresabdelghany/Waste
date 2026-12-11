@@ -50,6 +50,7 @@ import { driver } from "@waste/db/schema/fleet"
 import { company, project, serviceProvider } from "@waste/db/schema/organisation"
 import { withCompany } from "@waste/db/tenant"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
+import { PORTAL_CUSTOMER_CLAIM, PORTAL_LOGIN_ON_OFFICE_ROUTE } from "@waste/domain/access/portal"
 import type { Grant } from "@waste/domain/access/grants"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import type { DriverStatus } from "@waste/domain/resources/vocabulary"
@@ -116,6 +117,25 @@ export function companyIdOf(claims: VerifiedClaims): string | undefined {
   if (typeof metadata !== "object" || metadata === null) return undefined
   const value = (metadata as Record<string, unknown>).company_id
   return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : undefined
+}
+
+/**
+ * The portal's claim, `app_metadata.customer_id`, when it is there and a
+ * UUID; undefined otherwise. Only the hook writes it, and only into a token
+ * of a Login bound to a Portal Account (#382): a token that carries it is a
+ * portal token, whichever door it knocks on.
+ */
+export function customerIdOf(claims: VerifiedClaims): string | undefined {
+  const metadata = claims.app_metadata
+  if (typeof metadata !== "object" || metadata === null) return undefined
+  const value = (metadata as Record<string, unknown>)[PORTAL_CUSTOMER_CLAIM]
+  return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : undefined
+}
+
+/** Whether the token carries the portal's claim at all, well-formed or not: an office door refuses either. */
+const claimsACustomer = (claims: VerifiedClaims): boolean => {
+  const metadata = claims.app_metadata
+  return typeof metadata === "object" && metadata !== null && PORTAL_CUSTOMER_CLAIM in metadata
 }
 
 export type Login = {
@@ -225,13 +245,12 @@ const CHALLENGE_INVALID_REQUEST = 'Bearer error="invalid_request"'
 const CHALLENGE_INVALID_TOKEN = 'Bearer error="invalid_token"'
 
 /**
- * The checks both guards make, spelled once so the two cannot drift: 401
- * without a usable token, 403 without a company claim, and — inside the
- * transaction `withCompany` opens for the claim's company — 403 without an
- * active account there; then `within` runs in that transaction with the
- * Principal, and whatever it throws rolls it back.
+ * The token's verified claims, or the 401 every door answers without one:
+ * none sent, not one Bearer token, or one this project did not sign. The
+ * office's guards and the portal's door (portal.ts) read the token through
+ * this one function, so the three cannot disagree on what a usable token is.
  */
-async function guard(authorization: string | undefined, { pool, verifier }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+export async function verifiedClaims(authorization: string | undefined, verifier: Verifier): Promise<VerifiedClaims> {
   const header = bearerToken(authorization)
   if (header.kind === "absent") {
     throw problem(401, {
@@ -246,12 +265,32 @@ async function guard(authorization: string | undefined, { pool, verifier }: Auth
   if (!verified.ok) {
     throw problem(401, { detail: verified.refusal.detail, headers: { "www-authenticate": CHALLENGE_INVALID_TOKEN } })
   }
-  const companyId = companyIdOf(verified.claims)
+  return verified.claims
+}
+
+/**
+ * The checks both guards make, spelled once so the two cannot drift: 401
+ * without a usable token, 403 for a portal token, 403 without a company
+ * claim, and — inside the transaction `withCompany` opens for the claim's
+ * company — 403 without an active account there; then `within` runs in that
+ * transaction with the Principal, and whatever it throws rolls it back.
+ *
+ * A portal token (#382) is refused before the database is asked, by its
+ * claim, and as a plain 403 rather than the account's refusal: the Login is
+ * sound and its session stands, it has only knocked on a door that is not
+ * its own. The trigger `login_is_one_kind` means no User Account is bound to
+ * its Login anyway, so the lookup below would refuse it too; the claim makes
+ * that refusal the API's own rule and not an accident of the data.
+ */
+async function guard(authorization: string | undefined, { pool, verifier }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+  const claims = await verifiedClaims(authorization, verifier)
+  if (claimsACustomer(claims)) throw problem(403, { detail: PORTAL_LOGIN_ON_OFFICE_ROUTE })
+  const companyId = companyIdOf(claims)
   if (companyId === undefined) {
     throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "The token names no company: this login has no account here" })
   }
   await withCompany(pool.db, companyId, async (tx) => {
-    const principal = await resolvePrincipal(tx, { userId: verified.claims.sub, companyId })
+    const principal = await resolvePrincipal(tx, { userId: claims.sub, companyId })
     if (principal === null) {
       throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "No active account in this company is bound to this login" })
     }
