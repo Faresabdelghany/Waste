@@ -200,6 +200,42 @@ export const commercialImproveBusinessFormSchemas = [
     ],
   },
   {
+    // The Sales Contracts a sorting facility sells its grades under (M25 of
+    // #293): a buyer, a grade, the kilograms, a period and the first price per
+    // tonne in the project's currency; a later price is the details' Change price.
+    key: "commercial.sales-contracts",
+    mode: "create",
+    recordKind: "Sales contract",
+    title: "New sales contract",
+    description: "A grade sold to a buyer over a period: so many kilograms at a price per tonne in the project's currency, which runs over the whole period until a change cuts it.",
+    submitLabel: "Save sales contract",
+    nameField: "reference",
+    contextFieldIds: ["customerId", "gradeId"],
+    sections: [
+      {
+        id: "sale",
+        title: "What is sold, to whom",
+        fields: [
+          { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
+          { id: "customerId", label: "Buyer", type: "select", required: true, relation: moduleAt("customers.contacts"), description: "An active customer of the company." },
+          { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
+          { id: "quantityKg", label: "Quantity", type: "number", required: true, min: 1, unit: "kg" },
+          { id: "reference", label: "Buyer's reference", type: "text", placeholder: "PO-7781" },
+          { id: "terms", label: "Terms", type: "textarea" },
+        ],
+      },
+      {
+        id: "price-period",
+        title: "Price and period",
+        fields: [
+          { id: "price", label: "Price per tonne", type: "text", required: true, placeholder: "850.00", description: "In the project's currency, from the first day; a later change is Change price." },
+          { id: "validFrom", label: "First day in force", type: "date", required: true },
+          { id: "lastDay", label: "Last day in force", type: "date", description: "Blank runs it on." },
+        ],
+      },
+    ],
+  },
+  {
     key: "commercial.service-provider-prices",
     mode: "create",
     recordKind: "Service provider price",

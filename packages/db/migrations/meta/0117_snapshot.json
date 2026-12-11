@@ -1,5 +1,5 @@
 {
-  "id": "1957323c-f020-4661-a633-1d5fdd57aa72",
+  "id": "bfcb17b5-5469-489e-b63b-0488512a1075",
   "prevId": "e406f289-6f2e-40f3-accc-41d6a9cf93db",
   "version": "7",
   "dialect": "postgresql",
@@ -31531,6 +31531,27 @@
         }
       },
       "indexes": {
+        "message_project_id_idx": {
+          "name": "message_project_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "message_template_id_idx": {
           "name": "message_template_id_idx",
           "columns": [
@@ -31771,17 +31792,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "message_project_key": {
-          "name": "message_project_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "project_id",
-            "id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "message_recipient_exactly_one": {
@@ -32220,7 +32231,7 @@
       "checkConstraints": {
         "notification_rule_event_one_of": {
           "name": "notification_rule_event_one_of",
-          "value": "\"wms\".\"notification_rule\".\"event\" in ('bulky-booking-booked', 'bulky-booking-cancelled', 'bulky-booking-collected', 'bulky-booking-not-collected', 'collection-reminder', 'ticket-replied', 'ticket-completed', 'route-cancelled', 'route-late', 'invoice-issued', 'credit-note-issued')"
+          "value": "\"wms\".\"notification_rule\".\"event\" in ('bulky-booking-booked', 'bulky-booking-cancelled', 'bulky-booking-collected', 'bulky-booking-not-collected', 'collection-reminder', 'ticket-replied', 'ticket-completed', 'route-cancelled', 'route-late')"
         }
       },
       "isRLSEnabled": false
@@ -37356,8 +37367,8 @@
       },
       "isRLSEnabled": false
     },
-    "wms.invoice_delivery": {
-      "name": "invoice_delivery",
+    "wms.bale": {
+      "name": "bale",
       "schema": "wms",
       "columns": {
         "id": {
@@ -37379,53 +37390,84 @@
           "primaryKey": false,
           "notNull": true
         },
-        "recorded_at": {
-          "name": "recorded_at",
+        "created_at": {
+          "name": "created_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
-        "invoice_id": {
-          "name": "invoice_id",
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unloading_station_id": {
+          "name": "unloading_station_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "trigger": {
-          "name": "trigger",
+        "grade_id": {
+          "name": "grade_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "net_kg": {
+          "name": "net_kg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "baled_at": {
+          "name": "baled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "location": {
+          "name": "location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "source_event_id": {
-          "name": "source_event_id",
-          "type": "uuid",
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "message_id": {
-          "name": "message_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
+        "void_reason": {
+          "name": "void_reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         }
       },
       "indexes": {
-        "invoice_delivery_invoice_id_idx": {
-          "name": "invoice_delivery_invoice_id_idx",
+        "bale_station_idx": {
+          "name": "bale_station_idx",
           "columns": [
             {
               "expression": "company_id",
@@ -37434,7 +37476,13 @@
               "nulls": "last"
             },
             {
-              "expression": "invoice_id",
+              "expression": "unloading_station_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "grade_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -37445,8 +37493,8 @@
           "method": "btree",
           "with": {}
         },
-        "invoice_delivery_message_id_idx": {
-          "name": "invoice_delivery_message_id_idx",
+        "bale_grade_id_idx": {
+          "name": "bale_grade_id_idx",
           "columns": [
             {
               "expression": "company_id",
@@ -37455,65 +37503,22 @@
               "nulls": "last"
             },
             {
-              "expression": "message_id",
+              "expression": "grade_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "invoice_delivery_requested_by_idx": {
-          "name": "invoice_delivery_requested_by_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "requested_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "invoice_delivery_source_event_id_idx": {
-          "name": "invoice_delivery_source_event_id_idx",
-          "columns": [
-            {
-              "expression": "company_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"wms\".\"invoice_delivery\".\"source_event_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "invoice_delivery_company_id_fk": {
-          "name": "invoice_delivery_company_id_fk",
-          "tableFrom": "invoice_delivery",
+        "bale_company_id_fk": {
+          "name": "bale_company_id_fk",
+          "tableFrom": "bale",
           "tableTo": "company",
           "schemaTo": "wms",
           "columnsFrom": [
@@ -37525,9 +37530,9 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "invoice_delivery_project_id_fk": {
-          "name": "invoice_delivery_project_id_fk",
-          "tableFrom": "invoice_delivery",
+        "bale_project_id_fk": {
+          "name": "bale_project_id_fk",
+          "tableFrom": "bale",
           "tableTo": "project",
           "schemaTo": "wms",
           "columnsFrom": [
@@ -37541,50 +37546,30 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "invoice_delivery_invoice_id_fk": {
-          "name": "invoice_delivery_invoice_id_fk",
-          "tableFrom": "invoice_delivery",
-          "tableTo": "invoice",
+        "bale_unloading_station_id_fk": {
+          "name": "bale_unloading_station_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "unloading_station",
           "schemaTo": "wms",
           "columnsFrom": [
             "company_id",
-            "project_id",
-            "invoice_id"
+            "unloading_station_id"
           ],
           "columnsTo": [
             "company_id",
-            "project_id",
             "id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "invoice_delivery_message_id_fk": {
-          "name": "invoice_delivery_message_id_fk",
-          "tableFrom": "invoice_delivery",
-          "tableTo": "message",
+        "bale_grade_id_fk": {
+          "name": "bale_grade_id_fk",
+          "tableFrom": "bale",
+          "tableTo": "commodity_grade",
           "schemaTo": "wms",
           "columnsFrom": [
             "company_id",
-            "project_id",
-            "message_id"
-          ],
-          "columnsTo": [
-            "company_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "invoice_delivery_requested_by_fk": {
-          "name": "invoice_delivery_requested_by_fk",
-          "tableFrom": "invoice_delivery",
-          "tableTo": "user_account",
-          "schemaTo": "wms",
-          "columnsFrom": [
-            "company_id",
-            "requested_by"
+            "grade_id"
           ],
           "columnsTo": [
             "company_id",
@@ -37595,20 +37580,608 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "bale_project_key": {
+          "name": "bale_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        },
+        "bale_number_key": {
+          "name": "bale_number_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "bale_number_positive": {
+          "name": "bale_number_positive",
+          "value": "\"wms\".\"bale\".\"number\" > 0"
+        },
+        "bale_net_kg_positive": {
+          "name": "bale_net_kg_positive",
+          "value": "\"wms\".\"bale\".\"net_kg\" > 0"
+        },
+        "bale_status_one_of": {
+          "name": "bale_status_one_of",
+          "value": "\"wms\".\"bale\".\"status\" in ('in-stock', 'voided')"
+        },
+        "bale_void_shape": {
+          "name": "bale_void_shape",
+          "value": "(\"wms\".\"bale\".\"status\" = 'voided') = (\"wms\".\"bale\".\"voided_at\" is not null) and (\"wms\".\"bale\".\"voided_at\" is null) = (\"wms\".\"bale\".\"void_reason\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.commodity_grade": {
+      "name": "commodity_grade",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "waste_fraction_id": {
+          "name": "waste_fraction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        }
+      },
+      "indexes": {
+        "commodity_grade_waste_fraction_id_idx": {
+          "name": "commodity_grade_waste_fraction_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "waste_fraction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commodity_grade_company_id_fk": {
+          "name": "commodity_grade_company_id_fk",
+          "tableFrom": "commodity_grade",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "commodity_grade_waste_fraction_id_fk": {
+          "name": "commodity_grade_waste_fraction_id_fk",
+          "tableFrom": "commodity_grade",
+          "tableTo": "waste_fraction",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "waste_fraction_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commodity_grade_code_key": {
+          "name": "commodity_grade_code_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "code"
+          ]
+        },
+        "commodity_grade_name_key": {
+          "name": "commodity_grade_name_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "name"
+          ]
+        },
+        "commodity_grade_tenant_key": {
+          "name": "commodity_grade_tenant_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commodity_grade_code_lowercase": {
+          "name": "commodity_grade_code_lowercase",
+          "value": "\"wms\".\"commodity_grade\".\"code\" = lower(\"wms\".\"commodity_grade\".\"code\")"
+        },
+        "commodity_grade_status_one_of": {
+          "name": "commodity_grade_status_one_of",
+          "value": "\"wms\".\"commodity_grade\".\"status\" in ('active', 'inactive')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.sales_contract": {
+      "name": "sales_contract",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grade_id": {
+          "name": "grade_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity_kg": {
+          "name": "quantity_kg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms": {
+          "name": "terms",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sales_contract_number_idx": {
+          "name": "sales_contract_number_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_contract_customer_id_idx": {
+          "name": "sales_contract_customer_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_contract_grade_id_idx": {
+          "name": "sales_contract_grade_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "grade_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_contract_company_id_fk": {
+          "name": "sales_contract_company_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_project_id_fk": {
+          "name": "sales_contract_project_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_customer_id_fk": {
+          "name": "sales_contract_customer_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "customer",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_grade_id_fk": {
+          "name": "sales_contract_grade_id_fk",
+          "tableFrom": "sales_contract",
+          "tableTo": "commodity_grade",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "grade_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_contract_project_key": {
+          "name": "sales_contract_project_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "company_id",
+            "project_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_contract_validity": {
+          "name": "sales_contract_validity",
+          "value": "\"wms\".\"sales_contract\".\"valid_to\" is null or \"wms\".\"sales_contract\".\"valid_to\" > \"wms\".\"sales_contract\".\"valid_from\""
+        },
+        "sales_contract_number_positive": {
+          "name": "sales_contract_number_positive",
+          "value": "\"wms\".\"sales_contract\".\"number\" > 0"
+        },
+        "sales_contract_quantity_kg_positive": {
+          "name": "sales_contract_quantity_kg_positive",
+          "value": "\"wms\".\"sales_contract\".\"quantity_kg\" > 0"
+        },
+        "sales_contract_status_one_of": {
+          "name": "sales_contract_status_one_of",
+          "value": "\"wms\".\"sales_contract\".\"status\" in ('open', 'cancelled')"
+        },
+        "sales_contract_cancel_shape": {
+          "name": "sales_contract_cancel_shape",
+          "value": "(\"wms\".\"sales_contract\".\"status\" = 'cancelled') = (\"wms\".\"sales_contract\".\"cancel_reason\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "wms.sales_contract_price": {
+      "name": "sales_contract_price",
+      "schema": "wms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "wms.uuidv7()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sales_contract_id": {
+          "name": "sales_contract_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_per_tonne_minor": {
+          "name": "price_per_tonne_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sales_contract_price_sales_contract_id_idx": {
+          "name": "sales_contract_price_sales_contract_id_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sales_contract_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_contract_price_company_id_fk": {
+          "name": "sales_contract_price_company_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "company",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_price_project_id_fk": {
+          "name": "sales_contract_price_project_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "project",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_contract_price_sales_contract_id_fk": {
+          "name": "sales_contract_price_sales_contract_id_fk",
+          "tableFrom": "sales_contract_price",
+          "tableTo": "sales_contract",
+          "schemaTo": "wms",
+          "columnsFrom": [
+            "company_id",
+            "project_id",
+            "sales_contract_id"
+          ],
+          "columnsTo": [
+            "company_id",
+            "project_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "invoice_delivery_trigger_one_of": {
-          "name": "invoice_delivery_trigger_one_of",
-          "value": "\"wms\".\"invoice_delivery\".\"trigger\" in ('issued', 'resend')"
+        "sales_contract_price_validity": {
+          "name": "sales_contract_price_validity",
+          "value": "\"wms\".\"sales_contract_price\".\"valid_to\" is null or \"wms\".\"sales_contract_price\".\"valid_to\" > \"wms\".\"sales_contract_price\".\"valid_from\""
         },
-        "invoice_delivery_message_shape": {
-          "name": "invoice_delivery_message_shape",
-          "value": "(\"wms\".\"invoice_delivery\".\"message_id\" is null) = (\"wms\".\"invoice_delivery\".\"reason\" is not null)"
-        },
-        "invoice_delivery_trigger_shape": {
-          "name": "invoice_delivery_trigger_shape",
-          "value": "(\"wms\".\"invoice_delivery\".\"trigger\" = 'issued') = (\"wms\".\"invoice_delivery\".\"source_event_id\" is not null) and (\"wms\".\"invoice_delivery\".\"trigger\" = 'resend') = (\"wms\".\"invoice_delivery\".\"requested_by\" is not null)"
+        "sales_contract_price_price_not_negative": {
+          "name": "sales_contract_price_price_not_negative",
+          "value": "\"wms\".\"sales_contract_price\".\"price_per_tonne_minor\" >= 0"
         }
       },
       "isRLSEnabled": false

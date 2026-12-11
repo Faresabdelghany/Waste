@@ -461,6 +461,41 @@ index wms.audit_event audit_event_parent_idx CREATE INDEX audit_event_parent_idx
 index wms.audit_event audit_event_pkey CREATE UNIQUE INDEX audit_event_pkey ON wms.audit_event USING btree (id)
 index wms.audit_event audit_event_row_idx CREATE INDEX audit_event_row_idx ON wms.audit_event USING btree (company_id, table_name, row_id, id)
 policy wms.audit_event audit_event_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.bale kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.bale 1 id uuid not-null default=wms.uuidv7()
+column wms.bale 2 company_id uuid not-null
+column wms.bale 3 project_id uuid not-null
+column wms.bale 4 created_at timestamp with time zone not-null default=now()
+column wms.bale 5 updated_at timestamp with time zone not-null default=now()
+column wms.bale 6 number integer not-null
+column wms.bale 7 unloading_station_id uuid not-null
+column wms.bale 8 grade_id uuid not-null
+column wms.bale 9 net_kg integer not-null
+column wms.bale 10 baled_at timestamp with time zone not-null
+column wms.bale 11 location text
+column wms.bale 12 note text
+column wms.bale 13 status text not-null
+column wms.bale 14 voided_at timestamp with time zone
+column wms.bale 15 void_reason text
+constraint wms.bale bale_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.bale bale_grade_id_fk FOREIGN KEY (company_id, grade_id) REFERENCES wms.commodity_grade(company_id, id)
+constraint wms.bale bale_net_kg_positive CHECK ((net_kg > 0))
+constraint wms.bale bale_number_key UNIQUE (company_id, number)
+constraint wms.bale bale_number_positive CHECK ((number > 0))
+constraint wms.bale bale_pkey PRIMARY KEY (id)
+constraint wms.bale bale_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.bale bale_project_key UNIQUE (company_id, project_id, id)
+constraint wms.bale bale_status_one_of CHECK ((status = ANY (ARRAY['in-stock'::text, 'voided'::text])))
+constraint wms.bale bale_unloading_station_id_fk FOREIGN KEY (company_id, unloading_station_id) REFERENCES wms.unloading_station(company_id, id)
+constraint wms.bale bale_void_shape CHECK ((((status = 'voided'::text) = (voided_at IS NOT NULL)) AND ((voided_at IS NULL) = (void_reason IS NULL))))
+index wms.bale bale_grade_id_idx CREATE INDEX bale_grade_id_idx ON wms.bale USING btree (company_id, grade_id)
+index wms.bale bale_number_key CREATE UNIQUE INDEX bale_number_key ON wms.bale USING btree (company_id, number)
+index wms.bale bale_pkey CREATE UNIQUE INDEX bale_pkey ON wms.bale USING btree (id)
+index wms.bale bale_project_key CREATE UNIQUE INDEX bale_project_key ON wms.bale USING btree (company_id, project_id, id)
+index wms.bale bale_station_idx CREATE INDEX bale_station_idx ON wms.bale USING btree (company_id, unloading_station_id, grade_id)
+trigger wms.bale bale_audit_trail enabled=O CREATE TRIGGER bale_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.bale FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.bale bale_touch_updated_at enabled=O CREATE TRIGGER bale_touch_updated_at BEFORE UPDATE ON wms.bale FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.bale bale_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.billable_event kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.billable_event 1 id uuid not-null default=wms.uuidv7()
 column wms.billable_event 2 company_id uuid not-null
@@ -899,6 +934,31 @@ index wms.collection_group_fraction collection_group_fraction_waste_fraction_id_
 trigger wms.collection_group_fraction collection_group_fraction_audit_trail enabled=O CREATE TRIGGER collection_group_fraction_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.collection_group_fraction FOR EACH ROW EXECUTE FUNCTION wms.audit_row('collection_group', 'collection_group_id')
 trigger wms.collection_group_fraction collection_group_fraction_touch_updated_at enabled=O CREATE TRIGGER collection_group_fraction_touch_updated_at BEFORE UPDATE ON wms.collection_group_fraction FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.collection_group_fraction collection_group_fraction_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.commodity_grade kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.commodity_grade 1 id uuid not-null default=wms.uuidv7()
+column wms.commodity_grade 2 company_id uuid not-null
+column wms.commodity_grade 3 created_at timestamp with time zone not-null default=now()
+column wms.commodity_grade 4 updated_at timestamp with time zone not-null default=now()
+column wms.commodity_grade 5 code text not-null
+column wms.commodity_grade 6 name text not-null
+column wms.commodity_grade 7 waste_fraction_id uuid not-null
+column wms.commodity_grade 8 status text not-null default='active'::text
+constraint wms.commodity_grade commodity_grade_code_key UNIQUE (company_id, code)
+constraint wms.commodity_grade commodity_grade_code_lowercase CHECK ((code = lower(code)))
+constraint wms.commodity_grade commodity_grade_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.commodity_grade commodity_grade_name_key UNIQUE (company_id, name)
+constraint wms.commodity_grade commodity_grade_pkey PRIMARY KEY (id)
+constraint wms.commodity_grade commodity_grade_status_one_of CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
+constraint wms.commodity_grade commodity_grade_tenant_key UNIQUE (company_id, id)
+constraint wms.commodity_grade commodity_grade_waste_fraction_id_fk FOREIGN KEY (company_id, waste_fraction_id) REFERENCES wms.waste_fraction(company_id, id)
+index wms.commodity_grade commodity_grade_code_key CREATE UNIQUE INDEX commodity_grade_code_key ON wms.commodity_grade USING btree (company_id, code)
+index wms.commodity_grade commodity_grade_name_key CREATE UNIQUE INDEX commodity_grade_name_key ON wms.commodity_grade USING btree (company_id, name)
+index wms.commodity_grade commodity_grade_pkey CREATE UNIQUE INDEX commodity_grade_pkey ON wms.commodity_grade USING btree (id)
+index wms.commodity_grade commodity_grade_tenant_key CREATE UNIQUE INDEX commodity_grade_tenant_key ON wms.commodity_grade USING btree (company_id, id)
+index wms.commodity_grade commodity_grade_waste_fraction_id_idx CREATE INDEX commodity_grade_waste_fraction_id_idx ON wms.commodity_grade USING btree (company_id, waste_fraction_id)
+trigger wms.commodity_grade commodity_grade_audit_trail enabled=O CREATE TRIGGER commodity_grade_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.commodity_grade FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.commodity_grade commodity_grade_touch_updated_at enabled=O CREATE TRIGGER commodity_grade_touch_updated_at BEFORE UPDATE ON wms.commodity_grade FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.commodity_grade commodity_grade_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.company kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.company 1 id uuid not-null default=wms.uuidv7()
 column wms.company 2 company_id uuid not-null
@@ -3087,6 +3147,66 @@ index wms.routing_quota routing_quota_pkey CREATE UNIQUE INDEX routing_quota_pke
 index wms.routing_quota routing_quota_provider_family_key CREATE UNIQUE INDEX routing_quota_provider_family_key ON wms.routing_quota USING btree (company_id, provider, family)
 trigger wms.routing_quota routing_quota_touch_updated_at enabled=O CREATE TRIGGER routing_quota_touch_updated_at BEFORE UPDATE ON wms.routing_quota FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.routing_quota routing_quota_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.sales_contract kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.sales_contract 1 id uuid not-null default=wms.uuidv7()
+column wms.sales_contract 2 company_id uuid not-null
+column wms.sales_contract 3 project_id uuid not-null
+column wms.sales_contract 4 created_at timestamp with time zone not-null default=now()
+column wms.sales_contract 5 updated_at timestamp with time zone not-null default=now()
+column wms.sales_contract 6 valid_from date not-null
+column wms.sales_contract 7 valid_to date
+column wms.sales_contract 8 number integer not-null
+column wms.sales_contract 9 customer_id uuid not-null
+column wms.sales_contract 10 grade_id uuid not-null
+column wms.sales_contract 11 quantity_kg integer not-null
+column wms.sales_contract 12 reference text
+column wms.sales_contract 13 terms text
+column wms.sales_contract 14 status text not-null
+column wms.sales_contract 15 cancel_reason text
+constraint wms.sales_contract sales_contract_cancel_shape CHECK (((status = 'cancelled'::text) = (cancel_reason IS NOT NULL)))
+constraint wms.sales_contract sales_contract_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.sales_contract sales_contract_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
+constraint wms.sales_contract sales_contract_grade_id_fk FOREIGN KEY (company_id, grade_id) REFERENCES wms.commodity_grade(company_id, id)
+constraint wms.sales_contract sales_contract_no_overlap EXCLUDE USING gist (company_id WITH =, number WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+constraint wms.sales_contract sales_contract_number_positive CHECK ((number > 0))
+constraint wms.sales_contract sales_contract_pkey PRIMARY KEY (id)
+constraint wms.sales_contract sales_contract_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.sales_contract sales_contract_project_key UNIQUE (company_id, project_id, id)
+constraint wms.sales_contract sales_contract_quantity_kg_positive CHECK ((quantity_kg > 0))
+constraint wms.sales_contract sales_contract_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'cancelled'::text])))
+constraint wms.sales_contract sales_contract_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+index wms.sales_contract sales_contract_customer_id_idx CREATE INDEX sales_contract_customer_id_idx ON wms.sales_contract USING btree (company_id, customer_id)
+index wms.sales_contract sales_contract_grade_id_idx CREATE INDEX sales_contract_grade_id_idx ON wms.sales_contract USING btree (company_id, grade_id)
+index wms.sales_contract sales_contract_no_overlap CREATE INDEX sales_contract_no_overlap ON wms.sales_contract USING gist (company_id, number, daterange(valid_from, valid_to, '[)'::text))
+index wms.sales_contract sales_contract_number_idx CREATE INDEX sales_contract_number_idx ON wms.sales_contract USING btree (company_id, number)
+index wms.sales_contract sales_contract_pkey CREATE UNIQUE INDEX sales_contract_pkey ON wms.sales_contract USING btree (id)
+index wms.sales_contract sales_contract_project_key CREATE UNIQUE INDEX sales_contract_project_key ON wms.sales_contract USING btree (company_id, project_id, id)
+trigger wms.sales_contract sales_contract_audit_trail enabled=O CREATE TRIGGER sales_contract_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sales_contract FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
+trigger wms.sales_contract sales_contract_touch_updated_at enabled=O CREATE TRIGGER sales_contract_touch_updated_at BEFORE UPDATE ON wms.sales_contract FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.sales_contract sales_contract_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.sales_contract_price kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.sales_contract_price 1 id uuid not-null default=wms.uuidv7()
+column wms.sales_contract_price 2 company_id uuid not-null
+column wms.sales_contract_price 3 project_id uuid not-null
+column wms.sales_contract_price 4 created_at timestamp with time zone not-null default=now()
+column wms.sales_contract_price 5 updated_at timestamp with time zone not-null default=now()
+column wms.sales_contract_price 6 valid_from date not-null
+column wms.sales_contract_price 7 valid_to date
+column wms.sales_contract_price 8 sales_contract_id uuid not-null
+column wms.sales_contract_price 9 price_per_tonne_minor integer not-null
+constraint wms.sales_contract_price sales_contract_price_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.sales_contract_price sales_contract_price_no_overlap EXCLUDE USING gist (company_id WITH =, sales_contract_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+constraint wms.sales_contract_price sales_contract_price_pkey PRIMARY KEY (id)
+constraint wms.sales_contract_price sales_contract_price_price_not_negative CHECK ((price_per_tonne_minor >= 0))
+constraint wms.sales_contract_price sales_contract_price_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.sales_contract_price sales_contract_price_sales_contract_id_fk FOREIGN KEY (company_id, project_id, sales_contract_id) REFERENCES wms.sales_contract(company_id, project_id, id)
+constraint wms.sales_contract_price sales_contract_price_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+index wms.sales_contract_price sales_contract_price_no_overlap CREATE INDEX sales_contract_price_no_overlap ON wms.sales_contract_price USING gist (company_id, sales_contract_id, daterange(valid_from, valid_to, '[)'::text))
+index wms.sales_contract_price sales_contract_price_pkey CREATE UNIQUE INDEX sales_contract_price_pkey ON wms.sales_contract_price USING btree (id)
+index wms.sales_contract_price sales_contract_price_sales_contract_id_idx CREATE INDEX sales_contract_price_sales_contract_id_idx ON wms.sales_contract_price USING btree (company_id, sales_contract_id)
+trigger wms.sales_contract_price sales_contract_price_audit_trail enabled=O CREATE TRIGGER sales_contract_price_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sales_contract_price FOR EACH ROW EXECUTE FUNCTION wms.audit_row('sales_contract', 'sales_contract_id')
+trigger wms.sales_contract_price sales_contract_price_touch_updated_at enabled=O CREATE TRIGGER sales_contract_price_touch_updated_at BEFORE UPDATE ON wms.sales_contract_price FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.sales_contract_price sales_contract_price_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.scale_ticket kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.scale_ticket 1 id uuid not-null default=wms.uuidv7()
 column wms.scale_ticket 2 company_id uuid not-null
@@ -5231,5 +5351,6 @@ journal 1794006194741 749a7e751b94b359bae840e2d2af7b19999bab671a7985cf6476681d50
 journal 1794039635419 ff6ce42c431fb5de4aeed0b4a98dc2b2cdcaa6d0824a7646308030a57b22e1c0
 journal 1794384670715 a14a1e26dc688f3ab8bca728e6bc924cfcc42bfb0df65a4053c78bdee4128d2e
 journal 1794387671833 50efd668ddcfbb21a0fd4396048de9e4e25cfc1efb9d2158658557f36a8d105e
-journal 1796990974018 65e3921faca0bdda0c8440572622f02506e2135afa4e25199fb4988e5e266595
+journal 1796991079016 d62512903cace8d3411a9e174626eedb5957bbe77881884010fe3163d52f2a09
+journal 1797001385679 65e3921faca0bdda0c8440572622f02506e2135afa4e25199fb4988e5e266595
 pgboss-version 42

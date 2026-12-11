@@ -73,7 +73,7 @@ describe("the load's commands", () => {
 
 describe("a station's stock and its adjustments", () => {
   test("is read by project and fraction, and may read below zero", () => {
-    const stock = { unloadingStationId: ID, rows: [{ projectId: ID, wasteFractionId: OTHER, inKg: 10_000, rejectedKg: 0, outKg: 12_000, adjustedKg: 0, onHandKg: -2_000 }] }
+    const stock = { unloadingStationId: ID, rows: [{ projectId: ID, wasteFractionId: OTHER, inKg: 10_000, rejectedKg: 0, outKg: 12_000, baledKg: 0, adjustedKg: 0, onHandKg: -2_000 }] }
     assert.deepEqual(MaterialStock.parse(stock), stock)
   })
 

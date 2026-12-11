@@ -179,6 +179,7 @@ describe("a route", () => {
       depotId: depotRecord.id,
       unloadingStationId: stationRecord.id,
       status: "planned",
+      openStops: "3",
       cancelReasonCode: "",
       heldAt: "",
     })
