@@ -129,6 +129,8 @@ export const AUDITED_TABLES = {
   bale: "resources.bales",
   sales_contract: "commercial.sales-contracts",
   sales_contract_price: "commercial.sales-contracts",
+  dunning_policy: "configure.finance",
+  dunning_step: "configure.finance",
 } as const satisfies Record<string, ModuleKey>
 export type AuditedTableName = keyof typeof AUDITED_TABLES
 

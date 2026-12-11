@@ -47,6 +47,7 @@ import { messageTemplateRoutes } from "./routes/message-templates"
 import { messageRoutes } from "./routes/messages"
 import { moveRoutes } from "./routes/moves"
 import { notificationRuleRoutes } from "./routes/notification-rules"
+import { dunningRoutes } from "./routes/dunning"
 import { notificationRoutes } from "./routes/notifications"
 import { outboundLoadRoutes } from "./routes/outbound-loads"
 import { paymentRoutes } from "./routes/payments"
@@ -107,6 +108,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   meRoutes,
   notificationRoutes,
   notificationRuleRoutes,
+  dunningRoutes,
   companyRoutes,
   projectRoutes,
   serviceProviderRoutes,

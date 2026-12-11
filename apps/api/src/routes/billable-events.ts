@@ -161,7 +161,7 @@ async function hireOf(tx: Tx, scope: Scope, row: EventReading, agreementId: stri
   return { agreementId, productId, serviceDate: row.serviceDate, chargedDays: row.quantity, ...conditions }
 }
 
-const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null }
+const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
 
 /** The conditions a pickup event carries into the resolver; none on a manual or a ticket event. */
 type Conditions = { planningAreaId: string | null; containerTypeId: string | null; wasteFractionId: string | null }
