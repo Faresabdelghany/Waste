@@ -21,6 +21,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
+import { installPromptOfThisTab } from "@/components/waste/driver/driver-install-hint"
 import { whoOf } from "@/lib/api/session"
 import { registerShell, SHELL_ENABLED } from "@/lib/driver/app-shell"
 import { APP_VERSION } from "@/lib/driver/app-version"
@@ -56,6 +57,8 @@ export function DriverAppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void registerShell(window, SHELL_ENABLED)
+    // The browser's install prompt may come while a route screen shows; the start screen's hint offers it (#145).
+    installPromptOfThisTab()
   }, [])
 
   useEffect(() => {

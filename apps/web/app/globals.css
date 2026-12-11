@@ -306,3 +306,11 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* The Driver App (#145) on a phone: iOS zooms the page into a field whose text
+   is under 16px when it takes focus, and a landscape phone is wide enough for
+   the fields' `md:text-sm`. Its fields keep 16px, dialogs portalled to <body>
+   included, while DriverFrame is on the page; the office's are untouched. */
+html:has([data-driver-app]) :is(input, select, textarea) {
+  font-size: max(16px, 1em);
+}

@@ -30,8 +30,10 @@ export function DriverFrame({ children }: { children: ReactNode }) {
   const state = useDriverAppState()
   const signedIn = apiConfigured && session !== null
 
+  // Installed, the app runs edge to edge (`viewport-fit=cover`, app/driver/layout.tsx):
+  // the safe-area insets keep the header off the notch and the last button off the home bar.
   return (
-    <div className="min-h-dvh bg-background">
+    <div data-driver-app className="min-h-dvh bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
       <div className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-4">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -42,7 +44,7 @@ export function DriverFrame({ children }: { children: ReactNode }) {
             </div>
           </div>
           {signedIn && (
-            <Button variant="ghost" size="sm" onClick={() => void app.forgetReads().then(signOut)}>
+            <Button variant="ghost" size="sm" className="h-11" onClick={() => void app.forgetReads().then(signOut)}>
               <SignOut aria-hidden />
               Sign out
             </Button>
@@ -128,7 +130,7 @@ function DriverBanner() {
           <AlertTitle>{unreachableBanner(count)}</AlertTitle>
           <AlertDescription>
             <p>Your actions are kept on this phone and sent when the connection returns.</p>
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => void app.retry()}>
+            <Button variant="outline" size="sm" className="mt-2 h-11" onClick={() => void app.retry()}>
               <ArrowClockwise aria-hidden />
               Retry
             </Button>
@@ -141,7 +143,7 @@ function DriverBanner() {
           <AlertTitle>The server refused {count === 1 ? "the waiting action" : `the ${count} waiting actions`}</AlertTitle>
           <AlertDescription>
             <p>{state.refused}</p>
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => setConfirming(true)}>
+            <Button variant="outline" size="sm" className="mt-2 h-11" onClick={() => setConfirming(true)}>
               Discard waiting actions
             </Button>
           </AlertDescription>
