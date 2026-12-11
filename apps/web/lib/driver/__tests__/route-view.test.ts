@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, unreachableBanner, waitingOn } from "../route-view"
+import { endRouteWarning, entriesInOrder, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, tapConfirmation, unreachableBanner, waitingOn } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "./driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -247,5 +247,31 @@ function sessionOf() {
 describe("a read the display cache stands in for (O25 of #290)", () => {
   test("says it is the server's last answer and when it came, on the phone's clock", () => {
     assert.equal(keptNotice("2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Offline copy: the server's answer at 07:42. What you do now is sent when the connection returns.")
+  })
+})
+
+describe("a tap the screen confirms", () => {
+  const reported = { ...queued({ kind: "report-problem", body: { reason: "safety", note: "Gate blocked" } as PilotCommand["body"] }) }
+  const tap = { commandId: reported.command.id, kind: "report-problem" } as const
+
+  test("a problem waiting in the queue is saved on the phone, and reported once it has left the queue", () => {
+    assert.equal(tapConfirmation(tap, [reported], []), "Problem saved on this phone. It goes to the office as soon as the server answers.")
+    assert.equal(tapConfirmation(tap, [], []), "Problem reported to the office.")
+  })
+
+  test("an unload is saved on the phone, then recorded", () => {
+    const unload = queued({ kind: "record-unload", body: { unloadingStationId: "station", weights: [] } as unknown as PilotCommand["body"] })
+    const unloadTap = { commandId: unload.command.id, kind: "record-unload" } as const
+    assert.equal(tapConfirmation(unloadTap, [unload], []), "Unload saved on this phone. It is recorded as soon as the server answers.")
+    assert.equal(tapConfirmation(unloadTap, [], []), "Unload recorded.")
+  })
+
+  test("a rejected tap is told by its rejection alone", () => {
+    assert.equal(tapConfirmation(tap, [], [{ commandId: tap.commandId }]), null)
+  })
+
+  test("another command waiting does not hold the confirmation back", () => {
+    const other = queued({ kind: "pause", body: {} as PilotCommand["body"] })
+    assert.equal(tapConfirmation(tap, [other], []), "Problem reported to the office.")
   })
 })
