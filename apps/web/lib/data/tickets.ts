@@ -16,6 +16,7 @@ import { BILLABLE_RESOLUTIONS, OFFICE_TICKET_SOURCES, OPEN_TICKET_STATUSES, TICK
 
 import { moduleAt } from "@/lib/modules/keys"
 import { statusLabel, statusToken } from "@/lib/records/fields"
+import { workspaceHref } from "@/lib/data/workspace-href"
 import { AGREEMENTS_MODULE } from "./agreements"
 import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
@@ -31,6 +32,11 @@ import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 export const ACCESS_MODULE = moduleAt("configure.access")
 
 export const TICKETS_MODULE = moduleAt("operate.tickets")
+
+/** Where a ticket listed outside its module opens (a route's Tickets tab): its row in Operate › Tickets, the one address its title and its Open link share. */
+export function ticketHref(ticketId: string): string {
+  return workspaceHref(TICKETS_MODULE, ticketId)
+}
 
 /** The fact a ticket record carries its label under (`T-1001`): never "Ticket", the table's title column's heading (#253). */
 export const TICKET_NUMBER_FACT = "Number"
