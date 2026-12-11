@@ -42,7 +42,7 @@ import {
   INVOICES_MODULE,
   OFFICE_CANCEL_REASONS,
   PAYMENT_RECORD_KIND,
-  PAYMENT_STATUS_LABELS,
+  invoiceOwes,
   PRICE_LIST_RECORD_KIND,
   PRICE_ROW_RECORD_KIND,
   PRICE_ROWS_MODULE,
@@ -497,8 +497,6 @@ export function createPaymentRecord(values: BusinessFormValues, now: number): Bu
   return mintedRecord({ id: `payments-payment-${now}`, name: "Payment", status: "Unmatched", recordKind: PAYMENT_RECORD_KIND, values: blankNone(values) })
 }
 
-const SETTLED = new Set([PAYMENT_STATUS_LABELS.paid, PAYMENT_STATUS_LABELS.credited])
-
 /**
  * Whether Match to invoice offers an invoice to a payment: an invoice, never a
  * credit note, in the payment's currency, of its payer where it names one, and
@@ -510,7 +508,19 @@ export function invoiceMatchesPayment(payment: Pick<BusinessRecord, "submittedVa
   if (owed.kind !== "invoice") return false
   if (typeof paid.currency === "string" && owed.currency !== paid.currency) return false
   if (typeof paid.customerId === "string" && paid.customerId !== "" && owed.customerId !== paid.customerId) return false
-  return !SETTLED.has(invoice.facts.Payment ?? "")
+  return invoiceOwes(invoice)
+}
+
+/**
+ * What picking a field fills in on Register payment: an invoice's payer as
+ * the Payer and its project as the Project, since the API takes no other.
+ */
+export function paymentFills(fieldId: string, values: BusinessFormValues, invoices: readonly Pick<BusinessRecord, "id" | "submittedValues" | "projectIds">[]): BusinessFormValues {
+  if (fieldId !== "invoiceId") return {}
+  const invoice = invoices.find((candidate) => candidate.id === values.invoiceId)
+  const payer = invoice?.submittedValues?.customerId
+  const project = invoice?.projectIds?.[0]
+  return { ...(typeof payer === "string" && payer !== "" ? { customerId: payer } : {}), ...(project === undefined ? {} : { projectId: project }) }
 }
 
 export function allocateForm(payment: BusinessRecord): BusinessFormSchema {

@@ -73,6 +73,8 @@ type BusinessRecordFormDialogProps = {
   ) => readonly BusinessFormOption[]
   initialValueOverrides?: BusinessFormValues
   validateValues?: (values: BusinessFormValues) => Record<string, string>
+  /** What a field's new value fills in elsewhere in the form (an invoice's payer), merged after the change. */
+  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   reviewSummary?: (values: BusinessFormValues) => readonly ReviewItem[]
   /** A write of this dialog's is out to the API (#239): its submit is held, and the dialog waits, open, for the answer. */
   submitting?: boolean
@@ -422,6 +424,7 @@ export function BusinessRecordFormDialog({
   relationOptions,
   initialValueOverrides = emptyInitialValues,
   validateValues,
+  fills,
   reviewSummary,
   submitting = false,
   heldBecause,
@@ -567,7 +570,10 @@ export function BusinessRecordFormDialog({
   const updateValue = (fieldId: string, value: string | boolean) => {
     // An address typed over is the office's own again: the register's pick goes with it (#291 C13).
     const letGo = Object.fromEntries(picksLetGoBy(fields, fieldId).map((lookupId) => [lookupId, ""]))
-    setValues((current) => ({ ...current, ...letGo, [fieldId]: value }))
+    setValues((current) => {
+      const next = { ...current, ...letGo, [fieldId]: value }
+      return fills === undefined ? next : { ...next, ...fills(fieldId, next) }
+    })
   }
   const updateValues = (picked: BusinessFormValues) => {
     setValues((current) => ({ ...current, ...picked }))

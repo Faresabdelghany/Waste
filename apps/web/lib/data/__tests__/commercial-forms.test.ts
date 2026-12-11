@@ -48,7 +48,7 @@ import {
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
-  invoiceMatchesPayment,
+  invoiceMatchesPayment, paymentFills,
   remainingByLine,
   RUN_BILLING_FORM,
   updatePriceListRecord,
@@ -237,5 +237,19 @@ describe("Match to invoice", () => {
 
   test("a payment naming no payer yet may be matched to any payer's invoice", () => {
     assert.equal(invoiceMatchesPayment({ submittedValues: { currency: "DKK" } }, invoice({ ...owing, customerId: "customer-b" })), true)
+  })
+})
+
+describe("Register payment's payer", () => {
+  const invoices: { id: string; submittedValues: BusinessFormValues; projectIds?: string[] }[] = [{ id: "invoice-1", submittedValues: { customerId: "customer-osterbro" }, projectIds: ["project-copenhagen"] }, { id: "invoice-2", submittedValues: {} }]
+
+  test("is filled from the invoice picked, with its project: the payer and project the API takes", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-1" }, invoices), { customerId: "customer-osterbro", projectId: "project-copenhagen" })
+  })
+
+  test("is left as it is by an invoice naming no payer, None, or any other field", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-2" }, invoices), {})
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "__none__" }, invoices), {})
+    assert.deepEqual(paymentFills("amount", { invoiceId: "invoice-1" }, invoices), {})
   })
 })

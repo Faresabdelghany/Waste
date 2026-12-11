@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
-import { useBusinessRecordStore, useServerModuleState } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "@/components/platform/business-record-store"
 import { useCommercialPickers, useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
@@ -39,13 +39,14 @@ import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, p
 import { formatMinor } from "@/lib/commercial/money"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
 export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
   const pickers = useCommercialPickers()
   const { refreshModule } = useBusinessRecordStore()
+  const invoices = useModuleRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
   return (
     <div className="flex flex-wrap gap-2">
       <CreateSurface
@@ -54,6 +55,8 @@ export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
         schema={PAYMENT_FORM}
         pickers={pickers}
         make={createPaymentRecord}
+        // An invoice picked names its payer.
+        fills={(fieldId, values) => paymentFills(fieldId, values, invoices.records)}
         created={() => ({ title: "Payment registered", description: "The invoice it names is paid what it owes at most; the rest is a credit on the payer's balance." })}
         // What it paid moves the invoice's standing.
         onCreated={() => void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)}
