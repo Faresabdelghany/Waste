@@ -17,11 +17,13 @@ import { ApiProblem, genericProblem, type Problem } from "../problem"
 import { NOTHING_RESOLVED, PartialWrite, type MappingContext, type Resource, type ResourceAdapter, type ServerModule } from "../records/adapter"
 import { todayIn } from "../records/clock"
 import {
+  addressIdOf,
   adapterFor,
   clocksRead,
   commandRecord,
   dayTurned,
   dayTurnRereads,
+  heldIdOf,
   IDLE,
   KEPT_ON_API,
   keptOnApi,
@@ -850,6 +852,78 @@ describe("a module read again", () => {
     const resolve = resolverOver(state)
     assert.equal(resolve.serverIdOf("mint-1"), "new-1", "a picker value naming it still names the server's row")
     assert.equal(resolve.byServerId("new-1")?.id, "mint-1", "a row read after, linking to it by server id, names it by the minted id")
+  })
+})
+
+// An address names a row by the id every session reads it under (#674): it is what a person copies to a colleague, and
+// the id the workspace minted for a row made this session means nothing to another session, which reads the row under
+// the adapter's id. So the store notes that one beside the minted id as the row's lasting id, the address names the
+// row by it, and either id finds the row this session.
+describe("a row's address", () => {
+  const thing = (id: string, name: string): Thing => ({ id, createdAt: "", updatedAt: "", name })
+  const inventory = (...resources: ResourceAdapter<Thing>[]): ServerModule => ({ workspaceId: "resources", moduleId: "inventory", resources })
+  const ready = () => loaded({ records: [record("t-1", "One")], serverIds: new Map([["t-1", "1"]]) }, 1)
+  const created = () => withCreated(withRecord(ready(), record("mint-1", "New")), "mint-1", record("t-new-1", "New"), "new-1")
+
+  test("a row made this session is addressed by the adapter's id the create's answer mapped, and found by it and by its minted id", () => {
+    const module = created()
+    assert.deepEqual(module.records.map((row) => row.id), ["mint-1", "t-1"], "held under the minted id still (#240)")
+    assert.equal(addressIdOf(module, "mint-1"), "t-new-1")
+    assert.equal(heldIdOf(module, "t-new-1"), "mint-1")
+    assert.equal(heldIdOf(module, "mint-1"), "mint-1")
+  })
+
+  test("a row read under the adapter's id is addressed by it; an address no row answers to is handed back as it is, for nothing to find", () => {
+    const module = created()
+    assert.equal(addressIdOf(module, "t-1"), "t-1")
+    assert.equal(heldIdOf(module, "t-1"), "t-1")
+    assert.equal(heldIdOf(module, "routes-route-1795096955801"), "routes-route-1795096955801")
+    assert.equal(ready().lastingIds, undefined, "a module whose rows all stand under their lasting ids notes none")
+  })
+
+  test("the address of a row made this session is the id a session that holds nothing reads it under", async () => {
+    const module = inventory(thingAdapter("t", [thing("1", "One"), thing("new-1", "New")]))
+    const store = createExternalStore<ServerRecordsState>(new Map([["resources.inventory", created()]]))
+    await readModuleInto(store, client, module, { alive: () => true })
+    const session = store.getSnapshot().get("resources.inventory") ?? IDLE
+    assert.deepEqual(session.records.map((row) => row.id), ["t-1", "mint-1"], "a read again keeps the minted id (#240)")
+    const next = await loadModule(client, module, options())
+    const address = addressIdOf(session, "mint-1")
+    assert.equal(address, next.records.find((row) => next.serverIds.get(row.id) === "new-1")?.id, "the next session opens the same row by it")
+    assert.equal(heldIdOf(session, address), "mint-1")
+  })
+
+  test("a create whose answer could not be mapped has no lasting id until its module's read again brings the adapter's", async () => {
+    const typed = record("mint-1", "New")
+    const landed = withOutcome(withRecord(ready(), typed), { kind: "landed", recordId: "mint-1", serverId: "new-1", problem: genericProblem(0) }, typed, undefined)
+    assert.equal(addressIdOf(landed, "mint-1"), "mint-1", "no other id known yet")
+    const read = mapModule(inventory(thingAdapter("t", [thing("1", "One"), thing("new-1", "New")])), [[thing("1", "One"), thing("new-1", "New")]], options(new Map([["resources.inventory", landed]])))
+    assert.equal(addressIdOf(loaded(read, 2), "mint-1"), "t-new-1")
+  })
+
+  test("a row dropped takes its lasting id with it, and the module notes none once no row needs one", () => {
+    const dropped = withoutRecord(created(), "mint-1")
+    assert.equal(dropped.lastingIds, undefined)
+    assert.equal(heldIdOf(dropped, "t-new-1"), "t-new-1", "the address no longer finds a row")
+  })
+
+  test("where two rows map to one id, the lasting ids are those a first read gives, whatever this session holds them under", async () => {
+    // Both rows map to t-same; a first read gives the first listed that id and the second the server's.
+    const same: ResourceAdapter<Thing> = { ...thingAdapter("t", []), toRecord: (candidate) => record("t-same", candidate.name) }
+    const lists = [[thing("a", "A"), thing("b", "B")]]
+    const first = mapModule(inventory(same), lists, options())
+    assert.deepEqual(first.records.map((row) => row.id), ["t-same", "t-b"])
+    const held = new Map([["resources.inventory", loaded({ records: [record("mint-a", "A"), record("mint-b", "B")], serverIds: new Map([["mint-a", "a"], ["mint-b", "b"]]) }, 1)]])
+    const again = loaded(mapModule(inventory(same), lists, options(held)), 2)
+    assert.deepEqual(again.records.map((row) => row.id), ["mint-a", "mint-b"])
+    assert.deepEqual([addressIdOf(again, "mint-a"), addressIdOf(again, "mint-b")], ["t-same", "t-b"])
+  })
+
+  test("a lasting id another row is held under here is never the address: it would open that row instead", () => {
+    // Row 2 is held under the id row 1 is read under in a session that holds neither.
+    const module = { ...loaded({ records: [record("f-1", "One"), record("t-1", "Two")], serverIds: new Map([["f-1", "1"], ["t-1", "2"]]) }, 1), lastingIds: new Map([["f-1", "t-1"]]) }
+    assert.equal(addressIdOf(module, "f-1"), "f-1")
+    assert.equal(heldIdOf(module, "t-1"), "t-1", "the row held under it")
   })
 })
 

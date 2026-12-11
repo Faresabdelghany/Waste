@@ -80,6 +80,8 @@ test("New route makes the office's own route on a project's day with no scheme; 
   const route = (await created.json()) as Omit<ApiRoute, "routeSchemeId"> & { routeSchemeId: string | null }
   expect({ scheme: route.routeSchemeId, status: route.status, serviceDate: route.serviceDate }).toEqual({ scheme: null, status: "planned", serviceDate: today })
   await expect(toasts(page)).toContainText("Route created")
+  // The address names the route as every session does, never by the id minted for it, which a colleague's session would not find (#674).
+  await expect(page).toHaveURL(new RegExp(`record=route-${route.id}`))
 
   const details = routePage(page, route)
   await expect(details).toContainText("OriginMade by the office")

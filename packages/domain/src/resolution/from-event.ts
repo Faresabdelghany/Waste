@@ -11,7 +11,15 @@
 // address. A `pickup-failed` is a stop the driver worked and could not
 // collect; a `pickup-skipped` with `route-ended` or `route-cancelled` is a
 // stop closed by the day ending or the dispatcher's cancellation, with nobody
-// having looked at it; both are a `missed-collection`. A `pickup-skipped` with
+// having looked at it; both are a `missed-collection`. A cancellation is one
+// only where it lost a collection that was due (#672): the route's day had
+// come on the project's clock when it was cancelled — its service date, or
+// the operating date the office moved it to where that is earlier, since a
+// route cancelled weeks ahead missed nothing yet and is the office's to plan
+// again — and its reason code does not say the work stands elsewhere
+// (`duplicate`, `merged`: `WORK_KEPT_CANCEL_REASON_CODES`). A cancellation
+// the worker could not read is taken as due, the rule before #672, so a miss
+// is never lost to a missing row. A `pickup-skipped` with
 // any other reason is a decision — the driver's own skip (`inaccessible`,
 // `not-presented`, …), the dispatcher's removal, generation's regeneration —
 // that the proof or the note records, and makes nothing. A
@@ -42,7 +50,7 @@
 // `occurredAt` is the event's, `dueAt` the project's SLA (O4 of #290), `createdBy` null
 // and `sourceEventId` the event's id, which `ticket_origin_shape` ties
 // together.
-import { CLOSING_REASONS, type ClosingReason, type PickupReason, type PickupService } from "../execution/vocabulary"
+import { CLOSING_REASONS, type ClosingReason, type OfficeCancelReasonCode, type PickupReason, type PickupService, type RouteCancelReasonCode } from "../execution/vocabulary"
 import type { OutboxKind } from "../outbox/vocabulary"
 import { LABEL_MAX, PARAGRAPH_MAX } from "../text"
 import type { TicketKind, TicketPriority, TicketSource } from "./vocabulary"
@@ -78,7 +86,49 @@ export type PickupEventFacts = {
   /** Read beside the payload: the agreement the container served under on the route's service date — its placement valid that day, through the placement's subscription — and the agreement's customer, where it has one. */
   agreementId: string | null
   customerId: string | null
+  /** Read beside the payload of a stop the dispatcher's cancellation closed (#672): when and why its route was cancelled, and the route's days. Absent on every other event, and where the worker found no route, when the stop is taken as due. */
+  cancellation?: RouteCancellationFacts
 }
+
+/** A route's cancellation as the worker reads it beside a stop it closed (#672): the day it was cancelled on the project's clock, the route's service date and operating date, and the cancel's reason code — null on a route cancelled before the codes (O5 of #290). */
+export type RouteCancellationFacts = {
+  cancelledOn: string
+  serviceDate: string
+  operatingDate: string
+  reasonCode: RouteCancelReasonCode | null
+}
+
+/**
+ * The cancel reason codes that say the route's work is not lost (#672): the
+ * route was a copy of another, whose own stops are the collections, or its
+ * stops moved onto the route it was merged into (O23 of #290). A cancellation
+ * under one misses nothing, whatever the day. A value of the office's codes,
+ * not a vocabulary, like Execution's `CLOSING_REASONS`.
+ */
+export const WORK_KEPT_CANCEL_REASON_CODES = ["duplicate", "merged"] as const satisfies readonly OfficeCancelReasonCode[]
+
+/**
+ * Whether a cancellation lost the stops it closed (#672): its reason code
+ * does not say the work stands elsewhere, and the route's day had come on the
+ * project's clock when it was cancelled — its service date, the day the
+ * collection was due, or the operating date the office moved it to where that
+ * is earlier, the day it was to be driven. A route cancelled before both
+ * missed nothing yet: its stops are the office's to plan again.
+ */
+export function cancellationMisses(cancellation: RouteCancellationFacts): boolean {
+  if (cancellation.reasonCode !== null && (WORK_KEPT_CANCEL_REASON_CODES as readonly string[]).includes(cancellation.reasonCode)) return false
+  const routeDay = cancellation.operatingDate < cancellation.serviceDate ? cancellation.operatingDate : cancellation.serviceDate
+  return routeDay <= cancellation.cancelledOn
+}
+
+/**
+ * Whether a skip is a stop missed: closed by the route's end, or by a
+ * cancellation that lost it (`cancellationMisses`), one the worker could not
+ * read taken as due. Every other skip is a decision. The worker asks it too,
+ * before it reads what only a case needs.
+ */
+export const skipMisses = (reason: PickupReason | null, cancellation: RouteCancellationFacts | undefined): reason is ClosingReason =>
+  reason !== null && isClosingReason(reason) && (reason !== "route-cancelled" || cancellation === undefined || cancellationMisses(cancellation))
 
 /** A problem reported on the route, naming no stop, as the worker reads it: the problem proof's reason and note, and the route's driver. */
 export type RouteProblemFacts = {
@@ -242,7 +292,7 @@ export function ticketFor(event: EventFacts): TicketDraft | undefined {
         links: pickupLinks(event, event.actualDriverId),
       }
     case "pickup-skipped": {
-      if (event.reason === null || !isClosingReason(event.reason)) return undefined
+      if (!skipMisses(event.reason, event.cancellation)) return undefined
       const closing = CLOSED_BY_ROUTE[event.reason]
       return {
         ...missOf(event),

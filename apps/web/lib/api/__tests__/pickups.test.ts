@@ -11,6 +11,7 @@ import { describe, test } from "node:test"
 
 import type { ContainerType, WasteFraction } from "@waste/contracts/catalogue"
 import type { Container } from "@waste/contracts/containers"
+import type { Driver } from "@waste/contracts/fleet"
 import type { Project } from "@waste/contracts/organisation"
 import { PickupCorrection, PickupRemove, type Pickup, type PickupDetail } from "@waste/contracts/pickups"
 import type { ContaminantCode } from "@waste/contracts/pickup-exceptions"
@@ -31,6 +32,10 @@ import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { CORRECT_PICKUP, pickupAdapter, pickupProofObjects, pickupProofs, pickupsModule, proofLine, proofObjectNoun, REMOVE_PICKUP } from "../records/pickups"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
+import { shownColumns } from "@/lib/data/workspace-export"
+import { ROUTE_STUDIO } from "@/lib/modules/route-studio"
+import { SCHEME_STOP_FILTER_READERS, schemeStopContainerType } from "@/lib/prototype/route-schemes/scheme-tabs"
+import { driverAdapter } from "../records/fleet"
 import { routeAdapter, routesWindowFrom } from "../records/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
@@ -150,7 +155,7 @@ describe("a pickup", () => {
     assert.equal(record.name, "Stop 2 · BIN-66420")
     assert.equal(record.context, "RC-1042 · Residual")
     assert.equal(record.status, "Planned")
-    assert.equal(record.value, "Planned")
+    assert.equal(record.value, "Emptying")
     assert.equal(record.recordKind, "Pickup")
     assert.equal(record.deepLink, `/route-studio?module=routes&record=${routeRecord.id}`)
     assert.deepEqual(record.projectIds, [projectRecord.id])
@@ -159,6 +164,7 @@ describe("a pickup", () => {
       Stop: "2",
       Type: "Collection",
       "Container ID": "BIN-66420",
+      "Container Type": "Two-wheel bin · 240 L",
       "Waste fraction": "Residual",
       Project: "Copenhagen Central",
     })
@@ -208,16 +214,46 @@ describe("a pickup", () => {
   test("a decided stop says when, on the project's clock, and why it was missed", () => {
     const done = recordFrom(pickupAdapter, first, context())
     assert.equal(done.status, "Completed")
-    assert.equal(done.value, "06:15 · Completed")
+    assert.equal(done.value, "Emptying", "the value is the stop's service (#675), its time a fact")
     assert.equal(done.facts["Arrived at"], "06:12")
     assert.equal(done.facts["Completed at"], "06:15", "the map's playback reads the actual time here")
     const removed = recordFrom(pickupAdapter, { ...second, status: "skipped", reason: "removed-by-dispatcher", note: "Blocked by roadworks", outcomeAt: "2026-10-01T04:40:00.000Z" }, context())
     assert.equal(removed.status, "Skipped")
-    assert.equal(removed.value, "06:40 · Skipped")
+    assert.equal(removed.facts["Skipped at"], "06:40")
     assert.equal(removed.facts.Reason, "Removed by dispatcher")
     assert.equal(removed.facts.Note, "Blocked by roadworks")
     assert.equal(removed.facts["Completed at"], undefined)
     assert.equal(removed.submittedValues?.reason, "removed-by-dispatcher")
+  })
+
+  test("the Pickups table and its export head each column by what it holds: the route and the waste fraction, the status, then the service (#675)", () => {
+    const { entityLabel, contextLabel, valueLabel } = ROUTE_STUDIO.modules.pickups
+    const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showContainerType: false, showWasteFraction: false, showAddress: false, showFillLevel: false, showNextCollection: false, showProject: false }
+    const columns = shownColumns({ view: "records", rich: false, entityLabel, contextLabel, valueLabel, options: shown, staticColumns: [], factColumns: [] })
+    assert.deepEqual(columns.map((column) => column.header), ["Pickup", "Route · waste fraction", "Status", "Service"])
+    const rows = [first, { ...second, origin: "office", service: "swap" } as const, { ...third, status: "skipped", reason: "removed-by-dispatcher", outcomeAt: "2026-10-01T04:40:00.000Z" } as const]
+    assert.deepEqual(
+      rows.map((pickup) => columns.map((column) => column.cell(recordFrom(pickupAdapter, pickup, context())))),
+      [
+        ["Stop 1 · BIN-82014", "RC-1042 · Residual", "Completed", "Emptying"],
+        ["Stop 2 · BIN-66420", "RC-1042 · Residual", "Planned", "Swap"],
+        ["Stop 3 · BIN-44831", "RC-1042 · Residual", "Skipped", "Emptying"],
+      ],
+    )
+  })
+
+  test("says its container's type and its route's planned driver, which the scheme's Stops tab reads (#676)", () => {
+    const mads: Driver = { id: "01a0d2a4-a280-7015-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
+    const madsRecord = recordFrom(driverAdapter, mads, noResolve(resolverOver(before)))
+    const withDrivers: ServerRecordsState = new Map([...before, ["fleet.drivers", loaded({ records: [madsRecord], serverIds: serverIdsOf([madsRecord], [mads.id]) }, 1)]])
+    const driven = recordFrom(routeAdapter, { ...route, planned: { ...route.planned, driverId: mads.id } }, noResolve(resolverOver(withDrivers)))
+    const assigned: ServerRecordsState = new Map([...state, ["route-studio.routes", loaded({ records: [driven], serverIds: serverIdsOf([driven], [route.id]) }, 1)]])
+    const stop = recordFrom(pickupAdapter, second, context(resolverOver(assigned)))
+    assert.deepEqual([stop.facts["Container Type"], stop.facts.Driver], ["Two-wheel bin · 240 L", "Mads Jensen"])
+    assert.deepEqual([schemeStopContainerType(stop), SCHEME_STOP_FILTER_READERS.containerTypes?.(stop), SCHEME_STOP_FILTER_READERS.drivers?.(stop)], ["Two-wheel bin · 240 L", ["Two-wheel bin · 240 L"], ["Mads Jensen"]])
+    assert.equal(recordFrom(pickupAdapter, second, context()).facts.Driver, undefined, "a route with no planned driver gives its stops none")
+    const unread = recordFrom(pickupAdapter, second, context(NOTHING_RESOLVED))
+    assert.deepEqual([unread.facts["Container Type"], unread.facts.Driver], [undefined, undefined], "nothing to say before the containers and the routes are read")
   })
 
   test("names its route, container and fraction by id chip until their modules load", () => {
