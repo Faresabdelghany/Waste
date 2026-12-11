@@ -51,10 +51,12 @@ import {
 } from "@/lib/data/business-form-records"
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
+import { CUSTOMERS_MODULE, customerFormSchemaOnApi } from "@/lib/data/customer-form"
 import { MASTER_DATA_MODULE, masterDataKindForField, masterDataKindOf } from "@/lib/data/master-data"
 import {
   collectFactColumnOptions,
   defaultFactColumns,
+  detailsEditOffered,
   moduleOffersRowActions,
   resolveModuleViewKind,
 } from "@/lib/data/business-view-kinds"
@@ -963,6 +965,7 @@ export function BusinessWorkspace({
     workspace.modules.find((module) => module.id === activeModuleId) ?? workspace.modules[0]
   // The active module's load on the Pilot (null for a module on fixtures): a governed action waits for it (#210).
   const activeModuleOnApi = useServerModuleState(workspace.id, activeModule.id)
+  const activeModuleSwitched = activeModuleOnApi !== null
   // Agreements and subscriptions (slice 9a of #81): the module holds two
   // kinds, its form is the registry's trimmed to what the wire takes, and a
   // standard view offers no row Edit, so the sheet's actions carry the edit
@@ -1008,13 +1011,15 @@ export function BusinessWorkspace({
   )
   const activeModuleFormSchema = useMemo(() => {
     const registered = getBusinessFormSchema(workspace.id, activeModule.id)
+    // The customer form as the API takes it: its kind, name and details alone (lib/data/customer-form.ts).
+    const customersOnApi = activeModuleSwitched && workspace.id === CUSTOMERS_MODULE.workspaceId && activeModule.id === CUSTOMERS_MODULE.moduleId
     return serviceProviderScopedFormSchema(
       // The agreement form as the API takes it: the fields the wire has no home for gone (lib/data/agreements.ts).
-      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : registered,
+      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : customersOnApi && registered ? customerFormSchemaOnApi(registered) : registered,
       activeModule.providerForm,
       serviceProviderScopeId,
     )
-  }, [activeModule.id, activeModule.providerForm, isAgreementsView, serviceProviderScopeId, workspace.id])
+  }, [activeModule.id, activeModule.providerForm, activeModuleSwitched, isAgreementsView, serviceProviderScopeId, workspace.id])
   const relatedCreateModule = relatedCreateTarget ? resolveFormModule(relatedCreateTarget) : null
   const formSchema = useMemo(
     () =>
@@ -1348,14 +1353,9 @@ export function BusinessWorkspace({
     Boolean(activeModuleFormSchema?.execution) &&
     hasGrant("edit") &&
     (RowSurface === undefined || commandSurface?.genericEdit === true)
-  // M7 of #293: a surface whose rule keeps the generic Edit for some rows (an
-  // Application while undecided) offers it in the row's details alone, where
-  // the row the rule reads is known.
-  const canEditSomeRecords =
-    offersRowActions &&
-    Boolean(activeModuleFormSchema?.execution) &&
-    hasGrant("edit") &&
-    typeof commandSurface?.genericEdit === "function"
+  // A record's details offer Edit by `detailsEditOffered`: besides the rows
+  // above, a row a surface keeps it for (M7 of #293: an Application while
+  // undecided) on any list, where the row the rule reads is known.
   // The API has no delete (Issue #81): a switched module's record is
   // deactivated or moved to another status, never soft-deleted, so the
   // action is not offered there — and the store refuses one that arrives
@@ -3962,7 +3962,16 @@ export function BusinessWorkspace({
             detailsRecord ? offeredTransitions(workspace.id, activeModule, detailsRecord) : []
           }
           showDeepLinks={showDeepLinks}
-          onEdit={canEditRecords || (canEditSomeRecords && genericEditOffered(commandSurface, detailsRecord)) ? openEditRecord : undefined}
+          onEdit={
+            detailsEditOffered(activeModule, {
+              formExecutes: Boolean(activeModuleFormSchema?.execution),
+              editGranted: hasGrant("edit"),
+              rowSurface: RowSurface !== undefined,
+              keptBySurface: genericEditOffered(commandSurface, detailsRecord),
+            })
+              ? openEditRecord
+              : undefined
+          }
           onDelete={canDeleteRecords ? requestRecordDelete : undefined}
           showActions={canRunRecordActions}
           extraActions={selectedRecord ? recordExtraActions(selectedRecord) : undefined}
