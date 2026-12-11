@@ -10,7 +10,7 @@ import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import { PAGE_LIMIT_MAX, PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 
 import { command, create, fileNameOf, get, getFile, listAll, listPage, patch, put, UNREACHABLE_STATUS, withQuery, type ApiClient } from "../client"
-import { ApiProblem, genericProblem, isApiProblem, problemOf, problemSentence } from "../problem"
+import { ApiProblem, genericProblem, isApiProblem, isUnanswered, problemOf, problemSentence, UNANSWERED_DETAIL } from "../problem"
 
 type Call = { url: string; init: RequestInit }
 
@@ -152,15 +152,33 @@ describe("the client", () => {
     )
   })
 
-  test("a refusal whose body is not a problem is the status alone", async () => {
-    const { fetch } = scripted([() => new Response("gateway timeout", { status: 504 })])
+  // #679: the API writes a problem for every refusal, so a body that is none is a proxy's, answering in its place.
+  test("a refusal whose body is not a problem is the API not answering: its status, and a sentence a person can read in place of the proxy's text", async () => {
+    const envoy = "upstream connect error or disconnect/reset before headers. reset reason: remote connection failure, transport failure reason: delayed connect error: Connection refused"
+    const { fetch } = scripted([() => new Response("gateway timeout", { status: 504 }), () => new Response(envoy, { status: 503, headers: { "content-type": "text/plain" } })])
+    for (const status of [504, 503]) {
+      await assert.rejects(
+        () => get(clientOver(fetch), "/company"),
+        (error: unknown) => {
+          if (!isApiProblem(error)) throw error
+          assert.equal(error.status, status, "the status stays, so a 5xx is still asked again")
+          assert.equal(error.problem.detail, UNANSWERED_DETAIL)
+          assert.ok(isUnanswered(error.problem))
+          assert.equal(error.message, "The API could not be reached")
+          return true
+        },
+      )
+    }
+  })
+
+  test("a refusal the API wrote is never taken for the API not answering, a 503 of its own included", async () => {
+    const { fetch } = scripted([() => problem(503, "Proof storage is not configured on this deployment")])
     await assert.rejects(
       () => get(clientOver(fetch), "/company"),
       (error: unknown) => {
         if (!isApiProblem(error)) throw error
-        assert.equal(error.status, 504)
-        assert.equal(error.problem.title, "HTTP 504")
-        assert.equal(error.problem.detail, "gateway timeout")
+        assert.equal(error.problem.detail, "Proof storage is not configured on this deployment")
+        assert.equal(isUnanswered(error.problem), false)
         return true
       },
     )
@@ -175,7 +193,8 @@ describe("the client", () => {
       (error: unknown) => {
         if (!isApiProblem(error)) throw error
         assert.equal(error.status, UNREACHABLE_STATUS)
-        assert.match(error.problem.detail ?? "", /did not answer \(Failed to fetch\)/)
+        assert.equal(error.problem.detail, UNANSWERED_DETAIL, "never the browser's own reason")
+        assert.ok(isUnanswered(error.problem))
         return true
       },
     )

@@ -1,4 +1,4 @@
-import { OUTBOUND_LOAD_COMMANDS, notATransferStation, outboundLoadTransition, receiptReading, SAY_WHY, type OutboundLoadCommand } from "@waste/domain/execution/haul-out"
+import { OUTBOUND_LOAD_COMMANDS, materialOnHand, notATransferStation, outboundLoadTransition, receiptReading, SAY_WHY, type OutboundLoadCommand } from "@waste/domain/execution/haul-out"
 import { unloadStanding } from "@waste/domain/insight/readings"
 import {
   MaterialAdjustment,
@@ -22,6 +22,7 @@ import { notTaken, stationTakes } from "@waste/db/commands/unloads"
 import { reviewStatus, weightReviewOf } from "@waste/db/query/weight-review"
 import { unload } from "@waste/db/schema/execution"
 import { vehicle } from "@waste/db/schema/fleet"
+import { bale, commodityGrade } from "@waste/db/schema/commodities"
 import { materialAdjustment, outboundLoad } from "@waste/db/schema/haul-out"
 import { project } from "@waste/db/schema/organisation"
 import { and, eq, inArray, ne, sql } from "drizzle-orm"
@@ -119,7 +120,7 @@ const kilograms = (column: PgColumn) => sql<number>`coalesce(sum(${column}), 0)`
 
 async function stockOf(tx: Tx, principal: Principal, stationId: string, projectId: string | undefined): Promise<MaterialStockRow[]> {
   const { companyId } = principal
-  const inScope = (column: typeof unload.projectId | typeof outboundLoad.projectId | typeof materialAdjustment.projectId) =>
+  const inScope = (column: typeof unload.projectId | typeof outboundLoad.projectId | typeof materialAdjustment.projectId | typeof bale.projectId) =>
     and(inProjects(column, principal), projectId === undefined ? undefined : eq(column, projectId))
   const review = weightReviewOf(tx, companyId, unload.id)
   const status = reviewStatus(review.decision)
@@ -139,10 +140,18 @@ async function stockOf(tx: Tx, principal: Principal, stationId: string, projectI
     .from(materialAdjustment)
     .where(and(eq(materialAdjustment.companyId, companyId), eq(materialAdjustment.unloadingStationId, stationId), inScope(materialAdjustment.projectId)))
     .groupBy(materialAdjustment.projectId, materialAdjustment.wasteFractionId)
+  // M25: what was pressed into bales there, by the fraction each bale's grade
+  // is sorted from, left the loose stock; a voided bale never did.
+  const baled = await tx
+    .select({ projectId: bale.projectId, wasteFractionId: commodityGrade.wasteFractionId, netKg: kilograms(bale.netKg) })
+    .from(bale)
+    .innerJoin(commodityGrade, and(eq(commodityGrade.companyId, bale.companyId), eq(commodityGrade.id, bale.gradeId)))
+    .where(and(eq(bale.companyId, companyId), eq(bale.unloadingStationId, stationId), ne(bale.status, "voided"), inScope(bale.projectId)))
+    .groupBy(bale.projectId, commodityGrade.wasteFractionId)
   const rows = new Map<string, Omit<MaterialStockRow, "onHandKg">>()
   const rowOf = (key: { projectId: string; wasteFractionId: string }) => {
     const at = `${key.projectId} ${key.wasteFractionId}`
-    const row = rows.get(at) ?? { projectId: key.projectId, wasteFractionId: key.wasteFractionId, inKg: 0, rejectedKg: 0, outKg: 0, adjustedKg: 0 }
+    const row = rows.get(at) ?? { projectId: key.projectId, wasteFractionId: key.wasteFractionId, inKg: 0, rejectedKg: 0, outKg: 0, baledKg: 0, adjustedKg: 0 }
     rows.set(at, row)
     return row
   }
@@ -153,8 +162,9 @@ async function stockOf(tx: Tx, principal: Principal, stationId: string, projectI
   }
   for (const group of sent) rowOf(group).outKg += group.netKg
   for (const group of adjusted) rowOf(group).adjustedKg += group.deltaKg
+  for (const group of baled) rowOf(group).baledKg += group.netKg
   return [...rows.values()]
-    .map((row) => ({ ...row, onHandKg: row.inKg - row.outKg + row.adjustedKg }))
+    .map((row) => ({ ...row, onHandKg: materialOnHand(row) }))
     .sort((a, b) => a.projectId.localeCompare(b.projectId) || a.wasteFractionId.localeCompare(b.wasteFractionId))
 }
 
@@ -343,7 +353,7 @@ export function outboundLoadRoutes(deps: RouteDeps) {
         operationId: "getUnloadingStationStock",
         summary: "What a station holds",
         description:
-          "What the station holds by project and fraction, in the projects the caller works in (one with `projectId`): what our Unloads tipped there by their weight review — approved or not yet reviewed (`inKg`); under a weight a review rejected, beside and in no total (`rejectedKg`); a corrected unload by its correction; a load the station refused nowhere — less what left on outbound loads not cancelled (`outKg`), plus the stock counts' adjustments (`adjustedKg`). What that leaves (`onHandKg`) may read below zero. Only a transfer station's reading is stock.",
+          "What the station holds by project and fraction, in the projects the caller works in (one with `projectId`): what our Unloads tipped there by their weight review — approved or not yet reviewed (`inKg`); under a weight a review rejected, beside and in no total (`rejectedKg`); a corrected unload by its correction; a load the station refused nowhere — less what left on outbound loads not cancelled (`outKg`), less what was pressed into bales not voided, by the fraction each bale's grade is sorted from (`baledKg`, `GET /unloading-stations/{id}/commodity-stock`), plus the stock counts' adjustments (`adjustedKg`). What that leaves (`onHandKg`) may read below zero. Only a transfer station's reading is stock.",
         module: MODULE,
         action: "view",
         params: IdParam,

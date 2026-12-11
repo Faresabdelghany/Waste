@@ -70,6 +70,32 @@ export function genericProblem(status: number, detail?: string): Problem {
   }
 }
 
+/** The detail of a request the API never answered (`unansweredProblem`), written for a person. */
+export const UNANSWERED_DETAIL = "The API could not be reached"
+
+/**
+ * The problem a request stands for when the API did not answer it (#679):
+ * it never got there (no connection, a refused port), or something in
+ * between — a proxy, a gateway — answered in its place with a body that is
+ * not a problem, since the API writes one for every refusal. The status
+ * stays, so a 5xx is still asked again, but the proxy's own text
+ * ("upstream connect error or disconnect/reset before headers…") is never
+ * the detail: nobody reading the page could act on it.
+ */
+export function unansweredProblem(status: number): Problem {
+  return genericProblem(status, UNANSWERED_DETAIL)
+}
+
+/** Whether a problem is a request the API did not answer (`unansweredProblem`), rather than a refusal it wrote. */
+export function isUnanswered(problem: Problem): boolean {
+  return problem.type === "about:blank" && problem.detail === UNANSWERED_DETAIL
+}
+
+/** Whether a problem is the API refusing a role's grant (403 of `about:blank`), which ends nothing (`isAccountRefusal`, the account's, does). */
+export function isGrantRefusal(problem: Problem): boolean {
+  return problem.status === 403 && problem.type === "about:blank"
+}
+
 /**
  * A refused request, thrown by the client with the problem the API answered.
  * `status` repeats the problem's so a caller can branch without reading the

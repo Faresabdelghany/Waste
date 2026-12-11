@@ -75,7 +75,7 @@ additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.
 # 0002_organisation_access (Issue #70) and replaced whole in 0005_hook_email
 # (Issues #75, #76): it binds the account on first sign-in, when exactly one
 # open invitation carries the address, and puts that account's home company
-# into the token as `app_metadata.company_id`. Since 0117_portal_accounts
+# into the token as `app_metadata.company_id`. Since the portal_accounts migration
 # (#382) it binds a Portal Account the same way and adds its Customer as
 # `app_metadata.customer_id`, the claim that makes a token the portal's
 # (ADR-0012). It runs on every token issue, refresh included.

@@ -81,6 +81,9 @@ export type CountKey = keyof typeof COUNT_LABELS
 const COUNT_KEYS = Object.keys(COUNT_LABELS) as CountKey[]
 export const countRefusal = (key: CountKey) => `${COUNT_LABELS[key]} is a whole number, 1 or more`
 
+/** What a grade naming no fraction is told (M25 of #293). */
+export const GRADE_FRACTION_REFUSAL = "Pick the waste fraction the grade is sorted from"
+
 export const nameRefusal = (kind: MasterDataKind) => `A ${MASTER_DATA_KIND_DETAILS[kind].label.toLowerCase()} needs a name`
 
 export const keyMovedRefusal = (kind: MasterDataKind) => {
@@ -120,6 +123,8 @@ export type MasterDataFields = {
   status?: "active" | "inactive"
   /** A contaminant code's fractions, by web id; none is every fraction. */
   wasteFractionIds?: string[]
+  /** A grade's fraction, the one it is sorted from, by web id (M25 of #293). */
+  wasteFractionId?: string
 }
 
 export type MasterDataLookups = {
@@ -136,6 +141,7 @@ const KIND_FIELD_IDS: Readonly<Record<MasterDataKind, readonly string[]>> = {
   "vehicle-type": ["name", "key", "description", "containerTypeIds"],
   "contaminant-code": ["name", "key", "status", "wasteFractionIds"],
   "decommission-reason": ["name", "key", "status"],
+  "commodity-grade": ["name", "key", "status", "wasteFractionId"],
 }
 
 export const TREATMENT_LABELS: Readonly<Record<WasteTreatment, string>> = { reuse: "Reuse", recycling: "Recycling", "energy-recovery": "Energy recovery", disposal: "Disposal" }
@@ -203,6 +209,8 @@ export function masterDataFieldsOf(kind: MasterDataKind, values: BusinessFormVal
     }
     case "decommission-reason":
       return { kind, name, key: text(values, "key") ?? "", status: text(values, "status") === "inactive" ? "inactive" : "active" }
+    case "commodity-grade":
+      return { kind, name, key: text(values, "key") ?? "", status: text(values, "status") === "inactive" ? "inactive" : "active", wasteFractionId: text(values, "wasteFractionId") ?? "" }
   }
 }
 
@@ -233,7 +241,8 @@ export function masterDataFieldErrors(kind: MasterDataKind, values: BusinessForm
   const fields = masterDataFieldsOf(kind, values)
   const errors: Record<string, string> = {}
   if (!fields.name) errors.name = nameRefusal(kind)
-  if ((kind === "waste-fraction" || kind === "vehicle-type" || kind === "contaminant-code" || kind === "decommission-reason") && !isKey(fields.key)) errors.key = KEY_REFUSAL
+  if ((kind === "waste-fraction" || kind === "vehicle-type" || kind === "contaminant-code" || kind === "decommission-reason" || kind === "commodity-grade") && !isKey(fields.key)) errors.key = KEY_REFUSAL
+  if (kind === "commodity-grade" && !fields.wasteFractionId) errors.wasteFractionId = GRADE_FRACTION_REFUSAL
   if (kind === "waste-fraction" && fields.wasteCode != null && !isWasteCode(fields.wasteCode)) errors.wasteCode = WASTE_CODE_REFUSAL
   if (kind === "waste-fraction" && !within(fields.densityKgPerCubicMetre, DENSITY_KG_PER_CUBIC_METRE)) errors.densityKgPerCubicMetre = DENSITY_REFUSAL
   if (kind === "container-type" && Number.isNaN(fields.volumeLitres)) errors.volumeLitres = VOLUME_REFUSAL
@@ -349,6 +358,12 @@ export function presentMasterData(fields: MasterDataFields, lookups: MasterDataL
       const state = fields.status === "inactive" ? "Retired" : "Active"
       return { ...base, context: `${details.label} · ${key}`, value: state, facts: { Kind: details.label, Code: key, Status: state } }
     }
+    case "commodity-grade": {
+      const key = fields.key ?? ""
+      const fraction = fields.wasteFractionId ? (lookups.wasteFractionName?.(fields.wasteFractionId) ?? fields.wasteFractionId) : "—"
+      const state = fields.status === "inactive" ? "Retired" : "Active"
+      return { ...base, context: `${details.label} · ${key}`, value: fields.status === "inactive" ? "Retired" : fraction, facts: { Kind: details.label, Code: key, Status: state, "Sorted from": fraction } }
+    }
   }
 }
 
@@ -419,6 +434,29 @@ export function masterDataSchema(kind: MasterDataKind): BusinessFormSchema {
           },
         ]
       : []),
+    ...(kind === "commodity-grade"
+      ? [
+          { id: "key", label: "Code", type: "text" as const, required: true, placeholder: "occ-11" },
+          {
+            id: "wasteFractionId",
+            label: "Sorted from",
+            type: "select" as const,
+            required: true,
+            relation: MASTER_DATA_MODULE,
+            description: "The waste fraction the grade is sorted out of: a bale of it leaves the station's loose stock of that fraction. Set once.",
+          },
+          {
+            id: "status",
+            label: "Status",
+            type: "select" as const,
+            defaultValue: "active",
+            options: [
+              { value: "active", label: "Active" },
+              { value: "inactive", label: "Retired: no new bale or contract" },
+            ],
+          },
+        ]
+      : []),
     ...(kind === "container-type"
       ? [
           { id: "volumeLitres", label: "Volume", type: "number" as const, min: 1, unit: "L" },
@@ -459,7 +497,9 @@ export function masterDataSchema(kind: MasterDataKind): BusinessFormSchema {
         ? "A name for the wrong waste in a bin, which a stop is tagged with. Retire it rather than delete it: the stops tagged with it keep it."
         : kind === "decommission-reason"
           ? "Why a container is scrapped, which a decommission names. Retire it rather than delete it: the decommissions given it keep it."
-          : `A ${lower} of the company's own vocabulary${kind === "service-frequency" ? ", offered on one project" : ""}.`,
+          : kind === "commodity-grade"
+            ? "A sorted material the company sells, such as OCC 11 or PET clear, sorted from one waste fraction. Retire it rather than delete it: its bales and contracts keep it."
+            : `A ${lower} of the company's own vocabulary${kind === "service-frequency" ? ", offered on one project" : ""}.`,
     submitLabel: `Create ${lower}`,
     nameField: "name",
     contextFieldIds: kind === "service-frequency" ? ["projectId"] : kind === "container-type" ? ["volumeLitres"] : ["key"],
@@ -479,7 +519,8 @@ export function masterDataEditSchema(kind: MasterDataKind): BusinessFormSchema {
     submitLabel: "Save changes",
     sections: schema.sections.map((section) => ({
       ...section,
-      fields: section.fields.map((field) => (field.id === "key" || field.id === "projectId" ? { ...field, readOnly: true } : field)),
+      // A grade's fraction is set once too (M25 of #293): every bale of it was counted out of that fraction.
+      fields: section.fields.map((field) => (field.id === "key" || field.id === "projectId" || (kind === "commodity-grade" && field.id === "wasteFractionId") ? { ...field, readOnly: true } : field)),
     })),
   }
 }

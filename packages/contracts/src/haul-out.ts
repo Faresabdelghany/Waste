@@ -23,7 +23,8 @@
 // row per project and fraction: what our Unloads tipped there by their weight
 // review, approved or not yet reviewed (`inKg`); what of that a review rejected,
 // beside and in no total (`rejectedKg`); what left on loads not cancelled
-// (`outKg`); the adjustments (`adjustedKg`); and what that leaves on hand,
+// (`outKg`); what was pressed into bales (`baledKg`, M25); the adjustments
+// (`adjustedKg`); and what that leaves on hand,
 // which may read below zero. An adjustment is a ledger row: signed whole
 // kilograms, never zero, with the count's words.
 import { ADJUSTMENT_MOVES_STOCK, NAME_THE_CARRIER, SAME_STATION } from "@waste/domain/execution/haul-out"
@@ -169,9 +170,11 @@ export const MaterialStockRow = z.object({
   rejectedKg: z.int(),
   /** Sent on in loads not cancelled. */
   outKg: z.int(),
+  /** Pressed into bales not voided, of a grade sorted from the fraction (M25 of #293): the station's commodity stock counts them from then on. */
+  baledKg: z.int(),
   /** The counts' adjustments, signed. */
   adjustedKg: z.int(),
-  /** In, less out, plus the adjustments; may read below zero. */
+  /** In, less out, less baled, plus the adjustments; may read below zero. */
   onHandKg: z.int(),
 })
 export type MaterialStockRow = z.infer<typeof MaterialStockRow>

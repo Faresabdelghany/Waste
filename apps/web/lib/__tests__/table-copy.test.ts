@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { problemOfResponse, UNREACHABLE_STATUS } from "../api/client"
+import { unansweredProblem } from "../api/problem"
 import { KEPT_ON_API } from "../api/records/server-records"
 import { awaitedRowsSentence, listCountLabel, pageRangeLabel, recordCountLabel } from "../table-copy"
 
@@ -31,6 +33,22 @@ describe("awaitedRowsSentence", () => {
       awaitedRowsSentence({ status: "failed", problem: { type: "about:blank", title: "Service Unavailable", status: 503 } }),
       "The records could not be read (Service Unavailable). Reload the page to try again.",
     )
+  })
+
+  // #679: Routes said "The records could not be read (upstream connect error or disconnect/reset before headers. …)".
+  test("a read the API never answered says so in a sentence a person can read, never the proxy's text", async () => {
+    const proxied = await problemOfResponse(new Response("upstream connect error or disconnect/reset before headers. reset reason: remote connection failure", { status: 503 }))
+    const sentence = "The records could not be read because the API could not be reached. Reload the page to try again."
+    assert.equal(awaitedRowsSentence({ status: "failed", problem: proxied }), sentence)
+    assert.equal(awaitedRowsSentence({ status: "failed", problem: unansweredProblem(UNREACHABLE_STATUS) }), sentence)
+  })
+
+  test("a refusal the API wrote keeps its own sentence", () => {
+    assert.equal(
+      awaitedRowsSentence({ status: "failed", problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "This account's role does not allow view on route-studio.routes" } }),
+      "The records could not be read (This account's role does not allow view on route-studio.routes). Reload the page to try again.",
+    )
+    assert.equal(awaitedRowsSentence({ status: "failed", problem: null }), "The records could not be read. Reload the page to try again.")
   })
 
   test("a switched module where no API is configured says the API keeps it", () => {

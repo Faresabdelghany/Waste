@@ -68,6 +68,7 @@ import {
   SCHEME_STOP_FILTER_READERS,
   routeDeviationNote,
   schemeGeneratedRoutes,
+  schemeHolidayChips,
   schemePlannedStartTime,
   schemeVersionOf,
   stringValueOf,
@@ -1239,9 +1240,7 @@ function SchemeHolidaysTab({
     )
   }
 
-  const dates = [...source.dates.entries()]
-  const upcoming = dates.filter(([date]) => date >= today)
-  const past = dates.filter(([date]) => date < today)
+  const { upcoming, past } = schemeHolidayChips(source.dates, today)
 
   return (
     <div className="space-y-4 p-4">
@@ -1269,26 +1268,26 @@ function SchemeHolidaysTab({
         <div className="mt-3 space-y-3">
           {upcoming.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {upcoming.map(([date, name]) => (
+              {upcoming.map(({ date, label }) => (
                 <Badge
                   key={date}
                   variant="outline"
                   className="rounded-full px-2 py-0.5 text-[11px] font-normal"
                 >
-                  {formatShortDay(date)} · {name}
+                  {label}
                 </Badge>
               ))}
             </div>
           )}
           {past.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {past.map(([date, name]) => (
+              {past.map(({ date, label }) => (
                 <Badge
                   key={date}
                   variant="outline"
                   className="rounded-full px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
                 >
-                  {formatShortDay(date)} · {name}
+                  {label}
                 </Badge>
               ))}
             </div>

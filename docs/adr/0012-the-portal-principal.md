@@ -27,7 +27,7 @@ Until now every signed-in caller was a User Account: the office, a Service Provi
 
 ## Consequences
 
-- Migration 0117 adds the table, the trigger, the hook's new body and the portal e-mail index. A Pilot release runs the new hook.
+- The migration `portal_accounts` adds the table, the trigger, the hook's new body and the portal e-mail index. A Pilot release runs the new hook.
 - The web tells a portal session by the claim. It signs in at `/portal/sign-in` by Auth's magic link for an existing Login (`create_user: false`) and keeps the session to `/portal`.
 - **Open, for the owner:** where the Pilot's portal Logins come from, and how a portal link is mailed. The built-in mailer reaches only the Team, two messages an hour. Today a Login is made by the Owner, as for the office, and nothing here sends mail. The Pilot's redirect allow-list follows that decision.
 - **Open, for #384:** whose name a portal write is audited under. The portal's transaction names no writer yet.
