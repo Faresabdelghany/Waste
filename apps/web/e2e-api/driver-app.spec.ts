@@ -38,6 +38,32 @@ test("an office login on /driver is told the door does not take it, and sees no 
   await expect(page.getByRole("article")).toHaveCount(0)
 })
 
+test("a driver changes their password from the Driver App's header, beside Sign out", async ({ browser }) => {
+  // #712: the office's account menu is out of a driver's reach, so the header offers the same dialog.
+  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
+  try {
+    const page = await context.newPage()
+    await signIn(page, SEEDED_DRIVER.email, E2E.loginPassword)
+    await expect(page).toHaveURL(/\/driver$/)
+    const header = page.locator("header")
+    await expect(header.getByRole("button", { name: "Sign out" })).toBeVisible()
+    await header.getByRole("button", { name: "Change password" }).click()
+    const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Change password" }) })
+    await expect(dialog.getByLabel("Current password", { exact: true })).toBeVisible()
+    await expect(dialog.getByLabel("New password", { exact: true })).toBeVisible()
+    // A confirmation that differs never reaches Auth, so the shared login keeps its password.
+    await dialog.getByLabel("Current password", { exact: true }).fill(E2E.loginPassword)
+    await dialog.getByLabel("New password", { exact: true }).fill("a-new-password-1")
+    await dialog.getByLabel("Confirm new password").fill("a-new-password-2")
+    await dialog.getByRole("button", { name: "Change password" }).click()
+    await expect(dialog).toContainText("The new password and its confirmation are not the same")
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+  } finally {
+    await context.close()
+  }
+})
+
 test("a driver works a dispatched route on a phone, through an outage, and every action is one receipt", async ({ api, browser, page: office }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
