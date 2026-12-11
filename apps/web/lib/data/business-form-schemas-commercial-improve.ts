@@ -234,6 +234,8 @@ export const commercialImproveBusinessFormSchemas = [
         ],
       },
     ],
+    // Said in the form's words before the API refuses the wire's validTo.
+    validationRules: [{ type: "date-order", startField: "validFrom", endField: "lastDay", allowSame: true, message: "The last day in force is on or after the first" }],
   },
   {
     key: "commercial.service-provider-prices",
@@ -1111,7 +1113,7 @@ export const commercialImproveBusinessFormSchemas = [
       "Invoices are generated from billing runs and issued documents are immutable. A credit note is a linked correction document, not an editable invoice or a generic record.",
     submitLabel: "Open invoice action",
     disabledReason:
-      "Generic creation is disabled. Create invoices through Billing Runs; select an issued invoice to issue a partial/full credit note, cancel where legally permitted, send, or export.",
+      "Invoices are issued by Billing Runs, never made here by hand. Open an issued invoice to download its PDF or issue a credit note for some or all of its lines.",
     contextFieldIds: ["sourceInvoiceId", "creditType", "creditDate"],
     sections: [
       {

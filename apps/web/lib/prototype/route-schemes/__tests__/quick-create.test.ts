@@ -250,4 +250,16 @@ describe("the quick form's driver select applies the licence rule (issue #37)", 
       undefined,
     )
   })
+  test("on the API's day (#178) a licence run out by the scheme's first day, or today, is disabled and refused at submit in the API's own sentence", () => {
+    const expired = fleet("driver-lars", "Lars Møller", "Kystbyen", { licenceClass: "C", licenceExpiry: "2026-09-05" })
+    const judged = { day: "2026-12-14", meaning: "the scheme starts" } as const
+    const picked = { plannedVehicleId: "vehicle-wh24", plannedDriverId: "driver-lars" }
+    const option = quickDriverOptions(picked, [mads, expired], vehicles, judged).find((candidate) => candidate.driver.id === "driver-lars")
+    assert.equal(option?.eligible, false)
+    assert.match(option?.reason ?? "", /Lars Møller's licence expires on 2026-09-05, before the scheme starts/)
+    assert.equal(quickDriverIssue(picked, [mads, expired], vehicles, judged), option?.reason)
+    // A licence still in force on that day passes, and without a day the class alone is judged, as in fixture mode.
+    assert.equal(quickDriverIssue(picked, [mads, expired], vehicles, { day: "2026-09-01", meaning: "today" }), undefined)
+    assert.equal(quickDriverIssue(picked, [mads, expired], vehicles), undefined)
+  })
 })

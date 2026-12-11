@@ -13,7 +13,7 @@ import type {
   BusinessFormValues,
 } from "@/lib/data/business-form-types"
 import { picksLetGoBy } from "@/lib/data/address-lookup"
-import { filledRuleBreaks } from "@/lib/data/business-form-records"
+import { filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
 import { formReseeds, type FormSeedEdge } from "@/lib/data/business-form-seed"
 import { splitList } from "@/lib/prototype/record-values"
 import { nextServiceDates, recurrenceSentence } from "@waste/domain/planning/recurrence"
@@ -576,13 +576,25 @@ export function BusinessRecordFormDialog({
   const advance = () => {
     if (held) return
     setAttempted(true)
-    if (Object.keys(fieldErrors).length > 0) return
+    if (Object.keys(fieldErrors).length > 0) {
+      showFieldInError(firstFieldInError(schema, fieldErrors))
+      return
+    }
     if (schema.execution?.reviewBeforeSubmit) {
       setStep("review")
       setAttempted(false)
       return
     }
     onSubmit(submittedValues)
+  }
+
+  // A field in error may sit below the fold of a long form: brought into view, or the submit looks like it did nothing.
+  const showFieldInError = (fieldId: string | undefined) => {
+    if (fieldId === undefined) return
+    const id = `business-form-${fieldId}`
+    const control = document.getElementById(id) ?? document.querySelector(`label[for="${id}"]`)
+    control?.scrollIntoView({ block: "center", behavior: "smooth" })
+    if (control instanceof HTMLElement && control.tagName !== "LABEL") control.focus({ preventScroll: true })
   }
 
   const confirm = () => {

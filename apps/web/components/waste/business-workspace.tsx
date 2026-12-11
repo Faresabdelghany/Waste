@@ -42,7 +42,7 @@ import { actionDecisionShape, actionRecordedSentence } from "@/lib/data/action-d
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
-import { planAheadToggledSentence, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, quickSchemeLicenceDay, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
   clearedFactKeys,
   deriveFormRecord,
@@ -51,10 +51,12 @@ import {
 } from "@/lib/data/business-form-records"
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
+import { CUSTOMERS_MODULE, customerFormSchemaOnApi } from "@/lib/data/customer-form"
 import { MASTER_DATA_MODULE, masterDataKindForField, masterDataKindOf } from "@/lib/data/master-data"
 import {
   collectFactColumnOptions,
   defaultFactColumns,
+  detailsEditOffered,
   moduleOffersRowActions,
   resolveModuleViewKind,
 } from "@/lib/data/business-view-kinds"
@@ -233,7 +235,7 @@ import { useBusinessRecordsHydrated, useBusinessRecordStore, useModuleRecords, u
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
-import { projectScopeOfMe } from "@/lib/api/records/me-projects"
+import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
 import { spellsStatus, type WriteOutcome } from "@/lib/api/records/server-records"
 import { useActiveRoutes } from "@/components/platform/active-routes-store"
@@ -244,7 +246,7 @@ import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
 import { serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
 import { pilotProviderCreate, pilotServiceAreaCreate } from "@/lib/data/provider-money-forms"
 import { settingsHref } from "@/lib/modules/settings-panes"
-import { exportShownRows } from "@/lib/data/workspace-export"
+import { exportShownRows, teamMemberRole } from "@/lib/data/workspace-export"
 import {
   isInProjectScope,
   isProjectRecordId,
@@ -913,6 +915,16 @@ export function BusinessWorkspace({
     () => projectRecordsOf(recordsAt(ORGANISATION)),
     [recordsAt],
   )
+  // The names a scope's label reads: the organisation's projects, and on the Pilot /me's own, which a role that views no organisation still works in.
+  const projectLabels = useMemo(
+    () => projectsForLabels(projectRecords, apiConfigured ? me?.projects : undefined),
+    [projectRecords, apiConfigured, me],
+  )
+  // The day the quick scheme form's driver is held to their licence on (#178).
+  const schemeLicenceDayOf = useCallback(
+    (values: BusinessFormValues) => quickSchemeLicenceDay(values, projectRecords, apiConfigured),
+    [apiConfigured, projectRecords],
+  )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
   const [unresolvedRecordId, setUnresolvedRecordId] = useState<string | null>(null)
@@ -963,6 +975,7 @@ export function BusinessWorkspace({
     workspace.modules.find((module) => module.id === activeModuleId) ?? workspace.modules[0]
   // The active module's load on the Pilot (null for a module on fixtures): a governed action waits for it (#210).
   const activeModuleOnApi = useServerModuleState(workspace.id, activeModule.id)
+  const activeModuleSwitched = activeModuleOnApi !== null
   // Agreements and subscriptions (slice 9a of #81): the module holds two
   // kinds, its form is the registry's trimmed to what the wire takes, and a
   // standard view offers no row Edit, so the sheet's actions carry the edit
@@ -1008,13 +1021,15 @@ export function BusinessWorkspace({
   )
   const activeModuleFormSchema = useMemo(() => {
     const registered = getBusinessFormSchema(workspace.id, activeModule.id)
+    // The customer form as the API takes it: its kind, name and details alone (lib/data/customer-form.ts).
+    const customersOnApi = activeModuleSwitched && workspace.id === CUSTOMERS_MODULE.workspaceId && activeModule.id === CUSTOMERS_MODULE.moduleId
     return serviceProviderScopedFormSchema(
       // The agreement form as the API takes it: the fields the wire has no home for gone (lib/data/agreements.ts).
-      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : registered,
+      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : customersOnApi && registered ? customerFormSchemaOnApi(registered) : registered,
       activeModule.providerForm,
       serviceProviderScopeId,
     )
-  }, [activeModule.id, activeModule.providerForm, isAgreementsView, serviceProviderScopeId, workspace.id])
+  }, [activeModule.id, activeModule.providerForm, activeModuleSwitched, isAgreementsView, serviceProviderScopeId, workspace.id])
   const relatedCreateModule = relatedCreateTarget ? resolveFormModule(relatedCreateTarget) : null
   const formSchema = useMemo(
     () =>
@@ -1070,7 +1085,7 @@ export function BusinessWorkspace({
           areas,
           // No stored project scope → no invented one (D22-style honesty);
           // the context then falls back to the structured service days.
-          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectRecords) : "",
+          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         ),
       )
     }
@@ -1085,7 +1100,7 @@ export function BusinessWorkspace({
     return serviceProviderScopeId && !fencedByApi(workspace.id, activeModule.id)
       ? records.filter((record) => record.serviceProviderId === serviceProviderScopeId)
       : records
-  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, workspace.id])
+  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, workspace.id])
   const formTargetRecords = useMemo(
     () =>
       relatedCreateModule
@@ -1348,14 +1363,9 @@ export function BusinessWorkspace({
     Boolean(activeModuleFormSchema?.execution) &&
     hasGrant("edit") &&
     (RowSurface === undefined || commandSurface?.genericEdit === true)
-  // M7 of #293: a surface whose rule keeps the generic Edit for some rows (an
-  // Application while undecided) offers it in the row's details alone, where
-  // the row the rule reads is known.
-  const canEditSomeRecords =
-    offersRowActions &&
-    Boolean(activeModuleFormSchema?.execution) &&
-    hasGrant("edit") &&
-    typeof commandSurface?.genericEdit === "function"
+  // A record's details offer Edit by `detailsEditOffered`: besides the rows
+  // above, a row a surface keeps it for (M7 of #293: an Application while
+  // undecided) on any list, where the row the rule reads is known.
   // The API has no delete (Issue #81): a switched module's record is
   // deactivated or moved to another status, never soft-deleted, so the
   // action is not offered there — and the store refuses one that arrives
@@ -1671,7 +1681,7 @@ export function BusinessWorkspace({
         record = withDerivedSchemeContext(
           record,
           moduleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId),
-          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectRecords) : "",
+          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         )
       }
       // Deep-linked calendars show the derived validity too (issue #27).
@@ -1689,7 +1699,7 @@ export function BusinessWorkspace({
       }
       return record
     },
-    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, recordIdAt, workspace],
+    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, recordIdAt, workspace],
   )
 
   const addressIdOfRecord = useCallback(
@@ -1917,7 +1927,7 @@ export function BusinessWorkspace({
         return agreementPriceListOptions(agreementPriceRows.records, values)
       }
       if (isAgreementsView && formSchema?.recordKind === SUBSCRIPTION_RECORD_KIND && field.id === "productId") {
-        return subscriptionProductOptions(agreementProducts.records, values)
+        return subscriptionProductOptions(agreementProducts.records, values, getRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId))
       }
 
       const permittedRecords = relationRecords
@@ -2039,6 +2049,7 @@ export function BusinessWorkspace({
           vehicles
             ? getRecords(vehicles.workspaceId, vehicles.module.id)
             : [],
+          schemeLicenceDayOf(values),
         )
       }
       const labelOf = resolved.module.picked?.label
@@ -2047,7 +2058,7 @@ export function BusinessWorkspace({
         label: labelOf ? labelOf(record) : record.name,
       }))
     },
-    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope],
+    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const formInitialValues = useMemo<BusinessFormValues>(() => {
@@ -2311,6 +2322,7 @@ export function BusinessWorkspace({
           vehicles
             ? getRecords(vehicles.workspaceId, vehicles.module.id)
             : [],
+          schemeLicenceDayOf(values),
         )
         if (reason) errors.plannedDriverId = reason
       }
@@ -2327,7 +2339,7 @@ export function BusinessWorkspace({
 
       return errors
     },
-    [agreementsOnApi, editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetRecords, formWrittenId, getRecords, projectScope],
+    [agreementsOnApi, editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetRecords, formWrittenId, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const getFormReviewSummary = useCallback(
@@ -2346,14 +2358,14 @@ export function BusinessWorkspace({
 
       return [
         { label: "Linked records", value: String(linkedRecordCount) },
-        { label: "Project scope", value: projectScopeLabel(projectIds, projectRecords) },
+        { label: "Project scope", value: projectScopeLabel(projectIds, projectLabels) },
         {
           label: "Execution policy",
           value: formSchema.execution.kind.replaceAll("-", " "),
         },
       ]
     },
-    [formSchema, getRecords, projectRecords, projectScope],
+    [formSchema, getRecords, projectLabels, projectRecords, projectScope],
   )
 
   const handleFormSubmit = (values: BusinessFormValues) => {
@@ -2738,14 +2750,14 @@ export function BusinessWorkspace({
     let newRecord: BusinessRecord = {
       id: `${resolvedTarget.module.id}-${slugify(formSchema.recordKind)}-${now}`,
       name: recordName,
-      context: contextValues.join(" · ") || projectScopeLabel(projectIds, projectRecords),
+      context: contextValues.join(" · ") || projectScopeLabel(projectIds, projectLabels),
       status: initialFormStatus(resolvedTarget.module, formSchema, values),
       owner: actorName,
       value: formSchema.execution.resultValue ?? formSchema.submitLabel,
       updated: "Now",
       description: formSchema.description,
       facts: {
-        Scope: projectScopeLabel(projectIds, projectRecords),
+        Scope: projectScopeLabel(projectIds, projectLabels),
         "Record kind": formSchema.recordKind,
         "Execution policy": formSchema.execution.kind.replaceAll("-", " "),
         "Submitted by": actorName,
@@ -2934,7 +2946,7 @@ export function BusinessWorkspace({
     const sharedProviderId = sharedServiceProvider(groups).id
     const facts: Record<string, string> = withSchemeGroupFacts(
       {
-        Scope: projectScopeLabel(projectIds, projectRecords),
+        Scope: projectScopeLabel(projectIds, projectLabels),
         "Record kind": "Route Scheme",
         "Execution policy": "create record",
         "Submitted by": actorName,
@@ -2985,7 +2997,7 @@ export function BusinessWorkspace({
       name: data.schemeName.trim() || "Untitled scheme",
       context:
         [project?.name, area?.name].filter(Boolean).join(" · ") ||
-        projectScopeLabel(projectIds, projectRecords),
+        projectScopeLabel(projectIds, projectLabels),
       status: validation.status,
       owner: actorName,
       value: `${totalStops} planned stops`,
@@ -3844,11 +3856,7 @@ export function BusinessWorkspace({
                                       {recordFactValue(record, "Phone number")}
                                     </TableCell>
                                     <TableCell className="min-w-[140px] whitespace-nowrap text-sm text-muted-foreground">
-                                      {recordFactValue(
-                                        record,
-                                        "Role",
-                                        recordFactValue(record, "Service provider role"),
-                                      )}
+                                      {teamMemberRole(record)}
                                     </TableCell>
                                   </>
                                 ) : isCalendarsView ? (
@@ -3858,7 +3866,7 @@ export function BusinessWorkspace({
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[160px] whitespace-nowrap text-sm text-muted-foreground">
                                       {record.projectIds?.length
-                                        ? projectScopeLabel(record.projectIds, projectRecords)
+                                        ? projectScopeLabel(record.projectIds, projectLabels)
                                         : "—"}
                                     </TableCell>
                                   )
@@ -3962,7 +3970,16 @@ export function BusinessWorkspace({
             detailsRecord ? offeredTransitions(workspace.id, activeModule, detailsRecord) : []
           }
           showDeepLinks={showDeepLinks}
-          onEdit={canEditRecords || (canEditSomeRecords && genericEditOffered(commandSurface, detailsRecord)) ? openEditRecord : undefined}
+          onEdit={
+            detailsEditOffered(activeModule, {
+              formExecutes: Boolean(activeModuleFormSchema?.execution),
+              editGranted: hasGrant("edit"),
+              rowSurface: RowSurface !== undefined,
+              keptBySurface: genericEditOffered(commandSurface, detailsRecord),
+            })
+              ? openEditRecord
+              : undefined
+          }
           onDelete={canDeleteRecords ? requestRecordDelete : undefined}
           showActions={canRunRecordActions}
           extraActions={selectedRecord ? recordExtraActions(selectedRecord) : undefined}

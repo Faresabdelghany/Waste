@@ -130,6 +130,17 @@ export function genericEditOffered(surface: CommandSurface | undefined, record: 
   return typeof surface?.genericEdit === "function" && record != null && surface.genericEdit(record)
 }
 
+/**
+ * Whether a module keeps the generic Edit for some of its rows, offered in a
+ * row's details where the surface's rule reads the row (M7 of #293): with a
+ * form that writes and the edit grant, whatever its list draws. A module with
+ * no rich table has no row menu, yet its details edit the rows the rule keeps
+ * (an open inspection, an undecided application).
+ */
+export function someRowsEditable(surface: CommandSurface | undefined, formWrites: boolean, granted: boolean): boolean {
+  return formWrites && granted && typeof surface?.genericEdit === "function"
+}
+
 export function primaryGranted(surface: CommandSurface | undefined, module: ModuleLocation, grants: Grants | null): boolean {
   return (surface?.primaryActions ?? [{ module, action: "create" }]).some((action) => mayTake(grants, action))
 }

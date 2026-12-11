@@ -36,6 +36,7 @@ import type { WriteOutcome } from "@/lib/api/records/server-records"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import {
   coversEveryProject,
+  inviteMissing,
   inviteRecord,
   mintInviteId,
   type InviteAccess,
@@ -111,8 +112,9 @@ export function InviteUserDialog({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const access = chosenAccess()
-    if (!fullName.trim() || !email.trim() || role === undefined || access === null) {
-      setRefusal("Complete the full name, the e-mail address, the role and the access.")
+    const missing = inviteMissing({ fullName, email, role, accessKind: kind, access })
+    if (missing !== null || role === undefined || access === null) {
+      setRefusal(missing)
       return
     }
     setRefusal(null)

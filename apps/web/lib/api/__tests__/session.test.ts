@@ -42,11 +42,11 @@ const tokens = (accessToken: string, userId = "auth-mads") => json({ access_toke
 const refused = (type: string, title: string, status: number, detail: string) =>
   new Response(JSON.stringify({ type, title, status, detail }), { status, headers: { "content-type": PROBLEM_MEDIA_TYPE } })
 const accountRefused = (detail: string) => refused(NO_ACTIVE_ACCOUNT.type, NO_ACTIVE_ACCOUNT.title, 403, detail)
-const me = (driver: { id: string } | null) =>
+const me = (driver: { id: string } | null, roleKey = "driver") =>
   json({
     user: { id: "01a0d2a4-a280-7005-8000-000000000003", email: EMAIL, fullName: "Mads Jensen", status: "active", allProjects: false, primaryAdministrator: false },
     company: { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" },
-    role: { id: "01a0d2a4-a280-7004-8000-000000000009", key: "driver", name: "Driver", scope: "Assigned projects", system: true, grants: [] },
+    role: { id: "01a0d2a4-a280-7004-8000-000000000009", key: roleKey, name: "Driver", scope: "Assigned projects", system: true, grants: [] },
     projects: [{ id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" }],
     serviceProvider: null,
     driver,
@@ -71,11 +71,16 @@ describe("the landing, by /me after sign-in", () => {
     assert.equal((calls[1].init.headers as Record<string, string>).authorization, "Bearer a1")
   })
 
-  test("an account no active profile is bound to lands on operations, and /me is kept for the sidebar", async () => {
-    const { session } = await signedIn([() => me(null)])
+  test("an office account no active profile is bound to lands on operations, and /me is kept for the sidebar", async () => {
+    const { session } = await signedIn([() => me(null, "dispatcher")])
     const read = await session.loadMe()
     assert.equal(landingOf(read), "/operate")
     assert.equal(session.store.getSnapshot().me?.user.fullName, "Mads Jensen")
+  })
+
+  test("an account of the Driver role no active profile is bound to lands on the driver's app, which says it does not drive", async () => {
+    const { session } = await signedIn([() => me(null)])
+    assert.equal(landingOf(await session.loadMe()), "/driver")
   })
 
   test("a /me the API does not answer leaves the grants unknown and says why, never that the role is refused; its next answer clears it", async () => {

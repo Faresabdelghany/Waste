@@ -37,9 +37,9 @@ import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
 import { formatMinor } from "@/lib/commercial/money"
-import type { BusinessFormValues } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_IMPORT_FORM, blankNone, createPaymentRecord, PAYMENT_FORM, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
@@ -235,6 +235,15 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
   const read = useRowHistory(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId, record, version, readPayment)
   const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
   const [matching, setMatching] = useState(false)
+  const { getRecords } = useBusinessRecordStore()
+  // Only the invoices the API would take for this payment: of its payer and currency, owing something.
+  const matchable = (options: readonly BusinessFormOption[]) => {
+    const invoices = new Map(getRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId).map((invoice) => [invoice.id, invoice]))
+    return options.filter((option) => {
+      const invoice = invoices.get(option.value)
+      return invoice === undefined || invoiceMatchesPayment(record, invoice)
+    })
+  }
   const detail = read.rows?.[0]
   const live = standing(detail?.allocations ?? [])
   const money = (minor: number) => formatMinor(minor, detail?.currency ?? record.facts.Currency ?? "DKK")
@@ -279,7 +288,7 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
           )}
         />
       </div>
-      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => pickers.options(field, values, record.projectIds?.[0], {})} />}
+      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => matchable(pickers.options(field, values, record.projectIds?.[0], {}))} />}
     </section>
   )
 }
