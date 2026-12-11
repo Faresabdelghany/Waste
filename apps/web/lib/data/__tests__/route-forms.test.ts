@@ -10,6 +10,7 @@ import { PickupAdd, PickupCorrection, PickupRemove, type Pickup } from "@waste/c
 import { RouteAssign, RouteCancel, RouteReschedule, type Route } from "@waste/contracts/routes"
 import { A_WORK_ORDER_OF_A_CONTAINER } from "@waste/domain/execution/office-stops"
 import { OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES } from "@waste/domain/execution/vocabulary"
+import { sameDayUnconfirmed } from "@waste/domain/execution/crew-day"
 
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../../api/records/adapter"
 import { driverAdapter } from "../../api/records/fleet"
@@ -26,7 +27,7 @@ import { ORGANISATION_MODULE, WAREHOUSES_MODULE } from "../containers"
 import { MASTER_DATA_MODULE } from "../master-data"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "../properties"
 import { SERVICE_PROVIDERS_MODULE } from "../provider-money"
-import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, routesToJoin } from "../routes"
+import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, routesToJoin, SAME_DAY_LABEL } from "../routes"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -282,5 +283,20 @@ describe("the stop's dialogs", () => {
     const body = pickupAdapter.commands?.[CORRECT_PICKUP]?.toBody?.({ outcome: "failed", reason: "inaccessible", note: "Gate locked" }, stop, context)
     assert.deepEqual(body, { outcome: "failed", reason: "inaccessible", note: "Gate locked" })
     assert.ok(PickupCorrection.safeParse(body).success)
+  })
+})
+
+describe("the box that plans the crew beside another route of the day", () => {
+  const boxes = [ROUTE_CREATE_FORM, ROUTE_COMMAND_FORMS.assign, ROUTE_COMMAND_FORMS.reschedule].map((schema) => schema.sections.flatMap((section) => section.fields).find((field) => field.id === "acceptSameDay"))
+
+  test("is one label on New route, Assign and Reschedule", () => {
+    assert.deepEqual(boxes.map((box) => box?.label), [SAME_DAY_LABEL, SAME_DAY_LABEL, SAME_DAY_LABEL])
+  })
+
+  test("ends in what the API's refusal tells the office to do, so the refusal points at it", () => {
+    const refusal = sameDayUnconfirmed("Mads Jensen", "RC-1013", "RC-1230")
+    const asked = SAME_DAY_LABEL.slice(SAME_DAY_LABEL.indexOf(": ") + 2)
+    assert.equal(asked, "confirm the same day")
+    assert.ok(refusal.includes(`; ${asked} to plan Mads Jensen on both`), refusal)
   })
 })

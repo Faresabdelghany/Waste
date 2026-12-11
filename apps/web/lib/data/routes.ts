@@ -73,6 +73,14 @@ const commandForm = (key: BusinessFormSchema["key"], recordKind: string, title: 
   execution: { kind: "append-event", completionMessage: `${title} recorded.` },
 })
 
+/**
+ * The box that takes the crew beside another route of the day (O7 of #290),
+ * ending in the words the API's refusal tells the office to do — "…; confirm
+ * the same day to plan WH-24 on both" (`sameDayUnconfirmed`) — so the refusal
+ * points at it.
+ */
+export const SAME_DAY_LABEL = "Plan the crew beside another route of the day: confirm the same day"
+
 const routeForm = (title: string, description: string, submitLabel: string, fields: readonly BusinessFormField[], warning?: string) => commandForm("route-studio.routes", "Route", title, description, submitLabel, fields, warning)
 
 /** What an added stop collects at (#111): a container, or an address — a property or a shared collection point — with its fraction. */
@@ -114,7 +122,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
     { id: "unloadingStationId", label: "Unloading station", type: "select", relation: DEPOTS_MODULE },
     {
       id: "acceptSameDay",
-      label: "Plan the crew beside another route of the day",
+      label: SAME_DAY_LABEL,
       type: "checkbox",
       defaultValue: false,
       description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",
@@ -132,7 +140,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
     },
     {
       id: "acceptSameDay",
-      label: "Plan the crew beside another route of the day",
+      label: SAME_DAY_LABEL,
       type: "checkbox",
       defaultValue: false,
       description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",
@@ -186,7 +194,7 @@ export const ROUTE_CREATE_FORM: BusinessFormSchema = {
         { id: "note", label: "Note", type: "textarea" },
         {
           id: "acceptSameDay",
-          label: "Plan the crew beside another route of the day",
+          label: SAME_DAY_LABEL,
           type: "checkbox",
           defaultValue: false,
           description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",

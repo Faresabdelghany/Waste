@@ -9,8 +9,9 @@ import { describe, test } from "node:test"
 
 import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "../place-pickers"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
+import { SERVING_KEY } from "../../prototype/route-schemes/matching"
 
 const row = (id: string, name: string, status: string, over: Partial<BusinessRecord> = {}): BusinessRecord => ({
   id,
@@ -134,5 +135,24 @@ describe("the fleet and the places a route names (#673)", () => {
 
   test("answers nothing for a field of another kind", () => {
     assert.equal(fleetAndPlaceRows("containerId", rows, cairo), undefined)
+  })
+})
+
+describe("the containers Add stop offers", () => {
+  const serving = (periods: readonly { from: string; until: string | null }[]) => ({
+    submittedValues: { [SERVING_KEY]: JSON.stringify({ asOf: "2026-12-11", periods: periods.map((period) => ({ ...period, areaIds: [], areaNames: [], fractions: ["Glass"] })) }) },
+  })
+  const placed = row("container-1", "BIN-91005", "No stock record", serving([{ from: "2026-01-01", until: null }]))
+  const servesLater = row("container-2", "BIN-91006", "No stock record", serving([{ from: "2027-01-04", until: null }]))
+  const inStock = row("container-3", "BIN-91002", "No stock record", serving([]))
+  const ended = row("container-4", "BIN-91007", "No stock record", serving([{ from: "2026-01-01", until: "2026-12-11" }]))
+
+  test("a stop that empties a container offers only those a placement serves today or later, which the API can collect", () => {
+    assert.deepEqual(stopContainerRows([placed, servesLater, inStock, ended], "empty").map((record) => record.name), ["BIN-91005", "BIN-91006"])
+    assert.deepEqual(stopContainerRows([placed, inStock], "swap").map((record) => record.name), ["BIN-91005"])
+  })
+
+  test("a delivery brings a container from stock, so every container is offered", () => {
+    assert.deepEqual(stopContainerRows([placed, inStock, ended], "deliver").map((record) => record.name), ["BIN-91005", "BIN-91002", "BIN-91007"])
   })
 })
