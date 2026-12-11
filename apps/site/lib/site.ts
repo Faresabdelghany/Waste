@@ -1,6 +1,5 @@
-// What the whole site shares. The contact details appear in the footer, and
-// the contact form delivers to `contactEmail`: change them here and nowhere
-// else.
+// What the whole site shares. The contact details appear in the footer; the
+// contact form delivers to CONTACT_EMAIL on the Vercel project.
 export const site = {
   name: "Waste",
   title: "Waste — operations for waste and recycling services",

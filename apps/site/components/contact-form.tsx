@@ -3,25 +3,21 @@
 import { useState, type FormEvent } from "react"
 import { site } from "@/lib/site"
 
-// The site is static, so FormSubmit turns a submission into an email. The
-// first one ever sent to an address only asks that address to activate it.
-// Without script the form posts to the same service as a normal page.
-const endpoint = `https://formsubmit.co/${site.contactEmail}`
-const ajaxEndpoint = `https://formsubmit.co/ajax/${site.contactEmail}`
+// Answered by the Vercel function in api/contact.ts, so it only works on the
+// published site: `next dev` has no such address. Without script the form posts
+// there as a normal page.
+const endpoint = "/api/contact"
 
 type Status = "idle" | "sending" | "sent" | "failed"
 
 async function deliver(form: HTMLFormElement): Promise<boolean> {
   try {
-    const response = await fetch(ajaxEndpoint, {
+    const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      // FormSubmit sends the email before it answers, which has taken 45 s.
-      signal: AbortSignal.timeout(90_000),
+      body: new FormData(form),
+      signal: AbortSignal.timeout(20_000),
     })
-    const result = (await response.json()) as { success?: string | boolean }
-    return response.ok && String(result.success) === "true"
+    return response.ok
   } catch {
     return false
   }
@@ -46,8 +42,7 @@ export function ContactForm() {
   }
 
   return (
-    <form className="form" action={endpoint} method="POST" onSubmit={submit}>
-      <input type="hidden" name="_subject" value="New walkthrough request from the Waste website" />
+    <form className="form" action={endpoint} method="POST" encType="multipart/form-data" onSubmit={submit}>
       <input className="form__trap" type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" />
       <label>
         Name
@@ -70,11 +65,6 @@ export function ContactForm() {
       <button className="pill pill--ink pill--plain" type="submit" disabled={status === "sending"}>
         {status === "sending" ? "Sending…" : "Send message"}
       </button>
-      {status === "sending" ? (
-        <p className="form__wide" role="status">
-          This can take up to a minute. Please keep this page open.
-        </p>
-      ) : null}
       {status === "failed" ? (
         <p className="form__wide form__failed" role="alert">
           Your message could not be sent. Please write to{" "}
