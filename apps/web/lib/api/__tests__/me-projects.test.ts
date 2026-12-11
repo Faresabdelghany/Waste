@@ -6,6 +6,7 @@
 // where the resolver finds them, under the web id the organisation module
 // would give each, and the pinned scope derives from them (the plan on #81).
 import assert from "node:assert/strict"
+import { projectScopeLabel } from "@/lib/data/project-scope"
 import { describe, test } from "node:test"
 
 import type { Vehicle } from "@waste/contracts/fleet"
@@ -13,7 +14,7 @@ import type { Vehicle } from "@waste/contracts/fleet"
 import { ALL_PROJECTS, isInProjectScope, type ProjectRecordId } from "../../data/project-scope"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
-import { ME_PROJECTS, projectScopeOfMe, withMeProjects } from "../records/me-projects"
+import { ME_PROJECTS, projectScopeOfMe, withMeProjects, projectsForLabels } from "../records/me-projects"
 import { fleetVehiclesModule, vehicleAdapter } from "../records/fleet"
 import { loadModule, resolverOver, type ServerRecordsState } from "../records/server-records"
 import { clientOver, json, scripted } from "./scripted-fetch"
@@ -68,5 +69,21 @@ describe("the pinned project scope on the Pilot", () => {
   test("is every project for a person with none, and until /me is read", () => {
     assert.equal(projectScopeOfMe([]), ALL_PROJECTS)
     assert.equal(projectScopeOfMe(undefined), ALL_PROJECTS)
+  })
+})
+
+describe("the projects a scope's label is read from", () => {
+  const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" }
+  const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK" }
+
+  test("are /me's own where the role reads no organisation, so a scheme names its project and never its id", () => {
+    const labels = projectsForLabels([], [copenhagen])
+    assert.equal(projectScopeLabel([`project-${copenhagen.id}`], labels), "Copenhagen Central")
+  })
+
+  test("keep the organisation's record over /me's, and add only what it does not hold", () => {
+    const records = [{ id: `project-${copenhagen.id}`, name: "Copenhagen Central (renamed)" }]
+    assert.deepEqual(projectsForLabels(records, [copenhagen, harbor]), [...records, { id: `project-${harbor.id}`, name: "Harbor Commercial" }])
+    assert.deepEqual(projectsForLabels(records, undefined), records)
   })
 })
