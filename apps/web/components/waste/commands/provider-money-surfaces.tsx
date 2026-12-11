@@ -26,7 +26,9 @@
 // the period has begun, no Close before it has ended, #260), Close settlement
 // once asked whether to (#257), Reopen with the reason the history keeps,
 // then its lines — each event by name and route, and the provider price that
-// priced it — and its history.
+// priced it — its statements (#291 C25), each the self-billing document a
+// close issued, with its PDF, which the provider's account reads too — and
+// its history.
 //
 // Weights: Record unload is the office's capture of a weighbridge ticket on a
 // route that ran (O9 of #290), its routes the active and completed ones; an
@@ -37,7 +39,7 @@
 // nothing is offered until the module reads the API's rows.
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import type { SettlementDetail, SettlementEvent } from "@waste/contracts/settlements"
+import type { SettlementDetail, SettlementEvent, SettlementStatement } from "@waste/contracts/settlements"
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -58,7 +60,7 @@ import { statusLabel, typed } from "@/lib/records/fields"
 import { indexProviderPrices } from "@/lib/api/records/indexation"
 import { serviceProviderAdapter } from "@/lib/api/records/organisation"
 import { shownOn, dayIn } from "@/lib/format/clock"
-import { providerPriceIndexHeldBack, providerPriceIndexOffered, settlementCommandsOffered, settlementDetail, settlementHeldBack, settlementHistory } from "@/lib/api/records/provider-money"
+import { providerPriceIndexHeldBack, providerPriceIndexOffered, settlementCommandsOffered, settlementDetail, settlementHeldBack, settlementHistory, settlementStatementDocument, settlementStatements, statementLine } from "@/lib/api/records/provider-money"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { transferNoteWithheld, unloadTransferNote, weightReviewsOffered } from "@/lib/api/records/weights"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
@@ -451,11 +453,14 @@ export function OpenSettlementSurface() {
 const COMMAND_LABELS = { calculate: "Calculate", close: "Close settlement", reopen: "Reopen" } as const
 const COMMAND_DONE = { calculate: "Settlement calculated", close: "Settlement closed", reopen: "Settlement reopened" } as const
 
-/** The settlement's own read and its history, as a one-row read its surface reads again after each command. */
+/** The settlement's own read, its statements and its history, as a one-row read its surface reads again after each command. */
 const readSettlement = (client: ApiClient, serverId: string) =>
-  Promise.all([settlementDetail(client, serverId), settlementHistory(client, serverId)]).then(([detail, history]): { detail: SettlementDetail; history: SettlementEvent[] }[] => [{ detail, history }])
+  Promise.all([settlementDetail(client, serverId), settlementStatements(client, serverId), settlementHistory(client, serverId)]).then(
+    ([detail, statements, history]): { detail: SettlementDetail; statements: SettlementStatement[]; history: SettlementEvent[] }[] => [{ detail, statements, history }],
+  )
 
 export function SettlementSurface({ record }: RowSurfaceProps) {
+  const client = useApiClient()
   const moduleReady = useModuleReady(SETTLEMENTS_MODULE)
   const { timezoneOf } = useCommercialPickers()
   const { busy, version, run } = useCommandRunner(SETTLEMENTS_MODULE, record.id)
@@ -464,6 +469,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
   const priceName = useServerNames(PROVIDER_PRICES_MODULE, PROVIDER_PRICE_PREFIX)
   const userName = useServerNames(ACCESS_MODULE, "user")
   const [asking, setAsking] = useState<"close" | "reopen" | null>(null)
+  const [downloading, setDownloading] = useState<string | null>(null)
   const offered = settlementCommandsOffered(record)
   const heldBack = settlementHeldBack(record)
   const settlement = read.rows?.[0]
@@ -476,6 +482,20 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
       if (event !== undefined) return { name: event.name, route: event.facts.Route }
     }
     return { name: `${EVENT_PREFIX}-${serverId}` }
+  }
+
+  /** A statement's PDF, as the API renders it from the statement as issued, saved under its label. */
+  const download = async (statement: SettlementStatement) => {
+    if (client === null || downloading !== null) return
+    setDownloading(statement.id)
+    try {
+      const file = await settlementStatementDocument(client, statement.id)
+      downloadBlob(file.fileName ?? `${statement.label}.pdf`, new Blob([file.bytes], { type: file.contentType ?? "application/pdf" }))
+    } catch (error) {
+      toast.error("The statement could not be read", { description: problemSentence(problemOfError(error)) })
+    } finally {
+      setDownloading(null)
+    }
   }
 
   const send = (name: "calculate" | "close" | "reopen", values?: BusinessFormValues) =>
@@ -533,6 +553,25 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
               </TableBody>
             </Table>
           </div>
+        )}
+      </div>
+      <div className="space-y-2">
+        <h4 className="text-xs font-medium text-muted-foreground">Statements</h4>
+        {read.problem !== null ? null : settlement === undefined ? (
+          <p className="text-sm text-muted-foreground">Reading the statements…</p>
+        ) : settlement.statements.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{record.submittedValues?.status === "closed" ? "None yet: the statement is issued shortly after the close." : "None yet: closing the settlement issues its statement."}</p>
+        ) : (
+          <ul className="space-y-1" data-testid="settlement-statements">
+            {settlement.statements.map((statement) => (
+              <li key={statement.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-superseded={statement.superseded}>
+                <span className={statement.superseded ? "text-muted-foreground" : undefined}>{statementLine(statement)}</span>
+                <Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => void download(statement)}>
+                  Download PDF
+                </Button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
       <div className="space-y-2">

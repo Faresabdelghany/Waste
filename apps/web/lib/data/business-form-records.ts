@@ -24,6 +24,11 @@ import type {
 } from "./business-form-types"
 import type { BusinessRecord, ModuleLocation } from "./business-modules"
 
+/** The field a refused submit is shown at: the first in error in the form's own order, so one below the fold is scrolled to rather than left unseen. */
+export function firstFieldInError(schema: Pick<BusinessFormSchema, "sections">, errors: Readonly<Record<string, string>>): string | undefined {
+  return schema.sections.flatMap((section) => section.fields).find((field) => errors[field.id] !== undefined)?.id
+}
+
 export function filledRuleBreaks(rule: Extract<BusinessFormValidationRule, { type: "filled" }>, shown: BusinessFormValues): readonly string[] {
   if (rule.when !== undefined) {
     const condition = shown[rule.when.fieldId]

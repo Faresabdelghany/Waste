@@ -58,6 +58,11 @@ export function stopCollects(stop: Pick<DriverPickup, "containerLabel" | "wasteF
   return stop.containerLabel === null ? stop.wasteFractionName : `${stop.containerLabel} · ${stop.wasteFractionName}`
 }
 
+/** The fill estimate's question (M23 of #293): the stop by its number, beneath it what the stop collects, its container named once. */
+export function fillQuestion(stop: Pick<DriverPickup, "containerLabel" | "wasteFractionName">, number: number): { title: string; description: string } {
+  return { title: `How full was stop ${number}?`, description: stopCollects(stop) }
+}
+
 /** What an office emptying of a container generation's plan empties on the route as well is: a second visit the office asked for. */
 export const EXTRA_EMPTYING = "Extra emptying"
 
@@ -197,4 +202,25 @@ export function unreachableBanner(waiting: number): string {
 
 export function routesInDayOrder<Item extends Pick<Route, "operatingDate" | "plannedStartTime" | "number">>(routes: readonly Item[]): Item[] {
   return [...routes].sort((a, b) => a.operatingDate.localeCompare(b.operatingDate) || (a.plannedStartTime ?? "").localeCompare(b.plannedStartTime ?? "") || a.number - b.number)
+}
+
+/** A tap whose answer changes nothing the screen shows — a problem reported, an unload recorded — so the screen confirms it by its command's id. */
+export type ConfirmedTap = { commandId: string; kind: "report-problem" | "record-unload" }
+
+const CONFIRMED: Record<ConfirmedTap["kind"], { waiting: string; done: string }> = {
+  "report-problem": { waiting: "Problem saved on this phone. It goes to the office as soon as the server answers.", done: "Problem reported to the office." },
+  "record-unload": { waiting: "Unload saved on this phone. It is recorded as soon as the server answers.", done: "Unload recorded." },
+}
+
+/**
+ * What the driver is told of such a tap: saved on the phone while its command
+ * waits in the queue, done once it has left the queue unrejected — the server
+ * answered it, since the answered leave the screen's queue only after the
+ * route is read again — and nothing when it was rejected, whose sentence the
+ * rejection shows.
+ */
+export function tapConfirmation(tap: ConfirmedTap, waiting: readonly QueueEntry[], rejections: readonly { commandId: string }[]): string | null {
+  if (rejections.some((rejection) => rejection.commandId === tap.commandId)) return null
+  const words = CONFIRMED[tap.kind]
+  return waiting.some((entry) => entry.command.id === tap.commandId) ? words.waiting : words.done
 }

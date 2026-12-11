@@ -116,6 +116,7 @@ GET /customers/{id}/contacts listCustomerContacts bearer 200 400 401 403 404
 POST /customers/{id}/contacts createCustomerContact bearer 201+Location 400 401 403 404 409
 GET /customers/{id}/portal-accounts listCustomerPortalAccounts bearer 200 400 401 403 404
 POST /customers/{id}/portal-accounts inviteCustomerPortalAccount bearer 201+Location 400 401 403 404 409
+GET /customers/{id}/refundable getCustomerRefundable bearer 200 400 401 403 404
 GET /customers/{id}/statement getCustomerStatement bearer 200 400 401 403 404
 GET /decommission-reasons listDecommissionReasons bearer 200 400 401 403
 POST /decommission-reasons createDecommissionReason bearer 201+Location 400 401 403 409
@@ -177,7 +178,19 @@ GET /integrations getIntegrations bearer 200 401 403
 GET /invoices listInvoices bearer 200 400 401 403
 GET /invoices/{id} getInvoice bearer 200 400 401 403 404
 POST /invoices/{id}/credit-notes createCreditNote bearer 201+Location 400 401 403 404 409
+GET /invoices/{id}/deliveries listInvoiceDeliveries bearer 200 400 401 403 404
+POST /invoices/{id}/deliveries createInvoiceDelivery bearer 201 400 401 403 404 409 503
 GET /invoices/{id}/document getInvoiceDocument bearer 200 304 400 401 403 404
+GET /invoices/{id}/reminders listInvoiceReminders bearer 200 400 401 403 404
+GET /leads listLeads bearer 200 400 401 403
+POST /leads createLead bearer 201+Location 400 401 403
+GET /leads/{id} getLead bearer 200 400 401 403 404
+PATCH /leads/{id} patchLead bearer 200 400 401 403 404 409
+GET /leads/{id}/activities listLeadActivities bearer 200 400 401 403 404
+POST /leads/{id}/activities recordLeadActivity bearer 201 400 401 403 404
+POST /leads/{id}/lose loseLead bearer 200 400 401 403 404 409
+POST /leads/{id}/qualify qualifyLead bearer 200 400 401 403 404 409
+POST /leads/{id}/reopen reopenLead bearer 200 400 401 403 404 409
 GET /maintenance-orders listMaintenanceOrders bearer 200 400 401 403
 POST /maintenance-orders createMaintenanceOrder bearer 201+Location 400 401 403
 GET /maintenance-orders/{id} getMaintenanceOrder bearer 200 400 401 403 404
@@ -260,6 +273,8 @@ POST /projects createProject bearer 201+Location 400 401 403 409
 GET /projects/{id} getProject bearer 200 400 401 403 404
 PATCH /projects/{id} patchProject bearer 200 400 401 403 404 409
 PUT /projects/{id}/branding replaceProjectBranding bearer 200 400 401 403 404
+GET /projects/{id}/dunning-policy getDunningPolicy bearer 200 400 401 403 404
+PUT /projects/{id}/dunning-policy putDunningPolicy bearer 200 400 401 403 404 409
 GET /projects/{id}/notification-rules getNotificationRules bearer 200 400 401 403 404
 PUT /projects/{id}/notification-rules putNotificationRules bearer 200 400 401 403 404 409
 GET /projects/{id}/ticket-sla getTicketSla bearer 200 400 401 403 404
@@ -284,7 +299,20 @@ GET /public/{slug}/addresses searchPublicAddresses open 200 400 404 429
 GET /public/{slug}/addresses/{id}/collection-days getPublicCollectionDays open 200 400 404 429
 GET /public/{slug}/addresses/{id}/collection-days.ics getPublicCollectionDaysCalendar open 200 400 404 429
 GET /public/{slug}/drop-off-points getPublicDropOffPoints open 200 400 404 429
+GET /quotations listQuotations bearer 200 400 401 403
+POST /quotations createQuotation bearer 201+Location 400 401 403 409
+GET /quotations/{id} getQuotation bearer 200 400 401 403 404
+PATCH /quotations/{id} patchQuotation bearer 200 400 401 403 404 409
+POST /quotations/{id}/accept acceptQuotation bearer 200 400 401 403 404 409
+POST /quotations/{id}/decline declineQuotation bearer 200 400 401 403 404 409
+PUT /quotations/{id}/lines putQuotationLines bearer 200 400 401 403 404 409
+POST /quotations/{id}/send sendQuotation bearer 200 400 401 403 404 409 503
+POST /quotations/{id}/withdraw withdrawQuotation bearer 200 400 401 403 404 409
 GET /readyz getReadiness open 200 503
+GET /refunds listRefunds bearer 200 400 401 403
+POST /refunds createRefund bearer 201+Location 400 401 403 409
+GET /refunds/{id} getRefund bearer 200 400 401 403 404
+POST /refunds/{id}/reverse reverseRefund bearer 201 400 401 403 404 409
 GET /reports/service getServiceReport bearer 200 400 401 403
 GET /reports/tickets getTicketReport bearer 200 400 401 403
 GET /right-sizing-proposals listRightSizingProposals bearer 200 400 401 403
@@ -394,6 +422,7 @@ GET /service-providers/{id} getServiceProvider bearer 200 400 401 403 404
 PATCH /service-providers/{id} patchServiceProvider bearer 200 400 401 403 404 409
 GET /sessions listSessions bearer 200 400 401 403
 GET /sessions/{id} getSession bearer 200 400 401 403 404
+GET /settlement-statements/{id}/document getSettlementStatementDocument bearer 200 304 400 401 403 404
 GET /settlements listSettlements bearer 200 400 401 403
 POST /settlements createSettlement bearer 201+Location 400 401 403 409
 GET /settlements/{id} getSettlement bearer 200 400 401 403 404
@@ -401,6 +430,7 @@ POST /settlements/{id}/calculate calculateSettlement bearer 200 400 401 403 404 
 POST /settlements/{id}/close closeSettlement bearer 200 400 401 403 404 409
 GET /settlements/{id}/events listSettlementEvents bearer 200 400 401 403 404
 POST /settlements/{id}/reopen reopenSettlement bearer 200 400 401 403 404
+GET /settlements/{id}/statements listSettlementStatements bearer 200 400 401 403 404
 GET /shared-collection-points listSharedCollectionPoints bearer 200 400 401 403
 POST /shared-collection-points createSharedCollectionPoint bearer 201+Location 400 401 403 409
 GET /shared-collection-points/{id} getSharedCollectionPoint bearer 200 400 401 403 404

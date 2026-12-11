@@ -33,6 +33,7 @@ import type { BusinessRecord } from "./business-modules"
 import {
   BILLING_RUN_RECORD_KIND,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_RECORD_KIND,
   CREDIT_REASON_OPTIONS,
@@ -41,6 +42,7 @@ import {
   INVOICES_MODULE,
   OFFICE_CANCEL_REASONS,
   PAYMENT_RECORD_KIND,
+  PAYMENT_STATUS_LABELS,
   PRICE_LIST_RECORD_KIND,
   PRICE_ROW_RECORD_KIND,
   PRICE_ROWS_MODULE,
@@ -450,6 +452,8 @@ export function creditNoteForm(invoice: Pick<BusinessRecord, "name">, detail: Pi
       },
       ...(lines.length === 0 ? [] : [{ id: "lines", title: "Lines", fields: lines }]),
     ],
+    // Naming the lines names one at least: said at each line before the note is sent, not as a refusal after.
+    validationRules: [{ type: "filled", fields: lines.map((line) => line.id), when: { fieldId: "scope", oneOf: ["lines"] }, at: lines.map((line) => line.id), message: CREDIT_A_LINE }],
     execution: { kind: "create-record", completionMessage: "The credit note was issued." },
   }
 }
@@ -491,6 +495,22 @@ export const PAYMENT_FORM: BusinessFormSchema = {
 
 export function createPaymentRecord(values: BusinessFormValues, now: number): BusinessRecord {
   return mintedRecord({ id: `payments-payment-${now}`, name: "Payment", status: "Unmatched", recordKind: PAYMENT_RECORD_KIND, values: blankNone(values) })
+}
+
+const SETTLED = new Set([PAYMENT_STATUS_LABELS.paid, PAYMENT_STATUS_LABELS.credited])
+
+/**
+ * Whether Match to invoice offers an invoice to a payment: an invoice, never a
+ * credit note, in the payment's currency, of its payer where it names one, and
+ * owing something still — what the API takes, so no pick is refused after.
+ */
+export function invoiceMatchesPayment(payment: Pick<BusinessRecord, "submittedValues">, invoice: Pick<BusinessRecord, "submittedValues" | "facts">): boolean {
+  const paid = payment.submittedValues ?? {}
+  const owed = invoice.submittedValues ?? {}
+  if (owed.kind !== "invoice") return false
+  if (typeof paid.currency === "string" && owed.currency !== paid.currency) return false
+  if (typeof paid.customerId === "string" && paid.customerId !== "" && owed.customerId !== paid.customerId) return false
+  return !SETTLED.has(invoice.facts.Payment ?? "")
 }
 
 export function allocateForm(payment: BusinessRecord): BusinessFormSchema {

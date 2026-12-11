@@ -38,7 +38,7 @@
 // hook and the request path rely on: no Login bound, no Service Provider, not
 // every project and not the primary administrator, so it reaches exactly its
 // Project Access row and cannot be the tenant's last way in. The access token
-// hook (migration 0117) binds a Login to a person's account alone.
+// hook (migration 0123) binds a Login to a person's account alone.
 //
 // `api_key` is an API Client's credential. The secret is never stored: the
 // row keeps its SHA-256 and its last four characters, the hint the office

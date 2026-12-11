@@ -53,6 +53,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { RouteMessagesSection } from "@/components/waste/commands/route-messages-section"
+import { routeMessagesShown } from "@/lib/api/records/route-messages"
 import { useGrants } from "@/components/platform/use-grants"
 import { mayOn, mayTake, type ModuleAction } from "@/lib/modules/grants"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -62,7 +63,7 @@ import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useOpenRecord, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
-import { useCommandOffered } from "@/components/platform/provider-account"
+import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { ProofObject } from "@/components/platform/proof-object"
 import { useProofObjectLinks } from "@/components/platform/use-proof-object-links"
 import type { ApiClient } from "@/lib/api/client"
@@ -543,6 +544,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const openForm = (name: RouteCommandWithForm) => setOpen({ kind: "form", name, values: name === "assign" || name === "reschedule" ? routeCommandValues(record) : {} })
   // What the account signed in sends: a provider's crews a route it runs and sends it to its own driver alone (#291 C24).
   const offered = useCommandOffered(ROUTES_MODULE)
+  // The thread with the driver is the office's: a provider's account is shown none, since the API answers its read 404.
+  const messagesShown = routeMessagesShown({ provider: useIsProviderAccount() })
   // An address-only stop the office added (#111) names no container: it is named by the place it is collected at.
   const stopName = (pickup: Pickup) => {
     if (pickup.containerId !== null) return containerName(pickup.containerId)
@@ -590,7 +593,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     />
   )
   const sessionsBlock = <ReadRows read={{ rows: detail?.sessions ?? null, problem: reads.problem }} label="Reading the route's sessions…" empty="Not started: no driver has started this route." testId="route-sessions" line={(session) => sessionLine(session, timezone)} />
-  const messagesBlock = <RouteMessagesSection record={record} timezone={timezone} canSend={mayOn(grants, ROUTE_MESSAGES_MODULE_KEY, "edit")} />
+  const messagesBlock = messagesShown && <RouteMessagesSection record={record} timezone={timezone} canSend={mayOn(grants, ROUTE_MESSAGES_MODULE_KEY, "edit")} />
   const logBlock = (
     <ReadRows
       read={log}
@@ -677,7 +680,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       ["tickets", "Tickets", page.tickets.count],
       ["sessions", "Sessions", detail?.sessions.length],
       ["plans", "Plans", plans.rows?.length],
-      ["messages", "Messages", undefined],
+      ...(messagesShown ? [["messages", "Messages", undefined] as const] : []),
       ["activity", "Activity", undefined],
     ]
     // Every tab stays mounted, its reads with it, and an inactive one is hidden.
@@ -870,11 +873,13 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
             {plansBlock}
           </RoutePageSection>
         </TabsContent>
-        <TabsContent value="messages" forceMount className={tabContent}>
-          <RoutePageSection title="Messages">
-            {messagesBlock}
-          </RoutePageSection>
-        </TabsContent>
+        {messagesShown && (
+          <TabsContent value="messages" forceMount className={tabContent}>
+            <RoutePageSection title="Messages">
+              {messagesBlock}
+            </RoutePageSection>
+          </TabsContent>
+        )}
         <TabsContent value="activity" forceMount className={tabContent}>
           <RoutePageSection title="Driver app commands">
             {logBlock}

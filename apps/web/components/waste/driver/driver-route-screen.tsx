@@ -26,7 +26,7 @@ import { EndRouteDialog, FillDialog, NoteDialog, ReasonDialog, UnloadDialog, Vol
 import { DriverFrame } from "@/components/waste/driver/driver-frame"
 import { DriverRouteMessages } from "@/components/waste/driver/driver-route-messages"
 import { PhotoDialog, SignatureDialog } from "@/components/waste/driver/driver-proof-dialogs"
-import { DriverLink, KeptNotice, RejectionList, progressLine } from "@/components/waste/driver/driver-parts"
+import { DriverLink, KeptNotice, RejectionList, TapConfirmation, progressLine } from "@/components/waste/driver/driver-parts"
 import { formatShortDay } from "@waste/domain/days"
 import { ScanDialog } from "@/components/waste/driver/driver-scan-dialog"
 import type { DriverMe, DriverPickup, DriverRouteDetail, DriverUnloadingStation } from "@waste/contracts/driver-commands"
@@ -37,15 +37,15 @@ import type { DriverAppController, Tap } from "@/lib/driver/driver-app"
 import { STOP_PHOTOS } from "@/lib/driver/proof-images"
 import { tankSummary } from "@/lib/data/tank-words"
 import { sessionRecords } from "@/lib/driver/position-recorder"
-import { endRouteWarning, entriesInOrder, mapsHref, routeActions, routeMapsHref, stopActions, stopCollects, stopServices, waitingOn } from "@/lib/driver/route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, mapsHref, routeActions, routeMapsHref, stopActions, stopCollects, stopServices, waitingOn, type ConfirmedTap } from "@/lib/driver/route-view"
 import { stopsInOrder } from "@waste/domain/execution/routes"
 import { PICKUP_STATUS_LABELS, pickupReasonLabel, ROUTE_STATUS_LABELS } from "@/lib/data/route-labels"
 import { FILL_LABELS } from "@/lib/data/fill-levels"
 
-/** A photo taken with a stop's exception goes first, then the exception: the queue sends in the order of the taps. */
-async function withPhoto(app: DriverAppController, photo: ProofBytes | null, routeId: string, pickupId: string, then: Tap): Promise<void> {
+/** A photo taken with a stop's exception goes first, then the exception: the queue sends in the order of the taps. Answers the exception's command id. */
+async function withPhoto(app: DriverAppController, photo: ProofBytes | null, routeId: string, pickupId: string, then: Tap): Promise<string> {
   if (photo !== null) await app.tap({ kind: "add-photo", routeId, body: { pickupId }, object: photo })
-  await app.tap(then)
+  return app.tap(then)
 }
 
 export function DriverRouteScreen({ routeId }: { routeId: string }) {
@@ -55,7 +55,7 @@ export function DriverRouteScreen({ routeId }: { routeId: string }) {
   useEffect(() => void keepShell(window, SHELL_ENABLED), [routeId])
   return (
     <DriverFrame>
-      <Button asChild variant="ghost" size="sm" className="self-start">
+      <Button asChild variant="ghost" size="sm" className="h-11 self-start">
         <DriverLink href="/driver">
           <ArrowLeft aria-hidden />
           Your routes
@@ -89,6 +89,9 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
   const close = (open: boolean) => {
     if (!open) setDialog(null)
   }
+  // The last problem reported or unload recorded on the route, confirmed until dismissed or replaced.
+  const [confirmed, setConfirmed] = useState<ConfirmedTap | null>(null)
+  const confirm = (kind: ConfirmedTap["kind"]) => (commandId: string) => setConfirmed({ commandId, kind })
 
   return (
     <main className="flex flex-col gap-4">
@@ -108,6 +111,7 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
         </div>
         <KeptNotice readAt={state.shownFrom.routes[detail.id]} />
         <RejectionList rejections={rejections} onDismiss={app.dismiss} />
+        <TapConfirmation tap={confirmed} onDismiss={() => setConfirmed(null)} />
         {routeMaps !== null && (
           <Button asChild variant="outline" className="h-11">
             <a href={routeMaps} target="_blank" rel="noopener noreferrer">
@@ -175,9 +179,9 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
         confirm="Report problem"
         noteRequired
         takesPhoto={false}
-        onConfirm={(reason, note) => void app.tap({ kind: "report-problem", routeId: detail.id, body: { reason, note: note ?? "" } })}
+        onConfirm={(reason, note) => void app.tap({ kind: "report-problem", routeId: detail.id, body: { reason, note: note ?? "" } }).then(confirm("report-problem"))}
       />
-      <UnloadDialog open={dialog === "unload"} onOpenChange={close} me={me} onConfirm={(body) => void app.tap({ kind: "record-unload", routeId: detail.id, body })} />
+      <UnloadDialog open={dialog === "unload"} onOpenChange={close} me={me} onConfirm={(body) => void app.tap({ kind: "record-unload", routeId: detail.id, body }).then(confirm("record-unload"))} />
       <EndRouteDialog open={dialog === "end"} onOpenChange={close} warning={endRouteWarning(detail, state.waiting)} onConfirm={() => void app.tap({ kind: "end-route", routeId: detail.id, body: {} })} />
       <DriverRouteMessages routeId={detail.id} />
     </main>
@@ -198,14 +202,14 @@ function UnloadCard({ station, recordable, onRecord }: { station: DriverUnloadin
       </div>
       <div className="flex flex-wrap gap-2">
         {maps !== null && (
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" className="h-11">
             <a href={maps} target="_blank" rel="noopener noreferrer">
               <NavigationArrow aria-hidden />
               Open in Maps
             </a>
           </Button>
         )}
-        <Button variant="outline" size="sm" disabled={!recordable} onClick={onRecord}>
+        <Button variant="outline" size="sm" className="h-11" disabled={!recordable} onClick={onRecord}>
           <Scales aria-hidden />
           Record unload
         </Button>
@@ -224,6 +228,8 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
   const close = (open: boolean) => {
     if (!open) setDialog(null)
   }
+  // The last problem reported at this stop, confirmed until dismissed or replaced.
+  const [reported, setReported] = useState<ConfirmedTap | null>(null)
 
   return (
     <article aria-label={`Stop ${number}`} className="flex flex-col gap-3 rounded-xl border p-4">
@@ -264,9 +270,10 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
         </div>
       ) : null}
       <RejectionList rejections={rejections} onDismiss={app.dismiss} />
+      <TapConfirmation tap={reported} onDismiss={() => setReported(null)} />
       <div className="flex flex-wrap gap-2">
         {maps !== null && (
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" className="h-11">
             <a href={maps} target="_blank" rel="noopener noreferrer">
               <NavigationArrow aria-hidden />
               Open in Maps
@@ -274,13 +281,13 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
           </Button>
         )}
         {actions.arrive && (
-          <Button variant="outline" size="sm" onClick={() => void app.tap({ kind: "arrive", routeId: detail.id, body: { pickupId: stop.id } })}>
+          <Button variant="outline" size="sm" className="h-11" onClick={() => void app.tap({ kind: "arrive", routeId: detail.id, body: { pickupId: stop.id } })}>
             <MapPin aria-hidden />
             Arrived
           </Button>
         )}
         {scanOffered(stop, actions) && (
-          <Button variant="outline" size="sm" onClick={() => setDialog("scan")}>
+          <Button variant="outline" size="sm" className="h-11" onClick={() => setDialog("scan")}>
             <Barcode aria-hidden />
             Scan container
           </Button>
@@ -380,7 +387,7 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
         confirm="Report problem"
         noteRequired
         takesPhoto
-        onConfirm={(reason, note, photo) => void withPhoto(app, photo, detail.id, stop.id, { kind: "report-problem", routeId: detail.id, body: { pickupId: stop.id, reason, note: note ?? "" } })}
+        onConfirm={(reason, note, photo) => void withPhoto(app, photo, detail.id, stop.id, { kind: "report-problem", routeId: detail.id, body: { pickupId: stop.id, reason, note: note ?? "" } }).then((commandId) => setReported({ commandId, kind: "report-problem" }))}
       />
       <NoteDialog open={dialog === "note"} onOpenChange={close} title={`A note on stop ${number}`} description={stop.address} onConfirm={(note) => void app.tap({ kind: "add-note", routeId: detail.id, body: { pickupId: stop.id, note } })} />
       <SignatureDialog
@@ -394,8 +401,7 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
       <FillDialog
         open={dialog === "fill"}
         onOpenChange={close}
-        title={`How full was stop ${number}?`}
-        description={stop.containerLabel === null ? stopCollects(stop) : `${stop.containerLabel} · ${stopCollects(stop)}`}
+        {...fillQuestion(stop, number)}
         current={stop.fill ?? null}
         onConfirm={(fill) => void app.tap({ kind: "record-fill", routeId: detail.id, body: { pickupId: stop.id, fill } })}
       />

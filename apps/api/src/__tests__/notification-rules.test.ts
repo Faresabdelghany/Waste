@@ -17,7 +17,7 @@ import { AREAS_ARE_A_BROADCASTS, ONE_RULE_PER_NOTICE } from "@waste/domain/notif
 import { eq } from "drizzle-orm"
 
 import { createApp } from "../app"
-import { A_NOTIFICATION_AREA, A_SERVICE_TEMPLATE, notFilledByNotice, PICK_A_PROJECT_TEMPLATE } from "../routes/notification-rules"
+import { A_BILLING_TEMPLATE, A_NOTIFICATION_AREA, A_SERVICE_TEMPLATE, notFilledByNotice, PICK_A_PROJECT_TEMPLATE } from "../routes/notification-rules"
 import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest } from "./database"
@@ -125,6 +125,22 @@ describe("a project's customer notices", { skip: database.skip }, () => {
       await olivia(`/message-templates/${collected.id}`, { method: "PATCH", body: { status: "active" } })
     }
     assert.equal((await read()).rules.length, 2, "untouched")
+  })
+
+  test("hold a billing notice to a billing template (C16 of #291): an invoice issued e-mails the document, owed whatever the payer chose", async () => {
+    const at = (response: Response) => refused(response, 400).then((problem) => problem.errors)
+    assert.deepEqual(await at(await put({ rules: [{ event: "invoice-issued", templateId: booked.id }] })), [{ path: "rules.0.templateId", message: A_BILLING_TEMPLATE }])
+    const before = (await read()).rules
+    const response = await put({ rules: [...before, { event: "invoice-issued", templateId: billing.id }, { event: "credit-note-issued", templateId: billing.id }] })
+    assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+    assert.deepEqual(
+      (await read()).rules.filter((rule) => rule.event === "invoice-issued" || rule.event === "credit-note-issued"),
+      [
+        { event: "invoice-issued", templateId: billing.id, planningAreaIds: [] },
+        { event: "credit-note-issued", templateId: billing.id, planningAreaIds: [] },
+      ],
+    )
+    await put({ rules: before })
   })
 
   test("hold a template to the values its notice fills", async () => {

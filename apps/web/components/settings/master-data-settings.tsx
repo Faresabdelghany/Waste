@@ -58,6 +58,7 @@ import {
   createMasterDataRecord,
   isMasterDataKind,
   masterDataEditSchema,
+  masterDataRelationOptions,
   masterDataFieldErrors,
   masterDataFormValues,
   masterDataKindOf,
@@ -119,12 +120,8 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
     wasteFractionName: (wasteFractionId) => wasteFractions.find((record) => record.id === wasteFractionId)?.name,
   }
 
-  const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] => {
-    if (field.id === "projectId") return projectRecords.map((record) => ({ value: record.id, label: record.name }))
-    if (field.id === "containerTypeIds") return containerTypes.map((record) => ({ value: record.id, label: record.name }))
-    if (field.id === "wasteFractionIds") return wasteFractions.map((record) => ({ value: record.id, label: record.name }))
-    return field.options ?? []
-  }
+  const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] =>
+    masterDataRelationOptions(field, { projects: projectRecords, containerTypes, wasteFractions })
 
   const details = MASTER_DATA_KIND_DETAILS[kind]
   const createSchema = useMemo(() => masterDataSchema(kind), [kind])

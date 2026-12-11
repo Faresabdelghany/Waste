@@ -10,7 +10,7 @@ import { describe, test } from "node:test"
 import type { Product } from "@waste/contracts/catalogue"
 import type { Project } from "@waste/contracts/organisation"
 import { ServiceProviderPriceCreate, ServiceProviderPriceIndex, ServiceProviderPricePatch, type ServiceProviderPrice } from "@waste/contracts/service-provider-prices"
-import { SettlementCreate, SettlementReopen, type SettlementDetail, type SettlementEvent } from "@waste/contracts/settlements"
+import { SettlementCreate, SettlementReopen, type SettlementDetail, type SettlementEvent, type SettlementStatement } from "@waste/contracts/settlements"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { problemSentence } from "../problem"
@@ -28,6 +28,9 @@ import {
   settlementHeldBack,
   settlementHistory,
   settlementsModule,
+  settlementStatementDocument,
+  settlementStatements,
+  statementLine,
 } from "../records/provider-money"
 import { basisPointsOf, INDEX_REFUSAL } from "@/lib/commercial/indexation"
 import { commandRecord, loaded, resolverOver, spellsStatus, writeRecord, type ServerRecordsState } from "../records/server-records"
@@ -278,5 +281,47 @@ describe("the settlements module", () => {
     const { fetch, calls } = scripted([() => json({ items: events, nextCursor: null })])
     assert.deepEqual(await settlementHistory(clientOver(fetch), settlement.id), events)
     assert.equal(calls[0].url, `http://api.test/settlements/${settlement.id}/events?limit=200`)
+  })
+})
+
+describe("a settlement's statements (#291 C25)", () => {
+  const settlementId = "01a0d2a4-a280-7031-8000-000000000001"
+  const statement: SettlementStatement = {
+    id: "01a0d2a4-a280-7032-8000-000000000001",
+    recordedAt: "2026-11-03T09:00:05.000Z",
+    projectId: "01a0d2a4-a280-7002-8000-000000000001",
+    settlementId,
+    number: 1,
+    label: "SB-1",
+    issuedOn: "2026-11-03",
+    periodFrom: "2026-06-01",
+    periodTo: "2026-10-31",
+    currency: "DKK",
+    lineCount: 1,
+    netMinor: 5000,
+    closedBy: "01a0d2a4-a280-7033-8000-000000000001",
+    sourceEventId: "01a0d2a4-a280-7034-8000-000000000001",
+    superseded: false,
+    parties: {
+      provider: { legalName: "NordRen ApS", registrationNumber: "12345678", country: "DK" },
+      company: { legalName: "Kystbyen Renovation A/S", registrationNumber: "87654321", vatNumber: null, postalAddress: null },
+      serviceArea: { code: "CA-Ø-2", name: "Østerbro 2" },
+    },
+    lines: [{ billableEventId: "01a0d2a4-a280-7035-8000-000000000001", description: "Residual collection", serviceDate: "2026-09-07", quantity: 1, unitPriceMinor: 5000, netMinor: 5000, reversal: false, weightKg: null }],
+  }
+
+  test("reads them oldest first from the settlement's own path, and a statement's PDF from its own", async () => {
+    const { fetch, calls } = scripted([() => json({ items: [statement], nextCursor: null }), () => new Response(new Uint8Array([37, 80, 68, 70]), { headers: { "content-type": "application/pdf", "content-disposition": 'inline; filename="SB-1.pdf"' } })])
+    const client = clientOver(fetch)
+    assert.deepEqual(await settlementStatements(client, settlementId), [statement])
+    assert.equal(calls[0].url, `http://api.test/settlements/${settlementId}/statements?limit=200`)
+    const file = await settlementStatementDocument(client, statement.id)
+    assert.equal(calls[1].url, `http://api.test/settlement-statements/${statement.id}/document`)
+    assert.deepEqual([file.fileName, file.contentType, file.bytes.byteLength], ["SB-1.pdf", "application/pdf", 4])
+  })
+
+  test("says a statement by its number, its day and its total, and marks one a later close or a reopening has superseded", () => {
+    assert.equal(statementLine(statement), "SB-1 · issued 2026-11-03 · 1 line, DKK 50.00")
+    assert.equal(statementLine({ ...statement, lineCount: 4, netMinor: 7500, superseded: true }), "SB-1 · issued 2026-11-03 · 4 lines, DKK 75.00 · superseded")
   })
 })

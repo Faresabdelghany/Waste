@@ -52,6 +52,21 @@ function projectRecordOf(project: MeProject): BusinessRecord {
   }
 }
 
+/**
+ * The projects a scope's label is read from: the organisation module's, then
+ * each of `/me`'s it does not hold, by its name. A role that does not view
+ * the organisation (a Route Planner, a Dispatcher) still works in its own
+ * projects, so a scheme names Copenhagen Central and never its id.
+ */
+export function projectsForLabels(
+  records: readonly Pick<BusinessRecord, "id" | "name">[],
+  projects: readonly MeProject[] | undefined,
+): Pick<BusinessRecord, "id" | "name">[] {
+  const held = new Set(records.map((record) => record.id))
+  const own = (projects ?? []).map((project) => ({ id: projectWebIdOf(project), name: project.name })).filter((project) => !held.has(project.id))
+  return [...records, ...own]
+}
+
 /** The state with the person's projects filed under `ME_PROJECTS`, for the resolver: ready, since `/me` has answered. */
 export function withMeProjects(state: ServerRecordsState, projects: readonly MeProject[]): ServerRecordsState {
   const records = projects.map(projectRecordOf)

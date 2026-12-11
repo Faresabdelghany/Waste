@@ -228,5 +228,22 @@ export const CUSTOMERS = workspaceSpec("customers", {
         "A subscription changed since the proposal was made refuses its approve.",
       ],
     },
+    sales: {
+      shown: "more",
+      // The sales pipeline (M9 of #293): on the API only, so no fixture records; a Lead and the Quotations offered to it, the two kinds of one module, each recorded, corrected and moved in its details (components/waste/commands/sales-surfaces.tsx).
+      label: "Sales",
+      title: "Leads and Quotations",
+      description: "Prospects the office is working to win and the offers made to them: products at places, priced by the Price Engine, whose acceptance makes the customer, the agreement and its subscriptions without entering them again.",
+      entityLabel: "Lead or quotation",
+      contextLabel: "Source · offer",
+      valueLabel: "Gross total",
+      primaryAction: "New lead",
+      lifecycle: ["Open", "Qualified", "Won", "Lost", "Draft", "Sent", "Accepted", "Declined", "Withdrawn"],
+      rules: [
+        "A lead is won only by the acceptance of one of its quotations; a won lead is the customer it became.",
+        "A sent quotation is frozen: a changed offer is a new quotation. Whether it has expired is read from its validity, never set by hand.",
+        "An acceptance whose line the Price Engine now prices otherwise is refused: withdraw the quotation and quote again.",
+      ],
+    },
   },
 })

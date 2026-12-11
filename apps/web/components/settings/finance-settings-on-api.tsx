@@ -5,7 +5,9 @@
 // creditor number an invoice document prints, and its postal address (#291
 // C5), the seller's address a Danish invoice must print — and each project's payment
 // terms and reference scheme, and whether its hires and jobs are held for
-// review before a run invoices them (M14 of #293). Both are rows of `configure.organization`
+// review before a run invoices them (M14 of #293), and since #291 C17 each
+// project's payment reminders (payment-reminders-section.tsx), read and saved
+// through the client at `/projects/:id/dunning-policy`. The first two are rows of `configure.organization`
 // (lib/api/records/organisation.ts), written through the store; what is typed
 // is judged by the domain's shapes (lib/data/finance-settings.ts) before the
 // API is asked. A customer's own terms are its form's, under Customers.
@@ -14,6 +16,7 @@ import { useState } from "react"
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
+import { PaymentRemindersSection } from "@/components/settings/payment-reminders-section"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -92,6 +95,7 @@ export function FinanceSettingsOnApi() {
           </Table>
         </div>
       </RecordsSection>
+      <PaymentRemindersSection />
       {editing !== null && <ProjectTermsDialog project={editing} hasCreditor={hasCreditor} onClose={() => setEditing(null)} />}
     </AssetPanelShell>
   )

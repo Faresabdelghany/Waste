@@ -20,7 +20,7 @@ import { createExternalStore } from "../../external-store"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { containerAdapter, containerMovements, containersModule, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
+import { containerAdapter, containerMovements, containersModule, endsBeforePlaced, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
 import { containerTypeAdapter, decommissionReasonAdapter, serviceFrequencyAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked, SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
@@ -392,6 +392,13 @@ describe("the container's commands", () => {
     assert.deepEqual(bodyFor("issue", { wasteFractionId: organicWebId, validFrom: "2026-10-01" }), { path: "subscriptionId", message: "Give the subscription's id" })
     assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction the API holds" })
     assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: organicWebId, validFrom: "1 Oct" }), { path: "validFrom", message: "Give the first day it serves" })
+  })
+
+  test("a return or a decommission whose last day comes before its placement's first is refused at the last day, as the API would by the wire's validTo", () => {
+    const servingSince = recordFrom(containerAdapter, { ...bin91007, placements: [{ ...placed, validFrom: "2026-12-14" }] }, context())
+    assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
+    assert.deepEqual(bodyFor("decommission", { decommissionReasonId: wornOutWebId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
+    assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-14" }, servingSince), { warehouseId, validTo: "2026-12-15" }, "its first day is a day in service")
   })
 
   test("the issue opens the placement through the Registry's door, and the row is read back in service", async () => {

@@ -168,7 +168,7 @@ describe("payments and reconciliation (#291 C6)", { skip: database.skip || owner
     assert.equal((await invoiceRead(olivia, byReference.id)).paidMinor, 0, "a dry run writes nothing")
 
     const run = await send(false)
-    assert.deepEqual(run.counts, { matched: 2, unmatched: 1, duplicate: 0 })
+    assert.deepEqual(run.counts, { matched: 2, unmatched: 1, duplicate: 0, skipped: 0 })
     assert.equal((await invoiceRead(olivia, byReference.id)).paymentStatus, "paid")
     assert.equal((await invoiceRead(olivia, byLabel.id)).paidMinor, 10_000)
     const loose = PaymentDetail.parse(await (await ok(await olivia(`/payments/${run.lines[2].paymentId}`))).json())
@@ -177,7 +177,7 @@ describe("payments and reconciliation (#291 C6)", { skip: database.skip || owner
     assert.equal(harborPayment.projectId, harbor, "a matched line is its invoice's project's")
 
     const again = await send(false)
-    assert.deepEqual(again.counts, { matched: 0, unmatched: 0, duplicate: 3 })
+    assert.deepEqual(again.counts, { matched: 0, unmatched: 0, duplicate: 3, skipped: 0 })
     assert.deepEqual(again.lines.map((line) => line.paymentId), run.lines.map((line) => line.paymentId), "each line answered with the payment it already is")
   })
 
