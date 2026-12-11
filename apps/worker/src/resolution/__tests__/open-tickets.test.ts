@@ -4,7 +4,9 @@
 // subject spelled from what was read beside the payload, the links the event
 // named, `created_by` null and `source_event_id` the event's — with its
 // `created` row and its `ticket-opened` event as `wms_api`; a driver's own
-// skip (`not-presented`) completes with nothing written; a replay of the same
+// skip (`not-presented`) completes with nothing written, and so does a stop
+// the office's cancellation closed ahead of the route's day on the project's
+// clock, or as a duplicate or a merge (#672); a replay of the same
 // event opens no second ticket, through the read and through the key alike;
 // two rejections of one driver are one ticket and one comment, in either
 // order and under two workers at once, and a stop's events are one case
@@ -32,13 +34,14 @@ import { driver } from "@waste/db/schema/fleet"
 import { ticket, ticketBooking, ticketEvent, ticketSla } from "@waste/db/schema/resolution"
 import type { Tx } from "@waste/db/client"
 import { withCompany } from "@waste/db/tenant"
+import type { OfficeCancelReasonCode } from "@waste/domain/execution/vocabulary"
 import { stopMissed } from "@waste/domain/resolution/ticket-stops"
 import { OPEN_TICKET_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 
 import { openTicketFor, type OpenTicketsOutcome } from "../open-tickets"
-import { relayedEventOf } from "../../runtime/outbox"
-import { at, dropConsumerTenant, outboxJob, pickupPayload, proofPayload, receiptPayload, routePayload, seedConsumerTenant, seedReceipt, seedRoute, testId, type ConsumerTenant } from "../../__tests__/consumer-fixtures"
+import { relayedEventOf, type RelayedEvent } from "../../runtime/outbox"
+import { at, dropConsumerTenant, FIXTURE_DAY, outboxJob, pickupPayload, proofPayload, receiptPayload, routePayload, seedConsumerTenant, seedReceipt, seedRoute, testId, type ConsumerTenant } from "../../__tests__/consumer-fixtures"
 import { databaseUnderTest, ownerUnderTest } from "../../__tests__/database"
 import { until } from "../../__tests__/until"
 
@@ -262,6 +265,39 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((await openTicketFor(cancelledEvent, context())).outcome, "opened")
     const [byCancel] = await ticketsFrom(cancelledEvent.id)
     assert.deepEqual([byCancel.kind, byCancel.priority, byCancel.source, byCancel.driverId, byCancel.routeId, byCancel.pickupId], ["missed-collection", "medium", "dispatch", tenant.driverId, cancelled.id, cancelledStop], "a cancelled route's actual driver is nobody, so the planned one is named")
+  })
+
+  test("a stop the office's cancellation closed is a missed collection only where the route's day had come on the project's clock when it was cancelled, and the code does not say the work stands elsewhere (#672)", async () => {
+    /** A cancelled route of one planned stop, closed by the cancel, and the job its `pickup-skipped` is, at the instant given. */
+    const cancelledStop = async (route: { serviceDate?: string; operatingDate?: string; cancelReasonCode?: OfficeCancelReasonCode }, occurredAt: string) => {
+      const seeded = await seedRoute(pool, tenant, { status: "cancelled", pickups: [{ container: "bin1", status: "skipped", reason: "route-cancelled" }], ...route })
+      const [stop] = seeded.pickupIds
+      return outboxJob(tenant, { kind: "pickup-skipped", aggregateKind: "pickup", aggregateId: stop, occurredAt, payload: pickupPayload(tenant, seeded.id, stop, { container: "bin1", status: "skipped", reason: "route-cancelled" }) })
+    }
+    const nothing = async (event: RelayedEvent<"pickup-skipped">, why: string) => {
+      assert.deepEqual(await openTicketFor(event, context()), { outcome: "nothing" }, why)
+      assert.deepEqual(await ticketsFrom(event.id), [], why)
+    }
+    const missed = async (event: RelayedEvent<"pickup-skipped">, why: string) => {
+      assert.equal((await openTicketFor(event, context())).outcome, "opened", why)
+      const [row] = await ticketsFrom(event.id)
+      assert.deepEqual([row.kind, row.source, row.customerId, row.agreementId], ["missed-collection", "dispatch", tenant.customerId, tenant.agreementId], why)
+    }
+    const onTheDay = at("07:12").toISOString()
+
+    // The issue's case: a route weeks ahead, cancelled now.
+    await nothing(await cancelledStop({ serviceDate: "2026-11-30", cancelReasonCode: "other" }, onTheDay), "a route cancelled ahead of its day missed nothing yet")
+    // Cancelled on its day, it did.
+    await missed(await cancelledStop({ cancelReasonCode: "vehicle-breakdown" }, onTheDay), "a route cancelled on its day missed its stops")
+    // The day is the project's: 00:30 in Copenhagen is still the 4th in UTC.
+    await missed(await cancelledStop({ cancelReasonCode: "crew-unavailable" }, "2026-10-04T22:30:00Z"), "just past midnight on the project's clock is the route's day")
+    await nothing(await cancelledStop({ cancelReasonCode: "crew-unavailable" }, "2026-10-04T21:30:00Z"), "just before midnight on the project's clock is the day before")
+    // An operating date the office moved earlier is the day the route was to be driven.
+    await missed(await cancelledStop({ serviceDate: "2026-10-07", operatingDate: FIXTURE_DAY, cancelReasonCode: "weather" }, onTheDay), "cancelled on the day it was moved to")
+    // The codes that keep the work make nothing, on the day too.
+    await nothing(await cancelledStop({ cancelReasonCode: "duplicate" }, onTheDay), "a duplicate's stops are the other route's")
+    await nothing(await cancelledStop({ cancelReasonCode: "merged" }, onTheDay), "a merged route's stops moved onto the route it was merged into")
+    assert.match(lines.at(-1)!, /→ nothing$/)
   })
 
   test("a driver's own skip makes no ticket, writes nothing, and completes", async () => {
