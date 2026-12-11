@@ -26,6 +26,26 @@ export const CUSTOMER_FIELDS_ON_API: ReadonlySet<string> = new Set([
   "serviceMessagesAllowed",
 ])
 
+/**
+ * The customer form's label of each path a refused create or patch names —
+ * the form's field ids and the wire's own — kept here rather than read off
+ * the registry's schema, which the record store would otherwise carry into
+ * every page; the test holds the two to one another.
+ */
+export const CUSTOMER_LABELS: Readonly<Record<string, string>> = {
+  partyType: "Party type",
+  kind: "Party type",
+  displayName: "Display or legal name",
+  name: "Display or legal name",
+  organizationId: "Organization identifier",
+  registrationNumber: "Organization identifier",
+  email: "Email",
+  phone: "Phone",
+  billingAddress: "Billing or correspondence address",
+  paymentTermsDays: "Payment terms (days)",
+  serviceMessagesAllowed: "Allow required service messages",
+}
+
 export function customerFormSchemaOnApi(schema: BusinessFormSchema): BusinessFormSchema {
   return {
     ...schema,

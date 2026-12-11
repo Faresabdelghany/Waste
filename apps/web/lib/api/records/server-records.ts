@@ -83,7 +83,7 @@ import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 import { UNREACHABLE_STATUS, type ApiClient } from "../client"
-import { ApiProblem, genericProblem, isAccountRefusal, isGrantRefusal, problemOfError, type Problem } from "../problem"
+import { ApiProblem, BODY_INVALID, genericProblem, isAccountRefusal, isGrantRefusal, labelled, problemOfError, type Problem } from "../problem"
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
@@ -908,7 +908,7 @@ export function keptRefusal(adapter: Pick<ResourceAdapter<Resource>, "prefix" | 
 
 /** The 400 a local refusal stands for, in the API's own shape, so a caller reads one. */
 export function refusalProblem(refusal: { path: string; message: string }): Problem {
-  return { type: "about:blank", title: "Bad Request", status: 400, detail: "The request body is invalid", errors: [{ path: refusal.path, message: refusal.message }] }
+  return { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: refusal.path, message: refusal.message }] }
 }
 
 /**
@@ -969,6 +969,12 @@ function trackingClient(client: ApiClient): { client: ApiClient; landed: () => b
  * was, which the server no longer holds.
  */
 export async function writeRecord(client: ApiClient, module: ServerModule, current: ModuleState, record: BusinessRecord, options: LoadOptions): Promise<WriteOutcome> {
+  const outcome = await writeThroughAdapter(client, module, current, record, options)
+  // A refusal is told by the form's labels where the adapter knows them (`problemSentence`).
+  return outcome.kind === "refused" ? { ...outcome, problem: labelled(outcome.problem, adapterFor(module, record)?.labels) } : outcome
+}
+
+async function writeThroughAdapter(client: ApiClient, module: ServerModule, current: ModuleState, record: BusinessRecord, options: LoadOptions): Promise<WriteOutcome> {
   const adapter = adapterFor(module, record)
   if (adapter === undefined) {
     return { kind: "refused", recordId: record.id, problem: genericProblem(400, `${module.workspaceId}.${module.moduleId} has no server resource for ${record.id}`) }
@@ -1100,7 +1106,7 @@ export async function commandRecord(client: ApiClient, module: ServerModule, cur
   const adapter = adapterFor(module, record)
   const command = adapter?.commands?.[name]
   const what = command?.refused(record) ?? `${record.name} was not changed`
-  const refused = (problem: Problem, touches: readonly string[] = []): CommandOutcome => ({ kind: "refused", what, problem, recordId: record.id, touches })
+  const refused = (problem: Problem, touches: readonly string[] = []): CommandOutcome => ({ kind: "refused", what, problem: labelled(problem, command?.labels), recordId: record.id, touches })
   if (adapter === undefined) return refused(genericProblem(400, `${moduleKeyOf(module.workspaceId, module.moduleId)} has no server resource for ${record.id}`))
   if (command === undefined) return refused(genericProblem(400, `The API has no "${name}" for a ${adapter.prefix}`))
   const serverId = current.serverIds.get(record.id)
@@ -1153,7 +1159,7 @@ export async function actOnRecord<Answer = unknown>(client: ApiClient, module: S
   const adapter = adapterFor(module, record)
   const action = adapter?.actions?.[name]
   const what = action?.refused(record) ?? `Nothing was done to ${record.name}`
-  const refused = (problem: Problem): ActionOutcome<Answer> => ({ kind: "refused", what, problem, recordId: record.id })
+  const refused = (problem: Problem): ActionOutcome<Answer> => ({ kind: "refused", what, problem: labelled(problem, action?.labels), recordId: record.id })
   if (adapter === undefined) return refused(genericProblem(400, `${moduleKeyOf(module.workspaceId, module.moduleId)} has no server resource for ${record.id}`))
   if (action === undefined) return refused(genericProblem(400, `The API has no "${name}" for a ${adapter.prefix}`))
   const serverId = current.serverIds.get(record.id)

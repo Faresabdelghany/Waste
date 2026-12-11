@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { getBusinessFormSchema } from "../business-form-schemas"
-import { CUSTOMER_FIELDS_ON_API, CUSTOMERS_MODULE, customerFormSchemaOnApi } from "../customer-form"
+import { CUSTOMER_FIELDS_ON_API, CUSTOMER_LABELS, CUSTOMERS_MODULE, customerFormSchemaOnApi } from "../customer-form"
 
 const registered = getBusinessFormSchema(CUSTOMERS_MODULE.workspaceId, CUSTOMERS_MODULE.moduleId)
 
@@ -34,5 +34,14 @@ describe("customerFormSchemaOnApi", () => {
     assert.equal(messages?.title, "Service messages")
     assert.deepEqual(onApi.validationRules, registered.validationRules)
     assert.equal(onApi.execution, registered.execution)
+  })
+
+  test("a refusal names each field by the form's own label, the wire's paths by the field they are sent from", () => {
+    assert.ok(registered)
+    const labels = Object.fromEntries(customerFormSchemaOnApi(registered).sections.flatMap((section) => section.fields).map((field) => [field.id, field.label]))
+    for (const id of CUSTOMER_FIELDS_ON_API) assert.equal(CUSTOMER_LABELS[id], labels[id], id)
+    assert.equal(CUSTOMER_LABELS.name, labels.displayName)
+    assert.equal(CUSTOMER_LABELS.kind, labels.partyType)
+    assert.equal(CUSTOMER_LABELS.registrationNumber, labels.organizationId)
   })
 })

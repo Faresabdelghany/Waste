@@ -17,15 +17,17 @@ import { PROMISED_RATE_KEY, schemeFrequencyPromiseOfRecord } from "@/lib/prototy
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { createExternalStore } from "../../external-store"
-import { problemSentence } from "../problem"
+import { BODY_INVALID, labelled, problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { containerAdapter, containerMovements, containersModule, endsBeforePlaced, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
+import { CONTAINER_COMMANDS, containerAdapter, containerMovements, containersModule, endsBeforePlaced, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
 import { containerTypeAdapter, decommissionReasonAdapter, serviceFrequencyAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked, SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { commandRecord, keptRefusal, loaded, loadModule, readModuleInto, rereadsOf, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+
+const problem400 = (path: string, message: string) => ({ type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path, message }] })
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -399,6 +401,12 @@ describe("the container's commands", () => {
     assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
     assert.deepEqual(bodyFor("decommission", { decommissionReasonId: wornOutWebId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
     assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-14" }, servingSince), { warehouseId, validTo: "2026-12-15" }, "its first day is a day in service")
+  })
+
+  test("a command's refusal names the field its form asked, the wire's validTo by the last day in service", () => {
+    assert.equal(problemSentence(labelled(problem400("validTo", "Ends after it began"), CONTAINER_COMMANDS.return.labels)), "Last day in service: Ends after it began")
+    assert.equal(problemSentence(labelled(problem400("sharedCollectionPointId", "Not open to the public"), CONTAINER_COMMANDS.issue.labels)), "Shared point: Not open to the public")
+    assert.equal(problemSentence(labelled(problem400("warehouseId", "No such warehouse"), CONTAINER_COMMANDS.receive.labels)), "Warehouse: No such warehouse")
   })
 
   test("the issue opens the placement through the Registry's door, and the row is read back in service", async () => {

@@ -175,7 +175,7 @@ describe("the invitation through the store's write", () => {
     assert.equal(outcome.kind, "refused")
     if (outcome.kind !== "refused") return
     assert.equal(outcome.problem.status, 400)
-    assert.equal(problemSentence(outcome.problem), "The request body is invalid — email: Invalid email address")
+    assert.equal(problemSentence(outcome.problem), "Email: Invalid email address")
   })
 
   test("a role the store has not loaded is refused before any request", async () => {

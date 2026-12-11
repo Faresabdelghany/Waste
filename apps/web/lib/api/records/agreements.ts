@@ -61,7 +61,9 @@ import { ONE_PLACE } from "@waste/domain/registry/agreements"
 import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
 
 import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
+import { formLabels } from "@/lib/data/business-form-records"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { CHANGE_SERVICE_FORM, PAUSE_FORM, TERMINATE_FORM } from "@/lib/data/subscription-lifecycle"
 import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
 
 import { command, create, listAll, patch, post } from "../client"
@@ -139,6 +141,7 @@ const changeServiceAction: RecordAction<Subscription> = {
   },
   run: (client, serverId, body) => create<Subscription>(client, `/subscriptions/${serverId}/change`, body).then((created) => created.body),
   refused: (record) => `${record.name}'s service was not changed`,
+  labels: formLabels(CHANGE_SERVICE_FORM([]), { on: "from" }),
 }
 
 /** Told where a pause would outlast the subscription it pauses, whose last day in is `lastDay`. */
@@ -160,6 +163,7 @@ const pauseAction: RecordAction<SubscriptionPaused> = {
   },
   run: (client, serverId, body) => create<SubscriptionPaused>(client, `/subscriptions/${serverId}/pauses`, body).then((created) => created.body),
   refused: (record) => `${record.name} was not paused`,
+  labels: formLabels(PAUSE_FORM, { validFrom: "from", validTo: "lastDay" }),
 }
 
 /** A pause is not a record of the module: an action of its subscription names it by the server's id, as the subscription's pause list read it. */
@@ -197,6 +201,7 @@ const terminateAction: RecordAction<AgreementTerminated> = {
   },
   run: (client, serverId, body) => post<AgreementTerminated>(client, `/agreements/${serverId}/terminate`, body).then((answer) => answer.body),
   refused: (record) => `${record.name} was not terminated`,
+  labels: formLabels(TERMINATE_FORM, { on: "lastDay" }),
 }
 
 /** One of the lifecycle's actions through the store's `sendAction`, its answer typed: the one way a surface asks for one. */
