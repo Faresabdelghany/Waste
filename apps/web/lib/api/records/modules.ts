@@ -22,6 +22,7 @@ import { applicationsModule } from "./applications"
 import { bulkyBookingsModule } from "./bulky-bookings"
 import { inspectionsModule } from "./inspections"
 import { rightSizingModule } from "./right-sizing"
+import { salesModule } from "./sales"
 import { sensorsModule } from "./sensors"
 import { siteAccessModule } from "./site-access"
 import { siteVisitsModule } from "./site-visits"
@@ -85,6 +86,8 @@ const ADAPTERS = {
   "customers.agreements": agreementsModule,
   "customers.right-sizing": rightSizingModule,
   "customers.applications": applicationsModule,
+  // The leads and their quotations (M9 of #293), after the customers, the products, the price lists and the places their lines name.
+  "customers.sales": salesModule,
   "customers.site-access": siteAccessModule,
   "resources.containers": containersModule,
   "resources.sensors": sensorsModule,
