@@ -30,7 +30,7 @@ import { containerAdapter } from "../records/containers"
 import { containerTypeAdapter, contaminantCodeAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
-import { CORRECT_PICKUP, pickupAdapter, pickupProofObjects, pickupProofs, pickupsModule, proofLine, proofObjectNoun, REMOVE_PICKUP } from "../records/pickups"
+import { CORRECT_PICKUP, pickupAdapter, pickupProofObjects, pickupProofs, pickupsModule, proofLine, proofObjectNoun, REMOVE_PICKUP, stopCalled } from "../records/pickups"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
 import { shownColumns } from "@/lib/data/workspace-export"
 import { ROUTE_STUDIO } from "@/lib/modules/route-studio"
@@ -455,5 +455,40 @@ describe("a stop's contaminant code (M5 of #293)", () => {
     const offered = (on: BusinessRecord) => contaminantCodeOptions([codeRecord, glassOnly, everyFraction, retired], on).map((option) => option.label)
     assert.deepEqual(offered(stop), ["None", "Plastic in residual", "Hazardous"])
     assert.deepEqual(offered({ ...stop, submittedValues: { ...stop.submittedValues, contaminantCodeId: retired.id } }), ["None", "Plastic in residual", "Hazardous", "Textiles · Retired"], "a stop keeps its own code")
+  })
+})
+
+describe("a stop the store cannot name (#700)", () => {
+  // A Service Provider's account reads no containers, master data, places or projects: the wire's names are all it has.
+  const names = { containerLabel: "BIN-66420", wasteFractionName: "Residual", address: "Jagtvej 101, 2200 København N" }
+
+  test("is named by the wire's label, fraction and address, never by an id chip", () => {
+    const record = recordFrom(pickupAdapter, { ...second, ...names }, noResolve())
+    assert.equal(record.name, "Stop 2 · BIN-66420")
+    assert.equal(record.facts["Waste fraction"], "Residual")
+    assert.equal(record.facts["Container ID"], "BIN-66420")
+    assert.equal(record.facts.Address, "Jagtvej 101, 2200 København N", "where the container stop is, since its container's record is not there to say")
+    assert.equal(record.facts.Project, undefined, "a project the store does not hold goes unnamed")
+    assert.match(record.context, / · Residual$/)
+    assert.doesNotMatch(JSON.stringify([record.name, record.context, record.facts]), /asset-|fraction-|project-|property-/)
+  })
+
+  test("an address-only stop is named by its place's address", () => {
+    const record = recordFrom(pickupAdapter, { ...second, ...names, containerId: null, containerLabel: null, origin: "office" }, noResolve())
+    assert.equal(record.name, "Stop 2 · Jagtvej 101, 2200 København N")
+  })
+
+  test("the store's records still name it first, and a command's answer, which carries no names, keeps the chip it had", () => {
+    assert.equal(recordFrom(pickupAdapter, { ...second, ...names, containerLabel: "STALE" }, context()).name, "Stop 2 · BIN-66420")
+    assert.equal(recordFrom(pickupAdapter, second, noResolve()).name, `Stop 2 · asset-${bin66420.id}`)
+  })
+
+  test("a route's page calls a stop by the store's row, else by the route's read, else by its chip", () => {
+    const held = (serverId: string) => (serverId === bin66420.id ? "BIN-66420 (held)" : undefined)
+    assert.equal(stopCalled({ ...second, ...names }, held), "BIN-66420 (held)")
+    assert.equal(stopCalled({ ...second, ...names }, () => undefined), "BIN-66420")
+    assert.equal(stopCalled({ ...second, ...names, containerId: null, containerLabel: null }, () => undefined), "Jagtvej 101, 2200 København N")
+    assert.equal(stopCalled(second, () => undefined), `asset-${bin66420.id}`)
+    assert.equal(stopCalled({ ...second, containerId: null, propertyId: null, sharedCollectionPointId: null }, () => undefined), "A stop with no place")
   })
 })

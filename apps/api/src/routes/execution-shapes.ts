@@ -12,11 +12,15 @@
 // `routeWithSessions` underneath it, which the driver's read adds its own
 // pickups to), so routes/routes.ts, routes/pickups.ts, routes/live.ts,
 // routes/unloads.ts and routes/driver.ts each say only which route does what.
+import type { NamedPickup } from "@waste/contracts/pickups"
 import type { RouteDetail } from "@waste/contracts/routes"
 import type { Session } from "@waste/contracts/sessions"
 import type { Tx } from "@waste/db/client"
 import { receiptColumns } from "@waste/db/shapes/driver-commands"
-import { pickupColumns, pickupOf, pickupsOfRoute } from "@waste/db/shapes/pickups"
+import { wasteFraction } from "@waste/db/schema/catalogue"
+import { container } from "@waste/db/schema/containers"
+import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { pickupColumns, pickupOf, pickupsOfRoute, type PickupRow } from "@waste/db/shapes/pickups"
 import { routeColumns, routeWithProgress, type RouteRow } from "@waste/db/shapes/routes"
 import { instantOf, stampsOf } from "@waste/db/shapes/times"
 import { unloadsAnswered, unloadsFrom, unloadsOfRoute } from "@waste/db/shapes/unloads"
@@ -157,6 +161,61 @@ export async function routeWithSessions(tx: Tx, companyId: string, row: RouteRow
   return { ...answered, session: open === undefined ? null : sessionOf(open), sessions: sessions.map(sessionOf), unloads: await unloadsAnswered(tx, companyId, unloads) }
 }
 
+/** What a stop is called (#700): the contracts' `stopNames`. */
+export type StopNames = Pick<NamedPickup, "containerLabel" | "wasteFractionName" | "address">
+
+/**
+ * The names of the stops a read answers (#700), by pickup id: the
+ * container's label, the waste fraction's name and the address of the place
+ * the stop is collected at on the service date — what the driver door joins
+ * for its own route (`driverPickupsOfRoute`), read here for every reader of
+ * the routes and pickups families. One statement over the stops already
+ * fenced by the read that loaded them, so it reaches nothing those did not:
+ * a Service Provider's account learns the names of the stops of the routes
+ * it runs, never a container, a fraction or a place beside them.
+ * `pickup_place_exactly_one` holds every stop to one place that is there,
+ * so a stop with neither address is a broken invariant, and thrown.
+ */
+export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pick<PickupRow, "id">[]): Promise<Map<string, StopNames>> {
+  if (stops.length === 0) return new Map()
+  const rows = await tx
+    .select({
+      id: pickup.id,
+      containerLabel: container.label,
+      wasteFractionName: wasteFraction.name,
+      propertyAddress: property.address,
+      pointAddress: sharedCollectionPoint.address,
+    })
+    .from(pickup)
+    .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
+    .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
+    .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
+    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
+    .where(
+      and(
+        eq(pickup.companyId, companyId),
+        inArray(
+          pickup.id,
+          stops.map((stop) => stop.id),
+        ),
+      ),
+    )
+  return new Map(
+    rows.map(({ id, containerLabel, wasteFractionName, propertyAddress, pointAddress }) => {
+      const address = propertyAddress ?? pointAddress
+      if (address === null) throw new Error(`pickup ${id} names no place that is there`)
+      return [id, { containerLabel, wasteFractionName, address }]
+    }),
+  )
+}
+
+/** A stop with its names (#700), which `stopNamesOf` read for it. */
+export function named<Stop extends { id: string }>(stop: Stop, names: ReadonlyMap<string, StopNames>): Stop & StopNames {
+  const found = names.get(stop.id)
+  if (found === undefined) throw new Error(`pickup ${stop.id} was read without its names`)
+  return { ...stop, ...found }
+}
+
 /**
  * The route with everything that hangs off it, as the office reads and every
  * office command answers it: the pickups by `sequence` — the active Plan's
@@ -165,8 +224,8 @@ export async function routeWithSessions(tx: Tx, companyId: string, row: RouteRow
  */
 export async function detailOf(tx: Tx, companyId: string, row: RouteRow): Promise<RouteDetail> {
   const [answered, pickups, workloads] = await Promise.all([routeWithSessions(tx, companyId, row), pickupsOfRoute(tx, companyId, row.id), workloadsByRoute(tx, companyId, [row])])
-  const [context, shifts] = await Promise.all([planContextOf(tx, companyId, row, pickups), shiftsByRoute(tx, companyId, [row], workloads)])
-  return { ...answered, pickups: sequencedPickups(pickups.map(pickupOf), context), activePlan: context.activePlan, workload: workloads.get(row.id) ?? NO_WORKLOAD, shift: shifts.get(row.id) ?? NO_SHIFT }
+  const [context, shifts, names] = await Promise.all([planContextOf(tx, companyId, row, pickups), shiftsByRoute(tx, companyId, [row], workloads), stopNamesOf(tx, companyId, pickups)])
+  return { ...answered, pickups: sequencedPickups(pickups.map((stop) => named(pickupOf(stop), names)), context), activePlan: context.activePlan, workload: workloads.get(row.id) ?? NO_WORKLOAD, shift: shifts.get(row.id) ?? NO_SHIFT }
 }
 
 /** The receipts of the driver's commands, a ledger read once what it hangs off is the caller's: a route the office reads, or the driver's own. */
