@@ -9,6 +9,7 @@
 import { baleVoid, contractCancel } from "@waste/domain/commodities/rules"
 import type { BaleStatus, SalesContractStatus } from "@waste/domain/commodities/vocabulary"
 
+import type { BusinessRecord } from "@/lib/data/business-modules"
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 
@@ -87,4 +88,9 @@ export function wholeKilograms(text: string | undefined): number | undefined {
   if (text === undefined || !/^\d+$/.test(text.trim())) return undefined
   const kg = Number(text.trim())
   return Number.isSafeInteger(kg) && kg >= 1 && kg <= 2_147_483_647 ? kg : undefined
+}
+
+/** What a bale's or a contract's command toast adds: its new status where the command moved it (Void), nothing where it stays (Change price keeps a contract open). */
+export function commandMovedSentence(before: Pick<BusinessRecord, "status">, after: Pick<BusinessRecord, "name" | "status">): string | undefined {
+  return after.status === before.status ? undefined : `${after.name} is now ${after.status.toLowerCase()}.`
 }

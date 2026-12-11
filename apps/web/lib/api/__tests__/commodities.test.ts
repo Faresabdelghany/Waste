@@ -306,3 +306,12 @@ describe("a bale or a contract not yet numbered", () => {
     assert.equal(unnamedRecordName({ recordKind: "Ticket" }, 1797024102470), "Ticket · 1797024102470", "a form without one keeps the kind and the minute")
   })
 })
+
+describe("a commodity command's toast", () => {
+  test("tells the status a command moved a row to, and nothing where the row stays as it was", async () => {
+    const { commandMovedSentence } = await import("../../data/commodities")
+    assert.equal(commandMovedSentence({ status: "Open" }, { name: "SC-1", status: "Open" }), undefined, "Change price keeps a contract open")
+    assert.equal(commandMovedSentence({ status: "Open" }, { name: "SC-1", status: "Cancelled" }), "SC-1 is now cancelled.")
+    assert.equal(commandMovedSentence({ status: "Pressed" }, { name: "B-1", status: "Voided" }), "B-1 is now voided.")
+  })
+})
