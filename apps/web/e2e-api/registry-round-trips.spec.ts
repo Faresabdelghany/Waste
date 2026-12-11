@@ -220,16 +220,16 @@ test("Service Providers: the dialog holds its submit while the create is out, an
 })
 
 async function createOrganisation(page: Page, values: { name: string; registrationNumber: string; email: string }) {
-  await page.getByRole("button", { name: "Create party" }).click()
+  await page.getByRole("button", { name: "Create customer" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create contact or company" })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Create customer" })).toBeVisible()
   // A Customer belongs to the company, not to a project, and its form asks no project, role or relationship date (#705).
   await dialog.getByRole("combobox", { name: /^Party type/ }).click()
   await page.getByRole("option", { name: "Company or organization" }).click()
   await dialog.getByLabel("Display or legal name").fill(values.name)
   await dialog.getByLabel("Organization identifier").fill(values.registrationNumber)
   await dialog.getByLabel("Email", { exact: true }).fill(values.email)
-  const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create party" }).click()])
+  const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create customer" }).click()])
   return response
 }
 
@@ -239,7 +239,7 @@ async function organisationThroughApi(api: APIRequestContext, registration: stri
   return (await response.json()) as Customer
 }
 
-test("Contacts & Companies: created in the browser with Location, read back, moved to Inactive, and a registration taken meanwhile refused by sentence", async ({ page, api }) => {
+test("Customers: created in the browser with Location, read back, moved to Inactive, and a registration taken meanwhile refused by sentence", async ({ page, api }) => {
   const name = uniqueName("E2E Organisation")
   const registration = registrationNumber()
   await openLoaded(page, "/customers?module=contacts", "/customers")

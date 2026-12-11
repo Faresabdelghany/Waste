@@ -59,3 +59,13 @@ describe("the Price Engine's pickers", () => {
     assert.equal(commercialRowsFor("projectId", {}, rows), undefined)
   })
 })
+
+describe("Register payment's invoice", () => {
+  const invoice = (id: string, payment: string, kind = "invoice") =>
+    row(id, id, "project-copenhagen", { recordKind: kind === "invoice" ? "Invoice" : "Credit note", facts: { Payment: payment }, submittedValues: { kind, customerId: "customer-osterbro" } })
+  const invoices = [invoice("invoice-open", "Open"), invoice("invoice-part", "Partially paid"), invoice("invoice-overdue", "Overdue"), invoice("invoice-paid", "Paid"), invoice("invoice-credited", "Credited"), invoice("credit-note-1", "Open", "credit-note")]
+
+  test("offers the invoices that owe something still, never a paid or credited one, nor a credit note", () => {
+    assert.deepEqual(ids(commercialRowsFor("invoiceId", {}, { ...rows, invoices })), ["invoice-open", "invoice-part", "invoice-overdue"])
+  })
+})

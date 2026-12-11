@@ -28,7 +28,11 @@
 //   the fractions of its Fractions fact, Residual and mixed, onto the seeded
 //   `residual` and `mixed`; its "Closes 17:00" is half of the both-or-neither
 //   pair and is left out, as is its facility contract FAC-2026-12, which has
-//   no column.
+//   no column. Prøvestenen Transfer Station is no fixture's: it is the demo's
+//   one Transfer Station (M17 of #293), the company's own, weighing what is
+//   tipped and holding the recyclables a bale is pressed from — paper,
+//   cardboard, plastic and metal — so the office has a station to press
+//   Bales at (M25); seed-only content, as WH-T12's plate is.
 //
 //   Vehicles. A fixture's name is its callsign and its plate (`WH-24 · CN 42
 //   018`), its context its type, tonnage and base (`Rear loader 18 t ·
@@ -42,8 +46,8 @@
 //   every vehicle is `active`. The required licence class is the typed one,
 //   and the fuel its Fuel fact. The trailer's fixture names its callsign and
 //   its body (`WH-T12 · Closed trailer`) and no plate, and a registration is
-//   required: `TR 12 012` is invented here, seed-only content and the one
-//   invented value of this file. One compartment per powered vehicle, at
+//   required: `TR 12 012` is invented here, seed-only content and, with the
+//   transfer station above, the one invented value of this file. One compartment per powered vehicle, at
 //   position 1 with no name, carrying the fractions of its Fractions fact on
 //   the seeded fractions (`Residual · mixed` is `residual` and `mixed`); no
 //   fixture says what a compartment holds, so its capacities are null. The
@@ -128,9 +132,11 @@ const WAREHOUSES: readonly WarehouseSpec[] = [
   { key: "warehouse-harbor", project: "harbor", name: "Harbor Satellite Warehouse", address: "Dock 2, Harbor Commercial", depot: null },
 ]
 
-type StationSpec = { key: string; name: string; address: string; location: Point; ownership: UnloadingStationOwnership; weighbridge: boolean; fractions: readonly string[] }
+type StationSpec = { key: string; name: string; address: string; location: Point; ownership: UnloadingStationOwnership; weighbridge: boolean; transfer: boolean; fractions: readonly string[] }
 const STATIONS: readonly StationSpec[] = [
-  { key: "station-arc", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", weighbridge: true, fractions: ["residual", "mixed"] },
+  { key: "station-arc", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", weighbridge: true, transfer: false, fractions: ["residual", "mixed"] },
+  // Invented: the demo's transfer station, where bales are pressed.
+  { key: "station-provestenen", name: "Prøvestenen Transfer Station", address: "Prøvestensbroen 1, 2300 København S", location: at(12.6233, 55.6873), ownership: "company", weighbridge: true, transfer: true, fractions: ["paper", "cardboard", "plastic", "metal"] },
 ]
 
 type VehicleSpec = {
@@ -301,6 +307,7 @@ function build(): { ids: ResourcesIds; rows: ResourcesRows } {
         opensAt: null,
         closesAt: null,
         weighbridge: spec.weighbridge,
+        transfer: spec.transfer,
         status: "active",
         notes: null,
       })),
@@ -410,6 +417,7 @@ export async function applyResources(tx: Tx): Promise<number> {
     unloadingStation.opensAt,
     unloadingStation.closesAt,
     unloadingStation.weighbridge,
+    unloadingStation.transfer,
     unloadingStation.status,
     unloadingStation.notes,
   ])

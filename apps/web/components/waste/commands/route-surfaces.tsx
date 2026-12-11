@@ -62,7 +62,7 @@ import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ReadRows } from "@/components/waste/commands/read-rows"
-import { useCommandRunner, useModuleReady, useOpenRecord, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { useCommandRunner, useModuleReady, useOpenRecord, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { ProofObject } from "@/components/platform/proof-object"
 import { useProofObjectLinks } from "@/components/platform/use-proof-object-links"
@@ -74,7 +74,7 @@ import { statusLabel, webIdOf } from "@/lib/records/fields"
 import { shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
-import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP } from "@/lib/api/records/pickups"
+import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
 import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
 import { ADD_STOP, applyBalance, ASSIGN_ROUTE, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
@@ -518,9 +518,9 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     if (wasCalculating.current && !calculating) void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
     wasCalculating.current = calculating
   }, [calculating, record.id, refreshRecord])
-  const containerName = useServerNames(CONTAINERS_MODULE, "asset")
-  const propertyName = useServerNames(PROPERTIES_MODULE, "property")
-  const pointName = useServerNames(SHARED_POINTS_MODULE, "shared-point")
+  const containerRow = useRecordsByServerId(CONTAINERS_MODULE)
+  const propertyRow = useRecordsByServerId(PROPERTIES_MODULE)
+  const pointRow = useRecordsByServerId(SHARED_POINTS_MODULE)
   const sessionLine = useSessionLine()
   const openPickup = useOpenRecord(PICKUPS_MODULE.moduleId)
   const [open, setOpen] = useState<RouteOpen | null>(null)
@@ -546,12 +546,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const offered = useCommandOffered(ROUTES_MODULE)
   // The thread with the driver is the office's: a provider's account is shown none, since the API answers its read 404.
   const messagesShown = routeMessagesShown({ provider: useIsProviderAccount() })
-  // An address-only stop the office added (#111) names no container: it is named by the place it is collected at.
-  const stopName = (pickup: Pickup) => {
-    if (pickup.containerId !== null) return containerName(pickup.containerId)
-    if (pickup.propertyId !== null) return propertyName(pickup.propertyId)
-    return pickup.sharedCollectionPointId === null ? "A stop with no place" : pointName(pickup.sharedCollectionPointId)
-  }
+  // An address-only stop the office added (#111) names no container: it is named by the place it is collected at; a row the store does not hold, by the route's read (#700).
+  const stopName = (pickup: WireStop) => stopCalled(pickup, (serverId) => (containerRow(serverId) ?? propertyRow(serverId) ?? pointRow(serverId))?.name)
   const stopNote = (pickup: Pickup) =>
     [pickup.reason === null ? null : pickupReasonLabel(pickup.reason), pickup.movedFromPickupId != null ? "Moved here" : pickup.origin === "office" ? "Added by the office" : null].filter(Boolean).join(" · ")
   const stopLine = (pickup: Pickup & { sequence?: number }) =>

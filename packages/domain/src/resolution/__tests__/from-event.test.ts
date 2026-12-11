@@ -9,6 +9,7 @@ import {
   describe as described,
   missedCollectionSubject,
   PICKUP_EVENT_KINDS,
+  PICKUP_REASON_LABELS,
   rejectedCommandSubject,
   reportedProblemSubject,
   skipMisses,
@@ -67,7 +68,7 @@ describe("ticketFor", () => {
           priority: "high",
           source: "driver-app",
           subject: "Missed collection: BIN-82014 at Parkvej 18",
-          description: `The driver could not collect this stop. Reason: ${reason}. Note: Gate locked`,
+          description: `The driver could not collect this stop. Reason: ${PICKUP_REASON_LABELS[reason]}. Note: Gate locked`,
           links: stopLinks(MADS),
         },
         reason,
@@ -81,7 +82,7 @@ describe("ticketFor", () => {
       priority: "high",
       source: "driver-app",
       subject: "Wash not done: BIN-82014 at Parkvej 18",
-      description: "The driver could not do this stop's work. Reason: inaccessible. Note: Gate locked",
+      description: "The driver could not do this stop's work. Reason: Inaccessible. Note: Gate locked",
       links: stopLinks(MADS),
     })
     const ended = ticketFor(pickupEvent("pickup-skipped", { service: "repair", reason: "route-ended" }))
@@ -106,7 +107,7 @@ describe("ticketFor", () => {
           priority: "medium",
           source: "driver-app",
           subject: "Missed collection: BIN-82014 at Parkvej 18",
-          description: "The route ended before this stop was collected. Reason: route-ended.",
+          description: "The route ended before this stop was collected. Reason: Route ended.",
           links: stopLinks(MADS),
         })
       } else if (reason === "route-cancelled") {
@@ -116,7 +117,7 @@ describe("ticketFor", () => {
           priority: "medium",
           source: "dispatch",
           subject: "Missed collection: BIN-82014 at Parkvej 18",
-          description: "The route was cancelled before this stop was collected. Reason: route-cancelled.",
+          description: "The route was cancelled before this stop was collected. Reason: Route cancelled.",
           links: stopLinks(KAREN),
         })
       }
@@ -141,7 +142,7 @@ describe("ticketFor", () => {
         priority: "medium",
         source: "dispatch",
         subject: "Missed collection: BIN-82014 at Parkvej 18",
-        description: "The route was cancelled before this stop was collected. Reason: route-cancelled.",
+        description: "The route was cancelled before this stop was collected. Reason: Route cancelled.",
         links: stopLinks(KAREN),
       })
       assert.equal(cancelled({ cancelledOn: "2026-11-23" })?.kind, "missed-collection", "a route left uncancelled past its day missed its collections")
@@ -194,8 +195,8 @@ describe("ticketFor", () => {
         kind: "reported-problem",
         priority: "medium",
         source: "driver-app",
-        subject: `Problem reported: ${reason} at BIN-82014`,
-        description: `The driver reported a problem. Reason: ${reason}. Note: Road closed`,
+        subject: `Problem reported: ${PICKUP_REASON_LABELS[reason]} at BIN-82014`,
+        description: `The driver reported a problem. Reason: ${PICKUP_REASON_LABELS[reason]}. Note: Road closed`,
         links: stopLinks(MADS),
       })
     }
@@ -204,8 +205,8 @@ describe("ticketFor", () => {
       kind: "reported-problem",
       priority: "medium",
       source: "driver-app",
-      subject: "Problem reported: safety",
-      description: "The driver reported a problem. Reason: safety. Note: Road closed",
+      subject: "Problem reported: Safety",
+      description: "The driver reported a problem. Reason: Safety. Note: Road closed",
       links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, driverId: MADS, customerId: null, agreementId: null },
     })
     assert.equal(ticketFor(routeProblem({ actualDriverId: null }))?.links.driverId, null, "a route nobody started has nobody's problem")
@@ -251,13 +252,19 @@ describe("ticketFor", () => {
     assert.equal(missedCollectionSubject("BIN-82014", null), "Missed collection: BIN-82014")
     assert.equal(missedCollectionSubject(null, "Parkvej 18"), "Missed collection at Parkvej 18")
     assert.equal(missedCollectionSubject(null, null), "Missed collection")
-    assert.equal(reportedProblemSubject("inaccessible", "BIN-82014", "Parkvej 18"), "Problem reported: inaccessible at BIN-82014")
-    assert.equal(reportedProblemSubject("inaccessible", null, "Parkvej 18"), "Problem reported: inaccessible at Parkvej 18")
+    assert.equal(reportedProblemSubject("inaccessible", "BIN-82014", "Parkvej 18"), "Problem reported: Inaccessible at BIN-82014")
+    assert.equal(reportedProblemSubject("inaccessible", null, "Parkvej 18"), "Problem reported: Inaccessible at Parkvej 18")
     assert.equal(reportedProblemSubject(null, null, null), "Problem reported")
     assert.equal(rejectedCommandSubject("Route RC-1042 is not active"), "Rejected command: Route RC-1042 is not active")
-    assert.equal(described("The driver could not collect this stop", "inaccessible", "Gate locked"), "The driver could not collect this stop. Reason: inaccessible. Note: Gate locked")
-    assert.equal(described("The driver could not collect this stop", "inaccessible", null), "The driver could not collect this stop. Reason: inaccessible.")
+    assert.equal(described("The driver could not collect this stop", "inaccessible", "Gate locked"), "The driver could not collect this stop. Reason: Inaccessible. Note: Gate locked")
+    assert.equal(described("The driver could not collect this stop", "inaccessible", null), "The driver could not collect this stop. Reason: Inaccessible.")
     assert.equal(described("The driver could not collect this stop", null, null), "The driver could not collect this stop.")
+  })
+
+  test("a reason reads as its label, never its token: a hyphenated system reason and the driver's own words alike", () => {
+    assert.equal(reportedProblemSubject("not-presented", "BIN-82014", null), "Problem reported: Not presented at BIN-82014")
+    assert.equal(described("The driver could not collect this stop", "capacity", null), "The driver could not collect this stop. Reason: Over capacity.")
+    for (const reason of PICKUP_REASONS) assert.doesNotMatch(PICKUP_REASON_LABELS[reason], /-/, reason)
   })
 
   test("a subject is cut to the wire's Label bound — at the last space with an ellipsis where a word would otherwise be cut in half — and a short one is left alone", () => {

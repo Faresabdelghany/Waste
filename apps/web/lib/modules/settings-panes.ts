@@ -19,7 +19,10 @@
 // in legacy-ids.ts: the tab a retired id opens is one of its pane's tabs,
 // declared beside it and changing with it, and the one resolution below reads
 // both.
+import type { ModuleKey } from "@waste/domain/access/modules"
 import { MESSAGE_VARIABLES } from "@waste/domain/messaging/template"
+
+import { viewedModules, type Grants } from "./grants"
 
 /** The placeholders a message template may name, as a person types them. */
 const PLACEHOLDERS = MESSAGE_VARIABLES.map((name) => `{{${name}}}`)
@@ -59,6 +62,8 @@ type PaneSpec = {
   /** The panes it took the place of, each the tab it opens at, or null for none. */
   readonly absorbs?: Readonly<Record<string, string | null>>
   readonly params?: readonly SettingsParam[]
+  /** The modules whose rows it shows, as the API grants them: the nav lists it to a role that views any of them. A pane naming none (a person's own) is listed to everyone. */
+  readonly reads?: readonly ModuleKey[]
 }
 
 const PANES = [
@@ -83,6 +88,7 @@ const PANES = [
   },
   {
     id: "access",
+    reads: ["configure.access"],
     section: "organization",
     label: "Users & roles",
     icon: "users-three",
@@ -98,6 +104,7 @@ const PANES = [
   },
   {
     id: "areas",
+    reads: ["configure.areas"],
     section: "operations",
     label: "Areas & Zones",
     icon: "map-trifold",
@@ -107,6 +114,7 @@ const PANES = [
   },
   {
     id: "collection-calendars",
+    reads: ["configure.calendars"],
     section: "operations",
     label: "Collection calendars",
     icon: "calendar-blank",
@@ -116,6 +124,7 @@ const PANES = [
   },
   {
     id: "holiday-lists",
+    reads: ["configure.calendars"],
     section: "operations",
     label: "Holiday lists",
     icon: "calendar-check",
@@ -124,6 +133,7 @@ const PANES = [
   },
   {
     id: "operations-bulky-schedules",
+    reads: ["route-studio.schemes"],
     section: "operations",
     label: "Bulky schedules",
     icon: "couch",
@@ -132,6 +142,7 @@ const PANES = [
   },
   {
     id: "master-data",
+    reads: ["configure.master"],
     section: "operations",
     label: "Master data",
     icon: "database",
@@ -142,6 +153,7 @@ const PANES = [
   },
   {
     id: "tickets",
+    reads: ["configure.templates", "commercial.products"],
     section: "operations",
     label: "Tickets",
     icon: "ticket",
@@ -162,6 +174,7 @@ const PANES = [
   },
   {
     id: "message-templates",
+    reads: ["configure.templates"],
     section: "operations",
     label: "Message templates",
     icon: "envelope-simple",
@@ -170,6 +183,7 @@ const PANES = [
   },
   {
     id: "finance-invoicing",
+    reads: ["configure.finance"],
     section: "administration",
     label: "Finance & invoicing",
     icon: "credit-card",
@@ -179,6 +193,7 @@ const PANES = [
   },
   {
     id: "integrations-on-api",
+    reads: ["configure.integrations"],
     section: "administration",
     label: "Integrations",
     icon: "link-simple",
@@ -188,6 +203,7 @@ const PANES = [
   },
   {
     id: "portals-on-api",
+    reads: ["configure.portals"],
     section: "administration",
     label: "Portals & branding",
     icon: "paint-brush",
@@ -197,6 +213,7 @@ const PANES = [
   },
   {
     id: "commercial-products",
+    reads: ["commercial.products"],
     section: "commercial",
     label: "Products",
     icon: "package",
@@ -206,6 +223,7 @@ const PANES = [
   },
   {
     id: "commercial-price-lists",
+    reads: ["commercial.price-rows"],
     section: "commercial",
     label: "Price lists",
     icon: "receipt",
@@ -214,6 +232,7 @@ const PANES = [
   },
   {
     id: "commercial-visit-rules",
+    reads: ["commercial.products"],
     section: "commercial",
     label: "Recycling-centre charges",
     icon: "recycle",
@@ -222,6 +241,7 @@ const PANES = [
   },
   {
     id: "pickup-exception-charges",
+    reads: ["commercial.price-rows"],
     section: "commercial",
     label: "Exception charges",
     icon: "warning",
@@ -306,13 +326,21 @@ export function settingsPaneHeading(pane: SettingsPane): string {
  * person typed one — by label, title, description, terms, and `moreTerms`,
  * the words a pane's own content says.
  */
-export function settingsNav(search: string, moreTerms: (paneId: SettingsPaneId) => readonly string[] = () => []) {
+export function settingsNav(search: string, moreTerms: (paneId: SettingsPaneId) => readonly string[] = () => [], grants: Grants | null = null) {
   const needle = search.trim().toLowerCase()
   const found = (pane: SettingsPane) => needle === "" || [pane.label, pane.title, pane.description, ...(pane.terms ?? []), ...moreTerms(pane.id)].join(" ").toLowerCase().includes(needle)
+  const listed = settingsPaneListed(grants)
   return SETTINGS_SECTIONS.map((section) => ({
     ...section,
-    panes: SETTINGS_PANES.filter((pane) => pane.section === section.id && found(pane)),
-  })).filter((section) => needle === "" || section.panes.length > 0)
+    panes: SETTINGS_PANES.filter((pane) => pane.section === section.id && listed(pane) && found(pane)),
+  })).filter((section) => section.panes.length > 0)
+}
+
+/** Whether the nav lists a pane to a role: one naming no module always, else one whose modules the role views any of; with no grants — fixture mode — every pane. A pane the address names is still drawn, and says what the role is not shown. */
+export function settingsPaneListed(grants: Grants | null): (pane: SettingsPane) => boolean {
+  if (grants === null) return () => true
+  const viewed = viewedModules(grants)
+  return (pane) => pane.reads === undefined || pane.reads.some((key) => viewed.has(key))
 }
 
 /** A Settings address: the pane, the params of its own it is given (others are left out), and `from`, where Back to app returns, unless that is the start. */

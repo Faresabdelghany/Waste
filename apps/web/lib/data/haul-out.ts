@@ -17,7 +17,8 @@ export const STATIONS_MODULE = moduleAt("resources.depots")
 
 const typed = (record: Pick<BusinessRecord, "submittedValues">, key: string): unknown => record.submittedValues?.[key]
 
-export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean => typed(record, "locationType") === "unloading" && typed(record, "transferStation") === true
+// The rule lives beside the module the pickers filter (`picked.offers`), so the module imports nothing of lib/data.
+export { isTransferStation } from "@/lib/modules/resources"
 
 /** A project as a dialog offers it, with what its instants and costs are typed in. */
 export type ProjectChoice = BusinessFormOption & { timezone: string; currency: string }

@@ -26,7 +26,7 @@ import type { BusinessRecord } from "@/lib/data/business-modules"
 import { waitingSentence } from "@/lib/api/read-state"
 import {
   CONTAINER_COMMAND_FORMS,
-  CONTAINER_COMMANDS_OFFERED,
+  containerCommandsTaken,
   CONTAINER_FORM,
   containerEditForm,
   containerFormValues,
@@ -102,7 +102,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
         <Button variant="outline" size="sm" disabled={!offered(editForm)} onClick={() => openEdit(record)}>
           Edit
         </Button>
-        {CONTAINER_COMMANDS_OFFERED.map((name) => (
+        {containerCommandsTaken(record.status).map((name) => (
           <Button key={name} variant="outline" size="sm" disabled={!offered(CONTAINER_COMMAND_FORMS[name])} onClick={() => setOpen({ kind: "command", name })}>
             {CONTAINER_COMMAND_FORMS[name].submitLabel}
           </Button>

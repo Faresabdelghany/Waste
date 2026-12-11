@@ -9,6 +9,7 @@
 import { baleVoid, contractCancel } from "@waste/domain/commodities/rules"
 import type { BaleStatus, SalesContractStatus } from "@waste/domain/commodities/vocabulary"
 
+import type { BusinessRecord } from "@/lib/data/business-modules"
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 
@@ -19,6 +20,10 @@ export const BALE_PREFIX = "bale"
 export const SALES_CONTRACT_PREFIX = "sales-contract"
 export const BALE_RECORD_KIND = "Bale"
 export const SALES_CONTRACT_RECORD_KIND = "Sales contract"
+
+export { BALE_STATION_FIELD } from "@/lib/modules/resources"
+export const NO_TRANSFER_STATION = "No transfer station in this project"
+export const TRANSFER_STATION_WHERE = "Only a transfer station is offered: an unloading station with Transfer station ticked under Assets & Inventory › Depots & Unloading."
 
 export const BALE_STATUS_LABELS: Readonly<Record<BaleStatus, string>> = { "in-stock": "In stock", voided: "Voided" }
 export const SALES_CONTRACT_STATUS_LABELS: Readonly<Record<SalesContractStatus, string>> = { open: "Open", cancelled: "Cancelled" }
@@ -82,4 +87,9 @@ export function wholeKilograms(text: string | undefined): number | undefined {
   if (text === undefined || !/^\d+$/.test(text.trim())) return undefined
   const kg = Number(text.trim())
   return Number.isSafeInteger(kg) && kg >= 1 && kg <= 2_147_483_647 ? kg : undefined
+}
+
+/** What a bale's or a contract's command toast adds: its new status where the command moved it (Void), nothing where it stays (Change price keeps a contract open). */
+export function commandMovedSentence(before: Pick<BusinessRecord, "status">, after: Pick<BusinessRecord, "name" | "status">): string | undefined {
+  return after.status === before.status ? undefined : `${after.name} is now ${after.status.toLowerCase()}.`
 }

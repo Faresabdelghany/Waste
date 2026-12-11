@@ -37,7 +37,7 @@ import { IsoDate, IsoDateTime, IsoTime } from "./dates"
 import { OfficeCancelReasonCode, RouteCancelReasonCode, RouteStatus } from "./execution"
 import { FlatPoint } from "./geojson"
 import { Id } from "./ids"
-import { Pickup } from "./pickups"
+import { NamedPickup } from "./pickups"
 import { ActivePlan } from "./plans"
 import { LiveEta, Position } from "./positions"
 import { dayWindow, ProjectScopedListQuery } from "./queries"
@@ -181,8 +181,8 @@ export type RouteListItem = z.infer<typeof RouteListItem>
 export const RouteDetail = z
   .object({
     ...routeFields,
-    /** By `sequence`: the active Plan's order where there is one, the baseline's otherwise (#170). */
-    pickups: z.array(Pickup),
+    /** By `sequence`: the active Plan's order where there is one, the baseline's otherwise (#170); each with its names (#700). */
+    pickups: z.array(NamedPickup),
     /** The active Plan's reading, or null while the generated baseline stands unmeasured, drawn dashed (#124). */
     activePlan: ActivePlan.nullable(),
     /** What its stops take and weigh (O10 of #290). */
