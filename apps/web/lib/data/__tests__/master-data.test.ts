@@ -22,6 +22,7 @@ import {
   masterDataFormValues,
   masterDataKindForField,
   masterDataKindOf,
+  masterDataRelationOptions,
   masterDataSchema,
   NO_TREATMENT,
   SERVICE_SECONDS_REFUSAL,
@@ -239,5 +240,27 @@ describe("a master data row's link", () => {
   test("lands on the pane for a row of a kind", () => {
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "master" }, "fraction-01"), "/settings?pane=master-data&record=fraction-01")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "master" }), "/settings?pane=master-data")
+  })
+})
+
+describe("a master-data form's relation fields", () => {
+  const relations = {
+    projects: [{ id: "project-1", name: "Copenhagen Central" }],
+    containerTypes: [{ id: "container-type-1", name: "Two-wheel bin · 240 L" }],
+    wasteFractions: [{ id: "waste-fraction-1", name: "Cardboard" }, { id: "waste-fraction-2", name: "Plastic" }],
+  }
+
+  test("a grade's Sorted from offers the waste fractions, as a contaminant code's fractions do", () => {
+    const sortedFrom = masterDataSchema("commodity-grade").sections.flatMap((section) => section.fields).find((field) => field.id === "wasteFractionId")
+    assert.ok(sortedFrom)
+    const fractions = [{ value: "waste-fraction-1", label: "Cardboard" }, { value: "waste-fraction-2", label: "Plastic" }]
+    assert.deepEqual(masterDataRelationOptions(sortedFrom, relations), fractions)
+    assert.deepEqual(masterDataRelationOptions({ id: "wasteFractionIds" }, relations), fractions)
+  })
+
+  test("the projects and container types are offered by name; any other field keeps its own options", () => {
+    assert.deepEqual(masterDataRelationOptions({ id: "projectId" }, relations), [{ value: "project-1", label: "Copenhagen Central" }])
+    assert.deepEqual(masterDataRelationOptions({ id: "containerTypeIds" }, relations), [{ value: "container-type-1", label: "Two-wheel bin · 240 L" }])
+    assert.deepEqual(masterDataRelationOptions({ id: "status", options: [{ value: "active", label: "Active" }] }, relations), [{ value: "active", label: "Active" }])
   })
 })
