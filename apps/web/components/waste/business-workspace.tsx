@@ -1917,7 +1917,7 @@ export function BusinessWorkspace({
         return agreementPriceListOptions(agreementPriceRows.records, values)
       }
       if (isAgreementsView && formSchema?.recordKind === SUBSCRIPTION_RECORD_KIND && field.id === "productId") {
-        return subscriptionProductOptions(agreementProducts.records, values)
+        return subscriptionProductOptions(agreementProducts.records, values, getRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId))
       }
 
       const permittedRecords = relationRecords

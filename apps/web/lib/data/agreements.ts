@@ -142,8 +142,12 @@ export function agreementPriceListOptions(records: readonly BusinessRecord[], va
   return current === undefined || options.some((option) => option.value === current) ? options : [...options, { value: current, label: current }]
 }
 
-export function subscriptionProductOptions(records: readonly BusinessRecord[], values: BusinessFormValues): BusinessFormOption[] {
-  const project = valueOf(values, "projectId")
+export function subscriptionProductOptions(records: readonly BusinessRecord[], values: BusinessFormValues, agreements: readonly BusinessRecord[] = []): BusinessFormOption[] {
+  // The subscription form has no project field, so the dialog keeps none of
+  // the values it was opened with but its fields: the project is the picked
+  // agreement's, as the API holds it.
+  const agreementId = valueOf(values, "agreementId")
+  const project = valueOf(values, "projectId") ?? (agreementId === undefined ? undefined : agreements.find((record) => record.id === agreementId)?.projectIds?.[0])
   return records.filter((record) => project === undefined || !record.projectIds?.length || record.projectIds.includes(project)).map(optionOf)
 }
 
