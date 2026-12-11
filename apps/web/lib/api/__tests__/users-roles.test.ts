@@ -13,6 +13,7 @@ import { systemRoleKept } from "@waste/domain/access/system-roles"
 
 import {
   inviteMissing,
+  newRoleMissing,
   accessChanged,
   COMPANY_ADMINISTRATOR_ROLE_ID,
   coversEveryProject,
@@ -413,5 +414,13 @@ describe("Add user's missing parts", () => {
     assert.equal(inviteMissing({ ...draft, accessKind: "service-provider", access: null }), "Add the service provider.")
     assert.equal(inviteMissing({ ...draft, fullName: " ", role: undefined }), "Add the full name and a role.")
     assert.equal(inviteMissing({ ...draft, fullName: "", email: "", role: undefined, accessKind: "projects", access: null }), "Add the full name, the email address, a role and at least one project.")
+  })
+})
+
+describe("New role's missing parts", () => {
+  test("names only what is missing, so a role with its scope unpicked is told to pick one", () => {
+    assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "", description: "Depot work" }), "Add a scope.")
+    assert.equal(newRoleMissing({ name: " ", scope: "", description: "" }), "Add the role name, a scope and the description.")
+    assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "Company", description: "Depot work" }), null)
   })
 })

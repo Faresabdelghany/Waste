@@ -149,6 +149,20 @@ export function inviteMissing(draft: { fullName: string; email: string; role: Pi
     ...(draft.role === undefined ? ["a role"] : []),
     ...(draft.access !== null ? [] : draft.accessKind === "projects" ? ["at least one project"] : ["the service provider"]),
   ]
+  return addMissing(missing)
+}
+
+/** What New role is missing before it can be sent, named one by one; null when nothing is. */
+export function newRoleMissing(draft: { name: string; scope: string; description: string }): string | null {
+  return addMissing([
+    ...(draft.name.trim() === "" ? ["the role name"] : []),
+    ...(draft.scope === "" ? ["a scope"] : []),
+    ...(draft.description.trim() === "" ? ["the description"] : []),
+  ])
+}
+
+/** "Add X, Y and Z." over a dialog's missing parts; null when none is. */
+function addMissing(missing: readonly string[]): string | null {
   if (missing.length === 0) return null
   const listed = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`
   return `Add ${listed}.`
