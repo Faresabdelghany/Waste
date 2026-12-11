@@ -231,6 +231,15 @@ describe("a subscription's pause (#291, slice 10)", { skip: database.skip || own
       const running = await begun(subscription.id, "2026-09-01", null)
       assert.equal((await refused(await cancel(olivia, running), 409)).detail, pauseBegun("2026-09-01"))
     })
+
+    test("cancels a pause on its first day, which a resume today would leave with no day: it is removed and its days given back", async () => {
+      const { subscription } = await served("AGR-8014")
+      const fromToday = await paused(subscription.id, { validFrom: TODAY, validTo: MONDAYS[0] })
+      assert.deepEqual((await refused(await move(olivia, fromToday.pause.id, { validTo: TODAY }), 400)).status, 400, "a resume today would end it before it begins")
+      const removed = await ok(await cancel(olivia, fromToday.pause.id), SubscriptionPause)
+      assert.equal(removed.validFrom, TODAY)
+      assert.equal((await olivia(`/subscription-pauses/${fromToday.pause.id}`)).status, 404)
+    })
   })
 
   describe("kept whole by the subscription's own commands", () => {
