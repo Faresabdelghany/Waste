@@ -235,7 +235,7 @@ import { useBusinessRecordsHydrated, useBusinessRecordStore, useModuleRecords, u
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
-import { projectScopeOfMe } from "@/lib/api/records/me-projects"
+import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
 import { spellsStatus, type WriteOutcome } from "@/lib/api/records/server-records"
 import { useActiveRoutes } from "@/components/platform/active-routes-store"
@@ -915,6 +915,11 @@ export function BusinessWorkspace({
     () => projectRecordsOf(recordsAt(ORGANISATION)),
     [recordsAt],
   )
+  // The names a scope's label reads: the organisation's projects, and on the Pilot /me's own, which a role that views no organisation still works in.
+  const projectLabels = useMemo(
+    () => projectsForLabels(projectRecords, apiConfigured ? me?.projects : undefined),
+    [projectRecords, apiConfigured, me],
+  )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
   const [unresolvedRecordId, setUnresolvedRecordId] = useState<string | null>(null)
@@ -1075,7 +1080,7 @@ export function BusinessWorkspace({
           areas,
           // No stored project scope → no invented one (D22-style honesty);
           // the context then falls back to the structured service days.
-          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectRecords) : "",
+          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         ),
       )
     }
@@ -1090,7 +1095,7 @@ export function BusinessWorkspace({
     return serviceProviderScopeId && !fencedByApi(workspace.id, activeModule.id)
       ? records.filter((record) => record.serviceProviderId === serviceProviderScopeId)
       : records
-  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, workspace.id])
+  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, workspace.id])
   const formTargetRecords = useMemo(
     () =>
       relatedCreateModule
@@ -1671,7 +1676,7 @@ export function BusinessWorkspace({
         record = withDerivedSchemeContext(
           record,
           moduleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId),
-          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectRecords) : "",
+          record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         )
       }
       // Deep-linked calendars show the derived validity too (issue #27).
@@ -1689,7 +1694,7 @@ export function BusinessWorkspace({
       }
       return record
     },
-    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectRecords, recordAllowed, recordIdAt, workspace],
+    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, recordIdAt, workspace],
   )
 
   const addressIdOfRecord = useCallback(
@@ -2346,14 +2351,14 @@ export function BusinessWorkspace({
 
       return [
         { label: "Linked records", value: String(linkedRecordCount) },
-        { label: "Project scope", value: projectScopeLabel(projectIds, projectRecords) },
+        { label: "Project scope", value: projectScopeLabel(projectIds, projectLabels) },
         {
           label: "Execution policy",
           value: formSchema.execution.kind.replaceAll("-", " "),
         },
       ]
     },
-    [formSchema, getRecords, projectRecords, projectScope],
+    [formSchema, getRecords, projectLabels, projectRecords, projectScope],
   )
 
   const handleFormSubmit = (values: BusinessFormValues) => {
@@ -2738,14 +2743,14 @@ export function BusinessWorkspace({
     let newRecord: BusinessRecord = {
       id: `${resolvedTarget.module.id}-${slugify(formSchema.recordKind)}-${now}`,
       name: recordName,
-      context: contextValues.join(" · ") || projectScopeLabel(projectIds, projectRecords),
+      context: contextValues.join(" · ") || projectScopeLabel(projectIds, projectLabels),
       status: initialFormStatus(resolvedTarget.module, formSchema, values),
       owner: actorName,
       value: formSchema.execution.resultValue ?? formSchema.submitLabel,
       updated: "Now",
       description: formSchema.description,
       facts: {
-        Scope: projectScopeLabel(projectIds, projectRecords),
+        Scope: projectScopeLabel(projectIds, projectLabels),
         "Record kind": formSchema.recordKind,
         "Execution policy": formSchema.execution.kind.replaceAll("-", " "),
         "Submitted by": actorName,
@@ -2934,7 +2939,7 @@ export function BusinessWorkspace({
     const sharedProviderId = sharedServiceProvider(groups).id
     const facts: Record<string, string> = withSchemeGroupFacts(
       {
-        Scope: projectScopeLabel(projectIds, projectRecords),
+        Scope: projectScopeLabel(projectIds, projectLabels),
         "Record kind": "Route Scheme",
         "Execution policy": "create record",
         "Submitted by": actorName,
@@ -2985,7 +2990,7 @@ export function BusinessWorkspace({
       name: data.schemeName.trim() || "Untitled scheme",
       context:
         [project?.name, area?.name].filter(Boolean).join(" · ") ||
-        projectScopeLabel(projectIds, projectRecords),
+        projectScopeLabel(projectIds, projectLabels),
       status: validation.status,
       owner: actorName,
       value: `${totalStops} planned stops`,
@@ -3858,7 +3863,7 @@ export function BusinessWorkspace({
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[160px] whitespace-nowrap text-sm text-muted-foreground">
                                       {record.projectIds?.length
-                                        ? projectScopeLabel(record.projectIds, projectRecords)
+                                        ? projectScopeLabel(record.projectIds, projectLabels)
                                         : "—"}
                                     </TableCell>
                                   )

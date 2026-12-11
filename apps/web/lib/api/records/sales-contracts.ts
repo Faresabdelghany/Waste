@@ -78,7 +78,7 @@ export function toSalesContractRecord(contract: SalesContract, context: MappingC
       Prices: contract.prices.map((price) => priceLine(price, contract.currency)).join("; "),
       ...(contract.reference === null ? {} : { Reference: contract.reference }),
       Currency: contract.currency,
-      Project: project.name ?? project.webId,
+      ...(project.name === undefined ? {} : { Project: project.name }),
     },
     related: [buyer, grade],
     allowedTransitions: [],

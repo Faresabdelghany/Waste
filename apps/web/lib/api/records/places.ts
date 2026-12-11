@@ -53,6 +53,16 @@ export function referenced(context: MappingContext, prefix: string, serverId: st
   return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name }
 }
 
+/**
+ * The names of rows a record lists, joined; undefined where there are none or
+ * the reader's role does not read every one of them (a Service Provider or a
+ * Dispatcher reads no master data), so a list is never half names, half ids.
+ */
+export function namesOf(rows: ReadonlyArray<{ name?: string }>): string | undefined {
+  if (rows.length === 0 || rows.some((row) => row.name === undefined)) return undefined
+  return rows.map((row) => row.name).join(" · ")
+}
+
 /** The project a record names — the form's `projectId`, else the scope it was made in — as a server id, or a refusal. */
 export function projectServerIdOf(record: BusinessRecord, context: MappingContext): string | LocalRefusal {
   const webId = typed(record, "projectId") ?? record.projectIds?.[0]
@@ -359,7 +369,8 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     facts.Weighbridge = station.weighbridge ? "Yes" : "No"
     // A transfer station holds what is tipped there and sends it on (M17 of #293); its stock and loads are in its details.
     if (station.transfer) facts["Transfer station"] = "Yes"
-    if (fractions.length > 0) facts.Fractions = fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ")
+    const fractionNames = namesOf(fractions)
+    if (fractionNames !== undefined) facts.Fractions = fractionNames
     return {
       name: station.name,
       context: `Unloading station · ${statusLabel(station.ownership).toLowerCase()}`,

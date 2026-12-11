@@ -190,6 +190,10 @@ describe("a vehicle", () => {
     assert.ok(!vehicleAdapter.owns(nordhavnRecord))
   })
 
+  test("lists its fractions by name only where the role reads every one, never by id: a Dispatcher or a Service Provider reads no master data", () => {
+    assert.equal(recordFrom(vehicleAdapter, wh24, noResolve).facts.Fractions, undefined)
+  })
+
   test("is what the wizard's fleet readers read: the callsign, the canonical type, the tonnage, the licence class; a trailer is a trailer", () => {
     assert.deepEqual(vehicleProfile(record), { id: record.id, callsign: "WH-24", type: "Rear loader", capacityT: 18, licenceClass: "C", isTrailer: false })
     const towed = recordFrom(vehicleAdapter, trailer, context())

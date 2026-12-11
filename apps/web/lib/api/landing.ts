@@ -8,7 +8,10 @@
 //                 account on its workspace (#291 slice 23), everyone else on
 //                 the office's pages; never a probe of the driver door.
 //                 A provider's driver is a driver first: the phone is where
-//                 the work is. A Site attendant (#393) lands on the
+//                 the work is. An account of the Driver role lands on the
+//                 driver's app even before a Driver names its Login, where
+//                 the app says why there is nothing to drive, never on an
+//                 office page it views nothing of. A Site attendant (#393) lands on the
 //                 recycling centre's check-in, after those two: the seeded
 //                 role's key. The office lands on operations where its role
 //                 views anything there, else on the sidebar's first page it
@@ -37,7 +40,7 @@ import type { Me } from "@waste/contracts/me"
 import type { ModuleKey } from "@waste/domain/access/modules"
 import type { SystemRoleKey } from "@waste/domain/access/system-roles"
 
-import { DASHBOARD, navItems, type NavItemId } from "../data/sidebar"
+import { DASHBOARD, navItems, type NavItem, type NavItemId } from "../data/sidebar"
 import { PERFORMANCE_MODULE } from "../insight/dashboard"
 import { pageModuleIds } from "../modules/manifest"
 import { PROVIDER_WORKSPACE_PATH } from "../modules/provider-pages"
@@ -69,9 +72,26 @@ function viewsPage(id: NavItemId, viewed: ReadonlySet<ModuleKey>): boolean {
 }
 
 /**
+ * The sidebar's pages a role views anything on, by the same reading the
+ * landing makes: every page where nothing holds the account back (null
+ * grants: fixture mode's office, or the Pilot's while `/me` is unread), and
+ * otherwise only those the role views a module of, so a role is never
+ * offered a page that would only say it may view nothing there.
+ */
+export function viewsNavItem(grants: Grants | null): (item: Pick<NavItem, "id">) => boolean {
+  if (grants === null) return () => true
+  const viewed = viewedModules(grants)
+  return (item) => viewsPage(item.id, viewed)
+}
+
+/** The seeded role whose accounts land on the Driver App, even before a Driver names their Login: its page says why there is nothing to drive. */
+export const DRIVER_ROLE: SystemRoleKey = "driver"
+
+/**
  * Where a signed-in person lands when they were going nowhere in particular:
  * a driver on the Driver App, then a Service Provider's account on its
- * workspace, then a Site attendant on the check-in, then the office on
+ * workspace, then an account of the Driver role on the Driver App too,
+ * then a Site attendant on the check-in, then the office on
  * operations where its role views anything there, else on the sidebar's
  * first page it views anything on, the Dashboard last of them, else on
  * operations, whose page says it may view nothing. A body with no `driver`, no `serviceProvider` or no `role`
@@ -82,6 +102,7 @@ function viewsPage(id: NavItemId, viewed: ReadonlySet<ModuleKey>): boolean {
 export function landingOf(me: LandingFacts): string {
   if (me.driver?.id !== undefined) return "/driver"
   if (me.serviceProvider?.id !== undefined) return PROVIDER_WORKSPACE_PATH
+  if (me.role?.key === DRIVER_ROLE) return "/driver"
   if (me.role?.key === SITE_ATTENDANT_ROLE) return "/check-in"
   const grants = me.role?.grants
   if (grants === undefined) return OFFICE_LANDING

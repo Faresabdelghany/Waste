@@ -197,6 +197,13 @@ describe("a route", () => {
     assert.deepEqual(record.projectIds, [`project-${copenhagen.id}`])
   })
 
+  test("names no project a role cannot read, never its id: a Service Provider reads its routes but not the company's projects", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined)
+    assert.equal(record.context, "")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the project's web id still files the route")
+  })
+
   test("once the schemes are loaded, names its scheme and files itself under the scheme's planning area", () => {
     const schemeRecord: BusinessRecord = { ...projectRecord, id: `scheme-${schemeId}`, name: "RS-Central · Week A", recordKind: "Route Scheme", facts: { "Planning area": "Indre By Operations" } }
     const withSchemes: ServerRecordsState = new Map([...state, ["route-studio.schemes", loaded({ records: [schemeRecord], serverIds: new Map([[schemeRecord.id, schemeId]]) }, 1)]])
