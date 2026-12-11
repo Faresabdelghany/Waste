@@ -28,6 +28,7 @@ export const AUDITED_TABLES = {
   role_grant: "configure.access",
   user_account: "configure.access",
   project_access: "configure.access",
+  api_key: "configure.access",
   service_provider_access: "configure.access",
   waste_fraction: "configure.master",
   container_type: "configure.master",

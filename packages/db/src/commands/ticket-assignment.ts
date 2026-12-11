@@ -31,7 +31,8 @@ export async function assigneeOf(tx: Tx, scope: { companyId: string; projectId: 
   const [found] = await tx
     .select({ name: userAccount.fullName, allProjects: userAccount.allProjects, deactivatedAt: userAccount.deactivatedAt, serviceProviderId: userAccount.serviceProviderId })
     .from(userAccount)
-    .where(and(eq(userAccount.companyId, scope.companyId), eq(userAccount.id, userAccountId)))
+    // A person's account alone (M8 of #293): a ticket is never an API Client's to work.
+    .where(and(eq(userAccount.companyId, scope.companyId), eq(userAccount.id, userAccountId), eq(userAccount.kind, "person")))
     .limit(1)
   if (found === undefined || found.deactivatedAt !== null) return undefined
   const serviceProvider = found.serviceProviderId !== null

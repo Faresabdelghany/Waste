@@ -32,15 +32,32 @@
 // of view, edit, create, delete, both text checked at the API boundary by the
 // contracts, so adding a module is a code change and not a migration.
 //
+// An account is a person's or an API Client's (`kind`, M8 of #293, ADR-0012):
+// a machine principal no Login is ever bound to, which presents an `api_key`
+// instead. `user_account_api_client_shape` holds an API Client to what the
+// hook and the request path rely on: no Login bound, no Service Provider, not
+// every project and not the primary administrator, so it reaches exactly its
+// Project Access row and cannot be the tenant's last way in. The access token
+// hook (migration 0117) binds a Login to a person's account alone.
+//
+// `api_key` is an API Client's credential. The secret is never stored: the
+// row keeps its SHA-256 and its last four characters, the hint the office
+// tells two keys apart by. A key is revoked for good (`revoked_at`), never
+// deleted, so its row says when it stopped. Its account's key carries the
+// kind (`api_key_account_kind`, fixed at `api-client`), so a key can name only
+// an API Client's account, and an account with keys cannot change its kind.
+// The hash is no history: the audit trigger leaves it out of the log.
+//
 // `project_access` is which projects a user works in (or `all_projects` on the
 // account); `service_provider_access` is a provider user's grant for their
 // provider. What that unlocks (the Service Areas assigned to the provider) is
 // resolved when Finance & Contracting lands.
+import { USER_ACCOUNT_KINDS } from "@waste/domain/access/vocabulary"
 import { sql } from "drizzle-orm"
-import { boolean, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { boolean, check, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 
 import { tableObjectName } from "../names"
-import { lowercase } from "./checks"
+import { lowercase, oneOf } from "./checks"
 import { id, tenant, timestamps } from "./columns"
 import { company, project, serviceProvider } from "./organisation"
 import { policies } from "./policies"
@@ -81,6 +98,8 @@ export const userAccount = wms.table(
     serviceProviderId: uuid(),
     primaryAdministrator: boolean().notNull().default(false),
     deactivatedAt: timestamp({ withTimezone: true }),
+    /** A person's, or an API Client's: a machine principal no Login is ever bound to. */
+    kind: text({ enum: USER_ACCOUNT_KINDS }).notNull().default("person"),
   },
   (t) => [
     tenantReference(t, [t.roleId], role),
@@ -96,6 +115,13 @@ export const userAccount = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "primary_administrator_idx", "userAccount")).on(t.companyId).where(sql`${t.primaryAdministrator}`),
     tenantIndex(t, t.roleId),
     tenantIndex(t, t.serviceProviderId),
+    oneOf(t.kind),
+    check(
+      tableObjectName(t.id.table, "api_client_shape", "userAccount"),
+      sql`${t.kind} = 'person' or (${t.authUserId} is null and ${t.serviceProviderId} is null and not ${t.allProjects} and not ${t.primaryAdministrator})`,
+    ),
+    // What an API Key points at: an account of this company, of the kind its key says.
+    tenantUnique(t, t.id, t.kind),
   ],
 )
 
@@ -117,6 +143,35 @@ export const roleGrant = wms.table(
 )
 
 export const roleGrantPolicies = policies(roleGrant, { audited: { parent: roleGrant.roleId }, kept: true })
+
+export const apiKey = wms.table(
+  "api_key",
+  {
+    ...id,
+    ...tenant,
+    ...timestamps,
+    /** The API Client the key is a credential of. */
+    userAccountId: uuid().notNull(),
+    /** Always `api-client`: half of the key into the account, so a key names an API Client's account alone. */
+    accountKind: text({ enum: USER_ACCOUNT_KINDS }).notNull().default("api-client"),
+    /** The SHA-256 of the key's secret, lowercase hex; the secret itself is shown once and kept nowhere. */
+    secretSha256: text().notNull(),
+    /** The secret's last four characters, which tell two keys apart. */
+    hint: text().notNull(),
+    /** When the key was revoked, for good; null while it is accepted. */
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    tenantReference(t, [t.userAccountId, t.accountKind], userAccount, [userAccount.id, userAccount.kind]),
+    check(tableObjectName(t.id.table, "account_kind", "apiKey"), sql`${t.accountKind} = 'api-client'`),
+    check(tableObjectName(t.id.table, "secret_sha256_shape", "apiKey"), sql`${t.secretSha256} ~ '^[0-9a-f]{64}$'`),
+    check(tableObjectName(t.id.table, "hint_shape", "apiKey"), sql`length(${t.hint}) = 4`),
+    // An API Client's keys, listed; the reference leads with the kind as well.
+    tenantIndex(t, t.userAccountId),
+  ],
+)
+
+export const apiKeyPolicies = policies(apiKey, { audited: { parent: apiKey.userAccountId, ignored: [apiKey.secretSha256] }, kept: true })
 
 export const projectAccess = wms.table(
   "project_access",

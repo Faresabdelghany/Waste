@@ -61,6 +61,7 @@ const listening = await listen(
     build,
     routingEngine,
     publicRequestsPerMinute: env.PUBLIC_REQUESTS_PER_MINUTE,
+    apiKeyRequestsPerMinute: env.API_KEY_REQUESTS_PER_MINUTE,
     peer,
     trustedProxies: env.PUBLIC_TRUSTED_PROXIES ?? 0,
     storage,
