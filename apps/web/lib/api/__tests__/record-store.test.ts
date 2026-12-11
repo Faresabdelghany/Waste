@@ -9,11 +9,13 @@ import type { Customer } from "@waste/contracts/customers"
 import type { Me } from "@waste/contracts/me"
 
 import type { BusinessRecord } from "../../data/business-modules"
+import { UNREACHABLE_STATUS } from "../client"
+import { ApiProblem, unansweredProblem } from "../problem"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { ME_PROJECTS } from "../records/me-projects"
 import { createRecordStore, LOAD_READS_IN_FLIGHT, type RecordStore, type RecordStoreNotices } from "../records/record-store"
 import { customerAdapter } from "../records/registry"
-import { bodyOf, clientOver, json, type Call } from "./scripted-fetch"
+import { bodyOf, clientOver, json, problem, type Call } from "./scripted-fetch"
 
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
 const osterbro: Customer = { id: "01a0d2a4-a280-700b-8000-000000000002", ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
@@ -145,5 +147,75 @@ describe("the session's load (#649)", () => {
     while (held.size > 0) await answer([...held.keys()][0])
     while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
     assert.deepEqual(landed, VIEWED)
+  })
+})
+
+// #679: while the API refused connections, /me could not be read, every module
+// an office account might view was tried blind, and an administrator was told
+// "route-studio.weighbridge could not be read from the API / This account's
+// role does not allow view on route-studio.weighbridge".
+describe("a session whose /me the API does not answer (#679)", () => {
+  const unanswered = () => new ApiProblem(unansweredProblem(UNREACHABLE_STATUS))
+  const rows = () => json({ items: [osterbro], nextCursor: null })
+  const viewRefused = () => problem(403, "This account's role does not allow view on this module")
+
+  /** A session over `answer` whose /me is `loadMe`, retried at once; what it told a person is in `told`. */
+  async function session(answer: (call: Call) => Response, loadMe: () => Promise<Me>) {
+    const { calls, client } = apiAnswering(answer)
+    const told: { what: string; detail: string | undefined }[] = []
+    const store = createRecordStore({ ...QUIET, refused: (what, refusal) => told.push({ what, detail: refusal.detail }) })
+    store.client.set(client)
+    store.startSession(true, loadMe, { retryDelaysMs: [0] })
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    return { store, calls, told }
+  }
+
+  test("/me failed on the way is read again, and the modules are read by its grants, none blind", async () => {
+    let asked = 0
+    const { store, calls, told } = await session(rows, async () => {
+      asked += 1
+      if (asked === 1) throw unanswered()
+      return me([{ moduleKey: CUSTOMERS, actions: ["view"] }])
+    })
+    assert.equal(asked, 2)
+    assert.deepEqual(calls.map(path), ["GET /customers"])
+    assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "ready")
+    assert.equal(store.server.getSnapshot().get("route-studio.weighbridge")?.status, "not-granted")
+    assert.deepEqual(told, [])
+  })
+
+  test("a /me that never answers leaves the modules tried blind: one whose view the API refuses the role is not granted, and nobody is told", async () => {
+    let asked = 0
+    const { store, calls, told } = await session(
+      (call) => (new URL(call.url).pathname === "/customers" ? rows() : viewRefused()),
+      async () => {
+        asked += 1
+        throw unanswered()
+      },
+    )
+    assert.equal(asked, 2, "asked again once, then the grants are unknown")
+    assert.ok(calls.length > 1, "every module an office account may view is tried")
+    const state = store.server.getSnapshot()
+    assert.equal(state.get(CUSTOMERS)?.status, "ready")
+    assert.equal(state.get("route-studio.weighbridge")?.status, "not-granted")
+    assert.equal(state.get("operate.scale-house")?.status, "not-granted")
+    assert.deepEqual(told, [])
+  })
+
+  test("a module that fails blind for any other reason is told under its name, never its key", async () => {
+    const { store, told } = await session(
+      (call) => (new URL(call.url).pathname === "/customers" ? new Response("upstream connect error or disconnect/reset before headers", { status: 503 }) : viewRefused()),
+      async () => {
+        throw unanswered()
+      },
+    )
+    assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
+    assert.deepEqual(told, [{ what: "Contacts & Companies could not be read from the API", detail: "The API could not be reached" }])
+  })
+
+  test("with /me read, a refusal of a module the grants said it views is still a failed read, told", async () => {
+    const { store, told } = await session(viewRefused, async () => me([{ moduleKey: CUSTOMERS, actions: ["view"] }]))
+    assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
+    assert.deepEqual(told, [{ what: "Contacts & Companies could not be read from the API", detail: "This account's role does not allow view on this module" }])
   })
 })

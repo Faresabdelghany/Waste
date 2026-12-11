@@ -58,6 +58,17 @@ test("a generated route is the API's row: listed under its label, opened under t
   await expect(routePage(page, route)).toBeVisible()
 })
 
+test("an address naming a route that is not there says so over the routes, rather than showing them as if it named none (#674)", async ({ page }) => {
+  const listed = answerOf(page, "GET", "/routes")
+  await page.goto("/route-studio?module=routes&record=routes-route-1795096955801")
+  expect((await listed).status()).toBe(200)
+  const missing = page.getByRole("alert").filter({ hasText: "Route not found" })
+  await expect(missing).toContainText("No route shown here is routes-route-1795096955801, the one this address names.")
+  await missing.getByRole("button", { name: "Show the list" }).click()
+  await expect(page).not.toHaveURL(/record=/)
+  await expect(missing).toHaveCount(0)
+})
+
 test("the dispatcher's commands: Dispatch waits on a planned driver, assign names the driver and the vehicle, reschedule moves the start, dispatch asks and makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
   // WH-24 is a rear loader: the scheme's rule asks for one, so its routes hold no container WH-24 cannot lift (O7 of #290).
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatch"), 14, { vehicleType: "Rear loader" })

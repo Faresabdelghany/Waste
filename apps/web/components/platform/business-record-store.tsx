@@ -29,6 +29,8 @@ import { ME_PROJECTS } from "@/lib/api/records/me-projects"
 import { serverModuleOf } from "@/lib/api/records/modules"
 import { createRecordStore, type RecordStore, type RecordStoreNotices } from "@/lib/api/records/record-store"
 import {
+  addressIdOf as addressIdIn,
+  heldIdOf,
   IDLE,
   KEPT_ON_API,
   paneAnswerOf,
@@ -134,6 +136,17 @@ type BusinessRecordStoreValue = {
    * leaves its rows as they were; nothing to do on any other module.
    */
   refreshModule: (workspaceId: WorkspaceId, moduleId: string) => Promise<void>
+  /**
+   * The id an address names a record by (#674): the one every session reads
+   * it under. A switched module holds a record made this session under the
+   * id the workspace minted for it, which no other session knows, so its
+   * address is the id the API's rows are read under (`addressIdOf` in
+   * server-records.ts); every other record's, and every record's on the
+   * browser's path, is its own id.
+   */
+  addressIdOf: (workspaceId: WorkspaceId, moduleId: string, recordId: string) => string
+  /** The id `getRecords` answers the record an address names under: the address's own, or, for a record made this session, its minted one (#674). */
+  recordIdAt: (workspaceId: WorkspaceId, moduleId: string, addressId: string) => string
 }
 
 export type BusinessRecordStores = {
@@ -363,9 +376,25 @@ export function useBusinessRecordStore(): BusinessRecordStoreValue {
 
   const refreshModule = useCallback((workspaceId: WorkspaceId, moduleId: string): Promise<void> => stores.api.refreshModule(workspaceId, moduleId), [stores])
 
+  const addressIdOf = useCallback(
+    (workspaceId: WorkspaceId, moduleId: string, recordId: string): string => {
+      const server = serverModuleState(workspaceId, moduleId)
+      return server === null ? recordId : addressIdIn(server, recordId)
+    },
+    [serverModuleState],
+  )
+
+  const recordIdAt = useCallback(
+    (workspaceId: WorkspaceId, moduleId: string, addressId: string): string => {
+      const server = serverModuleState(workspaceId, moduleId)
+      return server === null ? addressId : heldIdOf(server, addressId)
+    },
+    [serverModuleState],
+  )
+
   return useMemo(
-    () => ({ getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule }),
-    [getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule],
+    () => ({ getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule, addressIdOf, recordIdAt }),
+    [getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule, addressIdOf, recordIdAt],
   )
 }
 

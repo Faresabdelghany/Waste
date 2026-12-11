@@ -85,10 +85,16 @@ describe("the landing, by /me after sign-in", () => {
     const failed = session.store.getSnapshot()
     assert.equal(failed.session?.accessToken, "a1", "the session stays open")
     assert.equal(failed.meProblem?.status, 503)
-    assert.match(accessUnknownSentence(failed) ?? "", /^Your access could not be read from the API \(.+\)\. Reload the page to try again\.$/)
+    // #679: a 503 that is no problem is a proxy's, whose text nobody can read.
+    assert.equal(accessUnknownSentence(failed), "Your access could not be read because the API could not be reached. Reload the page to try again.")
     await session.loadMe()
     assert.equal(session.store.getSnapshot().meProblem, null)
     assert.equal(accessUnknownSentence(session.store.getSnapshot()), null)
+  })
+
+  test("a /me the API refused in its own words says them", () => {
+    const meProblem = { type: "about:blank", title: "Internal Server Error", status: 500 }
+    assert.equal(accessUnknownSentence({ me: null, meProblem }), "Your access could not be read from the API (Internal Server Error). Reload the page to try again.")
   })
 })
 
