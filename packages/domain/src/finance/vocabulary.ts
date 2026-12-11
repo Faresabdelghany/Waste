@@ -50,8 +50,8 @@
 // them all for the test that walks them.
 import { without } from "../lists"
 
-/** What the occurrence was: a completed pickup, a resolved ticket, a person's entry, the reversal of an invoiced event a correction undid, a subscription's charge period a billing run charged, since M14 of #293 a job (a completed bulky collection, O11 of #290, and the work orders charged before their charges were removed) and a hired container's month on site, a Pickup Exception its project's rules charge (#293 M5), a recycling-centre visit its Visit Rule charges (#393), and a stop's share of a reviewed Unload's weight under a product sold by the tonne (O28 of #290). */
-export const BILLABLE_EVENT_KINDS = ["pickup", "ticket", "manual", "reversal", "subscription", "job", "hire", "pickup-exception", "visit", "weight", "scale-ticket"] as const
+/** What the occurrence was: a completed pickup, a resolved ticket, a person's entry, the reversal of an invoiced event a correction undid, a subscription's charge period a billing run charged, since M14 of #293 a job (a completed bulky collection, O11 of #290, and the work orders charged before their charges were removed) and a hired container's month on site, a Pickup Exception its project's rules charge (#293 M5), a recycling-centre visit its Visit Rule charges (#393), and a stop's share of a reviewed Unload's weight under a product sold by the tonne (O28 of #290), and the fee a payment reminder charges an overdue invoice's payer (#291 C17). */
+export const BILLABLE_EVENT_KINDS = ["pickup", "ticket", "manual", "reversal", "subscription", "job", "hire", "pickup-exception", "visit", "weight", "scale-ticket", "reminder-fee"] as const
 /** Why an event cannot be invoiced, each actionable; cleared by `reprice`. */
 export const BLOCK_REASONS = ["no-subscription", "agreement-draft", "no-price-list", "no-price-row", "no-product", "no-vat-rate", "amount-too-large"] as const
 /** Why a ready event was cancelled: the consumer's four reasons first — a corrected pickup, a voided Site Visit (#393), an Unload's weight no longer approved (O28 of #290), a voided Scale Ticket (M16b of #293) — the office's three after them. */

@@ -15,14 +15,14 @@ describe("a template's placeholders", () => {
 
   test("that no message fills are named back, so a template is refused before it is ever sent", () => {
     assert.deepEqual(unknownPlaceholders("Hello {{recipientName}} from {{companyName}}"), [])
-    assert.deepEqual(unknownPlaceholders("Hello {{firstName}}, invoice {{invoiceNumber}} {{customerName}}"), ["firstName", "invoiceNumber"])
-    assert.deepEqual([...MESSAGE_VARIABLES], ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText"])
+    assert.deepEqual(unknownPlaceholders("Hello {{firstName}}, order {{orderNumber}} {{customerName}}"), ["firstName", "orderNumber"])
+    assert.deepEqual([...MESSAGE_VARIABLES], ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText", "invoiceNumber", "invoiceDueDate", "amountOwed", "reminderFee"])
   })
 
   test("are named back in a sentence that says which names a message does fill, one name is and several are", () => {
-    const use = "use {{recipientName}}, {{customerName}}, {{companyName}}, {{collectionDate}}, {{ticketNumber}}, {{replyText}}"
+    const use = "use {{recipientName}}, {{customerName}}, {{companyName}}, {{collectionDate}}, {{ticketNumber}}, {{replyText}}, {{invoiceNumber}}, {{invoiceDueDate}}, {{amountOwed}}, {{reminderFee}}"
     assert.equal(unknownPlaceholderSentence(["nobody"]), `{{nobody}} is filled by no message; ${use}`)
-    assert.equal(unknownPlaceholderSentence(["invoiceNumber", "firstName"]), `{{invoiceNumber}}, {{firstName}} are filled by no message; ${use}`)
+    assert.equal(unknownPlaceholderSentence(["orderNumber", "firstName"]), `{{orderNumber}}, {{firstName}} are filled by no message; ${use}`)
   })
 })
 
@@ -33,7 +33,7 @@ describe("a template rendered", () => {
 
   test("a known value its sender does not have is named back, so the send is refused rather than sent with a hole (O16 of #290, part b)", () => {
     const office = { recipientName: "Hanne", customerName: "X", companyName: "Y" }
-    assert.deepEqual(unfilledPlaceholders("Your collection on {{collectionDate}}, {{recipientName}} {{invoiceNumber}}", office), ["collectionDate"], "an unknown name is the template's refusal, not the send's")
+    assert.deepEqual(unfilledPlaceholders("Your collection on {{collectionDate}}, {{recipientName}} {{orderNumber}}", office), ["collectionDate"], "an unknown name is the template's refusal, not the send's")
     assert.deepEqual(unfilledPlaceholders("On {{collectionDate}}", { ...office, collectionDate: "2026-11-02" }), [])
     assert.equal(renderTemplate("On {{collectionDate}}", { ...office, collectionDate: "2026-11-02" }), "On 2026-11-02")
     assert.equal(unfilledSentence("Collection booked", ["collectionDate"]), "The template Collection booked names {{collectionDate}}, which this message has no value for; pick a template without it")

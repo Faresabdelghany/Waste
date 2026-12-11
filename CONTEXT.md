@@ -450,6 +450,10 @@ _Avoid_: Invoice, settlement
 An issued customer financial document.
 _Avoid_: Settlement, billable event
 
+**Payment Reminder**:
+A message a project sends a customer about an Invoice still owing past its due day, as a step of the project's reminder policy: up to three, each a number of days past the due day and at least ten days after the one before, sent from one of the project's billing templates. A step may charge a reminder fee, within the legal cap of the project's currency (in Denmark 100 kr. a reminder, with a fee on at most three letters to a payer in one continuous period in arrears, across its invoices, each ten days after the last: renteloven § 9 b), which is a Billable Event on the payer's next invoice and never an edit of the reminded one. A project without a policy reminds nobody.
+_Avoid_: Dunning letter, rykker, collection notice (a Collection reminder is the notice of tomorrow's emptying), inkasso
+
 **Settlement**:
 The period calculation and record of amounts due to or from a service provider.
 _Avoid_: Invoice, service provider price
