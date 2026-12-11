@@ -1,5 +1,3 @@
-import { BALE_STATION_FIELD } from "@/lib/data/commodities"
-import { isTransferStation } from "@/lib/data/haul-out"
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
 
 import { workspaceSpec } from "./spec"
@@ -26,6 +24,13 @@ export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "i
   if (fieldId === "unloadingStationId") return isUnloadingStationRecord(record)
   return true
 }
+
+/** A bale's station field: a transfer station alone, since bales are pressed only where material is held. */
+export const BALE_STATION_FIELD = "transferStationId"
+
+/** Whether a depot or unloading row is a transfer station: an unloading station with Transfer station ticked. */
+export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean =>
+  record.submittedValues?.locationType === "unloading" && record.submittedValues?.transferStation === true
 
 export const RESOURCES = workspaceSpec("resources", {
   label: "Assets & Inventory",

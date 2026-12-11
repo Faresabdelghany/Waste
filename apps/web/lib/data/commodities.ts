@@ -21,8 +21,7 @@ export const SALES_CONTRACT_PREFIX = "sales-contract"
 export const BALE_RECORD_KIND = "Bale"
 export const SALES_CONTRACT_RECORD_KIND = "Sales contract"
 
-/** A bale's station field: a transfer station alone, since bales are pressed only where material is held. */
-export const BALE_STATION_FIELD = "transferStationId"
+export { BALE_STATION_FIELD } from "@/lib/modules/resources"
 export const NO_TRANSFER_STATION = "No transfer station in this project"
 export const TRANSFER_STATION_WHERE = "Only a transfer station is offered: an unloading station with Transfer station ticked under Assets & Inventory › Depots & Unloading."
 
