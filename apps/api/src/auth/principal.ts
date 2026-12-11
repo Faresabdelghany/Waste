@@ -62,20 +62,20 @@ import type { Actor } from "@waste/db/commands/shared"
 import { apiKey, projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
 import { driver } from "@waste/db/schema/fleet"
 import { company, project, serviceProvider } from "@waste/db/schema/organisation"
-import { withCompany } from "@waste/db/tenant"
+import { actorSettings, withCompany } from "@waste/db/tenant"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 import { API_KEY_REFUSED, machineGrants } from "@waste/domain/access/api-clients"
 import { PORTAL_CUSTOMER_CLAIM, PORTAL_LOGIN_ON_OFFICE_ROUTE } from "@waste/domain/access/portal"
 import type { Grant } from "@waste/domain/access/grants"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import type { DriverStatus } from "@waste/domain/resources/vocabulary"
-import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm"
 import type { MiddlewareHandler } from "hono"
 
 import { grantsOfRows } from "../access-shape"
 import { problem } from "../problem"
 import { isApiKey, presentedKey, secretMatches, type PresentedKey } from "./api-key"
-import { writtenBy } from "./audit"
+import { changeReasonOf, writtenBy } from "./audit"
 import { bearerToken, type VerifiedClaims, type Verifier } from "./verify"
 
 export type Principal = {
@@ -132,9 +132,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** The one driver status a profile drives under; `inactive` and `suspended` land the account as anyone else. */
 const ACTIVE_DRIVER: DriverStatus = "active"
 
-/** A project as `/me` names it. */
-const PROJECT_SUMMARY = { id: project.id, name: project.name, timezone: project.timezone, currency: project.currency }
-
 /** The hook's claim, `app_metadata.company_id`, when it is there and a UUID; undefined otherwise. */
 export function companyIdOf(claims: VerifiedClaims): string | undefined {
   const metadata = claims.app_metadata
@@ -169,18 +166,26 @@ export type Login = {
 }
 
 /**
+ * Who a request's transaction is written by, for the audit trail (#291): the
+ * resolved account, with the request's reason. Handed to the principal's
+ * lookup, the statement that finds the account names it (#707).
+ */
+export type Writer = { reason: string | null }
+
+/**
  * The Principal for a login, inside a transaction `withCompany` opened for
  * the claim's company; null when that company holds no active account bound
- * to the login.
+ * to the login. Given a `writer`, the account found is named the
+ * transaction's writer by the same statement (`resolveAccount`).
  */
-export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Promise<Principal | null> {
+export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login, writer?: Writer): Promise<Principal | null> {
   // `user_account.auth_user_id` is a uuid column. A validly signed token whose
   // `sub` is not a UUID is bound to no account here, and it is answered as
   // such: handing it to Postgres would be a 22P02 and a logged 500 for a
   // request that was only ever going to be refused.
   if (!UUID.test(userId)) return null
   // A Login signs in as a person's account alone: the hook binds none to an API Client, and the shape check holds its `auth_user_id` null besides.
-  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.authUserId, userId), eq(userAccount.kind, "person")))
+  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.authUserId, userId), eq(userAccount.kind, "person")), writer)
   return resolved === null ? null : { ...resolved, userId, apiKey: null }
 }
 
@@ -191,19 +196,35 @@ export async function resolvePrincipal(tx: Tx, { userId, companyId }: Login): Pr
  * one whose hash the row keeps, or its API Client is deactivated. Its grants
  * are its role's less the modules that administer accounts.
  */
-export async function resolveApiClient(tx: Tx, { companyId, keyId, secret }: PresentedKey): Promise<Principal | null> {
+export async function resolveApiClient(tx: Tx, { companyId, keyId, secret }: PresentedKey, writer?: Writer): Promise<Principal | null> {
   const [key] = await tx
     .select({ userAccountId: apiKey.userAccountId, secretSha256: apiKey.secretSha256 })
     .from(apiKey)
     .where(and(eq(apiKey.companyId, companyId), eq(apiKey.id, keyId), isNull(apiKey.revokedAt)))
     .limit(1)
   if (key === undefined || !secretMatches(secret, key.secretSha256)) return null
-  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.id, key.userAccountId), eq(userAccount.kind, "api-client")))
+  const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.id, key.userAccountId), eq(userAccount.kind, "api-client")), writer)
   return resolved === null ? null : { ...resolved, grants: machineGrants(resolved.grants), userId: null, apiKey: { id: keyId } }
 }
 
-/** The account `which` names in the company, active, as a Principal but for its credential. */
-async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined): Promise<Omit<Principal, "userId" | "apiKey"> | null> {
+/** A project as `/me` names it, as the account's one statement aggregates it (in the column's own order by name). */
+const projectSummaries = (where: SQL) =>
+  sql`(select json_agg(json_build_object('id', ${project.id}, 'name', ${project.name}, 'timezone', ${project.timezone}, 'currency', ${project.currency}) order by ${project.name}) ${where})`
+
+/** A json column the raw face hands over as text (client.ts), read back. */
+const parsedJson = <T>(value: unknown): T => (typeof value === "string" ? JSON.parse(value) : value) as T
+
+/**
+ * The account `which` names in the company, active, as a Principal but for
+ * its credential. One statement, so one round trip (#707): the account, its
+ * role, its company and its active driver profile joined, its grants, its
+ * projects and its Service Provider beside them as subqueries, each carrying
+ * the company as the separate reads did. Given a `writer`, the same statement
+ * names the account as the transaction's writer for the audit trail
+ * (`actorSettings`, @waste/db/tenant), as `actAs` would once the account was
+ * known: a statement that finds no account sets nothing.
+ */
+async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined, writer?: Writer): Promise<Omit<Principal, "userId" | "apiKey"> | null> {
   const [found] = await tx
     .select({
       id: userAccount.id,
@@ -211,7 +232,6 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined)
       fullName: userAccount.fullName,
       allProjects: userAccount.allProjects,
       primaryAdministrator: userAccount.primaryAdministrator,
-      serviceProviderId: userAccount.serviceProviderId,
       roleId: role.id,
       roleKey: role.key,
       roleName: role.name,
@@ -220,6 +240,13 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined)
       companyId: company.id,
       companyName: company.name,
       driverId: driver.id,
+      grants: sql<string>`coalesce((select json_agg(json_build_object('moduleKey', ${roleGrant.moduleKey}, 'action', ${roleGrant.action})) from ${roleGrant} where ${roleGrant.companyId} = ${companyId} and ${roleGrant.roleId} = ${role.id}), '[]'::json)`,
+      // Every project of the company when `all_projects`, else its Project Access rows.
+      projects: sql<string>`coalesce(case when ${userAccount.allProjects} then ${projectSummaries(sql`from ${project} where ${project.companyId} = ${companyId}`)} else ${projectSummaries(
+        sql`from ${projectAccess} inner join ${project} on ${project.companyId} = ${projectAccess.companyId} and ${project.id} = ${projectAccess.projectId} where ${projectAccess.companyId} = ${companyId} and ${projectAccess.userAccountId} = ${userAccount.id}`,
+      )} end, '[]'::json)`,
+      serviceProvider: sql<string | null>`(select json_build_object('id', ${serviceProvider.id}, 'legalName', ${serviceProvider.legalName}) from ${serviceProvider} where ${serviceProvider.companyId} = ${companyId} and ${serviceProvider.id} = ${userAccount.serviceProviderId} limit 1)`,
+      ...(writer === undefined ? {} : { writer: actorSettings(userAccount.id, writer.reason) }),
     })
     .from(userAccount)
     // The joins spell the composite keys, as the fence already implies them;
@@ -235,29 +262,6 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined)
     .limit(1)
   if (found === undefined) return null
 
-  const grantRows = await tx
-    .select({ moduleKey: roleGrant.moduleKey, action: roleGrant.action })
-    .from(roleGrant)
-    .where(and(eq(roleGrant.companyId, companyId), eq(roleGrant.roleId, found.roleId)))
-
-  const projects = found.allProjects
-    ? await tx.select(PROJECT_SUMMARY).from(project).where(eq(project.companyId, companyId)).orderBy(asc(project.name))
-    : await tx
-        .select(PROJECT_SUMMARY)
-        .from(projectAccess)
-        .innerJoin(project, and(eq(project.companyId, projectAccess.companyId), eq(project.id, projectAccess.projectId)))
-        .where(and(eq(projectAccess.companyId, companyId), eq(projectAccess.userAccountId, found.id)))
-        .orderBy(asc(project.name))
-
-  const [provider] =
-    found.serviceProviderId === null
-      ? []
-      : await tx
-          .select({ id: serviceProvider.id, legalName: serviceProvider.legalName })
-          .from(serviceProvider)
-          .where(and(eq(serviceProvider.companyId, companyId), eq(serviceProvider.id, found.serviceProviderId)))
-          .limit(1)
-
   return {
     companyId: found.companyId,
     user: {
@@ -271,9 +275,9 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined)
     role: { id: found.roleId, key: found.roleKey, name: found.roleName, scope: found.roleScope, system: found.roleSystem },
     // One spelling of "these rows, as the set they grant", shared with the
     // role routes: a row outside the vocabulary grants nothing (access-shape.ts).
-    grants: grantsOfRows(grantRows),
-    projects,
-    serviceProvider: provider ?? null,
+    grants: grantsOfRows(parsedJson<{ moduleKey: string; action: string }[]>(found.grants)),
+    projects: parsedJson<Principal["projects"]>(found.projects),
+    serviceProvider: parsedJson<Principal["serviceProvider"]>(found.serviceProvider),
     driver: found.driverId === null ? null : { id: found.driverId },
   }
 }
@@ -350,10 +354,10 @@ export async function verifiedClaims(authorization: string | undefined, verifier
  * its Login anyway, so the lookup below would refuse it too; the claim makes
  * that refusal the API's own rule and not an accident of the data.
  */
-async function guard(authorization: string | undefined, options: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+async function guard(authorization: string | undefined, options: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>, writer?: Writer): Promise<void> {
   const { pool, verifier } = options
   const token = presentedBearer(authorization)
-  if (isApiKey(token)) return guardKey(token, options, within)
+  if (isApiKey(token)) return guardKey(token, options, within, writer)
   const claims = await claimsOfToken(token, verifier)
   if (claimsACustomer(claims)) throw problem(403, { detail: PORTAL_LOGIN_ON_OFFICE_ROUTE })
   const companyId = companyIdOf(claims)
@@ -361,7 +365,7 @@ async function guard(authorization: string | undefined, options: AuthenticateOpt
     throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "The token names no company: this login has no account here" })
   }
   await withCompany(pool.db, companyId, async (tx) => {
-    const principal = await resolvePrincipal(tx, { userId: claims.sub, companyId })
+    const principal = await resolvePrincipal(tx, { userId: claims.sub, companyId }, writer)
     if (principal === null) {
       throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "No active account in this company is bound to this login" })
     }
@@ -370,12 +374,12 @@ async function guard(authorization: string | undefined, options: AuthenticateOpt
 }
 
 /** The API Key's half of the guard: 401 for anything but a live key of an active API Client, 429 past the key's allowance, then `within` in the key's company. */
-async function guardKey(token: string, { pool, apiKeyAllowance }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>): Promise<void> {
+async function guardKey(token: string, { pool, apiKeyAllowance }: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>, writer?: Writer): Promise<void> {
   const refused = () => problem(401, { detail: API_KEY_REFUSED, headers: { "www-authenticate": CHALLENGE_INVALID_TOKEN } })
   const key = presentedKey(token)
   if (key === null) throw refused()
   await withCompany(pool.db, key.companyId, async (tx) => {
-    const principal = await resolveApiClient(tx, key)
+    const principal = await resolveApiClient(tx, key, writer)
     if (principal === null) throw refused()
     const taken = apiKeyAllowance?.take(key.keyId) ?? { allowed: true }
     if (!taken.allowed) {
@@ -395,15 +399,30 @@ async function guardKey(token: string, { pool, apiKeyAllowance }: AuthenticateOp
  */
 export function authenticate(options: AuthenticateOptions): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
+    // The audit trail's writer (#291): the Principal, never the client's word,
+    // and the reason the request gives, named by the principal's own statement
+    // (#707). A reason that will not do is still refused only once the account
+    // is found, as it always was: a refused account or key hears its refusal first.
+    let reason: string | null = null
+    let refusedReason: unknown
     try {
-      await guard(c.req.header("authorization"), options, async (principal, tx) => {
-        // The audit trail's writer (#291): the Principal, never the client's word, and the reason the request gives.
-        await writtenBy(tx, principal, c.req.header(CHANGE_REASON_HEADER))
-        c.set("principal", principal)
-        c.set("tx", tx)
-        await next()
-        if (c.error !== undefined || c.res.status >= 400) throw new Discard()
-      })
+      reason = changeReasonOf(c.req.header(CHANGE_REASON_HEADER))
+    } catch (error) {
+      refusedReason = error
+    }
+    try {
+      await guard(
+        c.req.header("authorization"),
+        options,
+        async (principal, tx) => {
+          if (refusedReason !== undefined) throw refusedReason
+          c.set("principal", principal)
+          c.set("tx", tx)
+          await next()
+          if (c.error !== undefined || c.res.status >= 400) throw new Discard()
+        },
+        refusedReason === undefined ? { reason } : undefined,
+      )
     } catch (error) {
       if (!(error instanceof Discard)) throw error
     }
