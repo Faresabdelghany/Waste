@@ -25,6 +25,7 @@ import { customerAdapter } from "../../api/records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
 import { filledRuleBreaks } from "../business-form-records"
+import { getBusinessFormSchema } from "../business-form-schemas"
 import { CREDIT_A_LINE } from "../commercial"
 import { type BusinessRecord } from "../business-modules"
 import {
@@ -200,5 +201,16 @@ describe("the Price Engine's Pilot forms", () => {
     const partial = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "quantity-correction", note: "One", scope: "lines", [creditLineField(line.id)]: "1" }, 1), context))
     assert.deepEqual(partial.body, { reason: "quantity-correction", note: "One", lines: [{ lineId: line.id, quantity: 1 }] })
     assert.ok(CreditNoteCreate.safeParse(partial.body).success)
+  })
+})
+
+describe("the invoices' list", () => {
+  test("its banner names only what an invoice offers: a run issues it, its details download it and credit it", () => {
+    const reason = getBusinessFormSchema("commercial", "invoices")?.disabledReason ?? ""
+    assert.match(reason, /Billing Runs/)
+    assert.match(reason, /PDF/)
+    assert.match(reason, /credit note/)
+    // No developer's wording, and no command the invoice's details do not offer.
+    for (const word of [/Generic creation/i, /cancel/i, /send/i]) assert.doesNotMatch(reason, word)
   })
 })
