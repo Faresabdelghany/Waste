@@ -10,7 +10,7 @@ import { describe, test } from "node:test"
 
 import { FieldInspectionCreate, FieldInspectionPatch, type FieldInspection } from "@waste/contracts/field-inspections"
 
-import { COMMAND_SURFACES, genericEditOffered } from "@/components/waste/commands/command-surfaces"
+import { COMMAND_SURFACES, genericEditOffered, someRowsEditable } from "@/components/waste/commands/command-surfaces"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { mintedRecord } from "../../data/containers"
@@ -71,6 +71,14 @@ describe("a field inspection as a record", () => {
     assert.equal(genericEditOffered(surface, recordFrom(inspectionAdapter, atTheBin, context)), true)
     assert.equal(genericEditOffered(surface, recordFrom(inspectionAdapter, { ...atTheBin, status: "closed", closedAt: NOW.toISOString() }, context)), false)
     assert.ok(inspectionAdapter.commands?.[CLOSE_INSPECTION] !== undefined)
+  })
+
+  test("its details offer Edit to a role that edits inspections, though its list draws no row menu", () => {
+    const surface = COMMAND_SURFACES["operate.inspections"]
+    assert.equal(someRowsEditable(surface, true, true), true)
+    assert.equal(someRowsEditable(surface, true, false), false, "not without the edit grant")
+    assert.equal(someRowsEditable(surface, false, true), false, "not without a form that writes")
+    assert.equal(someRowsEditable(COMMAND_SURFACES["resources.sensors"], true, true), false, "a surface whose every row edits is the table's own Edit")
   })
 })
 

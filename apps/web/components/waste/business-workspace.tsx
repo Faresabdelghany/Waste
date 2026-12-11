@@ -231,7 +231,7 @@ import { CollectionGroupsEditorDialog } from "@/components/waste/collection-grou
 import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
 import { useBusinessRecordsHydrated, useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
-import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
+import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf, someRowsEditable } from "@/components/waste/commands/command-surfaces"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
 import { projectScopeOfMe } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
@@ -1351,11 +1351,7 @@ export function BusinessWorkspace({
   // M7 of #293: a surface whose rule keeps the generic Edit for some rows (an
   // Application while undecided) offers it in the row's details alone, where
   // the row the rule reads is known.
-  const canEditSomeRecords =
-    offersRowActions &&
-    Boolean(activeModuleFormSchema?.execution) &&
-    hasGrant("edit") &&
-    typeof commandSurface?.genericEdit === "function"
+  const canEditSomeRecords = someRowsEditable(commandSurface, Boolean(activeModuleFormSchema?.execution), hasGrant("edit"))
   // The API has no delete (Issue #81): a switched module's record is
   // deactivated or moved to another status, never soft-deleted, so the
   // action is not offered there — and the store refuses one that arrives
