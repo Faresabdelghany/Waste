@@ -161,8 +161,8 @@ describe("holidayEntryIssue — what the editor refuses, in a sentence", () => {
   const validity = { validFrom: "2026-01-01", validTo: "2026-12-31" }
 
   test("a date that is not on the calendar", () => {
-    assert.equal(holidayEntryIssue(entries, "2026-02-30", validity), "Enter a date as yyyy-mm-dd.")
-    assert.equal(holidayEntryIssue(entries, "", validity), "Enter a date as yyyy-mm-dd.")
+    assert.equal(holidayEntryIssue(entries, "2026-02-30", validity), "Enter the whole date: its day, month and year.")
+    assert.equal(holidayEntryIssue(entries, "", validity), "Enter the whole date: its day, month and year.")
   })
 
   test("a date already on the list — unless it is the entry being edited", () => {
