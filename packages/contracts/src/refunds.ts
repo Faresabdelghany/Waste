@@ -6,7 +6,7 @@
 // names it, or reversed, its reversal riding on it rather than listed beside
 // it. A payer's sources of credit are read with what each holds to refund.
 import { REFUND_REASONS } from "@waste/domain/finance/vocabulary"
-import { PAYEE_ACCOUNT_PATTERN, PAYEE_ACCOUNT_SHAPE, PAYEE_NAME_MAX, REFUND_SOURCES, REFUND_STATUSES } from "@waste/domain/finance/refunds"
+import { ONE_SOURCE, PAYEE_ACCOUNT_PATTERN, PAYEE_ACCOUNT_SHAPE, PAYEE_NAME_MAX, REFUND_SOURCES, REFUND_STATUSES } from "@waste/domain/finance/refunds"
 import * as z from "zod"
 
 import { Currency } from "./codes"
@@ -64,8 +64,8 @@ export const Refund = z.object({
 })
 export type Refund = z.infer<typeof Refund>
 
-/** What a body naming no source, or both, is told. */
-export const ONE_SOURCE = "Name the one source the refund draws on: a payment or a credit note"
+/** What a body naming no source, or both, is told: the domain's sentence. */
+export { ONE_SOURCE }
 
 /**
  * A refund the office records: one source — `paymentId` or `creditNoteId` —

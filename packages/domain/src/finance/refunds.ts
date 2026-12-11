@@ -32,6 +32,9 @@ export type RefundStatus = (typeof REFUND_STATUSES)[number]
 /** What a refund of nothing is told: a refund moves money, and one is undone by its reversal. */
 export const REFUND_MOVES_MONEY = "a refund moves money: undo one by its reversal"
 
+/** What a refund naming no source, or both, is told. */
+export const ONE_SOURCE = "Name the one source the refund draws on: a payment or a credit note"
+
 /** The longest name and account a refund's payee carries: a statement line's name, an IBAN's 34 characters with room for a Danish account. */
 export const PAYEE_NAME_MAX = 140
 

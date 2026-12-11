@@ -434,6 +434,10 @@ _Avoid_: Invoice, settlement
 An issued customer financial document.
 _Avoid_: Settlement, billable event
 
+**Refund**:
+Money the office paid back to a payer out of their credit, recorded once it has gone out and numbered `RF-<n>`: drawn on one payment's money neither allocated nor refunded, or on what a credit note leaves owing once its invoice is paid, never more than that holds. It is a record of its own, never an edit of the payment, and raises the payer's statement toward zero. A wrong one is undone by its reversal until a bank statement's outgoing line naming it shows it paid out. The platform records a refund; it never moves the money.
+_Avoid_: Credit note (a credit note lowers what an invoice owes; a refund pays money back), payout, chargeback, negative payment
+
 **Settlement**:
 The period calculation and record of amounts due to or from a service provider.
 _Avoid_: Invoice, service provider price
