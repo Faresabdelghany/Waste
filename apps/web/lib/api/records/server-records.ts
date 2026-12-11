@@ -86,6 +86,7 @@ import { UNREACHABLE_STATUS, type ApiClient } from "../client"
 import { ApiProblem, BODY_INVALID, genericProblem, isAccountRefusal, isGrantRefusal, labelled, problemOfError, type Problem } from "../problem"
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
+import { WORKSPACES, moduleSpecOfKey } from "@/lib/modules/manifest"
 import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { dayIn } from "@/lib/format/clock"
 
@@ -154,7 +155,14 @@ export const KEPT_ON_API: ModuleState = { ...IDLE, status: "kept-on-api", proble
  * place of rows — a 403 in the API's shape, which ends no session.
  */
 export function notGranted(moduleKey: string): ModuleState {
-  return { ...IDLE, status: "not-granted", problem: genericProblem(403, `Your role does not allow view on ${moduleKey}`) }
+  return { ...IDLE, status: "not-granted", problem: genericProblem(403, notGrantedSentence(moduleKey)) }
+}
+
+/** The sentence beneath: the module as the role matrix names it — its workspace and its label — never its key. */
+export function notGrantedSentence(moduleKey: string): string {
+  const label = moduleSpecOfKey(moduleKey)?.label
+  const workspace = (WORKSPACES as Readonly<Record<string, { label: string } | undefined>>)[moduleKey.split(".")[0] ?? ""]?.label
+  return label === undefined || workspace === undefined ? "Your role is not allowed to view these records." : `Your role is not allowed to view ${workspace} › ${label}.`
 }
 
 export function withNotGranted(state: ServerRecordsState, modules: readonly ServerModule[]): ServerRecordsState {

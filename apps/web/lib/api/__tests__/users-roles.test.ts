@@ -264,8 +264,8 @@ describe("what the pane says while it has no rows on the Pilot", () => {
   })
 
   test("a module the role does not view: the pane says it is not the role's to see, in the store's sentence, and never that a read is out or broke", () => {
-    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "users"), { message: "The users are not shown to your role.", hint: "Your role does not allow view on configure.access" })
-    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "roles"), { message: "The roles are not shown to your role.", hint: "Your role does not allow view on configure.access" })
+    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "users"), { message: "The users are not shown to your role.", hint: "Your role is not allowed to view Configure › Users, Roles & Teams." })
+    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "roles"), { message: "The roles are not shown to your role.", hint: "Your role is not allowed to view Configure › Users, Roles & Teams." })
   })
 })
 
