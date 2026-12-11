@@ -42,7 +42,7 @@ import { actionDecisionShape, actionRecordedSentence } from "@/lib/data/action-d
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
-import { planAheadToggledSentence, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, quickSchemeLicenceDay, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
   clearedFactKeys,
   deriveFormRecord,
@@ -912,6 +912,11 @@ export function BusinessWorkspace({
   const projectRecords = useMemo(
     () => projectRecordsOf(recordsAt(ORGANISATION)),
     [recordsAt],
+  )
+  // The day the quick scheme form's driver is held to their licence on (#178).
+  const schemeLicenceDayOf = useCallback(
+    (values: BusinessFormValues) => quickSchemeLicenceDay(values, projectRecords, apiConfigured),
+    [apiConfigured, projectRecords],
   )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
@@ -2039,6 +2044,7 @@ export function BusinessWorkspace({
           vehicles
             ? getRecords(vehicles.workspaceId, vehicles.module.id)
             : [],
+          schemeLicenceDayOf(values),
         )
       }
       const labelOf = resolved.module.picked?.label
@@ -2047,7 +2053,7 @@ export function BusinessWorkspace({
         label: labelOf ? labelOf(record) : record.name,
       }))
     },
-    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope],
+    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const formInitialValues = useMemo<BusinessFormValues>(() => {
@@ -2311,6 +2317,7 @@ export function BusinessWorkspace({
           vehicles
             ? getRecords(vehicles.workspaceId, vehicles.module.id)
             : [],
+          schemeLicenceDayOf(values),
         )
         if (reason) errors.plannedDriverId = reason
       }
@@ -2327,7 +2334,7 @@ export function BusinessWorkspace({
 
       return errors
     },
-    [agreementsOnApi, editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetRecords, formWrittenId, getRecords, projectScope],
+    [agreementsOnApi, editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetRecords, formWrittenId, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const getFormReviewSummary = useCallback(

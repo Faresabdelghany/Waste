@@ -6,13 +6,15 @@
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { driverOptionLabel, type FleetRecord } from "@/lib/prototype/route-schemes/fleet-profiles"
 import { quickDriverOptions } from "@/lib/prototype/route-schemes/quick-create"
+import type { JudgedDay } from "@waste/domain/planning/checks"
 
 export function driverFormOptions(
   values: Readonly<Partial<BusinessFormValues>>,
   drivers: readonly FleetRecord[],
   vehicles: readonly FleetRecord[],
+  judged?: JudgedDay,
 ): BusinessFormOption[] {
-  return quickDriverOptions(values, drivers, vehicles).map(({ driver, eligible, reason }) => ({
+  return quickDriverOptions(values, drivers, vehicles, judged).map(({ driver, eligible, reason }) => ({
     value: driver.id,
     label: reason ? `${driverOptionLabel(driver)} · ${reason}` : driverOptionLabel(driver),
     ...(eligible ? {} : { disabled: true }),
