@@ -392,7 +392,7 @@ export function fieldInspectionRoutes(deps: RouteDeps) {
       {
         operationId: "getFieldInspectionPhotoObjects",
         summary: "Read URLs for an inspection's photos",
-        description: `A read URL for each of the inspection's photos, in recording order, lasting ${READ_URL_TTL_SECONDS / 60} minutes; a null URL where the private \`proofs\` bucket holds no such object — appended, but never uploaded. No byte passes through the API.`,
+        description: `A read URL for each of the inspection's photos, in recording order, lasting ${READ_URL_TTL_SECONDS / 60} minutes; a null URL where the private \`proofs\` bucket holds no such object — appended but never uploaded, or removed by the nightly purge once the inspection is closed and the photo is older than \`PROOF_RETENTION_DAYS\`. No byte passes through the API.`,
         module: MODULE,
         action: "view",
         transaction: false,
