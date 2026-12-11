@@ -13,7 +13,7 @@
 // fixed for life. Its address is a reserved one no mailbox answers
 // (`.invalid`, RFC 2606), since the column is the account's and unique, and
 // no Login is ever bound to it whatever the address (the hook, migration
-// 0117). It is listed here and never under `/users`.
+// 0123). It is listed here and never under `/users`.
 //
 // Who may: `configure.access`, the module that administers accounts — view,
 // create to make a client or mint a key, edit to change, switch off and on and

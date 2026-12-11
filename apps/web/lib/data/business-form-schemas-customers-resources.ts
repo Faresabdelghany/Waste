@@ -2,6 +2,7 @@ import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
+import { SALES_SCHEMA } from "@/lib/data/sales"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
@@ -1950,6 +1951,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
       },
     ],
   },
+  // The leads and their quotations (M9 of #293): each kind is recorded by its own dialog, beside its words.
+  SALES_SCHEMA,
 ]
 
 export function getCustomerResourceBusinessFormSchema(

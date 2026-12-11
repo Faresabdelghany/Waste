@@ -34,12 +34,15 @@ import { scaleTicket, scaleTicketLine, vehicleTare } from "@waste/db/schema/scal
 import { tankInspection, tankInstallation } from "@waste/db/schema/tanks"
 import {
   billableEvent,
+  invoiceReminder,
   billingRun,
   billingRunExclusion,
   invoice,
   invoiceLine,
   payment,
   paymentAllocation,
+  refund,
+  refundBankLine,
   priceList,
   priceListRow,
   serviceArea,
@@ -50,9 +53,11 @@ import {
   settlement,
   settlementEvent,
   settlementLine,
+  settlementStatement,
   ticketKindProduct,
   weightReview,
 } from "@waste/db/schema/finance"
+import { dunningPolicy, dunningStep } from "@waste/db/schema/dunning"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { accessCredential, siteVisit, siteVisitFraction, visitRule, visitRuleFreeFraction, visitRuleStep } from "@waste/db/schema/site-visits"
 import { containerTypeVehicleType, vehicleType } from "@waste/db/schema/fleet-types"
@@ -84,13 +89,15 @@ import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-ar
 import { defaultTicketTypeRows } from "@waste/db/commands/company-defaults"
 import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEvent, ticketSla, ticketTeamDefault, ticketType, ticketTypeAction, ticketTypeField, ticketTypePermission } from "@waste/db/schema/resolution"
 import { application, applicationDecision } from "@waste/db/schema/applications"
+import { lead, leadActivity, quotation, quotationLine } from "@waste/db/schema/sales"
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
 import { serviceProviderActivity, serviceProviderActivityContainer, serviceProviderActivityFraction } from "@waste/db/schema/service-provider-activities"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
+import { invoiceDelivery } from "@waste/db/schema/invoice-delivery"
 import { withCompany } from "@waste/db/tenant"
 import { normaliseGrants, type Grant } from "@waste/domain/access/grants"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
-import { eq } from "drizzle-orm"
+import { and, eq, isNotNull } from "drizzle-orm"
 
 /**
  * A UUID version 7 for a test row: the clock in the first 48 bits, the version
@@ -339,18 +346,30 @@ export async function grantRole(pool: Database, companyId: string, roleId: strin
  * A driver's absences and a vehicle's unavailability (O6 of #290) go before
  * the drivers and the vehicles they name. The payments' two ledgers (#291 C6)
  * go before `invoice`, as the owner: `payment_allocation` (it names
- * payments, invoices and the allocation it reverses), then `payment`.
+ * payments, invoices and the allocation it reverses), then `payment`. The
+ * refunds' two (#429) go before them: `refund_bank_line` (it names a refund),
+ * then `refund` (it names payments, credit notes and the refund it reverses);
+ * and the documents' deliveries (C16 of #291), which name an invoice and a message.
  */
 export async function dropTenant(pool: Database, companyId: string, owner?: Database): Promise<void> {
   if (owner !== undefined) {
+    // A payment reminder (#291 C17), a ledger naming its invoice and its message, which its fee's event names: the fees, then the reminders, before the invoices.
+    await owner.db.delete(billableEvent).where(and(eq(billableEvent.companyId, companyId), isNotNull(billableEvent.reminderId)))
+    await owner.db.delete(invoiceReminder).where(eq(invoiceReminder.companyId, companyId))
     // A tank's inspections (M11 of #293), a ledger naming the tank and an account.
     await owner.db.delete(tankInspection).where(eq(tankInspection.companyId, companyId))
     await owner.db.delete(importRunRow).where(eq(importRunRow.companyId, companyId))
+    await owner.db.delete(refundBankLine).where(eq(refundBankLine.companyId, companyId))
+    await owner.db.delete(refund).where(eq(refund.companyId, companyId))
     await owner.db.delete(paymentAllocation).where(eq(paymentAllocation.companyId, companyId))
     await owner.db.delete(payment).where(eq(payment.companyId, companyId))
+    // A document's deliveries (C16 of #291), a ledger naming the invoice and its message.
+    await owner.db.delete(invoiceDelivery).where(eq(invoiceDelivery.companyId, companyId))
     await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
     await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
     await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
+    // A closed settlement's statements (#291 C25), a ledger naming the settlement.
+    await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
     await owner.db.delete(settlementEvent).where(eq(settlementEvent.companyId, companyId))
     await owner.db.delete(weightReview).where(eq(weightReview.companyId, companyId))
     await owner.db.delete(planLeg).where(eq(planLeg.companyId, companyId))
@@ -358,6 +377,8 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
     await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
     await owner.db.delete(applicationDecision).where(eq(applicationDecision.companyId, companyId))
+    // A lead's activities (M9 of #293), a ledger naming the lead and an account.
+    await owner.db.delete(leadActivity).where(eq(leadActivity.companyId, companyId))
     await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
     await owner.db.delete(routeMessage).where(eq(routeMessage.companyId, companyId))
     await owner.db.delete(sessionPosition).where(eq(sessionPosition.companyId, companyId))
@@ -380,6 +401,9 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(stockMovement).where(eq(stockMovement.companyId, companyId))
   }
   await withCompany(pool.db, companyId, async (tx: Tx) => {
+    // A dunning policy's steps name its templates, and the policy its fee product (#291 C17): before both.
+    await tx.delete(dunningStep).where(eq(dunningStep.companyId, companyId))
+    await tx.delete(dunningPolicy).where(eq(dunningPolicy.companyId, companyId))
     await tx.delete(weighbridgeTicket).where(eq(weighbridgeTicket.companyId, companyId))
     await tx.delete(scaleTicket).where(eq(scaleTicket.companyId, companyId))
     await tx.delete(vehicleTare).where(eq(vehicleTare.companyId, companyId))
@@ -404,6 +428,10 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(serviceAreaWasteFraction).where(eq(serviceAreaWasteFraction.companyId, companyId))
     await tx.delete(serviceAreaPlanningArea).where(eq(serviceAreaPlanningArea.companyId, companyId))
     await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
+    // The sales pipeline (M9 of #293): a line names a price row, a product and a place, a quotation a lead, an agreement and a customer, a lead a customer — before all of them.
+    await tx.delete(quotationLine).where(eq(quotationLine.companyId, companyId))
+    await tx.delete(quotation).where(eq(quotation.companyId, companyId))
+    await tx.delete(lead).where(eq(lead.companyId, companyId))
     await tx.delete(priceListRow).where(eq(priceListRow.companyId, companyId))
     await tx.delete(ticketKindProduct).where(eq(ticketKindProduct.companyId, companyId))
     // The Pickup Exceptions' rules (M5 of #293): a step names a product, so the ladders go before the products.

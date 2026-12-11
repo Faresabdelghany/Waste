@@ -91,7 +91,9 @@
 // the product it was priced at.
 import type { InvoiceParties } from "@waste/domain/finance/invoice-document"
 import { PAYMENT_REFERENCE_PATTERN } from "@waste/domain/finance/payment"
-import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
+import { PAYEE_ACCOUNT_PATTERN } from "@waste/domain/finance/refunds"
+import type { SettlementStatementLine, SettlementStatementParties } from "@waste/domain/finance/settlement-statement"
+import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, REFUND_REASONS, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
 import { sql } from "drizzle-orm"
@@ -106,6 +108,7 @@ import { exactlyOne, oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps, validity, validPeriod } from "./columns"
 import { customer } from "./customers"
 import { pickup, route, unload } from "./execution"
+import { message } from "./messaging"
 import { company, project, serviceProvider } from "./organisation"
 import { planningArea } from "./planning-areas"
 import { policies } from "./policies"
@@ -412,6 +415,8 @@ export const billableEvent = wms.table(
     /** On a `hire` event (M14 of #293): the container and the placement whose days on site the month charges. */
     containerId: uuid(),
     placementId: uuid(),
+    /** On a `reminder-fee` event (#291 C17): the payment reminder whose fee it charges, the sweep's idempotency key. */
+    reminderId: uuid(),
     /** The outbox event the consumer made it from: a soft uuid, and the idempotency key. */
     sourceEventId: uuid(),
     /** The person on a manual event; null on the consumer's. */
@@ -443,6 +448,7 @@ export const billableEvent = wms.table(
     projectReference(t, [t.scaleTicketLineId], scaleTicketLine),
     projectReference(t, [t.containerId, t.placementId], containerServicePlacement, [containerServicePlacement.containerId, containerServicePlacement.id]),
     projectReference(t, [t.reversesEventId], t as ProjectTable),
+    projectReference(t, [t.reminderId], invoiceReminder),
     tenantReference(t, [t.createdBy], userAccount),
     tenantReference(t, [t.cancelledBy], userAccount),
     tenantReference(t, [t.heldBy], userAccount),
@@ -461,14 +467,14 @@ export const billableEvent = wms.table(
     check(tableObjectName(t.id.table, "amounts_shape", "billableEvent"), sql`${t.netMinor} is null or ${t.netMinor} = (case ${t.kind} when 'reversal' then -1 else 1 end) * ${t.unitPriceMinor}::bigint * ${t.quantity}`),
     // The VAT is the domain's vatOf as SQL: half away from zero, per line. The net is cast first, so the product is numeric and never an `integer` that overflows (#314).
     check(tableObjectName(t.id.table, "vat_shape", "billableEvent"), sql`${t.vatMinor} is null or ${t.vatMinor} = round(${t.netMinor}::numeric * ${t.vatPercent} / 100.0)`),
-    check(tableObjectName(t.id.table, "row_shape", "billableEvent"), sql`${t.priceListRowId} is not null or ${t.blockReason} is not null or ${t.kind} in ('manual', 'reversal')`),
+    check(tableObjectName(t.id.table, "row_shape", "billableEvent"), sql`${t.priceListRowId} is not null or ${t.blockReason} is not null or ${t.kind} in ('manual', 'reversal', 'reminder-fee')`),
     check(tableObjectName(t.id.table, "override_shape", "billableEvent"), sql`(${t.kind} = 'manual' and ${t.priceListRowId} is null and ${t.blockReason} is null) = (${t.overrideReason} is not null)`),
     // A pickup names its route: Postgres leaves a composite key with a null member unchecked.
     check(tableObjectName(t.id.table, "pickup_shape", "billableEvent"), sql`${t.pickupId} is null or ${t.routeId} is not null`),
     // What each kind names: a pickup its pickup, a ticket its ticket, a manual event neither and its person, a reversal the event it undoes and nothing of its own, with a net that is there and zero or less — a reversal is never blocked, and `null <= 0` is not false, so the null is refused by name — a recurring charge its subscription alone, a job its stop (M14 of #293), a hire its subscription and its placement, a Pickup Exception's charge its pickup (#293 M5), a recycling-centre visit's its visit (#393), and a weight charge its Unload and its stop (O28 of #290).
     check(
       tableObjectName(t.id.table, "kind_shape", "billableEvent"),
-      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'visit' then ${t.visitId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
+      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'visit' then ${t.visitId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'reminder-fee' then ${t.reminderId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
     ),
     // Only a Pickup Exception's charge names its evidence (#293 M5).
     check(tableObjectName(t.id.table, "evidence_shape", "billableEvent"), sql`${t.evidenceProofId} is null or ${t.kind} = 'pickup-exception'`),
@@ -476,12 +482,14 @@ export const billableEvent = wms.table(
     check(tableObjectName(t.id.table, "visit_shape", "billableEvent"), sql`${t.visitId} is null or ${t.kind} = 'visit'`),
     // Only a weight charge names its Unload, and it carries its share of the weight with it (O28 of #290).
     check(tableObjectName(t.id.table, "weight_shape", "billableEvent"), sql`(${t.kind} = 'weight') = (${t.unloadId} is not null) and (${t.kind} in ('weight', 'scale-ticket')) = (${t.weightKg} is not null)`),
+    // A reminder fee (#291 C17) names its reminder, and only it does.
+    check(tableObjectName(t.id.table, "reminder_shape", "billableEvent"), sql`(${t.kind} = 'reminder-fee') = (${t.reminderId} is not null)`),
     // A window line's charge (M16b of #293) names its line, and only it does.
     check(tableObjectName(t.id.table, "scale_ticket_shape", "billableEvent"), sql`(${t.kind} = 'scale-ticket') = (${t.scaleTicketLineId} is not null)`),
-    // An event is a person's or the consumer's, never both and never neither; a recurring charge and a hire are the billing run's, neither (#291 C2, M14 of #293).
+    // An event is a person's or the consumer's, never both and never neither; a recurring charge and a hire are the billing run's, and a reminder fee the dunning sweep's, neither (#291 C2, M14 of #293, #291 C17).
     check(
       tableObjectName(t.id.table, "origin_shape", "billableEvent"),
-      sql`case when ${t.kind} in ('subscription', 'hire') then ${t.createdBy} is null and ${t.sourceEventId} is null else (${t.createdBy} is null) = (${t.sourceEventId} is not null) end`,
+      sql`case when ${t.kind} in ('subscription', 'hire', 'reminder-fee') then ${t.createdBy} is null and ${t.sourceEventId} is null else (${t.createdBy} is null) = (${t.sourceEventId} is not null) end`,
     ),
     // A recurring charge and a hire carry their period, its charged days and the period's, and nothing else does; at least a day charged, at most the period's; and a hire alone its placement, with its container, since a key with a null member goes unchecked.
     check(
@@ -503,6 +511,8 @@ export const billableEvent = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "subscription_charge_idx", "billableEvent")).on(t.companyId, t.subscriptionId, t.chargePeriodFrom).where(sql`${t.kind} = 'subscription'`),
     // The run's key for a hire (M14 of #293): one per placement and month, so a run again charges no day twice. A cancelled charge keeps its key, as a recurring charge's does (#291 C2): the office's cancel is never undone by the next run, and a month cancelled by mistake is entered again by hand.
     uniqueIndex(tableObjectName(t.companyId.table, "hire_charge_idx", "billableEvent")).on(t.companyId, t.placementId, t.chargePeriodFrom).where(sql`${t.kind} = 'hire'`),
+    // The sweep's key for a reminder fee (#291 C17): one per reminder, so a sweep again charges nothing twice; the index the reference reads too.
+    uniqueIndex(tableObjectName(t.companyId.table, "reminder_fee_idx", "billableEvent")).on(t.companyId, t.reminderId).where(sql`${t.reminderId} is not null`),
     // The run's selection: a project's events by service date.
     tenantIndex(t, t.projectId, t.serviceDate),
     tenantIndex(t, t.agreementId),
@@ -813,6 +823,67 @@ export const settlementEvent = wms.table(
   ],
 )
 
+/**
+ * A closed settlement's statement (#291 C25): the document its provider is
+ * told, issued by the worker's consumer of `settlement-closed` once per close
+ * — `source_event_id`, the event it was issued from, once per company — and
+ * numbered in the company's self-billing series (`SB-<n>`), which the rows
+ * keep (`nextNumberOf`) rather than a counter on the company. A ledger, so
+ * what the settlement's lines and both parties were at the close is frozen
+ * here: a reopening and a recalculation replace the lines, and the provider or
+ * the company may be renamed, while a statement issued stays as it was. A
+ * reopened settlement's statement is superseded by the next close's, a
+ * reading over the rows rather than a column.
+ */
+export const settlementStatement = wms.table(
+  "settlement_statement",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    settlementId: uuid().notNull(),
+    /** The `settlement-closed` outbox event it was issued from: a soft id, as a ticket's `source_event_id` is, since the outbox row joins nothing. */
+    sourceEventId: uuid().notNull(),
+    /** The company's self-billing series, `SB-<n>` on the wire; unbroken, numbered under the company's row lock. */
+    number: integer().notNull(),
+    /** The day of the close on the project's clock. */
+    issuedOn: date().notNull(),
+    /** The period's first and last day, both inside it: the settlement's `valid_from`, and the day before its `valid_to`. */
+    periodFrom: date().notNull(),
+    periodTo: date().notNull(),
+    currency: text().notNull(),
+    lineCount: integer().notNull(),
+    netMinor: total().notNull(),
+    /** Who closed the settlement. */
+    closedBy: uuid().notNull(),
+    /** The provider, the company and the award as they stood at issue. */
+    parties: jsonb().$type<SettlementStatementParties>().notNull(),
+    /** The settlement's lines as they stood at the close, each with its product's invoice name and its day, in event order. */
+    lines: jsonb().$type<SettlementStatementLine[]>().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.settlementId], settlement),
+    tenantReference(t, [t.closedBy], userAccount),
+    tenantUnique(t, t.number),
+    positive(t.number),
+    check(tableObjectName(t.id.table, "period_shape", "settlementStatement"), sql`${t.periodTo} >= ${t.periodFrom}`),
+    // The parties are three objects, the lines an array of as many as the count says.
+    check(
+      tableObjectName(t.id.table, "parties_shape", "settlementStatement"),
+      sql`jsonb_typeof(${t.parties} -> 'provider') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'company') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'serviceArea') is not distinct from 'object'`,
+    ),
+    check(tableObjectName(t.id.table, "lines_shape", "settlementStatement"), sql`jsonb_typeof(${t.lines}) = 'array' and jsonb_array_length(${t.lines}) = ${t.lineCount}`),
+    // One statement per close: the consumer's idempotency key, a redelivery's insert meeting it.
+    uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "settlementStatement")).on(t.companyId, t.sourceEventId),
+    // A settlement's statements in issue order: leads with the settlement, so it is the reference's index too.
+    index(tableObjectName(t.companyId.table, "settlement_id_idx", "settlementStatement")).on(t.companyId, t.settlementId, t.id),
+    tenantIndex(t, t.projectId),
+    tenantIndex(t, t.closedBy),
+  ],
+)
+
 export const weightReview = wms.table(
   "weight_review",
   {
@@ -954,6 +1025,144 @@ export const paymentAllocation = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "reverses_allocation_id_idx", "paymentAllocation")).on(t.companyId, t.reversesAllocationId).where(sql`${t.reversesAllocationId} is not null`),
     tenantIndex(t, t.paymentId),
     tenantIndex(t, t.invoiceId),
+    tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * A payment reminder sent (#291 C17): the overdue invoice, its policy step,
+ * the day on the project's clock it was sent, what the invoice still owed
+ * then, the fee it charged and the message that carried it. A ledger: a
+ * reminder sent is never unsent, and its fee is a `reminder-fee` Billable
+ * Event naming it, which the office cancels like any other. One row per
+ * invoice and step is the sweep's idempotency key: a sweep that overlaps
+ * another, or runs again, reminds no invoice of a step twice. The fee's
+ * currency is the invoice's.
+ */
+export const invoiceReminder = wms.table(
+  "invoice_reminder",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    invoiceId: uuid().notNull(),
+    /** The policy's step it was sent as, from 1. */
+    position: integer().notNull(),
+    remindedOn: date().notNull(),
+    outstandingMinor: total().notNull(),
+    currency: text().notNull(),
+    feeMinor: integer().notNull(),
+    messageId: uuid().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.invoiceId], invoice),
+    projectReference(t, [t.messageId], message),
+    projectKey(t),
+    unique(tableObjectName(t.companyId.table, "invoice_position_key", "invoiceReminder")).on(t.companyId, t.invoiceId, t.position),
+    positive(t.position),
+    check(tableObjectName(t.id.table, "outstanding_positive", "invoiceReminder"), sql`${t.outstandingMinor} > 0`),
+    check(tableObjectName(t.id.table, "fee_not_negative", "invoiceReminder"), sql`${t.feeMinor} >= 0`),
+    tenantIndex(t, t.messageId),
+  ],
+)
+
+/**
+ * Money paid back to a payer out of its credit (#429): an outgoing payment,
+ * its own ledger row and never an edit of the payment it refunds. It draws on
+ * exactly one source, a payment's remainder or what a credit note leaves
+ * owing to the payer, and takes its project, payer and currency from it; the
+ * API holds it to at most what the source holds under the project's row lock,
+ * then the issuing run's, then the company's for its number (`RF-<n>`, one
+ * past the company's highest). A refund recorded by mistake is undone by a
+ * negative row naming it, once, numbered by nothing. `payee_name`,
+ * `payee_account` and `note` are personal data the GDPR slice (#381) keeps
+ * and erases with the customer's.
+ */
+export const refund = wms.table(
+  "refund",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    /** The company's refund series; null on a reversal, which is named by the refund it undoes. */
+    number: integer(),
+    /** The payer, its source's; null where the source is a payment nobody's. */
+    customerId: uuid(),
+    /** Positive pays out, negative undoes the refund it reverses. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    /** The day it was paid out; a reversal's, the day it was undone. */
+    refundedOn: date().notNull(),
+    paymentId: uuid(),
+    creditNoteId: uuid(),
+    reason: text({ enum: REFUND_REASONS }).notNull(),
+    note: text(),
+    payeeName: text(),
+    payeeAccount: text(),
+    reversesRefundId: uuid(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    tenantReference(t, [t.customerId], customer),
+    projectReference(t, [t.paymentId], payment),
+    projectReference(t, [t.creditNoteId], invoice),
+    projectReference(t, [t.reversesRefundId], t as ProjectTable),
+    tenantReference(t, [t.recordedBy], userAccount),
+    projectKey(t),
+    tenantUnique(t, t.number),
+    oneOf(t.reason),
+    exactlyOne(t, "source", [t.paymentId, t.creditNoteId]),
+    check(tableObjectName(t.id.table, "amount_shape", "refund"), sql`${t.amountMinor} <> 0 and (${t.amountMinor} < 0) = (${t.reversesRefundId} is not null) and ${t.reversesRefundId} <> ${t.id}`),
+    check(tableObjectName(t.id.table, "number_shape", "refund"), sql`(${t.number} is null) = (${t.reversesRefundId} is not null) and (${t.number} is null or ${t.number} > 0)`),
+    check(tableObjectName(t.id.table, "payee_account_shape", "refund"), sql`${t.payeeAccount} is null or ${t.payeeAccount} ~ ${sql.raw(`'${PAYEE_ACCOUNT_PATTERN}'`)}`),
+    // A refund is reversed once.
+    uniqueIndex(tableObjectName(t.companyId.table, "reverses_refund_id_idx", "refund")).on(t.companyId, t.reversesRefundId).where(sql`${t.reversesRefundId} is not null`),
+    tenantIndex(t, t.customerId),
+    tenantIndex(t, t.paymentId),
+    tenantIndex(t, t.creditNoteId),
+    tenantIndex(t, t.projectId, t.refundedOn),
+    tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * The bank statement's outgoing line that paid a refund out (#429), as the
+ * bank gave it: the way an incoming line becomes a payment, matched by the
+ * refund's label. One line per refund and one row per line of the company's
+ * statements, so a statement imported twice adds nothing. A ledger: the
+ * refund reads paid out from it. `reference` and `line_text` are what the
+ * bank said about the payee, personal data for the GDPR slice (#381).
+ */
+export const refundBankLine = wms.table(
+  "refund_bank_line",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    refundId: uuid().notNull(),
+    bookedOn: date().notNull(),
+    /** Negative: money out. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    reference: text(),
+    lineText: text(),
+    /** The line's key (@waste/domain/finance/payments, `bankLineKey`). */
+    bankLineKey: text().notNull(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.refundId], refund),
+    tenantReference(t, [t.recordedBy], userAccount),
+    check(tableObjectName(t.id.table, "amount_outgoing", "refundBankLine"), sql`${t.amountMinor} < 0`),
+    uniqueIndex(tableObjectName(t.companyId.table, "bank_line_key_idx", "refundBankLine")).on(t.companyId, t.bankLineKey),
+    // A refund is paid out by one line.
+    uniqueIndex(tableObjectName(t.companyId.table, "refund_id_idx", "refundBankLine")).on(t.companyId, t.refundId),
     tenantIndex(t, t.recordedBy),
   ],
 )

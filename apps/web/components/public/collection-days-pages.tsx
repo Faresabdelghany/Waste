@@ -129,7 +129,7 @@ function SearchResults({ slug, embed, language, view }: { slug: string; embed: b
           <ul lang={language} className="mt-3 divide-y divide-border rounded-lg border border-border bg-card text-card-foreground">
             {view.addresses.map((match) => (
               <li key={match.id}>
-                <Link href={calendarHrefOf(slug, { embed, addressId: match.id })} className="block px-4 py-3 text-base font-medium hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none">
+                <Link href={calendarHrefOf(slug, { embed, addressId: match.id })} className="block px-4 py-3 text-base font-medium hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
                   {match.address}
                 </Link>
               </li>

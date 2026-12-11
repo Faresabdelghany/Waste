@@ -40,6 +40,7 @@ import { holidayListRoutes } from "./routes/holiday-lists"
 import { importRoutes } from "./routes/imports"
 import { integrationRoutes } from "./routes/integrations"
 import { invoiceRoutes } from "./routes/invoices"
+import { leadRoutes } from "./routes/leads"
 import { lifecycleRoutes } from "./routes/lifecycle"
 import { liveRoutes } from "./routes/live"
 import { maintenanceRoutes } from "./routes/maintenance"
@@ -48,6 +49,7 @@ import { messageTemplateRoutes } from "./routes/message-templates"
 import { messageRoutes } from "./routes/messages"
 import { moveRoutes } from "./routes/moves"
 import { notificationRuleRoutes } from "./routes/notification-rules"
+import { dunningRoutes } from "./routes/dunning"
 import { notificationRoutes } from "./routes/notifications"
 import { outboundLoadRoutes } from "./routes/outbound-loads"
 import { paymentRoutes } from "./routes/payments"
@@ -63,6 +65,8 @@ import { proofObjectRoutes } from "./routes/proof-objects"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
+import { quotationRoutes } from "./routes/quotations"
+import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
 import { rightSizingRoutes } from "./routes/right-sizing"
 import { roleRoutes } from "./routes/roles"
@@ -107,6 +111,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   meRoutes,
   notificationRoutes,
   notificationRuleRoutes,
+  dunningRoutes,
   companyRoutes,
   projectRoutes,
   serviceProviderRoutes,
@@ -128,6 +133,8 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   agreementRoutes,
   moveRoutes,
   applicationRoutes,
+  leadRoutes,
+  quotationRoutes,
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,
@@ -196,6 +203,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   billingRunRoutes,
   invoiceRoutes,
   paymentRoutes,
+  refundRoutes,
   settlementRoutes,
   weightControlRoutes,
   reportRoutes,

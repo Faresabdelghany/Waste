@@ -27,5 +27,14 @@ export const messageLine = (message: RouteMessage, timezone: string | undefined)
   fromDriver: message.author === "driver",
 })
 
+/**
+ * Whether a route's details show its thread to the account signed in: the
+ * office's, never a Service Provider's. The thread has two doors, the
+ * office's and the driver's; the office's is fenced by project, and a
+ * provider's account works in none, so the API answers its read and its send
+ * as a route that is not there (404).
+ */
+export const routeMessagesShown = (account: { provider: boolean }): boolean => !account.provider
+
 /** Why a draft is not sent yet, or null where it may be. */
 export const draftRefusal = routeMessageIssue

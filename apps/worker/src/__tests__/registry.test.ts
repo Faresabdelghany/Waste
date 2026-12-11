@@ -23,9 +23,11 @@ import type { Job } from "pg-boss"
 
 import { isCronExpression } from "../runtime/boss"
 import { CONSUMERS, JOBS, relay } from "../jobs"
+import { deliverInvoices } from "../finance/deliver-invoices"
 import { applyPauseGrants } from "../registry/apply-pause-grants"
 import { alertRulesJob } from "../resolution/alert-rules"
 import { countEmptyings } from "../resolution/count-emptyings"
+import { issueSettlementStatements } from "../finance/issue-settlement-statements"
 import { updatableOptions } from "../runtime/definition"
 import { heartbeat } from "../runtime/heartbeat"
 import { generateRoutes } from "../planning/generate-routes"
@@ -53,6 +55,10 @@ const customerNoticeQueues = CUSTOMER_NOTICE_KINDS.map((kind) => consumerQueue(k
 const registryQueues = [consumerQueue("application-decided", "registry")]
 /** The counting rules' two (#547 of #544): an emptying completed, or corrected to completed. */
 const countingQueues = [consumerQueue("pickup-completed", "counting"), consumerQueue("pickup-corrected", "counting")]
+// Invoice delivery's one (C16 of #291).
+const deliveryQueues = [consumerQueue("invoice-issued", "invoice-delivery")]
+/** The settlement statements' one (#291 C25): a closed settlement's statement, issued. */
+const statementQueues = [consumerQueue("settlement-closed", "finance")]
 
 describe("the job registry", () => {
   test("names every queue once", () => {
@@ -105,7 +111,7 @@ describe("the job registry", () => {
       assert.equal(job.queueOptions?.deadLetter, OUTBOX_DEAD_QUEUE, `${job.queue}: a consumer's queue dead-letters to outbox.dead, so a poison job is kept for a redrive and not lost with its retention`)
       assert.equal(job.queueOptions?.retentionSeconds, CONSUMED_RETENTION_SECONDS, `${job.queue}: a consumed queue keeps a job a fortnight`)
     }
-    assert.deepEqual([...consumed].sort(), [...resolutionQueues, ...financeQueues, ...notificationQueues, ...customerNoticeQueues, ...registryQueues, ...countingQueues].sort(), "the six consumers take Resolution's kinds, Finance's, the staff notices' two, the customer notices' four, the Registry's one and the counting rules' two, and nothing else is consumed")
+    assert.deepEqual([...consumed].sort(), [...resolutionQueues, ...financeQueues, ...notificationQueues, ...customerNoticeQueues, ...registryQueues, ...countingQueues, ...deliveryQueues, ...statementQueues].sort(), "the eight consumers take Resolution's kinds, Finance's, the staff notices' two, the customer notices' four, the Registry's one, the counting rules' two, invoice delivery's one and the settlement statements' one, and nothing else is consumed")
     assert.ok(!consumed.includes(OUTBOX_DEAD_QUEUE), "nobody works the dead-letter queue: an operator redrives it")
   })
 
@@ -154,12 +160,15 @@ describe("the job registry", () => {
       ...customerNoticeQueues,
       ...registryQueues,
       ...countingQueues,
+      ...deliveryQueues,
+      ...statementQueues,
       "finance.run-billing",
       "execution.purge-proof-objects",
       "resolution.alert-rules",
       "execution.purge-positions",
       "messaging.send",
       "messaging.collection-reminders",
+      "finance.dunning",
       "customers.propose-right-sizing",
     ])
   })
@@ -182,6 +191,7 @@ describe("the job registry", () => {
         "execution.purge-positions": { schedule: "40 3 * * *", deleteAfterSeconds: 604_800 },
         "messaging.send": { schedule: null, deleteAfterSeconds: null },
         "messaging.collection-reminders": { schedule: "7 * * * *", deleteAfterSeconds: 86_400 },
+        "finance.dunning": { schedule: "23 * * * *", deleteAfterSeconds: 86_400 },
         "customers.propose-right-sizing": { schedule: "23 3 * * *", deleteAfterSeconds: 604_800 },
       },
     )
@@ -267,7 +277,7 @@ describe("the job registry", () => {
     )
     // What the consumers inherit is the consumed kinds' own queues, each published; the rest wait for a consumer under retention, and the dead-letter queue for an operator.
     const inherited = [...new Set(JOBS.flatMap((job) => (job.inherits === undefined ? [] : [job.inherits])))]
-    assert.deepEqual(inherited.sort(), [...new Set([...RESOLUTION_EVENT_KINDS, ...FINANCE_EVENT_KINDS, ...NOTIFICATION_EVENTS, ...CUSTOMER_NOTICE_KINDS, "application-decided" as const])].map(outboxQueue).sort())
+    assert.deepEqual(inherited.sort(), [...new Set([...RESOLUTION_EVENT_KINDS, ...FINANCE_EVENT_KINDS, ...NOTIFICATION_EVENTS, ...CUSTOMER_NOTICE_KINDS, "application-decided" as const, "invoice-issued" as const, "settlement-closed" as const])].map(outboxQueue).sort())
     for (const queue of inherited) assert.ok(published.includes(queue), queue)
     assert.ok(published.includes(OUTBOX_DEAD_QUEUE), "the dead-letter queue is published and worked by nobody")
     assert.ok(worked.has(ROUTING_OPTIMISE_QUEUE) && !published.includes(ROUTING_OPTIMISE_QUEUE), "the API sends optimiser Plans (#170) to a queue with a worker of its own (#171), which nobody publishes to hold it open")
@@ -278,6 +288,16 @@ describe("the job registry", () => {
     assert.deepEqual(applyPauseGrants.map((job) => [job.queue, job.inherits, job.startsFresh]), [["outbox.application-decided.registry", "outbox.application-decided", true]])
     assert.deepEqual(ROUTES.get("application-decided"), ["outbox.application-decided.registry"], "the relay sends a decision to it from the first start")
     assert.equal(openTickets.some((job) => job.startsFresh === true) || recordBillableEvents.some((job) => job.startsFresh === true), false, "the others take their kinds' backlog")
+  })
+
+  test("holds invoice delivery's consumer (C16 of #291): one entry on outbox.invoice-issued.invoice-delivery that starts fresh, so the documents issued before it ran are not e-mailed on the day it is deployed", () => {
+    assert.deepEqual(deliverInvoices.map((job) => [job.queue, job.inherits, job.startsFresh]), [["outbox.invoice-issued.invoice-delivery", "outbox.invoice-issued", true]])
+    assert.deepEqual(ROUTES.get("invoice-issued"), ["outbox.invoice-issued.invoice-delivery"], "the relay sends an issued document to it, its one consumer")
+  })
+
+  test("holds the settlement statements' consumer (#291 C25): one entry on outbox.settlement-closed.finance that takes the backlog, so every close still standing when it first runs gets its statement", () => {
+    assert.deepEqual(issueSettlementStatements.map((job) => [job.queue, job.inherits, job.startsFresh]), [["outbox.settlement-closed.finance", "outbox.settlement-closed", undefined]])
+    assert.deepEqual(ROUTES.get("settlement-closed"), ["outbox.settlement-closed.finance"])
   })
 
   test("holds the counting rules' consumer (#547 of #544): one entry each on outbox.pickup-completed.counting and outbox.pickup-corrected.counting, starting fresh, sent each stop after Finance and the customer notices", () => {

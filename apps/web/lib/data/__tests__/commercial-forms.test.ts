@@ -24,6 +24,9 @@ import { explainQuery, priceListAdapter, priceRowAdapter, productAdapter } from 
 import { customerAdapter } from "../../api/records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
+import { filledRuleBreaks } from "../business-form-records"
+import { getBusinessFormSchema } from "../business-form-schemas"
+import { CREDIT_A_LINE } from "../commercial"
 import { type BusinessRecord } from "../business-modules"
 import {
   blankNone,
@@ -45,6 +48,7 @@ import {
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
+  invoiceMatchesPayment,
   remainingByLine,
   RUN_BILLING_FORM,
   updatePriceListRecord,
@@ -63,7 +67,7 @@ const agreement: Agreement = { id: "01a0d2a4-a280-7012-8000-000000000001", ...ST
 const product: Product = { id: "01a0d2a4-a280-700a-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Residual waste · 240L bin", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: bin240.id, wasteFractionId: residual.id, serviceFrequencyId: null, invoiceName: null, invoiceCode: null, vatPercent: 25, freeDays: null }
 const list: PriceList = { id: "01a0d2a4-a280-7028-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "PL-Copenhagen-2026", name: "PL-Copenhagen-2026", currency: "DKK", isDefault: true, notes: null, validFrom: "2026-01-01", validTo: null }
 const AREA = "01a0d2a4-a280-7015-8000-000000000001"
-const invoice: Invoice = { id: "01a0d2a4-a280-7080-8000-000000000001", recordedAt: STAMPS.createdAt, projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: null, creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 60000, vatMinor: 15000, grossMinor: 75000, issuedBy: null, paymentReference: null, paidMinor: 0, outstandingMinor: 75000, paymentStatus: "open" }
+const invoice: Invoice = { id: "01a0d2a4-a280-7080-8000-000000000001", recordedAt: STAMPS.createdAt, projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: null, creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 60000, vatMinor: 15000, grossMinor: 75000, issuedBy: null, paymentReference: null, paidMinor: 0, outstandingMinor: 75000, paymentStatus: "open", delivery: null }
 
 const bare = (): MappingContext => ({ resolve: NOTHING_RESOLVED, now: NOW })
 const moduleOf = (records: BusinessRecord[], ids: string[]) => loaded({ records, serverIds: new Map(records.map((record, index) => [record.id, ids[index]])) }, 1)
@@ -186,10 +190,52 @@ describe("the Price Engine's Pilot forms", () => {
     const form = creditNoteForm(invoiceRecord, detail, remaining)
     offersExactly(form, ["reason", "note", "scope", creditLineField(line.id)])
     assert.equal(form.sections[1].fields[0].max, 2)
+    // Naming the lines and naming none is told at the lines before anything is sent; crediting every line needs none named.
+    const named = form.validationRules?.find((rule) => rule.type === "filled")
+    assert.ok(named !== undefined && named.type === "filled")
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "" }), [creditLineField(line.id)])
+    assert.equal(named.message, CREDIT_A_LINE)
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "1" }), [])
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "all" }), [])
     const all = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "duplicate", note: "", scope: "all" }, 1), context))
     assert.ok(CreditNoteCreate.safeParse(all.body).success)
     const partial = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "quantity-correction", note: "One", scope: "lines", [creditLineField(line.id)]: "1" }, 1), context))
     assert.deepEqual(partial.body, { reason: "quantity-correction", note: "One", lines: [{ lineId: line.id, quantity: 1 }] })
     assert.ok(CreditNoteCreate.safeParse(partial.body).success)
+  })
+})
+
+describe("the invoices' list", () => {
+  test("its banner names only what an invoice offers: a run issues it, its details download it and credit it", () => {
+    const reason = getBusinessFormSchema("commercial", "invoices")?.disabledReason ?? ""
+    assert.match(reason, /Billing Runs/)
+    assert.match(reason, /PDF/)
+    assert.match(reason, /credit note/)
+    // No developer's wording, and no command the invoice's details do not offer.
+    for (const word of [/Generic creation/i, /cancel/i, /send/i]) assert.doesNotMatch(reason, word)
+  })
+})
+
+describe("Match to invoice", () => {
+  const payment = { submittedValues: { projectId: "p", customerId: "customer-a", currency: "DKK" } }
+  const invoice = (submittedValues: BusinessFormValues, payment = "Open") => ({ submittedValues, facts: { Payment: payment } })
+  const owing = { kind: "invoice", customerId: "customer-a", currency: "DKK" }
+
+  test("offers the payer's invoices in the payment's currency that still owe", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing)), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Partially paid")), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Overdue")), true)
+  })
+
+  test("never another payer's, another currency's, a credit note or a settled invoice: the API refuses each", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, customerId: "customer-b" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, currency: "EUR" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, kind: "credit-note" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Paid")), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Credited")), false)
+  })
+
+  test("a payment naming no payer yet may be matched to any payer's invoice", () => {
+    assert.equal(invoiceMatchesPayment({ submittedValues: { currency: "DKK" } }, invoice({ ...owing, customerId: "customer-b" })), true)
   })
 })

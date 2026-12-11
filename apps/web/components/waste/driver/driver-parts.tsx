@@ -2,14 +2,33 @@
 
 import Link from "next/link"
 import type { ComponentProps, MouseEvent } from "react"
-import { ClockCounterClockwise, X } from "@phosphor-icons/react/dist/ssr"
+import { CheckCircle, ClockCounterClockwise, X } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
+import { statusToneClasses } from "@/components/ui/status-badge"
 import { useDriverAppState } from "@/components/waste/driver/driver-app-provider"
 import type { RouteProgress } from "@waste/contracts/routes"
 import { count } from "@waste/domain/text"
 import type { Rejection } from "@/lib/driver/driver-app"
-import { keptNotice } from "@/lib/driver/route-view"
+import { keptNotice, tapConfirmation, type ConfirmedTap } from "@/lib/driver/route-view"
+
+/** A problem reported or an unload recorded, confirmed: saved on the phone while it waits, then done once the server has it (`tapConfirmation`); a rejection says its own sentence instead. */
+export function TapConfirmation({ tap, onDismiss }: { tap: ConfirmedTap | null; onDismiss: () => void }) {
+  const { waiting, rejections } = useDriverAppState()
+  const line = tap === null ? null : tapConfirmation(tap, waiting, rejections)
+  if (line === null) return null
+  return (
+    <div role="status" className={`flex items-start justify-between gap-2 rounded-lg px-3 py-2 text-sm ${statusToneClasses.success}`}>
+      <span className="flex items-start gap-2">
+        <CheckCircle aria-hidden className="mt-0.5 shrink-0" />
+        {line}
+      </span>
+      <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={onDismiss}>
+        <X aria-hidden />
+      </Button>
+    </div>
+  )
+}
 
 /** The sentences the server answered rejected commands with, each dismissible. */
 export function RejectionList({ rejections, onDismiss }: { rejections: readonly Rejection[]; onDismiss: (commandId: string) => void }) {
@@ -19,7 +38,7 @@ export function RejectionList({ rejections, onDismiss }: { rejections: readonly 
       {rejections.map((rejection) => (
         <li key={rejection.commandId} role="alert" className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           <span>{rejection.sentence}</span>
-          <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={() => onDismiss(rejection.commandId)}>
+          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Dismiss" onClick={() => onDismiss(rejection.commandId)}>
             <X aria-hidden />
           </Button>
         </li>

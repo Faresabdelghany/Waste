@@ -104,6 +104,14 @@ _Avoid_: Request, case (that is a Ticket), exemption (that is one kind)
 The office's verdict on an Application: granted, partly granted or refused, with what it holds the customer to, the period a grant is in force, and how to appeal anything less than a grant in full. Appended, never rewritten: an appeal reopens the Application and the next Decision follows the last.
 _Avoid_: Approval (a controlled change's), ruling
 
+**Lead**:
+A prospect the office is working to win, in one project: who they are, as the Customer made from them would carry it, where they came from, and the calls, e-mails, meetings and site visits recorded on them. Open, qualified, won or lost; won only by a Quotation's acceptance, which makes the Customer or names the one the lead already was.
+_Avoid_: Prospect (as a record), opportunity, deal, contact (that is a Customer's)
+
+**Quotation**:
+An offer to a Lead: products at places, each priced by the Price Engine on the day service would start and frozen with the row that won, and the first day the offer no longer stands. Drafted, sent, then accepted, declined or withdrawn; expired is a reading of its validity, never a status. Its acceptance converts it into a Customer, an Agreement and its Subscriptions.
+_Avoid_: Quote (in UI copy), offer, estimate, proposal (that is a right-sizing's)
+
 **Service frequency**:
 The promised collection cadence — a small reusable, project-scoped frequency record (collections per week plus weeks or days between) referenced by containers and products; agreements store none of their own and display what the assigned container inherits. It constrains scheme recurrence, never generates dates.
 _Avoid_: Pickup setting, billing frequency, recurrence (the scheme's cadence)
@@ -419,7 +427,7 @@ An e-mail to one of the company's own User Accounts that it asked for in Setting
 _Avoid_: Notification, alert e-mail (an Alert is the condition, not the e-mail)
 
 **Customer Notice**:
-A Message a project sends a Customer on its own account when something happens to them — a Bulky Booking booked, cancelled, collected or not collected; a reminder the afternoon before a scheduled collection; the office's reply on a Ticket naming them, and its completion; a Route of theirs cancelled or running late — from the service Message Template its notification rule names for that notice. The rule is the opt-in: a notice no rule names is never sent, and there is no default text. Consent is honoured as for any service Message. The two about a Route are broadcasts: they reach the Customers its stops serve, within the notification Planning Areas the rule names, or the whole Project where it names none.
+A Message a project sends a Customer on its own account when something happens to them — a Bulky Booking booked, cancelled, collected or not collected; a reminder the afternoon before a scheduled collection; the office's reply on a Ticket naming them, and its completion; a Route of theirs cancelled or running late — from the service Message Template its notification rule names for that notice. The rule is the opt-in: a notice no rule names is never sent, and there is no default text. Consent is honoured as for any service Message. The two about a Route are broadcasts: they reach the Customers its stops serve, within the notification Planning Areas the rule names, or the whole Project where it names none. The rules also hold the two billing notices, an Invoice or a credit note issued, whose template is a billing one: each is an Invoice Delivery.
 _Avoid_: Notification, alert, automatic e-mail, push
 
 **Alert**:
@@ -458,9 +466,25 @@ _Avoid_: Invoice, settlement
 An issued customer financial document.
 _Avoid_: Settlement, billable event
 
+**Invoice Delivery**:
+One e-mail of an issued Invoice or credit note to its payer, with the document as a PDF: queued as it is issued where the project's notification rule maps the notice (invoice issued, credit note issued) to a billing Message Template, or when the office sends it again. It goes to the payer's billing Contact Person, else the payer's own address, and reads as sending, sent or failed — failed with why, where its Message failed or none could be queued. A billing Message, owed whatever the payer chose about service messages.
+_Avoid_: Invoice sending, dispatch (a Route's), e-invoice (OIOUBL, not this)
+
+**Refund**:
+Money the office paid back to a payer out of their credit, recorded once it has gone out and numbered `RF-<n>`: drawn on one payment's money neither allocated nor refunded, or on what a credit note leaves owing once its invoice is paid, never more than that holds. It is a record of its own, never an edit of the payment, and raises the payer's statement toward zero. A wrong one is undone by its reversal until a bank statement's outgoing line naming it shows it paid out. The platform records a refund; it never moves the money.
+_Avoid_: Credit note (a credit note lowers what an invoice owes; a refund pays money back), payout, chargeback, negative payment
+
+**Payment Reminder**:
+A message a project sends a customer about an Invoice still owing past its due day, as a step of the project's reminder policy: up to three, each a number of days past the due day and at least ten days after the one before, sent from one of the project's billing templates. A step may charge a reminder fee, within the legal cap of the project's currency (in Denmark 100 kr. a reminder, with a fee on at most three letters to a payer in one continuous period in arrears, across its invoices, each ten days after the last: renteloven § 9 b), which is a Billable Event on the payer's next invoice and never an edit of the reminded one. A project without a policy reminds nobody.
+_Avoid_: Dunning letter, rykker, collection notice (a Collection reminder is the notice of tomorrow's emptying), inkasso
+
 **Settlement**:
 The period calculation and record of amounts due to or from a service provider.
 _Avoid_: Invoice, service provider price
+
+**Settlement Statement**:
+A closed Settlement frozen as the self-billing document the company issues to the service provider, numbered `SB-<n>`, one per close; a reopening supersedes it and never withdraws it.
+_Avoid_: Provider invoice, credit note, Settlement
 
 **Price List**:
 An effective-dated set of explainable customer pricing rules and price rows.

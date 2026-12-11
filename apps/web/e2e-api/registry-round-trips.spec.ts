@@ -223,15 +223,12 @@ async function createOrganisation(page: Page, values: { name: string; registrati
   await page.getByRole("button", { name: "Create party" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Create contact or company" })).toBeVisible()
-  await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  // A Customer belongs to the company, not to a project, and its form asks no project, role or relationship date (#705).
   await dialog.getByRole("combobox", { name: /^Party type/ }).click()
   await page.getByRole("option", { name: "Company or organization" }).click()
   await dialog.getByLabel("Display or legal name").fill(values.name)
   await dialog.getByLabel("Organization identifier").fill(values.registrationNumber)
   await dialog.getByLabel("Email", { exact: true }).fill(values.email)
-  await dialog.getByRole("combobox", { name: /^Role/ }).click()
-  await page.getByRole("option", { name: "Customer", exact: true }).click()
-  await dialog.getByLabel("Relationship effective from").fill("2026-10-01")
   const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create party" }).click()])
   return response
 }

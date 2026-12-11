@@ -43,7 +43,7 @@
 // lends its id.
 import type { BillableEvent, BillableEventCreate } from "@waste/contracts/billable-events"
 import type { BillingRunCreate, BillingRunDetail, BillingRun, BillingRunPreview } from "@waste/contracts/billing"
-import type { Invoice, InvoiceDetail } from "@waste/contracts/invoices"
+import type { Invoice, InvoiceDelivery, InvoiceDeliveryHistory, InvoiceDetail } from "@waste/contracts/invoices"
 import { OVERRIDE_WITH_A_REASON } from "@waste/domain/finance/billable-events"
 import { PERIOD_ENDS_BY_TODAY, PERIOD_ORDERED, periodOrdered } from "@waste/domain/finance/billing-runs"
 import { BILLABLE_EVENT_STATUSES, CREDIT_REASONS, type ExclusionReason } from "@waste/domain/finance/vocabulary"
@@ -59,6 +59,7 @@ import {
   BILLING_RUN_RECORD_KIND,
   BLOCK_REASON_LABELS,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_PREFIX,
   CREDIT_NOTE_RECORD_KIND,
@@ -77,6 +78,7 @@ import {
   isProductRecord,
   OFFICE_CANCEL_REASONS,
   PAYMENT_STATUS_LABELS,
+  DELIVERY_STATUS_LABELS,
   PRICE_ROW_PREFIX,
   PRICE_ROWS_MODULE,
   PRODUCT_PREFIX,
@@ -139,6 +141,8 @@ function originOf(event: BillableEvent, context: MappingContext): string {
       return "Reviewed weight charged by the tonne"
     case "scale-ticket":
       return "Load weighed at the scale house, charged by the tonne or the cubic metre"
+    case "reminder-fee":
+      return "Payment reminder fee charged by its project's policy"
   }
 }
 
@@ -506,6 +510,25 @@ export function invoiceDetail(client: Client, serverId: string): Promise<Invoice
   return get<InvoiceDetail>(client, `/invoices/${serverId}`)
 }
 
+/** A document's e-mails to its payer (#291 C16), oldest first. */
+export async function invoiceDeliveries(client: Client, serverId: string): Promise<InvoiceDelivery[]> {
+  return (await get<InvoiceDeliveryHistory>(client, `/invoices/${serverId}/deliveries`)).items
+}
+
+/** One delivery as its line reads: when, to whom, how it stands, and why it failed. */
+export function deliveryLine(delivery: InvoiceDelivery): string {
+  const when = (delivery.sentAt ?? delivery.recordedAt).slice(0, 16).replace("T", " ")
+  const how = delivery.trigger === "issued" ? "on issue" : "sent again"
+  const to = delivery.recipient ?? "no address"
+  const why = delivery.status === "failed" && delivery.reason !== null ? ` — ${delivery.reason}` : ""
+  return `${when} · ${how} · ${to} · ${DELIVERY_STATUS_LABELS[delivery.status]}${why}`
+}
+
+/** Sends a document to its payer again (#291 C16): where it goes as it is issued, or to the contact person named. */
+export function resendInvoice(client: Client, serverId: string, contactId?: string): Promise<InvoiceDelivery> {
+  return command<InvoiceDelivery>(client, `/invoices/${serverId}/deliveries`, contactId === undefined ? {} : { contactId })
+}
+
 /** An invoice's or a credit note's PDF (#291 C5), rendered by the API from the rows as issued. */
 export function invoiceDocument(client: Client, serverId: string): Promise<ApiFile> {
   return getFile(client, `/invoices/${serverId}/document`, "application/pdf")
@@ -559,6 +582,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
         Gross: money(document.grossMinor),
         ...(isInvoice ? { "Credit notes": String(standing.count) } : {}),
         ...(document.paymentStatus === null ? {} : { Payment: PAYMENT_STATUS_LABELS[document.paymentStatus], Paid: money(document.paidMinor), Outstanding: money(document.outstandingMinor) }),
+        ...(document.delivery === null ? {} : { "E-mailed": DELIVERY_STATUS_LABELS[document.delivery] }),
         ...(document.issuedBy === null ? {} : { "Issued by": nameVia(context, "user", document.issuedBy) }),
       },
       related: [customer.name, ...(run === undefined ? [] : [run.name]), ...(credits === undefined ? [] : [credits.name])],
@@ -597,7 +621,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
         if (Number.isNaN(quantity)) return refusal(key, QUANTITY_REFUSAL)
         credited.push({ lineId: key.slice(CREDIT_LINE_KEY.length), quantity })
       }
-      if (credited.length === 0) return refusal("lines", "Name a line and the quantity to credit, or credit every line")
+      if (credited.length === 0) return refusal("lines", CREDIT_A_LINE)
       lines = credited
     }
     const write: CreditNoteWrite = { invoiceId, body: { reason, ...(note === undefined ? {} : { note }), lines } }

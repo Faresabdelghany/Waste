@@ -54,6 +54,7 @@ export const eventColumns = {
   unloadId: billableEvent.unloadId,
   weightKg: billableEvent.weightKg,
   scaleTicketLineId: billableEvent.scaleTicketLineId,
+  reminderId: billableEvent.reminderId,
   chargePeriodFrom: billableEvent.chargePeriodFrom,
   chargePeriodTo: billableEvent.chargePeriodTo,
   chargedDays: billableEvent.chargedDays,
@@ -82,8 +83,8 @@ export type EventReading = EventRow & { invoiceLineId: string | null; reversalId
 /** The reading a row has the instant it is written: no line and no reversal name it yet, by construction. */
 export const UNNAMED = { invoiceLineId: null, reversalId: null }
 
-/** The eight links as the wire carries them, off the row's eight columns: the evidence a Pickup Exception's charge names is its `proofId` (#293 M5), a recycling-centre visit's charge its `visitId` (#393), a weight charge its `unloadId` (O28 of #290), and a window line's charge its `scaleTicketLineId` (M16b of #293). */
-export const linksOf = (row: Pick<EventRow, "routeId" | "pickupId" | "ticketId" | "reversesEventId" | "evidenceProofId" | "visitId" | "unloadId" | "scaleTicketLineId">): BillableEventLinks => ({
+/** The nine links as the wire carries them, off the row's nine columns: the evidence a Pickup Exception's charge names is its `proofId` (#293 M5), a recycling-centre visit's charge its `visitId` (#393), a weight charge its `unloadId` (O28 of #290), and a window line's charge its `scaleTicketLineId` (M16b of #293). */
+export const linksOf = (row: Pick<EventRow, "routeId" | "pickupId" | "ticketId" | "reversesEventId" | "evidenceProofId" | "visitId" | "unloadId" | "scaleTicketLineId" | "reminderId">): BillableEventLinks => ({
   routeId: row.routeId,
   pickupId: row.pickupId,
   ticketId: row.ticketId,
@@ -92,6 +93,7 @@ export const linksOf = (row: Pick<EventRow, "routeId" | "pickupId" | "ticketId" 
   visitId: row.visitId,
   unloadId: row.unloadId,
   scaleTicketLineId: row.scaleTicketLineId,
+  reminderId: row.reminderId,
 })
 
 export const statusOf = (row: EventReading): BillableEventStatus =>

@@ -32,7 +32,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { genericProblem, problemSentence } from "@/lib/api/problem"
 import type { WriteOutcome } from "@/lib/api/records/server-records"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { mintRoleId, newRoleRecord } from "@/lib/api/users-roles"
+import { mintRoleId, newRoleMissing, newRoleRecord } from "@/lib/api/users-roles"
 
 const NO_PERMISSIONS = "none"
 
@@ -78,8 +78,9 @@ export function NewRoleDialog({
   // A promise chain rather than try/finally, which the React Compiler skips.
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!name.trim() || !scope || !description.trim()) {
-      setRefusal("Complete the role name, the scope and the description.")
+    const missing = newRoleMissing({ name, scope, description })
+    if (missing !== null) {
+      setRefusal(missing)
       return
     }
     setRefusal(null)
