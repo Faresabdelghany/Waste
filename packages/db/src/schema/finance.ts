@@ -106,6 +106,7 @@ import { exactlyOne, oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps, validity, validPeriod } from "./columns"
 import { customer } from "./customers"
 import { pickup, route, unload } from "./execution"
+import { message } from "./messaging"
 import { company, project, serviceProvider } from "./organisation"
 import { planningArea } from "./planning-areas"
 import { policies } from "./policies"
@@ -412,6 +413,8 @@ export const billableEvent = wms.table(
     /** On a `hire` event (M14 of #293): the container and the placement whose days on site the month charges. */
     containerId: uuid(),
     placementId: uuid(),
+    /** On a `reminder-fee` event (#291 C17): the payment reminder whose fee it charges, the sweep's idempotency key. */
+    reminderId: uuid(),
     /** The outbox event the consumer made it from: a soft uuid, and the idempotency key. */
     sourceEventId: uuid(),
     /** The person on a manual event; null on the consumer's. */
@@ -443,6 +446,7 @@ export const billableEvent = wms.table(
     projectReference(t, [t.scaleTicketLineId], scaleTicketLine),
     projectReference(t, [t.containerId, t.placementId], containerServicePlacement, [containerServicePlacement.containerId, containerServicePlacement.id]),
     projectReference(t, [t.reversesEventId], t as ProjectTable),
+    projectReference(t, [t.reminderId], invoiceReminder),
     tenantReference(t, [t.createdBy], userAccount),
     tenantReference(t, [t.cancelledBy], userAccount),
     tenantReference(t, [t.heldBy], userAccount),
@@ -461,14 +465,14 @@ export const billableEvent = wms.table(
     check(tableObjectName(t.id.table, "amounts_shape", "billableEvent"), sql`${t.netMinor} is null or ${t.netMinor} = (case ${t.kind} when 'reversal' then -1 else 1 end) * ${t.unitPriceMinor}::bigint * ${t.quantity}`),
     // The VAT is the domain's vatOf as SQL: half away from zero, per line. The net is cast first, so the product is numeric and never an `integer` that overflows (#314).
     check(tableObjectName(t.id.table, "vat_shape", "billableEvent"), sql`${t.vatMinor} is null or ${t.vatMinor} = round(${t.netMinor}::numeric * ${t.vatPercent} / 100.0)`),
-    check(tableObjectName(t.id.table, "row_shape", "billableEvent"), sql`${t.priceListRowId} is not null or ${t.blockReason} is not null or ${t.kind} in ('manual', 'reversal')`),
+    check(tableObjectName(t.id.table, "row_shape", "billableEvent"), sql`${t.priceListRowId} is not null or ${t.blockReason} is not null or ${t.kind} in ('manual', 'reversal', 'reminder-fee')`),
     check(tableObjectName(t.id.table, "override_shape", "billableEvent"), sql`(${t.kind} = 'manual' and ${t.priceListRowId} is null and ${t.blockReason} is null) = (${t.overrideReason} is not null)`),
     // A pickup names its route: Postgres leaves a composite key with a null member unchecked.
     check(tableObjectName(t.id.table, "pickup_shape", "billableEvent"), sql`${t.pickupId} is null or ${t.routeId} is not null`),
     // What each kind names: a pickup its pickup, a ticket its ticket, a manual event neither and its person, a reversal the event it undoes and nothing of its own, with a net that is there and zero or less — a reversal is never blocked, and `null <= 0` is not false, so the null is refused by name — a recurring charge its subscription alone, a job its stop (M14 of #293), a hire its subscription and its placement, a Pickup Exception's charge its pickup (#293 M5), a recycling-centre visit's its visit (#393), and a weight charge its Unload and its stop (O28 of #290).
     check(
       tableObjectName(t.id.table, "kind_shape", "billableEvent"),
-      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'visit' then ${t.visitId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
+      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'visit' then ${t.visitId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'reminder-fee' then ${t.reminderId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
     ),
     // Only a Pickup Exception's charge names its evidence (#293 M5).
     check(tableObjectName(t.id.table, "evidence_shape", "billableEvent"), sql`${t.evidenceProofId} is null or ${t.kind} = 'pickup-exception'`),
@@ -476,12 +480,14 @@ export const billableEvent = wms.table(
     check(tableObjectName(t.id.table, "visit_shape", "billableEvent"), sql`${t.visitId} is null or ${t.kind} = 'visit'`),
     // Only a weight charge names its Unload, and it carries its share of the weight with it (O28 of #290).
     check(tableObjectName(t.id.table, "weight_shape", "billableEvent"), sql`(${t.kind} = 'weight') = (${t.unloadId} is not null) and (${t.kind} in ('weight', 'scale-ticket')) = (${t.weightKg} is not null)`),
+    // A reminder fee (#291 C17) names its reminder, and only it does.
+    check(tableObjectName(t.id.table, "reminder_shape", "billableEvent"), sql`(${t.kind} = 'reminder-fee') = (${t.reminderId} is not null)`),
     // A window line's charge (M16b of #293) names its line, and only it does.
     check(tableObjectName(t.id.table, "scale_ticket_shape", "billableEvent"), sql`(${t.kind} = 'scale-ticket') = (${t.scaleTicketLineId} is not null)`),
-    // An event is a person's or the consumer's, never both and never neither; a recurring charge and a hire are the billing run's, neither (#291 C2, M14 of #293).
+    // An event is a person's or the consumer's, never both and never neither; a recurring charge and a hire are the billing run's, and a reminder fee the dunning sweep's, neither (#291 C2, M14 of #293, #291 C17).
     check(
       tableObjectName(t.id.table, "origin_shape", "billableEvent"),
-      sql`case when ${t.kind} in ('subscription', 'hire') then ${t.createdBy} is null and ${t.sourceEventId} is null else (${t.createdBy} is null) = (${t.sourceEventId} is not null) end`,
+      sql`case when ${t.kind} in ('subscription', 'hire', 'reminder-fee') then ${t.createdBy} is null and ${t.sourceEventId} is null else (${t.createdBy} is null) = (${t.sourceEventId} is not null) end`,
     ),
     // A recurring charge and a hire carry their period, its charged days and the period's, and nothing else does; at least a day charged, at most the period's; and a hire alone its placement, with its container, since a key with a null member goes unchecked.
     check(
@@ -503,6 +509,8 @@ export const billableEvent = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "subscription_charge_idx", "billableEvent")).on(t.companyId, t.subscriptionId, t.chargePeriodFrom).where(sql`${t.kind} = 'subscription'`),
     // The run's key for a hire (M14 of #293): one per placement and month, so a run again charges no day twice. A cancelled charge keeps its key, as a recurring charge's does (#291 C2): the office's cancel is never undone by the next run, and a month cancelled by mistake is entered again by hand.
     uniqueIndex(tableObjectName(t.companyId.table, "hire_charge_idx", "billableEvent")).on(t.companyId, t.placementId, t.chargePeriodFrom).where(sql`${t.kind} = 'hire'`),
+    // The sweep's key for a reminder fee (#291 C17): one per reminder, so a sweep again charges nothing twice; the index the reference reads too.
+    uniqueIndex(tableObjectName(t.companyId.table, "reminder_fee_idx", "billableEvent")).on(t.companyId, t.reminderId).where(sql`${t.reminderId} is not null`),
     // The run's selection: a project's events by service date.
     tenantIndex(t, t.projectId, t.serviceDate),
     tenantIndex(t, t.agreementId),
@@ -955,5 +963,44 @@ export const paymentAllocation = wms.table(
     tenantIndex(t, t.paymentId),
     tenantIndex(t, t.invoiceId),
     tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * A payment reminder sent (#291 C17): the overdue invoice, its policy step,
+ * the day on the project's clock it was sent, what the invoice still owed
+ * then, the fee it charged and the message that carried it. A ledger: a
+ * reminder sent is never unsent, and its fee is a `reminder-fee` Billable
+ * Event naming it, which the office cancels like any other. One row per
+ * invoice and step is the sweep's idempotency key: a sweep that overlaps
+ * another, or runs again, reminds no invoice of a step twice. The fee's
+ * currency is the invoice's.
+ */
+export const invoiceReminder = wms.table(
+  "invoice_reminder",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    invoiceId: uuid().notNull(),
+    /** The policy's step it was sent as, from 1. */
+    position: integer().notNull(),
+    remindedOn: date().notNull(),
+    outstandingMinor: total().notNull(),
+    currency: text().notNull(),
+    feeMinor: integer().notNull(),
+    messageId: uuid().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.invoiceId], invoice),
+    projectReference(t, [t.messageId], message),
+    projectKey(t),
+    unique(tableObjectName(t.companyId.table, "invoice_position_key", "invoiceReminder")).on(t.companyId, t.invoiceId, t.position),
+    positive(t.position),
+    check(tableObjectName(t.id.table, "outstanding_positive", "invoiceReminder"), sql`${t.outstandingMinor} > 0`),
+    check(tableObjectName(t.id.table, "fee_not_negative", "invoiceReminder"), sql`${t.feeMinor} >= 0`),
+    tenantIndex(t, t.messageId),
   ],
 )

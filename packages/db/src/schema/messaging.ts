@@ -105,7 +105,8 @@ export const message = wms.table(
     tenantReference(t, [t.customerId], customer),
     tenantReference(t, [t.contactId], customerContact),
     tenantReference(t, [t.userAccountId], userAccount),
-    tenantIndex(t, t.projectId),
+    // What a payment reminder (#291 C17) points at: the message that carried it, of the reminder's project. The project's index is this key's lead.
+    projectKey(t),
     tenantIndex(t, t.templateId),
     tenantIndex(t, t.customerId),
     tenantIndex(t, t.contactId),

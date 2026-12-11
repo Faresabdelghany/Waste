@@ -34,6 +34,7 @@ import { scaleTicket, scaleTicketLine, vehicleTare } from "@waste/db/schema/scal
 import { tankInspection, tankInstallation } from "@waste/db/schema/tanks"
 import {
   billableEvent,
+  invoiceReminder,
   billingRun,
   billingRunExclusion,
   invoice,
@@ -53,6 +54,7 @@ import {
   ticketKindProduct,
   weightReview,
 } from "@waste/db/schema/finance"
+import { dunningPolicy, dunningStep } from "@waste/db/schema/dunning"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { accessCredential, siteVisit, siteVisitFraction, visitRule, visitRuleFreeFraction, visitRuleStep } from "@waste/db/schema/site-visits"
 import { containerTypeVehicleType, vehicleType } from "@waste/db/schema/fleet-types"
@@ -89,7 +91,7 @@ import { collectionGroup, collectionGroupContainer, collectionGroupContainerType
 import { withCompany } from "@waste/db/tenant"
 import { normaliseGrants, type Grant } from "@waste/domain/access/grants"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
-import { eq } from "drizzle-orm"
+import { and, eq, isNotNull } from "drizzle-orm"
 
 /**
  * A UUID version 7 for a test row: the clock in the first 48 bits, the version
@@ -342,6 +344,9 @@ export async function grantRole(pool: Database, companyId: string, roleId: strin
  */
 export async function dropTenant(pool: Database, companyId: string, owner?: Database): Promise<void> {
   if (owner !== undefined) {
+    // A payment reminder (#291 C17), a ledger naming its invoice and its message, which its fee's event names: the fees, then the reminders, before the invoices.
+    await owner.db.delete(billableEvent).where(and(eq(billableEvent.companyId, companyId), isNotNull(billableEvent.reminderId)))
+    await owner.db.delete(invoiceReminder).where(eq(invoiceReminder.companyId, companyId))
     // A tank's inspections (M11 of #293), a ledger naming the tank and an account.
     await owner.db.delete(tankInspection).where(eq(tankInspection.companyId, companyId))
     await owner.db.delete(importRunRow).where(eq(importRunRow.companyId, companyId))
@@ -379,6 +384,9 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(stockMovement).where(eq(stockMovement.companyId, companyId))
   }
   await withCompany(pool.db, companyId, async (tx: Tx) => {
+    // A dunning policy's steps name its templates, and the policy its fee product (#291 C17): before both.
+    await tx.delete(dunningStep).where(eq(dunningStep.companyId, companyId))
+    await tx.delete(dunningPolicy).where(eq(dunningPolicy.companyId, companyId))
     await tx.delete(weighbridgeTicket).where(eq(weighbridgeTicket.companyId, companyId))
     await tx.delete(scaleTicket).where(eq(scaleTicket.companyId, companyId))
     await tx.delete(vehicleTare).where(eq(vehicleTare.companyId, companyId))
