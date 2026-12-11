@@ -222,7 +222,7 @@ test("Service Providers: the dialog holds its submit while the create is out, an
 async function createOrganisation(page: Page, values: { name: string; registrationNumber: string; email: string }) {
   await page.getByRole("button", { name: "Create customer" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create contact or company" })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Create customer" })).toBeVisible()
   // A Customer belongs to the company, not to a project, and its form asks no project, role or relationship date (#705).
   await dialog.getByRole("combobox", { name: /^Party type/ }).click()
   await page.getByRole("option", { name: "Company or organization" }).click()
