@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { CLOSING_REASONS, PICKUP_REASONS, type PickupReason } from "../../execution/vocabulary"
+import { CLOSING_REASONS, OFFICE_CANCEL_REASON_CODES, PICKUP_REASONS, ROUTE_CANCEL_REASON_CODES, type PickupReason } from "../../execution/vocabulary"
 import { OUTBOX_KINDS, type OutboxKind } from "../../outbox/vocabulary"
 import {
   boundedDescription,
@@ -11,11 +11,14 @@ import {
   PICKUP_EVENT_KINDS,
   rejectedCommandSubject,
   reportedProblemSubject,
+  skipMisses,
   ticketFor,
+  WORK_KEPT_CANCEL_REASON_CODES,
   type CommandRejectedFacts,
   type EventFacts,
   type PickupEventFacts,
   type PickupEventKind,
+  type RouteCancellationFacts,
   type RouteProblemFacts,
 } from "../from-event"
 import { LABEL_MAX, PARAGRAPH_MAX } from "../../text"
@@ -124,6 +127,65 @@ describe("ticketFor", () => {
     // A cancelled route somebody had started keeps the planned driver on the ticket, since the source is the dispatcher's.
     assert.equal(ticketFor(pickupEvent("pickup-skipped", { reason: "route-cancelled", actualDriverId: MADS }))?.links.driverId, KAREN)
     assert.equal(ticketFor(pickupEvent("pickup-skipped", { reason: "route-ended", plannedDriverId: KAREN }))?.links.driverId, MADS)
+  })
+
+  describe("a stop the dispatcher's cancellation closed is missed only where the cancellation lost a collection that was due (#672)", () => {
+    const DAY = "2026-11-19"
+    /** A route of `DAY` cancelled on it with the given code, but for what a test overrides. */
+    const cancelled = (cancellation: Partial<RouteCancellationFacts> = {}, values: Partial<PickupEventFacts> = {}) =>
+      ticketFor(pickupEvent("pickup-skipped", { reason: "route-cancelled", cancellation: { cancelledOn: DAY, serviceDate: DAY, operatingDate: DAY, reasonCode: "vehicle-breakdown", ...cancellation }, ...values }))
+
+    test("a route cancelled on its day, or after it, is a missed collection under every code but the ones that keep the work", () => {
+      assert.deepEqual(cancelled(), {
+        kind: "missed-collection",
+        priority: "medium",
+        source: "dispatch",
+        subject: "Missed collection: BIN-82014 at Parkvej 18",
+        description: "The route was cancelled before this stop was collected. Reason: route-cancelled.",
+        links: stopLinks(KAREN),
+      })
+      assert.equal(cancelled({ cancelledOn: "2026-11-23" })?.kind, "missed-collection", "a route left uncancelled past its day missed its collections")
+      for (const reasonCode of ROUTE_CANCEL_REASON_CODES) {
+        const kept = (WORK_KEPT_CANCEL_REASON_CODES as readonly string[]).includes(reasonCode)
+        assert.equal(cancelled({ reasonCode })?.kind, kept ? undefined : "missed-collection", reasonCode)
+      }
+      assert.equal(cancelled({ reasonCode: null })?.kind, "missed-collection", "a route cancelled before the codes says nothing of the work, so it was lost")
+    })
+
+    test("a route cancelled before its day misses nothing: the stops are the office's to plan again", () => {
+      // The issue's case: a route of 19 January cancelled two months ahead.
+      assert.equal(cancelled({ cancelledOn: DAY, serviceDate: "2027-01-19", operatingDate: "2027-01-19" }), undefined)
+      assert.equal(cancelled({ cancelledOn: "2026-11-18" }), undefined, "the day before is before")
+      assert.equal(cancelled({ cancelledOn: "2026-11-18" }, { service: "wash" }), undefined, "a work order on it is not done yet either, so no task to book it again")
+    })
+
+    test("the route's day is the earlier of its service date and the operating date the office moved it to", () => {
+      // Moved earlier: cancelled on the day it was to be driven, before the day the collection was due.
+      assert.equal(cancelled({ cancelledOn: DAY, serviceDate: "2026-11-20", operatingDate: DAY })?.kind, "missed-collection")
+      // Moved later: the day the collection was due has passed, though the route was to be driven later still.
+      assert.equal(cancelled({ cancelledOn: DAY, serviceDate: "2026-11-18", operatingDate: "2026-11-21" })?.kind, "missed-collection")
+      assert.equal(cancelled({ cancelledOn: DAY, serviceDate: "2026-11-20", operatingDate: "2026-11-21" }), undefined)
+    })
+
+    test("the codes that keep the work are the duplicate and the merge, each of the office's codes; on one, nothing whatever the day", () => {
+      assert.deepEqual(WORK_KEPT_CANCEL_REASON_CODES, ["duplicate", "merged"])
+      for (const reasonCode of WORK_KEPT_CANCEL_REASON_CODES) {
+        assert.ok((OFFICE_CANCEL_REASON_CODES as readonly string[]).includes(reasonCode), reasonCode)
+        assert.equal(cancelled({ reasonCode, cancelledOn: "2026-11-23" }), undefined, `${reasonCode}, after the day`)
+        assert.equal(cancelled({ reasonCode }, { service: "repair" }), undefined, `${reasonCode}, a work order`)
+      }
+    })
+
+    test("a cancellation the worker could not read is taken as due, and the route's end is never judged by a cancellation", () => {
+      assert.equal(ticketFor(pickupEvent("pickup-skipped", { reason: "route-cancelled" }))?.kind, "missed-collection", "the rule before #672")
+      const ahead: RouteCancellationFacts = { cancelledOn: DAY, serviceDate: "2027-01-19", operatingDate: "2027-01-19", reasonCode: "duplicate" }
+      assert.equal(ticketFor(pickupEvent("pickup-skipped", { reason: "route-ended", cancellation: ahead }))?.kind, "missed-collection")
+      assert.equal(skipMisses("route-ended", ahead), true)
+      assert.equal(skipMisses("route-cancelled", ahead), false)
+      assert.equal(skipMisses("route-cancelled", undefined), true)
+      for (const reason of PICKUP_REASONS) if (!(CLOSING_REASONS as readonly string[]).includes(reason)) assert.equal(skipMisses(reason, undefined), false, reason)
+      assert.equal(skipMisses(null, undefined), false)
+    })
   })
 
   test("a reported problem is a medium reported-problem, on the stop it named or on the route, with the reason and the note", () => {
