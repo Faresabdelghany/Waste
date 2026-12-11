@@ -182,6 +182,13 @@ describe("a container", () => {
     assert.equal(stocked.facts.Notes, "Dented lid")
   })
 
+  test("at no place today, its Address says where the ledger has it, never its type and project", () => {
+    assert.equal(record.facts.Address, "Not received yet")
+    assert.equal(stocked.facts.Address, `In stock at warehouse-${warehouseId}`)
+    const retired = recordFrom(containerAdapter, withPlacements({ ...inStock, assetState: { ...inStock.assetState!, status: "retired", warehouseId: null } }, []), context())
+    assert.equal(retired.facts.Address, "Retired")
+  })
+
   test("carries its values by the Add container form's field ids, relations by web id", () => {
     assert.deepEqual(record.submittedValues, {
       projectId: copenhagenWebId,
