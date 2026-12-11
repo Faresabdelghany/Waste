@@ -9,6 +9,7 @@ import type { Routes } from "./operation"
 import { accessCredentialRoutes } from "./routes/access-credentials"
 import { addressRoutes } from "./routes/addresses"
 import { agreementRoutes } from "./routes/agreements"
+import { apiClientRoutes } from "./routes/api-clients"
 import { alertRoutes } from "./routes/alerts"
 import { applicationRoutes } from "./routes/applications"
 import { auditEventRoutes } from "./routes/audit-events"
@@ -116,6 +117,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   serviceProviderRoutes,
   userRoutes,
   roleRoutes,
+  apiClientRoutes,
   auditEventRoutes,
   catalogueRoutes,
   productRoutes,

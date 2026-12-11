@@ -150,8 +150,9 @@ const emailTaken = (email: string) => `This company already has a user with the 
 const { noSuch: noSuchUser, get: getUser, list: listUsers } = scoped(userAccount, {
   noun: "user",
   reach: (principal) => {
+    // People alone (M8 of #293): an API Client is administered through `/api-clients`, never as a user.
     const providerId = providerIdOf(principal)
-    return providerId === null ? undefined : eq(userAccount.serviceProviderId, providerId)
+    return and(eq(userAccount.kind, "person"), providerId === null ? undefined : eq(userAccount.serviceProviderId, providerId))
   },
   place: "in this company",
   columns,

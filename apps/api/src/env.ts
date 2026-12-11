@@ -73,6 +73,8 @@ export const Env = z.object({
    * no trusted proxy wrote is whatever the client says.
    */
   PUBLIC_TRUSTED_PROXIES: wholeNumber(0, " of proxies, 0 or more"),
+  /** Each API Key's requests a minute (M8 of #293, ADR-0012): API_KEY_REQUESTS_PER_MINUTE, 600, unless set. */
+  API_KEY_REQUESTS_PER_MINUTE: wholeNumber(1, " of requests a minute, at least 1"),
 })
 export type Env = z.infer<typeof Env>
 
