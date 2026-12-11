@@ -48,6 +48,7 @@ import {
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
+  invoiceMatchesPayment,
   remainingByLine,
   RUN_BILLING_FORM,
   updatePriceListRecord,
@@ -212,5 +213,29 @@ describe("the invoices' list", () => {
     assert.match(reason, /credit note/)
     // No developer's wording, and no command the invoice's details do not offer.
     for (const word of [/Generic creation/i, /cancel/i, /send/i]) assert.doesNotMatch(reason, word)
+  })
+})
+
+describe("Match to invoice", () => {
+  const payment = { submittedValues: { projectId: "p", customerId: "customer-a", currency: "DKK" } }
+  const invoice = (submittedValues: BusinessFormValues, payment = "Open") => ({ submittedValues, facts: { Payment: payment } })
+  const owing = { kind: "invoice", customerId: "customer-a", currency: "DKK" }
+
+  test("offers the payer's invoices in the payment's currency that still owe", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing)), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Partially paid")), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Overdue")), true)
+  })
+
+  test("never another payer's, another currency's, a credit note or a settled invoice: the API refuses each", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, customerId: "customer-b" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, currency: "EUR" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, kind: "credit-note" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Paid")), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Credited")), false)
+  })
+
+  test("a payment naming no payer yet may be matched to any payer's invoice", () => {
+    assert.equal(invoiceMatchesPayment({ submittedValues: { currency: "DKK" } }, invoice({ ...owing, customerId: "customer-b" })), true)
   })
 })
