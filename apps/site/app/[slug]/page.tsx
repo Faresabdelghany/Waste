@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import { notFound } from "next/navigation"
+import { PillLink } from "@/components/pill-link"
 import { Specimen } from "@/components/specimens"
 import { featureBySlug, features } from "@/lib/features"
 
@@ -14,6 +14,8 @@ interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+const grounds = ["forest", "clay", "stone"]
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const feature = featureBySlug((await params).slug)
   if (!feature) return {}
@@ -23,44 +25,44 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function FeaturePage({ params }: PageProps) {
   const feature = featureBySlug((await params).slug)
   if (!feature) notFound()
-  const next = features[(features.indexOf(feature) + 1) % features.length]
+  const index = features.indexOf(feature)
+  const next = features[(index + 1) % features.length]
 
   return (
     <article>
-      <header className="feature-head">
-        <div className="wrap feature-head__grid">
-          <div>
-            <p className="feature-head__kicker">{feature.nav}</p>
-            <h1>{feature.title}</h1>
-            <p className="feature-head__lede">{feature.lede}</p>
-          </div>
-          <Specimen name={feature.slug} />
+      <header className="wrap hero__head hero__head--page">
+        <div>
+          <p className="kicker">{feature.nav}</p>
+          <h1>{feature.title}</h1>
+        </div>
+        <div>
+          <p>{feature.lede}</p>
+          <PillLink href="/contact">Book a walkthrough</PillLink>
         </div>
       </header>
 
-      <section className="band band--tight" aria-label="What it does">
-        <div className="wrap">
-          <div className="points">
-            {feature.sections.map((section) => (
-              <section key={section.heading}>
-                <h2>{section.heading}</h2>
-                <p>{section.body}</p>
-              </section>
-            ))}
-          </div>
+      <div className="wrap">
+        <div className={`ground ground--wide ground--${grounds[index % grounds.length]}`}>
+          <Specimen name={feature.slug} />
+        </div>
+      </div>
+
+      <section className="wrap section" aria-label="What it does">
+        <div className="points">
+          {feature.sections.map((section) => (
+            <section key={section.heading}>
+              <h2>{section.heading}</h2>
+              <p>{section.body}</p>
+            </section>
+          ))}
         </div>
       </section>
 
-      <section className="band band--ink band--tight" aria-labelledby="terms-title">
+      <section className="bone" aria-labelledby="terms-title">
         <div className="wrap terms">
           <div>
-            <h2 id="terms-title" className="band__title">
-              The words on this page
-            </h2>
-            <p>
-              Waste uses one name for each thing, in the office, in the Driver App and on the Invoice. These are the
-              ones this page relies on.
-            </p>
+            <h2 id="terms-title">The words on this page</h2>
+            <p>Waste uses one name for each thing, in the office, in the Driver App and on the Invoice.</p>
           </div>
           <dl>
             {feature.terms.map((entry) => (
@@ -74,18 +76,12 @@ export default async function FeaturePage({ params }: PageProps) {
       </section>
 
       <section className="closing">
-        <div className="wrap closing__row">
-          <h2>Next: {next.nav}</h2>
-          <p>{next.summary}</p>
-          <div className="closing__actions">
-            <Link href={`/${next.slug}`} className="button">
-              Read about {next.nav.toLowerCase()}
-            </Link>
-            <Link href="/contact" className="button button--quiet">
-              Book a walkthrough
-            </Link>
-          </div>
-        </div>
+        <p className="kicker">Next</p>
+        <h2>{next.nav}</h2>
+        <p>{next.summary}</p>
+        <PillLink href={`/${next.slug}`} tone="glass">
+          Keep reading
+        </PillLink>
       </section>
     </article>
   )

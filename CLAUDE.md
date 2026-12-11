@@ -5,7 +5,7 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 - `apps/web` — the Next.js prototype. It runs on fixture records and browser storage, and is being switched onto the API one module at a time.
 - `apps/api` — the Hono API, the only way the web reaches domain data (ADR-0001).
 - `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing.
-- `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and its contact address is the one constant in `lib/site.ts`.
+- `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and its contact details are the constants in `lib/site.ts`.
 - `packages/` — shared code, see Workspace packages.
 
 The target backend is described in `docs/architecture/backend-architecture.md`, decisions are in `docs/adr/`, and the glossary is `CONTEXT.md`.

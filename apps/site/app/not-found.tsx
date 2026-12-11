@@ -1,16 +1,12 @@
-import Link from "next/link"
+import { PillLink } from "@/components/pill-link"
 
 export default function NotFound() {
   return (
-    <section className="feature-head">
-      <div className="wrap">
+    <section className="wrap contact">
+      <div>
         <h1>This page is not on the round.</h1>
-        <p className="feature-head__lede">The address may have changed, or the page was never here.</p>
-        <p>
-          <Link className="button" href="/">
-            Go to the home page
-          </Link>
-        </p>
+        <p>The address may have changed, or the page was never here.</p>
+        <PillLink href="/">Go to the home page</PillLink>
       </div>
     </section>
   )
