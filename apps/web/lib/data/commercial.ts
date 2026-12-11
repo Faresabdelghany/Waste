@@ -43,6 +43,9 @@ export const PAYMENT_PREFIX = "payment"
 /** The prefix of the fields a partial credit note's dialog names a line's quantity under: `line:<uuid>`; the adapter reads the body's lines from them. */
 export const CREDIT_LINE_KEY = "line:"
 
+/** What a credit note of the lines one names says when it names none. */
+export const CREDIT_A_LINE = "Name a line and the quantity to credit, or credit every line"
+
 export const PRODUCT_RECORD_KIND = "Product"
 export const PRICE_LIST_RECORD_KIND = "Price list"
 export const PRICE_ROW_RECORD_KIND = "Price row"

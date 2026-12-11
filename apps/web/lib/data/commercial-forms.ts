@@ -33,6 +33,7 @@ import type { BusinessRecord } from "./business-modules"
 import {
   BILLING_RUN_RECORD_KIND,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_RECORD_KIND,
   CREDIT_REASON_OPTIONS,
@@ -450,6 +451,8 @@ export function creditNoteForm(invoice: Pick<BusinessRecord, "name">, detail: Pi
       },
       ...(lines.length === 0 ? [] : [{ id: "lines", title: "Lines", fields: lines }]),
     ],
+    // Naming the lines names one at least: said at each line before the note is sent, not as a refusal after.
+    validationRules: [{ type: "filled", fields: lines.map((line) => line.id), when: { fieldId: "scope", oneOf: ["lines"] }, at: lines.map((line) => line.id), message: CREDIT_A_LINE }],
     execution: { kind: "create-record", completionMessage: "The credit note was issued." },
   }
 }

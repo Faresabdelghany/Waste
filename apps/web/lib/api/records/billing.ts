@@ -59,6 +59,7 @@ import {
   BILLING_RUN_RECORD_KIND,
   BLOCK_REASON_LABELS,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_PREFIX,
   CREDIT_NOTE_RECORD_KIND,
@@ -599,7 +600,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
         if (Number.isNaN(quantity)) return refusal(key, QUANTITY_REFUSAL)
         credited.push({ lineId: key.slice(CREDIT_LINE_KEY.length), quantity })
       }
-      if (credited.length === 0) return refusal("lines", "Name a line and the quantity to credit, or credit every line")
+      if (credited.length === 0) return refusal("lines", CREDIT_A_LINE)
       lines = credited
     }
     const write: CreditNoteWrite = { invoiceId, body: { reason, ...(note === undefined ? {} : { note }), lines } }

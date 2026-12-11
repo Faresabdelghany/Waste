@@ -24,6 +24,8 @@ import { explainQuery, priceListAdapter, priceRowAdapter, productAdapter } from 
 import { customerAdapter } from "../../api/records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
+import { filledRuleBreaks } from "../business-form-records"
+import { CREDIT_A_LINE } from "../commercial"
 import { type BusinessRecord } from "../business-modules"
 import {
   blankNone,
@@ -186,6 +188,13 @@ describe("the Price Engine's Pilot forms", () => {
     const form = creditNoteForm(invoiceRecord, detail, remaining)
     offersExactly(form, ["reason", "note", "scope", creditLineField(line.id)])
     assert.equal(form.sections[1].fields[0].max, 2)
+    // Naming the lines and naming none is told at the lines before anything is sent; crediting every line needs none named.
+    const named = form.validationRules?.find((rule) => rule.type === "filled")
+    assert.ok(named !== undefined && named.type === "filled")
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "" }), [creditLineField(line.id)])
+    assert.equal(named.message, CREDIT_A_LINE)
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "1" }), [])
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "all" }), [])
     const all = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "duplicate", note: "", scope: "all" }, 1), context))
     assert.ok(CreditNoteCreate.safeParse(all.body).success)
     const partial = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "quantity-correction", note: "One", scope: "lines", [creditLineField(line.id)]: "1" }, 1), context))
