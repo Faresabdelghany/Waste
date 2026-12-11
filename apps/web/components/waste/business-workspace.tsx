@@ -40,6 +40,7 @@ import {
 } from "@/lib/data/business-modules"
 import { actionDecisionShape, actionRecordedSentence } from "@/lib/data/action-decision"
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { containerAddress } from "@/lib/data/containers"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
 import { planAheadToggledSentence, quickSchemeLicenceDay, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
@@ -3738,7 +3739,7 @@ export function BusinessWorkspace({
                                   <TableCell className="min-w-[230px]">
                                     <div className="space-y-1">
                                       <p className="text-sm text-foreground">
-                                        {recordFactValue(record, "Address", record.context)}
+                                        {containerAddress(record)}
                                       </p>
                                       {recordFactValue(record, "Curb location") !== "—" && (
                                         <p className="text-xs text-muted-foreground">

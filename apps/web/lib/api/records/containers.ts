@@ -72,17 +72,6 @@ export type ContainerResource = Container & { placements: ContainerServicePlacem
 
 export { NO_STOCK_RECORD }
 
-/** Where a container whose place is not read stands, by its asset state: the warehouse it is in, retired, not received yet, or in service. */
-export function whereItStands(state: Container["assetState"], context: MappingContext): string {
-  if (state === null) return "Not received yet"
-  const warehouse = state.warehouseId === null ? undefined : nameVia(context, "warehouse", state.warehouseId)
-  if (state.status === "in-warehouse") return warehouse === undefined ? "In stock" : `In stock at ${warehouse}`
-  if (state.status === "in-maintenance") return warehouse === undefined ? "In maintenance" : `In maintenance at ${warehouse}`
-  if (state.status === "retired") return "Retired"
-  // In service at a place this page has not read yet: said so, never a wrong address.
-  return "In service"
-}
-
 const CONTAINER_PREFIX = "asset"
 const MOVEMENT_PREFIX = "movement"
 const CONTAINER_TYPE_PREFIX = MASTER_DATA_KIND_DETAILS["container-type"].prefix
@@ -385,8 +374,6 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
     if (resource.notes !== null) facts.Notes = resource.notes
     const place = containerPlace(placement, resource.placements, projectWebId, timezone, context)
     Object.assign(facts, place.facts)
-    // Not at a place today: where the ledger has it, which the list's Address column reads, never the type and project it falls back on.
-    if (facts.Address === undefined) facts.Address = whereItStands(state, context)
     return {
       name: resource.label,
       context: [typeName, project?.name].filter(Boolean).join(" · "),

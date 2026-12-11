@@ -18,6 +18,7 @@ import { PROMISED_RATE_KEY, schemeFrequencyPromiseOfRecord } from "@/lib/prototy
 import type { BusinessRecord } from "../../data/business-modules"
 import { createExternalStore } from "../../external-store"
 import { BODY_INVALID, labelled, problemSentence } from "../problem"
+import { containerAddress } from "../../data/containers"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { CONTAINER_COMMANDS, containerAdapter, containerMovements, containersModule, endsBeforePlaced, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
@@ -182,11 +183,15 @@ describe("a container", () => {
     assert.equal(stocked.facts.Notes, "Dented lid")
   })
 
-  test("at no place today, its Address says where the ledger has it, never its type and project", () => {
-    assert.equal(record.facts.Address, "Not received yet")
-    assert.equal(stocked.facts.Address, `In stock at warehouse-${warehouseId}`)
+  test("at no place today, the list's address is where the ledger has it, never its type and project", () => {
+    assert.equal(record.facts.Address, undefined, "the Address fact is a place's alone")
+    assert.equal(containerAddress(record), "No stock record")
+    assert.equal(containerAddress(stocked), `In warehouse · warehouse-${warehouseId}`)
     const retired = recordFrom(containerAdapter, withPlacements({ ...inStock, assetState: { ...inStock.assetState!, status: "retired", warehouseId: null } }, []), context())
-    assert.equal(retired.facts.Address, "Retired")
+    assert.equal(containerAddress(retired), "Retired")
+    assert.equal(containerAddress({ ...record, facts: { ...record.facts, "Serves at": "Dock 4 · Harbor Offices, not located yet" } }), "Dock 4 · Harbor Offices, not located yet", "a place not located yet is still where it serves")
+    assert.equal(containerAddress({ ...record, facts: { Address: "Parkvej 18" } }), "Parkvej 18")
+    assert.equal(containerAddress({ ...record, facts: {} }), record.context, "a fixture row without the ledger's facts keeps its own line")
   })
 
   test("carries its values by the Add container form's field ids, relations by web id", () => {
