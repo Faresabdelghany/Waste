@@ -141,6 +141,19 @@ export type Invite = {
   access: InviteAccess
 }
 
+/** What Add user is missing before it can be sent, named one by one; null when nothing is. */
+export function inviteMissing(draft: { fullName: string; email: string; role: PickerOption | undefined; accessKind: InviteAccess["kind"]; access: InviteAccess | null }): string | null {
+  const missing = [
+    ...(draft.fullName.trim() === "" ? ["the full name"] : []),
+    ...(draft.email.trim() === "" ? ["the email address"] : []),
+    ...(draft.role === undefined ? ["a role"] : []),
+    ...(draft.access !== null ? [] : draft.accessKind === "projects" ? ["at least one project"] : ["the service provider"]),
+  ]
+  if (missing.length === 0) return null
+  const listed = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`
+  return `Add ${listed}.`
+}
+
 /**
  * The record Add user hands the store: an Invitation as the list shows it
  * until the API answers, and what `userAdapter.toCreateBody` reads the

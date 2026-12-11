@@ -12,6 +12,7 @@ import type { Company, Project, ServiceProvider } from "@waste/contracts/organis
 import { systemRoleKept } from "@waste/domain/access/system-roles"
 
 import {
+  inviteMissing,
   accessChanged,
   COMPANY_ADMINISTRATOR_ROLE_ID,
   coversEveryProject,
@@ -396,5 +397,21 @@ describe("the pickers on the Pilot", () => {
 
   test("the service providers are the providers module's rows", () => {
     assert.deepEqual(providerPickerOptions([nordrenRecord]), [{ id: webIdOf("service-provider", nordren.id), name: "NordRen ApS" }])
+  })
+})
+
+describe("Add user's missing parts", () => {
+  const role = { id: "role-x", name: "Dispatcher" }
+  const draft = { fullName: "Ada", email: "ada@kystbyen.example", role, accessKind: "all-projects" as const, access: { kind: "all-projects" as const } }
+
+  test("are none once every part is given", () => {
+    assert.equal(inviteMissing(draft), null)
+  })
+
+  test("name only what is missing: a project left unticked is said as such, not as every field", () => {
+    assert.equal(inviteMissing({ ...draft, accessKind: "projects", access: null }), "Add at least one project.")
+    assert.equal(inviteMissing({ ...draft, accessKind: "service-provider", access: null }), "Add the service provider.")
+    assert.equal(inviteMissing({ ...draft, fullName: " ", role: undefined }), "Add the full name and a role.")
+    assert.equal(inviteMissing({ ...draft, fullName: "", email: "", role: undefined, accessKind: "projects", access: null }), "Add the full name, the email address, a role and at least one project.")
   })
 })
