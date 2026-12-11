@@ -113,7 +113,8 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
   if (pickup.warehouseId != null) facts["Back to warehouse"] = nameVia(context, "warehouse", pickup.warehouseId)
   if (byTheOffice) facts["Added by"] = ADDED_BY_THE_OFFICE
   if (pickup.arrivedAt !== null) facts["Arrived at"] = clockOn(pickup.arrivedAt, timezone)
-  if (pickup.status === "completed" && pickup.outcomeAt !== null) facts["Completed at"] = clockOn(pickup.outcomeAt, timezone)
+  // When the stop was decided, under its outcome ("Completed at", "Skipped at"): the table's Service column says the service, not the time.
+  if (pickup.status !== "planned" && pickup.outcomeAt !== null) facts[`${status} at`] = clockOn(pickup.outcomeAt, timezone)
   if (pickup.reason !== null) facts.Reason = statusLabel(pickup.reason)
   // The driver's latest estimate (M23 of #293); a payload from before it carries none.
   if (pickup.fill) facts["Fill estimate"] = FILL_LABELS[pickup.fill]
@@ -128,9 +129,10 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
   }
   return {
     name: `Stop ${stop} · ${container === undefined ? (place?.name ?? fraction.name ?? fraction.webId) : (label ?? container.webId)}`,
+    // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it.
     context: [route?.name ?? routeWebId, fraction.name ?? fraction.webId].join(" · "),
     status,
-    value: pickup.status === "planned" || pickup.outcomeAt === null ? status : `${clockOn(pickup.outcomeAt, timezone)} · ${status}`,
+    value: PICKUP_SERVICE_LABELS[service],
     description: byTheOffice
       ? `A stop the office added to its route${container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
       : "A stop of a dated route: generation wrote it, the driver decides it, the dispatcher may remove it or correct its outcome.",
