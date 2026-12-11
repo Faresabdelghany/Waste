@@ -8,7 +8,7 @@ import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-ro
 
 import type { Grants } from "@/lib/modules/grants"
 import { navItems } from "@/lib/data/sidebar"
-import { afterSignIn, carriesNext, gateOf, landingOf, providerRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
+import { afterSignIn, carriesNext, gateOf, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const DRIVER = { driver: { id: "01a0d2a4-a280-7019-8000-000000000001" }, serviceProvider: null }
@@ -192,20 +192,50 @@ describe("the sidebar's pages", () => {
 describe("a Service Provider's account on a page not its own (#704)", () => {
   test("is sent to its workspace from any office page", () => {
     for (const page of ["/operate", "/performance", "/customers", "/route-studio", "/plan", "/commercial", "/driver"]) {
-      assert.equal(providerRedirectOf(PROVIDER, page), "/service-provider-workspace", page)
+      assert.equal(landingRedirectOf(PROVIDER, page), "/service-provider-workspace", page)
     }
   })
 
   test("stays on its workspace, its settings, /login and the public pages", () => {
     for (const page of ["/service-provider-workspace", "/service-provider-workspace/team", "/settings", "/login", "/p/kystbyen/calendar"]) {
-      assert.equal(providerRedirectOf(PROVIDER, page), null, page)
+      assert.equal(landingRedirectOf(PROVIDER, page), null, page)
     }
-    assert.equal(providerRedirectOf(PROVIDER, "/service-provider-workspace-x"), "/service-provider-workspace", "a page merely named like it is not its own")
+    assert.equal(landingRedirectOf(PROVIDER, "/service-provider-workspace-x"), "/service-provider-workspace", "a page merely named like it is not its own")
   })
 
   test("never moves the office, a provider's driver, or anyone before /me has answered", () => {
-    assert.equal(providerRedirectOf(OFFICE, "/operate"), null)
-    assert.equal(providerRedirectOf(PROVIDERS_DRIVER, "/driver"), null)
-    assert.equal(providerRedirectOf(null, "/operate"), null)
+    assert.equal(landingRedirectOf(OFFICE, "/operate"), null)
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/driver"), null)
+    assert.equal(landingRedirectOf(null, "/operate"), null)
+  })
+})
+
+describe("an account that lands on the Driver App, on a page not its own (#710)", () => {
+  const DRIVER_ROLE_ACCOUNT = { ...OFFICE, role: { key: "driver" as const, grants: SYSTEM_ROLES.find((role) => role.key === "driver")?.grants ?? [] } }
+  const OFFICE_PAGES = ["/operate", "/performance", "/customers", "/routes", "/route-studio", "/plan", "/commercial", "/settings", "/templates", "/service-provider-workspace"]
+
+  test("is sent to the Driver App from any office page: a driver, and an account of the Driver role before a Driver names its Login", () => {
+    for (const account of [DRIVER, DRIVER_ROLE_ACCOUNT]) {
+      for (const page of OFFICE_PAGES) assert.equal(landingRedirectOf(account, page), "/driver", page)
+    }
+  })
+
+  test("stays on the Driver App, /login and the public pages", () => {
+    for (const account of [DRIVER, DRIVER_ROLE_ACCOUNT]) {
+      for (const page of ["/driver", "/driver/routes/route-1", "/login", "/p/kystbyen/calendar"]) assert.equal(landingRedirectOf(account, page), null, page)
+    }
+    assert.equal(landingRedirectOf(DRIVER, "/driver-x"), "/driver", "a page merely named like it is not its own")
+  })
+
+  test("a provider's driver is a driver first, and keeps its provider's workspace", () => {
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/customers"), "/driver")
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/service-provider-workspace"), null)
+  })
+
+  test("never moves an office role", () => {
+    for (const key of ["company-administrator", "dispatcher", "route-planner"] as const) {
+      const account = { ...OFFICE, role: { key, grants: SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? [] } }
+      assert.equal(landingRedirectOf(account, "/routes"), null, key)
+    }
   })
 })

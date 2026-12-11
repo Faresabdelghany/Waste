@@ -68,6 +68,14 @@ describe("parseEnv", () => {
     }
   })
 
+  test("refuses the transaction pooler for DATABASE_URL, since the request pool prepares its statements (#707)", () => {
+    const pooled = "postgresql://wms_api.abcdefghijklmnop:secret@aws-1-eu-north-1.pooler.supabase.com:6543/postgres"
+    assert.throws(
+      () => parseEnv({ ...base, DATABASE_URL: pooled }),
+      (error: unknown) => error instanceof Error && /DATABASE_URL/.test(error.message) && /port 6543 is the transaction pooler; the request pool's prepared statements need a session/.test(error.message),
+    )
+  })
+
   test("refuses a DATABASE_URL that is not a Postgres URL with a host, and names the variable", () => {
     for (const value of [
       "mysql://root@127.0.0.1/db",
