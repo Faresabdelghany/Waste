@@ -5,11 +5,15 @@
 // the API's 409 says why one is refused (#79) — so a row not Active shows its
 // status beside its name. A subscription is named with the place it is
 // delivered at, since a container put into service under it serves there.
+// The fleet and the places a route or an allocation names are its project's
+// (#673), as the API judges them.
+import { isTrailerRecord } from "@/lib/modules/fleet"
 import { splitList } from "@/lib/prototype/record-values"
 
 import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
+import { recordsForProject } from "./project-scope"
 import { NO_ONE } from "./properties"
 
 const optionOf = (record: BusinessRecord, label = record.name): BusinessFormOption => ({ value: record.id, label: record.status === "Active" ? label : `${label} · ${record.status}` })
@@ -37,6 +41,43 @@ export function subscriptionOptions(records: readonly BusinessRecord[], projectI
       const place = record.facts.Property ?? record.facts["Shared collection point"]
       return optionOf(record, place === undefined ? record.name : `${record.name} · ${place}`)
     })
+}
+
+/** The fleet's rows and the places', the depots apart from the unloading stations: what a crew or a route's ends are picked from. */
+export type FleetAndPlaces = {
+  /** The fleet module's rows, powered vehicles and trailers alike. */
+  fleet: readonly BusinessRecord[]
+  drivers: readonly BusinessRecord[]
+  depots: readonly BusinessRecord[]
+  stations: readonly BusinessRecord[]
+}
+
+/**
+ * The rows a vehicle, trailer, driver, depot or unloading station field
+ * offers, each of its own kind (#179) and of the form's project (#673): the
+ * one the route runs in, or the one the form picked. The API takes a vehicle,
+ * a trailer, a driver and a depot of the route's project alone ("Not a
+ * powered vehicle of this project"), and an unloading station of the
+ * company, which names no project and so is offered in every one
+ * (`recordsForProject`). Every row before a project is known; undefined for
+ * any other field.
+ */
+export function fleetAndPlaceRows(fieldId: string, rows: FleetAndPlaces, projectId: string | undefined): BusinessRecord[] | undefined {
+  const ofProject = (records: readonly BusinessRecord[]) => recordsForProject(records, projectId)
+  switch (fieldId) {
+    case "vehicleId":
+      return ofProject(rows.fleet.filter((record) => !isTrailerRecord(record)))
+    case "trailerId":
+      return ofProject(rows.fleet.filter(isTrailerRecord))
+    case "driverId":
+      return ofProject(rows.drivers)
+    case "depotId":
+      return ofProject(rows.depots)
+    case "unloadingStationId":
+      return ofProject(rows.stations)
+    default:
+      return undefined
+  }
 }
 
 /**

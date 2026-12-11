@@ -23,7 +23,10 @@
 // the worker's cross-tenant role reads nothing, since the job carries its
 // company: the container's label, the place's address, the route's two
 // drivers and the agreement and customer the container served under on the
-// route's service date are read beside the payload in one statement each, the plain facts
+// route's service date are read beside the payload in one statement each —
+// and, for a stop the office's cancellation closed, the route's days and
+// cancel code and the project's clock, since a cancellation ahead of the
+// route's day, or as a duplicate or a merge, missed nothing (#672) — the plain facts
 // go to the domain's `ticketFor`, and where it answers a draft the ticket is
 // opened through the same `openTicket` the office's create runs
 // (`@waste/db/commands/open-ticket`) with `createdBy` null and
@@ -113,16 +116,17 @@ import { route } from "@waste/db/schema/execution"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 import { withCompany } from "@waste/db/tenant"
-import { CLOSING_REASONS } from "@waste/domain/execution/vocabulary"
+import { dayInTimezone } from "@waste/domain/clock"
 import { stopMissed } from "@waste/domain/resolution/ticket-stops"
 import { caseRuleOf, copiedNote, superseding, supersededNote, supersedingNote, type CaseRule, type ProblemAsFound, type Superseding } from "@waste/domain/resolution/cases"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
-import { RESOLUTION_EVENT_KINDS, ticketFor, type EventFacts, type ResolutionEventKind, type TicketDraft as DomainDraft } from "@waste/domain/resolution/from-event"
+import { RESOLUTION_EVENT_KINDS, skipMisses, ticketFor, type EventFacts, type ResolutionEventKind, type RouteCancellationFacts, type TicketDraft as DomainDraft } from "@waste/domain/resolution/from-event"
 import { OPEN_TICKET_STATUSES, type TicketKind } from "@waste/domain/resolution/vocabulary"
 import { advisoryLock } from "@waste/db/commands/shared"
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { labelOf, ticketColumns, type TicketRow } from "@waste/db/shapes/tickets"
 import { subscribedPlacementOn } from "@waste/db/query/placement-in-force"
+import { projectTimezone } from "@waste/db/query/project-clock"
 
 import { defineOutboxConsumer, payloadOf, type RelayedEvent } from "../runtime/outbox"
 import type { JobContext } from "../runtime/definition"
@@ -174,6 +178,24 @@ async function addressOf(tx: Tx, companyId: string, place: { propertyId: string 
   return null
 }
 
+/**
+ * The route's cancellation beside a stop it closed (#672): the day the stop
+ * was closed — the event's instant, the cancel's — on the project's clock, the
+ * route's service date and operating date, and the cancel's reason code. A
+ * cancelled route never moves again, so what is read now is what the cancel
+ * left; undefined where the route is not there, which the domain takes as due.
+ */
+async function cancellationOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>, routeId: string): Promise<RouteCancellationFacts | undefined> {
+  const { companyId, projectId } = event
+  const [found] = await tx
+    .select({ serviceDate: route.serviceDate, operatingDate: route.operatingDate, reasonCode: route.cancelReasonCode })
+    .from(route)
+    .where(and(eq(route.companyId, companyId), eq(route.id, routeId)))
+    .limit(1)
+  if (found === undefined) return undefined
+  return { cancelledOn: dayInTimezone(new Date(event.occurredAt), await projectTimezone(tx, companyId, projectId)), ...found }
+}
+
 /** The route's Actual Assignment driver — null while nobody started it — its Planned one, and its service date; nulls where the route is not there. */
 async function routeOf(tx: Tx, companyId: string, routeId: string): Promise<{ actualDriverId: string | null; plannedDriverId: string | null; serviceDate: string | null }> {
   const [found] = await tx.select({ actualDriverId: route.actualDriverId, plannedDriverId: route.plannedDriverId, serviceDate: route.serviceDate }).from(route).where(and(eq(route.companyId, companyId), eq(route.id, routeId))).limit(1)
@@ -218,8 +240,9 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
       const pickup = payloadOf(event)
       const proof = pickup.proofs?.[0]
       const reason = pickup.reason ?? proof?.reason ?? null
-      // A skip opens a case only where the route's end or its cancellation closed the stop: the driver's own skip reads no agreement for nothing.
-      const opensCase = event.kind === "pickup-failed" || (reason !== null && (CLOSING_REASONS as readonly string[]).includes(reason))
+      const cancellation = event.kind === "pickup-skipped" && reason === "route-cancelled" ? await cancellationOf(tx, event, pickup.routeId) : undefined
+      // A skip opens a case only where the route's end, or a cancellation that lost the stop, closed it: the driver's own skip, and a cancel ahead of the day, read no agreement for nothing.
+      const opensCase = event.kind === "pickup-failed" || skipMisses(reason, cancellation)
       return {
         kind: event.kind,
         routeId: pickup.routeId,
@@ -231,6 +254,7 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
         reason,
         note: pickup.note ?? proof?.note ?? null,
         ...(await stopReads(tx, event, pickup, opensCase)),
+        ...(cancellation === undefined ? {} : { cancellation }),
       }
     }
     case "route-problem-reported": {

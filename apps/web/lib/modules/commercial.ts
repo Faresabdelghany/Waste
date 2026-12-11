@@ -145,5 +145,23 @@ export const COMMERCIAL = workspaceSpec("commercial", {
         "Service provider-visible amounts exclude confidential customer prices.",
       ],
     },
+    "sales-contracts": {
+      shown: "more",
+      // The Sales Contracts a sorting facility sells its grades under (M25 of #293): on the API only, so no fixture records (lib/api/records/sales-contracts.ts); a contract's price change and cancel are its details' (components/waste/commands/commodity-surfaces.tsx).
+      label: "Sales contracts",
+      title: "Sales Contracts",
+      description: "What the sorting facility sells: a grade to a buyer over a period, so many kilograms at a price per tonne that changes from a day.",
+      entityLabel: "Sales contract",
+      contextLabel: "Buyer · grade",
+      valueLabel: "Price per tonne",
+      primaryAction: "New sales contract",
+      lifecycle: ["Open", "Cancelled"],
+      rules: [
+        "The buyer is an active customer, and the grade an active one.",
+        "A price changes from a day, after the last change; the price in force ends there.",
+        "The last price ends with the contract.",
+        "A contract that should never have been is cancelled saying why.",
+      ],
+    },
   },
 })

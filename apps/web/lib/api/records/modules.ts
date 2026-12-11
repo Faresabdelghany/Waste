@@ -22,6 +22,8 @@ import { applicationsModule } from "./applications"
 import { bulkyBookingsModule } from "./bulky-bookings"
 import { inspectionsModule } from "./inspections"
 import { rightSizingModule } from "./right-sizing"
+import { balesModule } from "./bales"
+import { salesContractsModule } from "./sales-contracts"
 import { sensorsModule } from "./sensors"
 import { siteAccessModule } from "./site-access"
 import { siteVisitsModule } from "./site-visits"
@@ -88,11 +90,13 @@ const ADAPTERS = {
   "customers.site-access": siteAccessModule,
   "resources.containers": containersModule,
   "resources.sensors": sensorsModule,
+  "resources.bales": balesModule,
   "operate.inspections": inspectionsModule,
   "resources.inventory": inventoryModule,
   "fleet.vehicle-planning": vehiclePlanningModule,
   "service-providers.service-areas": serviceAreasModule,
   "commercial.service-provider-prices": providerPricesModule,
+  "commercial.sales-contracts": salesContractsModule,
   "route-studio.schemes": routeSchemesModule,
   "route-studio.live": liveModule,
   "route-studio.routes": routesModule,

@@ -1,4 +1,4 @@
-import { problemSentence, type Problem } from "./api/problem"
+import { isUnanswered, problemSentence, type Problem } from "./api/problem"
 
 export function recordCountLabel(shown: number, total: number = shown): string {
   const noun = total === 1 ? "record" : "records"
@@ -26,6 +26,16 @@ export const NARROWED_HINT = "Try a different search or filter."
 type ModuleRead = { readonly status: string; readonly problem: Problem | null }
 
 /**
+ * Why a read failed, after "could not be read": the API's own sentence where it refused, and where it
+ * never answered — down, or a proxy answering in its place — that it could not be reached, never the
+ * proxy's text (#679).
+ */
+function unreadBecause(problem: Problem | null): string {
+  if (problem === null) return ""
+  return isUnanswered(problem) ? " because the API could not be reached" : ` (${problemSentence(problem)})`
+}
+
+/**
  * What an empty table says in place of "No records yet" while a module on the API has not answered:
  * its rows loading, its read failed and why, or no API configured to keep them. Null once they are
  * here, for a module the role does not view, and for one on the browser's own path (null).
@@ -34,6 +44,6 @@ export function awaitedRowsSentence(state: ModuleRead | null): string | null {
   if (state === null) return null
   if (state.status === "kept-on-api") return state.problem === null ? null : problemSentence(state.problem)
   if (state.status === "idle" || state.status === "loading") return "Loading records…"
-  if (state.status === "failed") return state.problem === null ? "The records could not be read. Reload the page to try again." : `The records could not be read (${problemSentence(state.problem)}). Reload the page to try again.`
+  if (state.status === "failed") return `The records could not be read${unreadBecause(state.problem)}. Reload the page to try again.`
   return null
 }

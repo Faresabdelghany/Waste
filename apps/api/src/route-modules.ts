@@ -22,6 +22,8 @@ import { collectionCalendarRoutes } from "./routes/collection-calendars"
 import { collectionGroupRoutes } from "./routes/collection-groups"
 import { companyRoutes } from "./routes/company"
 import { containerRoutes } from "./routes/containers"
+import { baleRoutes } from "./routes/bales"
+import { commodityGradeRoutes } from "./routes/commodity-grades"
 import { contaminantCodeRoutes } from "./routes/contaminant-codes"
 import { countingRuleRoutes } from "./routes/counting-rules"
 import { customerContactRoutes } from "./routes/customer-contacts"
@@ -69,6 +71,7 @@ import { routeSchemeRoutes } from "./routes/route-schemes"
 import { routeRoutes } from "./routes/routes"
 import { routingPreviewRoutes } from "./routes/routing-preview"
 import { routingQuotaRoutes } from "./routes/routing-quota"
+import { salesContractRoutes } from "./routes/sales-contracts"
 import { scaleHouseRoutes } from "./routes/scale-house"
 import { schemeLifecycleRoutes } from "./routes/scheme-lifecycle"
 import { sensorRoutes } from "./routes/sensors"
@@ -170,6 +173,8 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   sensorRoutes,
   scaleHouseRoutes,
   outboundLoadRoutes,
+  commodityGradeRoutes,
+  baleRoutes,
   pickupExceptionRoutes,
   bulkyScheduleRoutes,
   bulkyBookingRoutes,
@@ -183,6 +188,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   priceListRoutes,
   serviceAreaRoutes,
   serviceProviderPriceRoutes,
+  salesContractRoutes,
   billableEventRoutes,
   ticketChargeRoutes,
   billingRunRoutes,

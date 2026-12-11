@@ -30,6 +30,11 @@ POST /applications/{id}/reopen reopenApplication bearer 200 400 401 403 404 409
 POST /applications/{id}/review reviewApplication bearer 200 400 401 403 404 409
 POST /applications/{id}/withdraw withdrawApplication bearer 200 400 401 403 404 409
 GET /audit-events listAuditEvents bearer 200 400 401 403
+GET /bales listBales bearer 200 400 401 403
+POST /bales createBale bearer 201+Location 400 401 403 409
+GET /bales/{id} getBale bearer 200 400 401 403 404
+PATCH /bales/{id} patchBale bearer 200 400 401 403 404 409
+POST /bales/{id}/void voidBale bearer 200 400 401 403 404
 GET /billable-events listBillableEvents bearer 200 400 401 403
 POST /billable-events createBillableEvent bearer 201+Location 400 401 403 409
 GET /billable-events/{id} getBillableEvent bearer 200 400 401 403 404
@@ -59,6 +64,10 @@ GET /collection-groups/{id} getCollectionGroup bearer 200 400 401 403 404
 PATCH /collection-groups/{id} patchCollectionGroup bearer 200 400 401 403 404 409
 PUT /collection-groups/{id}/containers putCollectionGroupContainers bearer 200 400 401 403 404 409
 PUT /collection-groups/{id}/stop-matching-rule putCollectionGroupStopMatchingRule bearer 200 400 401 403 404 409
+GET /commodity-grades listCommodityGrades bearer 200 400 401 403
+POST /commodity-grades createCommodityGrade bearer 201+Location 400 401 403 409
+GET /commodity-grades/{id} getCommodityGrade bearer 200 400 401 403 404
+PATCH /commodity-grades/{id} patchCommodityGrade bearer 200 400 401 403 404 409
 GET /company getCompany bearer 200 401 403 404
 PATCH /company patchCompany bearer 200 400 401 403 404 409
 GET /container-types listContainerTypes bearer 200 400 401 403
@@ -308,6 +317,12 @@ POST /routes/{id}/split splitRoute bearer 201+Location 400 401 403 404 409
 POST /routes/{id}/unloads recordRouteUnload bearer 201+Location 400 401 403 404 409
 POST /routing/preview previewRoute bearer 200 400 401 403 502
 GET /routing/quota getRoutingQuota bearer 200 401 403
+GET /sales-contracts listSalesContracts bearer 200 400 401 403
+POST /sales-contracts createSalesContract bearer 201+Location 400 401 403 409
+GET /sales-contracts/{id} getSalesContract bearer 200 400 401 403 404
+PATCH /sales-contracts/{id} patchSalesContract bearer 200 400 401 403 404 409
+POST /sales-contracts/{id}/cancel cancelSalesContract bearer 200 400 401 403 404
+POST /sales-contracts/{id}/prices changeSalesContractPrice bearer 200 400 401 403 404 409
 GET /scale-tickets listScaleTickets bearer 200 400 401 403
 POST /scale-tickets createScaleTicket bearer 201+Location 400 401 403
 GET /scale-tickets/{id} getScaleTicket bearer 200 400 401 403 404
@@ -435,6 +450,7 @@ GET /unloading-stations/{id} getUnloadingStation bearer 200 400 401 403 404
 PATCH /unloading-stations/{id} patchUnloadingStation bearer 200 400 401 403 404 409
 GET /unloading-stations/{id}/adjustments listMaterialAdjustments bearer 200 400 401 403 404
 POST /unloading-stations/{id}/adjustments createMaterialAdjustment bearer 201 400 401 403 404 409
+GET /unloading-stations/{id}/commodity-stock getUnloadingStationCommodityStock bearer 200 400 401 403 404
 PUT /unloading-stations/{id}/fractions putUnloadingStationFractions bearer 200 400 401 403 404
 GET /unloading-stations/{id}/stock getUnloadingStationStock bearer 200 400 401 403 404
 GET /unloads listUnloads bearer 200 400 401 403
