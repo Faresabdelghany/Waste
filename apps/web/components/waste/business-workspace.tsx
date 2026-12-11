@@ -3485,7 +3485,7 @@ export function BusinessWorkspace({
             ) : isQueueView ? (
               <div className="divide-y divide-border/60 p-1">
                 {filteredRecords.length === 0 ? (
-                  <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} />
+                  <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} hint={activeModuleFormSchema?.emptyHint} />
                 ) : (
                   filteredRecords.map((record) => (
                     <CheckRow
@@ -3654,7 +3654,7 @@ export function BusinessWorkspace({
                       {filteredRecords.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={visibleTableColumnCount}>
-                            <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} />
+                            <NoRecordsShown narrowed={narrowed} waiting={rowsAwaited} hint={activeModuleFormSchema?.emptyHint} />
                           </TableCell>
                         </TableRow>
                       ) : (

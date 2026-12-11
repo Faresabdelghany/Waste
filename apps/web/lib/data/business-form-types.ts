@@ -170,6 +170,8 @@ export type BusinessFormSchema = {
    * presenting a misleading generic form.
    */
   disabledReason?: string
+  /** What the module's table says beneath "No records yet" when it has no rows at all: why a list may stay empty, and what fills it. */
+  emptyHint?: string
   nameField?: string
   contextFieldIds?: readonly string[]
   execution?: BusinessFormExecution

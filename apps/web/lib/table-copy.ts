@@ -23,6 +23,12 @@ export function pageRangeLabel({ page, pageSize, totalCount, emptyLabel, answere
  */
 export const NARROWED_HINT = "Try a different search or filter."
 
+/** The line beneath an empty table's message: the narrowed hint while a search or filter hides its rows, the module's own when it has none at all, none while its rows are awaited. */
+export function emptyTableHint({ narrowed, waiting, moduleHint }: { narrowed: boolean; waiting: string | null; moduleHint?: string }): string | null {
+  if (waiting !== null) return null
+  return narrowed ? NARROWED_HINT : (moduleHint ?? null)
+}
+
 type ModuleRead = { readonly status: string; readonly problem: Problem | null }
 
 /**
