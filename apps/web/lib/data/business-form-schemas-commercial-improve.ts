@@ -234,6 +234,8 @@ export const commercialImproveBusinessFormSchemas = [
         ],
       },
     ],
+    // Said in the form's words before the API refuses the wire's validTo.
+    validationRules: [{ type: "date-order", startField: "validFrom", endField: "lastDay", allowSame: true, message: "The last day in force is on or after the first" }],
   },
   {
     key: "commercial.service-provider-prices",

@@ -265,3 +265,11 @@ describe("a bale or a contract the generic create has just minted", () => {
     assert.equal(salesContractAdapter.owns({ id: "bales-bale-1797023847189", recordKind: "Bale" } as BusinessRecord), false)
   })
 })
+
+describe("New sales contract's period", () => {
+  test("asks for a last day on or after the first in the form's words, and lets a blank last day run on", async () => {
+    const { getBusinessFormSchema } = await import("../../data/business-form-schemas")
+    const rules = getBusinessFormSchema("commercial", "sales-contracts")?.validationRules ?? []
+    assert.deepEqual(rules, [{ type: "date-order", startField: "validFrom", endField: "lastDay", allowSame: true, message: "The last day in force is on or after the first" }])
+  })
+})
