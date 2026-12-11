@@ -907,6 +907,14 @@ a {
   border-top: 1px solid var(--rule);
 }
 
+.contact__pending {
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--hivis);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
 /* Specimens */
 
 .spec figcaption {

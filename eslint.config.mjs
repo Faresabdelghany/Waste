@@ -20,6 +20,7 @@ export default defineConfig([
     "**/test-results-api/**",
     "apps/web/next-env.d.ts",
     "apps/site/next-env.d.ts",
+    "apps/site/out/**",
   ]),
 
   // The Next.js app: Next's own core-web-vitals and TypeScript rule sets.

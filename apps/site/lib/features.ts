@@ -181,8 +181,8 @@ export const features: Feature[] = [
         body: "A Route not started, a device gone silent, a licence running out, a container past its fill threshold: each raises an Alert, which is acknowledged, resolved and linked to a Ticket where it needs one.",
       },
       {
-        heading: "Customers hear about it",
-        body: "Customer Notices go out when something happens to them: a booking confirmed, a Route running late, a reply on their Ticket. Service messages respect the consent the customer gave.",
+        heading: "Customers kept informed",
+        body: "When something happens to a customer — a booking confirmed, a Route running late, a reply on their Ticket — a Customer Notice is written from your Message Template and kept on the delivery log. Service messages respect the consent the customer gave.",
       },
     ],
     terms: [

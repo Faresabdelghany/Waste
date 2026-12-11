@@ -26,9 +26,11 @@ export function SiteFooter() {
           <p>
             <Link href="/contact">Book a walkthrough</Link>
           </p>
-          <p>
-            <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
-          </p>
+          {site.contactEmail ? (
+            <p>
+              <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
+            </p>
+          ) : null}
         </div>
       </div>
     </footer>
