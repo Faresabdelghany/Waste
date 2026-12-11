@@ -29,12 +29,16 @@ A company's record of a person who may work in Waste, carrying their role and th
 _Avoid_: User, member, login
 
 **Login**:
-The identity a person signs in with, bound to exactly one User Account. In the Pilot, that binding is established on first sign-in.
+The identity a person signs in with, bound to exactly one User Account or exactly one Portal Account, never both. In the Pilot, that binding is established on first sign-in.
 _Avoid_: Account, credentials, auth user
 
 **Invitation**:
-A User Account no Login is bound to yet.
+A User Account or a Portal Account no Login is bound to yet.
 _Avoid_: Pending user, unconfirmed account
+
+**Portal Account**:
+A Customer's way into the citizen portal: a Login bound to the Customer, never to a User Account. It reaches the Properties the Customer is a Party to today, and nothing of the office's. The office invites it by address and may deactivate it.
+_Avoid_: Citizen user, customer login, portal user
 
 **Published Project**:
 A project the company has made readable to the public under its public slug (`kystbyen`), through the public door: anonymous pages a municipality links from its own website. An unpublished project has no public pages.
