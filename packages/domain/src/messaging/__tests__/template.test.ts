@@ -16,11 +16,11 @@ describe("a template's placeholders", () => {
   test("that no message fills are named back, so a template is refused before it is ever sent", () => {
     assert.deepEqual(unknownPlaceholders("Hello {{recipientName}} from {{companyName}}"), [])
     assert.deepEqual(unknownPlaceholders("Hello {{firstName}}, order {{orderNumber}} {{customerName}}"), ["firstName", "orderNumber"])
-    assert.deepEqual([...MESSAGE_VARIABLES], ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText", "invoiceNumber", "invoiceDueDate", "amountOwed", "reminderFee"])
+    assert.deepEqual([...MESSAGE_VARIABLES], ["recipientName", "customerName", "companyName", "collectionDate", "ticketNumber", "replyText", "invoiceNumber", "invoiceAmount", "dueDate", "invoiceDueDate", "amountOwed", "reminderFee"])
   })
 
   test("are named back in a sentence that says which names a message does fill, one name is and several are", () => {
-    const use = "use {{recipientName}}, {{customerName}}, {{companyName}}, {{collectionDate}}, {{ticketNumber}}, {{replyText}}, {{invoiceNumber}}, {{invoiceDueDate}}, {{amountOwed}}, {{reminderFee}}"
+    const use = "use {{recipientName}}, {{customerName}}, {{companyName}}, {{collectionDate}}, {{ticketNumber}}, {{replyText}}, {{invoiceNumber}}, {{invoiceAmount}}, {{dueDate}}, {{invoiceDueDate}}, {{amountOwed}}, {{reminderFee}}"
     assert.equal(unknownPlaceholderSentence(["nobody"]), `{{nobody}} is filled by no message; ${use}`)
     assert.equal(unknownPlaceholderSentence(["orderNumber", "firstName"]), `{{orderNumber}}, {{firstName}} are filled by no message; ${use}`)
   })

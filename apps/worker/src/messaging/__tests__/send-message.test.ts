@@ -125,7 +125,7 @@ describe("messaging.send", { skip: api.skip || owner.skip }, () => {
     const queued = await queue(serviceEmail, hanne)
     const provider = scripted(["ok"])
     assert.equal(await sendMessage({ companyId: tenant.companyId, messageId: queued.id }, context(provider)), "sent")
-    assert.deepEqual(provider.handed, [{ id: queued.id, channel: "email", to: "hanne@parkvej.example", subject: "About Parkvej Boligforening", body: (await read(queued.id)).body }])
+    assert.deepEqual(provider.handed, [{ id: queued.id, channel: "email", to: "hanne@parkvej.example", subject: "About Parkvej Boligforening", body: (await read(queued.id)).body, attachments: [] }])
     const row = await read(queued.id)
     assert.deepEqual([row.status, row.attempts, row.provider, row.providerMessageId, row.sentAt?.toISOString(), row.reason], ["sent", 1, "scripted", "scripted-1", NOW.toISOString(), null])
     assert.equal(await sendMessage({ companyId: tenant.companyId, messageId: queued.id }, context(provider)), "settled", "a redelivered job writes nothing")

@@ -11,10 +11,15 @@
 // review). The worker's customer notices consumer reads the rule when the
 // event comes (apps/worker/src/notifications/customer-notices.ts) and queues the
 // template to the booking's customer through `queueMessage`, whose send
-// honours the customer's consent.
+// honours the customer's consent. The two billing notices (C16 of #291), an
+// invoice issued and a credit note issued, are the opt-in to e-mailing a
+// project's documents to their payers, which the worker's invoice delivery
+// reads (apps/worker/src/finance/deliver-invoices.ts).
 //
-// Each template is one of the project's (400), for service (400: a notice is
-// a service message, which the customer's consent governs), names no value its
+// Each template is one of the project's (400), of its notice's purpose (400,
+// `noticePurpose`: a service notice is a service message, which the
+// customer's consent governs, and a billing notice a billing one, owed
+// whatever the customer chose), names no value its
 // notice does not fill (400, `unfilledByNotice`) and is active (409,
 // in `queueMessage`'s sentence) — judged at the write, and again at the send,
 // where a template made inactive since refuses the notice. The set is written
@@ -25,6 +30,7 @@
 import { NotificationRules, NotificationRulesPut, type CustomerNoticeEvent, type NotificationRule } from "@waste/contracts/notifications"
 import { planningArea } from "@waste/db/schema/planning-areas"
 import { unfilledByNotice } from "@waste/domain/notifications/notices"
+import { noticePurpose } from "@waste/domain/notifications/vocabulary"
 import type { Tx } from "@waste/db/client"
 import { templateInactive } from "@waste/db/commands/messaging"
 import { messageTemplate } from "@waste/db/schema/messaging"
@@ -46,6 +52,9 @@ const MODULE = "configure.templates"
 export const PICK_A_PROJECT_TEMPLATE = "Pick a message template of this project"
 /** What a rule naming a billing template is told. */
 export const A_SERVICE_TEMPLATE = "A notice is a service message: pick a template for service"
+
+/** What a billing notice naming a template of another purpose is told (C16 of #291). */
+export const A_BILLING_TEMPLATE = "An invoice or a credit note is a billing message: pick a template for billing"
 /** What a rule naming a template with a value its notice does not fill is told (C18 of #291). */
 export const notFilledByNotice = (template: string, names: readonly string[]) =>
   `The template ${template} names ${names.map((name) => `{{${name}}}`).join(", ")}, which this notice does not fill`
@@ -115,7 +124,8 @@ async function requireTemplates(tx: Tx, companyId: string, projectId: string, ru
   const issues = rules.flatMap((rule, index) => {
     const template = found.get(rule.templateId)
     if (template === undefined) return [{ path: `rules.${index}.templateId`, message: PICK_A_PROJECT_TEMPLATE }]
-    if (template.purpose !== "service") return [{ path: `rules.${index}.templateId`, message: A_SERVICE_TEMPLATE }]
+    const purpose = noticePurpose(rule.event)
+    if (template.purpose !== purpose) return [{ path: `rules.${index}.templateId`, message: purpose === "billing" ? A_BILLING_TEMPLATE : A_SERVICE_TEMPLATE }]
     const unfilled = [...new Set([...unfilledByNotice(rule.event, template.subject ?? ""), ...unfilledByNotice(rule.event, template.body)])]
     if (unfilled.length > 0) return [{ path: `rules.${index}.templateId`, message: notFilledByNotice(template.name, unfilled) }]
     return []
@@ -135,7 +145,7 @@ export function notificationRuleRoutes(deps: RouteDeps) {
         operationId: "getNotificationRules",
         summary: "A project's customer notices",
         description:
-          "Which customer notices the project sends and from which of its message templates: a Bulky Booking booked, cancelled, collected (its stop completed) or not collected (its stop failed); the collection reminder the afternoon before a scheduled collection; a ticket's reply to the customer and its completion; a route cancelled or running late (not started at its planned start), to the customers it stops for, in the notification areas the rule names or the whole project when it names none. In the vocabulary's order. A notice no rule names is not sent; a project without rules answers an empty list and sends none.",
+          "Which customer notices the project sends and from which of its message templates: a Bulky Booking booked, cancelled, collected (its stop completed) or not collected (its stop failed); the collection reminder the afternoon before a scheduled collection; a ticket's reply to the customer and its completion; a route cancelled or running late (not started at its planned start), to the customers it stops for, in the notification areas the rule names or the whole project when it names none; and the two billing notices, an invoice or a credit note issued, which e-mail the document to its payer (#291 C16). In the vocabulary's order. A notice no rule names is not sent; a project without rules answers an empty list and sends none.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -157,12 +167,12 @@ export function notificationRuleRoutes(deps: RouteDeps) {
       {
         operationId: "putNotificationRules",
         summary: "Replace a project's customer notices",
-        description: `Replaces the whole set with the one in the body: a notice the body leaves out is no longer sent, and an empty list sends none. Each notice is named once (400 at \`rules.N.event\`), from a template of the project (400 at \`rules.N.templateId\`, \`${PICK_A_PROJECT_TEMPLATE}\`) for service (400, \`${A_SERVICE_TEMPLATE}\`) naming no value its notice does not fill (400) that is active (409). Only a broadcast (\`route-cancelled\`, \`route-late\`) names \`planningAreaIds\`, each one of the project's \`notification\` areas (400 at \`rules.N.planningAreaIds\`, \`${A_NOTIFICATION_AREA}\`); none is the whole project. A rule the body keeps keeps its id and moves only its template, so the audit log reads one row's history per notice. The notices are sent from the next event on, through the deployment's messaging provider — a log-only sender until a provider is chosen — and only to a customer who allows service messages.`,
+        description: `Replaces the whole set with the one in the body: a notice the body leaves out is no longer sent, and an empty list sends none. Each notice is named once (400 at \`rules.N.event\`), from a template of the project (400 at \`rules.N.templateId\`, \`${PICK_A_PROJECT_TEMPLATE}\`) of the notice's purpose — service for a service notice (400, \`${A_SERVICE_TEMPLATE}\`), billing for \`invoice-issued\` and \`credit-note-issued\` (400, \`${A_BILLING_TEMPLATE}\`) — naming no value its notice does not fill (400) that is active (409). Only a broadcast (\`route-cancelled\`, \`route-late\`) names \`planningAreaIds\`, each one of the project's \`notification\` areas (400 at \`rules.N.planningAreaIds\`, \`${A_NOTIFICATION_AREA}\`); none is the whole project. A rule the body keeps keeps its id and moves only its template, so the audit log reads one row's history per notice. The notices are sent from the next event on, through the deployment's messaging provider — a log-only sender until a provider is chosen — a service notice only to a customer who allows service messages, a billing notice to every payer.`,
         module: MODULE,
         action: "edit",
         params: IdParam,
         body: NotificationRulesPut,
-        invalid: ["the body is missing `rules`, names a member it does not own, names a notice twice, names a template that is not the project's, not for service or with a value its notice does not fill, or names an area that is not one of the project's notification areas"],
+        invalid: ["the body is missing `rules`, names a member it does not own, names a notice twice, names a template that is not the project's, not of its notice's purpose or with a value its notice does not fill, or names an area that is not one of the project's notification areas"],
         responses: {
           200: describeJson("The project's rules as they now stand.", NotificationRules),
           404: describeProblem("No project with that id in the projects this account works in."),

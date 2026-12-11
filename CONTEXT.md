@@ -411,7 +411,7 @@ An e-mail to one of the company's own User Accounts that it asked for in Setting
 _Avoid_: Notification, alert e-mail (an Alert is the condition, not the e-mail)
 
 **Customer Notice**:
-A Message a project sends a Customer on its own account when something happens to them — a Bulky Booking booked, cancelled, collected or not collected; a reminder the afternoon before a scheduled collection; the office's reply on a Ticket naming them, and its completion; a Route of theirs cancelled or running late — from the service Message Template its notification rule names for that notice. The rule is the opt-in: a notice no rule names is never sent, and there is no default text. Consent is honoured as for any service Message. The two about a Route are broadcasts: they reach the Customers its stops serve, within the notification Planning Areas the rule names, or the whole Project where it names none.
+A Message a project sends a Customer on its own account when something happens to them — a Bulky Booking booked, cancelled, collected or not collected; a reminder the afternoon before a scheduled collection; the office's reply on a Ticket naming them, and its completion; a Route of theirs cancelled or running late — from the service Message Template its notification rule names for that notice. The rule is the opt-in: a notice no rule names is never sent, and there is no default text. Consent is honoured as for any service Message. The two about a Route are broadcasts: they reach the Customers its stops serve, within the notification Planning Areas the rule names, or the whole Project where it names none. The rules also hold the two billing notices, an Invoice or a credit note issued, whose template is a billing one: each is an Invoice Delivery.
 _Avoid_: Notification, alert, automatic e-mail, push
 
 **Alert**:
@@ -450,6 +450,10 @@ _Avoid_: Invoice, settlement
 An issued customer financial document.
 _Avoid_: Settlement, billable event
 
+**Invoice Delivery**:
+One e-mail of an issued Invoice or credit note to its payer, with the document as a PDF: queued as it is issued where the project's notification rule maps the notice (invoice issued, credit note issued) to a billing Message Template, or when the office sends it again. It goes to the payer's billing Contact Person, else the payer's own address, and reads as sending, sent or failed — failed with why, where its Message failed or none could be queued. A billing Message, owed whatever the payer chose about service messages.
+_Avoid_: Invoice sending, dispatch (a Route's), e-invoice (OIOUBL, not this)
+
 **Refund**:
 Money the office paid back to a payer out of their credit, recorded once it has gone out and numbered `RF-<n>`: drawn on one payment's money neither allocated nor refunded, or on what a credit note leaves owing once its invoice is paid, never more than that holds. It is a record of its own, never an edit of the payment, and raises the payer's statement toward zero. A wrong one is undone by its reversal until a bank statement's outgoing line naming it shows it paid out. The platform records a refund; it never moves the money.
 _Avoid_: Credit note (a credit note lowers what an invoice owes; a refund pays money back), payout, chargeback, negative payment
@@ -461,6 +465,10 @@ _Avoid_: Dunning letter, rykker, collection notice (a Collection reminder is the
 **Settlement**:
 The period calculation and record of amounts due to or from a service provider.
 _Avoid_: Invoice, service provider price
+
+**Settlement Statement**:
+A closed Settlement frozen as the self-billing document the company issues to the service provider, numbered `SB-<n>`, one per close; a reopening supersedes it and never withdraws it.
+_Avoid_: Provider invoice, credit note, Settlement
 
 **Price List**:
 An effective-dated set of explainable customer pricing rules and price rows.

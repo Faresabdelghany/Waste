@@ -490,6 +490,9 @@ importers:
       '@waste/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@waste/documents':
+        specifier: workspace:*
+        version: link:../../packages/documents
       '@waste/domain':
         specifier: workspace:*
         version: link:../../packages/domain
