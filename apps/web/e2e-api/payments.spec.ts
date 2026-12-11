@@ -114,7 +114,7 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   expect(imported.status(), await imported.text()).toBe(201)
   const outcome = (await imported.json()) as { lines: { outcome: string; paymentId: string | null }[] }
   expect(outcome.lines.map((line) => line.outcome)).toEqual(["matched", "unmatched"])
-  await expect(page.getByText("1 matched, 1 unmatched, 0 imported already.")).toBeVisible()
+  await expect(page.getByText("1 matched, 1 unmatched, 0 imported already, 0 outgoing skipped.")).toBeVisible()
   expect(await invoiceRead(api, invoice.id)).toMatchObject({ paymentStatus: "paid", outstandingMinor: 0 })
 
   const bankPaymentId = outcome.lines[0].paymentId!
