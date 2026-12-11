@@ -12,7 +12,7 @@ describe("a create form's button", () => {
     assert.deepEqual(saving, [])
   })
 
-  test("the drop-off points' list adds one", () => {
-    assert.equal(businessFormSchemas.find((schema) => schema.key === "resources.drop-off-points")?.submitLabel, "Add drop-off point")
+  test("the drop-off points' list creates one", () => {
+    assert.equal(businessFormSchemas.find((schema) => schema.key === "resources.drop-off-points")?.submitLabel, "Create drop-off point")
   })
 })
