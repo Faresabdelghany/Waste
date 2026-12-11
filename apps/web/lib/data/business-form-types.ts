@@ -1,3 +1,5 @@
+import type { SchemeCalendar } from "@waste/domain/planning/occurrences"
+import type { HolidayPolicy } from "@waste/domain/planning/vocabulary"
 import type { WorkspaceId } from "@/lib/data/business-modules"
 
 export type BusinessFormMode = "create" | "action" | "disabled"
@@ -141,6 +143,9 @@ export type BusinessFormExecution = {
  * the named fields into the recurrence engine and shows the upcoming service
  * dates as the planner edits.
  */
+/** What the "Next dates" preview holds the recurrence's dates to: the project's holidays under the scheme's policy, as generation decides them. */
+export type RecurrenceCalendar = { calendar: SchemeCalendar; holidayPolicy: HolidayPolicy }
+
 export type BusinessFormRecurrencePreview = {
   sectionId: string
   count: number

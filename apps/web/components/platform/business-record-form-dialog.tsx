@@ -11,10 +11,12 @@ import type {
   BusinessFormSchema,
   BusinessFormValue,
   BusinessFormValues,
+  RecurrenceCalendar,
 } from "@/lib/data/business-form-types"
 import { picksLetGoBy } from "@/lib/data/address-lookup"
 import { filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
 import { formReseeds, type FormSeedEdge } from "@/lib/data/business-form-seed"
+import { collectionDatesOf } from "@/lib/prototype/route-schemes/project-calendar"
 import { splitList } from "@/lib/prototype/record-values"
 import { nextServiceDates, recurrenceSentence } from "@waste/domain/planning/recurrence"
 import { formatShortDay } from "@waste/domain/days"
@@ -76,6 +78,8 @@ type BusinessRecordFormDialogProps = {
   /** What a field's new value fills in elsewhere in the form (an invoice's payer), merged after the change. */
   fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   reviewSummary?: (values: BusinessFormValues) => readonly ReviewItem[]
+  /** The project's calendar and the holiday policy the "Next dates" preview applies, as generation does; absent, the recurrence's own dates are shown. */
+  recurrenceCalendar?: (values: BusinessFormValues) => RecurrenceCalendar | undefined
   /** A write of this dialog's is out to the API (#239): its submit is held, and the dialog waits, open, for the answer. */
   submitting?: boolean
   /**
@@ -352,12 +356,17 @@ function toLocalIsoDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
+/** How many of the recurrence's dates a preview asks for before the holidays drop some: enough that a skipped one still leaves the count. */
+const PREVIEW_HEADROOM = 2
+
 function RecurrenceDatesPreview({
   preview,
   values,
+  calendar,
 }: {
   preview: BusinessFormRecurrencePreview
   values: BusinessFormValues
+  calendar?: RecurrenceCalendar
 }) {
   const recurrence = recurrenceFromValues({
     frequency: values[preview.fieldIds.frequency],
@@ -368,9 +377,10 @@ function RecurrenceDatesPreview({
   })
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
-  const dates = recurrence
-    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: preview.count })
+  const recurring = recurrence
+    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: calendar === undefined ? preview.count : preview.count * PREVIEW_HEADROOM })
     : []
+  const dates = calendar === undefined ? recurring : collectionDatesOf(recurring, calendar.calendar, calendar.holidayPolicy, preview.count)
 
   return (
     <div className="mt-5 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
@@ -428,6 +438,7 @@ export function BusinessRecordFormDialog({
   reviewSummary,
   submitting = false,
   heldBecause,
+  recurrenceCalendar,
 }: BusinessRecordFormDialogProps) {
   const held = submitting || heldBecause !== undefined
   const [values, setValues] = useState<BusinessFormValues>(() =>
@@ -838,6 +849,7 @@ export function BusinessRecordFormDialog({
                     <RecurrenceDatesPreview
                       preview={schema.recurrencePreview}
                       values={values}
+                      calendar={recurrenceCalendar?.(values)}
                     />
                   )}
                 </section>

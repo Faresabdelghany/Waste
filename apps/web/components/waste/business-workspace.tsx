@@ -43,7 +43,7 @@ import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
 import { containerAddress } from "@/lib/data/containers"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
-import { planAheadToggledSentence, quickSchemeLicenceDay, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, quickSchemeLicenceDay, quickSchemeRecurrenceCalendar, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
   clearedFactKeys,
   deriveFormRecord,
@@ -926,6 +926,11 @@ export function BusinessWorkspace({
   const schemeLicenceDayOf = useCallback(
     (values: BusinessFormValues) => quickSchemeLicenceDay(values, projectRecords, apiConfigured),
     [apiConfigured, projectRecords],
+  )
+  // The quick scheme form's "Next dates": the project's holidays under the form's policy (skip where unsaid), as generation decides them.
+  const schemeRecurrenceCalendar = useCallback(
+    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, projectRecords, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
+    [moduleRecords, projectRecords],
   )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
@@ -4041,6 +4046,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}
       {relatedCreateTarget &&
@@ -4079,6 +4085,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}
       <Suspense fallback={null}>
