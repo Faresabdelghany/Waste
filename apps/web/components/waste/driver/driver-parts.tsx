@@ -19,7 +19,7 @@ export function RejectionList({ rejections, onDismiss }: { rejections: readonly 
       {rejections.map((rejection) => (
         <li key={rejection.commandId} role="alert" className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           <span>{rejection.sentence}</span>
-          <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={() => onDismiss(rejection.commandId)}>
+          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Dismiss" onClick={() => onDismiss(rejection.commandId)}>
             <X aria-hidden />
           </Button>
         </li>

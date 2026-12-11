@@ -51,7 +51,7 @@ export function PhotoField({ photo, onPhoto, onPreparing, optional = true }: { p
           {/* The phone's own bytes, which next/image has nothing to optimise. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={preview} alt="The photo to send" className="h-20 w-20 rounded-md border object-cover" />
-          <Button type="button" variant="outline" size="sm" onClick={() => onPhoto(null)}>
+          <Button type="button" variant="outline" size="sm" className="h-11" onClick={() => onPhoto(null)}>
             Remove photo
           </Button>
         </div>

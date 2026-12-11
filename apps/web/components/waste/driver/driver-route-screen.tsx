@@ -55,7 +55,7 @@ export function DriverRouteScreen({ routeId }: { routeId: string }) {
   useEffect(() => void keepShell(window, SHELL_ENABLED), [routeId])
   return (
     <DriverFrame>
-      <Button asChild variant="ghost" size="sm" className="self-start">
+      <Button asChild variant="ghost" size="sm" className="h-11 self-start">
         <DriverLink href="/driver">
           <ArrowLeft aria-hidden />
           Your routes
@@ -198,14 +198,14 @@ function UnloadCard({ station, recordable, onRecord }: { station: DriverUnloadin
       </div>
       <div className="flex flex-wrap gap-2">
         {maps !== null && (
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" className="h-11">
             <a href={maps} target="_blank" rel="noopener noreferrer">
               <NavigationArrow aria-hidden />
               Open in Maps
             </a>
           </Button>
         )}
-        <Button variant="outline" size="sm" disabled={!recordable} onClick={onRecord}>
+        <Button variant="outline" size="sm" className="h-11" disabled={!recordable} onClick={onRecord}>
           <Scales aria-hidden />
           Record unload
         </Button>
@@ -266,7 +266,7 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
       <RejectionList rejections={rejections} onDismiss={app.dismiss} />
       <div className="flex flex-wrap gap-2">
         {maps !== null && (
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm" className="h-11">
             <a href={maps} target="_blank" rel="noopener noreferrer">
               <NavigationArrow aria-hidden />
               Open in Maps
@@ -274,13 +274,13 @@ function StopCard({ detail, stop, number, service, numberOf }: { detail: DriverR
           </Button>
         )}
         {actions.arrive && (
-          <Button variant="outline" size="sm" onClick={() => void app.tap({ kind: "arrive", routeId: detail.id, body: { pickupId: stop.id } })}>
+          <Button variant="outline" size="sm" className="h-11" onClick={() => void app.tap({ kind: "arrive", routeId: detail.id, body: { pickupId: stop.id } })}>
             <MapPin aria-hidden />
             Arrived
           </Button>
         )}
         {scanOffered(stop, actions) && (
-          <Button variant="outline" size="sm" onClick={() => setDialog("scan")}>
+          <Button variant="outline" size="sm" className="h-11" onClick={() => setDialog("scan")}>
             <Barcode aria-hidden />
             Scan container
           </Button>
