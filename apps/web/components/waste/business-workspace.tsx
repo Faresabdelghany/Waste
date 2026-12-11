@@ -246,7 +246,7 @@ import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
 import { serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
 import { pilotProviderCreate, pilotServiceAreaCreate } from "@/lib/data/provider-money-forms"
 import { settingsHref } from "@/lib/modules/settings-panes"
-import { exportShownRows } from "@/lib/data/workspace-export"
+import { exportShownRows, teamMemberRole } from "@/lib/data/workspace-export"
 import {
   isInProjectScope,
   isProjectRecordId,
@@ -3856,11 +3856,7 @@ export function BusinessWorkspace({
                                       {recordFactValue(record, "Phone number")}
                                     </TableCell>
                                     <TableCell className="min-w-[140px] whitespace-nowrap text-sm text-muted-foreground">
-                                      {recordFactValue(
-                                        record,
-                                        "Role",
-                                        recordFactValue(record, "Service provider role"),
-                                      )}
+                                      {teamMemberRole(record)}
                                     </TableCell>
                                   </>
                                 ) : isCalendarsView ? (
