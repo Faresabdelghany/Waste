@@ -91,7 +91,9 @@
 // the product it was priced at.
 import type { InvoiceParties } from "@waste/domain/finance/invoice-document"
 import { PAYMENT_REFERENCE_PATTERN } from "@waste/domain/finance/payment"
-import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
+import { PAYEE_ACCOUNT_PATTERN } from "@waste/domain/finance/refunds"
+import type { SettlementStatementLine, SettlementStatementParties } from "@waste/domain/finance/settlement-statement"
+import { BILLABLE_EVENT_KINDS, BILLING_RUN_STATUSES, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, EXCLUSION_REASONS, INDEX_BASES, INVOICE_KINDS, PAYMENT_SOURCES, REFUND_REASONS, SETTLEMENT_EVENT_KINDS, SETTLEMENT_STATUSES, WEIGHT_REVIEW_DECISIONS } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
 import { sql } from "drizzle-orm"
@@ -813,6 +815,67 @@ export const settlementEvent = wms.table(
   ],
 )
 
+/**
+ * A closed settlement's statement (#291 C25): the document its provider is
+ * told, issued by the worker's consumer of `settlement-closed` once per close
+ * — `source_event_id`, the event it was issued from, once per company — and
+ * numbered in the company's self-billing series (`SB-<n>`), which the rows
+ * keep (`nextNumberOf`) rather than a counter on the company. A ledger, so
+ * what the settlement's lines and both parties were at the close is frozen
+ * here: a reopening and a recalculation replace the lines, and the provider or
+ * the company may be renamed, while a statement issued stays as it was. A
+ * reopened settlement's statement is superseded by the next close's, a
+ * reading over the rows rather than a column.
+ */
+export const settlementStatement = wms.table(
+  "settlement_statement",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    settlementId: uuid().notNull(),
+    /** The `settlement-closed` outbox event it was issued from: a soft id, as a ticket's `source_event_id` is, since the outbox row joins nothing. */
+    sourceEventId: uuid().notNull(),
+    /** The company's self-billing series, `SB-<n>` on the wire; unbroken, numbered under the company's row lock. */
+    number: integer().notNull(),
+    /** The day of the close on the project's clock. */
+    issuedOn: date().notNull(),
+    /** The period's first and last day, both inside it: the settlement's `valid_from`, and the day before its `valid_to`. */
+    periodFrom: date().notNull(),
+    periodTo: date().notNull(),
+    currency: text().notNull(),
+    lineCount: integer().notNull(),
+    netMinor: total().notNull(),
+    /** Who closed the settlement. */
+    closedBy: uuid().notNull(),
+    /** The provider, the company and the award as they stood at issue. */
+    parties: jsonb().$type<SettlementStatementParties>().notNull(),
+    /** The settlement's lines as they stood at the close, each with its product's invoice name and its day, in event order. */
+    lines: jsonb().$type<SettlementStatementLine[]>().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.settlementId], settlement),
+    tenantReference(t, [t.closedBy], userAccount),
+    tenantUnique(t, t.number),
+    positive(t.number),
+    check(tableObjectName(t.id.table, "period_shape", "settlementStatement"), sql`${t.periodTo} >= ${t.periodFrom}`),
+    // The parties are three objects, the lines an array of as many as the count says.
+    check(
+      tableObjectName(t.id.table, "parties_shape", "settlementStatement"),
+      sql`jsonb_typeof(${t.parties} -> 'provider') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'company') is not distinct from 'object' and jsonb_typeof(${t.parties} -> 'serviceArea') is not distinct from 'object'`,
+    ),
+    check(tableObjectName(t.id.table, "lines_shape", "settlementStatement"), sql`jsonb_typeof(${t.lines}) = 'array' and jsonb_array_length(${t.lines}) = ${t.lineCount}`),
+    // One statement per close: the consumer's idempotency key, a redelivery's insert meeting it.
+    uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "settlementStatement")).on(t.companyId, t.sourceEventId),
+    // A settlement's statements in issue order: leads with the settlement, so it is the reference's index too.
+    index(tableObjectName(t.companyId.table, "settlement_id_idx", "settlementStatement")).on(t.companyId, t.settlementId, t.id),
+    tenantIndex(t, t.projectId),
+    tenantIndex(t, t.closedBy),
+  ],
+)
+
 export const weightReview = wms.table(
   "weight_review",
   {
@@ -954,6 +1017,105 @@ export const paymentAllocation = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "reverses_allocation_id_idx", "paymentAllocation")).on(t.companyId, t.reversesAllocationId).where(sql`${t.reversesAllocationId} is not null`),
     tenantIndex(t, t.paymentId),
     tenantIndex(t, t.invoiceId),
+    tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * Money paid back to a payer out of its credit (#429): an outgoing payment,
+ * its own ledger row and never an edit of the payment it refunds. It draws on
+ * exactly one source, a payment's remainder or what a credit note leaves
+ * owing to the payer, and takes its project, payer and currency from it; the
+ * API holds it to at most what the source holds under the project's row lock,
+ * then the issuing run's, then the company's for its number (`RF-<n>`, one
+ * past the company's highest). A refund recorded by mistake is undone by a
+ * negative row naming it, once, numbered by nothing. `payee_name`,
+ * `payee_account` and `note` are personal data the GDPR slice (#381) keeps
+ * and erases with the customer's.
+ */
+export const refund = wms.table(
+  "refund",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    /** The company's refund series; null on a reversal, which is named by the refund it undoes. */
+    number: integer(),
+    /** The payer, its source's; null where the source is a payment nobody's. */
+    customerId: uuid(),
+    /** Positive pays out, negative undoes the refund it reverses. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    /** The day it was paid out; a reversal's, the day it was undone. */
+    refundedOn: date().notNull(),
+    paymentId: uuid(),
+    creditNoteId: uuid(),
+    reason: text({ enum: REFUND_REASONS }).notNull(),
+    note: text(),
+    payeeName: text(),
+    payeeAccount: text(),
+    reversesRefundId: uuid(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    tenantReference(t, [t.customerId], customer),
+    projectReference(t, [t.paymentId], payment),
+    projectReference(t, [t.creditNoteId], invoice),
+    projectReference(t, [t.reversesRefundId], t as ProjectTable),
+    tenantReference(t, [t.recordedBy], userAccount),
+    projectKey(t),
+    tenantUnique(t, t.number),
+    oneOf(t.reason),
+    exactlyOne(t, "source", [t.paymentId, t.creditNoteId]),
+    check(tableObjectName(t.id.table, "amount_shape", "refund"), sql`${t.amountMinor} <> 0 and (${t.amountMinor} < 0) = (${t.reversesRefundId} is not null) and ${t.reversesRefundId} <> ${t.id}`),
+    check(tableObjectName(t.id.table, "number_shape", "refund"), sql`(${t.number} is null) = (${t.reversesRefundId} is not null) and (${t.number} is null or ${t.number} > 0)`),
+    check(tableObjectName(t.id.table, "payee_account_shape", "refund"), sql`${t.payeeAccount} is null or ${t.payeeAccount} ~ ${sql.raw(`'${PAYEE_ACCOUNT_PATTERN}'`)}`),
+    // A refund is reversed once.
+    uniqueIndex(tableObjectName(t.companyId.table, "reverses_refund_id_idx", "refund")).on(t.companyId, t.reversesRefundId).where(sql`${t.reversesRefundId} is not null`),
+    tenantIndex(t, t.customerId),
+    tenantIndex(t, t.paymentId),
+    tenantIndex(t, t.creditNoteId),
+    tenantIndex(t, t.projectId, t.refundedOn),
+    tenantIndex(t, t.recordedBy),
+  ],
+)
+
+/**
+ * The bank statement's outgoing line that paid a refund out (#429), as the
+ * bank gave it: the way an incoming line becomes a payment, matched by the
+ * refund's label. One line per refund and one row per line of the company's
+ * statements, so a statement imported twice adds nothing. A ledger: the
+ * refund reads paid out from it. `reference` and `line_text` are what the
+ * bank said about the payee, personal data for the GDPR slice (#381).
+ */
+export const refundBankLine = wms.table(
+  "refund_bank_line",
+  {
+    ...id,
+    ...projectScoped,
+    ...recorded,
+    refundId: uuid().notNull(),
+    bookedOn: date().notNull(),
+    /** Negative: money out. */
+    amountMinor: total().notNull(),
+    currency: text().notNull(),
+    reference: text(),
+    lineText: text(),
+    /** The line's key (@waste/domain/finance/payments, `bankLineKey`). */
+    bankLineKey: text().notNull(),
+    recordedBy: uuid(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.projectId], project),
+    projectReference(t, [t.refundId], refund),
+    tenantReference(t, [t.recordedBy], userAccount),
+    check(tableObjectName(t.id.table, "amount_outgoing", "refundBankLine"), sql`${t.amountMinor} < 0`),
+    uniqueIndex(tableObjectName(t.companyId.table, "bank_line_key_idx", "refundBankLine")).on(t.companyId, t.bankLineKey),
+    // A refund is paid out by one line.
+    uniqueIndex(tableObjectName(t.companyId.table, "refund_id_idx", "refundBankLine")).on(t.companyId, t.refundId),
     tenantIndex(t, t.recordedBy),
   ],
 )

@@ -40,6 +40,8 @@ import {
   invoiceLine,
   payment,
   paymentAllocation,
+  refund,
+  refundBankLine,
   priceList,
   priceListRow,
   serviceArea,
@@ -50,6 +52,7 @@ import {
   settlement,
   settlementEvent,
   settlementLine,
+  settlementStatement,
   ticketKindProduct,
   weightReview,
 } from "@waste/db/schema/finance"
@@ -88,6 +91,7 @@ import { lead, leadActivity, quotation, quotationLine } from "@waste/db/schema/s
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
 import { serviceProviderActivity, serviceProviderActivityContainer, serviceProviderActivityFraction } from "@waste/db/schema/service-provider-activities"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
+import { invoiceDelivery } from "@waste/db/schema/invoice-delivery"
 import { withCompany } from "@waste/db/tenant"
 import { normaliseGrants, type Grant } from "@waste/domain/access/grants"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
@@ -340,18 +344,27 @@ export async function grantRole(pool: Database, companyId: string, roleId: strin
  * A driver's absences and a vehicle's unavailability (O6 of #290) go before
  * the drivers and the vehicles they name. The payments' two ledgers (#291 C6)
  * go before `invoice`, as the owner: `payment_allocation` (it names
- * payments, invoices and the allocation it reverses), then `payment`.
+ * payments, invoices and the allocation it reverses), then `payment`. The
+ * refunds' two (#429) go before them: `refund_bank_line` (it names a refund),
+ * then `refund` (it names payments, credit notes and the refund it reverses);
+ * and the documents' deliveries (C16 of #291), which name an invoice and a message.
  */
 export async function dropTenant(pool: Database, companyId: string, owner?: Database): Promise<void> {
   if (owner !== undefined) {
     // A tank's inspections (M11 of #293), a ledger naming the tank and an account.
     await owner.db.delete(tankInspection).where(eq(tankInspection.companyId, companyId))
     await owner.db.delete(importRunRow).where(eq(importRunRow.companyId, companyId))
+    await owner.db.delete(refundBankLine).where(eq(refundBankLine.companyId, companyId))
+    await owner.db.delete(refund).where(eq(refund.companyId, companyId))
     await owner.db.delete(paymentAllocation).where(eq(paymentAllocation.companyId, companyId))
     await owner.db.delete(payment).where(eq(payment.companyId, companyId))
+    // A document's deliveries (C16 of #291), a ledger naming the invoice and its message.
+    await owner.db.delete(invoiceDelivery).where(eq(invoiceDelivery.companyId, companyId))
     await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
     await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
     await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
+    // A closed settlement's statements (#291 C25), a ledger naming the settlement.
+    await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
     await owner.db.delete(settlementEvent).where(eq(settlementEvent.companyId, companyId))
     await owner.db.delete(weightReview).where(eq(weightReview.companyId, companyId))
     await owner.db.delete(planLeg).where(eq(planLeg.companyId, companyId))

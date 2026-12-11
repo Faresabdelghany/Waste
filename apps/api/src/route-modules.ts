@@ -64,6 +64,7 @@ import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
 import { quotationRoutes } from "./routes/quotations"
+import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
 import { rightSizingRoutes } from "./routes/right-sizing"
 import { roleRoutes } from "./routes/roles"
@@ -198,6 +199,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   billingRunRoutes,
   invoiceRoutes,
   paymentRoutes,
+  refundRoutes,
   settlementRoutes,
   weightControlRoutes,
   reportRoutes,
