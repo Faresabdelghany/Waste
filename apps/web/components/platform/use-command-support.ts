@@ -25,12 +25,11 @@ import { serviceProviderAdapter } from "@/lib/api/records/organisation"
 import { type CommandOutcome, type WriteOutcome } from "@/lib/api/records/server-records"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
-import { isTrailerRecord } from "@/lib/modules/fleet"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import { type BusinessRecord, type ModuleLocation, type WorkspaceId } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import type { MasterDataKind } from "@/lib/data/master-data-kinds"
-import { keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "@/lib/data/place-pickers"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, subscriptionOptions } from "@/lib/data/place-pickers"
 import { recordsForProject } from "@/lib/data/project-scope"
 import { SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { CONTACTS_MODULE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -104,8 +103,9 @@ export type RelationPickers = {
   /** Whether every module a form's relation fields read has answered: one module that failed holds back only the forms that pick from it. */
   readyFor: (schema: BusinessFormSchema) => boolean
   /**
-   * The options a relation field offers, by its id; a frequency or a member
-   * property only of the project the form names (or `projectId`). `opened` is
+   * The options a relation field offers, by its id; a frequency, a member
+   * property, a container, a shared point, a vehicle, a trailer, a driver or a
+   * depot only of the project the form names (or `projectId`). `opened` is
    * what the dialog opened with, the one value kept offered though no row
    * holds it (`keptValue`): `{}` for a create.
    */
@@ -144,6 +144,9 @@ export function useRelationPickers(): RelationPickers {
     [keyOf(SERVICE_PROVIDERS_MODULE), providers],
   ])
   const live = (records: readonly BusinessRecord[]) => records.filter((record) => !isSoftDeleted(record))
+  // The places module holds the depots and the unloading stations: each field offers its own kind (#179).
+  const places = live(depots.records)
+  const fleetAndPlaces = { fleet: live(vehicles.records), drivers: live(drivers.records), depots: places.filter(depotAdapter.owns), stations: places.filter(unloadingStationAdapter.owns) }
   const rowsFor = (field: BusinessFormField, values: BusinessFormValues, projectId?: string): readonly BusinessFormOption[] => {
     const kind = MASTER_KIND_BY_FIELD[field.id]
     if (kind !== undefined) {
@@ -164,6 +167,9 @@ export function useRelationPickers(): RelationPickers {
     // A container or a shared point a route's added stop collects at (#111): the route's project's, with its status beside it.
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTAINERS_MODULE)) return ofProject(containers.records).map((record) => optionOf(record, true))
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) return ofProject(points.records).map((record) => optionOf(record, true))
+    // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations.
+    const crew = fleetAndPlaceRows(field.id, fleetAndPlaces, project)
+    if (crew !== undefined) return crew.map((record) => optionOf(record, true))
     // The company a route's Assign names as the one that runs it (O5 of #290): the service providers themselves, not their child rows.
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SERVICE_PROVIDERS_MODULE)) return live(providers.records).filter((record) => serviceProviderAdapter.owns(record)).map((record) => optionOf(record, false))
     switch (field.id) {
@@ -173,20 +179,6 @@ export function useRelationPickers(): RelationPickers {
         return (organisation.notGranted ? meProjects : live(organisation.records).filter((record) => record.id.startsWith("project-"))).map((record) => optionOf(record, false))
       case "warehouseId":
         return live(warehouses.records).map((record) => optionOf(record, true))
-      // The fleet module holds the powered vehicles and the trailers: each field offers its own kind (#179).
-      case "vehicleId":
-        return live(vehicles.records)
-          .filter((record) => !isTrailerRecord(record))
-          .map((record) => optionOf(record, true))
-      case "trailerId":
-        return live(vehicles.records).filter(isTrailerRecord).map((record) => optionOf(record, true))
-      case "driverId":
-        return live(drivers.records).map((record) => optionOf(record, true))
-      // The places module holds the depots and the unloading stations: each field offers its own kind (#179).
-      case "depotId":
-        return live(depots.records).filter(depotAdapter.owns).map((record) => optionOf(record, true))
-      case "unloadingStationId":
-        return live(depots.records).filter(unloadingStationAdapter.owns).map((record) => optionOf(record, true))
       default:
         return field.options ?? []
     }
