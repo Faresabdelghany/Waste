@@ -149,6 +149,18 @@ describe("the pickups module", () => {
 })
 
 describe("a pickup", () => {
+  test("names no route or container a role cannot read, never their ids, but its property and fraction (Customer Service)", () => {
+    const parkvej: BusinessRecord = { ...projectRecord, id: `property-${second.propertyId}`, name: "Parkvej 18", recordKind: "Property", facts: {} }
+    // Customer Service reads the properties and the master data, never the routes or the containers.
+    const customerService: ServerRecordsState = new Map([...before, ["customers.properties", loaded({ records: [parkvej], serverIds: new Map([[parkvej.id, second.propertyId as string]]) }, 1)]])
+    const record = recordFrom(pickupAdapter, second, context(resolverOver(customerService)))
+    assert.equal(record.name, "Stop 2 · Parkvej 18")
+    assert.equal(record.context, "Residual")
+    assert.equal(record.facts.Route, undefined)
+    assert.equal(record.submittedValues?.routeId, `route-${route.id}`, "the stop still names its route to the map and the commands")
+    assert.equal(recordFrom(pickupAdapter, second, context(resolverOver(before))).name, "Stop 2 · Residual", "with no place read, the fraction")
+  })
+
   test("is the stop the Pickups table, the route's stops and the map read", () => {
     const record = recordFrom(pickupAdapter, second, context())
     assert.equal(record.id, `pickup-${second.id}`)
@@ -256,10 +268,10 @@ describe("a pickup", () => {
     assert.deepEqual([unread.facts["Container Type"], unread.facts.Driver], [undefined, undefined], "nothing to say before the containers and the routes are read")
   })
 
-  test("names its route, container and fraction by id chip until their modules load", () => {
+  test("keeps its route and container by id chip until their modules load, and shows no route it cannot name", () => {
     const record = recordFrom(pickupAdapter, second, context(NOTHING_RESOLVED))
     assert.equal(record.name, `Stop 2 · asset-${bin66420.id}`)
-    assert.equal(record.facts.Route, `route-${route.id}`)
+    assert.equal(record.facts.Route, undefined)
     assert.equal(record.submittedValues?.routeId, `route-${route.id}`)
     assert.equal(record.submittedValues?.containerId, `asset-${bin66420.id}`)
     assert.equal(record.facts["Container ID"], undefined, "no label to link a container by")
