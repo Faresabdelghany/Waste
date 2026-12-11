@@ -1884,7 +1884,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Drop-off Point",
     title: "New drop-off point",
     description: "A place residents bring waste to themselves: a staffed recycling centre or a bring bank on a street. An active point of a published project is on its public map.",
-    submitLabel: "Save drop-off point",
+    submitLabel: "Create drop-off point",
     nameField: "name",
     contextFieldIds: ["projectId", "kind"],
     sections: [
