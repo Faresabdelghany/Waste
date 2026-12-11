@@ -35,6 +35,7 @@ import { stopNumber } from "@waste/domain/execution/routes"
 import { FILL_LABELS } from "@/lib/data/fill-levels"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
+import { LOCATION_FACT, pointText } from "@/lib/data/ticket-location"
 import { NO_ONE } from "@/lib/data/properties"
 import { workspaceHref } from "@/lib/data/workspace-href"
 
@@ -109,6 +110,12 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
   const driver = route?.facts.Driver
   if (driver !== undefined) facts.Driver = driver
   if (container === undefined && place !== undefined) facts.Address = place.address ?? place.name
+  // A clearance stands at its ticket's point (M12 of #293), which names it and addresses it.
+  const point = pickup.location == null ? undefined : pointText(pickup.location)
+  if (point !== undefined) {
+    facts[LOCATION_FACT] = point
+    facts.Address = point
+  }
   // What a delivery, a removal or a swap books beside its container (O3b of #290): the ledger moves it so when the driver completes the stop.
   if (pickup.subscriptionId != null) facts.Subscription = nameVia(context, SUBSCRIPTION_PREFIX, pickup.subscriptionId)
   if (pickup.replacementContainerId != null) {
@@ -133,13 +140,13 @@ export function toPickupRecord(pickup: Pickup, context: MappingContext): RecordF
     return value === undefined ? {} : { [key]: value }
   }
   return {
-    name: `Stop ${stop} · ${container === undefined ? (place?.name ?? fraction.name ?? fraction.webId) : (label ?? container.webId)}`,
+    name: `Stop ${stop} · ${container !== undefined ? (label ?? container.webId) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fraction.name ?? fraction.webId)}`,
     // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it.
     context: [route?.name ?? routeWebId, fraction.name ?? fraction.webId].join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],
     description: byTheOffice
-      ? `A stop the office added to its route${container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
+      ? `A stop the office added to its route${point !== undefined ? ", at a point with no container" : container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
       : "A stop of a dated route: generation wrote it, the driver decides it, the dispatcher may remove it or correct its outcome.",
     facts,
     deepLink: workspaceHref(ROUTES_MODULE, routeWebId),

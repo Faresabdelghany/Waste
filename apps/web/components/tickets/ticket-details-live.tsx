@@ -64,6 +64,7 @@ import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { editFieldsForm, fieldValuesAfterEdit, formValuesOfFields, shownFieldValue, typeFieldsOf } from "@/lib/data/ticket-types"
 import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, offersBookAStop } from "@/lib/data/ticket-stops"
+import { A_POINT, mapsHref, pointFromText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
 import { cn } from "@/lib/utils"
 import { waitingSentence } from "@/lib/api/read-state"
 import type { StopEvidence, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
@@ -468,6 +469,10 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it is about</h3>
+                {/* Where the case is (M12 of #293): fly-tipping's point, which a clearance booked for the ticket drives to. */}
+                <div className="mt-3 border-y border-border/60" data-testid="ticket-location">
+                  <LocationRow value={value(TICKET_LOCATION_FIELD)} disabled={!editable} onSave={(location) => save({ [TICKET_LOCATION_FIELD]: location }, location === "" ? "Location cleared" : "Location set")} />
+                </div>
                 {links.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
                 ) : (
@@ -521,7 +526,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stop</h3>
                     {bookable && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || bookingWaits !== undefined || !stopPickers.readyFor(bookStopForm(value("kind") as StopTicketKind, []))} onClick={() => setOpen({ kind: "book" })}>
-                        Book a stop
+                        {value("kind") === "fly-tipping" ? "Book a clearance" : "Book a stop"}
                       </Button>
                     )}
                   </div>
@@ -860,6 +865,70 @@ function DueRow({ value, shown, disabled, onSave }: { value: string; shown: stri
           </div>
         </PopoverContent>
       </Popover>
+    </div>
+  )
+}
+
+/** The ticket's point (M12 of #293), opened in a maps app and set in place: typed as a map gives it, latitude then longitude, refused before it is sent where it is no point. */
+function LocationRow({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (location: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const point = pointFromText(value)
+  const unreadable = draft.trim() !== "" && pointFromText(draft) === undefined
+  return (
+    <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
+      <span className="text-muted-foreground">Location</span>
+      <span className="flex items-center justify-end gap-2">
+        {point != null && (
+          <a href={mapsHref(point)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline">
+            Open in Maps
+            <ArrowSquareOut className="h-3.5 w-3.5" />
+          </a>
+        )}
+        <Popover
+          open={open}
+          onOpenChange={(isOpen) => {
+            setOpen(isOpen)
+            if (isOpen) setDraft(value)
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button type="button" disabled={disabled} aria-label="Change Location" variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium tabular-nums hover:bg-accent disabled:opacity-60">
+              {value === "" ? "None" : value}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="!z-[100] w-80 space-y-2 p-3">
+            <Input aria-label="Location" placeholder="55.67610, 12.56830" value={draft} onChange={(event) => setDraft(event.target.value)} />
+            <p className={cn("text-xs", unreadable ? "text-destructive" : "text-muted-foreground")}>{unreadable ? A_POINT : "Latitude, longitude, as a map gives it."}</p>
+            <div className="flex justify-end gap-2">
+              {value !== "" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false)
+                    onSave("")
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                disabled={draft.trim() === "" || draft === value || unreadable}
+                onClick={() => {
+                  setOpen(false)
+                  onSave(draft.trim())
+                }}
+              >
+                Save
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+      </span>
     </div>
   )
 }

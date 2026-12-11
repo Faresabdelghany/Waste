@@ -37,6 +37,7 @@
 // until then; the assignee is a User Account of Users & roles. The assignee's
 // server id rides beside its web id (`ASSIGNEE_ACCOUNT_KEY`), since what the
 // list's "Mine" compares with is `/me`'s account, a server id.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { EvidenceProof, StopEvidence, Ticket, TicketDetail, TicketEvent, TicketEvidence, TicketLinks } from "@waste/contracts/tickets"
 import { slaStateOf, type SlaState } from "@waste/domain/resolution/sla"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
@@ -47,6 +48,7 @@ import { type BusinessRecord } from "@/lib/data/business-modules"
 import { isPropertyRecord, isSharedPointRecord, NO_ONE } from "@/lib/data/properties"
 import { TICKET_TEAM_PREFIX, TICKET_TYPE_PREFIX } from "@/lib/modules/configure"
 import { fieldValuesFromForm } from "@/lib/data/ticket-types"
+import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
 
 import { command, create, get, listAll, patch } from "../client"
 import { patchOf, said, type Client, type CommandInput, type MappingContext, type RecordAction, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -146,6 +148,8 @@ export function toTicketRecord(ticket: Ticket, context: MappingContext): RecordF
     Project: project.name ?? project.webId,
   }
   for (const link of links) facts[link.fact] = link.name
+  // Where the case is (M12 of #293): fly-tipping's point, which a clearance booked for it drives to.
+  if (ticket.location !== null) facts[LOCATION_FACT] = pointText(ticket.location)
   if (ticket.resolution !== null) facts.Resolution = statusLabel(ticket.resolution)
   if (ticket.recollectionRouteId !== null) facts["Re-collection route"] = nameVia(context, "route", ticket.recollectionRouteId)
   if (ticket.recollectionPickupId !== null) facts["Re-collection stop"] = nameVia(context, "pickup", ticket.recollectionPickupId)
@@ -182,6 +186,7 @@ export function toTicketRecord(ticket: Ticket, context: MappingContext): RecordF
       [ASSIGNEE_ACCOUNT_KEY]: ticket.assigneeUserAccountId ?? "",
       teamId: ticket.teamId === null ? NO_ONE : webIdVia(context, TICKET_TEAM_PREFIX, ticket.teamId),
       ...linked,
+      [TICKET_LOCATION_FIELD]: ticket.location === null ? "" : pointText(ticket.location),
       resolution: ticket.resolution ?? "",
       recollectionRouteId: ticket.recollectionRouteId === null ? "" : webIdVia(context, "route", ticket.recollectionRouteId),
       recollectionPickupId: ticket.recollectionPickupId === null ? "" : webIdVia(context, "pickup", ticket.recollectionPickupId),
@@ -287,6 +292,8 @@ export function toTicketCreateBody(record: BusinessRecord, context: MappingConte
   }
   const alertId = linkOf(record, "alertId", "alert", "Alert", isAlertRecord, context)
   if (isLocalRefusal(alertId)) return alertId
+  const location = locationOf(record)
+  if (isLocalRefusal(location)) return location
   return {
     projectId,
     subject,
@@ -300,6 +307,7 @@ export function toTicketCreateBody(record: BusinessRecord, context: MappingConte
     // Blank leaves it to the project's default team for the kind; the picker's None is none.
     ...(team === undefined ? {} : { teamId: team }),
     ...(Object.keys(links).length === 0 ? {} : { links }),
+    ...(location === null ? {} : { location }),
     ...(alertId === undefined ? {} : { alertId }),
     // The API answers a missed collection its stop's record answers unless told not to (M6 of #293): only the opt-out goes out.
     ...(record.submittedValues?.answerFromRecord === false ? { answerFromRecord: false } : {}),
@@ -360,7 +368,13 @@ function teamRead(record: BusinessRecord, context: MappingContext): string | nul
   return isLocalRefusal(team) ? undefined : team
 }
 
-/** `PATCH /tickets/:id`: what moved of the case's own fields, its team among them — never the status, the assignee, the source or the links. */
+/** The point a ticket's form names (M12 of #293): null for blank, a refusal for text that is no point. */
+function locationOf(record: BusinessRecord): FlatPoint | null | LocalRefusal {
+  const point = pointFromText(typed(record, TICKET_LOCATION_FIELD) ?? "")
+  return point === undefined ? refusal(TICKET_LOCATION_FIELD, A_POINT) : point
+}
+
+/** `PATCH /tickets/:id`: what moved of the case's own fields, its team and its point among them — never the status, the assignee, the source or the links. */
 export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord, context: MappingContext): unknown | null | LocalRefusal {
   for (const [key, tokens, sentence] of [
     ["kind", TICKET_KINDS, KIND_SENTENCE],
@@ -379,6 +393,8 @@ export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord,
   // The type by the id its web id carries: the patch names no fields of it, so it never waits on the types being read.
   const type = ticketTypeIdOf(after, context)
   if (isLocalRefusal(type)) return type
+  const location = locationOf(after)
+  if (isLocalRefusal(location)) return location
   const fields = patchOf(before, after, (record) => {
     const named = ticketTypeIdOf(record, context)
     return {
@@ -392,6 +408,8 @@ export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord,
       dueAt: typed(record, "dueAt") === undefined ? null : instantOn(typed(record, "dueAt") as string, timezone),
       // Handed to another team, or to none with the picker's None; refused above where the team is not one the API holds.
       teamId: teamRead(record, context),
+      // Moved, or cleared with null; refused above where the text is no point.
+      location: ((point) => (isLocalRefusal(point) ? undefined : point))(locationOf(record)),
     }
   })
   // The values the edit moved, merged by the API into the ones the ticket holds.
