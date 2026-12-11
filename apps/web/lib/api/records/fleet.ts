@@ -67,6 +67,7 @@ import {
   depotServerIdOf,
   fractionServerIdsOf,
   patchStatusOf,
+  namesOf,
   projectMoved,
   projectServerIdOf,
   providerFitsOwner,
@@ -248,6 +249,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
     const fractions = fractionIds.map((id) => referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id))
     const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].name ?? fractions[index].webId]))
     const fractionName = (id: string) => fractionNames.get(id) ?? id
+    const fractionList = namesOf(fractions)
     const capacity = vehicle.capacityKg === null ? undefined : tonnes(vehicle.capacityKg)
     const typeName = type.name ?? "Vehicle"
     const volumeLitres = vehicle.compartments.reduce((total, compartment) => total + (compartment.volumeLitres ?? 0), 0)
@@ -258,7 +260,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       Type: typeName,
       Ownership: provider?.name ?? statusLabel(vehicle.ownership),
       ...(capacity === undefined ? {} : { Capacity: capacity }),
-      ...(fractions.length === 0 ? {} : { Fractions: fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ") }),
+      ...(fractionList === undefined ? {} : { Fractions: fractionList }),
       ...(vehicle.compartments.length === 0 ? {} : { Compartments: String(vehicle.compartments.length) }),
       ...(vehicle.fuel === null ? {} : { Fuel: fuelLabel(vehicle.fuel) }),
       "Required licence class": displayLicenceClass(vehicle.requiredLicenceClass),
