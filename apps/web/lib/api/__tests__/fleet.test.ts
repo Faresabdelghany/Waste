@@ -53,7 +53,7 @@ const closedTrailer: VehicleType = { ...rearLoader, id: "01a0d2a4-a280-7008-8000
 const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: { type: "Point", coordinates: [12.5958, 55.7091] }, ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
 const MADS_ACCOUNT_ID = "01a0d2a4-a280-7009-8000-000000000003"
 
-const compartment = (wasteFractionIds: string[], over: Partial<Vehicle["compartments"][number]> = {}): Vehicle["compartments"][number] => ({ position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds, ...over })
+const compartment = (wasteFractionIds: string[], over: Partial<Vehicle["compartments"][number]> = {}): Vehicle["compartments"][number] => ({ position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds, wasteFractionNames: wasteFractionIds.map((id) => `Fraction ${id.slice(-4)}`), ...over })
 const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: rearLoader.id, ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment([residual.id, mixed.id])] }
 const nr08: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000003", registration: "AB 51 912", callsign: "NR-08", vehicleTypeId: organicSealed.id, ownership: "service-provider", serviceProviderId: nordren.id, capacityKg: 12_000, homeDepotId: null, fuel: "biogas", compartments: [compartment([residual.id])] }
 const trailer: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000005", registration: "TR 12 012", callsign: "WH-T12", kind: "trailer", vehicleTypeId: closedTrailer.id, requiredLicenceClass: "ce", fuel: null, compartments: [] }
@@ -220,6 +220,14 @@ describe("a vehicle", () => {
     assert.equal(provided.submittedValues?.serviceProviderId, NORDREN_WEB_ID)
     assert.equal(provided.submittedValues?.ownershipType, "service-provider")
     assert.equal(provided.submittedValues?.homeDepotId, "")
+  })
+
+  test("a provider's own vehicle names its fractions by the read's names where the store holds no master data, never by an id chip (#700)", () => {
+    const named = { ...nr08, compartments: nr08.compartments.map((compartment) => ({ ...compartment, wasteFractionNames: compartment.wasteFractionIds.map(() => "Organic") })) }
+    const provided = recordFrom(vehicleAdapter, named, noResolve)
+    assert.equal(provided.facts.Fractions, "Organic")
+    assert.doesNotMatch(provided.facts.Fractions ?? "", /fraction-/)
+    assert.equal(recordFrom(vehicleAdapter, named, context()).facts.Fractions, recordFrom(vehicleAdapter, nr08, context()).facts.Fractions, "the store's master data still names them first")
   })
 
   const registered = (over: Record<string, string | boolean> = {}) =>

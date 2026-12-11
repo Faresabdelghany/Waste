@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { Role, User } from "@waste/contracts/access"
+import { WasteFraction } from "@waste/contracts/catalogue"
 import { Driver, Vehicle } from "@waste/contracts/fleet"
 import { Page } from "@waste/contracts/pagination"
 import { RouteDetail } from "@waste/contracts/routes"
@@ -196,6 +197,19 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       // Narrowed to a project NordRen holds an award in; another is refused.
       assert.ok(ids(VehiclePage.parse(await ok(await lars(`/vehicles?projectId=${a.projects.copenhagen.id}`)))).includes(truck.id))
       assert.deepEqual(await fieldErrors(await lars(`/vehicles?projectId=${a.projects.harbor.id}`)), [["projectId", notAHeldProject(NORDREN)]])
+    })
+
+    test("Lars's own vehicles name each compartment's fractions as the office's master data does, which Lars is refused (#700)", async () => {
+      const his = VehiclePage.parse(await ok(await lars("/vehicles?limit=200"))).items.find((vehicle) => vehicle.id === truck.id)
+      assert.ok(his !== undefined && his.compartments.length > 0)
+      const fractions = Page(WasteFraction).parse(await ok(await olivia("/waste-fractions?limit=200"))).items
+      for (const compartment of his.compartments) {
+        assert.deepEqual(
+          compartment.wasteFractionNames,
+          compartment.wasteFractionIds.map((id) => fractions.find((fraction) => fraction.id === id)?.name),
+        )
+      }
+      await refused(await lars("/waste-fractions"), 403)
     })
 
     test("a create is in a project NordRen holds an award in, owned by NordRen alone: anything else is refused at its field", async () => {
