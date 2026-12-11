@@ -40,7 +40,7 @@ const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STA
 const residual: WasteFraction = { id: "01a0d2a4-a280-7005-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: at(12.5958, 55.7091), ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
 const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id] }
-const compartment = { position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds: [residual.id] }
+const compartment = { position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds: [residual.id], wasteFractionNames: [residual.name] }
 const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment] }
 const wh31: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000002", registration: "CN 42 031", callsign: "WH-31" }
 const trailer: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000005", registration: "TR 12 012", callsign: "WH-T12", kind: "trailer", requiredLicenceClass: "ce", fuel: null, compartments: [] }
@@ -153,7 +153,6 @@ describe("a route", () => {
     assert.deepEqual(record.projectIds, [projectRecord.id])
     assert.deepEqual(record.facts, {
       Project: "Copenhagen Central",
-      "Route scheme": `scheme-${schemeId}`,
       "Service date": "2026-10-01",
       "Operating date": "2026-10-01",
       "Planned start": "06:30",
@@ -195,6 +194,22 @@ describe("a route", () => {
     assert.equal(record.submittedValues?.unloadingStationId, `station-${arc.id}`)
     assert.equal(record.submittedValues?.schemeId, `scheme-${schemeId}`, "the web id #177's adapter gives the scheme, so a link lands once the schemes load")
     assert.deepEqual(record.projectIds, [`project-${copenhagen.id}`])
+  })
+
+  test("names no project a role cannot read, never its id: a Service Provider reads its routes but not the company's projects", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined)
+    assert.equal(record.context, "")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the project's web id still files the route")
+  })
+
+  test("says no project and no scheme it cannot name, as a Service Provider's account, which reads neither, sees it", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined, "the Routes table's Project column shows no id chip")
+    assert.equal(record.facts["Route scheme"], undefined)
+    assert.equal(record.context, "", "the route page's subtitle starts at its description")
+    assert.equal(record.description, "Generated from its route scheme for 2026-10-01.")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the reference itself still travels back as its id")
   })
 
   test("once the schemes are loaded, names its scheme and files itself under the scheme's planning area", () => {

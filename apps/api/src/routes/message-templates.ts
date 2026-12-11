@@ -18,6 +18,7 @@ import { and, eq } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
+import { forbiddenOrFinance, orFinance, underFinance } from "../auth/finance"
 import { requireProject } from "../auth/projects"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
@@ -68,13 +69,15 @@ export function messageTemplateRoutes(deps: RouteDeps) {
       {
         operationId: "listMessageTemplates",
         summary: "The message templates",
-        description: "One page of the message templates of the caller's projects, or of one (`projectId`), oldest first, active and inactive alike.",
-        module: MODULE,
+        description:
+          "One page of the message templates of the caller's projects, or of one (`projectId`), oldest first, active and inactive alike. A role with `configure.finance` and not `configure.templates` reads the billing templates alone, the ones a payment reminder may name (#291 C17).",
+        module: orFinance(MODULE, "view"),
         action: "view",
         query: MessageTemplateListQuery,
         invalid: ["the project is not one the caller works in"],
         responses: {
           200: describeJson("One page of message templates.", TemplatePage),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "view")}.`),
         },
       },
       async (c) => {
@@ -82,7 +85,13 @@ export function messageTemplateRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         if (projectId !== undefined) requireProject(principal, projectId, "projectId", "query")
         const at = pageAt({ cursor, limit })
-        const page = await listTemplates(c.get("tx"), principal, at, projectId === undefined ? undefined : eq(messageTemplate.projectId, projectId))
+        const page = await listTemplates(
+          c.get("tx"),
+          principal,
+          at,
+          projectId === undefined ? undefined : eq(messageTemplate.projectId, projectId),
+          underFinance(principal, MODULE, "view") ? eq(messageTemplate.purpose, "billing") : undefined,
+        )
         return c.json(mapPage(page, templateOf))
       },
     )

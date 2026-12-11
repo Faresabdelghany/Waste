@@ -4,6 +4,7 @@ import { describe, test } from "node:test"
 import { MODULE_KEYS, WORKSPACE_KEYS } from "@waste/domain/access/modules"
 
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
+import { statusLabel } from "@/lib/records/fields"
 
 import { CONTROL_CENTER, MODULES, WORKSPACES, moduleAt, moduleSpecOf, moduleSpecOfKey, pageModuleIds } from "../manifest"
 import { PROVIDER_PAGES, PROVIDER_WORKSPACE_PATH } from "../provider-pages"
@@ -126,5 +127,14 @@ describe("a module's own rules", () => {
       "service-providers.service-provider-workspace",
       "service-providers.service-providers",
     ])
+  })
+})
+
+describe("a billing run's lifecycle", () => {
+  test("is the way a run is read, Requested then Completed, with Failed off it and so never shown after Completed", () => {
+    const lifecycle = moduleSpecOfKey("commercial.billing")?.lifecycle
+    assert.deepEqual(lifecycle, ["Requested", "Completed"])
+    assert.deepEqual(lifecycle, ["requested", "completed"].map(statusLabel), "the labels the adapter reads a run's status as")
+    assert.ok(!lifecycle?.includes(statusLabel("failed")))
   })
 })

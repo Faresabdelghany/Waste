@@ -15,12 +15,12 @@
 import type { Bale, CommodityStock, CommodityStockRow } from "@waste/contracts/commodities"
 import { baleLabel } from "@waste/domain/numbering"
 
-import { BALE_PREFIX, BALE_RECORD_KIND, BALE_STATUS_LABELS, BALES_MODULE, VOID_BALE, wholeKilograms } from "@/lib/data/commodities"
+import { BALE_PREFIX, BALE_RECORD_KIND, BALE_STATION_FIELD, BALE_STATUS_LABELS, BALES_MODULE, VOID_BALE, wholeKilograms } from "@/lib/data/commodities"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 import { kilograms } from "@/lib/format/measures"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
-import { isLocalRefusal, typed, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, ofKind, typed, type LocalRefusal } from "@/lib/records/fields"
 
 import { command, create, get, listAll, patch, type ApiClient } from "../client"
 import { patchOf, said, type MappingContext, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -60,7 +60,7 @@ export function toBaleRecord(bale: Bale, context: MappingContext): RecordFields 
       Pressed: shownOn(bale.baledAt, timezone),
       ...(bale.location === null ? {} : { Location: bale.location }),
       ...(bale.voidedAt === null ? {} : { Voided: shownOn(bale.voidedAt, timezone) }),
-      Project: project.name ?? project.webId,
+      ...(project.name === undefined ? {} : { Project: project.name }),
     },
     related: [station, grade],
     allowedTransitions: [],
@@ -68,7 +68,7 @@ export function toBaleRecord(bale: Bale, context: MappingContext): RecordFields 
     recordKind: BALE_RECORD_KIND,
     submittedValues: {
       projectId: project.webId,
-      unloadingStationId: webIdVia(context, STATION_PREFIX, bale.unloadingStationId),
+      [BALE_STATION_FIELD]: webIdVia(context, STATION_PREFIX, bale.unloadingStationId),
       gradeId: webIdVia(context, GRADE_PREFIX, bale.gradeId),
       netKg: String(bale.netKg),
       baledAt: wallClockIn(bale.baledAt, timezone),
@@ -84,7 +84,8 @@ const netOf = (record: Pick<BusinessRecord, "submittedValues">): number | LocalR
 export const baleAdapter: ResourceAdapter<Bale> = {
   prefix: BALE_PREFIX,
   auditTable: "bale",
-  owns: (record) => record.id.startsWith(`${BALE_PREFIX}-`),
+  // The generic create mints `<module>-<kind>-<now>`: the row is ours by its kind until the server answers.
+  owns: ofKind(BALE_PREFIX, [BALE_RECORD_KIND]),
   // A bale's status moves by its void alone.
   statuses: undefined,
   list: (client) => listAll<Bale>(client, "/bales"),
@@ -93,7 +94,7 @@ export const baleAdapter: ResourceAdapter<Bale> = {
   toCreateBody: (record, context) => {
     const projectId = projectServerIdOf(record, context)
     if (isLocalRefusal(projectId)) return projectId
-    const unloadingStationId = typedReference(record, "unloadingStationId", STATION_PREFIX, context, PICK_A_STATION) ?? refusal("unloadingStationId", PICK_A_STATION)
+    const unloadingStationId = typedReference(record, BALE_STATION_FIELD, STATION_PREFIX, context, PICK_A_STATION) ?? refusal(BALE_STATION_FIELD, PICK_A_STATION)
     if (isLocalRefusal(unloadingStationId)) return unloadingStationId
     const gradeId = typedReference(record, "gradeId", GRADE_PREFIX, context, PICK_A_GRADE) ?? refusal("gradeId", PICK_A_GRADE)
     if (isLocalRefusal(gradeId)) return gradeId
@@ -108,7 +109,7 @@ export const baleAdapter: ResourceAdapter<Bale> = {
   },
   toPatchBody: (before, after) => {
     if (projectMoved(before, after)) return refusal("projectId", BALE_SET_ONCE)
-    for (const key of ["unloadingStationId", "gradeId", "baledAt"]) {
+    for (const key of [BALE_STATION_FIELD, "gradeId", "baledAt"]) {
       if (typed(before, key) !== typed(after, key)) return refusal(key, BALE_SET_ONCE)
     }
     const netKg = netOf(after)

@@ -53,7 +53,7 @@ const closedTrailer: VehicleType = { ...rearLoader, id: "01a0d2a4-a280-7008-8000
 const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: { type: "Point", coordinates: [12.5958, 55.7091] }, ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
 const MADS_ACCOUNT_ID = "01a0d2a4-a280-7009-8000-000000000003"
 
-const compartment = (wasteFractionIds: string[], over: Partial<Vehicle["compartments"][number]> = {}): Vehicle["compartments"][number] => ({ position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds, ...over })
+const compartment = (wasteFractionIds: string[], over: Partial<Vehicle["compartments"][number]> = {}): Vehicle["compartments"][number] => ({ position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds, wasteFractionNames: wasteFractionIds.map((id) => `Fraction ${id.slice(-4)}`), ...over })
 const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: rearLoader.id, ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment([residual.id, mixed.id])] }
 const nr08: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000003", registration: "AB 51 912", callsign: "NR-08", vehicleTypeId: organicSealed.id, ownership: "service-provider", serviceProviderId: nordren.id, capacityKg: 12_000, homeDepotId: null, fuel: "biogas", compartments: [compartment([residual.id])] }
 const trailer: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000005", registration: "TR 12 012", callsign: "WH-T12", kind: "trailer", vehicleTypeId: closedTrailer.id, requiredLicenceClass: "ce", fuel: null, compartments: [] }
@@ -190,6 +190,12 @@ describe("a vehicle", () => {
     assert.ok(!vehicleAdapter.owns(nordhavnRecord))
   })
 
+  test("lists its fractions by name, never by id: a Dispatcher or a Service Provider reads no master data, so the read's own names say them (#700), and with none it lists none", () => {
+    assert.equal(recordFrom(vehicleAdapter, wh24, noResolve).facts.Fractions, `Fraction ${residual.id.slice(-4)} · Fraction ${mixed.id.slice(-4)}`)
+    const unnamed: Vehicle = { ...wh24, compartments: [{ ...compartment([residual.id, mixed.id]), wasteFractionNames: [] }] }
+    assert.equal(recordFrom(vehicleAdapter, unnamed, noResolve).facts.Fractions, undefined)
+  })
+
   test("is what the wizard's fleet readers read: the callsign, the canonical type, the tonnage, the licence class; a trailer is a trailer", () => {
     assert.deepEqual(vehicleProfile(record), { id: record.id, callsign: "WH-24", type: "Rear loader", capacityT: 18, licenceClass: "C", isTrailer: false })
     const towed = recordFrom(vehicleAdapter, trailer, context())
@@ -216,6 +222,14 @@ describe("a vehicle", () => {
     assert.equal(provided.submittedValues?.serviceProviderId, NORDREN_WEB_ID)
     assert.equal(provided.submittedValues?.ownershipType, "service-provider")
     assert.equal(provided.submittedValues?.homeDepotId, "")
+  })
+
+  test("a provider's own vehicle names its fractions by the read's names where the store holds no master data, never by an id chip (#700)", () => {
+    const named = { ...nr08, compartments: nr08.compartments.map((compartment) => ({ ...compartment, wasteFractionNames: compartment.wasteFractionIds.map(() => "Organic") })) }
+    const provided = recordFrom(vehicleAdapter, named, noResolve)
+    assert.equal(provided.facts.Fractions, "Organic")
+    assert.doesNotMatch(provided.facts.Fractions ?? "", /fraction-/)
+    assert.equal(recordFrom(vehicleAdapter, named, context()).facts.Fractions, recordFrom(vehicleAdapter, nr08, context()).facts.Fractions, "the store's master data still names them first")
   })
 
   const registered = (over: Record<string, string | boolean> = {}) =>
@@ -429,7 +443,7 @@ describe("a driver", () => {
     assert.deepEqual(record.projectIds, [COPENHAGEN_WEB_ID])
     assert.equal(record.serviceProviderId, NORDREN_WEB_ID)
     assert.deepEqual(record.facts, {
-      Licence: "C · valid to 2026-09-05",
+      Licence: "C · Expired · valid to 2026-09-05",
       Employer: "NordRen ApS",
       Employment: "Service provider",
       Shift: "None on record",
@@ -467,6 +481,15 @@ describe("a driver", () => {
     assert.equal(hire.submittedValues?.licenceClass, "")
     assert.equal(hire.submittedValues?.licenceExpiry, "")
     assert.deepEqual(driverProfile(hire), { id: hire.id, name: "Jonas Lind", licenceClass: null, licenceExpiry: null })
+  })
+
+  test("a licence past its last day on the project's day says Expired; on its last day, and with no expiry, it does not", () => {
+    // NOW is 2026-09-30: Lars's licence held to 2026-09-05.
+    assert.equal(record.facts.Licence, "C · Expired · valid to 2026-09-05")
+    const lastDay = recordFrom(driverAdapter, { ...lars, licenceExpiry: "2026-09-30" }, context())
+    assert.equal(lastDay.facts.Licence, "C · valid to 2026-09-30")
+    const open = recordFrom(driverAdapter, { ...lars, licenceExpiry: null }, context())
+    assert.equal(open.facts.Licence, "C")
   })
 
   test("a driver with a login names the account by the web id the store knows it under", () => {

@@ -3,6 +3,7 @@ import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
+import { BALE_STATION_FIELD, NO_TRANSFER_STATION, TRANSFER_STATION_WHERE } from "@/lib/data/commodities"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
 const projectRelation = moduleAt("configure.organization")
@@ -502,10 +503,10 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     key: "customers.contacts",
     mode: "create",
     recordKind: "Contact or Customer Organization",
-    title: "Create contact or company",
+    title: "Create customer",
     description:
       "Create a person or organization and connect it to Properties through explicit roles, authorization, and effective dates.",
-    submitLabel: "Create party",
+    submitLabel: "Create customer",
     nameField: "displayName",
     contextFieldIds: ["partyType", "projectScope", "relationshipRole"],
     validationRules: [{ type: "filled", fields: ["email", "phone"], when: { fieldId: "partyType", oneOf: ["person"] }, at: ["email"], message: "A person needs an email address or phone number." }],
@@ -1818,7 +1819,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Sensor",
     title: "New sensor",
     description: "A fill-level sensor the company owns, by the identifier its network knows it by: the key a vendor's integration sends its readings under.",
-    submitLabel: "Save sensor",
+    submitLabel: "Add sensor",
     nameField: "identifier",
     contextFieldIds: ["projectId", "network"],
     sections: [
@@ -1853,16 +1854,18 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Bale",
     title: "Press bale",
     description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
-    submitLabel: "Save bale",
+    submitLabel: "Press bale",
     nameField: "location",
-    contextFieldIds: ["gradeId", "unloadingStationId"],
+    // Its number is the server's; a bale with no place typed is the new bale until then.
+    pendingName: "The new bale",
+    contextFieldIds: ["gradeId", BALE_STATION_FIELD],
     sections: [
       {
         id: "bale",
         title: "Bale",
         fields: [
           { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: "unloadingStationId", label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), description: "Bales are pressed only where material is held." },
+          { id: BALE_STATION_FIELD, label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), emptyLabel: NO_TRANSFER_STATION, description: TRANSFER_STATION_WHERE },
           { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
           { id: "netKg", label: "Net", type: "number", required: true, min: 1, unit: "kg" },
           { id: "baledAt", label: "Pressed", type: "datetime", required: true, description: "On the project's clock." },
@@ -1881,7 +1884,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Drop-off Point",
     title: "New drop-off point",
     description: "A place residents bring waste to themselves: a staffed recycling centre or a bring bank on a street. An active point of a published project is on its public map.",
-    submitLabel: "Save drop-off point",
+    submitLabel: "Create drop-off point",
     nameField: "name",
     contextFieldIds: ["projectId", "kind"],
     sections: [

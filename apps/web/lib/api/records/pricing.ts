@@ -253,7 +253,8 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
     return {
       id,
       name: product.name,
-      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]}`,
+      // Its project too: each project keeps its own catalogue, so "All permitted projects" lists one product per project under one name.
+      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.name ?? project.webId}`,
       status: statusLabel(product.status),
       value: defaultPriceOf(product, id, project.webId, context),
       description: product.invoiceName === null ? "No invoice name yet: an invoice line reads the product's own name." : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,
@@ -267,7 +268,7 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
         VAT: product.vatPercent === null ? "Not set: its events block until it has one" : `${product.vatPercent}%`,
         ...(product.invoiceName === null ? {} : { "Invoice name": product.invoiceName }),
         ...(product.invoiceCode === null ? {} : { "Invoice code": product.invoiceCode }),
-        Project: project.name ?? project.webId,
+        ...(project.name === undefined ? {} : { Project: project.name }),
       },
       allowedTransitions: [...PRODUCT_TRANSITIONS[product.status]],
       projectIds: [project.webId],
@@ -359,7 +360,7 @@ export const priceListAdapter: ResourceAdapter<PriceList, PriceListCreate, Price
         Code: list.code,
         Currency: list.currency,
         Default: list.isDefault ? "Yes" : "No",
-        Project: project.name ?? project.webId,
+        ...(project.name === undefined ? {} : { Project: project.name }),
         "Valid from": list.validFrom,
         ...(lastDay === undefined ? {} : { "Valid to": lastDay }),
         ...(list.notes === null ? {} : { Notes: list.notes }),

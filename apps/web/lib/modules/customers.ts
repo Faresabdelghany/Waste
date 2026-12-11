@@ -66,13 +66,13 @@ export const CUSTOMERS = workspaceSpec("customers", {
         // row's status beside its name, so a person sees the refusal coming.
         label: (record) => (record.status !== "Active" ? `${record.name} · ${record.status}` : record.name),
       },
-      label: "Contacts & Companies",
-      title: "Contacts, Companies, and Relationships",
-      description: "People and organizations connected to properties through explicit customer roles.",
-      entityLabel: "Contact or company",
+      label: "Customers",
+      title: "Customers",
+      description: "The people and organisations that receive or finance a service, each a party to the properties it is connected to.",
+      entityLabel: "Customer",
       contextLabel: "Role · properties",
       valueLabel: "Communication",
-      primaryAction: "New contact",
+      primaryAction: "New customer",
       lifecycle: ["Active", "Inactive", "Merged", "Archived"],
       rules: [
         "A contact can relate to multiple properties with different roles.",

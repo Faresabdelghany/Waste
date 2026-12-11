@@ -19,13 +19,15 @@ import {
   CHANGE_SERVICE,
   MOVE_PAUSE,
   PAUSE,
+  pauseOutlasts,
   QUANTITY_REFUSAL,
   subscriptionAdapter,
   subscriptionPauses,
   TERMINATE,
 } from "../records/agreements"
 import { actOnRecord, loaded, type ServerRecordsState } from "../records/server-records"
-import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { BODY_INVALID, problemSentence } from "../problem"
+import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
 const NOW = new Date("2026-10-24T10:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -94,6 +96,23 @@ describe("a pause", () => {
     assert.equal(nameless.calls.length, 0)
   })
 
+  test("of a subscription that ends is refused at its field when it would outlast it, as the API would by the wire's validTo", async () => {
+    const ending = recordFrom(subscriptionAdapter, { ...subscription, validTo: "2027-01-01" }, context)
+    for (const [input, path] of [
+      [{ from: "2026-12-20", lastDay: "" }, "lastDay"],
+      [{ from: "2026-12-20", lastDay: "2027-01-01" }, "lastDay"],
+      [{ from: "2027-01-01", lastDay: "2027-01-02" }, "from"],
+    ] as const) {
+      const { outcome, calls } = await act(ending, PAUSE, input, {})
+      assert.equal(calls.length, 0, JSON.stringify(input))
+      assert.equal(outcome.kind, "refused")
+      if (outcome.kind === "refused") assert.deepEqual(outcome.problem.errors, [{ path, message: pauseOutlasts("2026-12-31") }])
+    }
+    const answer: SubscriptionPaused = { pause, stopsToRemove: [] }
+    const onItsLastDay = await act(ending, PAUSE, { from: "2026-12-20", lastDay: "2026-12-31" }, answer)
+    assert.deepEqual(sent(onItsLastDay.calls), [["POST", `/subscriptions/${subscription.id}/pauses`, { validFrom: "2026-12-20", validTo: "2027-01-01" }]], "through the subscription's last day")
+  })
+
   test("of a subscription is listed by the subscription", async () => {
     const { fetch, calls } = scripted([() => json({ items: [pause], nextCursor: null })])
     assert.deepEqual(await subscriptionPauses(clientOver(fetch), subscription.id), [pause])
@@ -109,5 +128,21 @@ describe("a termination", () => {
     assert.deepEqual(outcome, { kind: "done", answer })
     const undated = await act(agreementRecord, TERMINATE, {}, answer)
     assert.equal(undated.calls.length, 0)
+  })
+
+  test("refused by the API at the wire's day is told by the form's field, the last day of service, not the wire's name", async () => {
+    const { fetch } = scripted([() => problem(400, BODY_INVALID, [{ path: "on", message: "After the agreement's first day and before its end" }])])
+    const outcome = await actOnRecord(clientOver(fetch), agreementsModule, current, agreementRecord, TERMINATE, { lastDay: "2026-08-01" }, { state, now: NOW })
+    assert.equal(outcome.kind, "refused")
+    if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Last day of service: After the agreement's first day and before its end")
+    const undated = await act(agreementRecord, TERMINATE, {}, {})
+    assert.equal(undated.outcome.kind === "refused" ? problemSentence(undated.outcome.problem) : undated.outcome.kind, "Last day of service: Pick the agreement's last day")
+  })
+
+  test("a pause refused at the wire's period is told by the pause form's fields", async () => {
+    const { fetch } = scripted([() => problem(400, BODY_INVALID, [{ path: "validFrom", message: "Begins today or later" }])])
+    const outcome = await actOnRecord(clientOver(fetch), agreementsModule, current, subscriptionRecord, PAUSE, { from: "2026-11-02", lastDay: "" }, { state, now: NOW })
+    if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Paused from: Begins today or later")
+    else assert.fail(outcome.kind)
   })
 })

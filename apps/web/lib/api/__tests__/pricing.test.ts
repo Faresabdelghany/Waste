@@ -133,7 +133,7 @@ describe("the products module", () => {
     const record = recordFrom(productAdapter, res240, context())
     assert.equal(record.id, `product-${res240.id}`)
     assert.equal(record.name, "Residual waste · 240L bin")
-    assert.equal(record.context, "Container collection · /pickup")
+    assert.equal(record.context, "Container collection · /pickup · Copenhagen Central", "its project, since each project lists its own product under the same name")
     assert.equal(record.status, "Active")
     assert.deepEqual(record.allowedTransitions, ["Inactive"])
     assert.deepEqual(record.projectIds, [COPENHAGEN])

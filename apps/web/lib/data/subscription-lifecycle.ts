@@ -34,25 +34,38 @@ export const CHANGE_SERVICE_FORM = (products: readonly BusinessFormOption[]): Bu
     { id: "quantity", label: "Quantity", type: "number", min: 1, description: "Blank keeps the quantity." },
   ], "The subscription ends the day before the new service begins.")
 
-export const PAUSE_FORM: BusinessFormSchema = dialog("Subscription pause", "Pause", "No collection is planned for the subscription's bins while it is paused; a stop already dispatched is named for removal by hand.", "Pause", [
-  { id: "from", label: "Paused from", type: "date", required: true, description: "Today or later." },
-  { id: "lastDay", label: "Last day paused", type: "date", description: "Blank pauses it until it is resumed." },
-])
+export const PAUSE_FORM: BusinessFormSchema = {
+  ...dialog("Subscription pause", "Pause", "No collection is planned for the subscription's bins while it is paused; a stop already dispatched is named for removal by hand.", "Pause", [
+    { id: "from", label: "Paused from", type: "date", required: true, description: "Today or later." },
+    { id: "lastDay", label: "Last day paused", type: "date", description: "Blank pauses it until it is resumed." },
+  ]),
+  // Told at the field rather than as the wire's refusal, which names validFrom and validTo.
+  validationRules: [{ type: "date-order", startField: "from", endField: "lastDay", message: "The last day paused comes on or after the first.", allowSame: true }],
+}
 
 export const TERMINATE_FORM: BusinessFormSchema = dialog("Agreement", "Terminate", "The agreement, its subscriptions and their placements end after this day; the bins stay in service until they are collected.", "Terminate", [
   { id: "lastDay", label: "Last day of service", type: "date", required: true },
 ], "The agreement, its subscriptions and their placements end after this day.")
 
+/**
+ * What a pause offers on the project's day: its cancel before it begins and on
+ * its first day — a resume that day would leave it no day, which the API
+ * refuses, so the API removes it instead — its resume while it runs after
+ * that, and nothing once it has ended.
+ */
 export function pauseOffers(pause: Pick<SubscriptionPause, "validFrom" | "validTo">, today: string): "cancel" | "resume" | null {
-  return PAUSE_OFFERS[periodOn(pause, today)]
+  const standing = periodOn(pause, today)
+  if (standing === "in-force" && pause.validFrom === today) return "cancel"
+  return PAUSE_OFFERS[standing]
 }
 
 const PAUSE_OFFERS: Record<PeriodStanding, "cancel" | "resume" | null> = { upcoming: "cancel", "in-force": "resume", ended: null }
 
+const PAUSE_STANDS: Record<PeriodStanding, string> = { upcoming: "planned", "in-force": "running", ended: "ended" }
+
 export function pauseLine(pause: Pick<SubscriptionPause, "validFrom" | "validTo">, today: string): string {
   const span = pause.validTo === null ? `from ${pause.validFrom} until resumed` : `${pause.validFrom} – ${lastDayIn(pause.validTo)}`
-  const offers = pauseOffers(pause, today)
-  return `Paused ${span} · ${offers === "cancel" ? "planned" : offers === "resume" ? "running" : "ended"}`
+  return `Paused ${span} · ${PAUSE_STANDS[periodOn(pause, today)]}`
 }
 
 const NAMED = 3

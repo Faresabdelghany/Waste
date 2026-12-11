@@ -18,6 +18,7 @@ import { groupDriverIssue, schemeLicenceDay, schemeStructureIssues } from "@wast
 import type { CustomerKind } from "@waste/domain/registry/vocabulary"
 import type { LicenceClass } from "@waste/domain/resources/vocabulary"
 import { holidayNamesFor } from "@waste/domain/planning/holiday-names"
+import { unfilledByReminder } from "@waste/domain/finance/dunning"
 import { CONTAINER_VEHICLE_COMPATIBILITY } from "@waste/fixtures/taxonomy"
 import { and, eq, getTableName } from "drizzle-orm"
 
@@ -25,9 +26,11 @@ import { createDb, type Database } from "../client"
 import { migrateDatabase } from "../migrate"
 import { containerType, product } from "../schema/catalogue"
 import { collectionCalendar } from "../schema/collection-calendars"
+import { dropOffPoint, dropOffPointHours } from "../schema/drop-off-points"
 import { priceList, priceListRow } from "../schema/finance"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "../schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
+import { messageTemplate } from "../schema/messaging"
 import { holidayList, holidayListHoliday, project } from "../schema/organisation"
 import { depot, unloadingStation, unloadingStationFraction, warehouse } from "../schema/places"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
@@ -91,7 +94,7 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     assert.equal(trailerPairs, 0, "a trailer empties no container")
   })
 
-  test("Resources: the Nordhavn depot, three warehouses and ARC Amager with the fractions it accepts, each code its fixture id", async () => {
+  test("Resources: the Nordhavn depot, three warehouses, ARC Amager and the Prøvestenen transfer station with the fractions each accepts, each code its fixture id", async () => {
     const { resources, registry, projects } = DEMO_IDS
     const stamped = <T extends { createdAt: Date; updatedAt: Date }>(row: T) => ({ ...row, createdAt: undefined, updatedAt: undefined })
 
@@ -130,8 +133,8 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       ],
     )
 
-    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours.
-    const stations = await owner.db.select().from(unloadingStation)
+    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours. Prøvestenen is the demo's one transfer station, where bales are pressed.
+    const stations = await owner.db.select().from(unloadingStation).orderBy(unloadingStation.id)
     assert.deepEqual(stations.map(stamped), [
       {
         id: resources.unloadingStations["station-arc"],
@@ -151,6 +154,24 @@ describe("the pilot's configuration against a fresh database", { skip: database.
         createdAt: undefined,
         updatedAt: undefined,
       },
+      {
+        id: resources.unloadingStations["station-provestenen"],
+        companyId: DEMO_IDS.company,
+        code: "STATION-PROVESTENEN",
+        name: "Prøvestenen Transfer Station",
+        address: "Prøvestensbroen 1, 2300 København S",
+        location: { type: "Point", coordinates: [12.6233, 55.6873] },
+        ownership: "company",
+        serviceProviderId: null,
+        opensAt: null,
+        closesAt: null,
+        weighbridge: true,
+        transfer: true,
+        status: "active",
+        notes: null,
+        createdAt: undefined,
+        updatedAt: undefined,
+      },
     ])
     const accepts = await owner.db.select().from(unloadingStationFraction).orderBy(unloadingStationFraction.id)
     assert.deepEqual(
@@ -158,8 +179,57 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       [
         [resources.unloadingStationFractions["station-arc:residual"], resources.unloadingStations["station-arc"], registry.wasteFractions.residual],
         [resources.unloadingStationFractions["station-arc:mixed"], resources.unloadingStations["station-arc"], registry.wasteFractions.mixed],
+        ...["paper", "cardboard", "plastic", "metal"].map((fraction) => [
+          resources.unloadingStationFractions[`station-provestenen:${fraction}`],
+          resources.unloadingStations["station-provestenen"],
+          registry.wasteFractions[fraction],
+        ]),
       ],
     )
+  })
+
+  test("Drop-off points: Copenhagen Central is published, and its four points stand on the public map with their fractions, hours and notes (#701)", async () => {
+    const { dropOffPoints, projects, registry } = DEMO_IDS
+    const [published] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
+    assert.equal(published.publicSlug, "copenhagen-central")
+
+    const points = await owner.db.select().from(dropOffPoint).orderBy(dropOffPoint.id)
+    assert.deepEqual(
+      points.map((row) => [row.id, row.projectId, row.code, row.kind, row.status, row.openAlways, row.closedOnHolidays, row.location !== null]),
+      [
+        [dropOffPoints.dropOffPoints["gs-vermlandsgade"], projects.copenhagen, "GS-VERMLANDSGADE", "recycling-centre", "active", false, true, true],
+        [dropOffPoints.dropOffPoints["gs-sydhavn"], projects.copenhagen, "GS-SYDHAVN", "recycling-centre", "active", false, true, true],
+        [dropOffPoints.dropOffPoints["bb-strandboulevarden"], projects.copenhagen, "BB-STRANDBOULEVARDEN", "bring-bank", "active", true, false, true],
+        [dropOffPoints.dropOffPoints["bb-jagtvej"], projects.copenhagen, "BB-JAGTVEJ", "bring-bank", "active", true, false, true],
+      ],
+    )
+    // A bring bank open at all hours has none; a recycling centre has a window every day of the week.
+    const hours = await owner.sql<{ code: string; days: number }[]>`
+      select p.code, count(h.id)::int as days from wms.drop_off_point p left join wms.drop_off_point_hours h on h.drop_off_point_id = p.id group by p.code order by p.code`
+    assert.deepEqual(
+      hours.map((row) => [row.code, row.days]),
+      [["BB-JAGTVEJ", 0], ["BB-STRANDBOULEVARDEN", 0], ["GS-SYDHAVN", 7], ["GS-VERMLANDSGADE", 7]],
+    )
+    // What the public map's fraction filter shows: glass at all four, metal at three, organic at Sydhavn alone.
+    const takes = async (fraction: string) =>
+      (await owner.sql<{ points: number }[]>`select count(*)::int as points from wms.drop_off_point_fraction where waste_fraction_id = ${registry.wasteFractions[fraction]}`)[0].points
+    assert.deepEqual([await takes("glass"), await takes("metal"), await takes("organic")], [4, 3, 1])
+  })
+
+  test("Message templates: a first and a final payment reminder for each project that invoices, which a reminder step accepts", async () => {
+    const { messageTemplates, projects } = DEMO_IDS
+    const templates = await owner.db.select().from(messageTemplate).orderBy(messageTemplate.id)
+    assert.deepEqual(
+      templates.map((row) => [row.id, row.projectId, row.name, row.purpose, row.channel, row.status]),
+      [
+        [messageTemplates["copenhagen:payment-reminder"], projects.copenhagen, "Payment reminder", "billing", "email", "active"],
+        [messageTemplates["copenhagen:final-payment-reminder"], projects.copenhagen, "Final payment reminder", "billing", "email", "active"],
+        [messageTemplates["harbor:payment-reminder"], projects.harbor, "Payment reminder", "billing", "email", "active"],
+        [messageTemplates["harbor:final-payment-reminder"], projects.harbor, "Final payment reminder", "billing", "email", "active"],
+      ],
+    )
+    // What the API holds a reminder step's template to (routes/dunning.ts): every placeholder one a reminder fills.
+    for (const row of templates) assert.deepEqual([...unfilledByReminder(row.subject ?? ""), ...unfilledByReminder(row.body)], [], row.name)
   })
 
   test("Resources: five vehicles, one compartment per powered vehicle carrying its Fractions fact, and four drivers, Mads Jensen's profile on his account", async () => {
@@ -700,6 +770,13 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     await owner.db.update(collectionGroup).set({ driverId: resources.drivers["driver-lars"] }).where(eq(collectionGroup.id, planning.collectionGroups["scheme-osterbro-b:default"]))
     await owner.db.update(priceListRow).set({ unitPriceMinor: 1 }).where(eq(priceListRow.id, finance.priceListRows.copenhagen["price-row-res-default"]))
     await owner.db.update(product).set({ vatPercent: 0 }).where(eq(product.id, registry.products.harbor["product-bulky"]))
+    // The public door: the project unpublished, a drop-off point closed and its hours cleared, a billing template retired and reworded.
+    await owner.db.update(project).set({ publicSlug: null }).where(eq(project.id, projects.copenhagen))
+    const sydhavn = DEMO_IDS.dropOffPoints.dropOffPoints["gs-sydhavn"]
+    await owner.db.update(dropOffPoint).set({ status: "closed" }).where(eq(dropOffPoint.id, sydhavn))
+    await owner.db.delete(dropOffPointHours).where(eq(dropOffPointHours.dropOffPointId, sydhavn))
+    const reminder = DEMO_IDS.messageTemplates["copenhagen:payment-reminder"]
+    await owner.db.update(messageTemplate).set({ status: "inactive", body: "Our own words, {{amountOwed}}." }).where(eq(messageTemplate.id, reminder))
     // Sets: a listed holiday renamed and one added; the picks reversed with a fifth; WH-24's compartment made to carry glass; a compatibility pair dropped; Central's rule restricted to one container type.
     const danish = DEMO_IDS.holidayLists[DANISH]
     await owner.db.update(holidayListHoliday).set({ name: "Renamed" }).where(and(eq(holidayListHoliday.holidayListId, danish), eq(holidayListHoliday.day, "2026-06-05")))
@@ -718,6 +795,11 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     const report = await seedDemo(fresh.url)
     assert.ok(report.changed > 0)
     assert.equal(await content(), seeded, "every row as the seed says it, under the seed's ids")
+    const [republished] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
+    assert.equal(republished.publicSlug, "copenhagen-central")
+    // A template's words are the office's once seeded; its status is put back, since a reminder step needs an active one.
+    const [kept] = await owner.db.select({ status: messageTemplate.status, body: messageTemplate.body }).from(messageTemplate).where(eq(messageTemplate.id, reminder))
+    assert.deepEqual(kept, { status: "active", body: "Our own words, {{amountOwed}}." })
     assert.equal((await seedDemo(fresh.url)).changed, 0)
   })
 
@@ -786,13 +868,17 @@ const CONFIGURATION_TABLES = [
   "collection_group_container",
   "price_list",
   "price_list_row",
+  "drop_off_point",
+  "drop_off_point_fraction",
+  "drop_off_point_hours",
 ]
 
 /**
  * Every table the seed is declared to write (#143: configuration and identity,
  * never a run): Organisation & Access (`KEPT_TABLES`), the configuration
  * above, the Registry, the company's own lists — contaminant codes,
- * decommission reasons, default ticket types — and the audit trail its writes
+ * decommission reasons, default ticket types — the projects' billing message
+ * templates, and the audit trail its writes
  * leave. A table the seed comes to write goes here; every other table is
  * operational and holds no row after it.
  */
@@ -801,6 +887,6 @@ const SEEDED_TABLES: readonly string[] = [
   ...CONFIGURATION_TABLES,
   ...["waste_fraction", "container_type", "service_frequency", "customer", "property", "property_party", "property_group", "property_group_member"],
   ...["shared_collection_point", "shared_collection_point_member", "agreement", "subscription", "container", "container_service_placement"],
-  ...["contaminant_code", "contaminant_code_fraction", "decommission_reason", "ticket_type"],
+  ...["contaminant_code", "contaminant_code_fraction", "decommission_reason", "ticket_type", "message_template"],
   "audit_event",
 ]

@@ -51,7 +51,7 @@ import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ASSIGN_TICKET, commentOnTicket, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
 import { ACCESS_MODULE, createTicketRecord, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
@@ -155,6 +155,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const [changes, setChanges] = useState(0)
   const reads = useRowHistory(workspaceId, moduleId, live, version + changes, readTicket)
   const userName = useServerNames(ACCESS_MODULE, "user")
+  // A person in the history: by the name the API answered the ticket with, which a role that reads no users is told too (QA of the Pilot's demo); else as the users module holds them.
+  const personIn = (detail: TicketDetail, serverId: string) => ticketPersonName(detail, serverId) ?? userName(serverId)
   // The teams and the ticket types (#545 of #544) are one module's records, told apart by kind.
   const teams = useModuleRecords(TICKET_TEAMS_MODULE.workspaceId, TICKET_TEAMS_MODULE.moduleId)
   const ticketForm = useTicketForm()
@@ -336,7 +338,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   ) : (
                     <ol className="space-y-1" data-testid="ticket-history">
                       {detail.events.map((event) => (
-                        <HistoryRow key={event.id} event={event} who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : userName(event.recordedBy)} assignee={event.assigneeUserAccountId === null ? undefined : userName(event.assigneeUserAccountId)} at={shownOn(event.recordedAt, timezone)} />
+                        <HistoryRow key={event.id} event={event} who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : personIn(detail, event.recordedBy)} assignee={event.assigneeUserAccountId === null ? undefined : personIn(detail, event.assigneeUserAccountId)} at={shownOn(event.recordedAt, timezone)} />
                       ))}
                     </ol>
                   )}
@@ -412,6 +414,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
                   {live.facts.Resolution !== undefined && <Row label="Resolution" value={live.facts.Resolution} />}
+                  {live.facts["Charged at"] !== undefined && <Row label="Charged at" value={live.facts["Charged at"]} />}
                   {live.facts["Re-collection route"] !== undefined && <Row label="Re-collection route" value={live.facts["Re-collection route"]} />}
                   {live.facts["Re-collection stop"] !== undefined && <Row label="Re-collection stop" value={live.facts["Re-collection stop"]} />}
                   {live.facts.Closed !== undefined && <Row label="Closed" value={live.facts.Closed} />}

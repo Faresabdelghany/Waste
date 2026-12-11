@@ -35,8 +35,9 @@
 // `COMPARTMENT_DRAFTS_KEY`, its fractions by web id.
 //
 // A driver's licence is read literally — the class and the last day it holds
-// — and never judged here: the licence rule is the domain's and the API's,
-// and the wizard's readers ask it. The form's "Enable Driver App access" and
+// — and judged here only by the domain's rule for whether it has run out on
+// the project's day, which the Licence fact says; any other judgement is the
+// API's, and the wizard's readers ask it. The form's "Enable Driver App access" and
 // "Linked user account" are the wire's `userAccountId`: on with an account,
 // off is null. Statuses are the wire's, the lifecycle's Invited and Absent
 // being an account's word and a dated window — the window a driver's absence
@@ -45,7 +46,7 @@
 // default stands.
 import type { Driver, Vehicle, VehicleCompartment } from "@waste/contracts/fleet"
 import { A_POWERED_VEHICLE_HAS_A_COMPARTMENT, PROVIDER_WITH_PROVIDER_EMPLOYMENT } from "@waste/domain/resources/fleet"
-import { displayLicenceClass, isLicenceClassToken } from "@waste/domain/resources/licence"
+import { displayLicenceClass, isLicenceClassToken, licenceRefusal } from "@waste/domain/resources/licence"
 import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DRIVER_STATUSES, EMPLOYMENT_TYPES, FUEL_TYPES, LICENCE_CLASSES, VEHICLE_KINDS, VEHICLE_OWNERSHIPS, VEHICLE_STATUSES } from "@waste/domain/resources/vocabulary"
 import { isIsoDate } from "@waste/domain/days"
@@ -62,11 +63,13 @@ import { DRIVER_AVAILABILITY_ACTIONS, VEHICLE_AVAILABILITY_ACTIONS } from "./ava
 import { VEHICLE_MAINTENANCE_ACTIONS } from "./maintenance"
 import { userAdapter } from "./organisation"
 import { shiftFact, shiftOf, shiftValues } from "./time-windows"
+import { todayIn } from "./clock"
 import {
   createStatusOf,
   depotServerIdOf,
   fractionServerIdsOf,
   patchStatusOf,
+  namesOf,
   projectMoved,
   projectServerIdOf,
   providerFitsOwner,
@@ -245,9 +248,15 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
     const type = referenced(context, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix, vehicle.vehicleTypeId)
     const depot = vehicle.homeDepotId === null ? undefined : referenced(context, "depot", vehicle.homeDepotId)
     const fractionIds = [...new Set(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds))]
-    const fractions = fractionIds.map((id) => referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id))
+    // The read names each fraction beside its id (#700): what the store does not hold — a Service Provider's account reads no master data — is named by it, never by an id chip.
+    const wireNames = new Map(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds.map((id, index) => [id, compartment.wasteFractionNames?.[index]] as const)))
+    const fractions = fractionIds.map((id) => {
+      const found = referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id)
+      return { ...found, name: found.name ?? wireNames.get(id) }
+    })
     const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].name ?? fractions[index].webId]))
     const fractionName = (id: string) => fractionNames.get(id) ?? id
+    const fractionList = namesOf(fractions)
     const capacity = vehicle.capacityKg === null ? undefined : tonnes(vehicle.capacityKg)
     const typeName = type.name ?? "Vehicle"
     const volumeLitres = vehicle.compartments.reduce((total, compartment) => total + (compartment.volumeLitres ?? 0), 0)
@@ -258,7 +267,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       Type: typeName,
       Ownership: provider?.name ?? statusLabel(vehicle.ownership),
       ...(capacity === undefined ? {} : { Capacity: capacity }),
-      ...(fractions.length === 0 ? {} : { Fractions: fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ") }),
+      ...(fractionList === undefined ? {} : { Fractions: fractionList }),
       ...(vehicle.compartments.length === 0 ? {} : { Compartments: String(vehicle.compartments.length) }),
       ...(vehicle.fuel === null ? {} : { Fuel: fuelLabel(vehicle.fuel) }),
       "Required licence class": displayLicenceClass(vehicle.requiredLicenceClass),
@@ -429,11 +438,19 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
   actions: { ...VEHICLE_AVAILABILITY_ACTIONS, ...VEHICLE_MAINTENANCE_ACTIONS },
 }
 
-/** `C · valid to 2026-09-05`, literal: the class and the last day it holds; the reading is the licence rule's. */
-function licenceFact(driver: Driver): string {
+/** The project's own day, on its clock: what a licence's last day is read against. */
+function projectToday(projectServerId: string, context: MappingContext): string {
+  const project = context.resolve.byServerId(projectServerId)
+  return todayIn(context, project === undefined ? undefined : typed(project, "timezone"))
+}
+
+/** `C · valid to 2026-09-05`: the class and the last day it holds, and `Expired` after that day on the project's clock, by the domain's licence rule. */
+function licenceFact(driver: Driver, today: string): string {
   if (driver.licenceClass === null) return "Not on record"
   const held = displayLicenceClass(driver.licenceClass)
-  return driver.licenceExpiry === null ? held : `${held} · valid to ${driver.licenceExpiry}`
+  if (driver.licenceExpiry === null) return held
+  const expired = licenceRefusal(driver, driver.licenceClass, today)?.reason === "expired"
+  return `${held} · ${expired ? "Expired · " : ""}valid to ${driver.licenceExpiry}`
 }
 
 /**
@@ -474,7 +491,7 @@ export const driverAdapter: ResourceAdapter<Driver> = {
     const account = driver.userAccountId === null ? undefined : referenced(context, "user", driver.userAccountId)
     const employer = provider?.name ?? "Company"
     const facts: Record<string, string> = {
-      Licence: licenceFact(driver),
+      Licence: licenceFact(driver, projectToday(driver.projectId, context)),
       Employer: employer,
       Employment: statusLabel(driver.employment),
       ...(driver.workforceReference === null ? {} : { "Workforce reference": driver.workforceReference }),

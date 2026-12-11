@@ -11,10 +11,12 @@ import type {
   BusinessFormSchema,
   BusinessFormValue,
   BusinessFormValues,
+  RecurrenceCalendar,
 } from "@/lib/data/business-form-types"
 import { picksLetGoBy } from "@/lib/data/address-lookup"
-import { filledRuleBreaks } from "@/lib/data/business-form-records"
+import { filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
 import { formReseeds, type FormSeedEdge } from "@/lib/data/business-form-seed"
+import { collectionDatesOf } from "@/lib/prototype/route-schemes/project-calendar"
 import { splitList } from "@/lib/prototype/record-values"
 import { nextServiceDates, recurrenceSentence } from "@waste/domain/planning/recurrence"
 import { formatShortDay } from "@waste/domain/days"
@@ -73,7 +75,11 @@ type BusinessRecordFormDialogProps = {
   ) => readonly BusinessFormOption[]
   initialValueOverrides?: BusinessFormValues
   validateValues?: (values: BusinessFormValues) => Record<string, string>
+  /** What a field's new value fills in elsewhere in the form (an invoice's payer), merged after the change. */
+  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   reviewSummary?: (values: BusinessFormValues) => readonly ReviewItem[]
+  /** The project's calendar and the holiday policy the "Next dates" preview applies, as generation does; absent, the recurrence's own dates are shown. */
+  recurrenceCalendar?: (values: BusinessFormValues) => RecurrenceCalendar | undefined
   /** A write of this dialog's is out to the API (#239): its submit is held, and the dialog waits, open, for the answer. */
   submitting?: boolean
   /**
@@ -236,7 +242,7 @@ function MultiSelectField({
               ? summary
               : options.length > 0
                 ? field.placeholder ?? `Select ${field.label.toLowerCase()}`
-                : "No permitted options"}
+                : field.emptyLabel ?? "No permitted options"}
           </span>
           <CaretDown className="size-4 shrink-0 opacity-50" />
         </Button>
@@ -350,12 +356,17 @@ function toLocalIsoDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
+/** How many of the recurrence's dates a preview asks for before the holidays drop some: enough that a skipped one still leaves the count. */
+const PREVIEW_HEADROOM = 2
+
 function RecurrenceDatesPreview({
   preview,
   values,
+  calendar,
 }: {
   preview: BusinessFormRecurrencePreview
   values: BusinessFormValues
+  calendar?: RecurrenceCalendar
 }) {
   const recurrence = recurrenceFromValues({
     frequency: values[preview.fieldIds.frequency],
@@ -366,9 +377,10 @@ function RecurrenceDatesPreview({
   })
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
-  const dates = recurrence
-    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: preview.count })
+  const recurring = recurrence
+    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: calendar === undefined ? preview.count : preview.count * PREVIEW_HEADROOM })
     : []
+  const dates = calendar === undefined ? recurring : collectionDatesOf(recurring, calendar.calendar, calendar.holidayPolicy, preview.count)
 
   return (
     <div className="mt-5 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
@@ -422,9 +434,11 @@ export function BusinessRecordFormDialog({
   relationOptions,
   initialValueOverrides = emptyInitialValues,
   validateValues,
+  fills,
   reviewSummary,
   submitting = false,
   heldBecause,
+  recurrenceCalendar,
 }: BusinessRecordFormDialogProps) {
   const held = submitting || heldBecause !== undefined
   const [values, setValues] = useState<BusinessFormValues>(() =>
@@ -567,7 +581,10 @@ export function BusinessRecordFormDialog({
   const updateValue = (fieldId: string, value: string | boolean) => {
     // An address typed over is the office's own again: the register's pick goes with it (#291 C13).
     const letGo = Object.fromEntries(picksLetGoBy(fields, fieldId).map((lookupId) => [lookupId, ""]))
-    setValues((current) => ({ ...current, ...letGo, [fieldId]: value }))
+    setValues((current) => {
+      const next = { ...current, ...letGo, [fieldId]: value }
+      return fills === undefined ? next : { ...next, ...fills(fieldId, next) }
+    })
   }
   const updateValues = (picked: BusinessFormValues) => {
     setValues((current) => ({ ...current, ...picked }))
@@ -576,13 +593,25 @@ export function BusinessRecordFormDialog({
   const advance = () => {
     if (held) return
     setAttempted(true)
-    if (Object.keys(fieldErrors).length > 0) return
+    if (Object.keys(fieldErrors).length > 0) {
+      showFieldInError(firstFieldInError(schema, fieldErrors))
+      return
+    }
     if (schema.execution?.reviewBeforeSubmit) {
       setStep("review")
       setAttempted(false)
       return
     }
     onSubmit(submittedValues)
+  }
+
+  // A field in error may sit below the fold of a long form: brought into view, or the submit looks like it did nothing.
+  const showFieldInError = (fieldId: string | undefined) => {
+    if (fieldId === undefined) return
+    const id = `business-form-${fieldId}`
+    const control = document.getElementById(id) ?? document.querySelector(`label[for="${id}"]`)
+    control?.scrollIntoView({ block: "center", behavior: "smooth" })
+    if (control instanceof HTMLElement && control.tagName !== "LABEL") control.focus({ preventScroll: true })
   }
 
   const confirm = () => {
@@ -726,7 +755,7 @@ export function BusinessRecordFormDialog({
                                     options.length > 0
                                       ? field.placeholder ??
                                         `Select ${field.label.toLowerCase()}`
-                                      : "No permitted options"
+                                      : field.emptyLabel ?? "No permitted options"
                                   }
                                 />
                               </SelectTrigger>
@@ -820,6 +849,7 @@ export function BusinessRecordFormDialog({
                     <RecurrenceDatesPreview
                       preview={schema.recurrencePreview}
                       values={values}
+                      calendar={recurrenceCalendar?.(values)}
                     />
                   )}
                 </section>

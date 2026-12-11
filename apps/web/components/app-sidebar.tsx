@@ -26,6 +26,7 @@ import {
   Buildings,
 } from "@phosphor-icons/react/dist/ssr"
 import { useApiSession } from "@/components/platform/api-session-store"
+import { viewsNavItem } from "@/lib/api/landing"
 import { useBusinessRecordStore, useServerModuleState } from "@/components/platform/business-record-store"
 import {
   resolveActiveRouteSummaries,
@@ -61,8 +62,8 @@ const footerItemIcons: Record<SidebarFooterItemId, React.ComponentType<{ classNa
 const OFFICE_SEARCH_MODULES = officeSearchModules()
 
 /** The pages the office's Search offers: the sidebar's own, Settings among them. */
-const searchPagesOf = (pathname: string) => [
-  ...navItems.map((item) => ({ label: item.label, href: item.href })),
+const searchPagesOf = (pathname: string, pages: readonly NavItem[]) => [
+  ...pages.map((item) => ({ label: item.label, href: item.href })),
   ...footerItems.map((item) => ({ label: item.label, href: settingsHref(item.pane, { from: pathname }) })),
 ]
 
@@ -73,6 +74,8 @@ export function AppSidebar() {
   const { getRecords } = useBusinessRecordStore()
   // The project scope the office's workspace runs in on the Pilot (`projectScopeOfMe`), read as a record's scope reads.
   const { apiConfigured, me } = useApiSession()
+  // On the Pilot, only the pages the role views anything on: a page it views nothing of would only say so.
+  const pages = navItems.filter(viewsNavItem(apiConfigured ? (me?.role.grants ?? null) : null))
   const meProjects = (me?.projects ?? []).map((project) => ({ id: projectWebIdOf(project), name: project.name }))
   const projectLabel = apiConfigured ? projectScopeLabel(selectedProjectIds(projectScopeOfMe(me?.projects), {}, meProjects), meProjects) : OPERATOR_PROJECT_NAME
   // The Tickets badge is the open tickets the store has loaded, and none until it has (#147); no other item carries a number (#248).
@@ -91,9 +94,9 @@ export function AppSidebar() {
       <SidebarBrand scope={projectLabel} />
 
       <SidebarContent className="px-0 gap-0">
-        <SidebarSearch pages={searchPagesOf(pathname)} modules={OFFICE_SEARCH_MODULES} />
+        <SidebarSearch pages={searchPagesOf(pathname, pages)} modules={OFFICE_SEARCH_MODULES} />
         <SidebarPages
-          pages={navItems.map((item) => ({ href: item.href, label: item.label, icon: navItemIcons[item.id], active: navItemActive(item, pathname), badge: badgeOf(item) }))}
+          pages={pages.map((item) => ({ href: item.href, label: item.label, icon: navItemIcons[item.id], active: navItemActive(item, pathname), badge: badgeOf(item) }))}
         />
         <SidebarActiveRoutes routes={activeRouteItems} hint="Star a route in Route Studio to pin it here." />
       </SidebarContent>

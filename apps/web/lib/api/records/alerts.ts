@@ -77,7 +77,7 @@ export function toAlertRecord(alert: Alert, context: MappingContext): RecordFiel
     // The worker's rule that raised it (O4 of #290): "Route not started", "Ticket overdue".
     ...(alert.rule === null ? {} : { Rule: statusLabel(alert.rule) }),
     Detected: shownOn(alert.detectedAt, timezone),
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   for (const subject of subjects) facts[subject.fact] = subject.name
   facts.Ticket = ticketName ?? "Not linked"

@@ -61,7 +61,9 @@ import { ONE_PLACE } from "@waste/domain/registry/agreements"
 import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
 
 import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
+import { formLabels } from "@/lib/data/business-form-records"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { CHANGE_SERVICE_FORM, PAUSE_FORM, TERMINATE_FORM } from "@/lib/data/subscription-lifecycle"
 import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
 
 import { command, create, listAll, patch, post } from "../client"
@@ -139,20 +141,29 @@ const changeServiceAction: RecordAction<Subscription> = {
   },
   run: (client, serverId, body) => create<Subscription>(client, `/subscriptions/${serverId}/change`, body).then((created) => created.body),
   refused: (record) => `${record.name}'s service was not changed`,
+  labels: formLabels(CHANGE_SERVICE_FORM([]), { on: "from" }),
 }
+
+/** Told where a pause would outlast the subscription it pauses, whose last day in is `lastDay`. */
+export const pauseOutlasts = (lastDay: string) => `The subscription's last day is ${lastDay}: the pause ends on or before it`
 
 /** The pause: its first day as the wire's, its last day in as the form spells every end, blank for a pause until it is resumed. */
 const pauseAction: RecordAction<SubscriptionPaused> = {
-  toBody: (input) => {
+  toBody: (input, record) => {
     const validFrom = dayOf(input.from)
     if (validFrom === undefined) return refusal("from", "Pick the first day paused")
     const last = textOf(input.lastDay)
     const lastDay = last === undefined ? undefined : dayOf(last)
     if (last !== undefined && lastDay === undefined) return refusal("lastDay", "Pick the last day paused, or leave it blank")
+    // The API holds a pause inside its subscription's period, and refuses one that outlasts it by the wire's validTo.
+    const subscriptionLastDay = typed(record, "validTo")
+    if (subscriptionLastDay !== undefined && validFrom > subscriptionLastDay) return refusal("from", pauseOutlasts(subscriptionLastDay))
+    if (subscriptionLastDay !== undefined && (lastDay === undefined || lastDay > subscriptionLastDay)) return refusal("lastDay", pauseOutlasts(subscriptionLastDay))
     return { validFrom, ...(lastDay === undefined ? {} : { validTo: firstDayOut(lastDay) }) } satisfies SubscriptionPauseCreate
   },
   run: (client, serverId, body) => create<SubscriptionPaused>(client, `/subscriptions/${serverId}/pauses`, body).then((created) => created.body),
   refused: (record) => `${record.name} was not paused`,
+  labels: formLabels(PAUSE_FORM, { validFrom: "from", validTo: "lastDay" }),
 }
 
 /** A pause is not a record of the module: an action of its subscription names it by the server's id, as the subscription's pause list read it. */
@@ -190,6 +201,7 @@ const terminateAction: RecordAction<AgreementTerminated> = {
   },
   run: (client, serverId, body) => post<AgreementTerminated>(client, `/agreements/${serverId}/terminate`, body).then((answer) => answer.body),
   refused: (record) => `${record.name} was not terminated`,
+  labels: formLabels(TERMINATE_FORM, { on: "lastDay" }),
 }
 
 /** One of the lifecycle's actions through the store's `sendAction`, its answer typed: the one way a surface asks for one. */

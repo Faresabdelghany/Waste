@@ -45,10 +45,11 @@ import {
   type SharedCollectionPointKind,
   type SharedCollectionPointMemberRole,
   type SharedCollectionPointOperatingModel,
+  type SharedCollectionPointStatus,
 } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { ofKind, statusLabel } from "@/lib/records/fields"
+import { ofKind, statusLabel, statusToken } from "@/lib/records/fields"
 
 import { PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
@@ -75,6 +76,12 @@ export const SHARED_POINT_RECORD_KIND = "Shared Collection Point"
 export const isPropertyRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(PROPERTY_PREFIX, [PROPERTY_RECORD_KIND])
 export const isPropertyGroupRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(GROUP_PREFIX, [PROPERTY_GROUP_RECORD_KIND])
 export const isSharedPointRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(SHARED_POINT_PREFIX, [SHARED_POINT_RECORD_KIND])
+
+/** The statuses a point takes a new placement or subscription in: the API refuses one at a draft or a closed point (409), a status gating a new reference and never an existing one. */
+const SERVING_POINT_STATUSES: readonly SharedCollectionPointStatus[] = ["open", "restricted"]
+
+/** Whether a point is offered to a new placement or subscription: open or restricted, never a draft or a closed one. */
+export const pointTakesNewPlacements = (record: Pick<BusinessRecord, "status">): boolean => (SERVING_POINT_STATUSES as readonly string[]).includes(statusToken(record.status))
 
 export const PARTY_FIELDS: Readonly<Record<PropertyPartyRole, string>> = {
   owner: "ownerIds",

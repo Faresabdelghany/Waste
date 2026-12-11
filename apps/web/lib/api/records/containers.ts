@@ -50,7 +50,8 @@ import { PROMISED_RATE_KEY } from "@/lib/prototype/service-frequencies"
 
 import { SHARED_POINT_PREFIX } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { CONTAINERS_MODULE, OWNERSHIP_LABELS, SERVED_PUBLICLY } from "@/lib/data/containers"
+import { formLabels } from "@/lib/data/business-form-records"
+import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, OWNERSHIP_LABELS, SERVED_PUBLICLY, type OfferedContainerCommand } from "@/lib/data/containers"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isSharedPointRecord } from "@/lib/data/properties"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
@@ -69,8 +70,7 @@ export const INVENTORY_MODULE = moduleAt("resources.inventory")
 /** A container as the adapter reads it: the resource, and every placement it has had. */
 export type ContainerResource = Container & { placements: ContainerServicePlacement[] }
 
-/** What a container with no movement yet reads as: it has no asset state. */
-export const NO_STOCK_RECORD = "No stock record"
+export { NO_STOCK_RECORD }
 
 const CONTAINER_PREFIX = "asset"
 const MOVEMENT_PREFIX = "movement"
@@ -222,10 +222,16 @@ function stockPlaceOf(input: CommandInput): { toKind?: string } | LocalRefusal {
 }
 
 /** The wire's first day out from the dialog's last day in service; a refusal when it is no day. */
-function endOf(input: CommandInput): string | undefined | LocalRefusal {
+/** Told where a placement's last day would come before its first, which the API refuses by the wire's validTo. */
+export const endsBeforePlaced = (placementFrom: string) => `It serves from ${placementFrom}: the last day in service is that day or later`
+
+function endOf(input: CommandInput, record: BusinessRecord): string | undefined | LocalRefusal {
   const lastDay = said(input, "lastDay")
   if (lastDay === undefined) return undefined
-  return ISO_DAY.test(lastDay) ? firstDayOut(lastDay) : refusal("lastDay", "Give the last day it serves")
+  if (!ISO_DAY.test(lastDay)) return refusal("lastDay", "Give the last day it serves")
+  const placementFrom = typed(record, "placementFrom")
+  if (placementFrom !== undefined && lastDay < placementFrom) return refusal("lastDay", endsBeforePlaced(placementFrom))
+  return firstDayOut(lastDay)
 }
 
 function bodyOf(...parts: Array<Record<string, unknown> | LocalRefusal>): Record<string, unknown> | LocalRefusal {
@@ -240,8 +246,15 @@ async function readBack(client: Client, serverId: string): Promise<ContainerReso
   return { ...container, placements }
 }
 
-const lifecycle = (path: string, verb: string, toBody: NonNullable<RecordCommand<ContainerResource>["toBody"]>): RecordCommand<ContainerResource> => ({
+/** The wire's paths a command's refusal names, by the form field each is sent from; the rest share the field's id. */
+const WIRE_FIELDS = { validTo: "lastDay", sharedCollectionPointId: "sharedPointId" }
+
+/** A command's labels: its form's, so a refusal names the field the person filled in. */
+const labelsOf = (name: OfferedContainerCommand) => formLabels(CONTAINER_COMMAND_FORMS[name], WIRE_FIELDS)
+
+const lifecycle = (path: string, verb: string, toBody: NonNullable<RecordCommand<ContainerResource>["toBody"]>, labels?: RecordCommand<ContainerResource>["labels"]): RecordCommand<ContainerResource> => ({
   toBody,
+  ...(labels === undefined ? {} : { labels }),
   run: async (client, serverId, body) => {
     await command<StockMovement | ContainerServicePlacement>(client, `/containers/${serverId}/${path}`, body)
     return readBack(client, serverId)
@@ -259,24 +272,24 @@ export const CONTAINER_COMMANDS = {
   receive: lifecycle("receive", "received", (input, record, context) => {
     const warehouseId = warehouseOf(input, context)
     return bodyOf(isLocalRefusal(warehouseId) ? warehouseId : { warehouseId }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
-  }),
+  }, labelsOf("receive")),
   return: lifecycle("return", "returned", (input, record, context) => {
     const warehouseId = warehouseOf(input, context)
-    const validTo = endOf(input) ?? refusal("lastDay", "Give the last day it serves")
+    const validTo = endOf(input, record) ?? refusal("lastDay", "Give the last day it serves")
     return bodyOf(isLocalRefusal(warehouseId) ? warehouseId : { warehouseId }, stockPlaceOf(input), isLocalRefusal(validTo) ? validTo : { validTo }, occurredOf(input, record, context), wordsOf(input, ["reason", "reference"]))
-  }),
+  }, labelsOf("return")),
   transfer: lifecycle("transfer", "transferred", (input, record, context) => {
     const warehouseId = warehouseOf(input, context)
     return bodyOf(isLocalRefusal(warehouseId) ? warehouseId : { warehouseId }, stockPlaceOf(input), occurredOf(input, record, context), wordsOf(input, ["reason", "reference"]))
-  }),
+  }, labelsOf("transfer")),
   decommission: lifecycle("decommission", "decommissioned", (input, record, context) => {
     // In service the API requires the last day, out of service it refuses one: the route knows which.
-    const validTo = endOf(input)
+    const validTo = endOf(input, record)
     // Why: one of the master data's reasons (O30 of #290), a note beside it if the person says more.
     const decommissionReasonId = inputReference(input, "decommissionReasonId", MASTER_DATA_KIND_DETAILS["decommission-reason"].prefix, context, KIND.decommissionReason)
     if (decommissionReasonId === undefined) return refusal("decommissionReasonId", PICK_REASON)
     return bodyOf({ decommissionReasonId }, validTo === undefined ? {} : isLocalRefusal(validTo) ? validTo : { validTo }, occurredOf(input, record, context), wordsOf(input, ["reason", "reference"]))
-  }),
+  }, labelsOf("decommission")),
   adjust: lifecycle("adjust", "adjusted", (input, record, context) => {
     const toKind = said(input, "toKind")
     if (toKind === undefined || !(ADJUSTMENT_TARGETS as readonly string[]).includes(toKind)) return refusal("toKind", "Say where the ledger should have it: a warehouse, maintenance at one, or scrap")
@@ -287,7 +300,7 @@ export const CONTAINER_COMMANDS = {
     const correctedId = corrects === undefined ? undefined : referencedServerId(corrects, MOVEMENT_PREFIX, context, KIND.movement)
     const correctsMovementId = corrects === undefined ? {} : correctedId !== undefined ? { correctsMovementId: correctedId } : refusal("correctsMovementId", "Give the id of the movement it corrects")
     return bodyOf({ toKind }, isLocalRefusal(warehouseId) ? warehouseId : { warehouseId }, reasonOf(input), correctsMovementId, occurredOf(input, record, context))
-  }),
+  }, labelsOf("adjust")),
   // The Registry's one door into service: the placement and the issue movement together.
   issue: lifecycle("placements", "issued into service", (input, record, context) => {
     // Under a subscription, or a public placement at one of the project's shared points (M12 of #293).
@@ -302,7 +315,7 @@ export const CONTAINER_COMMANDS = {
     const validFrom = said(input, "validFrom")
     if (validFrom === undefined || !ISO_DAY.test(validFrom)) return refusal("validFrom", "Give the first day it serves")
     return bodyOf(publicly ? { sharedCollectionPointId: served } : { subscriptionId: served }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
-  }),
+  }, labelsOf("issue")),
 } satisfies Record<string, RecordCommand<ContainerResource>>
 
 export type ContainerCommand = keyof typeof CONTAINER_COMMANDS

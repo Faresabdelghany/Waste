@@ -37,7 +37,7 @@
 // until then; the assignee is a User Account of Users & roles. The assignee's
 // server id rides beside its web id (`ASSIGNEE_ACCOUNT_KEY`), since what the
 // list's "Mine" compares with is `/me`'s account, a server id.
-import type { EvidenceProof, StopEvidence, Ticket, TicketDetail, TicketEvent, TicketEvidence, TicketLinks } from "@waste/contracts/tickets"
+import type { EvidenceProof, StopEvidence, Ticket, TicketDetail, TicketEvent, TicketEvidence, TicketLinks, TicketNames } from "@waste/contracts/tickets"
 import { slaStateOf, type SlaState } from "@waste/domain/resolution/sla"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
 import { isBillableResolution, OFFICE_TICKET_SOURCES, TICKET_COMMANDS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_VISIBILITIES, type TicketCommand, type TicketResolution, type TicketStatus } from "@waste/domain/resolution/vocabulary"
@@ -62,7 +62,7 @@ import { projectServerIdOf, referenced, refusal } from "./places"
 import { productAdapter } from "./pricing"
 import { isTicketTeamRecord } from "./ticket-teams"
 import { isTicketTypeRecord } from "./ticket-types"
-import { nameVia, referencedServerId, webIdVia } from "./references"
+import { referencedServerId, webIdVia } from "./references"
 import { customerAdapter } from "./registry"
 import { routeAdapter } from "./routes"
 import type { ActionOutcome, SendAction } from "./server-records"
@@ -121,37 +121,58 @@ function projectOf(projectId: string, context: MappingContext): { webId: string;
   return { webId, name, timezone: record === undefined ? undefined : typed(record, "timezone") }
 }
 
-export function toTicketRecord(ticket: Ticket, context: MappingContext): RecordFields {
+/**
+ * The name a ticket shows for a row it names: the row's own where the store holds it, else the name the API
+ * answered the ticket with (`names`), which reaches a role that reads none of those modules — Customer Service
+ * reads no users and no containers — and only then the row's id chip.
+ */
+export function ticketNameOf(context: MappingContext, names: TicketNames | undefined, prefix: string, serverId: string): string {
+  const row = referenced(context, prefix, serverId)
+  return row.name ?? names?.[serverId] ?? row.webId
+}
+
+/** The name the API answered a ticket with for a person its history names; undefined where it named none (an API before the names, or a provider's view of the office's staff). */
+export function ticketPersonName(answered: { names?: TicketNames }, serverId: string): string | undefined {
+  return answered.names?.[serverId]
+}
+
+/** A ticket as the API answers it, with the names of what it names; an outbox event's ticket carries none. */
+export type TicketAnswered = Ticket & { names?: TicketNames }
+
+export function toTicketRecord(ticket: TicketAnswered, context: MappingContext): RecordFields {
   const project = projectOf(ticket.projectId, context)
-  const assignee = ticket.assigneeUserAccountId === null ? undefined : nameVia(context, "user", ticket.assigneeUserAccountId)
+  const named = (prefix: string, serverId: string) => ticketNameOf(context, ticket.names, prefix, serverId)
+  const assignee = ticket.assigneeUserAccountId === null ? undefined : named("user", ticket.assigneeUserAccountId)
   const links = TICKET_LINKS.flatMap(([key, prefix, fact]) => {
     const serverId = ticket.links[key]
-    return serverId === null ? [] : [{ key, fact, webId: webIdVia(context, prefix, serverId), name: nameVia(context, prefix, serverId) }]
+    return serverId === null ? [] : [{ key, fact, webId: webIdVia(context, prefix, serverId), name: named(prefix, serverId) }]
   })
   const facts: Record<string, string> = {
     [TICKET_NUMBER_FACT]: ticket.label,
     Kind: statusLabel(ticket.kind),
     // Its type (#545 of #544), by name once the types are loaded; none on an event the outbox took before them.
-    ...(ticket.ticketTypeId === null ? {} : { Type: nameVia(context, TICKET_TYPE_PREFIX, ticket.ticketTypeId) }),
+    ...(ticket.ticketTypeId === null ? {} : { Type: named(TICKET_TYPE_PREFIX, ticket.ticketTypeId) }),
     Priority: statusLabel(ticket.priority),
     Assignee: assignee ?? "Unassigned",
     // The team it waits with (O30 of #290), by name once the teams are loaded; the list's Team category reads it.
-    Team: ticket.teamId === null ? "No team" : nameVia(context, TICKET_TEAM_PREFIX, ticket.teamId),
+    Team: ticket.teamId === null ? "No team" : named(TICKET_TEAM_PREFIX, ticket.teamId),
     // The wire's source under a fact of its own: the fixtures' "Source" is another vocabulary.
     "Opened via": statusLabel(ticket.source),
     Occurred: shownOn(ticket.occurredAt, project.timezone),
     Due: ticket.dueAt === null ? "None" : shownOn(ticket.dueAt, project.timezone),
     // As the list was read: a ticket that falls due while the list is open reads overdue at the next read.
     [TICKET_SLA_FACT]: SLA_STATE_LABELS[slaStateOf(ticket, context.now ?? new Date())],
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
   }
   for (const link of links) facts[link.fact] = link.name
   if (ticket.resolution !== null) facts.Resolution = statusLabel(ticket.resolution)
-  if (ticket.recollectionRouteId !== null) facts["Re-collection route"] = nameVia(context, "route", ticket.recollectionRouteId)
-  if (ticket.recollectionPickupId !== null) facts["Re-collection stop"] = nameVia(context, "pickup", ticket.recollectionPickupId)
+  // The product its completion named its work charged at (#291 C3); none when the type's or the kind's charge applies.
+  if (ticket.chargeProductId !== null) facts["Charged at"] = named("product", ticket.chargeProductId)
+  if (ticket.recollectionRouteId !== null) facts["Re-collection route"] = named("route", ticket.recollectionRouteId)
+  if (ticket.recollectionPickupId !== null) facts["Re-collection stop"] = named("pickup", ticket.recollectionPickupId)
   // The stop the office booked to answer it (O3c of #290): the latest booking.
-  if (ticket.bookedRouteId !== null) facts["Booked route"] = nameVia(context, "route", ticket.bookedRouteId)
-  if (ticket.bookedPickupId !== null) facts["Booked stop"] = nameVia(context, "pickup", ticket.bookedPickupId)
+  if (ticket.bookedRouteId !== null) facts["Booked route"] = named("route", ticket.bookedRouteId)
+  if (ticket.bookedPickupId !== null) facts["Booked stop"] = named("pickup", ticket.bookedPickupId)
   if (ticket.closedAt !== null) facts.Closed = shownOn(ticket.closedAt, project.timezone)
   const linked = Object.fromEntries(TICKET_LINKS.map(([key, prefix]) => [key, ticket.links[key] === null ? "" : webIdVia(context, prefix, ticket.links[key] as string)]))
   return {
@@ -539,19 +560,19 @@ export function evidenceProofLine(proof: EvidenceProof, timezone: string | undef
 /** Where the device stood for the outcome, latitude first as a person reads a place: `55.67610, 12.56830`. */
 export const evidencePlace = (location: StopEvidence["location"]): string => (location === null ? "Not recorded" : `${location.coordinates[1].toFixed(5)}, ${location.coordinates[0].toFixed(5)}`)
 
-export const ticketAdapter: ResourceAdapter<Ticket> = {
+export const ticketAdapter: ResourceAdapter<TicketAnswered> = {
   prefix: TICKET_PREFIX,
   owns: isTicketRecord,
   // Open, in progress, pending, on hold, completed and rejected move by the commands alone.
   statuses: undefined,
-  list: (client) => listAll<Ticket>(client, "/tickets"),
+  list: (client) => listAll<TicketAnswered>(client, "/tickets"),
   // One ticket read back, for a row a command elsewhere changed: a stop booked from it (O3c of #290).
   read: (client, serverId) => ticketDetail(client, serverId),
   toRecord: toTicketRecord,
   toCreateBody: toTicketCreateBody,
   toPatchBody: toTicketPatchBody,
-  create: (client, body) => create<Ticket>(client, "/tickets", body).then((created) => created.body),
-  update: (client, serverId, body) => patch<Ticket>(client, `/tickets/${serverId}`, body),
+  create: (client, body) => create<TicketAnswered>(client, "/tickets", body).then((created) => created.body),
+  update: (client, serverId, body) => patch<TicketAnswered>(client, `/tickets/${serverId}`, body),
   commands: { ...TICKET_COMMANDS_BY_NAME, [REPLY_WITH_EVIDENCE]: REPLY },
   actions: { [COMMENT_ON_TICKET]: COMMENT },
 }

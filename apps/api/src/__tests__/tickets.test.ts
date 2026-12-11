@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 
-import { Ticket } from "@waste/contracts/tickets"
+import { NamedTicket, Ticket, TicketAssignees, TicketDetail } from "@waste/contracts/tickets"
 import { RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
 import { PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
 
@@ -241,6 +241,60 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       await refused(await olivia(`/tickets/${testId()}`), 404)
       assert.deepEqual((await refused(await olivia("/tickets/not-a-uuid"), 400)).errors?.map((error) => error.path), ["id"])
       assert.match((await refused(await ungranted(`/tickets/${harbors.id}`), 403)).detail ?? "", /view on operate\.tickets/)
+    })
+  })
+
+  describe("the names a ticket's reader is told (QA of the Pilot's demo)", () => {
+    test("a role that works tickets and reads no other module is told every name its ticket and its history name (a provider's: provider-doors.test.ts)", async () => {
+      const route = ex.routes.completed
+      const fresh = await opened({
+        assigneeUserAccountId: a.users.viewer.id,
+        answerFromRecord: false,
+        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, customerId: portal.anna, propertyId: portal.annas, sharedCollectionPointId: registry.point, agreementId: registry.agreement, driverId: fleet.drivers.mads.id },
+      })
+      await commanded(fresh.id, "assign", { assigneeUserAccountId: a.users.olivia.id, note: "Over to Olivia" })
+      const response = await viewer(`/tickets/${fresh.id}`)
+      assert.equal(response.status, 200)
+      const detail = TicketDetail.parse(await response.json())
+      assert.deepEqual(detail.names, {
+        [a.users.olivia.id]: "Olivia Larsen",
+        [a.users.viewer.id]: "Vera Viewer",
+        [route.id]: route.label,
+        [route.pickupIds[1]]: "Stop 2 · BIN-2",
+        [ex.containers.bin2.id]: "BIN-2",
+        [portal.anna]: "Anna Andersen",
+        [portal.annas]: "Rosenvej 4",
+        [registry.point]: "Rosenvej point",
+        [registry.agreement]: "AGR-1",
+        [fleet.drivers.mads.id]: "Mads Jensen",
+      })
+      // The list and every command answer each row with its own names, so a row the office moved reads as it did before.
+      const listed = NamedTicket.array().parse(((await (await viewer(`/tickets?routeId=${route.id}&limit=200`)).json()) as { items: unknown[] }).items).find((row) => row.id === fresh.id)
+      assert.equal(listed?.names[a.users.olivia.id], "Olivia Larsen")
+      assert.equal(listed?.names[ex.containers.bin2.id], "BIN-2")
+      assert.equal(listed?.names[a.users.viewer.id], undefined, "a row names only its assignee and its creator: the history's people are the detail's")
+      const moved = await viewer(`/tickets/${fresh.id}/start`, { method: "POST", body: {} })
+      assert.equal(NamedTicket.parse(await moved.json()).names[route.id], route.label)
+
+    })
+
+    test("GET /ticket-assignees answers who a project's tickets may be assigned to, by name, under the tickets' view", async () => {
+      const read = async (call: Call, projectId: string) => {
+        const response = await call(`/ticket-assignees?projectId=${projectId}`)
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+        return TicketAssignees.parse(await response.json()).items
+      }
+      const copenhagen = await read(viewer, a.projects.copenhagen.id)
+      const ids = copenhagen.map((row) => row.id)
+      assert.ok(ids.includes(a.users.olivia.id) && ids.includes(a.users.viewer.id), "every project's account and the project's own")
+      assert.ok(!ids.includes(a.users.deactivated.id), "never a deactivated account")
+      assert.ok(!ids.includes(a.users.lars.id), "never an account that works in no project")
+      assert.deepEqual(copenhagen.find((row) => row.id === a.users.olivia.id), { id: a.users.olivia.id, fullName: "Olivia Larsen" })
+      assert.deepEqual(copenhagen.map((row) => row.fullName), [...copenhagen.map((row) => row.fullName)].sort((x, y) => x.localeCompare(y)), "by name")
+      assert.ok(!(await read(olivia, a.projects.harbor.id)).some((row) => row.id === a.users.viewer.id), "the viewer works in Copenhagen alone")
+      assert.deepEqual((await refused(await viewer(`/ticket-assignees?projectId=${a.projects.harbor.id}`), 400)).errors?.map((error) => error.path), ["projectId"])
+      assert.deepEqual((await refused(await viewer("/ticket-assignees"), 400)).errors?.map((error) => error.path), ["projectId"])
+      assert.match((await refused(await ungranted(`/ticket-assignees?projectId=${b.projects.copenhagen.id}`), 403)).detail ?? "", /view on operate\.tickets/)
     })
   })
 

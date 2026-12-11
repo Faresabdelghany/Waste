@@ -7,16 +7,21 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { RoleCreate, RoleGrants, UserInvite, type Role, type User } from "@waste/contracts/access"
+import { RoleCreate, RoleGrants, UserInvite, UserPatch, type Role, type User } from "@waste/contracts/access"
 import type { Company, Project, ServiceProvider } from "@waste/contracts/organisation"
 import { systemRoleKept } from "@waste/domain/access/system-roles"
 
 import {
+  inviteMissing,
+  newRoleMissing,
   accessChanged,
   COMPANY_ADMINISTRATOR_ROLE_ID,
   coversEveryProject,
+  editedUserRecord,
   inviteRecord,
   newRoleRecord,
+  userEditDraftOf,
+  userEditMissing,
   pilotEmptyState,
   projectPickerOptions,
   providerPickerOptions,
@@ -173,7 +178,7 @@ describe("the invitation through the store's write", () => {
     assert.equal(outcome.kind, "refused")
     if (outcome.kind !== "refused") return
     assert.equal(outcome.problem.status, 400)
-    assert.equal(problemSentence(outcome.problem), "The request body is invalid — email: Invalid email address")
+    assert.equal(problemSentence(outcome.problem), "Email: Invalid email address")
   })
 
   test("a role the store has not loaded is refused before any request", async () => {
@@ -259,8 +264,8 @@ describe("what the pane says while it has no rows on the Pilot", () => {
   })
 
   test("a module the role does not view: the pane says it is not the role's to see, in the store's sentence, and never that a read is out or broke", () => {
-    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "users"), { message: "The users are not shown to your role.", hint: "Your role does not allow view on configure.access" })
-    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "roles"), { message: "The roles are not shown to your role.", hint: "Your role does not allow view on configure.access" })
+    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "users"), { message: "The users are not shown to your role.", hint: "Your role is not allowed to view Configure › Users, Roles & Teams." })
+    assert.deepEqual(pilotEmptyState(notGranted("configure.access"), "roles"), { message: "The roles are not shown to your role.", hint: "Your role is not allowed to view Configure › Users, Roles & Teams." })
   })
 })
 
@@ -396,5 +401,84 @@ describe("the pickers on the Pilot", () => {
 
   test("the service providers are the providers module's rows", () => {
     assert.deepEqual(providerPickerOptions([nordrenRecord]), [{ id: webIdOf("service-provider", nordren.id), name: "NordRen ApS" }])
+  })
+})
+
+describe("Add user's missing parts", () => {
+  const role = { id: "role-x", name: "Dispatcher" }
+  const draft = { fullName: "Ada", email: "ada@kystbyen.example", role, accessKind: "all-projects" as const, access: { kind: "all-projects" as const } }
+
+  test("are none once every part is given", () => {
+    assert.equal(inviteMissing(draft), null)
+  })
+
+  test("name only what is missing: a project left unticked is said as such, not as every field", () => {
+    assert.equal(inviteMissing({ ...draft, accessKind: "projects", access: null }), "Add at least one project.")
+    assert.equal(inviteMissing({ ...draft, accessKind: "service-provider", access: null }), "Add the service provider.")
+    assert.equal(inviteMissing({ ...draft, fullName: " ", role: undefined }), "Add the full name and a role.")
+    assert.equal(inviteMissing({ ...draft, fullName: "", email: "", role: undefined, accessKind: "projects", access: null }), "Add the full name, the email address, a role and at least one project.")
+  })
+})
+
+describe("New role's missing parts", () => {
+  test("names only what is missing, so a role with its scope unpicked is told to pick one", () => {
+    assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "", description: "Depot work" }), "Add a scope.")
+    assert.equal(newRoleMissing({ name: " ", scope: "", description: "" }), "Add the role name, a scope and the description.")
+    assert.equal(newRoleMissing({ name: "Depot Supervisor", scope: "Company", description: "Depot work" }), null)
+  })
+})
+
+describe("the patch Edit user sends", () => {
+  const patchOf = (before: typeof madsRecord, after: typeof madsRecord) => userAdapter.toPatchBody?.(before, after, invitedContext())
+  const dispatcherOption = { id: dispatcherRecord.id, name: "Dispatcher" }
+  const copenhagenOption = { id: copenhagenRecord.id, name: "Copenhagen Central" }
+  const harborOption = { id: harborRecord.id, name: "Harbor Commercial" }
+
+  test("starts from the account as it stands: its name, role and projects by the pickers' ids", () => {
+    assert.deepEqual(userEditDraftOf(madsRecord), { fullName: "Mads Jensen", roleId: dispatcherRecord.id, accessKind: "projects", projectIds: [copenhagenRecord.id], providerId: "" })
+    assert.equal(userEditDraftOf(oliviaRecord).accessKind, "all-projects")
+    assert.deepEqual({ kind: userEditDraftOf(larsRecord).accessKind, provider: userEditDraftOf(larsRecord).providerId }, { kind: "service-provider", provider: nordrenRecord.id })
+  })
+
+  test("a name changed alone is the name alone: the role and the access are left as they stand", () => {
+    const after = editedUserRecord(madsRecord, { fullName: " Mads B. Jensen ", role: dispatcherOption, access: { kind: "projects", projects: [copenhagenOption] } })
+    const body = patchOf(madsRecord, after)
+    assert.deepEqual(body, { fullName: "Mads B. Jensen" })
+    assert.ok(UserPatch.safeParse(body).success)
+  })
+
+  test("another role is its server id", () => {
+    const after = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: { id: nightShiftRecord.id, name: "Night Dispatch" }, access: { kind: "projects", projects: [copenhagenOption] } })
+    assert.deepEqual(patchOf(madsRecord, after), { roleId: nightShift.id })
+  })
+
+  test("projects ticked or unticked send the access whole, as the projects' server ids", () => {
+    const after = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "projects", projects: [copenhagenOption, harborOption] } })
+    const body = patchOf(madsRecord, after)
+    assert.deepEqual(body, { projectIds: [copenhagen.id, harbor.id] })
+    assert.ok(UserPatch.safeParse(body).success)
+    assert.equal(after.facts.Projects, "Copenhagen Central, Harbor Commercial")
+  })
+
+  test("every project, or a provider, is the one way named and no other", () => {
+    const everyProject = patchOf(madsRecord, editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "all-projects" } }))
+    assert.deepEqual(everyProject, { allProjects: true })
+    const provider = editedUserRecord(madsRecord, { fullName: "Mads Jensen", role: dispatcherOption, access: { kind: "service-provider", provider: { id: nordrenRecord.id, name: "NordRen ApS" } } })
+    assert.deepEqual(patchOf(madsRecord, provider), { serviceProviderId: nordren.id })
+    assert.equal(provider.facts["Service provider"], "NordRen ApS")
+    // And back from a provider to projects: the provider is dropped from the record, not kept beside them.
+    const back = editedUserRecord(larsRecord, { fullName: "Lars Mikkelsen", role: { id: nightShiftRecord.id, name: "Night Dispatch" }, access: { kind: "projects", projects: [copenhagenOption] } })
+    assert.equal(back.serviceProviderId, undefined)
+    assert.equal(back.facts["Service provider"], undefined)
+    assert.deepEqual(patchOf(larsRecord, back), { projectIds: [copenhagen.id] })
+  })
+
+  test("nothing moved is no patch at all", () => {
+    assert.equal(patchOf(oliviaRecord, editedUserRecord(oliviaRecord, { fullName: "Olivia Larsen", role: { id: administratorRecord.id, name: "Company Administrator" }, access: { kind: "all-projects" } })), null)
+  })
+
+  test("what is missing is named before anything is sent", () => {
+    assert.equal(userEditMissing({ fullName: " ", role: undefined, accessKind: "projects", access: null }), "Add the full name, a role and at least one project.")
+    assert.equal(userEditMissing({ fullName: "Mads", role: dispatcherOption, accessKind: "all-projects", access: { kind: "all-projects" } }), null)
   })
 })

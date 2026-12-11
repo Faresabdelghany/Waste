@@ -15,7 +15,8 @@ import { pickupMissed } from "@waste/domain/execution/vocabulary"
 import { BILLABLE_RESOLUTIONS, OFFICE_TICKET_SOURCES, OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { statusLabel, statusToken } from "@/lib/records/fields"
+import { statusLabel, statusToken, webIdOf } from "@/lib/records/fields"
+import { workspaceHref } from "@/lib/data/workspace-href"
 import { AGREEMENTS_MODULE } from "./agreements"
 import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
@@ -31,6 +32,11 @@ import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 export const ACCESS_MODULE = moduleAt("configure.access")
 
 export const TICKETS_MODULE = moduleAt("operate.tickets")
+
+/** Where a ticket listed outside its module opens (a route's Tickets tab): its row in Operate › Tickets, the one address its title and its Open link share. */
+export function ticketHref(ticketId: string): string {
+  return workspaceHref(TICKETS_MODULE, ticketId)
+}
 
 /** The fact a ticket record carries its label under (`T-1001`): never "Ticket", the table's title column's heading (#253). */
 export const TICKET_NUMBER_FACT = "Number"
@@ -65,6 +71,15 @@ const priority: BusinessFormField = { id: "priority", label: "Priority", type: "
 /** Left blank on opening, the API takes the project's SLA for the kind and priority (O4 of #290). */
 const due: BusinessFormField = { id: "dueAt", label: "Due", type: "datetime", description: "On the project's clock. Left blank, the project's SLA for the kind and priority sets it." }
 const assignee = (description?: string): BusinessFormField => ({ id: "assigneeUserAccountId", label: "Assignee", type: "select", relation: ACCESS_MODULE, description })
+
+/**
+ * The accounts `GET /ticket-assignees` answers for a project, as the Assign picker offers them (QA of the Pilot's demo): a role that works
+ * tickets and reads no users — Customer Service, a Dispatcher — picks among them by name, each under the id chip the record and the
+ * `assign` command name an account it has not loaded by (`user-<uuid>`).
+ */
+export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName: string }>): BusinessFormOption[] {
+  return rows.map((row) => ({ value: webIdOf("user", row.id), label: row.fullName }))
+}
 
 /** What a ticket may be about, field by field, each from its module: the office's nine links — the parent case among them — the stop among its route's, and whether the stop's record may answer the case. */
 export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [

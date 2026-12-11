@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
-import { useBusinessRecordStore, useServerModuleState } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "@/components/platform/business-record-store"
 import { useCommercialPickers, useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
@@ -37,15 +37,16 @@ import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
 import { formatMinor } from "@/lib/commercial/money"
-import type { BusinessFormValues } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_IMPORT_FORM, blankNone, createPaymentRecord, PAYMENT_FORM, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_FILE_HINT, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
 export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
   const pickers = useCommercialPickers()
   const { refreshModule } = useBusinessRecordStore()
+  const invoices = useModuleRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
   return (
     <div className="flex flex-wrap gap-2">
       <CreateSurface
@@ -54,6 +55,8 @@ export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
         schema={PAYMENT_FORM}
         pickers={pickers}
         make={createPaymentRecord}
+        // An invoice picked names its payer.
+        fills={(fieldId, values) => paymentFills(fieldId, values, invoices.records)}
         created={() => ({ title: "Payment registered", description: "The invoice it names is paid what it owes at most; the rest is a credit on the payer's balance." })}
         // What it paid moves the invoice's standing.
         onCreated={() => void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)}
@@ -156,7 +159,7 @@ function ImportBankStatement() {
           <DialogContent className="sm:max-w-3xl" data-testid="bank-import">
             <DialogHeader>
               <DialogTitle>Import bank statement</DialogTitle>
-              <DialogDescription>Our CSV: booked_on, amount, currency, reference and text, separated by semicolons.</DialogDescription>
+              <DialogDescription>{BANK_FILE_HINT}</DialogDescription>
             </DialogHeader>
             <input type="file" accept=".csv,text/csv" aria-label="Bank statement file" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
             {read !== null && (
@@ -235,6 +238,15 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
   const read = useRowHistory(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId, record, version, readPayment)
   const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
   const [matching, setMatching] = useState(false)
+  const { getRecords } = useBusinessRecordStore()
+  // Only the invoices the API would take for this payment: of its payer and currency, owing something.
+  const matchable = (options: readonly BusinessFormOption[]) => {
+    const invoices = new Map(getRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId).map((invoice) => [invoice.id, invoice]))
+    return options.filter((option) => {
+      const invoice = invoices.get(option.value)
+      return invoice === undefined || invoiceMatchesPayment(record, invoice)
+    })
+  }
   const detail = read.rows?.[0]
   const live = standing(detail?.allocations ?? [])
   const money = (minor: number) => formatMinor(minor, detail?.currency ?? record.facts.Currency ?? "DKK")
@@ -279,7 +291,7 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
           )}
         />
       </div>
-      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => pickers.options(field, values, record.projectIds?.[0], {})} />}
+      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => matchable(pickers.options(field, values, record.projectIds?.[0], {}))} />}
     </section>
   )
 }

@@ -132,6 +132,16 @@ describe("a ticket", () => {
     assert.equal(sla({ dueAt: null }), "No due date")
   })
 
+  test("names what a role reads no module of by the names the API answered it with, and a row the store holds by its own (QA of the Pilot's demo)", () => {
+    const answered = { ...missed, assigneeUserAccountId: oliviaId, links: { ...missed.links, routeId, containerId }, names: { [oliviaId]: "Olivia L.", [routeId]: "RC-1042", [containerId]: "BIN-82014" } }
+    const asCustomerService = recordFrom(ticketAdapter, answered, context(NOTHING_RESOLVED))
+    assert.equal(asCustomerService.owner, "Olivia L.", "Customer Service reads no users: the API's name, never `user-…`")
+    assert.equal(asCustomerService.facts.Container, "BIN-82014", "nor containers: the API's label, never `asset-…`")
+    assert.equal(asCustomerService.facts.Route, "RC-1042")
+    assert.equal(recordFrom(ticketAdapter, answered, context()).owner, "Olivia Larsen", "a row the store holds is named as the store holds it")
+    assert.equal(recordFrom(ticketAdapter, { ...missed, assigneeUserAccountId: oliviaId }, context(NOTHING_RESOLVED)).owner, `user-${oliviaId}`, "an outbox event's ticket names nothing: the id chip")
+  })
+
   test("is the record the list and the details read: its subject the name, its label the number fact, the wire's facts alone", () => {
     assert.equal(record.id, `ticket-${missed.id}`)
     assert.equal(record.name, "Missed collection at Adelgade 12")
@@ -236,6 +246,14 @@ describe("a ticket", () => {
     assert.equal(onItsStop.facts["Re-collection stop"], `pickup-${pickupId}`)
     assert.equal(onItsStop.submittedValues?.recollectionPickupId, `pickup-${pickupId}`)
     assert.equal(completed.facts["Re-collection stop"], undefined)
+  })
+
+  test("says the product its completion charged its work at, by its id chip until the products load; none where the type's or kind's charge applies", () => {
+    const productId = "01a0d2a4-a280-700a-8000-000000000006"
+    const charged = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", chargeProductId: productId, closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(charged.facts["Charged at"], `product-${productId}`)
+    const atItsKind = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(atItsKind.facts["Charged at"], undefined)
   })
 
   test("is read back one ticket at a time, as its details read it: a stop booked from it names the stop on the row (O3c of #290)", async () => {
@@ -534,7 +552,7 @@ describe("the comment and the detail read", () => {
   })
 
   test("the ticket's own read gives its history in recording order and the alerts naming it", async () => {
-    const detail: TicketDetail = { ...missed, events: [{ ...event, kind: "created", body: null }, event], alerts: [] }
+    const detail: TicketDetail = { ...missed, names: {}, events: [{ ...event, kind: "created", body: null }, event], alerts: [] }
     assert.ok(TicketDetail.safeParse(detail).success)
     const { fetch, calls } = scripted([() => json(detail)])
     assert.deepEqual(await ticketDetail(clientOver(fetch), missed.id), detail)
@@ -606,7 +624,7 @@ describe("the stop's evidence (M6 of #293)", () => {
     const said = reply?.toBody?.({ note: "Sorry for the trouble", complete: true }, record, context())
     assert.deepEqual(said, { note: "Sorry for the trouble", complete: true })
     assert.ok(TicketReplyWithEvidence.safeParse(said).success)
-    const answered: TicketDetail = { ...missed, status: "completed", resolution: "answered", closedAt: "2026-10-05T10:00:00.000Z", events: [], alerts: [] }
+    const answered: TicketDetail = { ...missed, names: {}, status: "completed", resolution: "answered", closedAt: "2026-10-05T10:00:00.000Z", events: [], alerts: [] }
     const { fetch, calls } = scripted([() => json(answered, 201)])
     const outcome = await commandRecord(clientOver(fetch), ticketsModule, current, record, REPLY_WITH_EVIDENCE, { complete: true }, options)
     assert.equal(calls[0].url, `http://api.test/tickets/${missed.id}/reply-with-evidence`)

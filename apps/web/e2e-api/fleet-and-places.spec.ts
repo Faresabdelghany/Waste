@@ -56,7 +56,7 @@ test("Fleet: the seeded vehicles and drivers are the API's rows, spelled as the 
   await openLoaded(page, "/fleet?module=drivers", "/drivers")
   await (await rowNamed(page, "Lars Møller")).click()
   const lars = page.getByRole("dialog")
-  await expect(lars.getByText("C · valid to 2026-09-05")).toBeVisible()
+  await expect(lars.getByText("C · Expired · valid to 2026-09-05")).toBeVisible()
   await expect(lars.getByText("NordRen ApS").first()).toBeVisible()
   await page.keyboard.press("Escape")
   await (await rowNamed(page, "Jonas Lind")).click()
