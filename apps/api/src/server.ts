@@ -36,8 +36,11 @@ import { ensureProofBucket } from "./proof-bucket"
 const env = parseEnv(process.env)
 const build = readBuildInfo()
 const probe = createDb(env.DATABASE_URL, probePoolOptions(CHECK_TIMEOUT_MS))
-// An unset knob is `max: undefined`, which createDb reads as its default.
-const pool = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_MAX })
+// An unset knob is `max: undefined`, which createDb reads as its default. The
+// request pool prepares its statements (#707): a statement it has run before on
+// a connection is one round trip instead of two, which every authenticated
+// request pays several times over; env.ts holds DATABASE_URL to a session.
+const pool = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_MAX, prepare: true })
 const auth = supabaseAuth(env.SUPABASE_URL)
 const verifier = createVerifier({ keySet: createRemoteJWKSet(auth.jwks), issuer: auth.issuer })
 // The provider the preview calls (#173), with the key where it is OpenRouteService's; its name keys every Plan fingerprint too.
