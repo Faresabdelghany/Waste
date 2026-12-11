@@ -90,7 +90,7 @@ test.describe("finance settings (#291 C4)", () => {
     const loaded = answerOf(page, "GET", "/customers")
     await page.goto("/customers?module=contacts")
     expect((await loaded).status()).toBe(200)
-    await page.getByRole("button", { name: "Create party" }).click()
+    await page.getByRole("button", { name: "Create customer" }).click()
     const dialog = page.getByRole("dialog")
     // A Customer belongs to the company: its form asks no project, role or relationship date (#705).
     await dialog.getByRole("combobox", { name: /^Party type/ }).click()
@@ -98,7 +98,7 @@ test.describe("finance settings (#291 C4)", () => {
     await dialog.getByLabel("Display or legal name").fill(name)
     await dialog.getByLabel("Organization identifier").fill(`${Date.now() % 10_000}`.padStart(4, "0") + `${Math.floor(Math.random() * 10_000)}`.padStart(4, "0"))
     await dialog.getByLabel("Payment terms (days)").fill("8")
-    const [created] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create party" }).click()])
+    const [created] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create customer" }).click()])
     expect(created.status(), await created.text()).toBe(201)
     const body = (await created.json()) as Customer
     expect(body).toMatchObject({ name, paymentTermsDays: 8 })

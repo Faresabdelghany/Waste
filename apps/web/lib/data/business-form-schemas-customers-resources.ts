@@ -502,10 +502,10 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     key: "customers.contacts",
     mode: "create",
     recordKind: "Contact or Customer Organization",
-    title: "Create contact or company",
+    title: "Create customer",
     description:
       "Create a person or organization and connect it to Properties through explicit roles, authorization, and effective dates.",
-    submitLabel: "Create party",
+    submitLabel: "Create customer",
     nameField: "displayName",
     contextFieldIds: ["partyType", "projectScope", "relationshipRole"],
     validationRules: [{ type: "filled", fields: ["email", "phone"], when: { fieldId: "partyType", oneOf: ["person"] }, at: ["email"], message: "A person needs an email address or phone number." }],

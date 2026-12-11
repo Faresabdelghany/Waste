@@ -153,7 +153,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
   },
 }
 
-/** Customers → Contacts & Companies. */
+/** Customers → Customers (the module once called Contacts & Companies). */
 export const customersModule = {
   ...moduleAt("customers.contacts"),
   resources: [customerAdapter],

@@ -1,5 +1,5 @@
 /**
- * The customer form (Customers › Contacts & Companies) as the API takes it.
+ * The customer form (Customers › Customers) as the API takes it.
  * A Customer on the wire is its kind, its name and its own details —
  * `customerFields` in lib/api/records/registry.ts — and belongs to the
  * company, not to a project. The registry's form also asks a data scope, a
