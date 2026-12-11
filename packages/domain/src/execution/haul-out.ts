@@ -75,7 +75,13 @@ export function receiptReading(load: { netKg: number; receivedNetKg: number }, t
   return { differenceKg: load.receivedNetKg - load.netKg, deviationPercent: reading.deviationPercent, withinTolerance: reading.withinTolerance }
 }
 
-/** What a transfer station holds of one fraction for one project, in kilograms: tipped in, less sent on, plus the counts' adjustments. */
-export function materialOnHand(stock: { inKg: number; outKg: number; adjustedKg: number }): number {
-  return stock.inKg - stock.outKg + stock.adjustedKg
+/**
+ * What a transfer station holds loose of one fraction for one project, in
+ * kilograms: tipped in, less sent on, less pressed into bales (M25 of #293:
+ * a bale not voided, of a grade sorted from the fraction, whose kilograms are
+ * then the station's commodity stock and counted there alone), plus the
+ * counts' adjustments.
+ */
+export function materialOnHand(stock: { inKg: number; outKg: number; baledKg: number; adjustedKg: number }): number {
+  return stock.inKg - stock.outKg - stock.baledKg + stock.adjustedKg
 }

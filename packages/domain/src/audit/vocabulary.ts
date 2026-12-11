@@ -125,6 +125,10 @@ export const AUDITED_TABLES = {
   holiday_list_holiday: "configure.calendars",
   ticket_type_action: "configure.templates",
   counting_rule: "configure.templates",
+  commodity_grade: "configure.master",
+  bale: "resources.bales",
+  sales_contract: "commercial.sales-contracts",
+  sales_contract_price: "commercial.sales-contracts",
 } as const satisfies Record<string, ModuleKey>
 export type AuditedTableName = keyof typeof AUDITED_TABLES
 
