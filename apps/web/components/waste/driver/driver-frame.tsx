@@ -11,11 +11,14 @@
 // as the server's answer and when. Once the start screen has been read, the last read
 // stays on screen and the banner says when the server is out of reach or a
 // batch was refused whole — the second beside Discard waiting actions, the
-// only way a person empties the queue.
+// only way a person empties the queue. Beside Sign out the header offers
+// Change password (#712), the office account menu's dialog (#150), since a
+// driver never reaches the office's top bar.
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
-import { ArrowClockwise, CloudSlash, SignOut, Truck, Warning } from "@phosphor-icons/react/dist/ssr"
+import { ArrowClockwise, CloudSlash, Key, SignOut, Truck, Warning } from "@phosphor-icons/react/dist/ssr"
 
+import { ChangePasswordDialog } from "@/components/auth/change-password-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -29,6 +32,7 @@ export function DriverFrame({ children }: { children: ReactNode }) {
   const app = useDriverApp()
   const state = useDriverAppState()
   const signedIn = apiConfigured && session !== null
+  const [changingPassword, setChangingPassword] = useState(false)
 
   // Installed, the app runs edge to edge (`viewport-fit=cover`, app/driver/layout.tsx):
   // the safe-area insets keep the header off the notch and the last button off the home bar.
@@ -44,12 +48,19 @@ export function DriverFrame({ children }: { children: ReactNode }) {
             </div>
           </div>
           {signedIn && (
-            <Button variant="ghost" size="sm" className="h-11" onClick={() => void app.forgetReads().then(signOut)}>
-              <SignOut aria-hidden />
-              Sign out
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="sm" className="h-11" onClick={() => setChangingPassword(true)}>
+                <Key aria-hidden />
+                Change password
+              </Button>
+              <Button variant="ghost" size="sm" className="h-11" onClick={() => void app.forgetReads().then(signOut)}>
+                <SignOut aria-hidden />
+                Sign out
+              </Button>
+            </div>
           )}
         </header>
+        {signedIn && <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />}
         {!signedIn ? <SignInPanel apiConfigured={apiConfigured} /> : <SignedIn>{children}</SignedIn>}
       </div>
     </div>

@@ -233,7 +233,7 @@ import {
 } from "@/components/waste/scheme-create-flow"
 import { CollectionGroupsEditorDialog } from "@/components/waste/collection-groups-editor"
 import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
-import { useBusinessRecordsHydrated, useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
+import { useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
@@ -895,6 +895,8 @@ export function BusinessWorkspace({
     ? initialModuleId!
     : workspace.modules[0].id
   const [activeModuleId, setActiveModuleId] = useState(landingModuleId)
+  // The session's load reads the module in front of the person first (#707).
+  useLoadFirst(workspace.id, activeModuleId)
   const [query, setQuery] = useState("")
   // A module opens on its list's filters on the Pilot (the registry's `list`), applied when it becomes active and only then.
   const [businessFilters, setBusinessFilters] = useState<BusinessFilters>(() =>
