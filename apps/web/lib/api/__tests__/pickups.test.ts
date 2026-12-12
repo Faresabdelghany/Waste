@@ -204,7 +204,7 @@ describe("a pickup", () => {
     assert.deepEqual([addressOnly.facts.Address, addressOnly.facts["Added by"], addressOnly.facts["Container ID"]], ["Parkvej 18, 2100 København Ø", "The office", undefined])
     assert.equal(addressOnly.submittedValues?.containerId, undefined)
     assert.deepEqual([addressOnly.submittedValues?.propertyId, addressOnly.submittedValues?.origin], [parkvej.id, "office"])
-    assert.match(addressOnly.description, /^A stop the office added to its route, at an address with no container/)
+    assert.equal(addressOnly.description, "Parkvej 18, 2100 København Ø · Added by the office", "where it is, then who added it")
     assert.equal(recordFrom(pickupAdapter, { ...second, containerId: null, origin: "office" }, context()).name, `Stop 2 · property-${second.propertyId}`)
     const officeContainer = recordFrom(pickupAdapter, { ...second, origin: "office" }, context())
     assert.deepEqual([officeContainer.name, officeContainer.facts["Added by"], officeContainer.facts.Address], ["Stop 2 · BIN-66420", "The office", undefined])

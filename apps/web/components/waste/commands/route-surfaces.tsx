@@ -503,8 +503,18 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const { refreshRecord } = useBusinessRecordStore()
   // A Plan still being measured — an optimisation just asked — is read again on the map's cadence (O5 of #290), the route's own read with it.
   const [measuring, setMeasuring] = useState(0)
-  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring, readRoute)
-  const log = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version, routeCommandLog)
+  // A route not yet done is read again on the Live board's cadence while its page or panel is open: a driver starts it and decides its stops on their own account, and the office watching it sees its status, its stops and its commands follow (the row through `refreshRecord`, the stops and the log through their own reads).
+  const [watched, setWatched] = useState(0)
+  const running = !/completed|cancelled/i.test(record.status)
+  useEffect(() => {
+    if (!running) return
+    return whileWatched(() => {
+      setWatched((reads) => reads + 1)
+      void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
+    })
+  }, [running, record.id, refreshRecord])
+  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring + watched, readRoute, { keepWhileReading: watched > 0 })
+  const log = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + watched, routeCommandLog, { keepWhileReading: watched > 0 })
   const plans = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring, routePlans)
   const calculating = plans.rows?.some((plan) => plan.status === "calculating") ?? false
   useEffect(() => {
