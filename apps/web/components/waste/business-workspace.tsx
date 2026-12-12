@@ -45,6 +45,7 @@ import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
 import { planAheadToggledSentence, quickSchemeLicenceDay, quickSchemeRecurrenceCalendar, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
+  asEditField,
   clearedFactKeys,
   deriveFormRecord,
   displayFormValue as displayFormRecordValue,
@@ -2355,7 +2356,8 @@ export function BusinessWorkspace({
       : activeModuleFormSchema.sections
     return {
       ...activeModuleFormSchema,
-      sections,
+      // An edit sets the status a row has, not the one it starts in (#728).
+      sections: sections.map((section) => ({ ...section, fields: section.fields.map(asEditField) })),
       title: `Edit ${entity.toLowerCase()}`,
       submitLabel: "Save changes",
       execution: {
@@ -2805,7 +2807,8 @@ export function BusinessWorkspace({
         setSelectedRecord((current) => (current?.id === updatedRecord.id ? updatedRecord : current))
         // The dialog this edit was made in, and no other the person has opened since.
         if (stillOpen) setEditingRecord(null)
-        toast.success(`${formSchema.recordKind} updated`, {
+        // The edit form's own kind: a subscription edited in the agreements module is a subscription (#728).
+        toast.success(`${(editFormSchema ?? formSchema).recordKind} updated`, {
           description: `${updatedRecord.name} was updated and its audit history extended.`,
         })
       })
@@ -2881,7 +2884,8 @@ export function BusinessWorkspace({
         formSchema.mode === "action"
           ? `${formSchema.recordKind} recorded`
           : `${formSchema.recordKind} created`,
-        { description: completionMessage },
+        // A form with no sentence of its own says what was made, by name (#728).
+        { description: completionMessage === "" ? `${createdRecord.name} was created.` : completionMessage },
       )
     })
   }

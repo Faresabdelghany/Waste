@@ -1702,7 +1702,17 @@ export const operationsBusinessFormSchemas = [
             id: "bodyOrLiftType",
             label: "Body, lift, or handling type",
             type: "select",
-            relation: moduleAt("configure.master"),
+            // A list of its own (#728): the master data keeps no kind for it, so a picker over the master module offered nothing.
+            options: [
+              { value: "rear-lift", label: "Rear bin lift" },
+              { value: "side-arm", label: "Side-loading arm" },
+              { value: "front-forks", label: "Front-loading forks" },
+              { value: "hook-lift", label: "Hook lift" },
+              { value: "skip-lift", label: "Skip lift" },
+              { value: "crane", label: "Crane or grab" },
+              { value: "tail-lift", label: "Tail lift" },
+              { value: "none", label: "No lifting equipment" },
+            ],
           },
           {
             id: "trailerCompatibility",

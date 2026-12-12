@@ -308,7 +308,8 @@ export const serviceProviderAdapter: ResourceAdapter<ServiceProvider, ServicePro
       submittedValues: {
         legalName: provider.legalName,
         registrationNumber: provider.registrationNumber,
-        country: provider.country,
+        // By name, as the form types it and the facts show it (#728); a write reads it back to the code (`countryCode`).
+        country: countryName(provider.country),
         contactName: provider.contactName,
         contactEmail: provider.contactEmail,
       },

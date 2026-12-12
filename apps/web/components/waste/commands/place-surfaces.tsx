@@ -37,6 +37,7 @@ import {
   PROPERTY_GROUP_EDIT_FORM,
   PROPERTY_GROUP_FORM,
   PROPERTY_GROUPS_MODULE,
+  propertyRegisteredSentence,
   SHARED_POINT_EDIT_FORM,
   SHARED_POINT_FORM,
   SHARED_POINTS_MODULE,
@@ -51,7 +52,7 @@ export function AddPropertySurface({ label }: PrimarySurfaceProps) {
       module={PROPERTIES_MODULE}
       schema={PROPERTY_FORM}
       make={(values, now) => createPropertyRecord(values, { now })}
-      created={(record) => ({ title: "Property registered", description: `${record.name} is registered with its parties.` })}
+      created={(record) => ({ title: "Property registered", description: propertyRegisteredSentence(record) })}
     />
   )
 }

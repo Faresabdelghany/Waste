@@ -49,6 +49,7 @@ import {
 } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
+import { splitList } from "@/lib/prototype/record-values"
 import { ofKind, statusLabel, statusToken } from "@/lib/records/fields"
 
 import { PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "./agreements"
@@ -372,6 +373,15 @@ export function formValuesOf(schema: BusinessFormSchema, record: BusinessRecord)
 const said = (values: BusinessFormValues, key: string) => (typeof values[key] === "string" ? (values[key] as string).trim() : "")
 
 /** A property the create form made: the generic create path's id and kind, so the adapter owns it until the API's answer replaces it. */
+/** What a new property is said to be once the API has it (#728): with its parties where the form named any, else with none yet, never "with its parties" of nobody. */
+export function propertyRegisteredSentence(record: Pick<BusinessRecord, "name" | "submittedValues">): string {
+  const named = PROPERTY_PARTY_ROLES.some((role) => {
+    const value = record.submittedValues?.[PARTY_FIELDS[role]]
+    return typeof value === "string" && splitList(value).some((id) => id !== "" && id !== NO_ONE)
+  })
+  return named ? `${record.name} is registered with its parties.` : `${record.name} is registered with no parties yet; connect its owner and payer through Edit.`
+}
+
 export function createPropertyRecord(values: BusinessFormValues, { now }: { now: number }): BusinessRecord {
   return mintedRecord({ id: `properties-property-${now}`, name: said(values, "displayName"), status: "Active", recordKind: PROPERTY_RECORD_KIND, values })
 }

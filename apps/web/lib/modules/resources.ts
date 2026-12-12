@@ -13,14 +13,17 @@ export function isUnloadingStationRecord(record: Pick<BusinessRecord, "id" | "su
   return typeof kind === "string" && kind !== "" ? kind === "unloading" : record.id.startsWith("station-")
 }
 
+/** The fields that name a depot: a route scheme's Departure depot, a vehicle's or a driver's Home depot, a warehouse's Colocated depot (#728). */
+const DEPOT_FIELDS: ReadonlySet<string> = new Set(["depotId", "homeDepotId", "colocatedDepotId"])
+
 /**
  * Whether a depots-module row is offered by a field of this id: a depot field
- * (a route scheme's Departure depot) the depots alone, an unloading station
- * field the stations alone, as the route's own pickers split them (#179), and
- * any other field every row.
+ * (`DEPOT_FIELDS`) the depots alone, an unloading station field the stations
+ * alone, as the route's own pickers split them (#179), and any other field
+ * every row.
  */
 export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "id" | "submittedValues">): boolean {
-  if (fieldId === "depotId") return !isUnloadingStationRecord(record)
+  if (DEPOT_FIELDS.has(fieldId)) return !isUnloadingStationRecord(record)
   if (fieldId === "unloadingStationId") return isUnloadingStationRecord(record)
   return true
 }

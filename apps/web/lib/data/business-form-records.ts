@@ -41,6 +41,20 @@ export function formLabels(schema: Pick<BusinessFormSchema, "sections">, wire: R
   return { ...byId, ...Object.fromEntries(byWire) }
 }
 
+/** A create form's field as its edit shows it: the status a row starts in ("Initial status", "Initial state") is, once it exists, the status it has (#728). */
+export function asEditField(field: BusinessFormField): BusinessFormField {
+  return /^Initial (status|state)$/i.test(field.label) ? { ...field, label: "Status" } : field
+}
+
+/** Whether a date-order rule is broken: both ends given, the end before the start — or on it, unless `allowSame`. */
+export function dateOrderBreaks(rule: Extract<BusinessFormValidationRule, { type: "date-order" }>, values: BusinessFormValues): boolean {
+  const start = values[rule.startField]
+  const end = values[rule.endField]
+  if (typeof start !== "string" || typeof end !== "string" || !start || !end) return false
+  const [from, to] = [new Date(start).getTime(), new Date(end).getTime()]
+  return rule.allowSame ? to < from : to <= from
+}
+
 export function filledRuleBreaks(rule: Extract<BusinessFormValidationRule, { type: "filled" }>, shown: BusinessFormValues): readonly string[] {
   if (rule.when !== undefined) {
     const condition = shown[rule.when.fieldId]

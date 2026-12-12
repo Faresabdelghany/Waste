@@ -52,7 +52,7 @@ const rows: Array<[string, BusinessRecord, string]> = [
   ["route-studio.pickups", row(`pickup-${ids.pickup}`, "Pickup"), ids.pickup],
   ["resources.containers", row(`asset-${ids.container}`, "Container"), ids.container],
   // An organisation is `company-<uuid>` as the registry's adapter makes it, and no tenant company.
-  ["customers.contacts", row(`company-${ids.customer}`, "Contact or Customer Organization"), ids.customer],
+  ["customers.contacts", row(`company-${ids.customer}`, "Customer"), ids.customer],
   ["customers.properties", row(`property-${ids.property}`, "Property"), ids.property],
   ["customers.shared", row(`shared-point-${ids.point}`, "Shared collection point"), ids.point],
   ["customers.agreements", row(`agreement-${ids.agreement}`, "Agreement"), ids.agreement],

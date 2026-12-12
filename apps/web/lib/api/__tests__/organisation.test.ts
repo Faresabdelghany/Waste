@@ -338,6 +338,10 @@ describe("the service providers", () => {
     assert.equal(record.facts.CVR, "40291188")
     assert.equal(record.facts["Primary contact"], "Lars Mikkelsen")
     assert.equal(record.status, "Active")
+    // #728: the page and the form say the country by name, as the facts do; a write reads it back to the code.
+    assert.equal(record.submittedValues?.country, "Denmark")
+    assert.deepEqual(serviceProviderAdapter.toPatchBody?.(record, { ...record, submittedValues: { ...record.submittedValues, contactName: "Lars M" } }, context()), { contactName: "Lars M" }, "the country unmoved is not sent")
+    assert.deepEqual(serviceProviderAdapter.toCreateBody?.(record, context()), { legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars.mikkelsen@nordren.example" })
   })
 
   test("the list's columns are headed by what the record holds: its country and registration number, then its primary contact (#654)", () => {

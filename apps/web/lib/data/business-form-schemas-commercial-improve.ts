@@ -125,7 +125,7 @@ export const commercialImproveBusinessFormSchemas = [
         title: "Product and amount",
         fields: [
           { id: "productId", label: "Product", type: "select", required: true, relation: moduleAt("commercial.products") },
-          { id: "amount", label: "Amount", type: "number", required: true, min: 0, unit: "EUR" },
+          { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, unit: "EUR" },
           {
             id: "unit",
             label: "Unit",
@@ -192,7 +192,7 @@ export const commercialImproveBusinessFormSchemas = [
         fields: [
           { id: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: "2026-08-20" },
           { id: "effectiveTo", label: "Effective to", type: "date", description: "Optional end date." },
-          { id: "scheduledAmount", label: "Scheduled amount", type: "number", min: 0, unit: "EUR", description: "Optional: a future amount that takes over on the scheduled date." },
+          { id: "scheduledAmount", label: "Scheduled amount", type: "number", min: 0, decimals: 2, unit: "EUR", description: "Optional: a future amount that takes over on the scheduled date." },
           { id: "scheduledFrom", label: "Scheduled from", type: "date" },
           { id: "scheduledRevertOn", label: "Scheduled revert on", type: "date" },
         ],
@@ -1097,7 +1097,7 @@ export const commercialImproveBusinessFormSchemas = [
             relation: moduleAt("customers.contacts"),
             description: "Optional: the invoice's payer where an invoice is named.",
           },
-          { id: "amount", label: "Amount", type: "number", required: true, min: 0, unit: "DKK" },
+          { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, unit: "DKK" },
           { id: "paidOn", label: "Paid on", type: "date", required: true },
           { id: "reference", label: "Payer's reference", type: "text", placeholder: "+71<000000260071881+85123456<" },
           { id: "note", label: "Note", type: "textarea" },
