@@ -8,13 +8,14 @@ import { Customer, Property, SharedCollectionPoint } from "@waste/contracts/cust
 import { Id } from "@waste/contracts/ids"
 import { Project } from "@waste/contracts/organisation"
 import { Page } from "@waste/contracts/pagination"
+import { PriceList } from "@waste/contracts/price-lists"
 import { StockMovement } from "@waste/contracts/stock"
 import { createDb, type Database } from "@waste/db/client"
 import { placementsBeginLater, subscriptionsBeginLater } from "@waste/db/commands/agreement-periods"
 import { CHANGE_NAMES_SOMETHING } from "@waste/domain/registry/agreements"
 
 import { createApp } from "../app"
-import { CHANGES_NOTHING, INSIDE_AGREEMENT, INSIDE_SUBSCRIPTION } from "../routes/agreements"
+import { CHANGES_NOTHING, defaultListCurrencyDiffers, INSIDE_AGREEMENT, INSIDE_SUBSCRIPTION, projectCurrencyDiffers } from "../routes/agreements"
 import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
@@ -770,6 +771,62 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       const written = await subscribe(created.id)
       const problem = await refused(await lars(`/subscriptions/${written.id}`, { method: "PATCH", body: { quantity: 2 } }), 403)
       assert.match(problem.detail ?? "", /edit on customers\.agreements/)
+    })
+  })
+
+  describe("the currency of an agreement priced under the project's default list (#755)", () => {
+    /** A price list of the project a test names, through the API, so the default list's own rules hold it. */
+    const priceListIn = async (projectId: string, code: string, values: Record<string, unknown> = {}): Promise<PriceList> =>
+      create(olivia, "/price-lists", { projectId, code, name: `List ${code}`, validFrom: JANUARY, ...values }, PriceList)
+    const currencyRefusal = async (response: Response, message: string) => {
+      const problem = await refused(response, 400)
+      assert.deepEqual(problem.errors, [{ path: "currency", message }])
+    }
+
+    test("a create naming no list is held to the project's currency where it has no default list, and takes the project's own", async () => {
+      const cairo = a.projects.cairo.id
+      await currencyRefusal(await olivia("/agreements", { method: "POST", body: body("AGR-755-1", { projectId: cairo }) }), projectCurrencyDiffers("EGP", "DKK"))
+      await currencyRefusal(
+        await olivia("/agreements", { method: "POST", body: body("AGR-755-1", { projectId: cairo, priceListId: null }) }),
+        projectCurrencyDiffers("EGP", "DKK"),
+      )
+      const taken = await agreement("AGR-755-1", { projectId: cairo, currency: "EGP" })
+      assert.deepEqual([taken.currency, taken.priceListId], ["EGP", null])
+    })
+
+    test("a create naming no list is held to the default list's currency, which is what prices it, even after the project's currency has moved", async () => {
+      const harbor = a.projects.harbor.id
+      await priceListIn(harbor, "pl-755-harbor-default", { isDefault: true, currency: "DKK" })
+      const moved = await olivia(`/projects/${harbor}`, { method: "PATCH", body: { currency: "EUR" } })
+      assert.equal(moved.status, 200, JSON.stringify(await moved.clone().json()))
+      try {
+        await currencyRefusal(
+          await olivia("/agreements", { method: "POST", body: body("AGR-755-2", { projectId: harbor, currency: "EUR" }) }),
+          defaultListCurrencyDiffers("DKK", "EUR"),
+        )
+        const taken = await agreement("AGR-755-2", { projectId: harbor })
+        assert.equal(taken.currency, "DKK", "the default list's currency is taken whatever the project's now reads")
+      } finally {
+        const back = await olivia(`/projects/${harbor}`, { method: "PATCH", body: { currency: "DKK" } })
+        assert.equal(back.status, 200, JSON.stringify(await back.clone().json()))
+      }
+    })
+
+    test("a patch moving the currency under the project's default list, or dropping a named list for it, is refused and writes nothing; one that agrees is taken", async () => {
+      const cairo = a.projects.cairo.id
+      const held = await agreement("AGR-755-3", { projectId: cairo, currency: "EGP" })
+      await currencyRefusal(await olivia(`/agreements/${held.id}`, { method: "PATCH", body: { currency: "DKK" } }), projectCurrencyDiffers("EGP", "DKK"))
+      assert.equal((await one(olivia, held.id)).currency, "EGP", "the refused patch wrote nothing")
+
+      const euros = await priceListIn(a.projects.copenhagen.id, "pl-755-eur", { currency: "EUR" })
+      const named = await agreement("AGR-755-4", { currency: "EUR", priceListId: euros.id })
+      await currencyRefusal(await olivia(`/agreements/${named.id}`, { method: "PATCH", body: { priceListId: null } }), projectCurrencyDiffers("DKK", "EUR"))
+      assert.equal((await one(olivia, named.id)).priceListId, euros.id, "the refused patch wrote nothing")
+
+      const back = await patch(olivia, named.id, { priceListId: null, currency: "DKK" })
+      assert.deepEqual([back.priceListId, back.currency], [null, "DKK"])
+      const notes = await patch(olivia, held.id, { notes: "Signed in Cairo" })
+      assert.equal(notes.notes, "Signed in Cairo", "a patch moving neither the list nor the currency is not asked about them")
     })
   })
 
