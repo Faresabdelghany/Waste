@@ -765,7 +765,7 @@ describe("positions (O8 of #290)", () => {
     return { ...device, app, unwatch }
   }
   /** The phone is heard of `seconds` from now, `metres` north of where it began. */
-  const heard = (device: Awaited<ReturnType<typeof running>>, seconds: number, metres = 0) => {
+  const heard = (device: Pick<Awaited<ReturnType<typeof running>>, "position">, seconds: number, metres = 0) => {
     device.position.move(NOW + seconds * 1000, 55.7 + metres / 111_195)
   }
   const positionBatches = (door: ReturnType<typeof fakeDoor>) => door.batches().flatMap((batch) => batch.filter((command) => command.kind === "record-positions"))
@@ -836,6 +836,93 @@ describe("positions (O8 of #290)", () => {
         ["record-positions", "end-route"],
       ),
     )
+  })
+
+  /**
+   * A phone on a running route whose door says what the commands it applied
+   * left — the session paused, or the route completed — and holds the route's
+   * read after a stopping command until the test opens it, so the start
+   * screen's read lands first and the route's read on screen is the one from
+   * before the answer.
+   */
+  type RouteSession = Omit<ReturnType<typeof openSession>, "endedAt"> & { endedAt: string | null }
+  async function stoppable() {
+    const device = phone()
+    let session: RouteSession = openSession()
+    let status: "active" | "completed" = "active"
+    let held: Promise<void> | null = null
+    let open = () => {}
+    device.door.always("GET /driver/me", () => json(driverMe()))
+    device.door.always(`GET /driver/routes/${ROUTE_ID}`, async () => {
+      const answer = json(routeDetail({ status, session }))
+      if (held !== null) await held
+      return answer
+    })
+    device.door.always("POST /driver/commands", ({ body }) => {
+      const commands = commandsOf(body)
+      for (const { kind } of (body as { commands: Array<{ kind: string }> }).commands) {
+        if (session === null) continue
+        if (kind === "pause") session = { ...session, pausedAt: "2027-01-15T08:00:00.000Z" }
+        if (kind === "resume") session = { ...session, pausedAt: null }
+        if (kind === "end-route") [status, session] = ["completed", { ...session, endedAt: "2027-01-15T08:00:00.000Z" }]
+        if (kind === "pause" || kind === "end-route") held = new Promise<void>((resolve) => (open = resolve))
+      }
+      return outcomes(commands)
+    })
+    const app = device.open()
+    app.watchRoute(ROUTE_ID)
+    await app.load()
+    await eventually(() => assert.equal(device.position.watches.size, 1))
+    const shown = () => {
+      const read = app.store.getSnapshot().routes[ROUTE_ID]
+      return read?.status === "ready" ? read.detail : undefined
+    }
+    const routeReads = () => device.door.calls.filter((call) => call.path === `/driver/routes/${ROUTE_ID}`).length
+    return {
+      ...device,
+      app,
+      routeReads,
+      shown,
+      /** Lets the held route read answer. */
+      release: () => {
+        held = null
+        open()
+      },
+    }
+  }
+
+  test("once the route's end is answered, a read from before it records nothing, so no batch follows the end-route to the door (#719)", async () => {
+    const device = await stoppable()
+    const readsBefore = device.routeReads()
+    await device.app.tap({ kind: "end-route", routeId: ROUTE_ID, body: {} })
+    device.position.answer()
+    await eventually(() => assert.ok(device.routeReads() > readsBefore, "the route is read again after the answer"))
+    await settle()
+    assert.equal(device.position.watches.size, 0, "the start screen's read, landed first, starts no watch off the route's read from before the end")
+    heard(device, 60)
+    device.release()
+    await eventually(() => assert.equal(device.shown()?.status, "completed"))
+    await device.app.drain()
+    await settle()
+    assert.deepEqual(
+      device.door.batches().flatMap((batch) => batch.map((command) => command.kind)),
+      ["end-route"],
+      "nothing reaches the door after the end",
+    )
+    assert.deepEqual(await device.stored(), [])
+  })
+
+  test("after a pause is answered and read, a resume records again once the route is read running", async () => {
+    const device = await stoppable()
+    await device.app.tap({ kind: "pause", routeId: ROUTE_ID, body: {} })
+    assert.equal(device.position.watches.size, 0, "the pause stops the watch at the tap")
+    await eventually(() => assert.equal(device.door.batches().length, 1))
+    await settle()
+    assert.equal(device.position.watches.size, 0, "nor does the read from before the pause's answer start it again")
+    device.release()
+    await eventually(() => assert.notEqual(device.shown()?.session?.pausedAt ?? null, null))
+    await device.app.tap({ kind: "resume", routeId: ROUTE_ID, body: {} })
+    await eventually(() => assert.equal(device.position.watches.size, 1, "the session running again is recorded again"))
   })
 
   test("nothing is recorded on a paused session, without one, off the route's screen, or for another driver's session", async () => {

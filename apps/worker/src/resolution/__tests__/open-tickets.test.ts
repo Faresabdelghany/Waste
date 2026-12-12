@@ -389,6 +389,19 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((outcome as { ticketId: string }).ticketId, row.id)
   })
 
+  test("a refused record-positions opens nothing and folds into nothing: the phone's last batch after the route ended is the receipt's alone (#719)", async () => {
+    const seeded = await seedRoute(pool, tenant, { status: "completed", pickups: [{ container: "bin1", status: "completed" }] })
+    const tapped = receiptPayload(tenant, { routeId: seeded.id, detail: `Route ${seeded.label} is completed and does not change`, driverId: tenant.otherDriverId })
+    await seedReceipt(pool, tenant, tapped)
+    const opened = await openTicketFor(outboxJob(tenant, { kind: "command-rejected", aggregateKind: "command", aggregateId: tapped.id, payload: tapped }), context())
+    assert.equal(opened.outcome !== "nothing", true, "a command the driver tapped is the driver's case")
+    const positions = { ...receiptPayload(tenant, { routeId: seeded.id, detail: `Route ${seeded.label} is not active`, driverId: tenant.otherDriverId }), kind: "record-positions" as const, body: { points: 1 } }
+    await seedReceipt(pool, tenant, positions)
+    const event = outboxJob(tenant, { kind: "command-rejected", aggregateKind: "command", aggregateId: positions.id, payload: positions })
+    assert.deepEqual(await openTicketFor(event, context()), { outcome: "nothing" }, "not even a line on the driver's open case")
+    assert.deepEqual(await ticketsFrom(event.id), [])
+  })
+
   test("two rejections of one driver are one ticket and two lines: the first opens, the second and third comment with the event's id, the case's row untouched", async () => {
     const seeded = await seedRoute(pool, tenant, { status: "active", pickups: [{ container: "bin1", status: "planned" }, { container: "bin2", status: "planned" }] })
     const receipts = [

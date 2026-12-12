@@ -54,7 +54,7 @@ const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = 
 
 const routeProblem = (values: Partial<RouteProblemFacts> = {}): RouteProblemFacts => ({ kind: "route-problem-reported", routeId: ROUTE, reason: null, note: null, actualDriverId: MADS, ...values })
 
-const rejection = (values: Partial<CommandRejectedFacts> = {}): CommandRejectedFacts => ({ kind: "command-rejected", routeId: ROUTE, pickupId: PICKUP, driverId: MADS, detail: "Pickup 12 is already completed", ...values })
+const rejection = (values: Partial<CommandRejectedFacts> = {}): CommandRejectedFacts => ({ kind: "command-rejected", command: "complete-pickup", routeId: ROUTE, pickupId: PICKUP, driverId: MADS, detail: "Pickup 12 is already completed", ...values })
 
 const stopLinks = (driverId: string | null) => ({ routeId: ROUTE, pickupId: PICKUP, containerId: CONTAINER, propertyId: PROPERTY, sharedCollectionPointId: null, driverId, customerId: CUSTOMER, agreementId: AGREEMENT })
 
@@ -226,6 +226,12 @@ describe("ticketFor", () => {
     // A command refused because no such route is assigned to the driver names no route and no pickup, and is still the driver's case.
     const noRoute = ticketFor(rejection({ routeId: null, pickupId: null, detail: "No route x assigned to this driver" }))
     assert.deepEqual(noRoute?.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, driverId: MADS, customerId: null, agreementId: null })
+  })
+
+  test("a refused record-positions is no case: the phone's batch that reached the door after the route ended opens nothing (#719)", () => {
+    assert.equal(ticketFor(rejection({ command: "record-positions", pickupId: null, detail: "Route RC-1041 is not active" })), undefined)
+    assert.equal(ticketFor(rejection({ command: "record-positions", pickupId: null, detail: "Before the session started" })), undefined, "whatever the door answered it")
+    assert.equal(ticketFor(rejection({ command: "end-route", pickupId: null, detail: "Route RC-1041 is not active" }))?.kind, "rejected-command", "a command the driver tapped is still the driver's case")
   })
 
   test("every other kind is news and not a case: the route's own events, the completions, the corrections and the unloads answer nothing", () => {
