@@ -42,8 +42,13 @@ export type Resource = { id: string; createdAt: string; updatedAt: string }
  * reads the module again once that moves.
  */
 export type Resolver = {
-  /** The web record a server id names, or undefined when nothing loaded carries it. */
-  byServerId: (serverId: string) => BusinessRecord | undefined
+  /**
+   * The web record a server id names, or undefined when nothing loaded
+   * carries it. `prefix`, the web prefix of the kind the caller names
+   * (`vehicle`, `depot`), is noted beside a miss: the session's load reads
+   * the module holding that kind sooner (`MappingReads.missed`, #707).
+   */
+  byServerId: (serverId: string, prefix?: string) => BusinessRecord | undefined
   /** The server id a web id stands for, or undefined for a record the server does not hold. */
   serverIdOf: (webId: string) => string | undefined
   /**

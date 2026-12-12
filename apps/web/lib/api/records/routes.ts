@@ -165,7 +165,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const driver = route.planned.driverId === null ? undefined : nameVia(context, "driver", route.planned.driverId)
   const trailer = route.planned.trailerId === null ? undefined : callsignOf(nameVia(context, "vehicle", route.planned.trailerId))
   // The office's ad-hoc route (#111) names no scheme and no group.
-  const scheme = route.routeSchemeId === null ? undefined : context.resolve.byServerId(route.routeSchemeId)
+  const scheme = route.routeSchemeId === null ? undefined : context.resolve.byServerId(route.routeSchemeId, SCHEME_PREFIX)
   // The route carries no area on the wire: it is filed under its scheme's, once the schemes are loaded (#177).
   const area = scheme?.facts["Planning area"]
   // The project and the scheme are named once the store holds them, and said nowhere before: a Service Provider's account reads

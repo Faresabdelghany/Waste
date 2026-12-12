@@ -49,7 +49,7 @@ export const refusal = (path: string, message: string): LocalRefusal => ({ path,
 
 /** A loaded record a server id stands for: the web id the store knows it under, or `<prefix>-<uuid>` when nothing loaded carries it, and its name where loaded. */
 export function referenced(context: MappingContext, prefix: string, serverId: string): { webId: string; name?: string } {
-  const record = context.resolve.byServerId(serverId)
+  const record = context.resolve.byServerId(serverId, prefix)
   return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name }
 }
 

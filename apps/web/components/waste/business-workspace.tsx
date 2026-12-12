@@ -239,6 +239,7 @@ import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, pri
 import { answered, writeGate } from "@/lib/api/records/write-gate"
 import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
+import { CONTAINER_PLACE_MODULES } from "@/lib/api/records/container-places"
 import { spellsStatus, type WriteOutcome } from "@/lib/api/records/server-records"
 import { useActiveRoutes } from "@/components/platform/active-routes-store"
 import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
@@ -303,6 +304,15 @@ const PICKUPS = moduleAt("route-studio.pickups")
 const SERVICE_PROVIDERS = moduleAt("service-providers.service-providers")
 const PROVIDER_TEAM = moduleAt("service-providers.service-provider-workspace")
 const PROVIDER_PRICES = moduleAt("commercial.service-provider-prices")
+
+// What Map Planning draws (`mapPlanningRecords`), in the order the session's
+// load reads it (#707): the containers first, behind the modules a container
+// is placed through (`CONTAINER_PLACE_MODULES`: its subscription, its
+// property or shared point, the planning areas, the master data), since a
+// container mapped before them stands nowhere until the whole load ahead of
+// it in SERVER_MODULES has landed; then the schemes, the routes, the pickups
+// and the service areas.
+const MAP_PLANNING_LOAD_FIRST: readonly ModuleLocation[] = [...CONTAINER_PLACE_MODULES, CONTAINERS, ROUTE_SCHEMES_MODULE, ROUTES, PICKUPS, SERVICE_AREAS_MODULE]
 
 // The header no longer offers a project switcher; generic workspaces run in the
 // default project (the sidebar identity "Copenhagen Central") unless a restricted
@@ -895,8 +905,6 @@ export function BusinessWorkspace({
     ? initialModuleId!
     : workspace.modules[0].id
   const [activeModuleId, setActiveModuleId] = useState(landingModuleId)
-  // The session's load reads the module in front of the person first (#707).
-  useLoadFirst(workspace.id, activeModuleId)
   const [query, setQuery] = useState("")
   // A module opens on its list's filters on the Pilot (the registry's `list`), applied when it becomes active and only then.
   const [businessFilters, setBusinessFilters] = useState<BusinessFilters>(() =>
@@ -1022,6 +1030,13 @@ export function BusinessWorkspace({
   // Map Planning (2026-09-16) renders its own page below the header: no
   // search, filter, or table rows — the map owns its toolbar.
   const isMapPlanningView = activeModule.layout === "map-planning"
+  // The session's load reads what is in front of the person first (#707):
+  // the module's list, or on Map Planning the modules the map is drawn from.
+  const loadFirst = useMemo<readonly ModuleLocation[]>(
+    () => (isMapPlanningView ? MAP_PLANNING_LOAD_FIRST : [{ workspaceId: workspace.id, moduleId: activeModule.id }]),
+    [isMapPlanningView, workspace.id, activeModule.id],
+  )
+  useLoadFirst(loadFirst)
   // A workspace's tabs are the modules the manifest shows as one; the rest of its page's are under More.
   const primaryModules = workspace.modules.filter((module) => module.shown === "tab")
   const secondaryModules = workspace.modules.filter((module) => module.shown !== "tab")
