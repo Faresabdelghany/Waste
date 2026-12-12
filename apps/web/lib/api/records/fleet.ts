@@ -50,6 +50,7 @@ import { displayLicenceClass, isLicenceClassToken, licenceRefusal } from "@waste
 import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DRIVER_STATUSES, EMPLOYMENT_TYPES, FUEL_TYPES, LICENCE_CLASSES, VEHICLE_KINDS, VEHICLE_OWNERSHIPS, VEHICLE_STATUSES } from "@waste/domain/resources/vocabulary"
 import { isIsoDate } from "@waste/domain/days"
+import { DRIVER_LIFECYCLE, VEHICLE_LIFECYCLE } from "@waste/domain/resources/lifecycles"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
@@ -241,6 +242,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
   // A fixture trailer's id carries `trailer-`; a server row is `vehicle-<uuid>` whatever its kind, its kind on the typed `resourceKind`.
   owns: (record) => ofKind("vehicle", ["Vehicle or trailer"])(record) || hasPrefix("trailer")(record),
   statuses: VEHICLE_STATUSES,
+  lifecycle: VEHICLE_LIFECYCLE,
   list: (client) => listAll<Vehicle>(client, "/vehicles"),
   toRecord: (vehicle, context) => {
     const project = referenced(context, "project", vehicle.projectId)
@@ -483,6 +485,7 @@ export const driverAdapter: ResourceAdapter<Driver> = {
   auditTable: "driver",
   owns: ofKind("driver", ["Driver workforce profile"]),
   statuses: DRIVER_STATUSES,
+  lifecycle: DRIVER_LIFECYCLE,
   list: (client) => listAll<Driver>(client, "/drivers"),
   toRecord: (driver, context) => {
     const project = referenced(context, "project", driver.projectId)

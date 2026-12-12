@@ -87,7 +87,8 @@ import { ApiProblem, BODY_INVALID, genericProblem, isAccountRefusal, isGrantRefu
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { WORKSPACES, moduleSpecOfKey } from "@/lib/modules/manifest"
-import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, statusLabel, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { movesFrom } from "@waste/domain/lifecycle"
 import { dayIn } from "@/lib/format/clock"
 
 export type ModuleStatus = "idle" | "not-granted" | "loading" | "ready" | "failed" | "kept-on-api"
@@ -962,6 +963,17 @@ export function refusalProblem(refusal: { path: string; message: string }): Prob
 export function spellsStatus(module: ServerModule, record: BusinessRecord, status: string): boolean {
   const adapter = adapterFor(module, record)
   return adapter?.statuses?.includes(statusToken(status)) ?? false
+}
+
+/**
+ * The statuses the record may be moved to, as labels (`Unavailable` →
+ * `Active`, `Maintenance`, `Retired`): its adapter's domain lifecycle read
+ * from the status it has (#726). Undefined for a record no adapter owns or a
+ * kind with no lifecycle, which keeps whatever its record says.
+ */
+export function lifecycleTransitions(module: ServerModule, record: BusinessRecord): string[] | undefined {
+  const lifecycle = adapterFor(module, record)?.lifecycle
+  return lifecycle === undefined ? undefined : movesFrom(lifecycle, statusToken(record.status)).map(statusLabel)
 }
 
 function statusRefusal(adapter: ResourceAdapter<Resource>, status: string): Problem {

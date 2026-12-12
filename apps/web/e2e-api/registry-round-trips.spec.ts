@@ -152,10 +152,15 @@ test("Service Providers: created in the browser with Location, read back, change
   expect(read.status()).toBe(200)
   expect(await read.json()).toEqual(body)
 
-  // The provider's page offers no edit form yet, so the change goes through the API under the browser's token; the page then shows the server's row.
-  const edited = await api.patch(location, { data: { contactName: "E2E Contact, renamed" } })
+  // The provider's page edits its company details (#726): the patch carries what moved, and a fresh read shows the server's row.
+  await page.getByRole("button", { name: "Edit service provider" }).click()
+  const editDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit service provider" }) })
+  await expect(editDialog.getByLabel("Primary contact")).toHaveValue("E2E Contact")
+  await editDialog.getByLabel("Primary contact").fill("E2E Contact, renamed")
+  const [edited] = await Promise.all([answerOf(page, "PATCH", `/service-providers/${body.id}`), editDialog.getByRole("button", { name: "Save changes" }).click()])
   expect(edited.status()).toBe(200)
   expect(await edited.json()).toMatchObject({ id: body.id, contactName: "E2E Contact, renamed" })
+  expect(edited.request().postDataJSON()).toEqual({ contactName: "E2E Contact, renamed" })
   await openLoaded(page, "/service-providers", "/service-providers")
   await (await rowNamed(page, legalName)).click()
   await expect(page.getByRole("definition").filter({ hasText: "E2E Contact, renamed" })).toBeVisible()

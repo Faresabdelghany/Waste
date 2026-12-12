@@ -58,6 +58,7 @@ import type {
   SubscriptionPausePatch,
 } from "@waste/contracts/agreements"
 import { ONE_PLACE } from "@waste/domain/registry/agreements"
+import { AGREEMENT_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
 
 import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
@@ -67,7 +68,7 @@ import { CHANGE_SERVICE_FORM, PAUSE_FORM, TERMINATE_FORM } from "@/lib/data/subs
 import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
 
 import { command, create, listAll, patch, post } from "../client"
-import { patchOf, type Client, type CommandInput, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule } from "./adapter"
+import { patchOf, type Client, type CommandInput, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule, transitionLabels } from "./adapter"
 import { isLocalRefusal, statusLabel, statusToken, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { todayIn } from "./clock"
 import type { ActionOutcome, SendAction } from "./server-records"
@@ -81,7 +82,8 @@ const SERVICE_WINDOW_KEYS: WindowKeys = { from: "serviceWindowStart", to: "servi
 /** The wire's agreement statuses, the vocabulary's own tuple: exactly what a patch may say. */
 export const AGREEMENT_STATUSES: readonly AgreementStatus[] = WIRE_AGREEMENT_STATUSES
 
-const TRANSITIONS: Readonly<Record<AgreementStatus, readonly string[]>> = { draft: ["Active", "Cancelled"], active: ["Cancelled"], cancelled: [] }
+/** The transitions an agreement offers, by its wire status, as the domain's lifecycle says (#726): a cancelled agreement offers none. */
+const TRANSITIONS: Readonly<Record<AgreementStatus, readonly string[]>> = transitionLabels(AGREEMENT_LIFECYCLE)
 
 /** What the agreement form's "Initial subscription" is refused with: the API takes a subscription as a row of its own, under a saved agreement. */
 export const INITIAL_SUBSCRIPTION_REFUSAL = "Save the agreement first, then add its subscription from the agreement's actions"
@@ -259,6 +261,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
   auditTable: "agreement",
   owns: isAgreementRecord,
   statuses: AGREEMENT_STATUSES,
+  lifecycle: AGREEMENT_LIFECYCLE,
   list: (client) => listAll<Agreement>(client, "/agreements"),
   toRecord: (agreement, context) => {
     const customer = referenced(context, agreement.customerId, "customer")

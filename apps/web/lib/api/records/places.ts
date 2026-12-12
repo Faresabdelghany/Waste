@@ -33,6 +33,7 @@ import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Depot, UnloadingStation, Warehouse } from "@waste/contracts/places"
 import { moduleAt } from "@/lib/modules/keys"
 import { splitList } from "@/lib/prototype/record-values"
+import { DEPOT_LIFECYCLE, UNLOADING_STATION_LIFECYCLE, WAREHOUSE_LIFECYCLE } from "@waste/domain/resources/lifecycles"
 import { BOTH_HOURS_OR_NEITHER, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DEPOT_OWNERSHIPS, DEPOT_STATUSES, UNLOADING_STATION_OWNERSHIPS, UNLOADING_STATION_STATUSES, WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
 
@@ -226,6 +227,7 @@ export const depotAdapter: ResourceAdapter<Depot> = {
   auditTable: "depot",
   owns: (record) => hasPrefix("depot")(record) || (record.recordKind === LOCATION_KIND && !isStationRecord(record)),
   statuses: DEPOT_STATUSES,
+  lifecycle: DEPOT_LIFECYCLE,
   list: (client) => listAll<Depot>(client, "/depots"),
   toRecord: (depot, context) => {
     const project = referenced(context, "project", depot.projectId)
@@ -353,6 +355,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
   auditTable: "unloading_station",
   owns: (record) => hasPrefix("station")(record) || (record.recordKind === LOCATION_KIND && isStationRecord(record)),
   statuses: UNLOADING_STATION_STATUSES,
+  lifecycle: UNLOADING_STATION_LIFECYCLE,
   list: (client) => listAll<UnloadingStation>(client, "/unloading-stations"),
   toRecord: (station, context) => {
     const provider = station.serviceProviderId === null ? undefined : referenced(context, "service-provider", station.serviceProviderId)
@@ -496,6 +499,7 @@ export const warehouseAdapter: ResourceAdapter<Warehouse> = {
   auditTable: "warehouse",
   owns: ofKind("warehouse", ["Warehouse"]),
   statuses: WAREHOUSE_STATUSES,
+  lifecycle: WAREHOUSE_LIFECYCLE,
   list: (client) => listAll<Warehouse>(client, "/warehouses"),
   toRecord: (warehouse, context) => {
     const project = referenced(context, "project", warehouse.projectId)
