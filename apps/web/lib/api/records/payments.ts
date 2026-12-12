@@ -142,13 +142,15 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
     if (projectId === undefined) return refusal("projectId", "Pick a project the API holds")
     const invoiceWebId = typed(record, "invoiceId")
     let invoiceId: string | undefined
-    let currency = projectOf(context, projectId).currency ?? "DKK"
+    // The invoice's currency, else the project's: never one the web presumes (#747), since a payment is booked in what it says.
+    let currency = projectOf(context, projectId).currency
     if (invoiceWebId !== undefined) {
       invoiceId = context.resolve.serverIdOf(invoiceWebId)
       const invoice = invoiceId === undefined ? undefined : context.resolve.byServerId(invoiceId)
       if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") return refusal("invoiceId", "Pick an invoice the API holds: a credit note is paid by nobody")
       currency = typed(invoice, "currency") ?? currency
     }
+    if (currency === undefined) return refusal("projectId", "The project's currency is not read yet: try again once the projects have loaded")
     const customerId = typedReference(record, "customerId", "customer", context, "Pick a customer the API holds")
     if (typeof customerId === "object") return customerId
     const amount = typed(record, "amount")

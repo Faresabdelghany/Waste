@@ -574,6 +574,20 @@ export const BANK_IMPORT_FORM: BusinessFormSchema = {
   execution: { kind: "preview", completionMessage: "The statement was read." },
 }
 
+/**
+ * The currency a statement opens on (#747): the one every project of the
+ * company prices in, read from the organisation's project records; none
+ * where the projects price in several or none is read, the person then
+ * saying which — never a currency the web presumes.
+ */
+export function statementCurrencyOf(projects: readonly BusinessRecord[]): BusinessFormValues {
+  const currencies = new Set(projects.flatMap((project) => {
+    const currency = project.submittedValues?.currency
+    return typeof currency === "string" && currency.trim() !== "" ? [currency.trim()] : []
+  }))
+  return currencies.size === 1 ? { currency: [...currencies][0] } : {}
+}
+
 export const STATEMENT_FORM: BusinessFormSchema = {
   key: "customers.contacts",
   mode: "action",
@@ -586,7 +600,7 @@ export const STATEMENT_FORM: BusinessFormSchema = {
       id: "window",
       title: "Statement",
       fields: [
-        { id: "currency", label: "Currency", type: "text", required: true, defaultValue: "DKK" },
+        { id: "currency", label: "Currency", type: "text", required: true, format: "currency", placeholder: "DKK", description: "A statement is in one currency: its invoices and payments in another are left out." },
         { id: "from", label: "First day", type: "date", required: true },
         { id: "to", label: "Last day", type: "date", required: true },
       ],

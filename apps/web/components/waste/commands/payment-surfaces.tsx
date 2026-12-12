@@ -39,7 +39,9 @@ import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, p
 import { formatMinor } from "@/lib/commercial/money"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_FILE_HINT, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_FILE_HINT, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, statementCurrencyOf, text } from "@/lib/data/commercial-forms"
+import { ORGANISATION_MODULE } from "@/lib/data/containers"
+import { projectRecordsOf } from "@/lib/data/project-scope"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
@@ -301,6 +303,7 @@ const KIND_LABELS: Readonly<Record<CustomerStatement["lines"][number]["kind"], s
 export function CustomerStatementSurface({ record }: RowSurfaceProps) {
   const client = useApiClient()
   const serverId = useServerModuleState(CONTACTS_MODULE.workspaceId, CONTACTS_MODULE.moduleId)?.serverIds.get(record.id)
+  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const [asking, setAsking] = useState(false)
   const [statement, setStatement] = useState<CustomerStatement | null>(null)
   const [busy, setBusy] = useState(false)
@@ -308,7 +311,7 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
   const ask = (values: BusinessFormValues) => {
     if (client === null || serverId === undefined || busy) return
     setBusy(true)
-    customerStatement(client, serverId, { currency: text(values, "currency").toUpperCase(), from: text(values, "from"), to: text(values, "to") })
+    customerStatement(client, serverId, { currency: text(values, "currency"), from: text(values, "from"), to: text(values, "to") })
       .then(
         (read) => {
           setAsking(false)
@@ -326,7 +329,7 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
       <Button variant="outline" size="sm" disabled={client === null || serverId === undefined || busy} onClick={() => setAsking(true)}>
         Statement
       </Button>
-      {asking && <BusinessRecordFormDialog schema={STATEMENT_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(false)} onSubmit={ask} relationOptions={(field) => field.options ?? []} />}
+      {asking && <BusinessRecordFormDialog schema={STATEMENT_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(false)} onSubmit={ask} relationOptions={(field) => field.options ?? []} initialValueOverrides={statementCurrencyOf(projectRecordsOf(organisation.records))} />}
       {statement !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && setStatement(null)}>
           <DialogContent className="sm:max-w-2xl" data-testid="statement">

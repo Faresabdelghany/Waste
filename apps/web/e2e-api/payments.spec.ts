@@ -157,6 +157,8 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   await page.getByRole("button", { name: "Open Østerbro Housing" }).first().click()
   await page.getByTestId("customer-statement").getByRole("button", { name: "Statement" }).click()
   const window = dialogTitled(page, "Statement")
+  // The statement presumes no currency: the seed's projects price in DKK and EGP, so the person says which (#747).
+  await window.getByLabel(/^Currency/).fill("DKK")
   await window.getByLabel(/^First day/).fill(day)
   await window.getByLabel(/^Last day/).fill(day)
   const [read] = await Promise.all([answerOf(page, "GET", /^\/customers\/[^/]+\/statement$/), window.getByRole("button", { name: "Show statement" }).click()])
