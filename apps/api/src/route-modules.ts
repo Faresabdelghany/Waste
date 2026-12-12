@@ -62,6 +62,8 @@ import { priceListRoutes } from "./routes/price-lists"
 import { productRoutes } from "./routes/products"
 import { projectRoutes } from "./routes/projects"
 import { proofObjectRoutes } from "./routes/proof-objects"
+import { portalRoutes } from "./routes/portal"
+import { portalAccountRoutes } from "./routes/portal-accounts"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
@@ -127,6 +129,8 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   messageTemplateRoutes,
   messageRoutes,
   addressRoutes,
+  portalRoutes,
+  portalAccountRoutes,
   propertyRoutes,
   propertyGroupRoutes,
   sharedCollectionPointRoutes,

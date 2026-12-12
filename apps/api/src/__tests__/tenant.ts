@@ -81,6 +81,7 @@ import {
   sharedCollectionPointMember,
 } from "@waste/db/schema/customers"
 import { message, messageTemplate } from "@waste/db/schema/messaging"
+import { portalAccount } from "@waste/db/schema/portal"
 import { routeMessage } from "@waste/db/schema/route-messages"
 import { notificationPreference, notificationRule, notificationRuleArea } from "@waste/db/schema/notifications"
 import { company, holidayList, holidayListHoliday, project, serviceProvider } from "@waste/db/schema/organisation"
@@ -538,6 +539,8 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(messageTemplate).where(eq(messageTemplate.companyId, companyId))
     // A customer's contact persons (#291 C14) go before it.
     await tx.delete(customerContact).where(eq(customerContact.companyId, companyId))
+    // A Portal Account (#382) names its Customer.
+    await tx.delete(portalAccount).where(eq(portalAccount.companyId, companyId))
     await tx.delete(customer).where(eq(customer.companyId, companyId))
     await tx.delete(containerType).where(eq(containerType.companyId, companyId))
     await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, companyId))

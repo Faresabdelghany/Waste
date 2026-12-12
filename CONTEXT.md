@@ -29,12 +29,16 @@ A company's record of a person who may work in Waste, carrying their role and th
 _Avoid_: User, member, login
 
 **Login**:
-The identity a person signs in with, bound to exactly one User Account. In the Pilot, that binding is established on first sign-in.
+The identity a person signs in with, bound to exactly one User Account or exactly one Portal Account, never both. In the Pilot, that binding is established on first sign-in.
 _Avoid_: Account, credentials, auth user
 
 **Invitation**:
-A User Account no Login is bound to yet.
+A User Account or a Portal Account no Login is bound to yet.
 _Avoid_: Pending user, unconfirmed account
+
+**Portal Account**:
+A Customer's way into the citizen portal: a Login bound to the Customer, never to a User Account. It reaches the Properties the Customer is a Party to today, and nothing of the office's. The office invites it by address and may deactivate it.
+_Avoid_: Citizen user, customer login, portal user
 
 **API Client**:
 A User Account for a system rather than a person, such as a gate system, an in-cab system or a reader, working in one project under one role. It signs in with an API Key, never a Login, and is not a User.
