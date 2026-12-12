@@ -173,8 +173,8 @@ export const PROVIDER_PRICE_FORM: BusinessFormSchema = {
       fields: [
         assignment,
         { id: "productId", label: "Product", type: "select", required: true, relation: PRODUCTS_MODULE },
-        { id: "bid", label: "Bid", type: "number", required: true, min: 0, description: "Per the product's unit: 11.20." },
-        { id: "fee", label: "Current fee", type: "number", min: 0, description: "The bid when blank." },
+        { id: "bid", label: "Bid", type: "number", required: true, min: 0, decimals: 2, description: "Per the product's unit: 11.20." },
+        { id: "fee", label: "Current fee", type: "number", min: 0, decimals: 2, description: "The bid when blank." },
         { id: "notes", label: "Notes", type: "textarea" },
         { id: "validFrom", label: "Valid from", type: "date", required: true },
         lastDayIn("Valid until", "The last day it holds. Leave blank to end with the assignment."),

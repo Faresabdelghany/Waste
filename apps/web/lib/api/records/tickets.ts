@@ -53,7 +53,7 @@ import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD
 import { command, create, get, listAll, patch } from "../client"
 import { patchOf, said, type Client, type CommandInput, type MappingContext, type RecordAction, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, ofKind, statusLabel, statusToken, typed, type LocalRefusal } from "@/lib/records/fields"
-import { ASSIGNEE_ACCOUNT_KEY, isOpenTicketStatus, TICKET_NUMBER_FACT, TICKET_SLA_FACT, TICKETS_MODULE } from "@/lib/data/tickets"
+import { ASSIGNEE_ACCOUNT_KEY, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_NUMBER_FACT, TICKET_SLA_FACT, TICKETS_MODULE } from "@/lib/data/tickets"
 import { projectTimezoneOf } from "./clock"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
@@ -296,6 +296,8 @@ export function toTicketCreateBody(record: BusinessRecord, context: MappingConte
   if (isLocalRefusal(occurredAt)) return occurredAt
   const dueAt = instantIn(record, "dueAt", timezone, A_TIME)
   if (isLocalRefusal(dueAt)) return dueAt
+  // Both on the project's clock as typed, so the wall-clock strings compare as the instants do.
+  if (dueBeforeOccurred(typed(record, "dueAt"), typed(record, "occurredAt"))) return refusal("dueAt", DUE_BEFORE_OCCURRED)
   const assignee = assigneeOf(typed(record, "assigneeUserAccountId"), "assigneeUserAccountId", context)
   if (isLocalRefusal(assignee)) return assignee
   const team = teamOf(typed(record, "teamId"), context)
@@ -409,6 +411,7 @@ export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord,
   const timezone = projectTimezoneOf(after, context)
   const due = instantIn(after, "dueAt", timezone, A_TIME)
   if (isLocalRefusal(due)) return due
+  if (dueBeforeOccurred(typed(after, "dueAt"), typed(after, "occurredAt"))) return refusal("dueAt", DUE_BEFORE_OCCURRED)
   const team = teamOf(typed(after, "teamId"), context)
   if (isLocalRefusal(team)) return team
   // The type by the id its web id carries: the patch names no fields of it, so it never waits on the types being read.

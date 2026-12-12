@@ -267,7 +267,7 @@ const DAY_MS = 86_400_000
 
 /**
  * How long ago an instant was, as a record's Updated says it: "Just now" inside
- * the hour, "Today", "Yesterday", "N days ago", then weeks and months. Days
+ * the minute, "N minutes ago" inside the hour, "Today", "Yesterday", "N days ago", then weeks and months. Days
  * are counted on the calendar of the clock's own timezone — the browser's,
  * not a project's: a stamp is presentation only, and every date rule proper
  * (`dayIn`, `dayInTimezone`) is the project's — so an edit at 23:50
@@ -277,7 +277,12 @@ export function relativeDay(iso: string, now = new Date()): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return ""
   const elapsed = now.getTime() - then.getTime()
-  if (elapsed < 60 * 60 * 1000 && elapsed > -60 * 1000) return "Just now"
+  // Inside the hour by the minute (#728): an edit 13 minutes ago is not "just now".
+  if (elapsed < 60 * 1000 && elapsed > -60 * 1000) return "Just now"
+  if (elapsed > 0 && elapsed < 60 * 60 * 1000) {
+    const minutes = Math.floor(elapsed / 60_000)
+    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`
+  }
   const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const days = Math.round((startOfDay(now) - startOfDay(then)) / DAY_MS)
   if (days <= 0) return "Today"

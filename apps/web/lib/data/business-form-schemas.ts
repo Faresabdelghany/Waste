@@ -526,7 +526,8 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
       ? undefined
       : actionExecutions[schema.key] ?? {
           kind: "create-record",
-          completionMessage: `${schema.recordKind} created and linked to its business context.`,
+          // None of its own: the toast names the row made (#728), never a sentence that says nothing.
+          completionMessage: "",
         }
 
   return {

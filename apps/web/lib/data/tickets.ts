@@ -70,6 +70,16 @@ const ticketType: BusinessFormField = {
 const kindWithoutType: BusinessFormField = { ...kind, required: false, visibleWhen: UNTYPED, requiredWhen: UNTYPED }
 const priority: BusinessFormField = { id: "priority", label: "Priority", type: "select", defaultValue: "none", options: tokenOptions(TICKET_PRIORITIES) }
 /** Left blank on opening, the API takes the project's SLA for the kind and priority (O4 of #290). */
+/** What a due before the ticket occurred is told (#728): at the field, in the details' Due, and by the adapter before the API. */
+export const DUE_BEFORE_OCCURRED = "Due comes on or after Occurred."
+
+/** Whether a due, on the project's clock as the form spells it, comes before the moment the case occurred; false while either is blank or unreadable. */
+export function dueBeforeOccurred(dueAt: string | undefined, occurredAt: string | undefined): boolean {
+  if (!dueAt || !occurredAt) return false
+  const [due, occurred] = [new Date(dueAt).getTime(), new Date(occurredAt).getTime()]
+  return Number.isFinite(due) && Number.isFinite(occurred) && due < occurred
+}
+
 const due: BusinessFormField = { id: "dueAt", label: "Due", type: "datetime", description: "On the project's clock. Left blank, the project's SLA for the kind and priority sets it." }
 const assignee = (description?: string): BusinessFormField => ({ id: "assigneeUserAccountId", label: "Assignee", type: "select", relation: ACCESS_MODULE, description })
 
@@ -119,6 +129,7 @@ export const TICKET_FORM: BusinessFormSchema = {
   submitLabel: "Open ticket",
   nameField: "subject",
   execution: { kind: "create-record", completionMessage: "Ticket opened." },
+  validationRules: [{ type: "date-order", startField: "occurredAt", endField: "dueAt", allowSame: true, message: DUE_BEFORE_OCCURRED }],
   sections: [
     { id: "case", title: "Case", fields: [project, subject, description, ticketType, kindWithoutType, priority] },
     {

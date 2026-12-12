@@ -503,7 +503,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
   {
     key: "customers.contacts",
     mode: "create",
-    recordKind: "Contact or Customer Organization",
+    recordKind: "Customer",
     title: "Create customer",
     description:
       "Create a person or organization and connect it to Properties through explicit roles, authorization, and effective dates.",
@@ -1766,8 +1766,9 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "operatingHours",
             label: "Operating hours",
             type: "text",
-            placeholder: "Mon–Fri 05:00–22:00",
-            description: "Two times, opening and closing, or none.",
+            placeholder: "05:00–22:00",
+            format: "hours",
+            description: "Opening and closing as HH:MM–HH:MM, or none.",
           },
           {
             // The master module's waste fractions by id (#180): what the

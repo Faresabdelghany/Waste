@@ -45,5 +45,6 @@ export const TICKET_LOCATION: BusinessFormField = {
   label: "Location",
   type: "text",
   placeholder: "55.67610, 12.56830",
+  format: "point",
   description: "Where the case is, as latitude, longitude — fly-tipping's point, which a clearance booked for the ticket drives to. Blank for none.",
 }

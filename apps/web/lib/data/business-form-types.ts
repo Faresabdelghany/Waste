@@ -1,6 +1,7 @@
 import type { SchemeCalendar } from "@waste/domain/planning/occurrences"
 import type { HolidayPolicy } from "@waste/domain/planning/vocabulary"
 import type { WorkspaceId } from "@/lib/data/business-modules"
+import type { FieldFormat } from "@/lib/data/field-formats"
 
 export type BusinessFormMode = "create" | "action" | "disabled"
 
@@ -73,6 +74,10 @@ export type BusinessFormField = {
   requiredWhen?: BusinessFieldCondition
   min?: number
   max?: number
+  /** A number's most decimals (money in a two-digit currency: 2), told at the field (#728). */
+  decimals?: number
+  /** A text's format, told at the field as the write would refuse it (#728): lib/data/field-formats.ts. */
+  format?: FieldFormat
   unit?: string
   /** An `address-lookup` field's fields: what a pick fills, and the typed address whose change lets the pick go (lib/data/address-lookup.ts). */
   addressLookup?: AddressLookupFields

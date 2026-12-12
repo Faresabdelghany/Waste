@@ -94,6 +94,8 @@ describe("the vehicle pickers", () => {
     assert.deepEqual([placeRowOffered("depotId", depot), placeRowOffered("depotId", station), placeRowOffered("depotId", untyped)], [true, false, false])
     assert.deepEqual([placeRowOffered("unloadingStationId", depot), placeRowOffered("unloadingStationId", station), placeRowOffered("unloadingStationId", untyped)], [false, true, true])
     assert.deepEqual([placeRowOffered("locationId", depot), placeRowOffered("locationId", station)], [true, true])
+    // #728: a warehouse's Colocated depot and a vehicle's or a driver's Home depot are depots too, never ARC Amager.
+    for (const field of ["colocatedDepotId", "homeDepotId"]) assert.deepEqual([placeRowOffered(field, depot), placeRowOffered(field, station), placeRowOffered(field, untyped)], [true, false, false], field)
   })
 })
 

@@ -52,7 +52,7 @@ import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
 import { ASSIGN_TICKET, commentOnTicket, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, createTicketRecord, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
+import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
@@ -410,7 +410,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
                   {/* Its type (#545 of #544): moving it moves the kind; a kind picked above moves it to that kind's default. */}
                   <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
-                  <DueRow value={value("dueAt")} shown={live.facts.Due ?? "None"} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
+                  <DueRow value={value("dueAt")} occurredAt={value("occurredAt")} shown={live.facts.Due ?? "None"} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
                   {/* What the due date reads as when the ticket was read (O4 of #290): overdue, on track, met or breached. */}
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
@@ -820,9 +820,11 @@ function PickRow({ label, value, tokens, disabled, onPick }: { label: string; va
 }
 
 /** The due, changed in place on the project's clock, or cleared. */
-function DueRow({ value, shown, disabled, onSave }: { value: string; shown: string; disabled: boolean; onSave: (dueAt: string) => void }) {
+function DueRow({ value, occurredAt, shown, disabled, onSave }: { value: string; occurredAt: string; shown: string; disabled: boolean; onSave: (dueAt: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
+  // A due before the case occurred is refused at the field, never sent (#728).
+  const early = dueBeforeOccurred(draft, occurredAt)
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">Due</span>
@@ -839,7 +841,12 @@ function DueRow({ value, shown, disabled, onSave }: { value: string; shown: stri
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="!z-[100] w-72 space-y-2 p-3">
-          <Input type="datetime-local" aria-label="Due" value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <Input type="datetime-local" aria-label="Due" aria-invalid={early || undefined} aria-describedby={early ? "ticket-due-error" : undefined} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          {early && (
+            <p id="ticket-due-error" className="text-xs text-destructive">
+              {DUE_BEFORE_OCCURRED}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             {value !== "" && (
               <Button
@@ -857,7 +864,7 @@ function DueRow({ value, shown, disabled, onSave }: { value: string; shown: stri
             <Button
               type="button"
               size="sm"
-              disabled={draft === "" || draft === value}
+              disabled={draft === "" || draft === value || early}
               onClick={() => {
                 setOpen(false)
                 onSave(draft)
