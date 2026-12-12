@@ -591,3 +591,20 @@ describe("billableActionsFor a stop of public service (M12 of #293)", () => {
     assert.equal(action?.action === "record" ? action.draft.blockReason : undefined, "no-subscription")
   })
 })
+
+describe("billableActionsFor a clearance of fly-tipping (M12 of #293)", () => {
+  /** The office's clearance at a ticket's point: no container, so no placement and no payer. */
+  const clearance = (kind: PickupEventFacts["kind"], values: Partial<PickupEventFacts> = {}) => pickupEvent(kind, { origin: "office", service: "clear", containerTypeId: null, placement: null, ...values })
+
+  test("records nothing for a clearance completed or corrected to completed: no pickup charge, and no blocked no-subscription event in Finance's queue", () => {
+    assert.deepEqual(billableActionsFor(clearance("pickup-completed")), [])
+    assert.deepEqual(billableActionsFor(clearance("pickup-corrected")), [])
+    assert.ok(!(WORK_ORDER_SERVICES as readonly string[]).includes("clear"), "a clearance is no work order")
+  })
+
+  test("leaves the ticket's own charge to the office: the fly-tipping ticket it serviced is priced at its charge product like any serviced ticket", () => {
+    const action = billableFor(completedTicket({ resolution: "serviced", charge: charge() }))
+    assert.equal(action?.action, "record")
+    assert.equal(action?.action === "record" ? action.draft.productId : undefined, PRODUCT)
+  })
+})

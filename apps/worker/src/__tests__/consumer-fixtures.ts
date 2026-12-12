@@ -254,6 +254,7 @@ export function pickupPayload(tenant: ConsumerTenant, routeId: string, pickupId:
     note: stop.note ?? null,
     propertyId: place.id,
     sharedCollectionPointId: null,
+    location: null,
     wasteFractionId: tenant.fractionId,
     subscriptionId: null,
     warehouseId: null,

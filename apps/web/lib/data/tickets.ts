@@ -25,6 +25,7 @@ import { PRODUCTS_MODULE } from "./commercial"
 import { CONTAINERS_MODULE, mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "./routes"
+import { TICKET_LOCATION } from "./ticket-location"
 import { TICKET_TEAMS_MODULE } from "./ticket-teams"
 import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 
@@ -131,7 +132,7 @@ export const TICKET_FORM: BusinessFormSchema = {
         { id: "teamId", label: "Team", type: "select", relation: TICKET_TEAMS_MODULE, description: "The team it waits with. Left blank, the project's default team for the kind; None for no team." },
       ],
     },
-    { id: "links", title: "What it is about", fields: TICKET_LINK_FIELDS },
+    { id: "links", title: "What it is about", fields: [TICKET_LOCATION, ...TICKET_LINK_FIELDS] },
   ],
 }
 
@@ -143,16 +144,16 @@ export function ticketFormFor(types: readonly BusinessRecord[]): BusinessFormSch
   return { ...TICKET_FORM, sections: [caseSection, { id: "type-fields", title: "Type fields", description: "What the picked type asks for.", fields }, ...rest] }
 }
 
-/** Edit case: the case's own words; its kind, priority and due change in place in the details. */
+/** Edit case: the case's own words and its point (M12 of #293); its kind, priority and due change in place in the details. */
 export const TICKET_EDIT_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "action",
   recordKind: "Ticket",
   title: "Edit case",
-  description: "The subject and the description. The status moves by the ticket's commands, never here.",
+  description: "The subject, the description and where the case is. The status moves by the ticket's commands, never here.",
   submitLabel: "Save",
   execution: { kind: "append-event", completionMessage: "Ticket saved." },
-  sections: [{ id: "case", title: "Case", fields: [subject, description] }],
+  sections: [{ id: "case", title: "Case", fields: [subject, description, TICKET_LOCATION] }],
 }
 
 /** The commands that say something, each a dialog; `start` is sent as it stands. */

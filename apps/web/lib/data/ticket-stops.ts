@@ -4,12 +4,15 @@
 // route first — a planned or ready route of the ticket's project — and only
 // the services the ticket's kind answers (`servicesAnswering`), opened on what
 // the ticket is about; the input goes to the route picked as its Add stop,
-// naming the ticket, and the API holds the ticket to the stop.
+// naming the ticket, and the API holds the ticket to the stop. A fly-tipping
+// ticket (M12 of #293) is answered by a clearance at the ticket's own point:
+// its dialog asks for the route, the fraction collected and the note alone.
 import { isStopTicketKind, servicesAnswering, type StopTicketKind } from "@waste/domain/resolution/ticket-stops"
 import { OPEN_TICKET_STATUSES, type TicketKind } from "@waste/domain/resolution/vocabulary"
 
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
+import { PICKUP_SERVICE_LABELS } from "./pickup-services"
 import { ROUTE_COMMAND_FORMS, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_POINT, STOP_AT_PROPERTY } from "./routes"
 
 export const offersBookAStop = (kind: string, status: string): boolean => (OPEN_TICKET_STATUSES as readonly string[]).includes(status) && isStopTicketKind(kind as TicketKind)
@@ -34,6 +37,7 @@ export function bookAStopWaits(routes: { status: string } | null | undefined): s
 /** Book a stop's dialog: the route, then Add stop's fields with only the services the ticket's kind answers; a work order is of a container, and a ticket's stop is never a bulky booking's. */
 export function bookStopForm(kind: StopTicketKind, routes: readonly BusinessFormOption[]): BusinessFormSchema {
   const addStop = ROUTE_COMMAND_FORMS["add-stop"]
+  if (kind === "fly-tipping") return clearanceForm(routes)
   const answers: readonly string[] = servicesAnswering(kind)
   const fields = addStop.sections.flatMap((section) => section.fields).filter((field) => field.id !== "bulkyBookingId").map((field): BusinessFormField => {
     if (field.id === "service") return { ...field, defaultValue: answers[0], options: field.options?.filter((option) => answers.includes(String(option.value))) }
@@ -50,6 +54,34 @@ export function bookStopForm(kind: StopTicketKind, routes: readonly BusinessForm
   }
 }
 
+/** Book a clearance (M12 of #293): the route, the fraction the clearance collects and a note; the stop stands at the ticket's point. */
+function clearanceForm(routes: readonly BusinessFormOption[]): BusinessFormSchema {
+  const addStop = ROUTE_COMMAND_FORMS["add-stop"]
+  const fieldOf = (id: string) => addStop.sections.flatMap((section) => section.fields).find((field) => field.id === id)
+  const fraction = fieldOf("wasteFractionId")
+  const note = fieldOf("note")
+  if (fraction === undefined || note === undefined) throw new Error("Add stop's form has lost its fraction or its note")
+  return {
+    ...addStop,
+    title: "Book a clearance",
+    description: "A clearance on a route that has not started, at the ticket's location: the ticket names it, and its completion services the ticket. Set the ticket's location first.",
+    submitLabel: "Book clearance",
+    sections: [
+      {
+        id: "command",
+        title: "Book a clearance",
+        fields: [
+          routeField(routes),
+          { id: "service", label: "Service", type: "select", required: true, defaultValue: "clear", options: [{ value: "clear", label: PICKUP_SERVICE_LABELS.clear }] },
+          { id: "wasteFractionId", label: fraction.label, type: fraction.type, relation: fraction.relation, required: true, description: "What the clearance collects, for the truck's compartments." },
+          { ...note, description: "What the driver reads at the point: what lies there, how to reach it." },
+        ],
+      },
+    ],
+    execution: { kind: "append-event", completionMessage: "The clearance was booked." },
+  }
+}
+
 const valueOf = (record: Pick<BusinessRecord, "submittedValues">, key: string) => {
   const value = record.submittedValues?.[key]
   return typeof value === "string" && value !== "" ? value : undefined
@@ -58,6 +90,8 @@ const valueOf = (record: Pick<BusinessRecord, "submittedValues">, key: string) =
 /** What Book a stop opens on: the first service the kind answers, and what the ticket is about — a defect's or an overflow's container, else an overflow's place; a request's container is the one delivered, picked from stock. */
 export function bookStopValues(ticket: Pick<BusinessRecord, "submittedValues">): BusinessFormValues {
   const kind = (valueOf(ticket, "kind") ?? "") as TicketKind
+  // A clearance stands at the ticket's point: there is nothing of the ticket's to open it on.
+  if (kind === "fly-tipping") return { service: "clear" }
   const values: BusinessFormValues = { service: servicesAnswering(kind)[0] ?? "empty", stopAt: STOP_AT_CONTAINER }
   if (kind === "container-request") return values
   const containerId = valueOf(ticket, "containerId")

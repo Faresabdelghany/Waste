@@ -35,6 +35,7 @@ import { stopNumber } from "@waste/domain/execution/routes"
 import { FILL_LABELS } from "@/lib/data/fill-levels"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
+import { LOCATION_FACT, pointText } from "@/lib/data/ticket-location"
 import { NO_ONE } from "@/lib/data/properties"
 import { workspaceHref } from "@/lib/data/workspace-href"
 
@@ -137,6 +138,12 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   if (driver !== undefined) facts.Driver = driver
   // Where a container stop is: its container's record says it where the store holds one, the wire's address where it does not (#700).
   if (place !== undefined && (container === undefined || containerRecord === undefined)) facts.Address = place.address ?? place.name
+  // A clearance stands at its ticket's point (M12 of #293), which names it and addresses it.
+  const point = pickup.location == null ? undefined : pointText(pickup.location)
+  if (point !== undefined) {
+    facts[LOCATION_FACT] = point
+    facts.Address = point
+  }
   // What a delivery, a removal or a swap books beside its container (O3b of #290): the ledger moves it so when the driver completes the stop.
   if (pickup.subscriptionId != null) facts.Subscription = nameVia(context, SUBSCRIPTION_PREFIX, pickup.subscriptionId)
   if (pickup.replacementContainerId != null) {
@@ -161,14 +168,14 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
     return value === undefined ? {} : { [key]: value }
   }
   return {
-    // A container the reader does not read is named by its label, its place, then its fraction (the wire's where the store holds none, #700), before its id.
-    name: `Stop ${stop} · ${container === undefined ? (place?.name ?? fractionName) : (label ?? place?.named ?? fraction.name ?? pickup.wasteFractionName ?? container.webId)}`,
+    // A container the reader does not read is named by its label, its place, then its fraction (the wire's where the store holds none, #700), before its id; a clearance by its point (M12 of #293).
+    name: `Stop ${stop} · ${container !== undefined ? (label ?? place?.named ?? fraction.name ?? pickup.wasteFractionName ?? container.webId) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fractionName)}`,
     // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it; what the reader does not read is left out, never its id.
     context: [route?.name, fraction.name ?? pickup.wasteFractionName].filter(Boolean).join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],
     description: byTheOffice
-      ? `A stop the office added to its route${container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
+      ? `A stop the office added to its route${point !== undefined ? ", at a point with no container" : container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
       : "A stop of a dated route: generation wrote it, the driver decides it, the dispatcher may remove it or correct its outcome.",
     facts,
     deepLink: workspaceHref(ROUTES_MODULE, routeWebId),

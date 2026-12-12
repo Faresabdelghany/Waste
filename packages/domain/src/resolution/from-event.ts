@@ -213,7 +213,7 @@ export const boundedSubject = (subject: string): string => bounded(subject, LABE
 /** A description cut to `PARAGRAPH_MAX` the same way: a 5000-character note from a device is a note cut short, not a ticket the API's create refuses. */
 export const boundedDescription = (description: string): string => bounded(description, PARAGRAPH_MAX)
 
-const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", bulky: "Bulky collection" }
+const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", bulky: "Bulky collection", clear: "Clearance" }
 
 /** "Wash not done: BIN-82014 at Parkvej 18": a work order the stop did not get done, with whichever of the two the worker found. */
 export const workOrderNotDoneSubject = (service: Exclude<PickupService, "empty">, containerLabel: string | null, address: string | null): string =>

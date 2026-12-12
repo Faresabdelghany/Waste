@@ -92,6 +92,7 @@ const pickupOf = (id: string, containerId: string, position: number, over: Parti
   note: null,
   propertyId: "01a0d2a4-a280-7011-8000-000000000001",
   sharedCollectionPointId: null,
+  location: null,
   wasteFractionId: residual.id,
   subscriptionId: null,
   warehouseId: null,

@@ -15,7 +15,9 @@
 // defective container, the glossary's complaint and task, and the two the
 // outbox's consumer writes — `reported-problem` for a problem reported on a
 // stop or the route and `rejected-command` for a `command-rejected`,
-// ADR-0004). `TICKET_STATUSES`
+// ADR-0004 — and `fly-tipping`, waste dumped where nobody serves it, which
+// sits at the ticket's own point and is cleared by a stop there, M12 of
+// #293). `TICKET_STATUSES`
 // is the prototype's seven less `Created`, which folds into `open` the way
 // `Draft` folded into `planned` (#104 §2): a ticket is created for zero
 // seconds, and `created_at` says when; `pending` is waiting on the customer,
@@ -79,7 +81,7 @@ import { PROPERTY_PARTY_ROLES } from "../registry/vocabulary"
 /** Where a Ticket stands: the prototype's seven less `Created`, which is `created_at`. */
 export const TICKET_STATUSES = ["open", "in-progress", "pending", "on-hold", "completed", "rejected"] as const
 /** What kind of case a Ticket is: the prototype's five, the repair ticket, the glossary's complaint and task, the consumer's two, and other. */
-export const TICKET_KINDS = ["missed-collection", "overflow", "access-issue", "container-request", "container-defect", "proof-follow-up", "complaint", "reported-problem", "rejected-command", "internal-task", "other"] as const
+export const TICKET_KINDS = ["missed-collection", "overflow", "access-issue", "container-request", "container-defect", "proof-follow-up", "complaint", "reported-problem", "rejected-command", "internal-task", "fly-tipping", "other"] as const
 /** How urgent: the prototype's five, `none` the default. */
 export const TICKET_PRIORITIES = ["critical", "high", "medium", "low", "none"] as const
 /** Where a Ticket came from: the office's doors, the driver's device as Execution spells it, the dispatcher's word, two machines, a Service Provider's workspace, and a counting rule's limit reached (#547 of #544). */

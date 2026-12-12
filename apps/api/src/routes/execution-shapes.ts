@@ -12,6 +12,7 @@
 // `routeWithSessions` underneath it, which the driver's read adds its own
 // pickups to), so routes/routes.ts, routes/pickups.ts, routes/live.ts,
 // routes/unloads.ts and routes/driver.ts each say only which route does what.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { NamedPickup } from "@waste/contracts/pickups"
 import type { RouteDetail } from "@waste/contracts/routes"
 import type { Session } from "@waste/contracts/sessions"
@@ -173,8 +174,9 @@ export type StopNames = Pick<NamedPickup, "containerLabel" | "wasteFractionName"
  * fenced by the read that loaded them, so it reaches nothing those did not:
  * a Service Provider's account learns the names of the stops of the routes
  * it runs, never a container, a fraction or a place beside them.
- * `pickup_place_exactly_one` holds every stop to one place that is there,
- * so a stop with neither address is a broken invariant, and thrown.
+ * `pickup_place_exactly_one` holds every stop to one place that is there —
+ * a clearance (M12 of #293) to its point, which it is addressed by — so a
+ * stop with no address and no point is a broken invariant, and thrown.
  */
 export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pick<PickupRow, "id">[]): Promise<Map<string, StopNames>> {
   if (stops.length === 0) return new Map()
@@ -185,6 +187,7 @@ export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pic
       wasteFractionName: wasteFraction.name,
       propertyAddress: property.address,
       pointAddress: sharedCollectionPoint.address,
+      location: pickup.location,
     })
     .from(pickup)
     .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
@@ -201,13 +204,16 @@ export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pic
       ),
     )
   return new Map(
-    rows.map(({ id, containerLabel, wasteFractionName, propertyAddress, pointAddress }) => {
-      const address = propertyAddress ?? pointAddress
+    rows.map(({ id, containerLabel, wasteFractionName, propertyAddress, pointAddress, location }) => {
+      const address = propertyAddress ?? pointAddress ?? (location === null ? null : pointAddressOf(location as FlatPoint))
       if (address === null) throw new Error(`pickup ${id} names no place that is there`)
       return [id, { containerLabel, wasteFractionName, address }]
     }),
   )
 }
+
+/** A point as a stop is addressed by in place of a street (M12 of #293): latitude then longitude, five decimals (about a metre), as a map's search box takes it. */
+export const pointAddressOf = (point: FlatPoint): string => `${point.coordinates[1].toFixed(5)}, ${point.coordinates[0].toFixed(5)}`
 
 /** A stop with its names (#700), which `stopNamesOf` read for it. */
 export function named<Stop extends { id: string }>(stop: Stop, names: ReadonlyMap<string, StopNames>): Stop & StopNames {

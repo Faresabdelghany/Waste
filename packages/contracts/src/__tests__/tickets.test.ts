@@ -46,6 +46,7 @@ const ticket = {
   closedAt: null,
   bookedRouteId: null,
   bookedPickupId: null,
+  location: null,
   countedBy: null,
   ...STAMPS,
 }

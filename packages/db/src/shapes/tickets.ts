@@ -12,6 +12,7 @@
 // database and an enum on the wire, so the row's string is asserted to the
 // vocabulary's type here and nowhere else.
 import { ticketLabel } from "@waste/domain/numbering"
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { TicketFieldValues } from "@waste/contracts/ticket-types"
 import type { Ticket, TicketEvent, TicketLinks } from "@waste/contracts/tickets"
 
@@ -42,6 +43,7 @@ export const ticketColumns = {
   propertyId: ticket.propertyId,
   sharedCollectionPointId: ticket.sharedCollectionPointId,
   customerId: ticket.customerId,
+  location: ticket.location,
   agreementId: ticket.agreementId,
   driverId: ticket.driverId,
   parentTicketId: ticket.parentTicketId,
@@ -101,6 +103,8 @@ export function ticketOf(row: TicketRow): Ticket {
     createdBy: row.createdBy,
     sourceEventId: row.sourceEventId,
     links: linksOf(row),
+    // The column is flat and refuses a third ordinate on write: what it holds is the contracts' `FlatPoint`.
+    location: row.location as FlatPoint | null,
     resolution: row.resolution,
     recollectionRouteId: row.recollectionRouteId,
     recollectionPickupId: row.recollectionPickupId,

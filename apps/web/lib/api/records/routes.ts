@@ -480,6 +480,8 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   // An emptying is the API's default, so a body says a service only where it is a work order (O3 of #290).
   const service = said(input, "service") ?? "empty"
   if (!isOfficeStopService(service)) return refusal("service", "Book an emptying or one of the work orders offered")
+  // A clearance (M12 of #293) is booked from its fly-tipping ticket: it stands at the ticket's point and names the fraction it collects.
+  if (service === "clear") return clearanceBody(input, context)
   if (service !== "empty" && at !== STOP_AT_CONTAINER) return refusal("stopAt", A_WORK_ORDER_OF_A_CONTAINER)
   // The ticket the stop is booked to answer (O3c of #290), where Book a stop names one.
   const ticketWebId = said(input, "ticketId")
@@ -506,6 +508,19 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
   if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
   return withNote({ [field]: placeId, wasteFractionId })
+}
+
+/** A clearance's body (M12 of #293): its ticket and the fraction it collects, each by server id, and the note; no place, which the ticket's point gives. */
+function clearanceBody(input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
+  const ticketWebId = said(input, "ticketId")
+  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: hasPrefix("ticket") })
+  if (ticketId === undefined) return refusal("ticketId", "Book a clearance from its fly-tipping ticket")
+  const fraction = said(input, "wasteFractionId")
+  if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction the clearance collects")
+  const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
+  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+  const note = said(input, "note")
+  return { service: "clear", ticketId, wasteFractionId, ...(note === undefined ? {} : { note }) }
 }
 
 /** What an ad-hoc route may name beside its project and its day: everything an assign moves but the trailer and the service provider, which `RouteCreate` does not take, held as `assign` holds them. */

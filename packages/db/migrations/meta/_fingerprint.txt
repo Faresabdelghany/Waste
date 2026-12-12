@@ -2375,6 +2375,7 @@ column wms.pickup 25 bulky_booking_id uuid
 column wms.pickup 26 moved_from_route_id uuid
 column wms.pickup 27 moved_from_pickup_id uuid
 column wms.pickup 28 fill_level text
+column wms.pickup 29 location extensions.geometry(Point,4326)
 constraint wms.pickup pickup_bulky_booking_id_fk FOREIGN KEY (company_id, project_id, bulky_booking_id) REFERENCES wms.bulky_booking(company_id, project_id, id)
 constraint wms.pickup pickup_bulky_shape CHECK ((((service = 'bulky'::text) = (bulky_booking_id IS NOT NULL)) AND ((service <> 'bulky'::text) OR (container_id IS NULL))))
 constraint wms.pickup pickup_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
@@ -2383,12 +2384,14 @@ constraint wms.pickup pickup_container_shape CHECK (((container_id IS NOT NULL) 
 constraint wms.pickup pickup_contaminant_code_id_fk FOREIGN KEY (company_id, contaminant_code_id) REFERENCES wms.contaminant_code(company_id, id)
 constraint wms.pickup pickup_contaminant_code_shape CHECK (((contaminant_code_id IS NULL) OR (reason = 'contamination'::text) OR (status = 'completed'::text)))
 constraint wms.pickup pickup_fill_level_one_of CHECK ((fill_level = ANY (ARRAY['empty'::text, 'quarter'::text, 'half'::text, 'three-quarters'::text, 'full'::text, 'overflowing'::text])))
+constraint wms.pickup pickup_location_shape CHECK (((service = 'clear'::text) = (location IS NOT NULL)))
+constraint wms.pickup pickup_location_valid CHECK ((extensions.st_isvalid(location) AND (NOT extensions.st_isempty(location)) AND (extensions.st_xmin((location)::extensions.box3d) >= ('-180'::integer)::double precision) AND (extensions.st_xmax((location)::extensions.box3d) <= (180)::double precision) AND (extensions.st_ymin((location)::extensions.box3d) >= ('-90'::integer)::double precision) AND (extensions.st_ymax((location)::extensions.box3d) <= (90)::double precision)))
 constraint wms.pickup pickup_moved_from_route_id_moved_from_pickup_id_fk FOREIGN KEY (company_id, project_id, moved_from_route_id, moved_from_pickup_id) REFERENCES wms.pickup(company_id, project_id, route_id, id)
 constraint wms.pickup pickup_moved_from_shape CHECK ((((moved_from_route_id IS NULL) = (moved_from_pickup_id IS NULL)) AND ((moved_from_pickup_id IS NULL) OR (origin = 'office'::text))))
 constraint wms.pickup pickup_origin_one_of CHECK ((origin = ANY (ARRAY['generation'::text, 'office'::text])))
 constraint wms.pickup pickup_outcome_shape CHECK (((status <> 'planned'::text) = (outcome_at IS NOT NULL)))
 constraint wms.pickup pickup_pkey PRIMARY KEY (id)
-constraint wms.pickup pickup_place_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
+constraint wms.pickup pickup_place_exactly_one CHECK ((((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) + ((location IS NOT NULL))::integer) = 1))
 constraint wms.pickup pickup_position_positive CHECK (("position" > 0))
 constraint wms.pickup pickup_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.pickup pickup_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
@@ -2398,8 +2401,8 @@ constraint wms.pickup pickup_replacement_container_id_fk FOREIGN KEY (company_id
 constraint wms.pickup pickup_replacement_shape CHECK ((((service = 'swap'::text) = (replacement_container_id IS NOT NULL)) AND ((replacement_container_id IS NULL) OR (replacement_container_id <> container_id))))
 constraint wms.pickup pickup_route_id_fk FOREIGN KEY (company_id, project_id, route_id) REFERENCES wms.route(company_id, project_id, id)
 constraint wms.pickup pickup_route_id_project_key UNIQUE (company_id, project_id, route_id, id)
-constraint wms.pickup pickup_service_container_shape CHECK (((service = ANY (ARRAY['empty'::text, 'bulky'::text])) OR (container_id IS NOT NULL)))
-constraint wms.pickup pickup_service_one_of CHECK ((service = ANY (ARRAY['empty'::text, 'deliver'::text, 'remove'::text, 'swap'::text, 'repair'::text, 'wash'::text, 'bulky'::text])))
+constraint wms.pickup pickup_service_container_shape CHECK (((service = ANY (ARRAY['empty'::text, 'bulky'::text, 'clear'::text])) OR (container_id IS NOT NULL)))
+constraint wms.pickup pickup_service_one_of CHECK ((service = ANY (ARRAY['empty'::text, 'deliver'::text, 'remove'::text, 'swap'::text, 'repair'::text, 'wash'::text, 'bulky'::text, 'clear'::text])))
 constraint wms.pickup pickup_service_origin_shape CHECK (((service = 'empty'::text) OR (origin = 'office'::text)))
 constraint wms.pickup pickup_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.pickup pickup_status_one_of CHECK ((status = ANY (ARRAY['planned'::text, 'completed'::text, 'skipped'::text, 'failed'::text])))
@@ -4676,6 +4679,7 @@ column wms.ticket 37 counting_rule_id uuid
 column wms.ticket 38 counted_from date
 column wms.ticket 39 counted_to date
 column wms.ticket 40 counted integer
+column wms.ticket 41 location extensions.geometry(Point,4326)
 constraint wms.ticket ticket_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
 constraint wms.ticket ticket_assignee_user_account_id_fk FOREIGN KEY (company_id, assignee_user_account_id) REFERENCES wms.user_account(company_id, id)
 constraint wms.ticket ticket_booked_route_id_booked_pickup_id_fk FOREIGN KEY (company_id, project_id, booked_route_id, booked_pickup_id) REFERENCES wms.pickup(company_id, project_id, route_id, id)
@@ -4692,7 +4696,8 @@ constraint wms.ticket ticket_created_by_fk FOREIGN KEY (company_id, created_by) 
 constraint wms.ticket ticket_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
 constraint wms.ticket ticket_driver_id_fk FOREIGN KEY (company_id, project_id, driver_id) REFERENCES wms.driver(company_id, project_id, id)
 constraint wms.ticket ticket_field_values_shape CHECK ((jsonb_typeof(field_values) = 'object'::text))
-constraint wms.ticket ticket_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'other'::text])))
+constraint wms.ticket ticket_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'fly-tipping'::text, 'other'::text])))
+constraint wms.ticket ticket_location_valid CHECK ((extensions.st_isvalid(location) AND (NOT extensions.st_isempty(location)) AND (extensions.st_xmin((location)::extensions.box3d) >= ('-180'::integer)::double precision) AND (extensions.st_xmax((location)::extensions.box3d) <= (180)::double precision) AND (extensions.st_ymin((location)::extensions.box3d) >= ('-90'::integer)::double precision) AND (extensions.st_ymax((location)::extensions.box3d) <= (90)::double precision)))
 constraint wms.ticket ticket_number_key UNIQUE (company_id, number)
 constraint wms.ticket ticket_origin_shape CHECK (((created_by IS NULL) = (source_event_id IS NOT NULL)))
 constraint wms.ticket ticket_parent_shape CHECK ((parent_ticket_id <> id))
@@ -4815,7 +4820,7 @@ constraint wms.ticket_kind_product ticket_kind_product_pkey PRIMARY KEY (id)
 constraint wms.ticket_kind_product ticket_kind_product_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
 constraint wms.ticket_kind_product ticket_kind_product_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.ticket_kind_product ticket_kind_product_project_id_ticket_kind_ticket_type_id_key UNIQUE NULLS NOT DISTINCT (company_id, project_id, ticket_kind, ticket_type_id)
-constraint wms.ticket_kind_product ticket_kind_product_ticket_kind_one_of CHECK ((ticket_kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'other'::text])))
+constraint wms.ticket_kind_product ticket_kind_product_ticket_kind_one_of CHECK ((ticket_kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'fly-tipping'::text, 'other'::text])))
 constraint wms.ticket_kind_product ticket_kind_product_ticket_type_id_fk FOREIGN KEY (company_id, ticket_type_id) REFERENCES wms.ticket_type(company_id, id)
 index wms.ticket_kind_product ticket_kind_product_pkey CREATE UNIQUE INDEX ticket_kind_product_pkey ON wms.ticket_kind_product USING btree (id)
 index wms.ticket_kind_product ticket_kind_product_product_id_idx CREATE INDEX ticket_kind_product_product_id_idx ON wms.ticket_kind_product USING btree (company_id, product_id)
@@ -4836,7 +4841,7 @@ column wms.ticket_sla 8 hours integer not-null
 column wms.ticket_sla 9 ticket_type_id uuid
 constraint wms.ticket_sla ticket_sla_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.ticket_sla ticket_sla_hours_range CHECK (((hours >= 1) AND (hours <= 8760)))
-constraint wms.ticket_sla ticket_sla_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'other'::text])))
+constraint wms.ticket_sla ticket_sla_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'fly-tipping'::text, 'other'::text])))
 constraint wms.ticket_sla ticket_sla_pkey PRIMARY KEY (id)
 constraint wms.ticket_sla ticket_sla_priority_one_of CHECK ((priority = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'none'::text])))
 constraint wms.ticket_sla ticket_sla_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
@@ -4859,7 +4864,7 @@ column wms.ticket_team_default 6 kind text
 column wms.ticket_team_default 7 team_id uuid not-null
 column wms.ticket_team_default 8 ticket_type_id uuid
 constraint wms.ticket_team_default ticket_team_default_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.ticket_team_default ticket_team_default_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'other'::text])))
+constraint wms.ticket_team_default ticket_team_default_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'fly-tipping'::text, 'other'::text])))
 constraint wms.ticket_team_default ticket_team_default_kind_or_type_exactly_one CHECK (((((kind IS NOT NULL))::integer + ((ticket_type_id IS NOT NULL))::integer) = 1))
 constraint wms.ticket_team_default ticket_team_default_pkey PRIMARY KEY (id)
 constraint wms.ticket_team_default ticket_team_default_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
@@ -4886,7 +4891,7 @@ column wms.ticket_type 9 is_default boolean not-null default=false
 constraint wms.ticket_type ticket_type_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.ticket_type ticket_type_default_shape CHECK (((NOT is_default) OR (status = 'active'::text)))
 constraint wms.ticket_type ticket_type_kind_key UNIQUE (company_id, id, kind)
-constraint wms.ticket_type ticket_type_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'other'::text])))
+constraint wms.ticket_type ticket_type_kind_one_of CHECK ((kind = ANY (ARRAY['missed-collection'::text, 'overflow'::text, 'access-issue'::text, 'container-request'::text, 'container-defect'::text, 'proof-follow-up'::text, 'complaint'::text, 'reported-problem'::text, 'rejected-command'::text, 'internal-task'::text, 'fly-tipping'::text, 'other'::text])))
 constraint wms.ticket_type ticket_type_name_key UNIQUE (company_id, name)
 constraint wms.ticket_type ticket_type_pkey PRIMARY KEY (id)
 constraint wms.ticket_type ticket_type_status_one_of CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
@@ -5770,4 +5775,5 @@ journal 1797004847137 b8875e92de3f5c0224bd956812251d97d09e8a554d2cb1f1cb1e247fca
 journal 1797023405477 0971cce8f2b9e93bd5d840ee68867c696982cfca5e167c9ae7f53e1d2cb0fe6d
 journal 1797027876803 b419b80f63d6f1e9c9ba66e3921f86161446c5eccc0a5895ab5d272c392552bb
 journal 1797028244658 f22326e6f8c1e65ba795904e61edb9aaf510c533b2eaf80f9d450d46e86f9557
+journal 1797028778531 7f8ead47b0b4638c11dd51e332197d3106611712c3abcdabfae72a05b30d5113
 pgboss-version 42
