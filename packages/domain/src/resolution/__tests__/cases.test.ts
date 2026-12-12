@@ -29,7 +29,7 @@ const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = 
   customerId: "customer",
   ...values,
 })
-const rejection: CommandRejectedFacts = { kind: "command-rejected", routeId: "route", pickupId: "pickup", driverId: "mads", detail: "Pickup 12 is already completed" }
+const rejection: CommandRejectedFacts = { kind: "command-rejected", command: "complete-pickup", routeId: "route", pickupId: "pickup", driverId: "mads", detail: "Pickup 12 is already completed" }
 
 const ruleOf = (facts: EventFacts) => {
   const draft = ticketFor(facts)
