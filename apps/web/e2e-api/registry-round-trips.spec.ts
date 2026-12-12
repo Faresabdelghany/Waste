@@ -635,12 +635,20 @@ test("Properties: created in the browser with its owner and its point, read back
   expect(deactivated.status()).toBe(200)
   expect(await deactivated.json()).toMatchObject({ id: property.id, status: "inactive" })
 
-  // #79 on a subscription: the property picker offers the inactive property, and the API refuses the new reference in its own sentence.
+  // #79 on a subscription: Add subscription's picker offers an active property alone (#748), and the API refuses the new reference in its own sentence.
   await openAgreementsLoaded(page)
   await (await rowNamed(page, `${agreement.number} · ${owner.name}`)).click()
-  const refused = await addSubscription(page, agreement.id, { product: product.name, property: `${name} B`, quantity: "1" })
+  await page.getByRole("dialog").getByRole("button", { name: "Add subscription" }).click()
+  const adding = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add subscription" }) })
+  await expect(adding).toBeVisible()
+  await adding.getByRole("combobox", { name: /^Property/ }).click()
+  // The project's seeded properties are offered, so the list is open before the inactive one is looked for.
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await expect(page.getByRole("option", { name: new RegExp(`^${escapeRegExp(`${name} B`)}`) })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const refused = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, propertyId: property.id, validFrom: "2026-10-01", validTo: "2026-12-31" } })
   expect(refused.status()).toBe(409)
-  await expect(page.getByText("The property is inactive; a subscription needs an active property").first()).toBeVisible()
+  expect(((await refused.json()) as { detail: string }).detail).toBe("The property is inactive; a subscription needs an active property")
 })
 
 test("Properties: found in the address register through the picker, geocoded as it is created, and typed over in the edit, which lets the register's address go (#291 C13)", async ({ page, api }) => {
