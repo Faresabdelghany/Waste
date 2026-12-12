@@ -67,7 +67,7 @@ test("the office sets a project's SLA in Settings, a ticket opened without a due
     await expect(details).toContainText("On track")
 
     const lateSubject = uniqueName("E2E SLA late")
-    const late = await api.post("/tickets", { data: { projectId: project.id, subject: lateSubject, description: "Promised by this morning", kind: "complaint", priority: "high", dueAt: new Date(Date.now() - HOUR).toISOString() } })
+    const late = await api.post("/tickets", { data: { projectId: project.id, subject: lateSubject, description: "Promised by this morning", kind: "complaint", priority: "high", occurredAt: new Date(Date.now() - 3 * HOUR).toISOString(), dueAt: new Date(Date.now() - HOUR).toISOString() } })
     expect(late.status(), await late.text()).toBe(201)
     const listed = answerOf(page, "GET", "/tickets")
     await page.goto("/tickets")
