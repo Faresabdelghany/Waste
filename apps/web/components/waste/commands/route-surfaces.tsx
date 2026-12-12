@@ -75,8 +75,8 @@ import { shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
-import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
-import { ADD_STOP, applyBalance, ASSIGN_ROUTE, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
+import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
+import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -130,8 +130,8 @@ function BalanceDaySurface() {
   const pickers = useRelationPickers()
   const moduleReady = useModuleReady(ROUTES_MODULE)
   const projects = useServerModuleState(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const routeName = useServerNames(ROUTES_MODULE, "route")
-  const stopName = useServerNames(PICKUPS_MODULE, "pickup")
+  const routeName = useServerNames(ROUTES_MODULE)
+  const stopName = useServerNames(PICKUPS_MODULE)
   const [step, setStep] = useState<"closed" | "day" | "proposal">("closed")
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
   const [proposal, setProposal] = useState<RouteBalancePreview | null>(null)
@@ -271,6 +271,10 @@ function DispatchDaySurface() {
   const moduleReady = useModuleReady(ROUTES_MODULE)
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   const routeState = useServerModuleState(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
+  // The planned drivers and vehicles the dialog lists each route by: it opens once the fleet has answered and the routes name them (#720).
+  const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId)
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
+  const namesAwaited = drivers.pending || vehicles.pending || dispatchDayAwaitsNames(routes.records)
   const [step, setStep] = useState<"closed" | "day" | "routes">("closed")
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
   // What the dispatcher ticked or unticked, over each row's own reading (`dispatchDayRow`).
@@ -330,7 +334,7 @@ function DispatchDaySurface() {
 
   return (
     <>
-      <Button size="sm" variant="outline" disabled={!moduleReady || client === null || !pickers.readyFor(DISPATCH_DAY_FORM)} onClick={() => setStep("day")}>
+      <Button size="sm" variant="outline" disabled={!moduleReady || namesAwaited || client === null || !pickers.readyFor(DISPATCH_DAY_FORM)} onClick={() => setStep("day")}>
         Dispatch day
       </Button>
       {step === "day" && (
@@ -418,8 +422,8 @@ export function NewRouteSurface() {
 }
 
 function useSessionLine(): (session: Session, timezone: string | undefined) => string {
-  const driverName = useServerNames(DRIVERS_MODULE, "driver")
-  const vehicleName = useServerNames(VEHICLES_MODULE, "vehicle")
+  const driverName = useServerNames(DRIVERS_MODULE)
+  const vehicleName = useServerNames(VEHICLES_MODULE)
   return (session, timezone) =>
     `${shownOn(session.startedAt, timezone)} → ${session.endedAt === null ? (session.pausedAt === null ? "open" : "paused") : shownOn(session.endedAt, timezone)} · ${driverName(session.driverId)} · ${callsignOf(vehicleName(session.vehicleId))}`
 }
@@ -495,6 +499,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const grants = useGrants()
   // The bookings Add stop may collect (O11 of #290): booked ones of the route's project for its day.
   const bulkyBookings = useModuleRecords(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId)
+  // The vehicles Assign offers, each judged against the route's open stops (#723).
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
   const moduleReady = useModuleReady(ROUTES_MODULE)
   // The routes a move goes to or a merge takes in (O23 of #290): the project's others that have not started.
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
@@ -503,8 +509,18 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const { refreshRecord } = useBusinessRecordStore()
   // A Plan still being measured — an optimisation just asked — is read again on the map's cadence (O5 of #290), the route's own read with it.
   const [measuring, setMeasuring] = useState(0)
-  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring, readRoute)
-  const log = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version, routeCommandLog)
+  // A route not yet done is read again on the Live board's cadence while its page or panel is open: a driver starts it and decides its stops on their own account, and the office watching it sees its status, its stops and its commands follow (the row through `refreshRecord`, the stops and the log through their own reads).
+  const [watched, setWatched] = useState(0)
+  const running = !/completed|cancelled/i.test(record.status)
+  useEffect(() => {
+    if (!running) return
+    return whileWatched(() => {
+      setWatched((reads) => reads + 1)
+      void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
+    })
+  }, [running, record.id, refreshRecord])
+  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring + watched, readRoute, { keepWhileReading: watched > 0 })
+  const log = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + watched, routeCommandLog, { keepWhileReading: watched > 0 })
   const plans = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring, routePlans)
   const calculating = plans.rows?.some((plan) => plan.status === "calculating") ?? false
   useEffect(() => {
@@ -627,7 +643,12 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           open
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => run(ROUTE_COMMAND_OF[open.name], values)}
-          relationOptions={(field, values) => (field.id === "bulkyBookingId" ? bookingsForRoute(bulkyBookings.records, record) : pickers.options(field, values, projectId))}
+          relationOptions={(field, values) => {
+            if (field.id === "bulkyBookingId") return bookingsForRoute(bulkyBookings.records, record)
+            const options = pickers.options(field, values, projectId)
+            // A vehicle the route's open stops do not fit is listed, disabled with the reason, never offered for the API to refuse (#723).
+            return open.name === "assign" && field.id === "vehicleId" ? assignVehicleOptions(options, vehicles.records, detail?.pickups, typeof record.submittedValues?.vehicleId === "string" ? record.submittedValues.vehicleId : undefined) : options
+          }}
           initialValueOverrides={open.values}
         />
       )}
@@ -1173,7 +1194,7 @@ export function LiveRouteSurface({ record }: RowSurfaceProps) {
   const version = record.submittedValues?.lastSeenAt ?? ""
   const track = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeTrack)
   const etas = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeEtas)
-  const stopName = useServerNames(PICKUPS_MODULE, "pickup")
+  const stopName = useServerNames(PICKUPS_MODULE)
   const sessionLine = useSessionLine()
   const openRoute = useOpenRecord(ROUTES_MODULE.moduleId)
   const timezone = pickers.timezoneOf(record.projectIds?.[0])

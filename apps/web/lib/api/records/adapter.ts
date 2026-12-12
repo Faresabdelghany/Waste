@@ -23,9 +23,10 @@
 // by the wire's names where it has none.
 import type { AuditedTable } from "@waste/contracts/audit"
 import type { ModuleKey } from "@waste/domain/access/modules"
+import type { Lifecycle } from "@waste/domain/lifecycle"
 
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
-import { type LocalRefusal, webIdOf } from "@/lib/records/fields"
+import { type LocalRefusal, statusLabel, webIdOf } from "@/lib/records/fields"
 
 import type { ApiClient } from "../client"
 import type { FieldLabels } from "../problem"
@@ -42,8 +43,13 @@ export type Resource = { id: string; createdAt: string; updatedAt: string }
  * reads the module again once that moves.
  */
 export type Resolver = {
-  /** The web record a server id names, or undefined when nothing loaded carries it. */
-  byServerId: (serverId: string) => BusinessRecord | undefined
+  /**
+   * The web record a server id names, or undefined when nothing loaded
+   * carries it. `prefix`, the web prefix of the kind the caller names
+   * (`vehicle`, `depot`), is noted beside a miss: the session's load reads
+   * the module holding that kind sooner (`MappingReads.missed`, #707).
+   */
+  byServerId: (serverId: string, prefix?: string) => BusinessRecord | undefined
   /** The server id a web id stands for, or undefined for a record the server does not hold. */
   serverIdOf: (webId: string) => string | undefined
   /**
@@ -56,6 +62,14 @@ export type Resolver = {
   find: (moduleKey: string, predicate: (record: BusinessRecord) => boolean) => BusinessRecord | undefined
   /** Every record of one module, by key, the predicate holds for, in its order: for a reading that counts each — a container's planning areas, where areas overlap (#207). */
   filter: (moduleKey: string, predicate: (record: BusinessRecord) => boolean) => BusinessRecord[]
+  /**
+   * Whether a row of this id prefix may yet be read (#720): none of the
+   * modules it is read in is ready and one is still to answer. A name the
+   * resolver misses reads "…" then, and "—" once nothing more will come — a
+   * module the role does not read, or one read that holds no such row.
+   * Absent, nothing is awaited.
+   */
+  awaits?: (prefix: string) => boolean
 }
 
 export const NOTHING_RESOLVED: Resolver = { byServerId: () => undefined, serverIdOf: () => undefined, find: () => undefined, filter: () => [] }
@@ -70,6 +84,13 @@ export type MappingContext = {
    * the module again once that day turns. Absent, the day is read off `now`.
    */
   today?: (timezone: string | undefined) => string
+  /**
+   * The row an answer replaces — a command's, a row read back on its own —
+   * so a reference the store cannot name as the answer lands is named as the
+   * row named it, rather than dropped until the module is read again (#723).
+   * Absent on a module's read, which names only what the store holds.
+   */
+  replacing?: BusinessRecord
 }
 
 /** What a command's dialog hands the store: its values by field, opaque to the store and read only by the command's `toBody`. */
@@ -147,6 +168,11 @@ type Envelope = "id" | "updated" | "freshness" | "source" | "owner" | "value" | 
 /** What a mapping says of a resource: the module's own fields, and any of the envelope's it says otherwise (a credit note's id, a row's value). */
 export type RecordFields = Omit<BusinessRecord, Envelope> & Partial<Pick<BusinessRecord, Envelope>>
 
+/** A domain lifecycle as the labels a record offers (`unavailable` → `Active`, `Maintenance`, `Retired`), status by status (#726). */
+export function transitionLabels<Status extends string>(lifecycle: Lifecycle<Status>): Readonly<Record<Status, readonly string[]>> {
+  return Object.fromEntries(Object.entries<readonly string[]>(lifecycle).map(([from, moves]) => [from, moves.map(statusLabel)])) as unknown as Record<Status, readonly string[]>
+}
+
 /**
  * One wire resource as a module's rows: `R` the resource the API answers,
  * `Create` and `Patch` the bodies its writes send — the contracts' types, or
@@ -174,6 +200,14 @@ export type ResourceAdapter<R extends Resource, Create = unknown, Patch = unknow
    * the API does not take on a patch: every status move is then refused.
    */
   statuses?: readonly string[]
+  /**
+   * The domain's lifecycle over `statuses` (#726): which status a row may be
+   * moved to from the one it has. The workspace offers exactly these moves
+   * (`lifecycleTransitions` in server-records.ts), never the fixture
+   * lifecycle's next two. Absent for a kind whose status moves by commands or
+   * not at all.
+   */
+  lifecycle?: Lifecycle<string>
   /** Every row the caller reaches, whole; null for a kind the module lists through another adapter. */
   list: ((client: Client) => Promise<R[]>) | null
   /** The resource as the prototype shows it: its own fields, over the envelope the store fills (`recordFrom`). */

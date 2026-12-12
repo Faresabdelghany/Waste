@@ -416,7 +416,7 @@ function LikelyTradesSurface() {
   const client = useApiClient()
   const resolver = useServerResolver()
   const pickers = useRelationPickers()
-  const propertyName = useServerNames(PROPERTIES_MODULE, "property")
+  const propertyName = useServerNames(PROPERTIES_MODULE)
   const openProperty = useOpenRecord(PROPERTIES_MODULE.moduleId)
   const projects = pickers.options(field("projectId", "Project"), {})
   const [open, setOpen] = useState(false)

@@ -14,15 +14,16 @@
 // a new reference and never an existing one (#79), so a closed warehouse or a
 // retired vehicle is listed with its status beside its name, and the API's
 // 409 says why it was refused.
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
+import { projectTimezoneIn } from "@/lib/api/records/me-projects"
 import { depotAdapter, unloadingStationAdapter } from "@/lib/api/records/places"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "@/lib/data/containers"
 import { serviceProviderAdapter } from "@/lib/api/records/organisation"
-import { type CommandOutcome, type WriteOutcome } from "@/lib/api/records/server-records"
+import { askedAgain, READ_RETRY_DELAYS_MS, type CommandOutcome, type WriteOutcome } from "@/lib/api/records/server-records"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -36,8 +37,9 @@ import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
+import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 
-import { useApiClient } from "@/components/platform/api-session-store"
+import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useMeProjects, useModuleRecords, useServerModuleState, whenSaved, type SavedOutcome } from "@/components/platform/business-record-store"
 import type { CommandInput } from "@/lib/api/records/adapter"
 
@@ -199,20 +201,21 @@ export function useRelationPickers(): RelationPickers {
   const answered = (state: { ready: boolean; notGranted: boolean } | undefined) => state === undefined || state.ready || state.notGranted
   const readyFor = (schema: BusinessFormSchema) =>
     schema.sections.every((section) => section.fields.every((field) => field.relation === undefined || answered(byKey.get(keyOf(field.relation)))))
-  const timezoneOf = (projectId: string | undefined) => {
-    const project = projectId === undefined ? undefined : organisation.records.find((record) => record.id === projectId)
-    const timezone = project?.submittedValues?.timezone
-    return typeof timezone === "string" && timezone !== "" ? timezone : undefined
-  }
+  const timezoneOf = useProjectTimezoneOf()
   return { readyFor, options, timezoneOf }
 }
 
-/** A project's timezone, read from the organisation module alone: for a surface that shows times on the project's clock and picks no rows (`useRelationPickers` reads every module a picker may name). */
+/** A project's timezone by its web id: the organisation module's, else `/me`'s project, which a role without configure.organization reads (`projectTimezoneIn`, #721). */
+export function useProjectTimezoneOf(): (projectId: string | undefined) => string | undefined {
+  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId).records
+  const { me } = useApiSession()
+  const meProjects = me?.projects
+  return useCallback((projectId: string | undefined) => projectTimezoneIn(projectId, organisation, meProjects), [organisation, meProjects])
+}
+
+/** A project's timezone: for a surface that shows times on the project's clock and picks no rows (`useRelationPickers` reads every module a picker may name). */
 export function useProjectTimezone(projectId: string | undefined): string | undefined {
-  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const project = projectId === undefined ? undefined : organisation.records.find((record) => record.id === projectId)
-  const timezone = project?.submittedValues?.timezone
-  return typeof timezone === "string" && timezone !== "" ? timezone : undefined
+  return useProjectTimezoneOf()(projectId)
 }
 
 /** Whether a surface's own module reads the API's rows now: on the Pilot, nothing is written or commanded through it before, nor after its load failed. */
@@ -220,14 +223,15 @@ export function useModuleReady(location: ModuleLocation): boolean {
   return useModuleRecords(location.workspaceId, location.moduleId).ready
 }
 
-/** The name a switched module's row goes by, from its server id; its id chip where the module has not loaded it. */
-export function useServerNames(location: ModuleLocation, prefix: string): (serverId: string) => string {
+/** The name a switched module's row goes by, from its server id: "…" while the module is still being read, "—" where it holds no such row or is not read for the role — never its id chip (#720). */
+export function useServerNames(location: ModuleLocation): (serverId: string) => string {
   const state = useServerModuleState(location.workspaceId, location.moduleId)
+  const unnamed = state !== null && (state.status === "idle" || state.status === "loading") ? NAME_AWAITED : NAME_UNKNOWN
   return (serverId) => {
     for (const [webId, id] of state?.serverIds ?? []) {
-      if (id === serverId) return state?.records.find((record) => record.id === webId)?.name ?? webId
+      if (id === serverId) return state?.records.find((record) => record.id === webId)?.name ?? unnamed
     }
-    return `${prefix}-${serverId}`
+    return unnamed
   }
 }
 
@@ -274,9 +278,10 @@ type Read<T> = { key: string; rows: T[] | null; problem: string | null }
  * again whenever `version` moves: the surface bumps it after each command or
  * write it sent, since a movement need not change anything the row shows
  * (a transfer between two warehouses keeps the status) nor its stamps.
- * Nothing until the row is on the API.
+ * Nothing until the row is on the API. A read that failed on the way is asked
+ * again first (`READ_RETRY_DELAYS_MS`).
  */
-export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, record: BusinessRecord, version: number | string, read: (client: ApiClient, serverId: string) => Promise<T[]>): { rows: T[] | null; problem: string | null } {
+export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, record: BusinessRecord, version: number | string, read: (client: ApiClient, serverId: string) => Promise<T[]>, { keepWhileReading = false }: { keepWhileReading?: boolean } = {}): { rows: T[] | null; problem: string | null } {
   const client = useApiClient()
   const serverId = useServerModuleState(workspaceId, moduleId)?.serverIds.get(record.id)
   const key = `${serverId ?? ""}|${version}`
@@ -284,13 +289,16 @@ export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, rec
   useEffect(() => {
     if (client === null || serverId === undefined) return
     let current = true
-    read(client, serverId).then(
-      (rows) => current && setState({ key, rows, problem: null }),
+    // A read failed on the way — no answer, a 5xx — is asked again before it is told, as a module's lists are (#679): the page's first reads go out together (#721).
+    askedAgain(() => read(client, serverId), () => current, READ_RETRY_DELAYS_MS).then(
+      (rows) => current && rows !== undefined && setState({ key, rows, problem: null }),
       (error: unknown) => current && setState({ key, rows: null, problem: problemSentence(problemOfError(error)) }),
     )
     return () => {
       current = false
     }
   }, [client, key, read, serverId])
-  return state.key === key ? { rows: state.rows, problem: state.problem } : { rows: null, problem: null }
+  if (state.key === key) return { rows: state.rows, problem: state.problem }
+  // A read again of the same row may keep showing what the last read answered until it lands, so a table watched on a cadence does not blank on every read.
+  return keepWhileReading && state.rows !== null && state.key.startsWith(`${serverId ?? ""}|`) ? { rows: state.rows, problem: null } : { rows: null, problem: null }
 }

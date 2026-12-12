@@ -176,13 +176,13 @@ function bookedAhead(parties: readonly PropertyPartyHeld[], today: string, conte
   if (changes.length === 0) return undefined
   changes.sort((left, right) => (left.day === right.day ? (left.verb < right.verb ? 1 : -1) : left.day < right.day ? -1 : 1))
   const named = entriesOf(changes.map((change) => ({ id: change.party.customerId, role: change.party.role })), CUSTOMER_CHIP, context)
-  return changes.map((change, index) => `${named[index].name ?? named[index].webId} ${change.verb} as ${ROLE_WORDS[change.party.role]} on ${change.day}`).join(" · ")
+  return changes.map((change, index) => `${named[index].label} ${change.verb} as ${ROLE_WORDS[change.party.role]} on ${change.day}`).join(" · ")
 }
 
-function roleFacts<Role extends string>(entries: readonly { webId: string; name?: string; role: Role }[], roles: readonly Role[], labels: Readonly<Record<Role, string>>): Record<string, string> {
+function roleFacts<Role extends string>(entries: readonly { webId: string; label: string; role: Role }[], roles: readonly Role[], labels: Readonly<Record<Role, string>>): Record<string, string> {
   const facts: Record<string, string> = {}
   for (const role of roles) {
-    const holders = entries.filter((entry) => entry.role === role).map((entry) => entry.name ?? entry.webId)
+    const holders = entries.filter((entry) => entry.role === role).map((entry) => entry.label)
     if (holders.length > 0) facts[labels[role]] = holders.join(" · ")
   }
   return facts
@@ -226,7 +226,7 @@ export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> 
     const projectRow = context.resolve.byServerId(property.projectId)
     const today = todayIn(context, projectRow === undefined ? undefined : typed(projectRow, "timezone"))
     const parties = entriesOf(property.parties.filter((party) => periodOn(party, today) !== "upcoming").map((party) => ({ id: party.customerId, role: party.role })), CUSTOMER_CHIP, context)
-    const holders = (role: PropertyParty["role"]) => parties.filter((party) => party.role === role).map((party) => party.name ?? party.webId)
+    const holders = (role: PropertyParty["role"]) => parties.filter((party) => party.role === role).map((party) => party.label)
     const owners = holders("owner").join(", ")
     const payers = holders("payer").join(", ")
     return {
@@ -246,7 +246,7 @@ export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> 
         ...roleFacts(parties, PROPERTY_PARTY_ROLES, PARTY_ROLE_LABELS),
         ...withFact("Booked ahead", bookedAhead(property.parties, today, context)),
       },
-      related: distinct(parties.map((party) => party.name ?? party.webId)),
+      related: distinct(parties.map((party) => party.label)),
       allowedTransitions: transitionsFrom(PROPERTY_STATUSES, property.status),
       projectIds: [project.webId],
       recordKind: PROPERTY_RECORD_KIND,
@@ -417,12 +417,12 @@ export const propertyGroupAdapter: ResourceAdapter<PropertyGroup, unknown, Group
     const purpose = GROUP_PURPOSE_LABELS[group.purpose]
     return {
       name: group.name,
-      context: responsible === undefined ? purpose : `${purpose} · ${responsible.name ?? responsible.webId}`,
+      context: responsible === undefined ? purpose : `${purpose} · ${responsible.label}`,
       status: statusLabel(group.status),
       value: countLabel(members.length, "property", "properties"),
       facts: {
         Purpose: purpose,
-        ...(responsible === undefined ? {} : { "Responsible customer": responsible.name ?? responsible.webId }),
+        ...(responsible === undefined ? {} : { "Responsible customer": responsible.label }),
         ...(project.name === undefined ? {} : { Project: project.name }),
         ...roleFacts(members, PROPERTY_GROUP_MEMBER_ROLES, GROUP_MEMBER_FACTS),
       },
@@ -531,7 +531,7 @@ export const sharedPointAdapter: ResourceAdapter<SharedCollectionPoint, unknown,
         ...(point.driverInstructions ? { "Driver instructions": point.driverInstructions } : {}),
         Billing: BILLING_MODE_LABELS[point.billingMode],
         ...(point.eligibilityDistanceM === null ? {} : { Eligibility: `Within ${point.eligibilityDistanceM} m` }),
-        ...(responsible === undefined ? {} : { "Responsible customer": responsible.name ?? responsible.webId }),
+        ...(responsible === undefined ? {} : { "Responsible customer": responsible.label }),
         ...(project.name === undefined ? {} : { Project: project.name }),
         ...roleFacts(members, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER_FACTS),
       },

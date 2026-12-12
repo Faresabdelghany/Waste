@@ -172,3 +172,21 @@ export function problemSentence(problem: LabelledProblem): string {
   if (errors.length === 0) return lead
   return lead === BODY_INVALID ? errors.join("; ") : `${lead} — ${errors.join("; ")}`
 }
+
+/** What a person is told when a save failed on the server's side or on the way: nothing they typed was wrong, and the same save may go again (#727). */
+export const SERVER_UNREACHED = "The server could not be reached; try again"
+
+/** Whether a problem is the server's failure, not a refusal of what was sent: a 5xx, or a request the API never answered (`isUnanswered`). */
+export function isServerFailure(problem: Problem): boolean {
+  return problem.status >= 500 || isUnanswered(problem)
+}
+
+/**
+ * The one sentence a failed save, command or read is told by (#727): the
+ * API's own sentence for a refusal it wrote (`problemSentence`), and
+ * `SERVER_UNREACHED` for a 5xx, no answer, or an answer that was no problem —
+ * a proxy's plain text is never the reason, and neither is a 500's title.
+ */
+export function failureSentence(problem: LabelledProblem): string {
+  return isServerFailure(problem) ? SERVER_UNREACHED : problemSentence(problem)
+}

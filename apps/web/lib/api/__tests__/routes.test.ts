@@ -26,10 +26,11 @@ import { driverAdapter, vehicleAdapter } from "../records/fleet"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { depotAdapter, unloadingStationAdapter } from "../records/places"
-import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
+import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -184,10 +185,11 @@ describe("a route", () => {
     })
   })
 
-  test("names its references by id chip until their modules load, and its scheme by the scheme's web id", () => {
+  test("names its references by — where nothing is read, keeps their ids for the wire, and its scheme by the scheme's web id", () => {
     const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
-    assert.equal(record.facts.Vehicle, `vehicle-${wh24.id}`)
-    assert.equal(record.facts.Driver, `driver-${mads.id}`)
+    assert.equal(record.facts.Vehicle, NAME_UNKNOWN)
+    assert.equal(record.facts.Driver, NAME_UNKNOWN)
+    assert.equal(record.owner, NAME_UNKNOWN)
     assert.equal(record.submittedValues?.vehicleId, `vehicle-${wh24.id}`)
     assert.equal(record.submittedValues?.driverId, `driver-${mads.id}`)
     assert.equal(record.submittedValues?.depotId, `depot-${nordhavn.id}`)
@@ -478,6 +480,50 @@ describe("the route's commands", () => {
     if (outcome.kind !== "done") return
     assert.equal(outcome.record.id, record.id)
     assert.equal(outcome.record.facts.Driver, "Freja Nielsen")
+  })
+
+  test("an assign answered while the store cannot name the scheme keeps the scheme the row named, its line and its planning area (#723)", async () => {
+    const schemeRecord: BusinessRecord = { ...projectRecord, id: `scheme-${schemeId}`, name: "RS-Central · Week A", recordKind: "Route Scheme", facts: { "Planning area": "Indre By Operations" } }
+    const withSchemes: ServerRecordsState = new Map([...state, ["route-studio.schemes", loaded({ records: [schemeRecord], serverIds: new Map([[schemeRecord.id, schemeId]]) }, 1)]])
+    const named = recordFrom(routeAdapter, planned, context(resolverOver(withSchemes)))
+    const held = loaded({ records: [named], serverIds: new Map([[named.id, planned.id]]) }, 1)
+    const { fetch } = scripted([() => json(detailOf({ ...planned, planned: { ...planned.planned, driverId: freja.id } }))])
+    // The schemes are not in the store as the answer lands: the row's own naming stands rather than "its route scheme".
+    const outcome = await commandRecord(clientOver(fetch), routesModule, held, named, ASSIGN_ROUTE, { driverId: frejaRecord.id }, options)
+    assert.equal(outcome.kind, "done")
+    if (outcome.kind !== "done") return
+    assert.equal(outcome.record.facts.Driver, "Freja Nielsen")
+    assert.equal(outcome.record.facts["Route scheme"], "RS-Central · Week A")
+    assert.equal(outcome.record.facts.Area, "Indre By Operations")
+    assert.equal(outcome.record.context, "Copenhagen Central · Indre By Operations")
+    assert.equal(outcome.record.description, "Generated from RS-Central · Week A for 2026-10-01.")
+    // A row that named another scheme, or none, lends nothing.
+    const elsewhere = recordFrom(routeAdapter, { ...planned, routeSchemeId: "01a0d2a4-a280-7016-8000-000000000009" }, { ...context(), replacing: named })
+    assert.equal(elsewhere.facts["Route scheme"], undefined)
+    assert.equal(recordFrom(routeAdapter, planned, context()).description, "Generated from its route scheme for 2026-10-01.", "a module's read names only what the store holds")
+  })
+
+  test("Assign lists a vehicle with no compartment for a fraction the open stops collect disabled, saying why, and keeps the route's own vehicle pickable (#723)", () => {
+    const glass = "01a0d2a4-a280-7005-8000-000000000002"
+    const glassOnly = recordFrom(vehicleAdapter, { ...wh31, id: "01a0d2a4-a280-7013-8000-000000000003", callsign: "WH-40", registration: "CN 42 040", compartments: [{ ...compartment, wasteFractionIds: [glass], wasteFractionNames: ["Glass"] }] }, { ...noResolve, resolve: resolverOver(organisationState()) })
+    const anything = recordFrom(vehicleAdapter, { ...wh31, id: "01a0d2a4-a280-7013-8000-000000000004", callsign: "WH-41", registration: "CN 42 041", compartments: [{ ...compartment, wasteFractionIds: [], wasteFractionNames: [] }] }, { ...noResolve, resolve: resolverOver(organisationState()) })
+    const vehicles = [wh24Record, wh31Record, glassOnly, anything]
+    const options = vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · Active` }))
+    const stop = { service: "empty" as const, status: "planned" as const, wasteFractionId: residual.id, wasteFractionName: "Residual" }
+    const offered = assignVehicleOptions(options, vehicles, [stop, { ...stop, service: "deliver" as const, wasteFractionId: glass, wasteFractionName: "Glass" }])
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [options[0].label, false],
+        [options[1].label, false],
+        [`${options[2].label} — WH-40 has no compartment for Residual`, true],
+        [options[3].label, false],
+      ],
+      "a delivery loads nothing, and a vehicle whose compartments name no fraction carries any",
+    )
+    assert.equal(assignVehicleOptions(options, vehicles, [stop], glassOnly.id)[2].disabled, undefined, "the route's own vehicle stays pickable")
+    assert.deepEqual(assignVehicleOptions(options, vehicles, undefined), options, "nothing is judged until the stops are read")
+    assert.deepEqual(assignVehicleOptions(options, vehicles, [{ ...stop, status: "completed" as const }]), options, "a stop done is not the vehicle's to serve")
   })
 
   test("dispatch posts no body, and the route is Ready", async () => {

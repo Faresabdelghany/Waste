@@ -39,6 +39,7 @@ import { driverAdapter } from "../records/fleet"
 import { routeAdapter, routesWindowFrom } from "../records/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -204,24 +205,24 @@ describe("a pickup", () => {
     assert.deepEqual([addressOnly.facts.Address, addressOnly.facts["Added by"], addressOnly.facts["Container ID"]], ["Parkvej 18, 2100 København Ø", "The office", undefined])
     assert.equal(addressOnly.submittedValues?.containerId, undefined)
     assert.deepEqual([addressOnly.submittedValues?.propertyId, addressOnly.submittedValues?.origin], [parkvej.id, "office"])
-    assert.match(addressOnly.description, /^A stop the office added to its route, at an address with no container/)
-    assert.equal(recordFrom(pickupAdapter, { ...second, containerId: null, origin: "office" }, context()).name, `Stop 2 · property-${second.propertyId}`)
+    assert.equal(addressOnly.description, "Parkvej 18, 2100 København Ø · Added by the office", "where it is, then who added it")
+    assert.equal(recordFrom(pickupAdapter, { ...second, containerId: null, origin: "office" }, context()).name, `Stop 2 · ${NAME_AWAITED}`)
     const officeContainer = recordFrom(pickupAdapter, { ...second, origin: "office" }, context())
     assert.deepEqual([officeContainer.name, officeContainer.facts["Added by"], officeContainer.facts.Address], ["Stop 2 · BIN-66420", "The office", undefined])
     assert.equal(recordFrom(pickupAdapter, second, context()).facts["Added by"], undefined, "a generated stop says nothing of the kind")
   })
 
-  test("a delivery says its subscription, a removal its warehouse, a swap its replacement and its warehouse, by id chip until their modules load (O3b of #290)", () => {
+  test("a delivery says its subscription, a removal its warehouse, a swap its replacement and its warehouse, unnamed until their modules load, never by id chip (O3b of #290)", () => {
     const subscription = "01a0d2a4-a280-7021-8000-000000000001"
     const warehouse = "01a0d2a4-a280-7009-8000-000000000001"
     const office = { ...second, origin: "office" } as const
     const delivery = recordFrom(pickupAdapter, { ...office, service: "deliver", subscriptionId: subscription }, context())
-    assert.deepEqual([delivery.facts.Type, delivery.facts.Subscription, delivery.facts["Back to warehouse"], delivery.facts.Replacement], ["Delivery", `subscription-${subscription}`, undefined, undefined])
+    assert.deepEqual([delivery.facts.Type, delivery.facts.Subscription, delivery.facts["Back to warehouse"], delivery.facts.Replacement], ["Delivery", NAME_AWAITED, undefined, undefined])
     const removal = recordFrom(pickupAdapter, { ...office, service: "remove", warehouseId: warehouse }, context())
-    assert.deepEqual([removal.facts.Type, removal.facts.Subscription, removal.facts["Back to warehouse"]], ["Removal", undefined, `warehouse-${warehouse}`])
+    assert.deepEqual([removal.facts.Type, removal.facts.Subscription, removal.facts["Back to warehouse"]], ["Removal", undefined, NAME_AWAITED])
     const swap = recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: bin44831.id }, context())
-    assert.deepEqual([swap.facts.Type, swap.facts.Replacement, swap.facts["Back to warehouse"]], ["Swap", "BIN-44831", `warehouse-${warehouse}`])
-    assert.equal(recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: subscription }, context()).facts.Replacement, `asset-${subscription}`, "a replacement the store has not loaded is its id chip")
+    assert.deepEqual([swap.facts.Type, swap.facts.Replacement, swap.facts["Back to warehouse"]], ["Swap", "BIN-44831", NAME_AWAITED])
+    assert.equal(recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: subscription }, context()).facts.Replacement, NAME_UNKNOWN, "a replacement the read containers do not hold is unnamed, never its id chip")
   })
 
   test("a decided stop says when, on the project's clock, and why it was missed", () => {
@@ -269,9 +270,9 @@ describe("a pickup", () => {
     assert.deepEqual([unread.facts["Container Type"], unread.facts.Driver], [undefined, undefined], "nothing to say before the containers and the routes are read")
   })
 
-  test("keeps its route and container by id chip until their modules load, and shows no route it cannot name", () => {
+  test("keeps its route and container by id until their modules load, and names neither by it (#720), and shows no route it cannot name", () => {
     const record = recordFrom(pickupAdapter, second, context(NOTHING_RESOLVED))
-    assert.equal(record.name, `Stop 2 · asset-${bin66420.id}`)
+    assert.equal(record.name, `Stop 2 · ${NAME_UNKNOWN}`)
     assert.equal(record.facts.Route, undefined)
     assert.equal(record.submittedValues?.routeId, `route-${route.id}`)
     assert.equal(record.submittedValues?.containerId, `asset-${bin66420.id}`)
@@ -479,17 +480,17 @@ describe("a stop the store cannot name (#700)", () => {
     assert.equal(record.name, "Stop 2 · Jagtvej 101, 2200 København N")
   })
 
-  test("the store's records still name it first, and a command's answer, which carries no names, keeps the chip it had", () => {
+  test("the store's records still name it first, and a command's answer, which carries no names, says — rather than an id chip", () => {
     assert.equal(recordFrom(pickupAdapter, { ...second, ...names, containerLabel: "STALE" }, context()).name, "Stop 2 · BIN-66420")
-    assert.equal(recordFrom(pickupAdapter, second, noResolve()).name, `Stop 2 · asset-${bin66420.id}`)
+    assert.equal(recordFrom(pickupAdapter, second, noResolve()).name, `Stop 2 · ${NAME_UNKNOWN}`)
   })
 
-  test("a route's page calls a stop by the store's row, else by the route's read, else by its chip", () => {
+  test("a route's page calls a stop by the store's row, else by the route's read, else —", () => {
     const held = (serverId: string) => (serverId === bin66420.id ? "BIN-66420 (held)" : undefined)
     assert.equal(stopCalled({ ...second, ...names }, held), "BIN-66420 (held)")
     assert.equal(stopCalled({ ...second, ...names }, () => undefined), "BIN-66420")
     assert.equal(stopCalled({ ...second, ...names, containerId: null, containerLabel: null }, () => undefined), "Jagtvej 101, 2200 København N")
-    assert.equal(stopCalled(second, () => undefined), `asset-${bin66420.id}`)
+    assert.equal(stopCalled(second, () => undefined), NAME_UNKNOWN)
     assert.equal(stopCalled({ ...second, containerId: null, propertyId: null, sharedCollectionPointId: null }, () => undefined), "A stop with no place")
   })
 })

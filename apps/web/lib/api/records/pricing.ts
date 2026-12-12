@@ -42,6 +42,7 @@
 // asks `GET /price-lists/:id/resolve`, whose verdicts the dialog shows.
 import type { Product } from "@waste/contracts/catalogue"
 import { FREE_DAYS_MAX, HIRE_UNIT } from "@waste/domain/finance/hire"
+import { PRODUCT_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import type { PriceList, PriceListCreate, PriceListPatch, PriceListRow, PriceResolution, PriceResolveQuery } from "@waste/contracts/price-lists"
 import { CUSTOMER_KINDS, PRODUCT_KINDS, PRODUCT_STATUSES, PRODUCT_UNITS, type CustomerKind, type ProductKind, type ProductStatus, type ProductUnit } from "@waste/domain/registry/vocabulary"
 
@@ -70,7 +71,7 @@ import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/do
 import { SLUG_PATTERN } from "@waste/domain/text"
 
 import { create, get, listAll, patch, withQuery } from "../client"
-import { NOTHING_RESOLVED, patchOf, type Client, type MappingContext, type Resolver, type ResourceAdapter, type ServerModule } from "./adapter"
+import { NOTHING_RESOLVED, patchOf, type Client, type MappingContext, type Resolver, type ResourceAdapter, type ServerModule, transitionLabels } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { planningAreaAdapter } from "./planning"
@@ -89,8 +90,8 @@ export const CODE_REFUSAL = "A code is letters, digits and single hyphens, such 
 export const LIST_KEY_REFUSAL = "A list keeps its code and its currency: its rows are quoted in them"
 export const ROW_KEY_REFUSAL = "A row keeps its list, its product, its conditions and its start: end it and add another"
 
-/** The transitions a product offers, by its wire status: a draft is put on sale, an active one withdrawn, an inactive one offered again. */
-export const PRODUCT_TRANSITIONS: Readonly<Record<ProductStatus, readonly string[]>> = { draft: ["Active"], active: ["Inactive"], inactive: ["Active"] }
+/** The transitions a product offers, by its wire status, as the domain's lifecycle says (#726): a draft is put on sale, an active one withdrawn, an inactive one offered again. */
+export const PRODUCT_TRANSITIONS: Readonly<Record<ProductStatus, readonly string[]>> = transitionLabels(PRODUCT_LIFECYCLE)
 
 const SLUG = new RegExp(SLUG_PATTERN)
 
@@ -236,6 +237,7 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
   auditTable: "product",
   owns: isProductRecord,
   statuses: PRODUCT_STATUSES,
+  lifecycle: PRODUCT_LIFECYCLE,
   list: async (client) => {
     const [products, prices] = await Promise.all([listAll<Product>(client, "/products"), defaultPrices(client)])
     // Without the lists, a product reads its default price from the rows the store holds, as after a write.
@@ -254,7 +256,7 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
       id,
       name: product.name,
       // Its project too: each project keeps its own catalogue, so "All permitted projects" lists one product per project under one name.
-      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.name ?? project.webId}`,
+      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.label}`,
       status: statusLabel(product.status),
       value: defaultPriceOf(product, id, project.webId, context),
       description: product.invoiceName === null ? "No invoice name yet: an invoice line reads the product's own name." : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,
@@ -464,7 +466,7 @@ export const priceRowAdapter: ResourceAdapter<PriceListRow, RowWrite> = {
     const product = referenced(context, PRODUCT_PREFIX, row.productId)
     const productRecord = context.resolve.byServerId(row.productId)
     const unit = oneOf(PRODUCT_UNITS, productRecord === undefined ? undefined : typed(productRecord, "priceUnit"))
-    const productName = product.name ?? product.webId
+    const productName = product.label
     const listName = list?.name ?? webIdOf(PRICE_LIST_PREFIX, row.priceListId)
     const condition = (prefix: string, serverId: string | null) => (serverId === null ? undefined : { id: webIdVia(context, prefix, serverId), name: nameVia(context, prefix, serverId) })
     const area = condition(AREA_PREFIX, row.planningAreaId)

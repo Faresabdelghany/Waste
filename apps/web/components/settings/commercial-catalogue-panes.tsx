@@ -45,7 +45,7 @@ import { dayIn } from "@/lib/format/clock"
 
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { isPriceListRecord, isPriceRowRecord, PRICE_ROWS_MODULE, PRODUCT_PREFIX, PRODUCTS_MODULE } from "@/lib/data/commercial"
+import { isPriceListRecord, isPriceRowRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { createPriceListRecord, createProductRecord, formValuesOf, PRICE_LIST_FORM, priceListEditForm, PRODUCT_FORM, productEditForm, productFormValues, updatePriceListRecord, updateProductRecord } from "@/lib/data/commercial-forms"
 import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 
@@ -209,7 +209,7 @@ function ApplyListIndex({ list, onClose }: { list: BusinessRecord; onClose: () =
   const { refreshModule } = useBusinessRecordStore()
   const state = useServerModuleState(PRICE_ROWS_MODULE.workspaceId, PRICE_ROWS_MODULE.moduleId)
   const rowOf = useRecordsByServerId(PRICE_ROWS_MODULE)
-  const productName = useServerNames(PRODUCTS_MODULE, PRODUCT_PREFIX)
+  const productName = useServerNames(PRODUCTS_MODULE)
   const projectOf = useProjectRecords()
   const project = projectOf(list.projectIds?.[0])
   const serverId = state?.serverIds.get(list.id)

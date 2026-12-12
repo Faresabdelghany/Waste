@@ -127,8 +127,8 @@ export function StationBalesSection({ record, version }: { record: BusinessRecor
   const grants = useGrants()
   const reads = mayTake(grants, { module: BALES_MODULE, action: "view" })
   const bales = useRowHistory(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId, record, version, reads ? stationCommodityStock : nothing)
-  const gradeName = useServerNames(MASTER_DATA_MODULE, "commodity-grade")
-  const projectName = useServerNames(ORGANISATION_MODULE, "project")
+  const gradeName = useServerNames(MASTER_DATA_MODULE)
+  const projectName = useServerNames(ORGANISATION_MODULE)
   if (!reads) return null
   return (
     <>

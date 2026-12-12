@@ -112,13 +112,15 @@ export type RecordStoreState = {
   /** Whether the session's load is still reading its modules: a module read again for what it read waits for it, since a module the load has yet to read may answer what the mapping missed. */
   loading: ExternalStore<boolean>
   /**
-   * The module the page in front of the person shows, by key, or null: the
-   * session's load reads it next (`loadSlots`, #707), so its list does not
-   * wait for every module ahead of it in SERVER_MODULES. Set by the workspace
+   * The modules the page in front of the person shows, by key, in the page's
+   * order, or none: the session's load reads them next (`loadSlots`, #707),
+   * so their lists do not wait for every module ahead of them in
+   * SERVER_MODULES. A list page names its own module; Map Planning names
+   * every module the map is drawn from. Set by the workspace
    * (`useLoadFirst`); optional, so a context built without one reads in
    * SERVER_MODULES' order.
    */
-  loadFirst?: ExternalStore<string | null>
+  loadFirst?: ExternalStore<readonly string[]>
 }
 
 export type RecordStoreContext = RecordStoreState & { notices: RecordStoreNotices }
@@ -166,7 +168,7 @@ export function createRecordStore(notices: RecordStoreNotices): RecordStore {
     generation: createExternalStore(0),
     sessionSignal: createExternalStore<AbortSignal | null>(null),
     loading: createExternalStore(false),
-    loadFirst: createExternalStore<string | null>(null),
+    loadFirst: createExternalStore<readonly string[]>([]),
     notices,
   }
   return {
@@ -212,7 +214,7 @@ function reportRead(context: RecordStoreContext, module: ServerModule, problem: 
  * the current client at the moment it is sent. No session (signed out,
  * adapter off, expired and not refreshed) empties them. The switched modules'
  * lists are asked for a few at a time (`LOAD_READS_IN_FLIGHT`, #649), the
- * page's own module first after the organisation (`loadSlots`, #707), and land
+ * page's own modules first after the organisation (`loadSlots`, #707), and land
  * in the order they went out, each mapped once the one before it has landed, so
  * a later module's mapping resolves the earlier ones' rows (a user names its
  * role and its projects) as when they were read one after the other; a
@@ -247,19 +249,22 @@ export const LOAD_READS_IN_FLIGHT = 3
  * The session load's slots (#649) and the order its modules take them in
  * (#707). At most `size` modules' lists are out at once; when a slot frees,
  * the next module to take it is the organisation while it waits — its
- * projects scope and label every other module's rows —, then the module the
- * page in front of the person shows (`first`, read as the slot frees, so a
- * page opened while the load is under way is next), then the rest in the
- * order they asked, SERVER_MODULES'. A module is mapped once the module that
- * took a slot before it has landed (`turn`), as when they were read one after
- * the other, so a list on the Pilot waits for the organisation and the reads
- * already out, not for every module ahead of it. A row the page's module
- * names in a module not yet read is found once that module lands, when the
- * store reads the page's module again (`readsChanged`), as for any module
- * read before one it names: the order decides how many reads a load takes,
- * never which rows it ends up showing.
+ * projects scope and label every other module's rows —, then the first still
+ * waiting of the modules `first` names, in its order (`readFirst`: the
+ * modules the page in front of the person shows, then the modules their
+ * mappings wait on; read as the slot frees, so a page opened while the load
+ * is under way is next), then the rest in the order they asked,
+ * SERVER_MODULES'. A named module the load does not read is passed over. A
+ * module is mapped once the module that took a slot before it has landed
+ * (`turn`), as when they were read one after the other, so a list on the
+ * Pilot waits for the organisation and the reads already out, not for every
+ * module ahead of it. A row a page's module names in a module not yet read is
+ * found once that module lands, when the load maps the page's module again
+ * from its lists (`startSession`'s `landedWith`), as for any module read
+ * before one it names: the order decides how many reads a load takes and how
+ * soon a page is whole, never which rows it ends up showing.
  */
-export function loadSlots(size: number, first: () => string | null) {
+export function loadSlots(size: number, first: () => readonly string[]) {
   const organisation = moduleKeyOf(organisationModule.workspaceId, organisationModule.moduleId)
   let out = 0
   let draining = false
@@ -268,9 +273,9 @@ export function loadSlots(size: number, first: () => string | null) {
   const settled = new Map<string, Promise<unknown>>()
   /** Every module's turn: the read of the one that took a slot before it, settled. */
   let lastTaken: Promise<unknown> = Promise.resolve()
+  const waitingAt = (key: string) => waiting.findIndex((entry) => entry.key === key)
   const next = () => {
-    const focused = first()
-    const at = [waiting.findIndex((entry) => entry.key === organisation), waiting.findIndex((entry) => entry.key === focused), 0].find((index) => index >= 0) ?? 0
+    const at = [organisation, ...first()].map(waitingAt).find((index) => index >= 0) ?? 0
     const [taken] = waiting.splice(at, 1)
     turns.get(taken.key)?.(lastTaken)
     lastTaken = settled.get(taken.key) ?? Promise.resolve()
@@ -309,6 +314,38 @@ export function loadSlots(size: number, first: () => string | null) {
           }
         }),
   }
+}
+
+/** The modules holding each kind of row, by the kind's web prefix (`vehicle`, `depot`): a kind a mapping looked up and missed names the module it waits on. */
+export function modulesByPrefix(modules: readonly ServerModule[]): ReadonlyMap<string, readonly string[]> {
+  const byPrefix = new Map<string, string[]>()
+  for (const module of modules) {
+    const key = moduleKeyOf(module.workspaceId, module.moduleId)
+    for (const { prefix } of module.resources) {
+      const keys = byPrefix.get(prefix) ?? []
+      if (!keys.includes(key)) byPrefix.set(prefix, [...keys, key])
+    }
+  }
+  return byPrefix
+}
+
+/**
+ * The modules the session's load reads first (#707), in order: the page's
+ * (`loadFirst`), then — once one of them has mapped — the modules holding the
+ * kinds its mapping looked up and found nowhere (`MappingReads.missed`'s
+ * prefixes: a route's vehicle, driver and scheme), and theirs in turn (the
+ * scheme's planning area), so the rows a page shows are named as soon as
+ * those land rather than after every module ahead of them in SERVER_MODULES.
+ * Nothing declares what a module reads: its own mapping says so.
+ */
+export function readFirst(page: readonly string[], state: ServerRecordsState, byPrefix: ReadonlyMap<string, readonly string[]>): string[] {
+  const order = [...new Set(page)]
+  for (let at = 0; at < order.length; at += 1) {
+    for (const prefix of state.get(order[at])?.reads?.missed.prefixes ?? []) {
+      for (const key of byPrefix.get(prefix) ?? []) if (!order.includes(key)) order.push(key)
+    }
+  }
+  return order
 }
 
 /** How a session's load is run; a test hands its own waits. */
@@ -354,24 +391,46 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
     })
     // Every module's read is queued at once, so a read again after a command
     // (Issue #198) still follows the load's read of its module. The lists go
-    // out a few at a time (#649), the page's module the first after the
+    // out a few at a time (#649), the page's modules the first after the
     // organisation (#707), and each module is mapped only once the one that
     // went out before it has landed, as when they were read one after the other.
-    const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => context.loadFirst?.getSnapshot() ?? null)
+    const byPrefix = modulesByPrefix(modules)
+    const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => readFirst(context.loadFirst?.getSnapshot() ?? [], server.getSnapshot(), byPrefix))
     const landed = new Set<string>()
     const reads: { module: ServerModule; read: Promise<Problem | null> }[] = []
     modules.forEach((module, index) => {
       const key = moduleKeyOf(module.workspaceId, module.moduleId)
-      // The page's module, mapped before modules ahead of it in SERVER_MODULES
-      // had landed, is mapped again from the same lists once they all have
-      // (#707): its rows then read as they would have in that order, and the
-      // store has no reason to send its read a second time.
+      // A module mapped before modules ahead of it in SERVER_MODULES had
+      // landed — a page's, or one it waits on — is mapped again from the same
+      // lists (#707): as soon as a module its mapping read lands under it
+      // (`readsChanged`: the vehicle a route names, the scheme its area is
+      // read off), and once more when every module ahead of it has, so its
+      // rows read as they would have in that order and the store has no
+      // reason to send its read a second time. Each only while the store
+      // holds the module as the last of them left it (`remapModule`).
       const ahead = reads.map((earlier) => earlier.read.catch(() => null))
       const landedWith = (lists: ModuleLists, mapped: ModuleState) => {
         landed.add(key)
         if (modules.slice(0, index).every((earlier) => landed.has(moduleKeyOf(earlier.workspaceId, earlier.moduleId)))) return
+        let held = mapped
+        const remap = () => {
+          held = remapModule(server, module, lists, held) ?? held
+        }
+        // Looked at once the store's change is done, never inside it: a remap is a change of its own.
+        let looking = false
+        const unsubscribe = server.subscribe(() => {
+          if (looking) return
+          looking = true
+          queueMicrotask(() => {
+            looking = false
+            const state = server.getSnapshot()
+            if (!alive() || state.get(key) !== held) unsubscribe()
+            else if (readsChanged(state, key).length > 0) remap()
+          })
+        })
         void Promise.all(ahead).then(() => {
-          if (alive()) remapModule(server, module, lists, mapped)
+          unsubscribe()
+          if (alive()) remap()
         })
       }
       const read = enqueue(context.pendingReads, key, () =>

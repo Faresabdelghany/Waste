@@ -28,6 +28,7 @@
 // Archived, which the API has no column for, so the store refuses a move
 // there before the API sees it and the workspace offers neither.
 import type { Customer } from "@waste/contracts/customers"
+import { CUSTOMER_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import { CUSTOMER_STATUSES } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
@@ -87,6 +88,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
   // Both prefixes, and nothing else the module could hold.
   owns: (record) => customerKindOf(record) !== undefined,
   statuses: CUSTOMER_STATUSES,
+  lifecycle: CUSTOMER_LIFECYCLE,
   list: (client) => listAll<Customer>(client, "/customers"),
   toRecord: (customer) => {
     const prefix = CUSTOMER_PREFIXES[customer.kind]

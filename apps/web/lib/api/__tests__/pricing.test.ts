@@ -28,6 +28,7 @@ import { explainPrice, explainQuery, priceListAdapter, priceRowAdapter, priceRow
 import { customerAdapter } from "../records/registry"
 import { loaded, loadModule, resolverOver, spellsStatus, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -193,14 +194,14 @@ describe("the products module", () => {
     assert.equal(recordFrom(productAdapter, bulky, context(pricedState)).value, "Unpriced")
   })
 
-  test("says a product without a VAT rate has none, since its events block on it, and names an unloaded master row by its id chip", () => {
+  test("says a product without a VAT rate has none, since its events block on it, and names an unloaded master row by …, never its id chip (#720)", () => {
     const record = recordFrom(productAdapter, xmas, context())
     assert.equal(record.facts.VAT, "Not set: its events block until it has one")
     assert.equal(record.status, "Draft")
     assert.deepEqual(record.allowedTransitions, ["Active"])
     assert.equal(record.submittedValues?.vatPercent, undefined)
     const chipped = recordFrom(productAdapter, res240, context(new Map([["configure.organization", state.get("configure.organization")!]])))
-    assert.equal(chipped.facts["Waste fraction"], `fraction-${residual.id}`)
+    assert.equal(chipped.facts["Waste fraction"], NAME_AWAITED)
   })
 
   test("offers the transitions the wire's three statuses take, and the store spells each", () => {

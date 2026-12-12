@@ -65,9 +65,11 @@ export function toAlertRecord(alert: Alert, context: MappingContext): RecordFiel
   const timezone = projectRecord === undefined ? undefined : typed(projectRecord, "timezone")
   // A vehicle by its callsign, as the routes and the map name one.
   const nameOf = (prefix: string, serverId: string) => (prefix === "vehicle" ? callsignOf(nameVia(context, prefix, serverId)) : nameVia(context, prefix, serverId))
-  const subjects = ALERT_SUBJECTS.flatMap(([key, prefix, fact]) => (alert[key] === null ? [] : [{ key, fact, webId: webIdVia(context, prefix, alert[key] as string), name: nameOf(prefix, alert[key] as string) }]))
+  // Whether the store holds the subject: one it does not (a route older than the routes' window) is named by its id chip in the facts, never in the context line a person reads under the title.
+  const loaded = (prefix: string, serverId: string) => referenced(context, prefix, serverId).name !== undefined
+  const subjects = ALERT_SUBJECTS.flatMap(([key, prefix, fact]) => (alert[key] === null ? [] : [{ key, fact, webId: webIdVia(context, prefix, alert[key] as string), name: nameOf(prefix, alert[key] as string), loaded: loaded(prefix, alert[key] as string) }]))
   const ticket = alert.ticketId === null ? undefined : referenced(context, TICKET_PREFIX, alert.ticketId)
-  const ticketName = ticket === undefined ? undefined : (context.resolve.byServerId(alert.ticketId as string)?.facts[TICKET_NUMBER_FACT] ?? ticket.name ?? ticket.webId)
+  const ticketName = ticket === undefined ? undefined : (context.resolve.byServerId(alert.ticketId as string)?.facts[TICKET_NUMBER_FACT] ?? ticket.label)
   const acknowledged = stamp(alert.acknowledgedAt, alert.acknowledgedBy, context, timezone)
   const resolved = stamp(alert.resolvedAt, alert.resolvedBy, context, timezone)
   const facts: Record<string, string> = {
@@ -87,7 +89,7 @@ export function toAlertRecord(alert: Alert, context: MappingContext): RecordFiel
   return {
     name: alert.title,
     // An overdue ticket's alert is about the ticket alone: its context is the ticket.
-    context: subjects.length === 0 ? (ticketName ?? "") : subjects.map((subject) => subject.name).join(" · "),
+    context: subjects.length === 0 ? (ticketName ?? "") : subjects.filter((subject) => subject.loaded).map((subject) => subject.name).join(" · "),
     status: statusLabel(alert.status),
     owner: alert.acknowledgedBy === null ? "Unacknowledged" : nameVia(context, "user", alert.acknowledgedBy),
     value: statusLabel(alert.severity),

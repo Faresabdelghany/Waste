@@ -17,6 +17,7 @@
 // a day gone by is refused.
 import type { DropOffPoint } from "@waste/contracts/drop-off-points"
 import type { OpeningException, WeeklyWindow } from "@waste/domain/resources/drop-off-points"
+import { DROP_OFF_POINT_LIFECYCLE } from "@waste/domain/resources/lifecycles"
 import { DROP_OFF_POINT_KINDS, DROP_OFF_POINT_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
@@ -90,6 +91,7 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
   auditTable: "drop_off_point",
   owns: hasPrefix(PREFIX),
   statuses: DROP_OFF_POINT_STATUSES,
+  lifecycle: DROP_OFF_POINT_LIFECYCLE,
   list: (client) => listAll<DropOffPoint>(client, "/drop-off-points"),
   toRecord: (point, context) => {
     const project = referenced(context, "project", point.projectId)

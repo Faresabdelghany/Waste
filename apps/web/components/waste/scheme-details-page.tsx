@@ -130,6 +130,7 @@ import {
 import { readableKey } from "@/lib/data/record-key"
 import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
+import { useProjectTimezone } from "@/components/platform/use-command-support"
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
@@ -214,9 +215,9 @@ export function SchemeDetailsPage({
     COLLECTION_CALENDARS_MODULE.moduleId,
   ).records
   const projects = useModuleRecords("configure", "organization").records
-  // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255).
-  const schemeProject = projects.find((project) => project.id === stringValueOf(record, "projectId"))
-  const generation = useSchemeGenerationRuns(record, schemeProject === undefined ? undefined : stringValueOf(schemeProject, "timezone"))
+  // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255), which a role without the organisation reads off `/me` (#721).
+  const schemeTimezone = useProjectTimezone(stringValueOf(record, "projectId"))
+  const generation = useSchemeGenerationRuns(record, schemeTimezone)
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId).records
   const allocations = useModuleRecords("fleet", "vehicle-planning").records
   const containers = useModuleRecords("resources", "containers").records
@@ -267,7 +268,7 @@ export function SchemeDetailsPage({
     schemeCanGenerateRoutes(record, today) && blockingIssues.length === 0
   const planAheadOn = isPlanAheadEnabled(record)
   // The day an archive or a new version is judged from: the project's, as the API judges it.
-  const projectToday = dayIn(new Date(), schemeProject === undefined ? undefined : stringValueOf(schemeProject, "timezone"))
+  const projectToday = dayIn(new Date(), schemeTimezone)
   const storedScheme = schemes.find((candidate) => candidate.id === record.id) ?? record
 
   // The scheme's generated routes, ordered by the date they operate on (D17).

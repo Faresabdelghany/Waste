@@ -50,6 +50,7 @@ import { displayLicenceClass, isLicenceClassToken, licenceRefusal } from "@waste
 import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DRIVER_STATUSES, EMPLOYMENT_TYPES, FUEL_TYPES, LICENCE_CLASSES, VEHICLE_KINDS, VEHICLE_OWNERSHIPS, VEHICLE_STATUSES } from "@waste/domain/resources/vocabulary"
 import { isIsoDate } from "@waste/domain/days"
+import { DRIVER_LIFECYCLE, VEHICLE_LIFECYCLE } from "@waste/domain/resources/lifecycles"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
@@ -241,6 +242,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
   // A fixture trailer's id carries `trailer-`; a server row is `vehicle-<uuid>` whatever its kind, its kind on the typed `resourceKind`.
   owns: (record) => ofKind("vehicle", ["Vehicle or trailer"])(record) || hasPrefix("trailer")(record),
   statuses: VEHICLE_STATUSES,
+  lifecycle: VEHICLE_LIFECYCLE,
   list: (client) => listAll<Vehicle>(client, "/vehicles"),
   toRecord: (vehicle, context) => {
     const project = referenced(context, "project", vehicle.projectId)
@@ -254,7 +256,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       const found = referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id)
       return { ...found, name: found.name ?? wireNames.get(id) }
     })
-    const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].name ?? fractions[index].webId]))
+    const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].label]))
     const fractionName = (id: string) => fractionNames.get(id) ?? id
     const fractionList = namesOf(fractions)
     const capacity = vehicle.capacityKg === null ? undefined : tonnes(vehicle.capacityKg)
@@ -271,7 +273,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       ...(vehicle.compartments.length === 0 ? {} : { Compartments: String(vehicle.compartments.length) }),
       ...(vehicle.fuel === null ? {} : { Fuel: fuelLabel(vehicle.fuel) }),
       "Required licence class": displayLicenceClass(vehicle.requiredLicenceClass),
-      ...(depot === undefined ? {} : { "Home depot": depot.name ?? depot.webId }),
+      ...(depot === undefined ? {} : { "Home depot": depot.label }),
       ...(vehicle.telematicsDeviceId === null ? {} : { Telematics: vehicle.telematicsDeviceId }),
       ...(project.name === undefined ? {} : { Project: project.name }),
     }
@@ -483,6 +485,7 @@ export const driverAdapter: ResourceAdapter<Driver> = {
   auditTable: "driver",
   owns: ofKind("driver", ["Driver workforce profile"]),
   statuses: DRIVER_STATUSES,
+  lifecycle: DRIVER_LIFECYCLE,
   list: (client) => listAll<Driver>(client, "/drivers"),
   toRecord: (driver, context) => {
     const project = referenced(context, "project", driver.projectId)
@@ -496,9 +499,9 @@ export const driverAdapter: ResourceAdapter<Driver> = {
       Employment: statusLabel(driver.employment),
       ...(driver.workforceReference === null ? {} : { "Workforce reference": driver.workforceReference }),
       ...(driver.licenceNumber === null ? {} : { "Licence number": driver.licenceNumber }),
-      ...(depot === undefined ? {} : { "Home depot": depot.name ?? depot.webId }),
+      ...(depot === undefined ? {} : { "Home depot": depot.label }),
       Shift: driver.shift === null ? "None on record" : shiftFact(driver.shift),
-      "App access": account === undefined ? "None" : (account.name ?? account.webId),
+      "App access": account === undefined ? "None" : (account.label),
       ...(project.name === undefined ? {} : { Project: project.name }),
     }
     return {

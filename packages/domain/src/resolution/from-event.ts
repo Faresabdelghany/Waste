@@ -25,7 +25,9 @@
 // that the proof or the note records, and makes nothing. A
 // `pickup-problem-reported` is a `reported-problem` on the stop it named, a
 // `route-problem-reported` one on the route, naming no stop; a
-// `command-rejected` is a `rejected-command`, the driver's. Which case the
+// `command-rejected` is a `rejected-command`, the driver's — but for a refused
+// `record-positions`, which the device sends on its own and the receipt
+// records (#719). Which case the
 // ticket then belongs to — the driver's open one a rejection folds into, the
 // stop's open one a stop's event folds into or supersedes — is `cases.ts` (§3, #258). The route's own events, the completions, the corrections and the
 // unloads are news nobody has to act on here — a `route-cancelled` makes
@@ -50,7 +52,7 @@
 // `occurredAt` is the event's, `dueAt` the project's SLA (O4 of #290), `createdBy` null
 // and `sourceEventId` the event's id, which `ticket_origin_shape` ties
 // together.
-import { CLOSING_REASONS, type ClosingReason, type OfficeCancelReasonCode, type PickupReason, type PickupService, type RouteCancelReasonCode } from "../execution/vocabulary"
+import { CLOSING_REASONS, type ClosingReason, type DriverCommandKind, type OfficeCancelReasonCode, type PickupReason, type PickupService, type RouteCancelReasonCode } from "../execution/vocabulary"
 import type { OutboxKind } from "../outbox/vocabulary"
 import { LABEL_MAX, PARAGRAPH_MAX } from "../text"
 import type { TicketKind, TicketPriority, TicketSource } from "./vocabulary"
@@ -143,6 +145,8 @@ export type RouteProblemFacts = {
 /** A rejected command as the worker reads it off the receipt. */
 export type CommandRejectedFacts = {
   kind: "command-rejected"
+  /** The kind of command the device sent: a refused `record-positions` is no case (#719). */
+  command: DriverCommandKind
   /** The route the receipt names, where it names one the driver reaches. */
   routeId: string | null
   pickupId: string | null
@@ -326,6 +330,8 @@ export function ticketFor(event: EventFacts): TicketDraft | undefined {
     case "route-problem-reported":
       return reportedProblem(event, reportedProblemSubject(event.reason, null, null), routeLinks(event.routeId, event.actualDriverId))
     case "command-rejected":
+      // A refused batch of positions is no action of the driver's and nothing the office can mend — the phone's last batch reaching the door after the route ended, most often (#719) — so its receipt is the record and it opens no case.
+      if (event.command === "record-positions") return undefined
       return {
         kind: "rejected-command",
         priority: "low",

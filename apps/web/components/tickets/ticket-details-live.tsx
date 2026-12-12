@@ -155,7 +155,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   // The comment and the patch answer no command: their own count makes the history read again.
   const [changes, setChanges] = useState(0)
   const reads = useRowHistory(workspaceId, moduleId, live, version + changes, readTicket)
-  const userName = useServerNames(ACCESS_MODULE, "user")
+  const userName = useServerNames(ACCESS_MODULE)
   // A person in the history: by the name the API answered the ticket with, which a role that reads no users is told too (QA of the Pilot's demo); else as the users module holds them.
   const personIn = (detail: TicketDetail, serverId: string) => ticketPersonName(detail, serverId) ?? userName(serverId)
   // The teams and the ticket types (#545 of #544) are one module's records, told apart by kind.

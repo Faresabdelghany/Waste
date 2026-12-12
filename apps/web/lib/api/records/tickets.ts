@@ -126,11 +126,11 @@ function projectOf(projectId: string, context: MappingContext): { webId: string;
 /**
  * The name a ticket shows for a row it names: the row's own where the store holds it, else the name the API
  * answered the ticket with (`names`), which reaches a role that reads none of those modules — Customer Service
- * reads no users and no containers — and only then the row's id chip.
+ * reads no users and no containers — and only then "…" or "—" (`unnamed`), never its id chip (#720).
  */
 export function ticketNameOf(context: MappingContext, names: TicketNames | undefined, prefix: string, serverId: string): string {
   const row = referenced(context, prefix, serverId)
-  return row.name ?? names?.[serverId] ?? row.webId
+  return row.name ?? names?.[serverId] ?? row.label
 }
 
 /** The name the API answered a ticket with for a person its history names; undefined where it named none (an API before the names, or a provider's view of the office's staff). */

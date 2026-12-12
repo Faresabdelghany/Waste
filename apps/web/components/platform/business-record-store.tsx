@@ -16,13 +16,14 @@ import { createExternalStore, type ExternalStore } from "@/lib/external-store"
 import {
   getModuleDefinition,
   type BusinessRecord,
+  type ModuleLocation,
   type WorkspaceId,
 } from "@/lib/data/business-modules"
 import {
   hasLegacyIds,
   migrateLegacyRecordBuckets,
 } from "@/lib/data/legacy-ids"
-import { problemSentence } from "@/lib/api/problem"
+import { failureSentence } from "@/lib/api/problem"
 import { type CommandInput, type Resolver } from "@/lib/api/records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { ME_PROJECTS } from "@/lib/api/records/me-projects"
@@ -208,9 +209,9 @@ const storedRecords = persistedStore<StoredRecords>(BUSINESS_RECORDS_STORAGE_KEY
 })
 
 const TOASTS: RecordStoreNotices = {
-  // A refusal is told to the person in the API's words: the toast for a write or a read the API refused.
+  // A refusal is told to the person in the API's words, a failure of the server's as one it could not reach (#727): the toast for a write or a read.
   refused: (what, problem) => {
-    toast.error(what, { description: problemSentence(problem) })
+    toast.error(what, { description: failureSentence(problem) })
   },
   // A write the API took whose answer could not be shown (#243): said as saved, never as a refusal, so nobody sends it again.
   landed: (name) => {
@@ -222,7 +223,7 @@ const TOASTS: RecordStoreNotices = {
   },
   // A write refused before it was sent, its module not read (#243): one toast for the module, which a sync of many of its rows replaces rather than stacks.
   unsent: (key, name, problem) => {
-    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: problemSentence(problem) })
+    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: failureSentence(problem) })
   },
 }
 
@@ -278,15 +279,17 @@ export function BusinessRecordStoreProvider({
 }
 
 /**
- * Names the module a page shows as the one the session's load reads first
- * (`loadOrder`, #707): set while the page shows it, so the load that starts
- * once `/me` answers reads its list ahead of the rest.
+ * Names the modules a page shows, in the page's order, as the ones the
+ * session's load reads first (`loadSlots`, #707): a list its own module, Map
+ * Planning every module the map is drawn from. Set while the page shows them,
+ * so the load that starts once `/me` answers reads their lists ahead of the
+ * rest; `modules` keeps its identity while the page does.
  */
-export function useLoadFirst(workspaceId: WorkspaceId, moduleId: string): void {
+export function useLoadFirst(modules: readonly ModuleLocation[]): void {
   const stores = useContext(BusinessRecordStoreContext)
   useEffect(() => {
-    stores?.api.loadFirst?.set(moduleKeyOf(workspaceId, moduleId))
-  }, [stores, workspaceId, moduleId])
+    stores?.api.loadFirst?.set(modules.map((module) => moduleKeyOf(module.workspaceId, module.moduleId)))
+  }, [stores, modules])
 }
 
 /** True once stored records have been loaded — see BusinessRecordStores. */

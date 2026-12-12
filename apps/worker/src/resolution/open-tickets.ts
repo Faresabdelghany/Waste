@@ -280,7 +280,7 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
     }
     case "command-rejected": {
       const receipt = payloadOf(event)
-      return { kind: event.kind, routeId: receipt.routeId, pickupId: receipt.pickupId, driverId: receipt.driverId, detail: receipt.problem?.detail ?? receipt.problem?.title ?? "The command was refused" }
+      return { kind: event.kind, command: receipt.kind, routeId: receipt.routeId, pickupId: receipt.pickupId, driverId: receipt.driverId, detail: receipt.problem?.detail ?? receipt.problem?.title ?? "The command was refused" }
     }
   }
 }

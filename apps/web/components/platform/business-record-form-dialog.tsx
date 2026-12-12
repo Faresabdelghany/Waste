@@ -88,6 +88,12 @@ type BusinessRecordFormDialogProps = {
    * the module is read; what was typed stays.
    */
   heldBecause?: string
+  /**
+   * Why the last save of this dialog failed (#727): the API's sentence for a
+   * refusal, or that the server could not be reached. Shown beside the
+   * submit while the dialog stays open on what was typed, for another try.
+   */
+  failedBecause?: string
 }
 
 function initialValues(
@@ -438,6 +444,7 @@ export function BusinessRecordFormDialog({
   reviewSummary,
   submitting = false,
   heldBecause,
+  failedBecause,
   recurrenceCalendar,
 }: BusinessRecordFormDialogProps) {
   const held = submitting || heldBecause !== undefined
@@ -913,11 +920,15 @@ export function BusinessRecordFormDialog({
         )}
 
         <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-          {heldBecause !== undefined && (
+          {heldBecause !== undefined ? (
             <p role="status" className="mr-auto self-center text-xs text-muted-foreground">
               {heldBecause}
             </p>
-          )}
+          ) : failedBecause !== undefined && !submitting ? (
+            <p role="alert" className="mr-auto self-center text-xs text-destructive">
+              {failedBecause}
+            </p>
+          ) : null}
           {step === "review" ? (
             <>
               <Button

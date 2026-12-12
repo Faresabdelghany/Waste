@@ -66,7 +66,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
   // The version is bumped after each write and command the API took: a movement need not change what the row shows.
   const { busy, version, save, run: send } = useCommandRunner(CONTAINERS_MODULE, record.id)
   const ledger = useRowHistory(workspaceId, moduleId, record, version, containerMovements)
-  const warehouseName = useServerNames(WAREHOUSES_MODULE, "warehouse")
+  const warehouseName = useServerNames(WAREHOUSES_MODULE)
   const [open, setOpen] = useState<Open | null>(null)
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)

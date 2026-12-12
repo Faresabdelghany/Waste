@@ -5,18 +5,24 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import type { Agreement, Subscription } from "@waste/contracts/agreements"
+import type { Product } from "@waste/contracts/catalogue"
 import type { Customer } from "@waste/contracts/customers"
+import type { Driver } from "@waste/contracts/fleet"
 import type { Me } from "@waste/contracts/me"
+import type { Depot } from "@waste/contracts/places"
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { UNREACHABLE_STATUS } from "../client"
-import { ApiProblem, unansweredProblem } from "../problem"
+import { ApiProblem, failureSentence, SERVER_UNREACHED, unansweredProblem } from "../problem"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { ME_PROJECTS } from "../records/me-projects"
-import { createRecordStore, LOAD_READS_IN_FLIGHT, type RecordStore, type RecordStoreNotices } from "../records/record-store"
+import { SERVER_MODULES } from "../records/modules"
+import { createRecordStore, LOAD_READS_IN_FLIGHT, modulesByPrefix, readFirst, type RecordStore, type RecordStoreNotices } from "../records/record-store"
 import { customerAdapter } from "../records/registry"
-import { readsChanged } from "../records/server-records"
+import { IDLE, readsChanged, type ModuleState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, type Call } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
 const osterbro: Customer = { id: "01a0d2a4-a280-700b-8000-000000000002", ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
@@ -105,8 +111,8 @@ describe("the session's load (#649)", () => {
   const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["customers.contacts", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
   const LISTS: Record<string, string> = { "/customers": "customers.contacts", "/warehouses": "resources.warehouses", "/vehicles": "fleet.vehicles", "/drivers": "fleet.drivers", "/products": "commercial.products", "/price-lists": "commercial.products" }
 
-  /** A session whose every read waits until the test answers it; `loadFirst` names the page's module, as the workspace does (#707). */
-  function heldSession(loadFirst: string | null = null) {
+  /** A session whose every read waits until the test answers it; `loadFirst` names the page's modules, as the workspace does (#707). */
+  function heldSession(loadFirst: readonly string[] = []) {
     const held = new Map<string, () => void>()
     const { calls, client } = apiAnswering((call) => new Promise<Response>((resolve) => held.set(new URL(call.url).pathname, () => resolve(json({ items: [], nextCursor: null })))))
     const store = createRecordStore(QUIET)
@@ -156,46 +162,67 @@ describe("the session's load (#649)", () => {
 // for every module ahead of it, 10 to 27 s. The page's module now takes the
 // first slot after the organisation, and the next free one when the page is
 // opened while the load is under way.
-describe("the session's load reads the page's module first (#707)", () => {
-  const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["configure.organization", "customers.contacts", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
-  const LISTS: Record<string, string> = { "/company": "configure.organization", "/projects": "configure.organization", "/customers": "customers.contacts", "/warehouses": "resources.warehouses", "/vehicles": "fleet.vehicles", "/drivers": "fleet.drivers", "/products": "commercial.products", "/price-lists": "commercial.products" }
-  const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
+type ModuleKeyGranted = Me["role"]["grants"][number]["moduleKey"]
+const LOAD_LISTS: Record<string, string> = {
+  "/company": "configure.organization",
+  "/projects": "configure.organization",
+  "/customers": "customers.contacts",
+  "/planning-areas": "configure.areas",
+  "/planning-area-boundaries": "configure.areas",
+  "/collection-calendars": "configure.calendars",
+  "/holiday-lists": "configure.calendars",
+  "/depots": "resources.depots",
+  "/unloading-stations": "resources.depots",
+  "/warehouses": "resources.warehouses",
+  "/vehicles": "fleet.vehicles",
+  "/drivers": "fleet.drivers",
+  "/products": "commercial.products",
+  "/price-lists": "commercial.products",
+  ...Object.fromEntries(["/waste-fractions", "/container-types", "/service-frequencies", "/vehicle-types", "/contaminant-codes", "/decommission-reasons", "/commodity-grades"].map((path) => [path, "configure.master"])),
+}
+const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
 
-  function heldSession(loadFirst: string | null) {
-    const held = new Map<string, () => void>()
-    const order: string[] = []
-    const { client } = apiAnswering((call) => {
-      const pathname = new URL(call.url).pathname
-      order.push(LISTS[pathname] ?? pathname)
-      return new Promise<Response>((resolve) => held.set(pathname, () => resolve(pathname === "/company" ? json(company) : json({ items: [], nextCursor: null }))))
-    })
-    const store = createRecordStore(QUIET)
-    store.client.set(client)
-    store.loadFirst?.set(loadFirst)
-    const landed: string[] = []
-    store.server.subscribe(() => {
-      for (const [key, state] of store.server.getSnapshot()) if (state.status === "ready" && !landed.includes(key) && (VIEWED as string[]).includes(key)) landed.push(key)
-    })
-    store.startSession(true, async () => me(VIEWED.map((moduleKey) => ({ moduleKey, actions: ["view"] }))))
-    const settle = async () => {
-      for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
-    }
-    const answer = async (pathname: string) => {
-      held.get(pathname)?.()
-      held.delete(pathname)
-      await settle()
-    }
-    const answerAll = async () => {
-      while (held.size > 0) await answer([...held.keys()][0])
-      while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
-    }
-    return { store, order, held, landed, settle, answer, answerAll }
+/** A session viewing `viewed` whose every read waits until the test answers it, a list with `rows`' items for its path; `loadFirst` names the page's modules, as the workspace does (#707). */
+function heldLoad(viewed: readonly ModuleKeyGranted[], loadFirst: readonly string[], rows: Record<string, readonly unknown[]> = {}) {
+  const held = new Map<string, () => void>()
+  const order: string[] = []
+  const { client } = apiAnswering((call) => {
+    const pathname = new URL(call.url).pathname
+    order.push(LOAD_LISTS[pathname] ?? pathname)
+    return new Promise<Response>((resolve) => held.set(pathname, () => resolve(pathname === "/company" ? json(company) : json({ items: rows[pathname] ?? [], nextCursor: null }))))
+  })
+  const store = createRecordStore(QUIET)
+  store.client.set(client)
+  store.loadFirst?.set(loadFirst)
+  const landed: string[] = []
+  store.server.subscribe(() => {
+    for (const [key, state] of store.server.getSnapshot()) if (state.status === "ready" && !landed.includes(key) && (viewed as string[]).includes(key)) landed.push(key)
+  })
+  store.startSession(true, async () => me(viewed.map((moduleKey) => ({ moduleKey, actions: ["view"] }))))
+  const settle = async () => {
+    for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
   }
+  const answer = async (pathname: string) => {
+    held.get(pathname)?.()
+    held.delete(pathname)
+    await settle()
+  }
+  const answerAll = async () => {
+    while (held.size > 0) await answer([...held.keys()][0])
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+  }
+  /** The modules whose lists are out, in the order they went out. */
+  const modulesOut = () => [...new Set([...held.keys()].map((pathname) => LOAD_LISTS[pathname]))]
+  return { store, order, held, landed, settle, answer, answerAll, modulesOut }
+}
 
-  const modulesOut = (held: Map<string, () => void>) => [...new Set([...held.keys()].map((pathname) => LISTS[pathname]))]
+describe("the session's load reads the page's module first (#707)", () => {
+  const VIEWED: ModuleKeyGranted[] = ["configure.organization", "customers.contacts", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
+  const heldSession = (loadFirst: readonly string[]) => heldLoad(VIEWED, loadFirst)
+  const modulesOut = (held: Map<string, () => void>) => [...new Set([...held.keys()].map((pathname) => LOAD_LISTS[pathname]))]
 
   test("the page's module goes out with the organisation, ahead of the modules before it, and lands right after it", async () => {
-    const { store, order, held, landed, settle, answer, answerAll } = heldSession("fleet.drivers")
+    const { store, order, held, landed, settle, answer, answerAll } = heldSession(["fleet.drivers"])
     await settle()
     assert.deepEqual(modulesOut(held), ["configure.organization", "fleet.drivers", "customers.contacts"], "the organisation, the page's module, then SERVER_MODULES' order")
     await answer("/drivers")
@@ -214,14 +241,185 @@ describe("the session's load reads the page's module first (#707)", () => {
   })
 
   test("a page opened while the load is under way takes the next free slot", async () => {
-    const { store, order, settle, answer, answerAll } = heldSession(null)
+    const { store, order, settle, answer, answerAll } = heldSession([])
     await settle()
     assert.deepEqual([...new Set(order)], ["configure.organization", "customers.contacts", "resources.warehouses"], "no page named: SERVER_MODULES' order")
-    store.loadFirst?.set("commercial.products")
+    store.loadFirst?.set(["commercial.products"])
     await answer("/customers")
     assert.equal(order.at(-1), "commercial.products", "the products went out next, ahead of the vehicles and the drivers")
     await answerAll()
     assert.deepEqual([...new Set(order)], ["configure.organization", "customers.contacts", "resources.warehouses", "commercial.products", "fleet.vehicles", "fleet.drivers"])
+  })
+
+  test("a page drawn from several modules names them in its order: the organisation first, then each of them still waiting, then the rest in SERVER_MODULES' order", async () => {
+    // As Map Planning names the modules it draws from; one the role does not view is passed over.
+    const { store, order, held, landed, settle, answer, answerAll } = heldSession(["resources.containers", "commercial.products", "fleet.drivers", "resources.warehouses"])
+    await settle()
+    assert.deepEqual(modulesOut(held), ["configure.organization", "commercial.products", "fleet.drivers"], "the organisation, then the page's first two the role views")
+    await answer("/drivers")
+    assert.equal(order.at(-1), "resources.warehouses", "the page's third next, ahead of the customers before it")
+    await answer("/company")
+    await answer("/projects")
+    assert.equal(order.at(-1), "customers.contacts", "the page's modules all out: SERVER_MODULES' order")
+    await answer("/products")
+    await answer("/price-lists")
+    assert.deepEqual(landed, ["configure.organization", "commercial.products", "fleet.drivers"], "the page's modules land in its order, after the organisation")
+    await answerAll()
+    assert.deepEqual([...new Set(order)], ["configure.organization", "commercial.products", "fleet.drivers", "resources.warehouses", "customers.contacts", "fleet.vehicles"])
+    assert.deepEqual(landed, ["configure.organization", "commercial.products", "fleet.drivers", "resources.warehouses", "customers.contacts", "fleet.vehicles"])
+    const state = store.server.getSnapshot()
+    for (const key of ["commercial.products", "fleet.drivers", "resources.warehouses"]) assert.deepEqual(readsChanged(state, key), [], `${key}: mapped again once the modules it went out ahead of had landed`)
+    for (const key of ["fleet.drivers", "resources.warehouses"]) assert.equal(order.filter((module) => module === key).length, 1, `${key}: asked for once`)
+  })
+
+  test("several modules named while the load is under way take the free slots in the page's order", async () => {
+    const { store, order, settle, answer, answerAll } = heldSession([])
+    await settle()
+    store.loadFirst?.set(["fleet.drivers", "commercial.products"])
+    await answer("/customers")
+    assert.equal(order.at(-1), "fleet.drivers", "the page's first")
+    await answer("/warehouses")
+    assert.equal(order.at(-1), "commercial.products", "then its second, ahead of the vehicles")
+    await answerAll()
+    assert.deepEqual([...new Set(order)], ["configure.organization", "customers.contacts", "resources.warehouses", "fleet.drivers", "commercial.products", "fleet.vehicles"])
+  })
+})
+
+// #707, second symptom: on the Pilot the routes listed at 1.6 s, but their
+// Vehicle and Driver read as id chips and their Area as nothing for 15 s more:
+// the routes were mapped before the vehicles, the drivers and the schemes had
+// landed, those were read in SERVER_MODULES' order, and the routes were mapped
+// again only once every module ahead of them had landed. The modules a page's
+// mapping looked up and missed are now read next, and the page's module is
+// mapped again as each of them lands.
+describe("the session's load reads what the page's module waits on next, and maps it again as that lands (#707)", () => {
+  const VIEWED: ModuleKeyGranted[] = ["configure.organization", "customers.contacts", "configure.areas", "configure.calendars", "configure.master", "resources.depots", "resources.warehouses", "fleet.vehicles", "fleet.drivers", "commercial.products"]
+  const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: "01a0d2a4-a280-7002-8000-000000000001", code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: { type: "Point", coordinates: [12.5958, 55.7091] }, ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
+  const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: nordhavn.projectId, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: nordhavn.id, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
+  const ROWS = { "/drivers": [mads], "/depots": [nordhavn] }
+
+  /** The drivers' page: what the load has asked for and landed, and the driver's home depot as the store holds it. */
+  function driversPage() {
+    const session = heldLoad(VIEWED, ["fleet.drivers"], ROWS)
+    const homeDepot = () => session.store.server.getSnapshot().get("fleet.drivers")?.records[0]?.facts["Home depot"]
+    /** The organisation and the drivers answered: the drivers mapped, before the depots. */
+    const driversMapped = async () => {
+      await session.settle()
+      await session.answer("/drivers")
+      await session.answer("/company")
+      await session.answer("/projects")
+    }
+    return { ...session, homeDepot, driversMapped }
+  }
+
+  test("the modules each mapping looked up and missed follow the page's, theirs in turn: a route's vehicle, driver and scheme, then the scheme's planning area", () => {
+    const missing = (...prefixes: string[]): ModuleState => ({ ...IDLE, status: "ready", reads: { rows: new Map(), scanned: new Set(), missed: { serverIds: new Set(), webIds: new Set(), prefixes: new Set(prefixes) }, seen: new Map(), days: new Map() } })
+    const state = new Map([
+      ["route-studio.routes", missing("project", "vehicle", "driver", "scheme")],
+      ["route-studio.schemes", missing("area")],
+    ])
+    assert.deepEqual(readFirst(["route-studio.routes"], state, modulesByPrefix(SERVER_MODULES)), ["route-studio.routes", "configure.organization", "fleet.vehicles", "fleet.drivers", "route-studio.schemes", "configure.areas"])
+    assert.deepEqual(readFirst(["route-studio.routes"], new Map(), modulesByPrefix(SERVER_MODULES)), ["route-studio.routes"], "nothing mapped yet: the page's alone")
+  })
+
+  test("the depot a driver names goes out next once the drivers have mapped, ahead of the modules before it in SERVER_MODULES", async () => {
+    const { store, order, landed, answer, answerAll, modulesOut, homeDepot, driversMapped } = driversPage()
+    await driversMapped()
+    assert.deepEqual(landed, ["configure.organization", "fleet.drivers"])
+    assert.equal(homeDepot(), NAME_AWAITED, "mapped before the depots: … while they load, never the depot's id chip (#720)")
+    assert.ok(store.server.getSnapshot().get("fleet.drivers")?.reads?.missed.prefixes.has("depot"), "the mapping looked a depot up and missed it")
+    await answer("/customers")
+    assert.ok(modulesOut().includes("resources.depots"), "the depots went out as the next slot freed")
+    assert.ok(!order.includes("configure.master"), "ahead of the master data before them")
+    await answerAll()
+    assert.ok(order.indexOf("resources.depots") < order.indexOf("configure.master"))
+    assert.ok(order.indexOf("resources.depots") < order.indexOf("resources.warehouses"))
+  })
+
+  test("the page's module is mapped again as soon as the module it named lands, not once every module ahead of it has, and once more at the end", async () => {
+    const { store, order, landed, answer, answerAll, homeDepot, driversMapped } = driversPage()
+    await driversMapped()
+    await answer("/customers")
+    for (const path of ["/planning-areas", "/planning-area-boundaries", "/collection-calendars", "/holiday-lists", "/depots", "/unloading-stations"]) await answer(path)
+    assert.ok(landed.includes("resources.depots"), "the depots have landed")
+    for (const key of ["configure.master", "resources.warehouses", "fleet.vehicles"]) assert.ok(!landed.includes(key), `${key}, ahead of the drivers, has not`)
+    assert.equal(homeDepot(), "Nordhavn Depot", "named from the depots as they landed")
+    assert.deepEqual(readsChanged(store.server.getSnapshot(), "fleet.drivers"), [], "nothing it read has moved under it")
+    await answerAll()
+    const state = store.server.getSnapshot()
+    assert.equal(homeDepot(), "Nordhavn Depot")
+    assert.notEqual(state.get("fleet.drivers")?.reads?.seen.get("fleet.vehicles"), null, "mapped once more once every module ahead of it had landed")
+    assert.deepEqual(readsChanged(state, "fleet.drivers"), [])
+    assert.equal(order.filter((module) => module === "fleet.drivers").length, 1, "the drivers were asked for once")
+  })
+
+  test("a page's module the store has moved since its read landed is not mapped again: the store's own rules read it again", async () => {
+    const { store, answerAll, homeDepot, driversMapped } = driversPage()
+    await driversMapped()
+    // A write or a command has replaced the module since the load mapped it.
+    store.server.set((state) => new Map(state).set("fleet.drivers", { ...(state.get("fleet.drivers") as ModuleState) }))
+    await answerAll()
+    assert.equal(homeDepot(), NAME_AWAITED, "left as the store holds it")
+    assert.deepEqual(readsChanged(store.server.getSnapshot(), "fleet.drivers"), ["resources.depots"], "for the watcher to read again")
+  })
+})
+
+// #724: on the Pilot (at fe8d282a) an agreement opened on its own page named
+// its customer, product and price list by id past 25 s and after a reload,
+// seeded and new rows alike: the agreements went out ahead of the modules they
+// name (#707) and were mapped again only once every module ahead of them had
+// landed. Since #718 they are mapped again as each module they name lands;
+// this holds that for an agreement and a subscription made after the seed.
+describe("the page's module reads its names as their modules land (#724)", () => {
+  const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["configure.organization", "customers.contacts", "resources.warehouses", "commercial.products", "customers.agreements"]
+  const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
+  const PROJECT = "01a0d2a4-a280-7002-8000-000000000001"
+  // A customer, an agreement and a subscription made after the seed, on a seeded product.
+  const customer: Customer = { ...osterbro, id: "01a26991-aef0-734b-bcd2-d069ed3ab842", name: "QA-TEST Customer 1", registrationNumber: null }
+  const product: Product = { id: "01a0d2a4-a280-700a-8000-000000000001", ...STAMPS, projectId: PROJECT, name: "Residual waste · 240L bin", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: null, wasteFractionId: null, serviceFrequencyId: null, invoiceName: null, invoiceCode: null, vatPercent: 25, freeDays: null }
+  const agreement: Agreement = { id: "01a26991-b000-7000-8000-000000000001", ...STAMPS, projectId: PROJECT, number: "QA-TEST-AGR-1", customerId: customer.id, payerCustomerId: customer.id, status: "draft", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2027-01-01", validTo: "2028-01-01" }
+  const subscription: Subscription = { id: "01a26991-b000-7000-8000-000000000002", ...STAMPS, projectId: PROJECT, agreementId: agreement.id, productId: product.id, propertyId: "01a0d2a4-a280-700c-8000-000000000001", sharedCollectionPointId: null, quantity: 1, validFrom: "2027-01-01", validTo: "2028-01-01" }
+  const ANSWERS: Record<string, () => Response> = {
+    "/company": () => json(company),
+    "/customers": () => json({ items: [customer], nextCursor: null }),
+    "/products": () => json({ items: [product], nextCursor: null }),
+    "/agreements": () => json({ items: [agreement], nextCursor: null }),
+    "/subscriptions": () => json({ items: [subscription], nextCursor: null }),
+  }
+
+  test("an agreement names its customer once the customers land, and its subscription its product once the products do, with no second read", async () => {
+    const held = new Map<string, () => void>()
+    const asked: string[] = []
+    const { client } = apiAnswering((call) => {
+      const pathname = new URL(call.url).pathname
+      asked.push(pathname)
+      return new Promise<Response>((resolve) => held.set(pathname, () => resolve((ANSWERS[pathname] ?? (() => json({ items: [], nextCursor: null })))())))
+    })
+    const store = createRecordStore(QUIET)
+    store.client.set(client)
+    store.loadFirst?.set(["customers.agreements"])
+    store.startSession(true, async () => me(VIEWED.map((moduleKey) => ({ moduleKey, actions: ["view"] }))))
+    const settle = async () => {
+      for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
+    }
+    const answer = async (...pathnames: string[]) => {
+      for (const pathname of pathnames) {
+        held.get(pathname)?.()
+        held.delete(pathname)
+      }
+      await settle()
+    }
+    const names = () => (store.server.getSnapshot().get("customers.agreements")?.records ?? []).map((record) => record.name)
+    await settle()
+    await answer("/agreements", "/subscriptions", "/company", "/projects")
+    await answer("/customers")
+    assert.equal(store.server.getSnapshot().get("commercial.products")?.status, "loading", "the products are still out")
+    assert.deepEqual(names(), ["QA-TEST-AGR-1 · QA-TEST Customer 1", `QA-TEST-AGR-1 · product-${product.id}`], "the customer's name as soon as the customers are in")
+    while (held.size > 0) await answer([...held.keys()][0])
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(names(), ["QA-TEST-AGR-1 · QA-TEST Customer 1", "QA-TEST-AGR-1 · Residual waste · 240L bin"])
+    assert.deepEqual(readsChanged(store.server.getSnapshot(), "customers.agreements"), [], "nothing left for the watcher to read again")
+    assert.equal(asked.filter((pathname) => pathname === "/agreements").length, 1, "the agreements were asked for once")
   })
 })
 
@@ -292,5 +490,48 @@ describe("a session whose /me the API does not answer (#679)", () => {
     const { store, told } = await session(viewRefused, async () => me([{ moduleKey: CUSTOMERS, actions: ["view"] }]))
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
     assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "This account's role does not allow view on this module" }])
+  })
+})
+
+// #727: a save the server failed — a 503 whose body a proxy wrote, no answer
+// at all — was told in nothing a person could read off the dialog. Every
+// failed save is told, a refusal in the API's sentence and the server's
+// failure as one it could not reach, and the outcome hands the dialog the same.
+describe("a save that fails (#727)", () => {
+  async function saving(failure: (call: Call) => Response | Promise<Response>) {
+    const { calls, client } = apiAnswering((call) => ((call.init.method ?? "GET") === "GET" ? json({ items: [osterbro], nextCursor: null }) : failure(call)))
+    const told: { what: string; sentence: string }[] = []
+    const store = createRecordStore({ ...QUIET, refused: (what, refusal) => told.push({ what, sentence: failureSentence(refusal) }) })
+    store.client.set(client)
+    store.startSession(true, async () => me([{ moduleKey: CUSTOMERS, actions: ["view", "edit"] }]))
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    const held = store.server.getSnapshot().get(CUSTOMERS)?.records[0] as BusinessRecord
+    const outcome = await store.write("customers", "contacts", { ...held, name: "Østerbro Housing A/S", submittedValues: { ...held.submittedValues, displayName: "Østerbro Housing A/S" } }, { apiConfigured: true, label: "Customers" })
+    return { outcome, told, calls }
+  }
+
+  test("a 503 whose body is a proxy's plain text is refused and told as the server not reached, never the proxy's words", async () => {
+    const { outcome, told, calls } = await saving(() => new Response("upstream connect error or disconnect/reset before headers. reset reason: connection termination", { status: 503 }))
+    assert.equal(calls.filter((call) => call.init.method === "PATCH").length, 1)
+    assert.equal(outcome?.kind, "refused")
+    assert.equal(outcome?.kind === "refused" ? failureSentence(outcome.problem) : undefined, SERVER_UNREACHED)
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: "The server could not be reached; try again" }])
+  })
+
+  test("a fetch that fails on the way is told the same", async () => {
+    const { outcome, told } = await saving(() => Promise.reject(new TypeError("Failed to fetch")))
+    assert.equal(outcome?.kind, "refused")
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: SERVER_UNREACHED }])
+  })
+
+  test("a 500 problem the API wrote is the server's failure too", async () => {
+    const { told } = await saving(() => problem(500, "Something went wrong"))
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: SERVER_UNREACHED }])
+  })
+
+  test("a refusal the API wrote is told in its own sentence", async () => {
+    const { outcome, told } = await saving(() => problem(409, "A customer with this registration number already exists"))
+    assert.equal(outcome?.kind, "refused")
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: "A customer with this registration number already exists" }])
   })
 })

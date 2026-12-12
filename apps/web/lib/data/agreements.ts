@@ -25,7 +25,9 @@
 // chip — `product-<uuid>`, or the bare id — and `referencedId` is the one
 // reading of a chip.
 import { moduleAt } from "@/lib/modules/keys"
-import { ofKind } from "@/lib/records/fields"
+import { agreementTakesChanges } from "@waste/domain/registry/lifecycles"
+import { AGREEMENT_STATUSES } from "@waste/domain/registry/vocabulary"
+import { ofKind, statusToken } from "@/lib/records/fields"
 
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormSection, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
@@ -51,6 +53,19 @@ export const PRICE_LIST_PREFIX = "price-list"
 export const isSubscriptionRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(SUBSCRIPTION_PREFIX, [SUBSCRIPTION_RECORD_KIND])
 
 export const isAgreementRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(AGREEMENT_PREFIX, [AGREEMENT_RECORD_KIND])
+
+/**
+ * Whether a row still takes the agreement's changes — its edit, its
+ * termination and a new subscription under it (#726): every row but an
+ * agreement whose status the domain says takes none, a cancelled one. A
+ * fixture's period readings (Expired, Terminated) are not the wire's
+ * statuses, and keep what they offered.
+ */
+export function takesAgreementChanges(record: Pick<BusinessRecord, "id" | "recordKind" | "status">): boolean {
+  if (!isAgreementRecord(record)) return true
+  const token = statusToken(record.status)
+  return !(AGREEMENT_STATUSES as readonly string[]).includes(token) || agreementTakesChanges(token)
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
