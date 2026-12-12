@@ -347,6 +347,9 @@ const COUNTS: DemoSeedCounts = {
 
 const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
 const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList, project.publicSlug]
+// Not `status` (#739): a provider is written active and the API's deactivate
+// and reactivate move it after, so a seed run never takes back a relationship
+// the office ended, as it never wakes a deactivated account (below).
 const SERVICE_PROVIDER_COLUMNS = [
   serviceProvider.legalName,
   serviceProvider.registrationNumber,

@@ -5,6 +5,7 @@ import {
   Buildings,
   PencilSimple,
   Plus,
+  Power,
 } from "@phosphor-icons/react/dist/ssr"
 
 import type {
@@ -35,6 +36,7 @@ import { countOnceRead, relationshipCount, type RelationshipCount } from "@/lib/
 import type { ModuleState } from "@/lib/api/records/server-records"
 import type { ModuleLocation } from "@/lib/data/business-modules"
 import { awaitedRowsSentence } from "@/lib/table-copy"
+import { isInactiveProvider } from "@/lib/data/provider-money"
 
 function providerStatusTone(status: string): StatusTone {
   // "Deactive"/"Inactive" contain the "active" substring, so they must be
@@ -282,6 +284,7 @@ export function ServiceProviderDetailsPage({
   onBack,
   onCreate,
   onEdit,
+  onMoveStatus,
 }: {
   record: BusinessRecord
   users: readonly BusinessRecord[]
@@ -297,7 +300,10 @@ export function ServiceProviderDetailsPage({
   ) => void
   /** Opens the provider's edit form; absent where the viewer may not edit it. */
   onEdit?: () => void
+  /** Deactivates an active provider or reactivates an inactive one (#739); absent where the viewer may not. */
+  onMoveStatus?: () => void
 }) {
+  const inactive = isInactiveProvider(record)
   const states = {
     users: useServerModuleState(usersAt.workspaceId, usersAt.moduleId),
     vehicles: useServerModuleState("fleet", "vehicles"),
@@ -354,12 +360,20 @@ export function ServiceProviderDetailsPage({
               </PillTab>
             </PillTabsList>
           </div>
-          {onEdit ? (
+          {onEdit || onMoveStatus ? (
             <PageActions>
-              <Button size="sm" variant="outline" onClick={onEdit}>
-                <PencilSimple className="h-4 w-4" />
-                Edit service provider
-              </Button>
+              {onEdit ? (
+                <Button size="sm" variant="outline" onClick={onEdit}>
+                  <PencilSimple className="h-4 w-4" />
+                  Edit service provider
+                </Button>
+              ) : null}
+              {onMoveStatus ? (
+                <Button size="sm" variant="outline" onClick={onMoveStatus}>
+                  <Power className="h-4 w-4" />
+                  {inactive ? "Reactivate" : "Deactivate"}
+                </Button>
+              ) : null}
             </PageActions>
           ) : null}
         </div>

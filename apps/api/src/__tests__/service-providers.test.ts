@@ -4,6 +4,7 @@ import { after, before, describe, test } from "node:test"
 import { Id } from "@waste/contracts/ids"
 import { ServiceProvider } from "@waste/contracts/organisation"
 import { Page } from "@waste/contracts/pagination"
+import { RouteDetail } from "@waste/contracts/routes"
 import { createDb, type Database } from "@waste/db/client"
 
 import { createApp } from "../app"
@@ -138,6 +139,7 @@ describe("the service provider endpoints", { skip: database.skip }, () => {
       assert.equal(created.legalName, "Genbrug Nord ApS")
       assert.equal(created.contactEmail, "mette@example.test")
       assert.equal(created.createdAt, created.updatedAt)
+      assert.equal(created.status, "active", "a provider is written active (#739)")
       assert.deepEqual(await one(olivia, created.id), created)
       assert.ok((await page(olivia, "?limit=200")).items.some((provider) => provider.id === created.id))
     })
@@ -157,6 +159,12 @@ describe("the service provider endpoints", { skip: database.skip }, () => {
       const response = await olivia("/service-providers", { method: "POST", body: { ...body("Client Minted"), id: testId() } })
       assert.equal(response.status, 400)
       assert.ok((await readProblem(response)).errors?.some((error) => /id/.test(error.message)))
+    })
+
+    test("refuses a status from the client: its two commands move it (#739)", async () => {
+      const response = await olivia("/service-providers", { method: "POST", body: { ...body("Born Inactive"), status: "inactive" } })
+      assert.equal(response.status, 400)
+      assert.ok((await readProblem(response)).errors?.some((error) => /status/.test(error.message)))
     })
 
     test("refuses a role that may view and edit but not create", async () => {
@@ -282,6 +290,89 @@ describe("the service provider endpoints", { skip: database.skip }, () => {
       assert.match(problem.detail ?? "", new RegExp(first.registrationNumber))
       assert.doesNotMatch(problem.detail ?? "", /_key/)
       assert.equal((await one(olivia, second.id)).registrationNumber, second.registrationNumber)
+    })
+  })
+
+  describe("POST /service-providers/:id/deactivate and /reactivate (#739)", () => {
+    /** A Tuesday well ahead of any clock this suite runs on: an ad-hoc route planned for it is open. */
+    const OPERATING_DATE = "2030-01-08"
+    const move = (call: Call, id: string, command: "deactivate" | "reactivate") => call(`/service-providers/${id}/${command}`, { method: "POST" })
+    const moved = async (call: Call, id: string, command: "deactivate" | "reactivate") => {
+      const response = await move(call, id, command)
+      assert.equal(response.status, 200)
+      return ServiceProvider.parse(await response.json())
+    }
+    /** An office ad-hoc route of tenant A's Copenhagen project, planned for the provider. */
+    const routeFor = async (providerId: string) => {
+      const made = await olivia("/routes", { method: "POST", body: { projectId: a.projects.copenhagen.id, operatingDate: OPERATING_DATE, acceptSameDay: true } })
+      assert.equal(made.status, 201)
+      const route = RouteDetail.parse(await made.json())
+      const assigned = await olivia(`/routes/${route.id}/assign`, { method: "POST", body: { serviceProviderId: providerId } })
+      assert.equal(assigned.status, 200)
+      return route
+    }
+
+    test("deactivates a provider with no live work, keeps it after a read, and reactivates it", async () => {
+      const created = await create(olivia, body("Slut Vognmand"))
+      const deactivated = await moved(olivia, created.id, "deactivate")
+      assert.equal(deactivated.status, "inactive")
+      assert.ok(deactivated.updatedAt > created.updatedAt)
+      assert.equal((await one(olivia, created.id)).status, "inactive")
+      // Already there: answered as it stands.
+      assert.deepEqual(await moved(olivia, created.id, "deactivate"), deactivated)
+      const inactive = (await page(olivia, "?limit=200&status=inactive")).items.map((provider) => provider.id)
+      assert.ok(inactive.includes(created.id))
+      assert.ok(!(await page(olivia, "?limit=200&status=active")).items.some((provider) => provider.id === created.id))
+
+      const reactivated = await moved(olivia, created.id, "reactivate")
+      assert.equal(reactivated.status, "active")
+      assert.equal((await one(olivia, created.id)).status, "active")
+      assert.deepEqual(await moved(olivia, created.id, "reactivate"), reactivated)
+    })
+
+    test("refuses a deactivation while the provider holds an open route, counting it, and takes it once the route is cancelled", async () => {
+      const created = await create(olivia, body("Travl Vognmand"))
+      const route = await routeFor(created.id)
+      const refused = await move(olivia, created.id, "deactivate")
+      assert.equal(refused.status, 409)
+      assert.equal((await readProblem(refused)).detail, "Travl Vognmand still holds live work: 1 open route; end or hand it over first")
+      assert.equal((await one(olivia, created.id)).status, "active", "nothing changed")
+
+      const cancelled = await olivia(`/routes/${route.id}/cancel`, { method: "POST", body: { reasonCode: "other", reason: "The provider leaves" } })
+      assert.equal(cancelled.status, 200)
+      assert.equal((await moved(olivia, created.id, "deactivate")).status, "inactive")
+    })
+
+    test("an inactive provider is named afresh by nothing: a route assigned to it is refused in the API's sentence", async () => {
+      const created = await create(olivia, body("Afsluttet Vognmand"))
+      await moved(olivia, created.id, "deactivate")
+      const made = await olivia("/routes", { method: "POST", body: { projectId: a.projects.copenhagen.id, operatingDate: OPERATING_DATE, acceptSameDay: true } })
+      const route = RouteDetail.parse(await made.json())
+      const refused = await olivia(`/routes/${route.id}/assign`, { method: "POST", body: { serviceProviderId: created.id } })
+      assert.equal(refused.status, 409)
+      assert.equal((await readProblem(refused)).detail, "Afsluttet Vognmand is inactive; a route needs an active service provider")
+      // Reactivated, it is named again.
+      await moved(olivia, created.id, "reactivate")
+      assert.equal((await olivia(`/routes/${route.id}/assign`, { method: "POST", body: { serviceProviderId: created.id } })).status, 200)
+    })
+
+    test("answers 404 for another company's provider, and refuses a provider's own account and a role without edit", async () => {
+      assert.equal((await move(olivia, b.serviceProviders.nordren.id, "deactivate")).status, 404)
+      assert.equal((await one(other, b.serviceProviders.nordren.id)).status, "active")
+
+      const own = await move(lars, a.serviceProviders.nordren.id, "deactivate")
+      assert.equal(own.status, 403)
+      assert.match((await readProblem(own)).detail ?? "", /the office does/)
+
+      const viewed = await move(viewer, a.serviceProviders.cityhaul.id, "reactivate")
+      assert.equal(viewed.status, 403)
+      assert.match((await readProblem(viewed)).detail ?? "", /edit on service-providers\.service-providers/)
+    })
+
+    test("refuses a patch that names the status", async () => {
+      const response = await olivia(`/service-providers/${a.serviceProviders.cityhaul.id}`, { method: "PATCH", body: { status: "inactive" } })
+      assert.equal(response.status, 400)
+      assert.ok((await readProblem(response)).errors?.some((error) => /status/.test(error.message)))
     })
   })
 })

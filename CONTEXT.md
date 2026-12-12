@@ -247,7 +247,7 @@ One measurement a Sensor sent: when it was measured, how full the Container was 
 _Avoid_: Telemetry (as the record), ping, measurement
 
 **Hauler / Service Provider**:
-An external organization, typically a hauler, that delivers collection work for a company within awarded Service Areas and is settled for it through Settlements.
+An external organization, typically a hauler, that delivers collection work for a company within awarded Service Areas and is settled for it through Settlements. It is Active while it works for the company and Inactive once the relationship has ended: an inactive provider keeps everything already recorded against it, and is given no new route, collection group, vehicle, driver or award. It is deactivated only once it holds no live work.
 _Avoid_: Contractor, customer, project
 
 ## Planning and execution

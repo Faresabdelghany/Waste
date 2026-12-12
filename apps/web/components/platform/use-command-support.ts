@@ -32,7 +32,7 @@ import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import type { MasterDataKind } from "@/lib/data/master-data-kinds"
 import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
 import { recordsForProject } from "@/lib/data/project-scope"
-import { SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
+import { providerTakesNewWork, SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
@@ -181,7 +181,8 @@ export function useRelationPickers(): RelationPickers {
     const crew = fleetAndPlaceRows(field.id, fleetAndPlaces, project)
     if (crew !== undefined) return crew.map((record) => optionOf(record, true))
     // The company a route's Assign names as the one that runs it (O5 of #290): the service providers themselves, not their child rows.
-    if (field.relation !== undefined && keyOf(field.relation) === keyOf(SERVICE_PROVIDERS_MODULE)) return live(providers.records).filter((record) => serviceProviderAdapter.owns(record)).map((record) => optionOf(record, false))
+    // An inactive provider takes no new work (#739); the one a form opens with stays offered (`options`, below).
+    if (field.relation !== undefined && keyOf(field.relation) === keyOf(SERVICE_PROVIDERS_MODULE)) return live(providers.records).filter((record) => serviceProviderAdapter.owns(record) && providerTakesNewWork(record)).map((record) => optionOf(record, false))
     switch (field.id) {
       case "subscriptionId":
         return subscriptionOptions(live(agreements.records), project)

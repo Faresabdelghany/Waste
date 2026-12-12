@@ -6,6 +6,8 @@ import { AGREEMENT_LIFECYCLE, agreementTakesChanges, CUSTOMER_LIFECYCLE, PRODUCT
 import { AGREEMENT_STATUSES, CUSTOMER_STATUSES, PRODUCT_STATUSES } from "../registry/vocabulary"
 import { DEPOT_LIFECYCLE, DRIVER_LIFECYCLE, DROP_OFF_POINT_LIFECYCLE, UNLOADING_STATION_LIFECYCLE, VEHICLE_LIFECYCLE, WAREHOUSE_LIFECYCLE } from "../resources/lifecycles"
 import { DEPOT_STATUSES, DRIVER_STATUSES, DROP_OFF_POINT_STATUSES, VEHICLE_STATUSES, WAREHOUSE_STATUSES } from "../resources/vocabulary"
+import { SERVICE_PROVIDER_LIFECYCLE } from "../service-providers/lifecycle"
+import { SERVICE_PROVIDER_STATUSES } from "../service-providers/vocabulary"
 
 describe("a status lifecycle", () => {
   test("anyToAny moves every status to every other, never to itself", () => {
@@ -33,6 +35,7 @@ describe("a status lifecycle", () => {
       [CUSTOMER_LIFECYCLE, CUSTOMER_STATUSES],
       [PRODUCT_LIFECYCLE, PRODUCT_STATUSES],
       [AGREEMENT_LIFECYCLE, AGREEMENT_STATUSES],
+      [SERVICE_PROVIDER_LIFECYCLE, SERVICE_PROVIDER_STATUSES],
     ] as const
     for (const [table, statuses] of tables) {
       assert.deepEqual(Object.keys(table).sort(), [...statuses].sort())

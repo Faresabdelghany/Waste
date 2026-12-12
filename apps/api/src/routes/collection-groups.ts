@@ -79,7 +79,7 @@ import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
-import { requireServiceProvider, type Scope } from "./references"
+import { refuseInactiveServiceProvider, requireServiceProvider, type Scope } from "./references"
 import { assembleGroups, CREW_THERE, getScheme, GROUP_NAME_TAKEN, groupColumns, groupNameTaken, type GroupRow, groupScope, groupsOf, listGroups, MODULE, noSuchGroup, pickOf, referencesOf, replaceGroupSet, requireFleetInService, requireFleetThere, requireGroupCarries, requireGroupDriver, requireGroupReferences, requireNotArchived, requireNotPickedTwice, requireStructure, writeGroupSets } from "./scheme-groups"
 
 const GroupPage = Page(CollectionGroup)
@@ -225,6 +225,7 @@ export function collectionGroupRoutes(deps: RouteDeps) {
         requireNotPickedTwice(others.map(pickOf), pickOf(values), (m) => `containerIds.${m}`)
         // Then the 409s: the fleet's statuses, the structure, and the name the database holds unique.
         requireFleetInService(refs, rows)
+        await refuseInactiveServiceProvider(tx, principal.companyId, values.serviceProviderId, "a collection group")
         await requireFleetThere(tx, within, scheme, [values], today)
         await requireStructure(tx, within, scheme, [...others, values])
         const position = values.position ?? Math.max(0, ...others.map((group) => group.position)) + 1
@@ -346,6 +347,8 @@ export function collectionGroupRoutes(deps: RouteDeps) {
           await requireFleetThere(tx, within, current.scheme, [{ ...(unparking ? fleet : { vehicleId: patch.vehicleId, driverId: patch.driverId }), days: left.days }], today)
           await requireStructure(tx, within, current.scheme, moved)
         }
+        // The provider named afresh is active (#739): the body's where it moves, and the stored one of a group un-parked here, as its fleet is.
+        await refuseInactiveServiceProvider(tx, principal.companyId, unparking ? left.serviceProviderId : patch.serviceProviderId !== current.serviceProviderId ? patch.serviceProviderId : undefined, "a collection group")
 
         const sentences: Record<string, string> = patch.name === undefined ? {} : { [GROUP_NAME_TAKEN]: groupNameTaken(patch.name) }
         const [row] = await refuseDuplicate(sentences, () =>

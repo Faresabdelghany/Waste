@@ -11,13 +11,16 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { Role, User } from "@waste/contracts/access"
+import type { ServiceProvider } from "@waste/contracts/organisation"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { command } from "../client"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resource, type ResourceAdapter, type ServerModule } from "../records/adapter"
 import { type LocalRefusal } from "@/lib/records/fields"
-import { accessModule, DEACTIVATE_USER, REACTIVATE_USER, REPLACE_ROLE_GRANTS, roleAdapter, userAdapter } from "../records/organisation"
+import { accessModule, DEACTIVATE_PROVIDER, DEACTIVATE_USER, REACTIVATE_PROVIDER, REACTIVATE_USER, REPLACE_ROLE_GRANTS, roleAdapter, serviceProviderAdapter, serviceProvidersModule, userAdapter } from "../records/organisation"
+import { isInactiveProvider, providerTakesNewWork } from "../../data/provider-money"
+import { commercialRowsFor } from "../../data/commercial-pickers"
 import { commandRecord, loaded, resolverOver, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
@@ -245,5 +248,57 @@ describe("a command that says something", () => {
     assert.equal(calls[0].url, `http://api.test/things/${thing.id}/touch`)
     assert.equal(calls[0].init.body, undefined)
     assert.equal(outcome.kind, "done")
+  })
+})
+
+describe("a service provider's deactivate and reactivate (#739)", () => {
+  const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars.mikkelsen@nordren.example", status: "active" }
+  const nordrenRecord = recordFrom(serviceProviderAdapter, nordren, context())
+  const held = loaded({ records: [nordrenRecord], serverIds: new Map([[nordrenRecord.id, nordren.id]]) }, 1)
+  const providerOptions = { state: new Map([["service-providers.service-providers", held]]), now: NOW }
+
+  test("the row reads the wire's status, and is offered for new work while active", () => {
+    assert.equal(nordrenRecord.status, "Active")
+    assert.equal(providerTakesNewWork(nordrenRecord), true)
+    const inactive = recordFrom(serviceProviderAdapter, { ...nordren, status: "inactive" }, context())
+    assert.equal(inactive.status, "Inactive")
+    assert.equal(isInactiveProvider(inactive), true)
+  })
+
+  test("deactivate posts to the provider's own command path with no body, and the answer replaces the row, inactive", async () => {
+    const { fetch, calls } = scripted([() => json({ ...nordren, status: "inactive" })])
+    const outcome = await commandRecord(clientOver(fetch), serviceProvidersModule, held, nordrenRecord, DEACTIVATE_PROVIDER, undefined, providerOptions)
+    assert.equal(calls[0].url, `http://api.test/service-providers/${nordren.id}/deactivate`)
+    assert.equal(calls[0].init.method, "POST")
+    assert.equal(calls[0].init.body, undefined)
+    assert.equal(outcome.kind, "done")
+    if (outcome.kind !== "done") return
+    assert.equal(outcome.record.id, nordrenRecord.id)
+    assert.equal(outcome.record.status, "Inactive")
+  })
+
+  test("reactivate posts to its path and the row is active again", async () => {
+    const { fetch, calls } = scripted([() => json(nordren)])
+    const outcome = await commandRecord(clientOver(fetch), serviceProvidersModule, held, { ...nordrenRecord, status: "Inactive" }, REACTIVATE_PROVIDER, undefined, providerOptions)
+    assert.equal(calls[0].url, `http://api.test/service-providers/${nordren.id}/reactivate`)
+    assert.equal(outcome.kind, "done")
+    if (outcome.kind !== "done") return
+    assert.equal(outcome.record.status, "Active")
+  })
+
+  test("a deactivation under live work comes back in the API's words, under a heading naming the provider", async () => {
+    const detail = "NordRen ApS still holds live work: 2 open routes; end or hand them over first"
+    const { fetch } = scripted([() => problem(409, detail)])
+    const outcome = await commandRecord(clientOver(fetch), serviceProvidersModule, held, nordrenRecord, DEACTIVATE_PROVIDER, undefined, providerOptions)
+    assert.equal(outcome.kind, "refused")
+    if (outcome.kind !== "refused") return
+    assert.equal(problemSentence(outcome.problem), detail)
+    assert.equal(outcome.what, "NordRen ApS was not deactivated")
+  })
+
+  test("an award's provider picker leaves an inactive provider out", () => {
+    const inactive = recordFrom(serviceProviderAdapter, { ...nordren, id: "01a0d2a4-a280-7003-8000-000000000002", legalName: "CityHaul A/S", status: "inactive" }, context())
+    const rows = commercialRowsFor("serviceProviderId", {}, { products: [], priceRows: [], areas: [], agreements: [], providers: [nordrenRecord, inactive] })
+    assert.deepEqual(rows?.map((record) => record.name), ["NordRen ApS"])
   })
 })

@@ -420,6 +420,8 @@ GET /service-providers listServiceProviders bearer 200 400 401 403
 POST /service-providers createServiceProvider bearer 201+Location 400 401 403 409
 GET /service-providers/{id} getServiceProvider bearer 200 400 401 403 404
 PATCH /service-providers/{id} patchServiceProvider bearer 200 400 401 403 404 409
+POST /service-providers/{id}/deactivate deactivateServiceProvider bearer 200 400 401 403 404 409
+POST /service-providers/{id}/reactivate reactivateServiceProvider bearer 200 400 401 403 404
 GET /sessions listSessions bearer 200 400 401 403
 GET /sessions/{id} getSession bearer 200 400 401 403 404
 GET /settlement-statements/{id}/document getSettlementStatementDocument bearer 200 304 400 401 403 404

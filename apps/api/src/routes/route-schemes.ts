@@ -107,7 +107,7 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { periodAfter, requireOrdered } from "./periods"
-import { requireDepot, requirePlanningArea, requireUnloadingStation, type Scope } from "./references"
+import { refuseInactiveServiceProvider, requireDepot, requirePlanningArea, requireUnloadingStation, type Scope } from "./references"
 import { groupsReleasing, requireGroupEdit, writeGroupEdit } from "./scheme-edit"
 import { sameSeasons, storedSeasonsOf, writeSeasons } from "./scheme-seasons"
 import { CREW_THERE, fleetOf, getScheme, groupsOf, listSchemes, mergeReferences, MODULE, noSuchScheme, pickOf, referencesOf, requireFleetInService, requireFleetThere, requireGroupCarries, requireGroupDriver, requireGroupReferences, requireNotArchived, requireNotPickedTwice, requireStructure, SCHEME_NAME_IN_FORCE, SCHEME_NAME_IN_FORCE_SENTENCE, schemeColumns, schemeScope, schemesOf, schemeWithGroups, writeGroupSets } from "./scheme-groups"
@@ -162,6 +162,7 @@ export async function writeScheme(tx: Tx, principal: Principal, body: RouteSchem
     requireNotPickedTwice(asked.slice(0, n).map(pickOf), pickOf(group), (m) => `collectionGroups.${n}.containerIds.${m}`)
   }
   requireFleetInService(refs, rows)
+  for (const group of asked) await refuseInactiveServiceProvider(tx, principal.companyId, group.serviceProviderId, "a collection group")
   await requireFleetThere(tx, scope, values, asked, today)
   await requireStructure(tx, scope, { status: values.status, serviceDays: values.serviceDays, planningAreaId: values.planningAreaId ?? null }, asked)
 
