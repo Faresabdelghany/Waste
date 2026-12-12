@@ -10,8 +10,8 @@
 // the API's panes — Asset management, Operations setup, Tickets &
 // communication, Commercial defaults, and the fixtures' Notifications,
 // Finance, Integrations and Portals forms — are gone, each id absorbed by the
-// pane that holds its subject, and so is Company & projects, which read only
-// the browser's organisation store.
+// pane that holds its subject. Company & projects read only the browser's
+// organisation store until #744 rebuilt it on the API under its old id.
 //
 // A pane that took the place of others lists their ids under `absorbs`, each
 // with the tab it opens at, or null for none (#548 and #570 of #544), so a
@@ -38,7 +38,7 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"]
 
 /** The icons the nav draws a pane with, by name: components/settings maps each to its glyph. */
-export type SettingsPaneIcon = "bell" | "calendar-blank" | "calendar-check" | "couch" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "recycle" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
+export type SettingsPaneIcon = "bell" | "buildings" | "calendar-blank" | "calendar-check" | "couch" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "recycle" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
 
 /** The params of a pane's own address, besides `tab`, which a pane with tabs reads. */
 export type SettingsParam = "type" | "record" | "kind"
@@ -85,6 +85,16 @@ const PANES = [
     title: "Notifications",
     description: "The e-mails you get when something needs you. Nothing is sent until you ask for it.",
     absorbs: { notifications: null },
+  },
+  {
+    id: "company",
+    reads: ["configure.organization"],
+    section: "organization",
+    label: "Company & projects",
+    icon: "buildings",
+    title: "Company & projects",
+    description: "The company, as the operator set it up, and its projects: the operating scopes — a municipality, a contract, a region — each with its timezone, currency, language, weekend and holiday list.",
+    terms: ["Project", "Timezone", "Currency", "Language", "Weekend", "Operating scope"],
   },
   {
     id: "access",

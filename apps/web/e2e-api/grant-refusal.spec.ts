@@ -52,7 +52,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     expect((await customersRead).status()).toBe(200)
 
     expect(asked.filter((call) => /\/waste-api\/(company|projects)\b/.test(call))).toEqual([])
-    await expect(page.getByText("Company & Projects could not be read from the API")).toHaveCount(0)
+    await expect(page.getByText("Company & projects could not be read from the API")).toHaveCount(0)
 
     // The search is typed once: the modules landing after it no longer clear it (#197), and a module not granted loses no row (#200).
     await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(name)
@@ -143,7 +143,7 @@ test("a pane backed by a module the role does not view says so in place of rows,
     // A pane over two modules says the one that holds it back: the projects, which the role does not view.
     await page.goto("/settings?pane=holiday-lists")
     await expect(page.getByText("The holiday lists are not shown to your role.")).toBeVisible()
-    await expect(page.getByText("Your role is not allowed to view Configure › Company & Projects.")).toBeVisible()
+    await expect(page.getByText("Your role is not allowed to view Configure › Company & projects.")).toBeVisible()
     await chainLanded(page)
     expect(await toastsOf(page)).toEqual([])
 

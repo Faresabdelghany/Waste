@@ -14,19 +14,20 @@ export const CONFIGURE = workspaceSpec("configure", {
   label: "Configure",
   description: "Control organization, access, master data, integrations, portals, finance, and feature behavior.",
   modules: {
-    // Company & projects is gone from Settings (settings-panes.ts): the
-    // organisation's records open Settings where it opens.
+    // Settings › Company & projects (#744): the pane's own forms make and
+    // change a project; every project picker and timezone lookup reads this
+    // module's rows, so its key stays.
     organization: {
-      shown: { pane: "default" },
+      shown: { pane: "company" },
       form: false,
-      label: "Company & Projects",
-      title: "Company, Projects, and Operating Context",
-      description: "Tenant identity, legal and billing details, projects, local operating context, and entitlements.",
+      label: "Company & projects",
+      title: "Company & projects",
+      description: "The company, as the operator set it up, and its projects: each one's timezone, currency, language, weekend and holiday list.",
       entityLabel: "Company or project",
       contextLabel: "Scope · role",
       valueLabel: "Configuration state",
       primaryAction: "New project",
-      lifecycle: ["Onboarding", "Active", "Suspended", "Archived"],
+      lifecycle: ["Onboarding", "Active"],
       rules: [
         "Every query and mutation is company-scoped and usually project-scoped.",
         "Project access is not inferred from company access.",

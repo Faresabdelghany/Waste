@@ -261,8 +261,9 @@ const consecutive = (a: string, b: string) => (dayIndex(a) + 1) % SERVICE_DAYS.l
  * about either.
  */
 function projectCalendarBody(record: BusinessRecord): { weekend?: string[]; holidayList?: string | null } {
-  const weekend = typed(record, "weekend")
-  if (weekend === undefined) return {}
+  // Read as it stands, not `typed`: a weekend of no days is said as an empty text, and is a project that works every day (#744).
+  const weekend = record.submittedValues?.weekend
+  if (typeof weekend !== "string") return {}
   return {
     weekend: weekend
       .split(",")
@@ -575,7 +576,7 @@ export const userAdapter: ResourceAdapter<User, UserInvite, UserPatch> = {
   },
 }
 
-/** Settings → Company & Projects: the company row first, then the projects. */
+/** Settings › Company & projects: the company row first, then the projects. */
 export const organisationModule = {
   ...moduleAt("configure.organization"),
   resources: [companyAdapter, projectAdapter],
