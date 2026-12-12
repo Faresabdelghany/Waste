@@ -546,7 +546,8 @@ export type PriceListRef = { id: string; currency: string }
  * project's. Answers the row's currency, since the route holds the agreement's
  * to it next ("The price list is in EUR; the agreement is billed in DKK"), and
  * one statement that says both is better than two; undefined for an id that
- * is null or absent, which is the project's default list and names nothing.
+ * is null or absent, which is the project's default list, the agreement's
+ * route reading that list's currency itself (#755).
  */
 export async function requirePriceList(tx: Tx, scope: Scope, id: string | null | undefined, path = "priceListId"): Promise<PriceListRef | undefined> {
   if (id == null) return undefined
