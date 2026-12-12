@@ -221,7 +221,7 @@ export const PRICE_ROW_FORM: BusinessFormSchema = {
     {
       id: "price",
       title: "Product and amount",
-      fields: [priceList, product(), { id: "amount", label: "Amount", type: "number", required: true, min: 0, description: "Per the product's unit, in the list's currency: 18.50." }, { id: "note", label: "Note", type: "textarea" }],
+      fields: [priceList, product(), { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, description: "Per the product's unit, in the list's currency: 18.50." }, { id: "note", label: "Note", type: "textarea" }],
     },
     {
       id: "conditions",
@@ -305,7 +305,7 @@ export const EVENT_FORM: BusinessFormSchema = {
       title: "A price of your own",
       description: "Leave both blank for the list's price; give both or neither.",
       fields: [
-        { id: "unitPrice", label: "Unit price", type: "number", min: 0, description: "In the agreement's currency: 300.00." },
+        { id: "unitPrice", label: "Unit price", type: "number", min: 0, decimals: 2, description: "In the agreement's currency: 300.00." },
         { id: "overrideReason", label: "Why this price", type: "text", requiredWhen: { fieldId: "unitPrice", hasValue: true } },
       ],
     },
@@ -483,7 +483,7 @@ export const PAYMENT_FORM: BusinessFormSchema = {
         project,
         invoicePaid("Optional: an invoice of the project. Without one, the payment waits unmatched."),
         customer("Payer", "Optional: the invoice's payer where an invoice is named."),
-        { id: "amount", label: "Amount", type: "number", required: true, min: 0, description: "In the invoice's currency, else the project's." },
+        { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, description: "In the invoice's currency, else the project's." },
         { id: "paidOn", label: "Paid on", type: "date", required: true },
         { id: "reference", label: "Payer's reference", type: "text", placeholder: "+71<000000260071881+85123456<" },
         { id: "note", label: "Note", type: "textarea" },
@@ -538,7 +538,7 @@ export function allocateForm(payment: BusinessRecord): BusinessFormSchema {
         title: "Match",
         fields: [
           { ...invoicePaid("An invoice of the payment's project, in its currency."), required: true },
-          { id: "amount", label: "Amount", type: "number", min: 0, description: "Blank applies all that remains." },
+          { id: "amount", label: "Amount", type: "number", min: 0, decimals: 2, description: "Blank applies all that remains." },
         ],
       },
     ],

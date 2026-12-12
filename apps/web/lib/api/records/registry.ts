@@ -110,7 +110,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
       status: statusLabel(customer.status),
       facts,
       // A Customer is the company's (Issue #78), so it carries no project and shows in every scope.
-      recordKind: "Contact or Customer Organization",
+      recordKind: "Customer",
       submittedValues: {
         partyType: PARTY_TYPE_OF_KIND[customer.kind],
         displayName: customer.name,

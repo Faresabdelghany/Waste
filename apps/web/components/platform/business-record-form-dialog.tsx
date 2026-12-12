@@ -14,7 +14,8 @@ import type {
   RecurrenceCalendar,
 } from "@/lib/data/business-form-types"
 import { picksLetGoBy } from "@/lib/data/address-lookup"
-import { filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
+import { dateOrderBreaks, filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
+import { decimalsRefusal, formatRefusal } from "@/lib/data/field-formats"
 import { formReseeds, type FormSeedEdge } from "@/lib/data/business-form-seed"
 import { collectionDatesOf } from "@/lib/prototype/route-schemes/project-calendar"
 import { splitList } from "@/lib/prototype/record-values"
@@ -516,7 +517,16 @@ export function BusinessRecordFormDialog({
           errors[field.id] = `Value must be at least ${field.min}.`
         } else if (field.max !== undefined && numberValue > field.max) {
           errors[field.id] = `Value must be no more than ${field.max}.`
+        } else if (field.decimals !== undefined) {
+          const tooFine = decimalsRefusal(value, field.decimals)
+          if (tooFine !== undefined) errors[field.id] = tooFine
         }
+      }
+
+      // A format the write would refuse after Submit, told at the field instead (#728).
+      if (field.format !== undefined && typeof value === "string") {
+        const broken = formatRefusal(field.format, value)
+        if (broken !== undefined) errors[field.id] = broken
       }
 
       if (
@@ -540,20 +550,8 @@ export function BusinessRecordFormDialog({
     }
 
     for (const rule of schema.validationRules ?? []) {
-      if (rule.type === "date-order") {
-        const start = values[rule.startField]
-        const end = values[rule.endField]
-        if (
-          typeof start === "string" &&
-          typeof end === "string" &&
-          start &&
-          end &&
-          (rule.allowSame
-            ? new Date(end).getTime() < new Date(start).getTime()
-            : new Date(end).getTime() <= new Date(start).getTime())
-        ) {
-          errors[rule.endField] = rule.message
-        }
+      if (rule.type === "date-order" && dateOrderBreaks(rule, values)) {
+        errors[rule.endField] = rule.message
       }
 
       if (rule.type === "different-values") {

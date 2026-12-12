@@ -39,6 +39,7 @@ import { BOTH_HOURS_OR_NEITHER, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/
 import { DEPOT_OWNERSHIPS, DEPOT_STATUSES, UNLOADING_STATION_OWNERSHIPS, UNLOADING_STATION_STATUSES, WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { timesIn, TWO_TIMES_OR_NOTHING } from "@/lib/data/field-formats"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 
 import { create, get, listAll, patch, put } from "../client"
@@ -137,9 +138,8 @@ export const coordinatesOf = (point: FlatPoint | null) => (point === null ? { la
 /** `55.7091, 12.5958`: the point as a fact, latitude first as a person reads it. */
 export const coordinatesFact = (point: FlatPoint) => `${point.coordinates[1]}, ${point.coordinates[0]}`
 
-const TIME = /\b(\d{1,2}):(\d{2})\b/g
-
-export const TWO_TIMES_OR_NOTHING = "Give the opening and the closing time as HH:MM, such as 05:00–22:00, or leave the hours out"
+// The form's field says the same before Submit (`format: "hours"`, #728): one rule, lib/data/field-formats.ts.
+export { TWO_TIMES_OR_NOTHING }
 
 /** The API keeps one opening and one closing time for every day, so a text naming days is refused rather than cut to its times. */
 export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, the same every day, such as 05:00–22:00: leave out days such as Mon–Fri"
@@ -154,7 +154,7 @@ export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, 
 export function hoursOf(text: string | undefined): { opensAt: string | null; closesAt: string | null } | LocalRefusal {
   const trimmed = (text ?? "").trim()
   if (trimmed === "") return { opensAt: null, closesAt: null }
-  const times = [...trimmed.matchAll(TIME)].map((match) => `${match[1].padStart(2, "0")}:${match[2]}`)
+  const times = timesIn(trimmed)
   if (times.length === 1) return refusal("operatingHours", BOTH_HOURS_OR_NEITHER)
   if (times.length !== 2) return refusal("operatingHours", TWO_TIMES_OR_NOTHING)
   if (trimmed.replace(TIME, "").replace(/[\s\-–—]/g, "") !== "") return refusal("operatingHours", HOURS_EVERY_DAY)

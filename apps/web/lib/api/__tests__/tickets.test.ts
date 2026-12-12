@@ -14,7 +14,7 @@ import { getModuleDefinition, type BusinessRecord } from "../../data/business-mo
 import { defaultFactColumns } from "../../data/business-view-kinds"
 import { NO_ONE } from "../../data/properties"
 import { A_POINT } from "../../data/ticket-location"
-import { replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
+import { DUE_BEFORE_OCCURRED, replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isServerBacked } from "../records/modules"
@@ -47,7 +47,7 @@ const rc1042 = row(`route-${routeId}`, "RC-1042", "Route")
 const rc1040 = row(`route-${endedRouteId}`, "RC-1040", "Route")
 const bin = row(`asset-${containerId}`, "BIN-82014", "Container")
 // An organisation is `company-<uuid>`, as the registry's adapter makes it.
-const housing = row(`company-${customerId}`, "Østerbro Housing", "Contact or Customer Organization")
+const housing = row(`company-${customerId}`, "Østerbro Housing", "Customer")
 const strandboulevarden = row(`property-${propertyId}`, "Strandboulevarden 52", "Property")
 const serverIdsOf = (records: readonly BusinessRecord[], ids: readonly string[]) => new Map(records.map((record, index) => [record.id, ids[index]]))
 const state: ServerRecordsState = new Map([
@@ -354,6 +354,8 @@ describe("the office's create", () => {
     assert.deepEqual(create?.(minted({ ...typedValues, routeId: bin.id }), context()), { path: "routeId", message: "Pick a route the API holds" }, "a container's row is no route")
     assert.deepEqual(create?.(minted({ ...typedValues, assigneeUserAccountId: "user-somebody" }), context()), { path: "assigneeUserAccountId", message: "Pick an account the API holds" })
     assert.deepEqual(create?.(minted({ ...typedValues, dueAt: "tomorrow" }), context()), { path: "dueAt", message: "Give the time as a date and a time" })
+    // #728: a due before the case occurred, as the form's field says it.
+    assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T08:00" }), context()), { path: "dueAt", message: DUE_BEFORE_OCCURRED })
   })
 
   test("posts to /tickets and the ticket the API answers replaces the minted row", async () => {
