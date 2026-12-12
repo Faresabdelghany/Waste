@@ -12,7 +12,7 @@ import type { Depot } from "@waste/contracts/places"
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { UNREACHABLE_STATUS } from "../client"
-import { ApiProblem, unansweredProblem } from "../problem"
+import { ApiProblem, failureSentence, SERVER_UNREACHED, unansweredProblem } from "../problem"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { ME_PROJECTS } from "../records/me-projects"
 import { SERVER_MODULES } from "../records/modules"
@@ -429,5 +429,48 @@ describe("a session whose /me the API does not answer (#679)", () => {
     const { store, told } = await session(viewRefused, async () => me([{ moduleKey: CUSTOMERS, actions: ["view"] }]))
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
     assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "This account's role does not allow view on this module" }])
+  })
+})
+
+// #727: a save the server failed — a 503 whose body a proxy wrote, no answer
+// at all — was told in nothing a person could read off the dialog. Every
+// failed save is told, a refusal in the API's sentence and the server's
+// failure as one it could not reach, and the outcome hands the dialog the same.
+describe("a save that fails (#727)", () => {
+  async function saving(failure: (call: Call) => Response | Promise<Response>) {
+    const { calls, client } = apiAnswering((call) => ((call.init.method ?? "GET") === "GET" ? json({ items: [osterbro], nextCursor: null }) : failure(call)))
+    const told: { what: string; sentence: string }[] = []
+    const store = createRecordStore({ ...QUIET, refused: (what, refusal) => told.push({ what, sentence: failureSentence(refusal) }) })
+    store.client.set(client)
+    store.startSession(true, async () => me([{ moduleKey: CUSTOMERS, actions: ["view", "edit"] }]))
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    const held = store.server.getSnapshot().get(CUSTOMERS)?.records[0] as BusinessRecord
+    const outcome = await store.write("customers", "contacts", { ...held, name: "Østerbro Housing A/S", submittedValues: { ...held.submittedValues, displayName: "Østerbro Housing A/S" } }, { apiConfigured: true, label: "Customers" })
+    return { outcome, told, calls }
+  }
+
+  test("a 503 whose body is a proxy's plain text is refused and told as the server not reached, never the proxy's words", async () => {
+    const { outcome, told, calls } = await saving(() => new Response("upstream connect error or disconnect/reset before headers. reset reason: connection termination", { status: 503 }))
+    assert.equal(calls.filter((call) => call.init.method === "PATCH").length, 1)
+    assert.equal(outcome?.kind, "refused")
+    assert.equal(outcome?.kind === "refused" ? failureSentence(outcome.problem) : undefined, SERVER_UNREACHED)
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: "The server could not be reached; try again" }])
+  })
+
+  test("a fetch that fails on the way is told the same", async () => {
+    const { outcome, told } = await saving(() => Promise.reject(new TypeError("Failed to fetch")))
+    assert.equal(outcome?.kind, "refused")
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: SERVER_UNREACHED }])
+  })
+
+  test("a 500 problem the API wrote is the server's failure too", async () => {
+    const { told } = await saving(() => problem(500, "Something went wrong"))
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: SERVER_UNREACHED }])
+  })
+
+  test("a refusal the API wrote is told in its own sentence", async () => {
+    const { outcome, told } = await saving(() => problem(409, "A customer with this registration number already exists"))
+    assert.equal(outcome?.kind, "refused")
+    assert.deepEqual(told, [{ what: "Østerbro Housing A/S was not saved", sentence: "A customer with this registration number already exists" }])
   })
 })

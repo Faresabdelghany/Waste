@@ -237,6 +237,7 @@ import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
 import { useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
+import { failureSentence, isAccountRefusal } from "@/lib/api/problem"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
 import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
@@ -973,13 +974,21 @@ export function BusinessWorkspace({
     setOpenFormSession(formSession.current)
     setFormWrittenId(null)
   }
+  // Why the open form's last save failed (#727), shown in the dialog itself, which stays open on what was typed.
+  const [formFailure, setFormFailure] = useState<{ session: number; sentence: string } | null>(null)
+  const formFailedBecause = formFailure?.session === openFormSession ? formFailure.sentence : undefined
   /** A write of the form open now: held while out, its answer for `landed` only while the form is still the one it was made in. */
   const formWrite = (outcome: Promise<WriteOutcome> | undefined, record: BusinessRecord, landed: (stillOpen: boolean) => void) => {
     const session = formSession.current
     setSavingSession(session)
     setFormWrittenId(record.id)
+    setFormFailure(null)
+    const answer = answered(outcome, record.id, () => toast.error(`${record.name} was not saved`, { description: "The write did not complete; try again." }))
+    void answer?.then((result) => {
+      if (result.kind === "refused" && !isAccountRefusal(result.problem)) setFormFailure({ session, sentence: failureSentence(result.problem) })
+    })
     whenSaved(
-      answered(outcome, record.id, () => toast.error(`${record.name} was not saved`, { description: "The write did not complete; try again." })),
+      answer,
       () => landed(formSession.current === session),
       () => setSavingSession((current) => (current === session ? null : current)),
     )
@@ -4072,6 +4081,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          failedBecause={formFailedBecause}
           recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}
@@ -4093,6 +4103,7 @@ export function BusinessWorkspace({
             reviewSummary={getFormReviewSummary}
             submitting={formSaving}
             heldBecause={formHeldBecause}
+            failedBecause={formFailedBecause}
           />
         )}
       {editingRecord && editFormSchema && (
@@ -4111,6 +4122,7 @@ export function BusinessWorkspace({
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
+          failedBecause={formFailedBecause}
           recurrenceCalendar={schemeRecurrenceCalendar}
         />
       )}

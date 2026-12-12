@@ -135,10 +135,38 @@ test("Warehouses: created in the browser with Location, read back, and a code ta
   const refused = await createWarehouse(page, { name: otherName, code: taken, address: "Elsewhere 2" })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherName} was not saved`)).toBeVisible()
-  await expect(page.getByText(`This project already has a warehouse coded "${taken}"`)).toBeVisible()
+  // Told in the toast and in the dialog itself, which stays open on what was typed (#727).
+  const kept = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create warehouse" }) })
+  await expect(kept.getByRole("alert")).toHaveText(`This project already has a warehouse coded "${taken}"`)
+  await expect(kept.getByLabel("Warehouse name")).toHaveValue(otherName)
   await openLoaded(page, "/resources?module=warehouses", "/warehouses")
   await expect(await rowNamed(page, name)).toBeVisible()
   await expect(await rowNamed(page, otherName)).toHaveCount(0)
+})
+
+// #727: a save the server fails — a proxy's 503 in plain text, as the Pilot
+// answered — is told in the dialog, which keeps what was typed for another try.
+test("Warehouses: a save the server fails is told in the dialog, which keeps what was typed, and the next try lands", async ({ page }) => {
+  const name = uniqueName("E2E Unreached Warehouse")
+  const code = uniqueCode("WH")
+  await openLoaded(page, "/resources?module=warehouses", "/warehouses")
+  await page.route("**/waste-api/warehouses", async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    await route.fulfill({ status: 503, contentType: "text/plain", body: "upstream connect error or disconnect/reset before headers. reset reason: connection termination" })
+  })
+  const failed = await createWarehouse(page, { name, code, address: "Logistikvej 14, Valby" })
+  expect(failed.status()).toBe(503)
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create warehouse" }) })
+  await expect(dialog.getByRole("alert")).toHaveText("The server could not be reached; try again")
+  await expect(page.getByText(`${name} was not saved`)).toBeVisible()
+  await expect(page.getByText("upstream connect error", { exact: false })).toHaveCount(0)
+  await expect(dialog.getByLabel("Warehouse name")).toHaveValue(name)
+  await expect(dialog.getByLabel("Warehouse code")).toHaveValue(code)
+
+  await page.unroute("**/waste-api/warehouses")
+  const [landed] = await Promise.all([answerOf(page, "POST", "/warehouses"), dialog.getByRole("button", { name: "Create warehouse" }).click()])
+  expect(landed.status()).toBe(201)
+  await expect(dialog).toBeHidden()
 })
 
 test("Depots & Unloading: an unloading station's accepted fractions are picked from the master module and land on the wire as the set", async ({ page, api }) => {
