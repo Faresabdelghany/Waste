@@ -44,6 +44,7 @@ import {
   PRICE_LIST_FORM,
   PRICE_ROW_FORM,
   priceListEditForm,
+  priceListFills,
   priceRowEditForm,
   PRODUCT_FORM,
   productEditForm,
@@ -122,6 +123,17 @@ describe("the Price Engine's Pilot forms", () => {
     const patch = productAdapter.toPatchBody?.(productRecord, edited, context)
     assert.deepEqual(patch, { status: "inactive", containerTypeId: null, invoiceCode: "RES-240" })
     assert.ok(ProductPatch.safeParse(patch).success)
+  })
+
+  test("a new price list takes its project's currency when the project is picked, and shows its code as the wire keeps it (#749)", () => {
+    const currencyOf = (projectId: string) => (projectId === projectRecord.id ? "EGP" : undefined)
+    assert.deepEqual(priceListFills("projectId", { projectId: projectRecord.id, currency: "" }, currencyOf), { currency: "EGP" })
+    assert.deepEqual(priceListFills("projectId", { projectId: "project-unknown", currency: "DKK" }, currencyOf), {}, "a project of no known currency leaves the field as it stands")
+    assert.deepEqual(priceListFills("currency", { projectId: projectRecord.id, currency: "USD" }, currencyOf), {}, "a currency typed over stays")
+    assert.deepEqual(priceListFills("code", { code: "PL-Cairo-2026" }, currencyOf), { code: "pl-cairo-2026" })
+    const create = (code: string) => PriceListCreate.safeParse({ projectId: copenhagen.id, code, name: "Cairo 2026", validFrom: "2026-01-01" }).success
+    assert.ok(create("pl-cairo-2026"), "the code shown is the code the contract takes")
+    assert.equal(create("PL-Cairo-2026"), false, "the contract keeps a code lowercase, so the field shows it so")
   })
 
   test("a price list filled in is the create the contract accepts, and its edit moves only what the wire patches", () => {
