@@ -18,8 +18,7 @@ import type { ModuleIdOf, WorkspaceId } from "./keys"
  * page's More, a surface of its own and not its workspace's page (the module's
  * `deepLink`: the citizen portal, a provider's own workspace, Control Center),
  * an app of its own, which its records open too (the Driver App's
- * `deepLink`), or a Settings pane — `default` for a module whose pane is gone,
- * which opens Settings where it opens. A pane's module whose records are kept
+ * `deepLink`), or a Settings pane. A pane's module whose records are kept
  * on other panes by their kind names where a record opens (`opens`).
  */
 export type ModulePlacement =
@@ -27,7 +26,7 @@ export type ModulePlacement =
   | "more"
   | "elsewhere"
   | "app"
-  | { readonly pane: SettingsPaneId | "default"; readonly opens?: (recordId: string) => SettingsAddress }
+  | { readonly pane: SettingsPaneId; readonly opens?: (recordId: string) => SettingsAddress }
 
 /** A page of the service provider's own workspace (`/service-provider-workspace/<page>`). */
 export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team"

@@ -9,6 +9,7 @@ import type { ComponentType } from "react"
 import dynamic from "next/dynamic"
 import {
   Bell,
+  Buildings,
   CalendarBlank,
   CalendarCheck,
   Couch,
@@ -35,6 +36,7 @@ import type { SettingsPaneIcon, SettingsPaneId, SettingsPaneProps } from "@/lib/
 
 export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, ComponentType<{ className?: string }>> = {
   bell: Bell,
+  buildings: Buildings,
   "calendar-blank": CalendarBlank,
   "calendar-check": CalendarCheck,
   couch: Couch,
@@ -60,6 +62,7 @@ export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, ComponentType<{ class
 export const SETTINGS_PANE_VIEWS: Record<SettingsPaneId, ComponentType<SettingsPaneProps>> = {
   account: dynamic(() => import("./fixture-settings").then((module) => module.AccountSettings)),
   "notifications-on-api": dynamic(() => import("./notifications-settings-on-api").then((module) => module.NotificationsSettingsOnApi)),
+  company: dynamic(() => import("./company-projects-settings").then((module) => module.CompanyProjectsSettings)),
   access: dynamic(() => import("./organization-access-management").then((module) => module.OrganizationAccessManagement)),
   areas: dynamic(() => import("./planning-areas-settings").then((module) => module.PlanningAreasSettings)),
   "collection-calendars": dynamic(() => import("./collection-calendars-settings").then((module) => module.CollectionCalendarsSettings)),
