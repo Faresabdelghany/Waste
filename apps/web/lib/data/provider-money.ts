@@ -33,6 +33,18 @@ export const WEIGHT_REVIEW_COMMANDS = ["approve", "reject", "correct"] as const
 export type WeightReviewCommand = (typeof WEIGHT_REVIEW_COMMANDS)[number]
 export const SERVICE_PROVIDERS_MODULE = moduleAt("service-providers.service-providers")
 
+/**
+ * Whether a provider row is offered for new work (#739): every one but an
+ * inactive provider, whose relationship with the company has ended — the API
+ * refuses a route, a group, a vehicle, a driver or an award naming it afresh,
+ * so a picker leaves it out. A value a form opens with stays offered, as any
+ * existing reference does.
+ */
+export const providerTakesNewWork = (record: BusinessRecord): boolean => record.status.trim().toLowerCase() !== "inactive"
+
+/** Whether a provider row is inactive: what its page and its list's rows offer Reactivate for, and Deactivate otherwise. */
+export const isInactiveProvider = (record: BusinessRecord): boolean => !providerTakesNewWork(record)
+
 export const SERVICE_AREA_PREFIX = "service-area"
 export const ASSIGNMENT_PREFIX = "assignment"
 export const PROVIDER_PRICE_PREFIX = "provider-price"

@@ -22,6 +22,7 @@ import {
   Info,
   PencilSimple,
   Plus,
+  Power,
   PushPin,
   ShieldCheck,
   Star,
@@ -251,7 +252,8 @@ import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { ServiceProviderDetailsPage } from "@/components/waste/service-provider-details-page"
 import { MapPlanningView } from "@/components/waste/map-planning/map-planning-view"
 import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
-import { serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
+import { isInactiveProvider, providerTakesNewWork, serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
+import { DEACTIVATE_PROVIDER, REACTIVATE_PROVIDER, serviceProviderAdapter } from "@/lib/api/records/organisation"
 import { pilotProviderCreate, pilotServiceAreaCreate } from "@/lib/data/provider-money-forms"
 import { settingsHref } from "@/lib/modules/settings-panes"
 import { exportShownRows, teamMemberRole } from "@/lib/data/workspace-export"
@@ -866,7 +868,7 @@ export function BusinessWorkspace({
 }: BusinessWorkspaceProps) {
   const actorName = useActorName()
   const sourceWorkspace = getWorkspaceDefinition(workspaceId)
-  const { getRecords, upsertRecord, addressIdOf, recordIdAt } = useBusinessRecordStore()
+  const { getRecords, upsertRecord, addressIdOf, recordIdAt, sendCommand } = useBusinessRecordStore()
   // Whether a guided scheme's zero match is evidence: the API's containers placed (#207).
   const containersPlaced = useContainersPlaced()
   // Whether the adapter is on (Issue #81): what the switched modules' own surfaces show, and fixture mode does not.
@@ -1183,6 +1185,11 @@ export function BusinessWorkspace({
   const isServiceProviderDetails =
     activeModule.details === "provider-page" &&
     Boolean(selectedRecord)
+  // The provider's page reads its live row, so a deactivation or a reactivation the API answered shows at once (#739).
+  const providerDetailRecord =
+    isServiceProviderDetails && selectedRecord
+      ? (moduleRecords(workspace.id, activeModule.id).find((candidate) => candidate.id === selectedRecord.id) ?? selectedRecord)
+      : null
   const isTicketDetails =
     activeModule.details === "ticket-dialog" &&
     Boolean(selectedRecord)
@@ -1533,9 +1540,32 @@ export function BusinessWorkspace({
     },
     [canAddSubscriptions, canEditAgreements, productsViewed],
   )
+  // A provider is deactivated and reactivated by the API's two commands
+  // (#739), from its page and its list's rows, with the edit grant and from
+  // the office alone: a provider's own account is refused them. A refusal —
+  // a provider still holding live work — is told by the store in the API's
+  // words; the row moves when the API answers.
+  const providersOnApi = activeModuleSwitched && workspace.id === SERVICE_PROVIDERS.workspaceId && activeModule.id === SERVICE_PROVIDERS.moduleId
+  const canMoveProviders = providersOnApi && hasGrant("edit") && !serviceProviderScopeId
+  const moveProvider = useCallback(
+    (record: BusinessRecord) => {
+      const reactivating = isInactiveProvider(record)
+      void sendCommand(SERVICE_PROVIDERS.workspaceId, SERVICE_PROVIDERS.moduleId, record.id, reactivating ? REACTIVATE_PROVIDER : DEACTIVATE_PROVIDER).then((outcome) => {
+        if (outcome.kind === "done") toast.success(reactivating ? `${record.name} reactivated` : `${record.name} deactivated`)
+      })
+    },
+    [sendCommand],
+  )
+  const providerExtraActions = useCallback(
+    (record: BusinessRecord): RecordExtraAction[] | undefined =>
+      canMoveProviders && serviceProviderAdapter.owns(record)
+        ? [{ label: isInactiveProvider(record) ? "Reactivate" : "Deactivate", icon: <Power className="h-4 w-4" />, onSelect: moveProvider }]
+        : undefined,
+    [canMoveProviders, moveProvider],
+  )
   const recordExtraActions = useCallback(
-    (record: BusinessRecord): RecordExtraAction[] | undefined => schemeExtraActions(record) ?? agreementExtraActions(record),
-    [agreementExtraActions, schemeExtraActions],
+    (record: BusinessRecord): RecordExtraAction[] | undefined => schemeExtraActions(record) ?? agreementExtraActions(record) ?? providerExtraActions(record),
+    [agreementExtraActions, providerExtraActions, schemeExtraActions],
   )
   const factColumnOptions = useMemo(
     () => collectFactColumnOptions(activeModule, visibleScopedRecords),
@@ -2019,6 +2049,14 @@ export function BusinessWorkspace({
           (record) =>
             !permittedStatuses ||
             permittedStatuses.has(record.status.toLowerCase()),
+        )
+        // An inactive provider takes no new work (#739): a vehicle, a driver or a group names one only where the form already does.
+        .filter(
+          (record) =>
+            resolved.workspaceId !== SERVICE_PROVIDERS.workspaceId ||
+            resolved.module.id !== SERVICE_PROVIDERS.moduleId ||
+            providerTakesNewWork(record) ||
+            record.id === values[field.id],
         )
         // Inside a service provider scope, records attributed to another service provider
         // are never offered. Service provider-operated entities must match the
@@ -3310,9 +3348,9 @@ export function BusinessWorkspace({
             />
           }
         />
-      ) : isServiceProviderDetails && selectedRecord ? (
+      ) : isServiceProviderDetails && providerDetailRecord ? (
         <ServiceProviderDetailsPage
-          record={selectedRecord}
+          record={providerDetailRecord}
           users={relatedServiceProviderUsers}
           vehicles={relatedServiceProviderVehicles}
           drivers={relatedServiceProviderDrivers}
@@ -3321,7 +3359,8 @@ export function BusinessWorkspace({
           usersAt={providerUsersAt}
           onBack={closeRecord}
           onCreate={requestServiceProviderRelatedCreate}
-          onEdit={activeModuleFormSchema?.execution && hasGrant("edit") ? () => openEditRecord(selectedRecord) : undefined}
+          onEdit={activeModuleFormSchema?.execution && hasGrant("edit") ? () => openEditRecord(providerDetailRecord) : undefined}
+          onMoveStatus={canMoveProviders && serviceProviderAdapter.owns(providerDetailRecord) ? () => moveProvider(providerDetailRecord) : undefined}
         />
       ) : (
         <>

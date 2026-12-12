@@ -163,6 +163,21 @@ test("Service Providers: created in the browser with Location, read back, change
   await (await rowNamed(page, legalName)).click()
   await expect(page.getByRole("definition").filter({ hasText: "E2E Contact, renamed" })).toBeVisible()
 
+  // Deactivated and reactivated from its page (#739), each the API's command and each kept after a reload.
+  const [deactivated] = await Promise.all([answerOf(page, "POST", `/service-providers/${body.id}/deactivate`), page.getByRole("button", { name: "Deactivate" }).click()])
+  expect(deactivated.status()).toBe(200)
+  expect(await deactivated.json()).toMatchObject({ id: body.id, status: "inactive" })
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible()
+  await openLoaded(page, "/service-providers", "/service-providers")
+  await (await rowNamed(page, legalName)).click()
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible()
+  const [reactivated] = await Promise.all([answerOf(page, "POST", `/service-providers/${body.id}/reactivate`), page.getByRole("button", { name: "Reactivate" }).click()])
+  expect(reactivated.status()).toBe(200)
+  expect(await reactivated.json()).toMatchObject({ id: body.id, status: "active" })
+  await openLoaded(page, "/service-providers", "/service-providers")
+  await (await rowNamed(page, legalName)).click()
+  await expect(page.getByRole("button", { name: "Deactivate" })).toBeVisible()
+
   // A registration number somebody else takes after this page loaded: the form cannot know, the API's 409 is told in its sentence, and the row is gone.
   await openLoaded(page, "/service-providers", "/service-providers")
   const taken = registrationNumber()
