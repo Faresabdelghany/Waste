@@ -12,8 +12,9 @@
 // new row apart; the two coordinates are a `FlatPoint` on the wire, both or
 // neither (a depot and a station are always located, a warehouse until it
 // is geocoded may not be); the form's one "Operating hours" text carries two
-// `HH:MM` times, read out of it whatever else it says ("Mon–Fri 05:00–22:00")
-// and written back as `05:00–22:00`, the fixtures' own spelling; a station's
+// `HH:MM` times and nothing else, the same every day — a weekday part ("Mon–Fri
+// 05:00–22:00") is refused rather than dropped (#725) — and is written back as
+// `05:00–22:00`, the fixtures' own spelling; a station's
 // fractions are the form's multiselect over the master module, by web id
 // through the resolver, replaced whole through `PUT …/fractions` as a
 // vehicle type's container types are. A depot and a warehouse are a
@@ -136,12 +137,15 @@ const TIME = /\b(\d{1,2}):(\d{2})\b/g
 
 export const TWO_TIMES_OR_NOTHING = "Give the opening and the closing time as HH:MM, such as 05:00–22:00, or leave the hours out"
 
+/** The API keeps one opening and one closing time for every day, so a text naming days is refused rather than cut to its times. */
+export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, the same every day, such as 05:00–22:00: leave out days such as Mon–Fri"
+
 /**
- * The two times an "Operating hours" text carries, whatever else it says
- * around them ("Mon–Fri 05:00–22:00"); none for a blank; the contract's
- * refusal for one time; a refusal for a text that says something else — a
- * third time, hours without minutes — since a text the adapter cannot read
- * must not clear or cut what is on record.
+ * The two times an "Operating hours" text carries; none for a blank; the
+ * contract's refusal for one time; a refusal for a text that says something
+ * else — a third time, hours without minutes, days around the times ("Mon–Fri
+ * 05:00–22:00") — since a text the adapter cannot read whole must not clear or
+ * cut what is on record, nor keep half of what was typed.
  */
 export function hoursOf(text: string | undefined): { opensAt: string | null; closesAt: string | null } | LocalRefusal {
   const trimmed = (text ?? "").trim()
@@ -149,6 +153,7 @@ export function hoursOf(text: string | undefined): { opensAt: string | null; clo
   const times = [...trimmed.matchAll(TIME)].map((match) => `${match[1].padStart(2, "0")}:${match[2]}`)
   if (times.length === 1) return refusal("operatingHours", BOTH_HOURS_OR_NEITHER)
   if (times.length !== 2) return refusal("operatingHours", TWO_TIMES_OR_NOTHING)
+  if (trimmed.replace(TIME, "").replace(/[\s\-–—]/g, "") !== "") return refusal("operatingHours", HOURS_EVERY_DAY)
   return { opensAt: times[0], closesAt: times[1] }
 }
 

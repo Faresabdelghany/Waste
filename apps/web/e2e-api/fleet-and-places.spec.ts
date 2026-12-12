@@ -158,7 +158,7 @@ test("Depots & Unloading: an unloading station's accepted fractions are picked f
   await page.getByRole("button", { name: "Create draft location" }).click()
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create depot or unloading station" }) })
   await expect(dialog).toBeVisible()
-  await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  // A station is the company's: on the API its form asks no project (#725).
   await dialog.getByRole("combobox", { name: /^Location type/ }).click()
   await page.getByRole("option", { name: "Unloading or disposal station" }).click()
   await dialog.getByLabel("Location name").fill(name)

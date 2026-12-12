@@ -23,6 +23,7 @@ import { isServerBacked } from "../records/modules"
 import { projectAdapter, serviceProviderAdapter } from "../records/organisation"
 import {
   depotAdapter,
+  HOURS_EVERY_DAY,
   placesModule,
   TWO_TIMES_OR_NOTHING,
   unloadingStationAdapter,
@@ -173,7 +174,7 @@ describe("a depot", () => {
     assert.ok(!depotAdapter.owns({ id: "warehouse-west" } as BusinessRecord))
   })
 
-  test("the record the form writes becomes a DepotCreate the contract accepts: the hours read out of the text, the point from the two numbers, the status the lifecycle's first", () => {
+  test("the record the form writes becomes a DepotCreate the contract accepts: the two hours of the text, the point from the two numbers, the status the lifecycle's first", () => {
     const valby = made("depots", "Operational Location", "Draft", {
       projectId: copenhagenWebId,
       locationType: "depot",
@@ -184,7 +185,7 @@ describe("a depot", () => {
       longitude: "12.5031",
       ownership: "company",
       serviceProviderId: "",
-      operatingHours: "Mon–Fri 06:00–18:00",
+      operatingHours: "06:00–18:00",
       vehicleCapacity: "8",
       weighbridgeAvailable: false,
       source: "manual",
@@ -217,6 +218,9 @@ describe("a depot", () => {
     // A text the adapter cannot read as two times neither cuts nor clears what is on record.
     assert.deepEqual(body({ operatingHours: "Mon–Fri 8–16" }), { path: "operatingHours", message: TWO_TIMES_OR_NOTHING })
     assert.deepEqual(body({ operatingHours: "Mon–Fri 05:00–22:00, Sat 06:00–12:00" }), { path: "operatingHours", message: TWO_TIMES_OR_NOTHING })
+    // The API keeps the same hours every day: a weekday part is refused, never dropped from what was typed (#725).
+    assert.deepEqual(body({ operatingHours: "Mon–Fri 05:00–22:00" }), { path: "operatingHours", message: HOURS_EVERY_DAY })
+    assert.equal((body({ operatingHours: "05:00 – 22:00" }) as { opensAt?: string }).opensAt, "05:00")
     assert.deepEqual(body({ ownership: "external" }), { path: "ownership", message: 'The API has no ownership "external" for a depot; it knows company, service-provider' })
     assert.deepEqual(body({ ownership: "service-provider" }), { path: "serviceProviderId", message: PROVIDER_WITH_PROVIDER_OWNERSHIP })
     assert.deepEqual(body({ serviceProviderId: nordrenWebId }), { path: "serviceProviderId", message: PROVIDER_WITH_PROVIDER_OWNERSHIP })
