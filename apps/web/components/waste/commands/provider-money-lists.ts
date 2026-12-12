@@ -31,10 +31,11 @@ export const SETTLEMENTS_LIST: ModuleList = {
   initial: {},
 }
 
-/** The weights open on what the desk has still to review (#148), and filter by the load on board against the project's tolerance (O9 of #290). */
+/** The weights list first what the desk has still to review (#148), and filter by the load on board against the project's tolerance (O9 of #290). */
 export const WEIGHTS_LIST: ModuleList = {
   readers: (): FilterValueReaders => ({ statuses: status, routes: fact("Route"), wasteFractions: fact("Waste fraction"), tolerance: fact("Tolerance") }),
-  initial: { statuses: [REVIEW_LABELS.captured] },
+  initial: {},
+  first: { statuses: [REVIEW_LABELS.captured] },
 }
 
 /** The scale house (M16a of #293): its tickets and its registered tares together, by status. */
@@ -43,8 +44,9 @@ export const SCALE_HOUSE_LIST: ModuleList = {
   initial: {},
 }
 
-/** A weighbridge's tickets (O27 of #290) open on what waits for the office, and filter by the route a ticket was matched to. */
+/** A weighbridge's tickets (O27 of #290) list first what waits for the office, and filter by the route a ticket was matched to. */
 export const WEIGHBRIDGE_LIST: ModuleList = {
   readers: (): FilterValueReaders => ({ statuses: status, routes: fact("Route") }),
-  initial: { statuses: [TICKET_STATUS_LABELS.unmatched] },
+  initial: {},
+  first: { statuses: [TICKET_STATUS_LABELS.unmatched] },
 }

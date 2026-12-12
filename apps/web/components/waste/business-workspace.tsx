@@ -238,7 +238,7 @@ import { CollectionGroupsEditorDialog } from "@/components/waste/collection-grou
 import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
 import { useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
-import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf } from "@/components/waste/commands/command-surfaces"
+import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf, waitingFirst } from "@/components/waste/commands/command-surfaces"
 import { failureSentence, isAccountRefusal } from "@/lib/api/problem"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
 import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
@@ -1358,8 +1358,9 @@ export function BusinessWorkspace({
         left.status.localeCompare(right.status),
       )
     }
-    return matchingRecords
-  }, [businessFilters, listReaders, query, viewOptions.ordering, visibleScopedRecords])
+    // A work queue's default order puts what still waits for the office on top (`first`), every row still listed.
+    return waitingFirst(matchingRecords, commandSurface?.list, listReaders)
+  }, [businessFilters, commandSurface, listReaders, query, viewOptions.ordering, visibleScopedRecords])
   // The module has rows, so an empty list means the search or filters hide them: only then is another search worth suggesting.
   const narrowed = visibleScopedRecords.length > 0
   // A switched module's rows are the API's alone: the empty table says they are loading, why they are not, or that the API keeps them.
