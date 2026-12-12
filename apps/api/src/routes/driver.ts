@@ -205,7 +205,7 @@ import { afterCursor, fetchLimit, mapPage, pageAt, pageOf } from "../pagination"
 import { describeProblem, invalidRequest, problemBody } from "../problem"
 import { namedByCode } from "./container-identity"
 import { driverColumns, driverOf } from "./drivers"
-import { driverRouteScope, findAssignedRoute, listReceipts, noSuchAssignedRoute, routeWithSessions, sessionColumns, sessionOf, type SessionRow } from "./execution-shapes"
+import { driverRouteScope, findAssignedRoute, listReceipts, noSuchAssignedRoute, pointAddressOf, routeWithSessions, sessionColumns, sessionOf, type SessionRow } from "./execution-shapes"
 import { planContextOf, sequencedPickups } from "./plan-shapes"
 import { vehicleColumns } from "./fleet-lookups"
 import { idsColumn } from "./id-sets"
@@ -409,8 +409,8 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
   })
 }
 
-/** A point as the driver reads it in place of an address (M12 of #293): latitude then longitude, five decimals (about a metre), as a map's search box takes it. */
-export const pointAddressOf = (point: FlatPoint): string => `${point.coordinates[1].toFixed(5)}, ${point.coordinates[0].toFixed(5)}`
+/** A point as the driver reads it in place of an address (M12 of #293), the rule every read of a stop shares. */
+export { pointAddressOf }
 
 /** The tanks a route's containers stand for on its service date (M11 of #293), by container. */
 async function tanksOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, NonNullable<DriverPickup["tank"]>>> {
