@@ -172,9 +172,8 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   await page.goto("/tickets?module=exceptions")
   expect((await listed).status()).toBe(200)
   await chainLanded(page)
-  // The queue opens on what still needs attention.
-  await expect(page.getByRole("main").getByText("Status: New")).toBeVisible()
-  await expect(page.getByRole("main").getByText("Status: Acknowledged")).toBeVisible()
+  // The queue opens on every alert, what still needs attention first: no chip to take off.
+  await expect(page.getByRole("main").getByText("Status: New")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Create alert" }).click()
   const form = page.getByRole("dialog", { name: "Raise alert" })
