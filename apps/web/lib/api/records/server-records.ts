@@ -120,8 +120,14 @@ export type MappingReads = {
   rows: ReadonlyMap<string, ReadonlyMap<string, RowRead>>
   /** Each other module a mapping scanned whole (`find`, `filter`). */
   scanned: ReadonlySet<string>
-  /** The server ids and web ids a lookup found in no other module: a module that comes to hold one holds a row the mapping missed. */
-  missed: { serverIds: ReadonlySet<string>; webIds: ReadonlySet<string> }
+  /**
+   * The server ids and web ids a lookup found in no other module: a module
+   * that comes to hold one holds a row the mapping missed. Beside them, the
+   * web prefixes of the kinds those lookups named, where they named one: the
+   * modules holding those kinds are what the mapping waits on, which the
+   * session's load reads next (`readFirst`, #707).
+   */
+  missed: { serverIds: ReadonlySet<string>; webIds: ReadonlySet<string>; prefixes: ReadonlySet<string> }
   /** Every other module's rows as the read began, null where one was not ready: a module holding these rows still has nothing new. */
   seen: ReadonlyMap<string, readonly BusinessRecord[] | null>
   /** The project's day the mapping read, by the clock it read it on, `""` the browser's. */
@@ -212,10 +218,11 @@ type Noted = {
   scanned: Set<string>
   missedServerIds: Set<string>
   missedWebIds: Set<string>
+  missedPrefixes: Set<string>
   days: Map<string, string>
 }
 
-const noting = (): Noted => ({ rows: new Map(), views: new WeakMap(), scanned: new Set(), missedServerIds: new Set(), missedWebIds: new Set(), days: new Map() })
+const noting = (): Noted => ({ rows: new Map(), views: new WeakMap(), scanned: new Set(), missedServerIds: new Set(), missedWebIds: new Set(), missedPrefixes: new Set(), days: new Map() })
 
 function fieldsOf(noted: Noted, key: string, webId: string): FieldsNoted {
   const byId = noted.rows.get(key) ?? new Map<string, FieldsNoted>()
@@ -330,12 +337,13 @@ export function resolverOver(state: ServerRecordsState, extra?: MappingRows, not
     return [...(loaded?.status === "ready" ? [loaded.records] : []), ...(extra !== undefined && moduleKey === own ? [extra.records] : [])]
   }
   return {
-    byServerId: (serverId) => {
+    byServerId: (serverId, prefix) => {
       const mapping = extra?.byServerId.get(serverId)
       if (mapping !== undefined) return mapping
       const loaded = indexOfLoaded().get(serverId)
       if (loaded?.record === undefined) {
         noted?.missedServerIds.add(serverId)
+        if (prefix !== undefined) noted?.missedPrefixes.add(prefix)
         return undefined
       }
       return answered(loaded.key, loaded.record)
@@ -523,7 +531,7 @@ function readsOf(noted: Noted, began: ServerRecordsState, key: string): MappingR
     }),
   )
   const seen = new Map([...began].filter(([source]) => source !== key).map(([source, module]) => [source, readyRowsOf(module)] as const))
-  return { rows, scanned: noted.scanned, missed: { serverIds: noted.missedServerIds, webIds: noted.missedWebIds }, seen, days: noted.days }
+  return { rows, scanned: noted.scanned, missed: { serverIds: noted.missedServerIds, webIds: noted.missedWebIds, prefixes: noted.missedPrefixes }, seen, days: noted.days }
 }
 
 export function loading(module: ModuleState): ModuleState {
@@ -721,18 +729,25 @@ export type ReadOptions = {
 }
 
 /**
- * A module mapped again from the lists its read landed with (#707), once the
- * modules a page's module went out ahead of have landed: as if it had been
- * read after them, with no second request. Only while the store still holds
- * the module exactly as that read left it — a write, a command or a read
- * again since has rows these lists do not, and the store's own rules read it
- * again instead.
+ * A module mapped again from the lists its read landed with (#707), as a
+ * module its mapping read lands and once the modules a page's module went out
+ * ahead of have landed: as if it had been read after them, with no second
+ * request. Only while the store still holds the module exactly as `mapped`
+ * — that read's mapping, or the last of these — left it: a write, a command
+ * or a read again since has rows these lists do not, and the store's own
+ * rules read it again instead. The module as it left it, or undefined where
+ * it left the store alone.
  */
-export function remapModule(store: ServerStore, module: ServerModule, lists: ModuleLists, mapped: ModuleState, now: number = Date.now()): void {
+export function remapModule(store: ServerStore, module: ServerModule, lists: ModuleLists, mapped: ModuleState, now: number = Date.now()): ModuleState | undefined {
   const key = moduleKeyOf(module.workspaceId, module.moduleId)
-  const state = store.getSnapshot()
-  if (state.get(key) !== mapped) return
-  store.set((current) => (current.get(key) === mapped ? new Map(current).set(key, loaded(mapModule(module, lists, { state: current }), now)) : current))
+  if (store.getSnapshot().get(key) !== mapped) return undefined
+  let remapped: ModuleState | undefined
+  store.set((current) => {
+    if (current.get(key) !== mapped) return current
+    remapped = loaded(mapModule(module, lists, { state: current }), now)
+    return new Map(current).set(key, remapped)
+  })
+  return remapped
 }
 
 /**

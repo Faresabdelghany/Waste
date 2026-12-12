@@ -16,6 +16,7 @@ import { createExternalStore, type ExternalStore } from "@/lib/external-store"
 import {
   getModuleDefinition,
   type BusinessRecord,
+  type ModuleLocation,
   type WorkspaceId,
 } from "@/lib/data/business-modules"
 import {
@@ -278,15 +279,17 @@ export function BusinessRecordStoreProvider({
 }
 
 /**
- * Names the module a page shows as the one the session's load reads first
- * (`loadOrder`, #707): set while the page shows it, so the load that starts
- * once `/me` answers reads its list ahead of the rest.
+ * Names the modules a page shows, in the page's order, as the ones the
+ * session's load reads first (`loadSlots`, #707): a list its own module, Map
+ * Planning every module the map is drawn from. Set while the page shows them,
+ * so the load that starts once `/me` answers reads their lists ahead of the
+ * rest; `modules` keeps its identity while the page does.
  */
-export function useLoadFirst(workspaceId: WorkspaceId, moduleId: string): void {
+export function useLoadFirst(modules: readonly ModuleLocation[]): void {
   const stores = useContext(BusinessRecordStoreContext)
   useEffect(() => {
-    stores?.api.loadFirst?.set(moduleKeyOf(workspaceId, moduleId))
-  }, [stores, workspaceId, moduleId])
+    stores?.api.loadFirst?.set(modules.map((module) => moduleKeyOf(module.workspaceId, module.moduleId)))
+  }, [stores, modules])
 }
 
 /** True once stored records have been loaded — see BusinessRecordStores. */
