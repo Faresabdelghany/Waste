@@ -7,7 +7,7 @@ import { before, describe, test } from "node:test"
 
 import { NamedTicket, Ticket, TicketAssignees, TicketDetail } from "@waste/contracts/tickets"
 import { RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
-import { PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
+import { DUE_BEFORE_OCCURRED, PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
 
 import { createApp } from "../app"
 import { type Call } from "./calls"
@@ -219,6 +219,18 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const refusedThenOpened = await opened()
       assert.equal(refusedThenOpened.number, numberBefore + 1, "a refused create leaves nothing behind, the counter's step included")
     })
+
+    test("refuses a due before the case occurred at dueAt, the request's clock standing in for an occurredAt not named, and takes the same instant (#740)", async () => {
+      const early = await refused(await open({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-03T08:00:00Z" }), 400)
+      assert.deepEqual(early.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }])
+      const beforeNow = await refused(await open({ dueAt: "2026-10-05T11:59:59Z" }), 400)
+      assert.deepEqual(beforeNow.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }], "no occurredAt is the request's clock, noon")
+      const same = await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-04T10:00:00Z" })
+      assert.deepEqual([same.occurredAt, same.dueAt], ["2026-10-04T10:00:00.000Z", "2026-10-04T10:00:00.000Z"], "the same instant is on time")
+      const atNoon = await opened({ dueAt: NOON.toISOString() })
+      assert.equal(atNoon.dueAt, NOON.toISOString())
+      assert.equal((await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: null })).dueAt, null, "no due orders nothing")
+    })
   })
 
   describe("GET /tickets/:id", () => {
@@ -339,6 +351,16 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.match((await refused(await patch(harbors.id, { subject: "Mine" }, lars), 403)).detail ?? "", /edit on operate\.tickets/, "the provider manager's charter grants view and create, not edit")
       assert.match((await refused(await patch(harbors.id, { subject: "Mine" }, ungranted), 403)).detail ?? "", /edit on operate\.tickets/)
       assert.deepEqual((await read(fresh.id)).links.routeId, ex.routes.completed.id, "no refused body wrote anything")
+    })
+
+    test("holds a due the patch names to the stored occurredAt, which never moves: before it is refused at dueAt, the same instant taken (#740)", async () => {
+      const fresh = await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-06T10:00:00Z" })
+      const early = await refused(await patch(fresh.id, { dueAt: "2026-10-04T09:59:59Z" }), 400)
+      assert.deepEqual(early.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }], "the due alone, against the stored occurredAt")
+      assert.equal((await read(fresh.id)).dueAt, "2026-10-06T10:00:00.000Z", "the refused body wrote nothing")
+      assert.equal((await patched(fresh.id, { dueAt: "2026-10-04T10:00:00Z" })).dueAt, "2026-10-04T10:00:00.000Z", "the same instant is on time")
+      assert.equal((await patched(fresh.id, { subject: "Still due as it was" })).dueAt, "2026-10-04T10:00:00.000Z", "a patch not naming the due leaves it unjudged and as it stands")
+      assert.ok((await refused(await patch(fresh.id, { occurredAt: "2026-10-03T10:00:00Z" }), 400)).errors?.some((error) => /occurredAt/.test(error.message)), "the moment it occurred is the create's alone")
     })
   })
 })

@@ -37,6 +37,7 @@ import { PUBLIC_SLUG_LENGTH, PUBLIC_SLUG_SHAPE } from "@waste/domain/access/publ
 import { COMPANY_STATUSES, PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
 import { DEFAULT_WEIGHT_TOLERANCE_PERCENT, WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
 import { DEFAULT_WEEKEND } from "@waste/domain/planning/vocabulary"
+import { SERVICE_PROVIDER_STATUSES } from "@waste/domain/service-providers/vocabulary"
 import { changesSomething } from "@waste/domain/requests"
 import { SLUG_PATTERN } from "@waste/domain/text"
 import * as z from "zod"
@@ -44,6 +45,7 @@ import * as z from "zod"
 import { Country, Currency, Language, Timezone } from "./codes"
 import { Bic, DEFAULT_PAYMENT_TERMS_DAYS, FikCreditorNumber, Iban, PaymentReferenceScheme, PaymentTermsDays, VatNumber } from "./finance"
 import { ServiceDays } from "./planning"
+import { PageRequest } from "./pagination"
 import { PositiveInt, resourceBodies, somethingToChange, stamped } from "./resource"
 import { Label, Paragraph } from "./text"
 
@@ -194,6 +196,15 @@ export type ProjectCreate = z.infer<typeof ProjectCreate>
 export const ProjectPatch = projectBodies.patch
 export type ProjectPatch = z.infer<typeof ProjectPatch>
 
+/**
+ * Where a provider stands with the company (#739). The server's alone: a
+ * create is `active`, and only `POST /service-providers/{id}/deactivate` and
+ * `/reactivate` move it, so neither write body carries it and a body that
+ * names it is refused by name.
+ */
+export const ServiceProviderStatus = z.enum(SERVICE_PROVIDER_STATUSES)
+export type ServiceProviderStatus = z.infer<typeof ServiceProviderStatus>
+
 export const ServiceProvider = z.object({
   ...stamped,
   legalName: Label,
@@ -202,8 +213,13 @@ export const ServiceProvider = z.object({
   country: Country,
   contactName: Label,
   contactEmail: z.email(),
+  status: ServiceProviderStatus,
 })
 export type ServiceProvider = z.infer<typeof ServiceProvider>
+
+/** `GET /service-providers`: a page, narrowed to one status where `status` is given. */
+export const ServiceProviderListQuery = PageRequest.extend({ status: ServiceProviderStatus.optional() })
+export type ServiceProviderListQuery = z.infer<typeof ServiceProviderListQuery>
 
 const serviceProviderBodies = resourceBodies({
   legalName: Label,

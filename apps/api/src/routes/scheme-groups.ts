@@ -656,7 +656,7 @@ export async function requireGroupDriver(
  * never `inProjects`, since a count that refuses a write must not be the one
  * statement that could miss a row.
  */
-export function groupsInForceNaming(tx: Tx, column: typeof collectionGroup.vehicleId | typeof collectionGroup.driverId, companyId: string, id: string, now: Date): SQL | undefined {
+export function groupsInForceNaming(tx: Tx, column: typeof collectionGroup.vehicleId | typeof collectionGroup.driverId | typeof collectionGroup.serviceProviderId, companyId: string, id: string, now: Date): SQL | undefined {
   const today = todayOnClock(now, project.timezone)
   const inForce = tx
     .select({ id: routeScheme.id })

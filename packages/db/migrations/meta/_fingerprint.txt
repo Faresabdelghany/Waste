@@ -3870,9 +3870,11 @@ column wms.service_provider 6 registration_number text not-null
 column wms.service_provider 7 country text not-null
 column wms.service_provider 8 contact_name text not-null
 column wms.service_provider 9 contact_email text not-null
+column wms.service_provider 10 status text not-null default='active'::text
 constraint wms.service_provider service_provider_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.service_provider service_provider_country_registration_number_key UNIQUE (company_id, country, registration_number)
 constraint wms.service_provider service_provider_pkey PRIMARY KEY (id)
+constraint wms.service_provider service_provider_status_one_of CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
 constraint wms.service_provider service_provider_tenant_key UNIQUE (company_id, id)
 index wms.service_provider service_provider_country_registration_number_key CREATE UNIQUE INDEX service_provider_country_registration_number_key ON wms.service_provider USING btree (company_id, country, registration_number)
 index wms.service_provider service_provider_pkey CREATE UNIQUE INDEX service_provider_pkey ON wms.service_provider USING btree (id)
@@ -5777,4 +5779,5 @@ journal 1797027876803 b419b80f63d6f1e9c9ba66e3921f86161446c5eccc0a5895ab5d272c39
 journal 1797028244658 f22326e6f8c1e65ba795904e61edb9aaf510c533b2eaf80f9d450d46e86f9557
 journal 1797028778531 7f8ead47b0b4638c11dd51e332197d3106611712c3abcdabfae72a05b30d5113
 journal 1797067623036 3ecba0ce7068248bd255462ed6d5d12277a184b00b4dd300099eb6e03abb7c09
+journal 1797106521868 82a5d54f7f28e196043659a2dfb023294d044daec218058f1497cb15136c2efd
 pgboss-version 42

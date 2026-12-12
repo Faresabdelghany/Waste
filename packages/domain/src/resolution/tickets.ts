@@ -16,6 +16,26 @@ export const pickupWithItsRoute = (links: { routeId?: string | null; pickupId?: 
 /** The pickup rule on a patch, where only both halves in the body are judged: a body moving `pickupId` alone names the stored route, and the route holds it. */
 export const pickupWithItsRouteOnPatch = (links: { routeId?: string | null; pickupId?: string | null } | undefined): boolean => links === undefined || links.pickupId == null || links.routeId !== null
 
+/** What a due before the moment the case occurred is told (#728, #740): by the API at `dueAt`, and by the web at the field, in the details' Due and in its adapter. */
+export const DUE_BEFORE_OCCURRED = "Due comes on or after Occurred."
+
+/**
+ * Whether a due comes before the moment the case occurred; the same instant is on time. False while either is
+ * absent or unreadable, since a ticket with no due date has nothing to order. A string is read as `Date` reads it,
+ * so the web's local `datetime` text and the wire's ISO instant are both judged here.
+ */
+export function dueBeforeOccurred(dueAt: Date | string | null | undefined, occurredAt: Date | string | null | undefined): boolean {
+  const due = instantOf(dueAt)
+  const occurred = instantOf(occurredAt)
+  return due !== undefined && occurred !== undefined && due < occurred
+}
+
+const instantOf = (value: Date | string | null | undefined): number | undefined => {
+  if (value === null || value === undefined || value === "") return undefined
+  const at = (typeof value === "string" ? new Date(value) : value).getTime()
+  return Number.isFinite(at) ? at : undefined
+}
+
 /** What a create naming neither a type nor a kind is told. */
 export const TYPE_OR_KIND = "Name the ticket's type, or its kind for the kind's default type"
 

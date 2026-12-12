@@ -94,7 +94,7 @@ import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest } from "../problem"
 import { scoped } from "../scoped"
 import { requireProviderShape } from "./provider-shape"
-import { requireDepot, requireServiceProvider, requireVehicleType, requireWasteFraction, type Scope } from "./references"
+import { refuseInactiveServiceProvider, requireDepot, requireServiceProvider, requireVehicleType, requireWasteFraction, type Scope } from "./references"
 import { groupsInForceNaming } from "./scheme-groups"
 import { stamp } from "./shared"
 import { liveAllocationsNaming } from "./vehicle-allocations"
@@ -341,6 +341,8 @@ export async function createVehicle(tx: Tx, principal: Principal, body: VehicleC
   await requireServiceProvider(tx, principal.companyId, values.serviceProviderId)
   await requireDepot(tx, within, values.homeDepotId, "homeDepotId")
   await requireCompartmentFractions(tx, principal.companyId, compartments)
+  // Then the 409s: the provider named is one the company still works with (#739).
+  await refuseInactiveServiceProvider(tx, principal.companyId, values.serviceProviderId, "a vehicle")
 
   const [row] = await refuseDuplicate(collisions(values), () =>
     tx
@@ -377,6 +379,8 @@ export async function patchVehicle(tx: Tx, principal: Principal, id: string, pat
   await requireVehicleType(tx, principal.companyId, patch.vehicleTypeId)
   await requireServiceProvider(tx, principal.companyId, patch.serviceProviderId)
   await requireDepot(tx, within, patch.homeDepotId, "homeDepotId")
+  // A provider named afresh is active (#739); restating the one the vehicle has names nothing new.
+  if (patch.serviceProviderId !== current.serviceProviderId) await refuseInactiveServiceProvider(tx, principal.companyId, patch.serviceProviderId, "a vehicle")
   if (patch.status === "retired" && current.status !== "retired") {
     await refuseStranded(tx, vehicleAllocation, liveAllocations(principal.companyId, id, now()), liveAllocationsNameThis)
     await refuseStranded(tx, collectionGroup, groupsInForceNaming(tx, collectionGroup.vehicleId, principal.companyId, id, now()), groupsNameThis)

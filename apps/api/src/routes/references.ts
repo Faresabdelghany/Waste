@@ -53,6 +53,7 @@ import { team, ticket } from "@waste/db/schema/resolution"
 import { NOT_A_FRACTION, NOT_A_POWERED_VEHICLE, NOT_A_STATION, NOT_A_TRAILER } from "@waste/domain/execution/commands"
 import type { DriverStatus, VehicleKind, VehicleStatus, WarehouseStatus } from "@waste/domain/resources/vocabulary"
 import { retiredTeam } from "@waste/domain/resolution/teams"
+import { refuseInactiveProvider, type ProviderReference } from "@waste/domain/service-providers/lifecycle"
 import { ACTIVE_TEAM_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
 import { and, eq, inArray, isNull, type SQL } from "drizzle-orm"
@@ -206,6 +207,20 @@ export const NOT_A_SERVICE_PROVIDER = "Not a service provider of this company"
 export async function requireServiceProvider(tx: Tx, companyId: string, id: string | null | undefined, path = "serviceProviderId"): Promise<void> {
   if (id == null) return
   await requireRow(tx, serviceProvider, inCompany(companyId, id), { path, message: NOT_A_SERVICE_PROVIDER })
+}
+
+/**
+ * A Service Provider named afresh is active (#739, @waste/domain/status-gates):
+ * an inactive one is a 409 naming it and what needs an active one. A door
+ * runs it after every 400, for an id its body names anew — a patch restating
+ * the provider a row already carries names nothing new — and an id that is
+ * null, absent or not the company's is nothing to gate, the 400s having said
+ * so already.
+ */
+export async function refuseInactiveServiceProvider(tx: Tx, companyId: string, id: string | null | undefined, by: ProviderReference): Promise<void> {
+  if (id == null) return
+  const [row] = await tx.select({ legalName: serviceProvider.legalName, status: serviceProvider.status }).from(serviceProvider).where(and(eq(serviceProvider.companyId, companyId), eq(serviceProvider.id, id))).limit(1)
+  if (row !== undefined) refuseInactiveProvider(row.status, row.legalName, by)
 }
 
 /** The same check as the field error or nothing (`rowIssue`, below), for a route listing it beside other refusals in one 400 (a place patch, routes/place-rules.ts); an id that is null or absent names nothing and is no issue. */
