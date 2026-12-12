@@ -174,13 +174,13 @@ test("Price rows: a price added to Copenhagen's default list and edited, the tab
   await expect(answer.getByText(/^The row matching the most conditions wins/)).toBeVisible()
 })
 
-test("Billable events: open on the blocked and the ready; a manual event blocked for want of a price row, repriced once the row is there, then cancelled", async ({ page, api }) => {
+test("Billable events: list the blocked and the ready first; a manual event blocked for want of a price row, repriced once the row is there, then cancelled", async ({ page, api }) => {
   const project = await copenhagen(api)
   const list = await defaultList(api, project)
   const product = await newProduct(api, project, "E2E Late collection")
   await openModule(page, "events", /^\/billable-events$/)
-  await expect(page.getByText("Status: Blocked")).toBeVisible()
-  await expect(page.getByText("Status: Ready")).toBeVisible()
+  // Every event is listed, the blocked and the ready first: no chip to take off.
+  await expect(page.getByText("Status: Blocked")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Add manual event" }).click()
   const dialog = dialogTitled(page, "Add manual event")

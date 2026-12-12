@@ -33,8 +33,8 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await page.goto("/tickets")
   expect((await listed).status()).toBe(200)
   await chainLanded(page)
-  // The list opens on the open tickets: a chip the person can take off.
-  await expect(page.getByRole("main").getByText("Open or closed: Open")).toBeVisible()
+  // The list opens on every ticket, the open ones first: no chip to take off.
+  await expect(page.getByRole("main").getByText("Open or closed: Open")).toHaveCount(0)
 
   await page.getByRole("button", { name: "New ticket" }).click()
   const form = page.getByRole("dialog", { name: "New ticket" })
@@ -104,8 +104,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await details.getByRole("button", { name: "Back to tickets" }).click()
   const search = page.getByRole("main").getByRole("textbox", { name: /^Search .+/ })
   await search.fill(subject)
-  await expect(page.getByRole("main").getByText("No matching records").first()).toBeVisible()
-  await page.getByRole("button", { name: "Remove Open or closed: Open" }).click()
+  // A completed ticket is still listed, below the open ones.
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
@@ -173,9 +172,8 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   await page.goto("/tickets?module=exceptions")
   expect((await listed).status()).toBe(200)
   await chainLanded(page)
-  // The queue opens on what still needs attention.
-  await expect(page.getByRole("main").getByText("Status: New")).toBeVisible()
-  await expect(page.getByRole("main").getByText("Status: Acknowledged")).toBeVisible()
+  // The queue opens on every alert, what still needs attention first: no chip to take off.
+  await expect(page.getByRole("main").getByText("Status: New")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Create alert" }).click()
   const form = page.getByRole("dialog", { name: "Raise alert" })

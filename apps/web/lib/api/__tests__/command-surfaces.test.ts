@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { COMMAND_SURFACES, commandSurfaceFor, initialFiltersOf, listShows, primaryGranted, primaryOf, type CommandSurface, type ModuleList } from "@/components/waste/commands/command-surfaces"
+import { COMMAND_SURFACES, commandSurfaceFor, initialFiltersOf, listShows, primaryGranted, primaryOf, waitingFirst, type CommandSurface, type ModuleList } from "@/components/waste/commands/command-surfaces"
 import { RecordUnloadSurface } from "@/components/waste/commands/provider-money-surfaces"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { PRICE_ROWS_MODULE } from "@/lib/data/commercial"
@@ -43,6 +43,20 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.deepEqual(initialFiltersOf(undefined), emptyBusinessFilters)
   })
 
+  test("a work queue opens unfiltered, its waiting rows listed first, each side in the order it came", () => {
+    const row = (id: string, status: string) => ({ id, status, facts: {} }) as unknown as BusinessRecord
+    const rows = [row("a", "Completed"), row("b", "Open"), row("c", "Rejected"), row("d", "Open")]
+    const queue: ModuleList = { readers: () => ({ statuses: (record) => [record.status] }), initial: {}, first: { statuses: ["Open"] } }
+    const readers = queue.readers({ accountId: null })
+    assert.deepEqual(waitingFirst(rows, queue, readers).map((r) => r.id), ["b", "d", "a", "c"])
+    assert.deepEqual(waitingFirst(rows, { ...queue, first: undefined }, readers), rows, "a list that names none keeps the order")
+    assert.deepEqual(waitingFirst(rows, undefined, undefined), rows)
+    for (const key of ["operate.tickets", "operate.exceptions", "commercial.events", "route-studio.weights"] as const) {
+      assert.deepEqual(initialFiltersOf(COMMAND_SURFACES[key]), emptyBusinessFilters, `${key} opens on every row`)
+      assert.notEqual(COMMAND_SURFACES[key].list?.first, undefined, `${key} lists what waits first`)
+    }
+  })
+
   test("shows every row, unless it says which: the rows of one shape where a module holds two (#185)", () => {
     const row = { id: "price-row-1", recordKind: "Price row" } as BusinessRecord
     const list = { id: "price-list-1", recordKind: "Price list" } as BusinessRecord
@@ -53,12 +67,12 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.equal(listShows(rowsOnly, list), false)
   })
 
-  test("the Price Engine's: the price rows' table lists the rows and never the lists, the events open on the blocked and the ready (#185)", () => {
+  test("the Price Engine's: the price rows' table lists the rows and never the lists, the events list the blocked and the ready first (#185)", () => {
     const priceRows = COMMAND_SURFACES["commercial.price-rows"].list
     assert.equal(listShows(priceRows, { id: "price-row-0190", recordKind: "Price row" } as BusinessRecord), true)
     assert.equal(listShows(priceRows, { id: "price-list-0190", recordKind: "Price list" } as BusinessRecord), false)
     assert.equal(listShows(priceRows, { id: "price-rows-price-list-1700000000000", recordKind: "Price list" } as BusinessRecord), false, "a list made this session, under its minted id")
-    assert.deepEqual(initialFiltersOf(COMMAND_SURFACES["commercial.events"]), { ...emptyBusinessFilters, statuses: ["Blocked", "Ready"] })
+    assert.deepEqual(COMMAND_SURFACES["commercial.events"].list?.first, { statuses: ["Blocked", "Ready"] })
     const event = { status: "Blocked", facts: { Kind: "Ticket", "Block reason": "No product", Agreement: "AGR-2408", Customer: "Østerbro Housing", Route: "RC-1042", "Service date": "2026-09-29" } } as unknown as BusinessRecord
     const readers = COMMAND_SURFACES["commercial.events"].list!.readers({ accountId: null })
     assert.deepEqual([readers.blockReasons!(event), readers.agreements!(event), readers.products!(event)], [["No product"], ["AGR-2408"], []])
@@ -68,7 +82,7 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.deepEqual(readers.customers!({ ...event, facts: { ...event.facts, Payer: "Østerbro Housing" } } as unknown as BusinessRecord), ["Østerbro Housing"], "one party once")
   })
 
-  test("the provider-money chain's: the service areas' table lists the awards and never their assignments, the weights open on the desk's queue (#186)", () => {
+  test("the provider-money chain's: the service areas' table lists the awards and never their assignments, the weights list the desk's queue first (#186)", () => {
     const areas = COMMAND_SURFACES["service-providers.service-areas"].list
     assert.equal(listShows(areas, { id: "service-area-0190", recordKind: "Service area" } as BusinessRecord), true)
     assert.equal(listShows(areas, { id: "service-areas-service-area-1700000000000", recordKind: "Service area" } as BusinessRecord), true, "an award made this session, under its minted id")
@@ -76,7 +90,7 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.equal(listShows(areas, { id: "service-areas-assignment-1700000000000", recordKind: "Service area assignment" } as BusinessRecord), false)
     const award = { status: "Active", facts: { "Planning areas": "Østerbro Zone 2 · Nordhavn" } } as unknown as BusinessRecord
     assert.deepEqual(areas!.readers({ accountId: null }).planningAreas!(award), ["Østerbro Zone 2", "Nordhavn"])
-    assert.deepEqual(initialFiltersOf(COMMAND_SURFACES["route-studio.weights"]), { ...emptyBusinessFilters, statuses: ["Needs review"] })
+    assert.deepEqual(COMMAND_SURFACES["route-studio.weights"].list?.first, { statuses: ["Needs review"] })
     // Record unload: the office's capture of a weighbridge ticket the device did not record (O9 of #290).
     assert.equal(COMMAND_SURFACES["route-studio.weights"].primary, RecordUnloadSurface)
     const weighed = { status: "Needs review", facts: { Tolerance: "Above tolerance" } } as unknown as BusinessRecord
