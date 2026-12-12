@@ -4,13 +4,14 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { CustomerCreate } from "@waste/contracts/customers"
 import { BOTH_HOURS_OR_NEITHER } from "@waste/domain/resources/places"
 
 import { hoursOf } from "../../api/records/places"
 import { asEditField, dateOrderBreaks } from "../business-form-records"
 import { getBusinessFormSchema } from "../business-form-schemas"
 import type { BusinessFormField } from "../business-form-types"
-import { decimalsRefusal, formatRefusal, HOURS_EVERY_DAY, TWO_TIMES_OR_NOTHING } from "../field-formats"
+import { A_PHONE, decimalsRefusal, formatRefusal, HOURS_EVERY_DAY, TWO_TIMES_OR_NOTHING } from "../field-formats"
 import { propertyRegisteredSentence } from "../properties"
 import { A_POINT } from "../ticket-location"
 import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, TICKET_FORM } from "../tickets"
@@ -24,6 +25,19 @@ describe("a field's format", () => {
     assert.equal(formatRefusal("point", "by the school"), A_POINT)
     assert.equal(formatRefusal("point", "95, 12"), A_POINT, "a latitude out of range")
     assert.equal(formatRefusal("point", " "), undefined, "blank is none")
+  })
+
+  test("a customer's Phone is a phone number's shape, told at the field as the API refuses it (#749)", () => {
+    const phone = fieldOf(getBusinessFormSchema("customers", "contacts") ?? { sections: [] }, "phone")
+    assert.equal(phone?.format, "phone")
+    assert.equal(formatRefusal("phone", String(phone?.placeholder)), undefined, "the placeholder is a phone the field takes")
+    for (const text of ["+45 33 11 22 33", "+20 2 2345 6789", "(02) 2345-6789", " +45 20 30 40 50 ", "abc", "+45 abc", "1234", "1234567890123456"]) {
+      const fieldSays = formatRefusal("phone", text)
+      const apiTakes = CustomerCreate.safeParse({ kind: "person", name: "Olivia Larsen", phone: text.trim() }).success
+      assert.equal(fieldSays === undefined, apiTakes, text)
+      if (fieldSays !== undefined) assert.equal(fieldSays, A_PHONE)
+    }
+    assert.equal(formatRefusal("phone", ""), undefined, "blank is none")
   })
 
   test("a depot's Operating hours are two times, its placeholder one the field takes, and the field and the adapter agree", () => {

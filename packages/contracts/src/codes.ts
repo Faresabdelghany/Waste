@@ -1,8 +1,8 @@
 // The coded fields on the wire, each held to the domain's shape
-// (@waste/domain/codes): a country, a currency, a language, a timezone. A
-// module of their own, so a money module reads the currency without reading
+// (@waste/domain/codes): a country, a currency, a language, a timezone, and
+// on a write a phone number. A module of their own, so a money module reads the currency without reading
 // the organisation's.
-import { COUNTRY_PATTERN, COUNTRY_SHAPE, CURRENCY_PATTERN, CURRENCY_SHAPE, LANGUAGE_PATTERN, LANGUAGE_SHAPE, TIMEZONE_PATTERN, TIMEZONE_SHAPE } from "@waste/domain/codes"
+import { COUNTRY_PATTERN, COUNTRY_SHAPE, CURRENCY_PATTERN, CURRENCY_SHAPE, LANGUAGE_PATTERN, LANGUAGE_SHAPE, PHONE_PATTERN, PHONE_SHAPE, TIMEZONE_PATTERN, TIMEZONE_SHAPE } from "@waste/domain/codes"
 import * as z from "zod"
 
 /** ISO 3166-1 alpha-2, uppercase (`DK`). */
@@ -16,3 +16,6 @@ export const Language = z.string().regex(new RegExp(LANGUAGE_PATTERN), LANGUAGE_
 
 /** An IANA timezone name by shape (`Europe/Copenhagen`, `Etc/GMT+2`), or `UTC`. */
 export const Timezone = z.string().regex(new RegExp(TIMEZONE_PATTERN), TIMEZONE_SHAPE)
+
+/** A phone number by shape (`+45 33 11 22 33`), held on a write; a read keeps what is stored, since rows written before the shape was held stand. */
+export const Phone = z.string().regex(new RegExp(PHONE_PATTERN), PHONE_SHAPE)

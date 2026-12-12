@@ -162,7 +162,7 @@ export const PRICE_LIST_FORM: BusinessFormSchema = {
       title: "Price list",
       fields: [
         project,
-        { id: "code", label: "Code", type: "text", required: true, placeholder: "PL-CPH-2027", description: "Letters, digits and single hyphens; set once." },
+        { id: "code", label: "Code", type: "text", required: true, placeholder: "pl-cph-2027", description: "Letters, digits and single hyphens, kept in lowercase as you type; set once." },
         { id: "name", label: "Name", type: "text", placeholder: "Copenhagen 2027", description: "The code when blank." },
         { id: "currency", label: "Currency", type: "text", placeholder: "DKK", description: "The project's when blank; a default list is always in it." },
         { id: "isDefault", label: "The project's default list", type: "checkbox", description: "What an agreement without a list of its own is priced under: one per project." },
@@ -180,6 +180,19 @@ export const PRICE_LIST_FORM: BusinessFormSchema = {
   ],
   validationRules: [{ type: "date-order", startField: "validFrom", endField: "validTo", message: "The list ends on or after the day it starts", allowSame: true }],
   execution: { kind: "create-record", completionMessage: "The price list was created." },
+}
+
+/**
+ * What a new list's field fills in as it changes (#749). The code is a slug on
+ * the wire, which keeps it lowercase (`@waste/contracts/price-lists`), so the
+ * field shows it as it will be stored rather than lowering it unseen; a project
+ * picked lends the list its currency, which stays editable.
+ */
+export function priceListFills(fieldId: string, values: BusinessFormValues, currencyOfProject: (projectId: string) => string | undefined): BusinessFormValues {
+  if (fieldId === "code" && typeof values.code === "string") return { code: values.code.toLowerCase() }
+  if (fieldId !== "projectId" || typeof values.projectId !== "string" || values.projectId === "") return {}
+  const currency = currencyOfProject(values.projectId)
+  return currency === undefined || currency === "" ? {} : { currency }
 }
 
 export const priceListEditForm = (record: BusinessRecord): BusinessFormSchema =>

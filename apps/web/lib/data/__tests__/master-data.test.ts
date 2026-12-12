@@ -224,7 +224,7 @@ describe("the rules a form is held to, inline", () => {
     assert.deepEqual(masterDataFieldErrors("waste-fraction", { name: "Hard plastic", key: "hard-plastic" }), {})
     assert.deepEqual(masterDataFieldErrors("container-type", { name: "Skip", volumeLitres: "2.5" }), { volumeLitres: "A volume is a whole number of litres" })
     assert.deepEqual(masterDataFieldErrors("container-type", { name: "Skip", volumeLitres: "240.0" }), {}, "a whole number a number input spells with a decimal point is whole")
-    assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "project-copenhagen", weeksBetween: "2" }), { collectionsPerWeek: "Give collectionsPerWeek with at most one of weeksBetween and daysBetween, or none of the three (on demand)" })
+    assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "project-copenhagen", weeksBetween: "2" }), { collectionsPerWeek: "Give Collections per week with at most one of Weeks between and Days between, or leave all three blank for on demand" }, "the cadence rule names the form's labels, never the wire's members (#749)")
     assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "", weeksBetween: "1.5" }), { projectId: "Pick a project", weeksBetween: "Weeks between is a whole number, 1 or more" }, "a count that is no count is named before the cadence is judged")
     assert.deepEqual(masterDataFieldErrors("vehicle-type", { name: "Side loader", key: "side-loader" }), {})
   })

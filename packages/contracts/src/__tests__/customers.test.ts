@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { PHONE_SHAPE } from "@waste/domain/codes"
 import { REACHABLE_ON_A_CHANNEL } from "@waste/domain/registry/customers"
 
 import { Customer, CustomerContactCreate, CustomerContactPatch, CustomerCreate, CustomerPatch, Property, PropertyCreate, PropertyGroup, PropertyGroupCreate, PropertyGroupMembersSet, PropertyGroupPatch, PropertyListQuery, PropertyPartiesSet, PropertyPatch, SharedCollectionPoint, SharedCollectionPointCreate, SharedCollectionPointMembersSet, SharedCollectionPointPatch } from "../customers"
@@ -124,6 +125,21 @@ describe("CustomerCreate and CustomerPatch", () => {
       assert.deepEqual(refusal(CustomerCreate.safeParse(without)).map((issue) => issue.path), [key])
     }
     refusesWhatTheServerOwns(CustomerCreate, body)
+  })
+
+  test("hold a phone to a phone number's shape on a write, and keep what a row already stores on a read (#749)", () => {
+    for (const phone of ["+45 33 11 22 33", "+20 2 2345 6789", "(02) 2345-6789", "33.11.22.33", "12345"]) {
+      assert.equal(CustomerCreate.safeParse({ ...body, phone }).success, true, phone)
+      assert.equal(CustomerPatch.safeParse({ phone }).success, true, phone)
+      assert.equal(CustomerContactCreate.safeParse({ name: "Ole", role: "on-site", phone }).success, true, phone)
+    }
+    for (const phone of ["abc", "+45 abc", "1234", "1234567890123456", "+", " ", "45+33"]) {
+      assert.deepEqual(refusal(CustomerCreate.safeParse({ ...body, phone })), [{ path: "phone", message: PHONE_SHAPE }], phone)
+      assert.deepEqual(refusal(CustomerPatch.safeParse({ phone })), [{ path: "phone", message: PHONE_SHAPE }], phone)
+      assert.equal(CustomerContactCreate.safeParse({ name: "Ole", role: "on-site", phone }).success, false, phone)
+      assert.equal(CustomerContactPatch.safeParse({ phone }).success, false, phone)
+    }
+    assert.equal(Customer.safeParse({ ...customer, phone: "ask at the door" }).success, true, "a stored phone of another shape still reads")
   })
 
   test("clear an optional field with null, and refuse an empty patch", () => {
