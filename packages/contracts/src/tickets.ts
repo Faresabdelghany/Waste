@@ -145,6 +145,8 @@ export const ticketFields = {
   /** The outbox event the consumer made it from, or null for a person's. */
   sourceEventId: Id.nullable(),
   links: TicketLinks,
+  /** Where the ticket's case is (M12 of #293): a point, as fly-tipping is found, which a clearance booked for it stands at; null for none, and absent on an event the outbox took before it, read as none. */
+  location: FlatPoint.nullable().default(null),
   /** What a completed ticket ended in; null otherwise. */
   resolution: TicketResolution.nullable(),
   /** The route the re-collection rides on, with `recollected`. */
@@ -299,6 +301,8 @@ const ticketBodies = resourceBodies(
     teamId: Id.nullable().optional(),
     /** What the ticket is about; nothing at all for an internal task. */
     links: TicketLinksSet.optional(),
+    /** Where the case is, as a point (M12 of #293): fly-tipping's, which a clearance stands at; null for none, and on a patch null clears it. */
+    location: FlatPoint.nullable().optional(),
     /** An alert of the project the ticket answers, linked to it in the same transaction. */
     alertId: Id.optional(),
     /**

@@ -93,6 +93,7 @@ describe("New ticket", () => {
     agreementId: web("customers.agreements"),
     driverId: web("fleet.drivers"),
     parentTicketId: web("operate.tickets"),
+    location: "55.6761, 12.5683",
   }
 
   test("names exactly the fields TicketCreate carries, and every one reaches the body", () => {
@@ -103,6 +104,7 @@ describe("New ticket", () => {
     assert.equal(body.assigneeUserAccountId, ids.user)
     assert.equal(body.teamId, ids.team)
     assert.equal(body.answerFromRecord, false, "the opt-out reaches the body")
+    assert.deepEqual(body.location, { type: "Point", coordinates: [12.5683, 55.6761] }, "the point reaches the body, longitude first (M12 of #293)")
   })
 
   test("with its required fields alone is a body too: the defaults are the API's", () => {
@@ -112,7 +114,7 @@ describe("New ticket", () => {
   })
 
   test("the edit names the case's own words and its patch is the contracts'", () => {
-    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description"])
+    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description", "location"])
   })
 })
 
@@ -147,7 +149,7 @@ describe("sub-tickets (7.10 of #290)", () => {
 })
 
 describe("the ticket's command dialogs", () => {
-  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, countedBy: null }
+  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null }
   const record = recordFrom(ticketAdapter, ticket, context)
   const filled: Record<keyof typeof TICKET_COMMAND_FORMS, [BusinessFormValues, { safeParse: (body: unknown) => { success: boolean } }]> = {
     assign: [{ assigneeUserAccountId: web("configure.access"), note: "Taking it" }, TicketAssign],

@@ -84,7 +84,7 @@ const CONFIGURATION_COUNTS = {
   contaminantCodes: 6,
   contaminantCodeFractions: 3,
   decommissionReasons: 8,
-  ticketTypes: 11,
+  ticketTypes: 12,
   holidayLists: 2,
   holidayListHolidays: 31,
   dropOffPoints: 4,

@@ -323,6 +323,16 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
     assert.deepEqual([...(await eventsOfPickup(collected)), ...(await eventsOfPickup(washed))], [], "nothing in Finance's queue, blocked or otherwise")
   })
 
+  test("a clearance of fly-tipping (M12 of #293) records nothing — its completion or a correction to completed — rather than a blocked no-subscription event: it stands at a point no agreement reaches, and its ticket keeps its own charge", async () => {
+    const location = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
+    const seeded = await seedCompletedRoute(pool, tenant, [{ containerId: null, propertyId: null, location, origin: "office", service: "clear" }])
+    const [cleared] = seeded.pickupIds
+    const clearance = { ...pickupPayload(seeded.id, cleared, null), propertyId: null, location, origin: "office", service: "clear" }
+    const completed = await handle(published("pickup-completed", cleared, clearance))
+    const corrected = await handle(published("pickup-corrected", cleared, clearance))
+    assert.deepEqual([completed.did, completed.billableEventId, corrected.did, await eventsOfPickup(cleared)], ["nothing", null, "nothing", []])
+  })
+
   test("a bulky collection's completion records a job at its booking's product, charged to the booking's agreement with no subscription (O11 of #290), and a correction away cancels it", async () => {
     const booking = await seedBulkyBooking(pool, tenant, { agreementId: tenant.agreements.housing.id, customerId: tenant.customers.housing.id, propertyId: tenant.properties.havnegade.id })
     const stops = await seedCompletedRoute(pool, tenant, [{ containerId: null, propertyId: tenant.properties.havnegade.id, origin: "office", service: "bulky", bulkyBookingId: booking.id }], FIXTURE_DAY, { adHoc: true })

@@ -80,6 +80,7 @@ const pickup = {
   subscriptionId: null,
   warehouseId: null,
   replacementContainerId: null,
+  location: null,
   bulkyBookingId: null,
   movedFromPickupId: null,
   fill: null,

@@ -7,7 +7,9 @@
 // from its booking (`pickup_bulky_shape`), what a service books beside its
 // container is its own and nothing else books it (`BOOKED_WITH`), and an
 // emptying of no container is at one address with the fraction collected
-// there. A correction's reason goes with a skip or a failure and a contaminant
+// there. A clearance (M12 of #293) is a fly-tipping ticket's: it stands at
+// the ticket's point (`pickup_location_shape`), names the ticket and the
+// fraction it collects, and nothing else. A correction's reason goes with a skip or a failure and a contaminant
 // code with the wrong waste (`pickup_reason_shape`,
 // `pickup_contaminant_code_shape`).
 import { BOOKED_WITH, type BookedField } from "./work-orders"
@@ -22,10 +24,14 @@ export const ADDED_STOP_PLACES = {
   repair: "container",
   wash: "container",
   bulky: "booking",
-} as const satisfies Record<PickupService, "booking" | "subscription" | "container" | "container-or-address">
+  clear: "ticket",
+} as const satisfies Record<PickupService, "booking" | "ticket" | "subscription" | "container" | "container-or-address">
 
-/** The services whose stop may stand without a container: an emptying at an address, a bulky collection. */
-export const CONTAINERLESS_SERVICES = PICKUP_SERVICES.filter((service) => ADDED_STOP_PLACES[service] === "booking" || ADDED_STOP_PLACES[service] === "container-or-address")
+/** The services whose stop may stand without a container: an emptying at an address, a bulky collection, a clearance. */
+export const CONTAINERLESS_SERVICES = PICKUP_SERVICES.filter((service) => ADDED_STOP_PLACES[service] !== "subscription" && ADDED_STOP_PLACES[service] !== "container")
+
+/** The services whose stop stands at a point rather than an address (M12 of #293): a clearance, at its ticket's point. */
+export const POINT_SERVICES = PICKUP_SERVICES.filter((service) => ADDED_STOP_PLACES[service] === "ticket")
 
 /** What a stop the office adds that names neither a container nor an address is told. */
 export const A_CONTAINER_OR_AN_ADDRESS = "Name a container, or a property or a shared collection point with the waste fraction collected there"
@@ -45,6 +51,13 @@ export const THE_BOOKING_ALONE = "A bulky collection takes its place and fractio
 export const A_BULKY_BOOKING = "A bulky collection names the bulky booking it collects"
 /** What any other stop naming a booking is told. */
 export const ONLY_A_BULKY_COLLECTION = "Only a bulky collection names a bulky booking"
+/** What a clearance without its ticket is told (M12 of #293). */
+export const A_FLY_TIPPING_TICKET = "A clearance names the fly-tipping ticket it clears"
+/** What a clearance naming a container, a place or a booking is told: the ticket's point is where it stands. */
+export const THE_TICKET_ALONE = "A clearance stands at its ticket's point; name the ticket and the waste fraction collected, nothing else"
+/** What a clearance without the fraction it collects is told. */
+export const A_CLEARANCE_WITH_ITS_FRACTION = "A clearance names the waste fraction it collects"
+
 /** What a swap of a container for itself is told. */
 export const A_SWAP_FOR_ANOTHER = "A swap's replacement is another container"
 
@@ -61,7 +74,7 @@ export const BOOKED_BY_NO_OTHER: Readonly<Record<BookedField, string>> = {
   replacementContainerId: "Only a swap names a replacement",
 }
 
-export type AddedStopField = "containerId" | "propertyId" | "sharedCollectionPointId" | "wasteFractionId" | "bulkyBookingId" | BookedField
+export type AddedStopField = "containerId" | "propertyId" | "sharedCollectionPointId" | "wasteFractionId" | "bulkyBookingId" | "ticketId" | BookedField
 
 /** A stop as the office's body names it; a null counts as not given, as a form sends one for the field it leaves empty. */
 export type AddedStop = { service?: string } & Partial<Record<AddedStopField, string | null>>
@@ -82,6 +95,14 @@ export function addedStopIssues(stop: AddedStop): AddedStopIssue[] {
     for (const path of ["containerId", ...PLACE_FIELDS, "subscriptionId", "warehouseId", "replacementContainerId"] as const) {
       if (given(path)) issues.push({ path, message: THE_BOOKING_ALONE })
     }
+    return issues
+  }
+  if (placedBy === "ticket") {
+    if (!given("ticketId")) issues.push({ path: "ticketId", message: A_FLY_TIPPING_TICKET })
+    for (const path of ["containerId", "propertyId", "sharedCollectionPointId", "bulkyBookingId", ...BOOKED_FIELDS] as const) {
+      if (given(path)) issues.push({ path, message: THE_TICKET_ALONE })
+    }
+    if (!given("wasteFractionId")) issues.push({ path: "wasteFractionId", message: A_CLEARANCE_WITH_ITS_FRACTION })
     return issues
   }
   if (given("bulkyBookingId")) issues.push({ path: "bulkyBookingId", message: ONLY_A_BULKY_COLLECTION })

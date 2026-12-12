@@ -22,11 +22,14 @@
 // `Attention` are readings (`nextPickup`, a `failed` status) and its
 // `Rescheduled` is a Ticket's outcome, not a status here. A stop the office
 // added carries `origin = office`, which generation's refresh leaves where
-// the office put it; `containerId` is null on an address-only one.
+// the office put it; `containerId` is null on an address-only one. A
+// clearance of fly-tipping (M12 of #293) stands at a point, `location`, the
+// ticket's it clears, and at no address.
 import { addedStopIssues, CODE_WITH_CONTAMINATION, codeWithOutcome, REASON_WITH_A_MISS, reasonWithOutcome } from "@waste/domain/execution/office-stops"
 import * as z from "zod"
 
 import { IsoDateTime } from "./dates"
+import { FlatPoint } from "./geojson"
 import { FillLevel, OfficeStopService, PickupOrigin, PickupOutcome, PickupReason, PickupService, PickupStatus } from "./execution"
 import { Id } from "./ids"
 import { ProofOfService } from "./proofs"
@@ -71,9 +74,11 @@ export const Pickup = z.object({
   /** The wrong waste the stop was tagged with (M5 of #293); a payload the outbox took before it carries none, and reads as untagged. */
   contaminantCodeId: Id.nullable().default(null),
   note: Paragraph.nullable(),
-  /** The place on the service date: exactly one of the two. */
+  /** The place on the service date: exactly one of the two, or neither on a clearance, which stands at its `location`. */
   propertyId: Id.nullable(),
   sharedCollectionPointId: Id.nullable(),
+  /** The point a clearance stands at (M12 of #293), its fly-tipping ticket's; null for every other service, and absent on an event the outbox took before it, which named none. */
+  location: FlatPoint.nullable().default(null),
   /** The placement's fraction on the service date. */
   wasteFractionId: Id,
   /** The first arrival's instant. */
@@ -156,7 +161,7 @@ const addedStopShaped = (body: Parameters<typeof addedStopIssues>[0], context: z
  */
 export const PickupAdd = z
   .strictObject({
-    service: OfficeStopService.default("empty").describe("An emptying when absent; every work order names a container, a delivery, a removal and a swap their ledger bookings, and a bulky collection its booking alone."),
+    service: OfficeStopService.default("empty").describe("An emptying when absent; every work order names a container, a delivery, a removal and a swap their ledger bookings, a bulky collection its booking alone, and a clearance its fly-tipping ticket and the fraction it collects."),
     containerId: Id.nullable().optional(),
     /** A delivery's: the subscription the container serves under once delivered, which says the place. */
     subscriptionId: Id.nullable().optional(),
@@ -168,7 +173,7 @@ export const PickupAdd = z
     sharedCollectionPointId: Id.nullable().optional(),
     wasteFractionId: Id.nullable().optional(),
     note: Paragraph.nullable().optional(),
-    /** The ticket the stop is booked to answer (O3c of #290): an open container request, overflow or defect of the route's project, whose container and place the stop is held to; it then names this stop as its booking. */
+    /** The ticket the stop is booked to answer (O3c of #290): an open container request, overflow or defect of the route's project, whose container and place the stop is held to, or a fly-tipping ticket with a location, whose point a clearance stands at (M12 of #293); it then names this stop as its booking. */
     ticketId: Id.nullable().optional(),
     /** The Bulky Booking a `bulky` stop collects (O11 of #290): a booked one of the route's project, for the route's day, whose place and fraction the stop takes. */
     bulkyBookingId: Id.nullable().optional(),

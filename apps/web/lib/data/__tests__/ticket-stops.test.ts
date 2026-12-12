@@ -75,3 +75,34 @@ describe("Book a stop", () => {
     ])
   })
 })
+
+describe("Book a clearance (M12 of #293)", () => {
+  const ticketId = "01a0d2a4-a280-7040-8000-000000000002"
+  const fraction = "01a0d2a4-a280-7005-8000-000000000001"
+
+  test("is offered on an open fly-tipping ticket", () => {
+    assert.equal(offersBookAStop("fly-tipping", "open"), true)
+    assert.equal(offersBookAStop("fly-tipping", "completed"), false)
+  })
+
+  test("asks for the route, the clearance alone, the fraction it collects and a note: the stop stands at the ticket's point, so nothing of a place is asked", () => {
+    const form = bookStopForm("fly-tipping", ROUTES)
+    assert.deepEqual(fieldsOf(form).map((field) => field.id), ["routeId", "service", "wasteFractionId", "note"])
+    assert.deepEqual(fieldOf(form, "service")?.options?.map((option) => option.value), ["clear"])
+    assert.equal(fieldOf(form, "wasteFractionId")?.required, true)
+    assert.equal(form.title, "Book a clearance")
+    assert.deepEqual(bookStopValues(ticket("fly-tipping", { propertyId: "property-1" })), { service: "clear" }, "a property the ticket names is not where the clearance stands")
+  })
+
+  test("sends the ticket, the fraction and the note: the body the contract takes", () => {
+    const { input } = bookStopInput({ routeId: "route-1", service: "clear", wasteFractionId: `fraction-${fraction}`, note: "Mattress by the bus stop" }, `ticket-${ticketId}`)
+    const body = addedStopBody(input, context)
+    assert.deepEqual(body, { service: "clear", ticketId, wasteFractionId: fraction, note: "Mattress by the bus stop" })
+    assert.ok(PickupAdd.safeParse(body).success)
+  })
+
+  test("is refused here without its fraction, or from no ticket", () => {
+    assert.deepEqual(addedStopBody({ service: "clear", ticketId: `ticket-${ticketId}` }, context), { path: "wasteFractionId", message: "Name the waste fraction the clearance collects" })
+    assert.deepEqual(addedStopBody({ service: "clear", wasteFractionId: `fraction-${fraction}` }, context).path, "ticketId")
+  })
+})

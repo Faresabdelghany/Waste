@@ -79,6 +79,16 @@ describe("the stops", () => {
     assert.deepEqual(Object.fromEntries(stopServices([delivery, removal, swap, older])), { [delivery.id]: "Delivery", [removal.id]: "Removal", [swap.id]: "Swap for BIN-7", [older.id]: "Swap" }, "a swap read without its replacement's label says Swap alone")
   })
 
+  test("say a clearance of fly-tipping, at its point with no container: the fraction it collects, Open in Maps over the point, and the outcomes of any stop (M12 of #293)", () => {
+    const point = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
+    const clearance = pickup(1, { containerId: null, containerLabel: null, origin: "office", service: "clear", address: "55.67610, 12.56830", location: point })
+    assert.deepEqual(Object.fromEntries(stopServices([clearance])), { [clearance.id]: "Clearance" })
+    assert.equal(stopCollects(clearance), "Residual", "no container, no separator")
+    assert.equal(mapsHref(clearance.location), "https://www.google.com/maps/search/?api=1&query=55.6761%2C12.5683")
+    const active = routeDetail({ status: "active", pickups: [clearance] })
+    assert.deepEqual(stopActions(active, clearance, []), { sending: false, arrive: true, outcome: true, report: true }, "complete, skip or fail, as any planned stop")
+  })
+
   test("open in Maps over the pickup's own point, and not at all without one", () => {
     assert.equal(mapsHref({ type: "Point", coordinates: [12.5683, 55.6761] }), "https://www.google.com/maps/search/?api=1&query=55.6761%2C12.5683")
     assert.equal(mapsHref(null), null)

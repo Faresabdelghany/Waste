@@ -134,7 +134,7 @@
 // joins nothing; its index is the second without the tenant after the hook's
 // e-mail index, for the same reason: the relay's read is one statement in the
 // system that crosses companies.
-import { CONTAINERLESS_SERVICES } from "@waste/domain/execution/office-stops"
+import { CONTAINERLESS_SERVICES, POINT_SERVICES } from "@waste/domain/execution/office-stops"
 import { PROOF_SHAPES } from "@waste/domain/execution/proof-shapes"
 import { CODED_PROOF_KINDS, COMMAND_OUTCOMES, DRIVER_COMMAND_KINDS, EXECUTION_SOURCES, FILL_LEVELS, LIVE_STOP_STATUSES, MISSED_PICKUP_STATUSES, PICKUP_ORIGINS, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_SERVICES, PICKUP_STATUSES, PROOF_KINDS, ROUTE_CANCEL_REASON_CODES, ROUTE_STATUSES, UNLOAD_REFUSAL_REASONS } from "@waste/domain/execution/vocabulary"
 import { OUTBOX_AGGREGATES, OUTBOX_KINDS } from "@waste/domain/outbox/vocabulary"
@@ -313,9 +313,11 @@ export const pickup = wms.table(
     /** What the stop is for (O3 of #290): `empty`, every stop before the column and every one generation writes, or one of the office's work orders. */
     service: text({ enum: PICKUP_SERVICES }).notNull().default("empty"),
     note: text(),
-    /** The place on the service date, from the subscription the placement valid that day named: exactly one of the two. */
+    /** The place on the service date, from the subscription the placement valid that day named: exactly one of the two, or neither on a clearance, which stands at its `location`. */
     propertyId: uuid(),
     sharedCollectionPointId: uuid(),
+    /** The point a clearance stands at (M12 of #293): its fly-tipping ticket's, copied when the office booked it, and null for every other service. */
+    location: geometry.point(),
     /** The placement's fraction on the service date. */
     wasteFractionId: uuid().notNull(),
     /** The first arrival's instant; a second arrival appends its proof and moves nothing. */
@@ -400,8 +402,11 @@ export const pickup = wms.table(
     uniqueIndex(tableObjectName(t.id.table, "taken_container_id_key", "pickup")).on(t.companyId, t.takenContainerId).where(sql`${t.takenContainerId} is not null`),
     oneOf(t.reason),
     positive(t.position),
-    // Every pickup names its place, an address-only one included: the address the stop is at.
-    exactlyOne(t, "place", [t.propertyId, t.sharedCollectionPointId]),
+    // Every pickup names its place, an address-only one included: the address the stop is at, or a clearance's point (M12 of #293).
+    exactlyOne(t, "place", [t.propertyId, t.sharedCollectionPointId, t.location]),
+    // A point is a clearance's alone, and a clearance always stands at one.
+    check(tableObjectName(t.id.table, "location_shape", "pickup"), sql`(${t.service} in (${sql.raw(POINT_SERVICES.map(literal).join(", "))})) = (${t.location} is not null)`),
+    validGeometry(t.location),
     // A stop without a container is the office's (#111): generation always plans a container.
     check(tableObjectName(t.id.table, "container_shape", "pickup"), sql`${t.containerId} is not null or ${t.origin} = 'office'`),
     check(tableObjectName(t.id.table, "outcome_shape", "pickup"), sql`(${t.status} <> 'planned') = (${t.outcomeAt} is not null)`),

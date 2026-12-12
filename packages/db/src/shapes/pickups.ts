@@ -3,6 +3,7 @@
 // selects, the row type, and `pickupOf`. The office's commands and the driver
 // door emit the pickup events with the `Pickup` as the route answers it,
 // through these.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Pickup } from "@waste/contracts/pickups"
 import { and, asc, eq } from "drizzle-orm"
 
@@ -24,6 +25,7 @@ export const pickupColumns = {
   note: pickup.note,
   propertyId: pickup.propertyId,
   sharedCollectionPointId: pickup.sharedCollectionPointId,
+  location: pickup.location,
   wasteFractionId: pickup.wasteFractionId,
   arrivedAt: pickup.arrivedAt,
   outcomeAt: pickup.outcomeAt,
@@ -54,6 +56,8 @@ export function pickupOf(row: PickupRow): Pickup {
     note: row.note,
     propertyId: row.propertyId,
     sharedCollectionPointId: row.sharedCollectionPointId,
+    // The column is flat and refuses a third ordinate on write: what it holds is the contracts' `FlatPoint`.
+    location: row.location as FlatPoint | null,
     wasteFractionId: row.wasteFractionId,
     arrivedAt: instantOf(row.arrivedAt),
     outcomeAt: instantOf(row.outcomeAt),

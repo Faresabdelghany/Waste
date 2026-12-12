@@ -13,6 +13,7 @@ import { StopEvidence, Ticket, TicketAssign, TicketComment, TicketComplete, Tick
 import { getModuleDefinition, type BusinessRecord } from "../../data/business-modules"
 import { defaultFactColumns } from "../../data/business-view-kinds"
 import { NO_ONE } from "../../data/properties"
+import { A_POINT } from "../../data/ticket-location"
 import { replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
@@ -91,7 +92,7 @@ const missed: Ticket = {
   chargeProductId: null,
   closedAt: null,
   bookedRouteId: null,
-  bookedPickupId: null, countedBy: null,
+  bookedPickupId: null, location: null, countedBy: null,
 }
 
 const record = recordFrom(ticketAdapter, missed, context())
@@ -180,6 +181,7 @@ describe("a ticket", () => {
       priority: "high",
       source: "driver-app",
       status: "open",
+      location: "",
       occurredAt: "2026-10-01T07:31",
       dueAt: "2026-10-01T14:00",
       assigneeUserAccountId: "",
@@ -303,6 +305,13 @@ describe("the office's create", () => {
     assert.ok(TicketCreate.safeParse(body).success)
   })
 
+  test("carries the point a fly-tipping case lies at, longitude first on the wire, and none where the form left it blank (M12 of #293)", () => {
+    const body = ticketAdapter.toCreateBody?.(minted({ subject: "Mattress by the bus stop", description: "Dumped overnight", kind: "fly-tipping", location: "55.6761, 12.5683" }), context())
+    assert.deepEqual(body, { projectId: copenhagen.id, subject: "Mattress by the bus stop", description: "Dumped overnight", kind: "fly-tipping", location: { type: "Point", coordinates: [12.5683, 55.6761] } })
+    assert.ok(TicketCreate.safeParse(body).success)
+    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "fly-tipping", location: "by the school" }), context()), { path: "location", message: A_POINT })
+  })
+
   test("carries the alert it answers, and leaves out what the form left blank", () => {
     const body = ticketAdapter.toCreateBody?.(minted({ subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", alertId: `alert-${alertId}` }), context())
     assert.deepEqual(body, { projectId: copenhagen.id, subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", alertId })
@@ -374,6 +383,17 @@ describe("the patch of a case's own fields", () => {
     assert.deepEqual(cleared, { dueAt: null }, "a cleared due is cleared")
     assert.ok(TicketPatch.safeParse(cleared).success)
     assert.equal(ticketAdapter.toPatchBody?.(record, edited({}), context()), null, "nothing moved, nothing sent")
+  })
+
+  test("sends a location set, moved or cleared as the wire's point, and refuses one that is no point before the API sees it (M12 of #293)", () => {
+    const point = { type: "Point", coordinates: [12.5683, 55.6761] }
+    const set = ticketAdapter.toPatchBody?.(record, edited({ location: "55.6761, 12.5683" }), context())
+    assert.deepEqual(set, { location: point })
+    assert.ok(TicketPatch.safeParse(set).success)
+    const located: BusinessRecord = edited({ location: "55.67610, 12.56830" })
+    assert.equal(ticketAdapter.toPatchBody?.(located, { ...located, submittedValues: { ...located.submittedValues, location: "55.6761 12.5683" } }, context()), null, "the same point spelled otherwise has not moved")
+    assert.deepEqual(ticketAdapter.toPatchBody?.(located, { ...located, submittedValues: { ...located.submittedValues, location: "" } }, context()), { location: null }, "a cleared location is cleared")
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ location: "behind the school" }), context()), { path: "location", message: A_POINT })
   })
 
   test("never carries the status, the assignee, the source or the links", () => {

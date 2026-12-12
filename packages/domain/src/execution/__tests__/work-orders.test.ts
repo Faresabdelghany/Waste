@@ -13,12 +13,12 @@ import { OFFICE_STOP_SERVICES, PICKUP_SERVICES } from "../vocabulary"
 describe("the ledger's work orders", () => {
   test("are the delivery, the removal and the swap; the office books every service", () => {
     assert.deepEqual([...OFFICE_STOP_SERVICES], [...PICKUP_SERVICES])
-    assert.deepEqual(CONTAINERLESS_SERVICES, ["empty", "bulky"], "an emptying at an address and a bulky collection stand without a container; every work order names one")
+    assert.deepEqual(CONTAINERLESS_SERVICES, ["empty", "bulky", "clear"], "an emptying at an address, a bulky collection and a clearance stand without a container; every work order names one")
     assert.deepEqual(PICKUP_SERVICES.filter(isLedgerService), ["deliver", "remove", "swap"])
   })
 
   test("a delivery books its subscription, a removal its warehouse, a swap the replacement and the warehouse; nothing else books either", () => {
-    assert.deepEqual(BOOKED_WITH, { empty: [], deliver: ["subscriptionId"], remove: ["warehouseId"], swap: ["replacementContainerId", "warehouseId"], repair: [], wash: [], bulky: [] })
+    assert.deepEqual(BOOKED_WITH, { empty: [], deliver: ["subscriptionId"], remove: ["warehouseId"], swap: ["replacementContainerId", "warehouseId"], repair: [], wash: [], bulky: [], clear: [] })
   })
 
   test("a completed delivery issues, a removal returns, a swap returns the container taken and issues its replacement, in that order", () => {
