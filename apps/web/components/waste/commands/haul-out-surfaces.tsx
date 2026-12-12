@@ -224,7 +224,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
               onClick={() => {
                 if (sending === null) return
                 const chosen = project(sending.projectId)
-                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "", currency: chosen?.currency ?? "DKK" }, () => setSending(null), "Load sent")
+                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "", currency: chosen?.currency ?? "" }, () => setSending(null), "Load sent")
               }}
             >
               Send load

@@ -128,6 +128,7 @@ import { workspaceHref } from "@/lib/data/workspace-href"
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 import { moduleSpecOfKey, moduleSpecOf, type ProviderForm } from "@/lib/modules/manifest"
 import {
+  agreementFills,
   agreementFormSchemaOnApi,
   agreementPriceListOptions,
   AGREEMENTS_MODULE,
@@ -138,6 +139,7 @@ import {
   subscriptionFormSchemaFor,
   subscriptionInitialValues,
   subscriptionProductOptions,
+  projectCurrencyOf,
   subscriptionProjectOf,
   takesAgreementChanges,
 } from "@/lib/data/agreements"
@@ -1981,6 +1983,12 @@ export function BusinessWorkspace({
 
   /** The agreement form (slice 9a of #81): the API holds the number's rule, so the workspace's uniqueness check stands aside. */
   const agreementsOnApi = formSchema?.key === `${AGREEMENTS_MODULE.workspaceId}.${AGREEMENTS_MODULE.moduleId}`
+  // The agreement form's project brings its currency, and a project or a currency changed lets a named price list go (#747, lib/data/agreements.ts).
+  const formFills = useMemo(
+    () => (isAgreementsView ? (fieldId: string, values: BusinessFormValues) => agreementFills(fieldId, values, projectRecords) : undefined),
+    [isAgreementsView, projectRecords],
+  )
+
   const getFormRelationOptions = useCallback(
     (
       field: BusinessFormField,
@@ -2161,14 +2169,17 @@ export function BusinessWorkspace({
 
   const formInitialValues = useMemo<BusinessFormValues>(() => {
     const pinnedProject = pinnedProjectId(projectScope)
+    // A new agreement in a pinned project is billed in that project's currency until the person says otherwise (#747); a record's own wins on its edit.
+    const pinnedCurrency = isAgreementsView && pinnedProject !== null ? projectCurrencyOf(projectRecords, pinnedProject) : undefined
     return {
       ...(pinnedProject === null ? {} : { projectId: pinnedProject }),
+      ...(pinnedCurrency === undefined ? {} : { currency: pinnedCurrency }),
       ...(serviceProviderScopeId
         ? { serviceProviderId: serviceProviderScopeId, invitedBy: actorName }
         : {}),
       ...(relatedCreateTarget?.initialValues ?? {}),
     }
-  }, [actorName, serviceProviderScopeId, projectScope, relatedCreateTarget])
+  }, [actorName, serviceProviderScopeId, projectScope, relatedCreateTarget, isAgreementsView, projectRecords])
 
   const editInitialValues = useMemo<BusinessFormValues>(() => {
     if (!editingRecord || !activeModuleFormSchema) return formInitialValues
@@ -4144,6 +4155,7 @@ export function BusinessWorkspace({
           relationOptions={getFormRelationOptions}
           initialValueOverrides={formInitialValues}
           validateValues={validateFormValues}
+          fills={formFills}
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
@@ -4185,6 +4197,7 @@ export function BusinessWorkspace({
           relationOptions={getFormRelationOptions}
           initialValueOverrides={editInitialValues}
           validateValues={validateFormValues}
+          fills={formFills}
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}

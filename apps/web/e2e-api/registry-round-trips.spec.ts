@@ -349,6 +349,8 @@ async function createAgreement(page: Page, values: { number: string; customer: s
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Create agreement" })).toBeVisible()
   await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  // The form presumes no currency: the project picked brings its own, the tester's project pricing in DKK (#747).
+  await expect(dialog.getByLabel("Currency", { exact: true })).toHaveValue("DKK")
   await dialog.getByLabel("Agreement number").fill(values.number)
   await dialog.getByRole("combobox", { name: /^Customer/ }).click()
   await page.getByRole("option", { name: values.customer, exact: true }).click()

@@ -99,6 +99,9 @@ describe("the station's actions", () => {
     assert.deepEqual(send({ ...load, grossKg: "32400" }), { path: "tareKg", message: "Give the gross and the tare together, or neither" })
     assert.deepEqual(send({ ...load, grossKg: "32400", tareKg: "10000" }), { path: "netKg", message: "The net is the gross less the tare" })
     assert.deepEqual(send({ ...load, toStationId: station().id }), { path: "toStationId", message: "Pick the station the load goes to" })
+    // A cost is in the project's currency, never a DKK the web presumes (#747): with none read, a cost is refused and a load without one still goes.
+    assert.deepEqual(send({ ...load, currency: "", haulCost: "1850" }), { path: "haulCost", message: "The project's currency is not read yet: leave the cost blank, or try again once the projects have loaded" })
+    assert.equal((send({ ...load, currency: "" }) as Record<string, unknown>).haulCostMinor, undefined)
   })
 
   test("the receipt, the reconciliation and the two reasons send what the API takes, the load in the input", () => {

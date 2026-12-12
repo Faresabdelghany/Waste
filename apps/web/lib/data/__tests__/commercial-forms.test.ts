@@ -52,6 +52,8 @@ import {
   invoiceMatchesPayment, paymentFills, BANK_FILE_HINT,
   remainingByLine,
   RUN_BILLING_FORM,
+  STATEMENT_FORM,
+  statementCurrencyOf,
   updatePriceListRecord,
   updateProductRecord,
 } from "../commercial-forms"
@@ -275,5 +277,15 @@ describe("Import bank statement's hint", () => {
       const file = bankFileOf([header.join(separator), ["2026-12-10", "9.88", "DKK", "", "Betaling INV-1000"].join(separator)].join("\n"))
       assert.deepEqual([file.refusals, file.lines.length], [[], 1], `a file separated by ${separator} is read`)
     }
+  })
+
+  test("a statement opens on the one currency the company's projects price in, and on none where they price in several (#747)", () => {
+    const project = (id: string, currency?: string) => ({ id, name: id, status: "Active", recordKind: "Project", submittedValues: currency === undefined ? {} : { currency } }) as unknown as BusinessRecord
+    assert.deepEqual(statementCurrencyOf([project("project-cairo", "EGP"), project("project-giza", "EGP")]), { currency: "EGP" })
+    assert.deepEqual(statementCurrencyOf([project("project-cairo", "EGP"), project("project-copenhagen", "DKK")]), {}, "the person says which")
+    assert.deepEqual(statementCurrencyOf([]), {}, "never a DKK presumed")
+    const currency = STATEMENT_FORM.sections.flatMap((section) => section.fields).find((field) => field.id === "currency")
+    assert.equal(currency?.defaultValue, undefined)
+    assert.equal(currency?.format, "currency")
   })
 })

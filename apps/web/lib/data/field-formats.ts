@@ -3,13 +3,21 @@
 // "lat, lng", operating hours that are not two times — said at the field
 // instead, in the same sentence. The adapters read the same rules from
 // here, so the field and the write cannot disagree.
-import { PHONE_PATTERN, PHONE_SHAPE } from "@waste/domain/codes"
+import { CURRENCY_PATTERN, CURRENCY_SHAPE, PHONE_PATTERN, PHONE_SHAPE } from "@waste/domain/codes"
 import { BOTH_HOURS_OR_NEITHER } from "@waste/domain/resources/places"
 
 import { A_POINT, pointFromText } from "./ticket-location"
 
 /** The formats a field may name (`BusinessFormField.format`). */
-export type FieldFormat = "point" | "hours" | "phone"
+export type FieldFormat = "point" | "hours" | "phone" | "currency"
+
+/** What a currency of another shape is told: checked by shape, as the contracts check it (#747), never against a list. */
+export const A_CURRENCY = `A currency is ${CURRENCY_SHAPE}`
+
+const CURRENCY = new RegExp(CURRENCY_PATTERN)
+
+/** Why a currency code will not be taken, or undefined where it is ISO 4217's shape. */
+export const currencyRefusal = (text: string): string | undefined => (CURRENCY.test(text.trim()) ? undefined : A_CURRENCY)
 
 /** What operating hours that are not two times are told. */
 export const TWO_TIMES_OR_NOTHING = "Give the opening and the closing time as HH:MM, such as 05:00–22:00, or leave the hours out"
@@ -51,6 +59,8 @@ export function formatRefusal(format: FieldFormat, text: string): string | undef
       return hoursRefusal(text)
     case "phone":
       return PHONE.test(text.trim()) ? undefined : A_PHONE
+    case "currency":
+      return currencyRefusal(text)
   }
 }
 

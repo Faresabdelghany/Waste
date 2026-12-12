@@ -63,6 +63,7 @@ import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from 
 
 import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
 import { formLabels } from "@/lib/data/business-form-records"
+import { A_CURRENCY, currencyRefusal } from "@/lib/data/field-formats"
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { CHANGE_SERVICE_FORM, PAUSE_FORM, TERMINATE_FORM } from "@/lib/data/subscription-lifecycle"
 import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
@@ -322,7 +323,8 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     if (typed(record, "productId") !== undefined) return refusal("productId", INITIAL_SUBSCRIPTION_REFUSAL)
     if (fields.validFrom === undefined) return refusal("effectiveFrom", "An agreement needs the first day it is in force")
     if (fields.billingCadence === undefined || !(BILLING_CADENCES as readonly string[]).includes(fields.billingCadence)) return refusal("billingCadence", "Pick a billing cadence")
-    if (fields.currency === undefined) return refusal("currency", "Pick a currency")
+    if (fields.currency === undefined) return refusal("currency", "An agreement needs a currency")
+    if (currencyRefusal(fields.currency) !== undefined) return refusal("currency", A_CURRENCY)
     if (fields.priceListId === undefined) return refusal("priceListId", PRICE_LIST_REFUSAL)
     if (isLocalRefusal(fields.serviceWindow)) return fields.serviceWindow
     return {
@@ -348,6 +350,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     const fields = agreementFields(after, context)
     if (typed(after, "customerId") !== undefined && fields.customerId === undefined) return refusal("customerId", "Pick a customer the API holds")
     if (typed(after, "payerId") !== undefined && fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer the API holds")
+    if (fields.currency !== undefined && currencyRefusal(fields.currency) !== undefined) return refusal("currency", A_CURRENCY)
     if (fields.priceListId === undefined) return refusal("priceListId", PRICE_LIST_REFUSAL)
     if (isLocalRefusal(fields.serviceWindow)) return fields.serviceWindow
     return patchOf(before, after, (record) => {

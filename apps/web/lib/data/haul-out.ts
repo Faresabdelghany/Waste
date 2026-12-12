@@ -26,7 +26,7 @@ export type ProjectChoice = BusinessFormOption & { timezone: string; currency: s
 export function projectChoices(records: readonly BusinessRecord[]): ProjectChoice[] {
   return records
     .filter((record) => record.recordKind === "Project")
-    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? ""), currency: String(typed(record, "currency") ?? "DKK") }))
+    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? ""), currency: String(typed(record, "currency") ?? "") }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
