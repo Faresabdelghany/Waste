@@ -13,7 +13,7 @@
 // the module's records are its rows and how they are filtered: the shape a
 // module of two shapes lists (#185: the price rows, never their lists), the
 // toolbar's categories read off a row for the person looking, and the filters
-// the module opens with (#147: tickets open on the open ones) — and only
+// the module opens with (#147: tickets list the open ones first) — and only
 // while the adapter is configured and the
 // module is switched (`commandSurfaceFor`): fixture mode never reaches it,
 // and the fixture forms and filters stand exactly as before. A later slice
@@ -33,7 +33,7 @@ import { applicationCorrectable } from "@/lib/data/applications"
 import { inspectionOpen } from "@/lib/data/inspections"
 import { isTeamMember } from "@/lib/data/provider-workspace"
 import { TICKET_LIST_INITIAL, ticketListReaders } from "@/lib/data/tickets"
-import { emptyBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
+import { emptyBusinessFilters, matchesBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
 
 import { AgreementCommandsSurface } from "./agreement-surfaces"
 import { ActivityCommandsSurface, LogActivitySurface } from "./activity-surfaces"
@@ -112,12 +112,24 @@ export type ListViewer = { accountId: string | null }
  * lists — the price rows, never the price lists they are filed under (#185)
  * — before any filter, so the count, the filter values and the column
  * options are that shape's alone; one column set over two shapes reads
- * neither.
+ * neither. `first` names, through the same readers, the rows a work queue
+ * lists ahead of the rest in its default order — what still waits for the
+ * office — so the queue opens on every row with the waiting ones on top
+ * rather than filtered to them.
  */
 export type ModuleList = {
   readers: (viewer: ListViewer) => FilterValueReaders
   initial: Partial<BusinessFilters>
   shows?: (record: BusinessRecord) => boolean
+  first?: Partial<BusinessFilters>
+}
+
+/** The rows in their default order with the ones `first` names ahead, each side in the order it came: as they came where the list names none. */
+export function waitingFirst(rows: BusinessRecord[], list: ModuleList | undefined, readers: FilterValueReaders | undefined): BusinessRecord[] {
+  if (list?.first === undefined || readers === undefined) return rows
+  const filters = { ...emptyBusinessFilters, ...list.first }
+  const waiting = rows.filter((record) => matchesBusinessFilters(record, filters, readers))
+  return waiting.length === 0 || waiting.length === rows.length ? rows : [...waiting, ...rows.filter((record) => !waiting.includes(record))]
 }
 
 /** Whether a record is one of a module's rows on the Pilot: every record, unless its list says which (`shows`); the workspace scopes the module by it before any filter. */
@@ -226,8 +238,8 @@ export const COMMAND_SURFACES = surfacesOf({
   // in its own details (LiveTicketDetailsDialog), the list opening on the open
   // ones; an alert raised by hand and moved by its commands, the queue
   // opening on what still needs attention.
-  "operate.tickets": { primary: NewTicketSurface, list: { readers: ({ accountId }) => ticketListReaders(accountId), initial: TICKET_LIST_INITIAL } },
-  "operate.exceptions": { primary: RaiseAlertSurface, rowActions: AlertCommandsSurface, list: { readers: alertListReaders, initial: ALERT_LIST_INITIAL } },
+  "operate.tickets": { primary: NewTicketSurface, list: { readers: ({ accountId }) => ticketListReaders(accountId), initial: {}, first: TICKET_LIST_INITIAL } },
+  "operate.exceptions": { primary: RaiseAlertSurface, rowActions: AlertCommandsSurface, list: { readers: alertListReaders, initial: {}, first: ALERT_LIST_INITIAL } },
   // Slice 10 (#185): a product is made in Settings, so both pricing modules'
   // primary is Add price, the price rows' with Explain price beside it; an
   // event moves by its two commands; a run is previewed before it runs; an
