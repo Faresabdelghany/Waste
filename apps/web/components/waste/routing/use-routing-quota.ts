@@ -15,10 +15,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import type { RoutingQuota } from "@waste/contracts/routing-quota"
-import { useApiClient } from "@/components/platform/api-session-store"
-import { useGrants } from "@/components/platform/use-grants"
+import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
+import { useShellIdentity } from "@/components/platform/shell-identity"
 import type { ApiClient } from "@/lib/api/client"
-import { readsRoutingQuota, routingQuota } from "@/lib/api/routing"
+import { asksRoutingQuota, routingQuota } from "@/lib/api/routing"
 
 export const QUOTA_REREAD_MS = 60_000
 
@@ -77,9 +77,11 @@ const subscribe = (listener: () => void) => {
 }
 
 export function useRoutingQuota(): RoutingQuota | null {
-  // A role the API would refuse the quota is never asked it: no reading, so no banner.
+  // Asked only once /me has answered, and never by a role the API would refuse (#714): no reading, so no banner.
   const signedIn = useApiClient()
-  const client = readsRoutingQuota(useGrants()) ? signedIn : null
+  const { apiConfigured, me } = useApiSession()
+  const { fixture } = useShellIdentity()
+  const client = asksRoutingQuota({ apiConfigured, me, fixtureRole: fixture.role }) ? signedIn : null
   const quota = useSyncExternalStore(
     subscribe,
     () => reading,
