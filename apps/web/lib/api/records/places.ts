@@ -35,11 +35,11 @@ import type { Depot, UnloadingStation, Warehouse } from "@waste/contracts/places
 import { moduleAt } from "@/lib/modules/keys"
 import { splitList } from "@/lib/prototype/record-values"
 import { DEPOT_LIFECYCLE, UNLOADING_STATION_LIFECYCLE, WAREHOUSE_LIFECYCLE } from "@waste/domain/resources/lifecycles"
-import { BOTH_HOURS_OR_NEITHER, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
+import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DEPOT_OWNERSHIPS, DEPOT_STATUSES, UNLOADING_STATION_OWNERSHIPS, UNLOADING_STATION_STATUSES, WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { timesIn, TWO_TIMES_OR_NOTHING } from "@/lib/data/field-formats"
+import { HOURS_EVERY_DAY, hoursRefusal, timesIn, TWO_TIMES_OR_NOTHING } from "@/lib/data/field-formats"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 
 import { create, get, listAll, patch, put } from "../client"
@@ -139,10 +139,7 @@ export const coordinatesOf = (point: FlatPoint | null) => (point === null ? { la
 export const coordinatesFact = (point: FlatPoint) => `${point.coordinates[1]}, ${point.coordinates[0]}`
 
 // The form's field says the same before Submit (`format: "hours"`, #728): one rule, lib/data/field-formats.ts.
-export { TWO_TIMES_OR_NOTHING }
-
-/** The API keeps one opening and one closing time for every day, so a text naming days is refused rather than cut to its times. */
-export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, the same every day, such as 05:00–22:00: leave out days such as Mon–Fri"
+export { HOURS_EVERY_DAY, TWO_TIMES_OR_NOTHING }
 
 /**
  * The two times an "Operating hours" text carries; none for a blank; the
@@ -154,10 +151,9 @@ export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, 
 export function hoursOf(text: string | undefined): { opensAt: string | null; closesAt: string | null } | LocalRefusal {
   const trimmed = (text ?? "").trim()
   if (trimmed === "") return { opensAt: null, closesAt: null }
+  const refused = hoursRefusal(trimmed)
+  if (refused !== undefined) return refusal("operatingHours", refused)
   const times = timesIn(trimmed)
-  if (times.length === 1) return refusal("operatingHours", BOTH_HOURS_OR_NEITHER)
-  if (times.length !== 2) return refusal("operatingHours", TWO_TIMES_OR_NOTHING)
-  if (trimmed.replace(TIME, "").replace(/[\s\-–—]/g, "") !== "") return refusal("operatingHours", HOURS_EVERY_DAY)
   return { opensAt: times[0], closesAt: times[1] }
 }
 
