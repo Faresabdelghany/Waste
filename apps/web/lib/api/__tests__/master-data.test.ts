@@ -26,10 +26,9 @@ import type { ContaminantCode } from "@waste/contracts/pickup-exceptions"
 import type { CommodityGrade } from "@waste/contracts/commodities"
 import type { DecommissionReason } from "@waste/contracts/stock"
 import { VehicleTypeContainerTypesSet, VehicleTypeCreate, VehicleTypePatch, type VehicleType } from "@waste/contracts/vehicle-types"
-import { ONE_CADENCE } from "@waste/domain/registry/catalogue"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { createMasterDataRecord, KEY_REFUSAL, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
+import { CADENCE_REFUSAL, createMasterDataRecord, KEY_REFUSAL, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal, webIdOf } from "@/lib/records/fields"
@@ -399,8 +398,8 @@ describe("a service frequency", () => {
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: "project-nowhere" }), context(resolve)), { path: "projectId", message: "Pick a project" })
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "", projectId: COPENHAGEN }), context(resolve)), { path: "name", message: "A service frequency needs a name" })
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "1.5" }), context(resolve)), { path: "weeksBetween", message: "Weeks between is a whole number, 1 or more" })
-    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "2" }), context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "an interval needs a rate")
-    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, collectionsPerWeek: "1", weeksBetween: "2", daysBetween: "3" }), context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "two intervals are two ways of saying the same thing")
+    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "2" }), context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "an interval needs a rate")
+    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, collectionsPerWeek: "1", weeksBetween: "2", daysBetween: "3" }), context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "two intervals are two ways of saying the same thing")
   })
 
   test("a patch carries what moved, a cleared number as null, and holds the merged cadence to the rule; the project does not move", () => {
@@ -410,7 +409,7 @@ describe("a service frequency", () => {
     assert.deepEqual(body, { name: "Every 2 weeks", description: null, weeksBetween: 2 })
     assert.ok(ServiceFrequencyPatch.safeParse(body).success)
     const rateless: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, collectionsPerWeek: "" } }
-    assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, rateless, context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "dropping the rate strands the interval")
+    assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, rateless, context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "dropping the rate strands the interval")
     const moved: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, projectId: "project-harbor" } }
     assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, moved, context(resolve)), { path: "projectId", message: "A service frequency stays in its project" })
     assert.equal(serviceFrequencyAdapter.toPatchBody?.(record, record, context(resolve)), null)

@@ -587,6 +587,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "phone",
             label: "Phone",
             type: "text",
+            format: "phone",
+            placeholder: "+45 33 11 22 33",
           },
           {
             id: "billingAddress",

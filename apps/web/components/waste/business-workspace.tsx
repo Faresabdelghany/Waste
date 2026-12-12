@@ -138,8 +138,10 @@ import {
   subscriptionFormSchemaFor,
   subscriptionInitialValues,
   subscriptionProductOptions,
+  subscriptionProjectOf,
   takesAgreementChanges,
 } from "@/lib/data/agreements"
+import { statusOffered } from "@/lib/data/place-pickers"
 import { awaitedRowsSentence, listCountLabel } from "@/lib/table-copy"
 import { cn, slugify } from "@/lib/utils"
 import { createModuleSync } from "@/lib/url/module-sync"
@@ -2001,15 +2003,13 @@ export function BusinessWorkspace({
       const permittedIds = field.relation.allowedRecordIds
         ? new Set(field.relation.allowedRecordIds)
         : null
-      const permittedStatuses = field.relation.allowedStatuses
-        ? new Set(
-            field.relation.allowedStatuses.map((status) =>
-              status.toLowerCase(),
-            ),
-          )
-        : null
+      // A subscription names its agreement's project, which its form holds no field for (#748).
       const selectedProjectId =
-        typeof values.projectId === "string" ? values.projectId : ""
+        typeof values.projectId === "string" && values.projectId !== ""
+          ? values.projectId
+          : isAgreementsView && formSchema?.recordKind === SUBSCRIPTION_RECORD_KIND
+            ? subscriptionProjectOf(values, getRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)) ?? ""
+            : ""
       const relationRecords = getRecords(
         resolved.workspaceId,
         resolved.module.id)
@@ -2046,11 +2046,8 @@ export function BusinessWorkspace({
           return true
         })
         .filter((record) => !permittedIds || permittedIds.has(record.id))
-        .filter(
-          (record) =>
-            !permittedStatuses ||
-            permittedStatuses.has(record.status.toLowerCase()),
-        )
+        // A status the API takes a new reference in (`allowedStatuses`, #746, #748); the value the form holds stays offered.
+        .filter((record) => statusOffered(field.relation, record) || record.id === values[field.id])
         // An inactive provider takes no new work (#739): a vehicle, a driver or a group names one only where the form already does.
         .filter(
           (record) =>

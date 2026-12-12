@@ -46,7 +46,7 @@ import { dayIn } from "@/lib/format/clock"
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { isPriceListRecord, isPriceRowRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
-import { createPriceListRecord, createProductRecord, formValuesOf, PRICE_LIST_FORM, priceListEditForm, PRODUCT_FORM, productEditForm, productFormValues, updatePriceListRecord, updateProductRecord } from "@/lib/data/commercial-forms"
+import { createPriceListRecord, createProductRecord, formValuesOf, PRICE_LIST_FORM, priceListEditForm, priceListFills, PRODUCT_FORM, productEditForm, productFormValues, updatePriceListRecord, updateProductRecord } from "@/lib/data/commercial-forms"
 import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 
 function emptyMessageOf(answer: ReturnType<typeof useModuleRecords>, noun: string, filtered: boolean): { message: string; hint?: string } {
@@ -249,6 +249,7 @@ export function PriceListsPane() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [indexing, setIndexing] = useState<BusinessRecord | null>(null)
   const [saving, setSaving] = useState(false)
+  const projectOf = useProjectRecords()
   // The statuses are the adapter's, read on each project's day.
   const day = dayIn(new Date(), undefined)
 
@@ -382,7 +383,15 @@ export function PriceListsPane() {
         <TablePagination page={page} pageCount={pageCount} totalCount={totalCount} onPageChange={setPage} answered={moduleAnswered(answer)} />
       </RecordsSection>
       {editing !== null && (
-        <BusinessRecordFormDialog schema={editing.schema} open onOpenChange={(isOpen) => !isOpen && setEditing(null)} onSubmit={save} relationOptions={(field, values) => pickers.options(field, values, undefined, editing.values)} initialValueOverrides={editing.values} />
+        <BusinessRecordFormDialog
+          schema={editing.schema}
+          open
+          onOpenChange={(isOpen) => !isOpen && setEditing(null)}
+          onSubmit={save}
+          relationOptions={(field, values) => pickers.options(field, values, undefined, editing.values)}
+          initialValueOverrides={editing.values}
+          fills={editing.record === null ? (fieldId, values) => priceListFills(fieldId, values, (projectId) => { const picked = projectOf(projectId); return picked === undefined ? undefined : typed(picked, "currency") }) : undefined}
+        />
       )}
       {indexing !== null && <ApplyListIndex list={indexing} onClose={() => setIndexing(null)} />}
     </AssetPanelShell>

@@ -40,7 +40,7 @@
 // its project, so the edit forms hold those read-only; what a person may
 // change is what the wire patches.
 import { DENSITY_KG_PER_CUBIC_METRE, SERVICE_SECONDS } from "@waste/domain/execution/workload"
-import { ONE_CADENCE, serviceFrequencyShape } from "@waste/domain/registry/catalogue"
+import { serviceFrequencyShape } from "@waste/domain/registry/catalogue"
 import { WASTE_TREATMENTS, type WasteTreatment } from "@waste/domain/registry/vocabulary"
 import { isWasteCode, WASTE_CODE_SHAPE, wasteCodeOf } from "@waste/domain/registry/waste-code"
 import { KEY_MAX, SLUG_PATTERN } from "@waste/domain/text"
@@ -80,6 +80,9 @@ export const COUNT_LABELS = { collectionsPerWeek: "Collections per week", weeksB
 export type CountKey = keyof typeof COUNT_LABELS
 const COUNT_KEYS = Object.keys(COUNT_LABELS) as CountKey[]
 export const countRefusal = (key: CountKey) => `${COUNT_LABELS[key]} is a whole number, 1 or more`
+
+/** The domain's one cadence rule (`ONE_CADENCE`) in the form's own labels, since a person reads the fields, never the wire's members (#749). */
+export const CADENCE_REFUSAL = `Give ${COUNT_LABELS.collectionsPerWeek} with at most one of ${COUNT_LABELS.weeksBetween} and ${COUNT_LABELS.daysBetween}, or leave all three blank for on demand`
 
 /** What a grade naming no fraction is told (M25 of #293). */
 export const GRADE_FRACTION_REFUSAL = "Pick the waste fraction the grade is sorted from"
@@ -267,7 +270,7 @@ export function masterDataFieldErrors(kind: MasterDataKind, values: BusinessForm
   if (kind === "service-frequency") {
     if (!fields.projectId) errors.projectId = "Pick a project"
     for (const key of COUNT_KEYS) if (Number.isNaN(fields[key])) errors[key] = countRefusal(key)
-    if (!COUNT_KEYS.some((key) => key in errors) && !cadenceHolds(fields)) errors.collectionsPerWeek = ONE_CADENCE
+    if (!COUNT_KEYS.some((key) => key in errors) && !cadenceHolds(fields)) errors.collectionsPerWeek = CADENCE_REFUSAL
   }
   return errors
 }

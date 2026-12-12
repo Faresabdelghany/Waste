@@ -3,18 +3,23 @@
 // "lat, lng", operating hours that are not two times — said at the field
 // instead, in the same sentence. The adapters read the same rules from
 // here, so the field and the write cannot disagree.
+import { PHONE_PATTERN, PHONE_SHAPE } from "@waste/domain/codes"
 import { BOTH_HOURS_OR_NEITHER } from "@waste/domain/resources/places"
 
 import { A_POINT, pointFromText } from "./ticket-location"
 
 /** The formats a field may name (`BusinessFormField.format`). */
-export type FieldFormat = "point" | "hours"
+export type FieldFormat = "point" | "hours" | "phone"
 
 /** What operating hours that are not two times are told. */
 export const TWO_TIMES_OR_NOTHING = "Give the opening and the closing time as HH:MM, such as 05:00–22:00, or leave the hours out"
 
 /** The API keeps one opening and one closing time for every day, so a text naming days is refused rather than cut to its times. */
 export const HOURS_EVERY_DAY = "The hours are one opening and one closing time, the same every day, such as 05:00–22:00: leave out days such as Mon–Fri"
+
+/** What a phone of another shape is told: the contract's shape (`@waste/domain/codes`), which the API refuses a write by (#749). */
+export const A_PHONE = `Give ${PHONE_SHAPE}`
+const PHONE = new RegExp(PHONE_PATTERN)
 
 const TIME = /\b(\d{1,2}):(\d{2})\b/g
 
@@ -44,6 +49,8 @@ export function formatRefusal(format: FieldFormat, text: string): string | undef
       return pointFromText(text) === undefined ? A_POINT : undefined
     case "hours":
       return hoursRefusal(text)
+    case "phone":
+      return PHONE.test(text.trim()) ? undefined : A_PHONE
   }
 }
 
