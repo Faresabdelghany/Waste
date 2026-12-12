@@ -20,6 +20,7 @@ import { createRecordStore, LOAD_READS_IN_FLIGHT, modulesByPrefix, readFirst, ty
 import { customerAdapter } from "../records/registry"
 import { IDLE, readsChanged, type ModuleState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, type Call } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
 const osterbro: Customer = { id: "01a0d2a4-a280-700b-8000-000000000002", ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
@@ -323,7 +324,7 @@ describe("the session's load reads what the page's module waits on next, and map
     const { store, order, landed, answer, answerAll, modulesOut, homeDepot, driversMapped } = driversPage()
     await driversMapped()
     assert.deepEqual(landed, ["configure.organization", "fleet.drivers"])
-    assert.equal(homeDepot(), `depot-${nordhavn.id}`, "mapped before the depots: the depot's id chip")
+    assert.equal(homeDepot(), NAME_AWAITED, "mapped before the depots: … while they load, never the depot's id chip (#720)")
     assert.ok(store.server.getSnapshot().get("fleet.drivers")?.reads?.missed.prefixes.has("depot"), "the mapping looked a depot up and missed it")
     await answer("/customers")
     assert.ok(modulesOut().includes("resources.depots"), "the depots went out as the next slot freed")
@@ -356,7 +357,7 @@ describe("the session's load reads what the page's module waits on next, and map
     // A write or a command has replaced the module since the load mapped it.
     store.server.set((state) => new Map(state).set("fleet.drivers", { ...(state.get("fleet.drivers") as ModuleState) }))
     await answerAll()
-    assert.equal(homeDepot(), `depot-${nordhavn.id}`, "left as the store holds it")
+    assert.equal(homeDepot(), NAME_AWAITED, "left as the store holds it")
     assert.deepEqual(readsChanged(store.server.getSnapshot(), "fleet.drivers"), ["resources.depots"], "for the watcher to read again")
   })
 })

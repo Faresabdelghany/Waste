@@ -43,7 +43,7 @@ export function TanksSection({ record, module }: { record: BusinessRecord; modul
   const projectOf = useProjectRecords()
   const project = projectOf(record.projectIds?.[0])
   const today = dayIn(new Date(), project === undefined ? undefined : typed(project, "timezone"))
-  const containerName = useServerNames(CONTAINERS_MODULE, "container")
+  const containerName = useServerNames(CONTAINERS_MODULE)
   const [registering, setRegistering] = useState(false)
 
   return (

@@ -40,7 +40,7 @@ import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PI
 import { count } from "@waste/domain/text"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { statusLabel } from "@/lib/records/fields"
+import { NAME_AWAITED, statusLabel } from "@/lib/records/fields"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "./allocations"
 import type { BusinessRecord } from "./business-modules"
@@ -381,6 +381,15 @@ export function dispatchDayRow(record: Pick<BusinessRecord, "name" | "facts" | "
   const empty = openStopsOf(record) === 0
   const line = [record.name, crewed ? record.facts.Driver : "No planned driver", record.facts.Vehicle, empty ? "No open stop" : undefined].filter(Boolean).join(" · ")
   return { line, ticked: crewed && !empty, tickable: crewed }
+}
+
+/**
+ * Whether Dispatch day would list a route by a name still being read (#720):
+ * a planned driver or vehicle the fleet has not answered for yet, "…". The
+ * dialog opens once every route is named, or "—" where the role reads no fleet.
+ */
+export function dispatchDayAwaitsNames(records: readonly Pick<BusinessRecord, "facts">[]): boolean {
+  return records.some((record) => record.facts.Driver === NAME_AWAITED || record.facts.Vehicle === NAME_AWAITED)
 }
 
 /** The consequence the API names for a stop of a route that runs: the driver's to skip, not the office's to remove. */

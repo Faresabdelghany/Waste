@@ -18,6 +18,7 @@ import { isLocalRefusal } from "@/lib/records/fields"
 import { isServerBacked } from "../records/modules"
 import { APPROVE_PROPOSAL, DISMISS_PROPOSAL, proposalCommandsOffered, rightSizingAdapter, runRightSizing } from "../records/right-sizing"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2027-03-04T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-04T03:23:00.000Z", updatedAt: "2027-03-04T03:23:00.000Z" }
@@ -54,7 +55,7 @@ describe("a right-sizing proposal as a record", () => {
     assert.ok(isServerBacked(RIGHT_SIZING_MODULE.workspaceId, RIGHT_SIZING_MODULE.moduleId))
     const record = recordFrom(rightSizingAdapter, smaller, context)
     assert.equal(record.id, `right-sizing-proposal-${smaller.id}`)
-    assert.deepEqual([record.name, record.context, record.status, record.value], [`subscription-${id(3)} · a size down`, `product-${id(4)} → product-${id(5)}`, "Open", "a quarter full, half full, empty, a quarter full"])
+    assert.deepEqual([record.name, record.context, record.status, record.value], [`${NAME_UNKNOWN} · a size down`, `${NAME_UNKNOWN} → ${NAME_UNKNOWN}`, "Open", "a quarter full, half full, empty, a quarter full"])
     assert.deepEqual(proposalCommandsOffered(record), [APPROVE_PROPOSAL, DISMISS_PROPOSAL])
     assert.deepEqual(proposalCommandsOffered(recordFrom(rightSizingAdapter, { ...smaller, status: "dismissed", decidedAt: NOW.toISOString(), decidedBy: id(9), dismissNote: "No" }, context)), [])
     assert.ok(rightSizingAdapter.owns(record))

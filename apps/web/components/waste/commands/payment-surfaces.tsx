@@ -87,7 +87,7 @@ function ImportBankStatement() {
   const pickers = useCommercialPickers()
   const resolve = useCommercialResolver()
   const moduleReady = useModuleReady(PAYMENTS_MODULE)
-  const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
+  const invoiceName = useServerNames(INVOICES_MODULE)
   const [step, setStep] = useState<"closed" | "project" | "file">("closed")
   const [projectId, setProjectId] = useState<string | null>(null)
   const [read, setRead] = useState<{ name: string; file: BankFile } | null>(null)
@@ -236,7 +236,7 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
   const moduleReady = useModuleReady(PAYMENTS_MODULE)
   const { busy, version, run } = useCommandRunner(PAYMENTS_MODULE, record.id)
   const read = useRowHistory(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId, record, version, readPayment)
-  const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
+  const invoiceName = useServerNames(INVOICES_MODULE)
   const [matching, setMatching] = useState(false)
   const { getRecords } = useBusinessRecordStore()
   // Only the invoices the API would take for this payment: of its payer and currency, owing something.

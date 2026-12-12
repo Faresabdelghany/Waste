@@ -69,7 +69,7 @@ export function toAlertRecord(alert: Alert, context: MappingContext): RecordFiel
   const loaded = (prefix: string, serverId: string) => referenced(context, prefix, serverId).name !== undefined
   const subjects = ALERT_SUBJECTS.flatMap(([key, prefix, fact]) => (alert[key] === null ? [] : [{ key, fact, webId: webIdVia(context, prefix, alert[key] as string), name: nameOf(prefix, alert[key] as string), loaded: loaded(prefix, alert[key] as string) }]))
   const ticket = alert.ticketId === null ? undefined : referenced(context, TICKET_PREFIX, alert.ticketId)
-  const ticketName = ticket === undefined ? undefined : (context.resolve.byServerId(alert.ticketId as string)?.facts[TICKET_NUMBER_FACT] ?? ticket.name ?? ticket.webId)
+  const ticketName = ticket === undefined ? undefined : (context.resolve.byServerId(alert.ticketId as string)?.facts[TICKET_NUMBER_FACT] ?? ticket.label)
   const acknowledged = stamp(alert.acknowledgedAt, alert.acknowledgedBy, context, timezone)
   const resolved = stamp(alert.resolvedAt, alert.resolvedBy, context, timezone)
   const facts: Record<string, string> = {

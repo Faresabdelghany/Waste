@@ -24,6 +24,7 @@ import { isServerBacked, SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { activityAdapter, toActivityCreateBody, toActivityPatchBody } from "../records/provider-activities"
 import { loaded, resolverOver, type ServerRecordsState } from "../records/server-records"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-08-13T12:00:00Z")
 const STAMPS = { createdAt: "2026-08-01T09:00:00.000Z", updatedAt: "2026-08-01T09:30:00.000Z" }
@@ -101,7 +102,7 @@ describe("an Activity as a record", () => {
     assert.equal(record.name, "ACT-88 · Organic route to Wednesday")
     assert.equal(record.status, "Pending approval")
     assert.equal(record.value, "Route-day change")
-    assert.equal(record.facts["Route scheme"], `scheme-${SCHEME}`, "a scheme nobody read is its chip")
+    assert.equal(record.facts["Route scheme"], NAME_AWAITED, "a scheme nobody read is unnamed, never its chip")
     assert.equal(record.facts["New days"], "Wednesday")
     assert.equal(record.submittedValues?.kind, "route-day-change")
     assert.equal(record.submittedValues?.status, "pending-approval")
@@ -115,7 +116,7 @@ describe("an Activity as a record", () => {
 
   test("names the version an approval wrote", () => {
     const approved = recordFrom(activityAdapter, { ...proposal, status: "approved", successorSchemeId: SUCCESSOR, closedBy: LARS, closedAt: "2026-08-14T08:00:00.000Z" }, context)
-    assert.equal(approved.facts["New version"], `scheme-${SUCCESSOR}`)
+    assert.equal(approved.facts["New version"], NAME_AWAITED)
     assert.equal(approved.facts.Closed, "2026-08-14")
   })
 })
@@ -179,8 +180,8 @@ describe("a vehicle change (#474, part 2)", () => {
 
   test("reads its crew, and is decided by the office as a route-day change is", () => {
     const change = recordFrom(activityAdapter, { ...proposal, kind: "vehicle-change", serviceDays: null, vehicleId: TRUCK, driverId: DRIVER }, context)
-    assert.equal(change.facts["New vehicle"], `vehicle-${TRUCK}`)
-    assert.equal(change.facts["New driver"], `driver-${DRIVER}`)
+    assert.equal(change.facts["New vehicle"], NAME_AWAITED)
+    assert.equal(change.facts["New driver"], NAME_AWAITED)
     assert.equal(change.value, "Vehicle change")
     assert.deepEqual(activityCommandsOffered(change, "office").map((offer) => offer.command), ["approve", "reject", "withdraw"])
     assert.deepEqual(activityCommandsOffered(change, "provider").map((offer) => offer.command), ["withdraw"])
@@ -212,7 +213,7 @@ describe("a stop-set change (#474, part 3)", () => {
 
   test("reads its stops in order, and is corrected by its list, replaced whole", () => {
     const change = recordFrom(activityAdapter, { ...proposal, kind: "stop-set-change", serviceDays: null, containerIds: [BIN3, BIN1] }, context)
-    assert.equal(change.facts["New stops"], `asset-${BIN3} → asset-${BIN1}`)
+    assert.equal(change.facts["New stops"], `${NAME_AWAITED} → ${NAME_AWAITED}`)
     assert.equal(change.value, "Stop-set change")
     assert.deepEqual(activityCommandsOffered(change, "office").map((offer) => offer.command), ["approve", "reject", "withdraw"])
     const moved = { ...change, submittedValues: { ...change.submittedValues, containerIds: `asset-${BIN1}` } }
@@ -241,7 +242,7 @@ describe("a waste-fraction change (#474, part 4)", () => {
 
   test("reads its fractions and is decided by the office", () => {
     const change = recordFrom(activityAdapter, { ...proposal, kind: "waste-fraction-change", serviceDays: null, wasteFractionIds: [GLASS] }, context)
-    assert.equal(change.facts["New fractions"], `fraction-${GLASS}`)
+    assert.equal(change.facts["New fractions"], NAME_AWAITED)
     assert.equal(change.value, "Waste-fraction change")
     assert.deepEqual(activityCommandsOffered(change, "provider").map((offer) => offer.command), ["withdraw"])
   })

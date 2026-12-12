@@ -20,6 +20,7 @@ import { BULKY_BOOKING_COMMANDS, bulkyBookingAdapter, itemsOfRecord, ROUTE_BOOKI
 import { isServerBacked } from "../records/modules"
 import { routesWindowFrom } from "../records/routes"
 import { clientOver, json, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2027-03-01T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-01T09:00:00.000Z", updatedAt: "2027-03-01T09:30:00.000Z" }
@@ -68,14 +69,14 @@ describe("a bulky booking as a record", () => {
     assert.ok(isServerBacked("operate", "bulky-bookings"))
     const record = recordFrom(bulkyBookingAdapter, booked, context)
     assert.equal(record.id, `bulky-booking-${booked.id}`)
-    assert.equal(record.name, `Bulky collection · property-${id(5)} · Tue 9 Mar`)
+    assert.equal(record.name, `Bulky collection · ${NAME_UNKNOWN} · Tue 9 Mar`)
     assert.deepEqual([record.status, record.value, record.description], ["Booked", "2027-03-09", "Sofa · 2 × Chair"])
     assert.deepEqual(itemsOfRecord(record), booked.items)
     assert.ok(bulkyBookingAdapter.owns(record))
     assert.ok(bulkyBookingAdapter.owns({ ...record, id: "bulky-bookings-bulky-booking-1793088183182" }), "a row the dialog has just made, by its recordKind")
     assert.ok(bookingMoves(record))
     const routedRecord = recordFrom(bulkyBookingAdapter, routed, context)
-    assert.deepEqual([routedRecord.status, routedRecord.facts?.Route, bookingMoves(routedRecord)], ["Routed", `route-${id(12)}`, false])
+    assert.deepEqual([routedRecord.status, routedRecord.facts?.Route, bookingMoves(routedRecord)], ["Routed", NAME_UNKNOWN, false])
     const surface = COMMAND_SURFACES["operate.bulky-bookings"]
     assert.ok(typeof surface.primary === "function" && surface.rowActions !== undefined, "its own dialog, moved by its commands")
   })

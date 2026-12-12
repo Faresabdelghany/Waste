@@ -159,7 +159,7 @@ export function EventCommandsSurface({ record }: RowSurfaceProps) {
 }
 
 function useCustomerName(): (serverId: string) => string {
-  return useServerNames(CONTACTS_MODULE, "customer")
+  return useServerNames(CONTACTS_MODULE)
 }
 
 export function RunBillingSurface({ label }: PrimarySurfaceProps) {

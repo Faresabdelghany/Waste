@@ -22,6 +22,7 @@ import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -52,7 +53,7 @@ const planned: VehicleAllocation = {
 
 // What the store has loaded when allocations load: the organisation, master
 // data, and the fleet as 5a's modules answer it (a vehicle and a driver by
-// their web ids); the depot is not loaded, so it stays an id chip.
+// their web ids); the depot is not loaded, so it reads "…".
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 const residualRecord = recordFrom(wasteFractionAdapter, residual, { resolve: NOTHING_RESOLVED, now: NOW })
 const fleetRecord = (id: string, name: string): BusinessRecord => ({ ...projectRecord, id, name, recordKind: undefined, submittedValues: {} })
@@ -108,10 +109,10 @@ describe("an allocation", () => {
     assert.ok(allocationAdapter.owns(record))
   })
 
-  test("names what it reserves by label where the module is loaded, and by id chip where it is not", () => {
+  test("names what it reserves by label where the module is loaded, and by … where it is not, never its id chip (#720)", () => {
     assert.equal(record.facts.Vehicle, "WH-24")
     assert.equal(record.facts.Driver, "Mads Jensen")
-    assert.equal(record.facts.Depot, `depot-${nordhavnDepot}`)
+    assert.equal(record.facts.Depot, NAME_AWAITED)
     assert.equal(record.facts["Waste fraction"], "Residual")
     assert.equal(record.facts.Window, "2026-10-01 05:30 – 2026-10-01 16:00")
     assert.equal(record.facts.Note, "Central residual")
