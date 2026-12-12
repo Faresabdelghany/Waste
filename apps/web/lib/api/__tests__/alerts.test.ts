@@ -139,6 +139,15 @@ describe("an alert", () => {
     assert.equal(unloaded.facts.Ticket, `ticket-${ticketId}`, "an id chip until the tickets load")
   })
 
+  test("leaves a subject the store does not hold out of the line under its title, keeping its id chip in the facts", () => {
+    const routeId = "01a1859a-a61b-7656-afee-a7281010ac1a"
+    const old = recordFrom(alertAdapter, { ...stale, title: "RC-1000 has not started", routeId }, context())
+    assert.equal(old.context, "WH-24", "the vehicle it loaded, never `route-<uuid>` for a route older than the routes' window")
+    assert.equal(old.facts.Route, `route-${routeId}`)
+    const nothing = recordFrom(alertAdapter, { ...stale, routeId }, context(NOTHING_RESOLVED))
+    assert.equal(nothing.context, "", "nothing loaded: no id chips under the title")
+  })
+
   test("is never edited: nothing but its commands changes it", async () => {
     const { fetch, calls } = scripted([])
     const edited = await writeRecord(clientOver(fetch), alertsModule, current, { ...record, submittedValues: { ...record.submittedValues, title: "Another" } }, options)

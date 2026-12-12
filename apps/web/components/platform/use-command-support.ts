@@ -276,7 +276,7 @@ type Read<T> = { key: string; rows: T[] | null; problem: string | null }
  * (a transfer between two warehouses keeps the status) nor its stamps.
  * Nothing until the row is on the API.
  */
-export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, record: BusinessRecord, version: number | string, read: (client: ApiClient, serverId: string) => Promise<T[]>): { rows: T[] | null; problem: string | null } {
+export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, record: BusinessRecord, version: number | string, read: (client: ApiClient, serverId: string) => Promise<T[]>, { keepWhileReading = false }: { keepWhileReading?: boolean } = {}): { rows: T[] | null; problem: string | null } {
   const client = useApiClient()
   const serverId = useServerModuleState(workspaceId, moduleId)?.serverIds.get(record.id)
   const key = `${serverId ?? ""}|${version}`
@@ -292,5 +292,7 @@ export function useRowHistory<T>(workspaceId: WorkspaceId, moduleId: string, rec
       current = false
     }
   }, [client, key, read, serverId])
-  return state.key === key ? { rows: state.rows, problem: state.problem } : { rows: null, problem: null }
+  if (state.key === key) return { rows: state.rows, problem: state.problem }
+  // A read again of the same row may keep showing what the last read answered until it lands, so a table watched on a cadence does not blank on every read.
+  return keepWhileReading && state.rows !== null && state.key.startsWith(`${serverId ?? ""}|`) ? { rows: state.rows, problem: null } : { rows: null, problem: null }
 }

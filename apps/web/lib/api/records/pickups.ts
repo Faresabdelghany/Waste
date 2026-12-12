@@ -174,9 +174,8 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
     context: [route?.name, fraction.name ?? pickup.wasteFractionName].filter(Boolean).join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],
-    description: byTheOffice
-      ? `A stop the office added to its route${point !== undefined ? ", at a point with no container" : container === undefined ? ", at an address with no container" : ""}: generation never moves or skips it, the driver decides it, the dispatcher may remove it or correct its outcome.`
-      : "A stop of a dated route: generation wrote it, the driver decides it, the dispatcher may remove it or correct its outcome.",
+    // Where the stop is, under its name in the Pickups table: its point, its place's address, else its container's (the wire's where the store holds none, #700); a stop the office added says so beside it.
+    description: [point ?? place?.address ?? containerRecord?.facts.Address ?? pickup.address ?? undefined, byTheOffice ? "Added by the office" : undefined].filter(Boolean).join(" · "),
     facts,
     deepLink: workspaceHref(ROUTES_MODULE, routeWebId),
     projectIds: [project.webId],
