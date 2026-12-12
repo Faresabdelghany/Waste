@@ -84,6 +84,8 @@ import { Page } from "@waste/contracts/pagination"
 import type { Tx } from "@waste/db/client"
 import { validOn } from "@waste/db/query/valid-on"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
+import { priceList } from "@waste/db/schema/finance"
+import { project } from "@waste/db/schema/organisation"
 import { placeOf, refuseUnservedPlace } from "@waste/domain/registry/served-places"
 import { refuseInactiveCustomer, type Party } from "@waste/domain/registry/agreements"
 import { refuseUnofferedProduct } from "@waste/domain/registry/catalogue"
@@ -268,18 +270,49 @@ const changed = (named: string | undefined, stored: string): string | undefined 
 /** What an agreement naming a list in another currency is refused with, at `priceListId` (Issue #112 §3). */
 export const listCurrencyDiffers = (list: string, agreement: string): string => `The price list is in ${list}; the agreement is billed in ${agreement}`
 
+/** What an agreement under the project's default list in another currency is refused with, at `currency` (#755). */
+export const defaultListCurrencyDiffers = (list: string, agreement: string): string => `The project's default price list is in ${list}; the agreement is billed in ${agreement}`
+
+/** What an agreement in another currency than its project's is refused with, at `currency`, where the project has no default list (#755). */
+export const projectCurrencyDiffers = (projects: string, agreement: string): string => `The project bills in ${projects}; the agreement is billed in ${agreement}`
+
 /**
  * The Price List an agreement is priced under (Issue #112): a list of the
  * agreement's project (routes/references.ts, 400 on `priceListId`) in the
  * agreement's currency — "The price list is in EUR; the agreement is billed
  * in DKK" — so every event under the agreement is in its currency by
- * construction and a billing run never converts. Null or absent is the
- * project's default list, whose currency is the project's, and names nothing
- * to check.
+ * construction and a billing run never converts.
+ *
+ * Null or absent is the project's default list (#755), which is what
+ * `listInForce` prices the agreement's events under, so the agreement is
+ * held to that list's currency, whatever its period, at `currency`: the
+ * agreement names no list, so its currency is the field that disagrees. A
+ * project with no default list yet is held to its own currency, which is
+ * the currency its default list will be made in (routes/price-lists.ts).
+ * The default list is read before the project because a project's currency
+ * may change after its default list was made, and the list is what prices.
  */
 async function requireAgreementList(tx: Tx, within: Scope, priceListId: string | null | undefined, currency: string): Promise<void> {
   const list = await requirePriceList(tx, within, priceListId)
-  if (list !== undefined && list.currency !== currency) throw invalidRequest("body", [{ path: "priceListId", message: listCurrencyDiffers(list.currency, currency) }])
+  if (list !== undefined) {
+    if (list.currency !== currency) throw invalidRequest("body", [{ path: "priceListId", message: listCurrencyDiffers(list.currency, currency) }])
+    return
+  }
+  const [defaultList] = await tx
+    .select({ currency: priceList.currency })
+    .from(priceList)
+    .where(and(eq(priceList.companyId, within.companyId), eq(priceList.projectId, within.projectId), eq(priceList.isDefault, true)))
+    .limit(1)
+  if (defaultList !== undefined) {
+    if (defaultList.currency !== currency) throw invalidRequest("body", [{ path: "currency", message: defaultListCurrencyDiffers(defaultList.currency, currency) }])
+    return
+  }
+  const [owner] = await tx
+    .select({ currency: project.currency })
+    .from(project)
+    .where(and(eq(project.companyId, within.companyId), eq(project.id, within.projectId)))
+    .limit(1)
+  if (owner !== undefined && owner.currency !== currency) throw invalidRequest("body", [{ path: "currency", message: projectCurrencyDiffers(owner.currency, currency) }])
 }
 
 // The writes, the one spelling these routes and the CSV import (#291 slice 12)
@@ -317,7 +350,7 @@ export async function patchAgreement(tx: Tx, principal: Principal, id: string, b
   )
   const period = patch.validFrom !== undefined || patch.validTo !== undefined ? periodAfter(current, patch) : undefined
   if (period !== undefined) requireOrdered(period)
-  // The list the patch leaves the agreement priced under, in the currency it leaves it billed in: judged when either moved, so a currency changed under a stored list is refused too.
+  // The list the patch leaves the agreement priced under, in the currency it leaves it billed in: judged when either moved, so a currency changed under a stored list, or under the project's default list, is refused too. The project never moves (createOnly), so it is not a third trigger.
   if (patch.priceListId !== undefined || patch.currency !== undefined) {
     await requireAgreementList(tx, { companyId: principal.companyId, projectId: current.projectId }, patch.priceListId === undefined ? current.priceListId : patch.priceListId, patch.currency ?? current.currency)
   }
@@ -533,11 +566,11 @@ export function agreementRoutes(deps: RouteDeps) {
         operationId: "createAgreement",
         summary: "Write an agreement",
         description:
-          "Writes an agreement in one project, which must be a project the caller works in. The customer and the payer are customers of this company — the same one in the common case, a housing administrator in the interesting one — and must be active in both fields: an inactive one is refused (409) in a sentence saying whether as holder or as payer, while the agreements a customer already holds stand when it goes inactive, since a status gates a new reference and never an existing one. The status defaults to `draft`, since an agreement is written before it is signed, and the period is half-open: `validFrom` is the first day in force and `validTo` the first day out of it, absent meaning the agreement is still running. The number is not unique: one agreement of a number may be valid at a time, so a number may name a later agreement once the earlier one has ended, and an overlapping one is refused. `priceListId` is the price list the agreement is priced under — a list of the project, in the agreement's currency (400 on `priceListId`, `The price list is in EUR; the agreement is billed in DKK`); absent or null, the agreement is priced under the project's default list. The server mints the id.",
+          "Writes an agreement in one project, which must be a project the caller works in. The customer and the payer are customers of this company — the same one in the common case, a housing administrator in the interesting one — and must be active in both fields: an inactive one is refused (409) in a sentence saying whether as holder or as payer, while the agreements a customer already holds stand when it goes inactive, since a status gates a new reference and never an existing one. The status defaults to `draft`, since an agreement is written before it is signed, and the period is half-open: `validFrom` is the first day in force and `validTo` the first day out of it, absent meaning the agreement is still running. The number is not unique: one agreement of a number may be valid at a time, so a number may name a later agreement once the earlier one has ended, and an overlapping one is refused. `priceListId` is the price list the agreement is priced under — a list of the project, in the agreement's currency (400 on `priceListId`, `The price list is in EUR; the agreement is billed in DKK`); absent or null, the agreement is priced under the project's default list and is held to that list's currency, or to the project's where it has no default list yet (400 on `currency`, `The project's default price list is in EGP; the agreement is billed in DKK` or `The project bills in EGP; the agreement is billed in DKK`). The server mints the id.",
         module: MODULE,
         action: "create",
         body: AgreementCreate,
-        invalid: ["the body is missing a field, names a member the server owns, names a project this account does not work in, ends on or before the day it starts, names a customer or payer that is not this company's, or names a price list that is not the project's or is in another currency than the agreement's"],
+        invalid: ["the body is missing a field, names a member the server owns, names a project this account does not work in, ends on or before the day it starts, names a customer or payer that is not this company's, or names a price list that is not the project's or is in another currency than the agreement's, or names none and is in another currency than the project's default list (the project's own, where it has none)"],
         responses: {
           201: describeCreated("The agreement as it was written.", Agreement),
           409: describeProblem("An agreement of that number is already valid over part of that period, or the customer, as holder or as payer, is inactive."),
@@ -572,12 +605,12 @@ export function agreementRoutes(deps: RouteDeps) {
         operationId: "patchAgreement",
         summary: "Amend an agreement",
         description:
-          "Amends one agreement of a project the caller works in; every field is optional and at least one must be given. Amending changes the row and the audit log is the history. The project is not patchable, since a record does not move between projects. A customer the patch newly names, as holder or as payer, must be active (409, saying which); re-stating the customer the agreement already carries names nothing new, so a patch sending the record whole is taken after its customer has gone inactive. Moving the period is held to two rules: the end still comes after the start, which a body naming one bound cannot see by itself, and the new period still contains every subscription of the agreement and every business access credential charged to it — a shortening that would strand one is refused (409), counting them, and they have to be ended first. A period that overlaps another agreement of the same number is refused too. `priceListId` moves the agreement onto a price list of the project in the agreement's currency, or back to the project's default list with null; a list or a currency the patch changes is held to the other (400 on `priceListId`).",
+          "Amends one agreement of a project the caller works in; every field is optional and at least one must be given. Amending changes the row and the audit log is the history. The project is not patchable, since a record does not move between projects. A customer the patch newly names, as holder or as payer, must be active (409, saying which); re-stating the customer the agreement already carries names nothing new, so a patch sending the record whole is taken after its customer has gone inactive. Moving the period is held to two rules: the end still comes after the start, which a body naming one bound cannot see by itself, and the new period still contains every subscription of the agreement and every business access credential charged to it — a shortening that would strand one is refused (409), counting them, and they have to be ended first. A period that overlaps another agreement of the same number is refused too. `priceListId` moves the agreement onto a price list of the project in the agreement's currency, or back to the project's default list with null; a list or a currency the patch changes is held to the other (400 on `priceListId`), and with no list of its own the currency is held to the project's default list's, or to the project's where it has no default list (400 on `currency`).",
         module: MODULE,
         action: "edit",
         params: IdParam,
         body: AgreementPatch,
-        invalid: ["the patch is empty, names a field the caller does not own (the project included), ends on or before the day it starts, names a customer or payer that is not this company's, or names a price list that is not the project's or is in another currency than the agreement's"],
+        invalid: ["the patch is empty, names a field the caller does not own (the project included), ends on or before the day it starts, names a customer or payer that is not this company's, or names a price list that is not the project's or is in another currency than the agreement's, or names none and is in another currency than the project's default list (the project's own, where it has none)"],
         responses: {
           200: describeJson("The agreement as it now stands.", Agreement),
           404: describeProblem("No agreement with that id in the projects this account works in."),
