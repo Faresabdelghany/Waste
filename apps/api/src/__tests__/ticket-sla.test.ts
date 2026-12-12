@@ -259,10 +259,11 @@ describe("a project's ticket SLA", { skip: database.skip || owner.skip }, () => 
 
   describe("the overdue filter", () => {
     test("true is an open ticket past its due date; false is every other — not yet due, without one, or closed", async () => {
-      const late = await open({ priority: "low", dueAt: at(-1) })
+      // Each happened before its due date (#740): a due before occurred is refused.
+      const late = await open({ priority: "low", occurredAt: at(-3), dueAt: at(-1) })
       const due = await open({ priority: "low", dueAt: at(1) })
       const undated = await open({ priority: "low", dueAt: null })
-      const closedLate = await open({ priority: "low", dueAt: at(-2) })
+      const closedLate = await open({ priority: "low", occurredAt: at(-3), dueAt: at(-2) })
       const rejected = await olivia(`/tickets/${closedLate.id}/reject`, { method: "POST", body: { reason: "Duplicate of an earlier call" } })
       assert.equal(rejected.status, 200)
       const overdue = await listed("overdue=true")
