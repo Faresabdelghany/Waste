@@ -68,7 +68,13 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   await expect(details.getByText("No stock record").first()).toBeVisible()
   await expect(details.getByText("No stock movement yet.")).toBeVisible()
 
-  const received = await runCommand(page, "Receive", new RegExp(`^/containers/${container.id}/receive$`), () => pick(page, "Warehouse", /^Nordhavn Warehouse/))
+  // Receive offers the container's project's warehouses alone (#746): Harbor Commercial's is never one the API would take.
+  const received = await runCommand(page, "Receive", new RegExp(`^/containers/${container.id}/receive$`), async () => {
+    await page.getByRole("dialog").getByRole("combobox", { name: /^Warehouse/ }).click()
+    await expect(page.getByRole("option", { name: /^Nordhavn Warehouse/ })).toBeVisible()
+    await expect(page.getByRole("option", { name: /^Harbor Satellite Warehouse/ })).toHaveCount(0)
+    await page.getByRole("option", { name: /^Nordhavn Warehouse/ }).first().click()
+  })
   expect(received.status()).toBe(201)
   await expect(details.getByText("In warehouse").first()).toBeVisible()
 

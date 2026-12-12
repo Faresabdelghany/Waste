@@ -6,13 +6,16 @@
 // status beside its name. A subscription is named with the place it is
 // delivered at, since a container put into service under it serves there.
 // The fleet and the places a route or an allocation names are its project's
-// (#673), as the API judges them.
+// (#673), as the API judges them, and so are the warehouses, properties and
+// shared points a new reference names (#746, #748), in the statuses the API
+// takes a new one in (`referableRows`).
 import { isTrailerRecord } from "@/lib/modules/fleet"
+import { statusToken } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
 import { containerServesAhead } from "@/lib/prototype/route-schemes/matching"
 
 import { isSubscriptionRecord } from "./agreements"
-import type { BusinessFormField, BusinessFormOption, BusinessFormValues } from "./business-form-types"
+import type { BusinessFormField, BusinessFormOption, BusinessFormValues, BusinessRelationTarget } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { recordsForProject } from "./project-scope"
 import { NO_ONE } from "./properties"
@@ -33,6 +36,29 @@ export const optionalRowOptions = (records: readonly BusinessRecord[]): Business
  */
 export const keptValue = (fieldId: string, values: BusinessFormValues, opened: BusinessFormValues | undefined): BusinessFormValues[string] | undefined =>
   opened === undefined ? values[fieldId] : opened[fieldId]
+
+/**
+ * Whether a row's status is one its field takes a new reference to: one of
+ * the relation's `allowedStatuses`, spelt as the domain's tokens or as the
+ * labels a row shows alike; every status where the relation names none.
+ */
+export function statusOffered(relation: Pick<BusinessRelationTarget, "allowedStatuses"> | undefined, record: Pick<BusinessRecord, "status">): boolean {
+  const allowed = relation?.allowedStatuses
+  return allowed === undefined || allowed.some((status) => statusToken(status) === statusToken(record.status))
+}
+
+/**
+ * The rows a picker offers for a new reference (#746, #748): the form's
+ * project's and the company-wide ones (`recordsForProject`), in a status the
+ * field's relation allows (`statusOffered`). The API refuses any other —
+ * another project's warehouse or property with "Not a … of this project"
+ * (400), a draft or a closed warehouse or point, an inactive property (409) —
+ * so offering one is offering a refusal. Every row before a project is known;
+ * the value a form opens with is kept apart (`keptOptions`).
+ */
+export function referableRows<T extends Pick<BusinessRecord, "projectIds" | "status">>(field: Pick<BusinessFormField, "relation">, records: readonly T[], projectId: string | undefined): T[] {
+  return recordsForProject(records, projectId).filter((record) => statusOffered(field.relation, record))
+}
 
 export function subscriptionOptions(records: readonly BusinessRecord[], projectId: string | undefined): BusinessFormOption[] {
   return records
@@ -94,13 +120,20 @@ export function stopContainerRows(records: readonly BusinessRecord[], service: u
 }
 
 /**
- * The options with the value a form opens with kept among them — as its id
- * chip where no offered row holds it, each pick of a multiselect on its own —
- * so an existing reference is never refused as no longer permitted.
+ * The options with the value a form opens with kept among them — by the name
+ * `labelOf` gives it where no offered row holds it (another project's, or one
+ * whose status takes no new reference), else as its id chip, each pick of a
+ * multiselect on its own — so an existing reference is never refused as no
+ * longer permitted.
  */
-export function keptOptions(field: Pick<BusinessFormField, "type">, offered: readonly BusinessFormOption[], current: unknown): readonly BusinessFormOption[] {
+export function keptOptions(
+  field: Pick<BusinessFormField, "type">,
+  offered: readonly BusinessFormOption[],
+  current: unknown,
+  labelOf: (value: string) => string | undefined = () => undefined,
+): readonly BusinessFormOption[] {
   if (typeof current !== "string" || current.trim() === "") return offered
   const values = field.type === "multiselect" ? splitList(current) : [current]
   const missing = values.filter((value) => !offered.some((option) => option.value === value))
-  return missing.length === 0 ? offered : [...offered, ...missing.map((value) => ({ value, label: value }))]
+  return missing.length === 0 ? offered : [...offered, ...missing.map((value) => ({ value, label: labelOf(value) ?? value }))]
 }
