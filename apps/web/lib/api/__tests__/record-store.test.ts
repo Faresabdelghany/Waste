@@ -5,6 +5,8 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import type { Agreement, Subscription } from "@waste/contracts/agreements"
+import type { Product } from "@waste/contracts/catalogue"
 import type { Customer } from "@waste/contracts/customers"
 import type { Driver } from "@waste/contracts/fleet"
 import type { Me } from "@waste/contracts/me"
@@ -359,6 +361,65 @@ describe("the session's load reads what the page's module waits on next, and map
     await answerAll()
     assert.equal(homeDepot(), NAME_AWAITED, "left as the store holds it")
     assert.deepEqual(readsChanged(store.server.getSnapshot(), "fleet.drivers"), ["resources.depots"], "for the watcher to read again")
+  })
+})
+
+// #724: on the Pilot (at fe8d282a) an agreement opened on its own page named
+// its customer, product and price list by id past 25 s and after a reload,
+// seeded and new rows alike: the agreements went out ahead of the modules they
+// name (#707) and were mapped again only once every module ahead of them had
+// landed. Since #718 they are mapped again as each module they name lands;
+// this holds that for an agreement and a subscription made after the seed.
+describe("the page's module reads its names as their modules land (#724)", () => {
+  const VIEWED: Me["role"]["grants"][number]["moduleKey"][] = ["configure.organization", "customers.contacts", "resources.warehouses", "commercial.products", "customers.agreements"]
+  const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
+  const PROJECT = "01a0d2a4-a280-7002-8000-000000000001"
+  // A customer, an agreement and a subscription made after the seed, on a seeded product.
+  const customer: Customer = { ...osterbro, id: "01a26991-aef0-734b-bcd2-d069ed3ab842", name: "QA-TEST Customer 1", registrationNumber: null }
+  const product: Product = { id: "01a0d2a4-a280-700a-8000-000000000001", ...STAMPS, projectId: PROJECT, name: "Residual waste · 240L bin", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: null, wasteFractionId: null, serviceFrequencyId: null, invoiceName: null, invoiceCode: null, vatPercent: 25, freeDays: null }
+  const agreement: Agreement = { id: "01a26991-b000-7000-8000-000000000001", ...STAMPS, projectId: PROJECT, number: "QA-TEST-AGR-1", customerId: customer.id, payerCustomerId: customer.id, status: "draft", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2027-01-01", validTo: "2028-01-01" }
+  const subscription: Subscription = { id: "01a26991-b000-7000-8000-000000000002", ...STAMPS, projectId: PROJECT, agreementId: agreement.id, productId: product.id, propertyId: "01a0d2a4-a280-700c-8000-000000000001", sharedCollectionPointId: null, quantity: 1, validFrom: "2027-01-01", validTo: "2028-01-01" }
+  const ANSWERS: Record<string, () => Response> = {
+    "/company": () => json(company),
+    "/customers": () => json({ items: [customer], nextCursor: null }),
+    "/products": () => json({ items: [product], nextCursor: null }),
+    "/agreements": () => json({ items: [agreement], nextCursor: null }),
+    "/subscriptions": () => json({ items: [subscription], nextCursor: null }),
+  }
+
+  test("an agreement names its customer once the customers land, and its subscription its product once the products do, with no second read", async () => {
+    const held = new Map<string, () => void>()
+    const asked: string[] = []
+    const { client } = apiAnswering((call) => {
+      const pathname = new URL(call.url).pathname
+      asked.push(pathname)
+      return new Promise<Response>((resolve) => held.set(pathname, () => resolve((ANSWERS[pathname] ?? (() => json({ items: [], nextCursor: null })))())))
+    })
+    const store = createRecordStore(QUIET)
+    store.client.set(client)
+    store.loadFirst?.set(["customers.agreements"])
+    store.startSession(true, async () => me(VIEWED.map((moduleKey) => ({ moduleKey, actions: ["view"] }))))
+    const settle = async () => {
+      for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve))
+    }
+    const answer = async (...pathnames: string[]) => {
+      for (const pathname of pathnames) {
+        held.get(pathname)?.()
+        held.delete(pathname)
+      }
+      await settle()
+    }
+    const names = () => (store.server.getSnapshot().get("customers.agreements")?.records ?? []).map((record) => record.name)
+    await settle()
+    await answer("/agreements", "/subscriptions", "/company", "/projects")
+    await answer("/customers")
+    assert.equal(store.server.getSnapshot().get("commercial.products")?.status, "loading", "the products are still out")
+    assert.deepEqual(names(), ["QA-TEST-AGR-1 · QA-TEST Customer 1", `QA-TEST-AGR-1 · product-${product.id}`], "the customer's name as soon as the customers are in")
+    while (held.size > 0) await answer([...held.keys()][0])
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(names(), ["QA-TEST-AGR-1 · QA-TEST Customer 1", "QA-TEST-AGR-1 · Residual waste · 240L bin"])
+    assert.deepEqual(readsChanged(store.server.getSnapshot(), "customers.agreements"), [], "nothing left for the watcher to read again")
+    assert.equal(asked.filter((pathname) => pathname === "/agreements").length, 1, "the agreements were asked for once")
   })
 })
 
