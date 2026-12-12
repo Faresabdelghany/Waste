@@ -89,7 +89,7 @@ import { NOTHING_RESOLVED, said, type Client, type MappingContext, type Resolver
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { statusLabel, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { shownOn } from "@/lib/format/clock"
-import { referenced, refusal } from "./places"
+import { referenced, refusal, unnamed } from "./places"
 import { nameVia, referencedServerId, webIdVia } from "./references"
 import { customerKindOf } from "./registry"
 import { kilograms } from "@/lib/format/measures"
@@ -109,13 +109,13 @@ export const amountRefusal = (path: string, currency: string) => refusal(path, `
 export const named = (context: MappingContext, prefix: string, serverId: string | null) => {
   if (serverId === null) return undefined
   const row = referenced(context, prefix, serverId)
-  return { id: row.webId, name: row.name ?? row.webId }
+  return { id: row.webId, name: row.label }
 }
 
 export function projectOf(context: MappingContext, projectServerId: string) {
   const project = referenced(context, "project", projectServerId)
   const record = context.resolve.byServerId(projectServerId)
-  return { webId: project.webId, name: project.name ?? project.webId, currency: record === undefined ? undefined : typed(record, "currency"), timezone: record === undefined ? undefined : typed(record, "timezone") }
+  return { webId: project.webId, name: project.label, currency: record === undefined ? undefined : typed(record, "currency"), timezone: record === undefined ? undefined : typed(record, "timezone") }
 }
 
 function originOf(event: BillableEvent, context: MappingContext): string {
@@ -247,7 +247,8 @@ export const billableEventAdapter: ResourceAdapter<BillableEvent, BillableEventC
     // The agreement's row, from the module loaded before: its customer and its payer, each by its own name, since an agreement of one party is often billed to another (#256).
     const agreement = event.agreementId === null ? undefined : context.resolve.byServerId(event.agreementId)
     const agreementId = event.agreementId === null ? undefined : (agreement?.id ?? webIdOf("agreement", event.agreementId))
-    const agreementNumber = agreement === undefined ? agreementId : (typed(agreement, "agreementNumber") ?? agreement.name)
+    // An agreement not read — still loading, or not shown to the role — reads "…" or "—", never its id chip (#720).
+    const agreementNumber = agreementId === undefined ? undefined : agreement === undefined ? unnamed(context, "agreement") : (typed(agreement, "agreementNumber") ?? agreement.name)
     const customerName = agreement?.facts.Customer
     const customerId = agreement === undefined ? undefined : typed(agreement, "customerId")
     const payerName = agreement?.facts.Payer

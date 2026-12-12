@@ -90,6 +90,7 @@ import { type Client, type MappingContext, type RecordAction, type ResourceAdapt
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, ofKind, statusLabel, statusToken, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import type { ActionOutcome, SendAction } from "./server-records"
+import { unnamed } from "./places"
 import { parseServiceDays, SCHEME_SEASONS_KEY, seasonsValue, storedSeasonsFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
 /** Where a scheme keeps its groups' server ids: JSON, the web's group id to the server's. */
@@ -205,10 +206,10 @@ function schemeGroupOf(group: WireGroup, context: MappingContext): SchemeGroup {
     serviceProviderId: group.serviceProviderId === null ? undefined : (provider?.id ?? webIdOf(CHIP.provider, group.serviceProviderId)),
     serviceProviderName: provider?.name,
     vehicleId: group.vehicleId === null ? undefined : (vehicle?.id ?? webIdOf(CHIP.vehicle, group.vehicleId)),
-    // The callsign, as the create path denormalizes a vehicle's name; the chip while the fleet is not read from the API.
-    vehicleName: group.vehicleId === null ? undefined : (vehicle?.name.split(" · ")[0] ?? webIdOf(CHIP.vehicle, group.vehicleId)),
+    // The callsign, as the create path denormalizes a vehicle's name; "…" or "—" while the fleet is not read from the API, never its chip (#720).
+    vehicleName: group.vehicleId === null ? undefined : (vehicle?.name.split(" · ")[0] ?? unnamed(context, CHIP.vehicle)),
     driverId: group.driverId === null ? undefined : (driver?.id ?? webIdOf(CHIP.driver, group.driverId)),
-    driverName: group.driverId === null ? undefined : (driver?.name ?? webIdOf(CHIP.driver, group.driverId)),
+    driverName: group.driverId === null ? undefined : (driver?.name ?? unnamed(context, CHIP.driver)),
   })
 }
 

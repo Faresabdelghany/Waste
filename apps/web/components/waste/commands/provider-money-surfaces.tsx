@@ -74,7 +74,6 @@ import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import {
   assignmentsOf,
   isAssignmentRecord,
-  PROVIDER_PRICE_PREFIX,
   PROVIDER_PRICES_MODULE,
   SERVICE_AREAS_MODULE,
   SETTLEMENTS_MODULE,
@@ -466,8 +465,8 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
   const { busy, version, run } = useCommandRunner(SETTLEMENTS_MODULE, record.id)
   const read = useRowHistory(SETTLEMENTS_MODULE.workspaceId, SETTLEMENTS_MODULE.moduleId, record, version, readSettlement)
   const events = useServerModuleState(EVENTS_MODULE.workspaceId, EVENTS_MODULE.moduleId)
-  const priceName = useServerNames(PROVIDER_PRICES_MODULE, PROVIDER_PRICE_PREFIX)
-  const userName = useServerNames(ACCESS_MODULE, "user")
+  const priceName = useServerNames(PROVIDER_PRICES_MODULE)
+  const userName = useServerNames(ACCESS_MODULE)
   const [asking, setAsking] = useState<"close" | "reopen" | null>(null)
   const [downloading, setDownloading] = useState<string | null>(null)
   const offered = settlementCommandsOffered(record)

@@ -42,6 +42,7 @@ import { propertiesModule, propertyAdapter, propertyGroupAdapter, propertyGroups
 import { customerAdapter } from "../records/registry"
 import { loaded, loadModule, resolverOver, spellsStatus, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -52,7 +53,7 @@ const HARBOR = "01a0d2a4-a280-7002-8000-000000000002"
 const mikkel: Customer = { id: "01a0d2a4-a280-700b-8000-000000000001", ...STAMPS, kind: "person", name: "Mikkel Sørensen", registrationNumber: null, email: "mikkel.sorensen@example.dk", phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
 const osterbro: Customer = { ...mikkel, id: "01a0d2a4-a280-700b-8000-000000000002", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null }
 const kab: Customer = { ...osterbro, id: "01a0d2a4-a280-700b-8000-000000000004", name: "KAB Bolig", registrationNumber: null, status: "inactive" }
-/** A customer the store has not loaded: named by its id chip. */
+/** A customer the store has not loaded: named "—", never by its id chip. */
 const HARBOR_PROPERTIES = "01a0d2a4-a280-700b-8000-000000000009"
 const COPENHAGEN = webIdOf("project", copenhagen.id)
 const OSTERBRO = webIdOf("company", osterbro.id)
@@ -239,15 +240,15 @@ describe("a property", () => {
     assert.ok(propertyAdapter.owns(record))
   })
 
-  test("an unlocated, inactive property of a project not loaded names a customer the store lacks by its id chip", () => {
+  test("an unlocated, inactive property of a project not loaded names a customer the store lacks by —, never its id chip (#720)", () => {
     const record = recordFrom(propertyAdapter, dock4, context())
     assert.equal(record.status, "Inactive")
     assert.deepEqual(record.allowedTransitions, ["Active"])
-    assert.equal(record.context, `customer-${HARBOR_PROPERTIES} · No payer`)
+    assert.equal(record.context, `${NAME_UNKNOWN} · No payer`)
     assert.deepEqual(record.projectIds, [`project-${HARBOR}`])
     assert.equal(record.facts.Coordinates, undefined)
     assert.equal(record.facts.Project, undefined, "a project the store has not loaded is named by nothing but its id")
-    assert.equal(record.facts.Owners, `customer-${HARBOR_PROPERTIES}`)
+    assert.equal(record.facts.Owners, NAME_UNKNOWN)
     assert.equal(record.facts.Tenants, "KAB Bolig")
     assert.equal(record.submittedValues?.ownerIds, `customer-${HARBOR_PROPERTIES}`)
     assert.equal(record.submittedValues?.tenantIds, `company-${kab.id}`)
@@ -266,7 +267,7 @@ describe("a property", () => {
     const record = recordFrom(propertyAdapter, moving, context())
     assert.equal(record.facts.Tenants, "KAB Bolig", "the tenant moving in on 1 November is not a tenant on 30 September")
     assert.equal(record.submittedValues?.tenantIds, `company-${kab.id}`)
-    assert.equal(record.facts["Booked ahead"], `KAB Bolig leaves as tenant on 2026-11-01 · customer-${HARBOR_PROPERTIES} joins as tenant on 2026-11-01`, "the move booked ahead, said in its details: who leaves first, then who joins, on the day")
+    assert.equal(record.facts["Booked ahead"], `KAB Bolig leaves as tenant on 2026-11-01 · ${NAME_UNKNOWN} joins as tenant on 2026-11-01`, "the move booked ahead, said in its details: who leaves first, then who joins, on the day")
     assert.equal(recordFrom(propertyAdapter, dock4, context()).facts["Booked ahead"], undefined, "nothing booked, nothing said")
   })
 

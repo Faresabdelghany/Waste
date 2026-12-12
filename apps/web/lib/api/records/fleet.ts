@@ -254,7 +254,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       const found = referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id)
       return { ...found, name: found.name ?? wireNames.get(id) }
     })
-    const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].name ?? fractions[index].webId]))
+    const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].label]))
     const fractionName = (id: string) => fractionNames.get(id) ?? id
     const fractionList = namesOf(fractions)
     const capacity = vehicle.capacityKg === null ? undefined : tonnes(vehicle.capacityKg)
@@ -271,7 +271,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       ...(vehicle.compartments.length === 0 ? {} : { Compartments: String(vehicle.compartments.length) }),
       ...(vehicle.fuel === null ? {} : { Fuel: fuelLabel(vehicle.fuel) }),
       "Required licence class": displayLicenceClass(vehicle.requiredLicenceClass),
-      ...(depot === undefined ? {} : { "Home depot": depot.name ?? depot.webId }),
+      ...(depot === undefined ? {} : { "Home depot": depot.label }),
       ...(vehicle.telematicsDeviceId === null ? {} : { Telematics: vehicle.telematicsDeviceId }),
       ...(project.name === undefined ? {} : { Project: project.name }),
     }
@@ -496,9 +496,9 @@ export const driverAdapter: ResourceAdapter<Driver> = {
       Employment: statusLabel(driver.employment),
       ...(driver.workforceReference === null ? {} : { "Workforce reference": driver.workforceReference }),
       ...(driver.licenceNumber === null ? {} : { "Licence number": driver.licenceNumber }),
-      ...(depot === undefined ? {} : { "Home depot": depot.name ?? depot.webId }),
+      ...(depot === undefined ? {} : { "Home depot": depot.label }),
       Shift: driver.shift === null ? "None on record" : shiftFact(driver.shift),
-      "App access": account === undefined ? "None" : (account.name ?? account.webId),
+      "App access": account === undefined ? "None" : (account.label),
       ...(project.name === undefined ? {} : { Project: project.name }),
     }
     return {

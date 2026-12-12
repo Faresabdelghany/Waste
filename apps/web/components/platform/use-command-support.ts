@@ -37,6 +37,7 @@ import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
+import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useMeProjects, useModuleRecords, useServerModuleState, whenSaved, type SavedOutcome } from "@/components/platform/business-record-store"
@@ -222,14 +223,15 @@ export function useModuleReady(location: ModuleLocation): boolean {
   return useModuleRecords(location.workspaceId, location.moduleId).ready
 }
 
-/** The name a switched module's row goes by, from its server id; its id chip where the module has not loaded it. */
-export function useServerNames(location: ModuleLocation, prefix: string): (serverId: string) => string {
+/** The name a switched module's row goes by, from its server id: "…" while the module is still being read, "—" where it holds no such row or is not read for the role — never its id chip (#720). */
+export function useServerNames(location: ModuleLocation): (serverId: string) => string {
   const state = useServerModuleState(location.workspaceId, location.moduleId)
+  const unnamed = state !== null && (state.status === "idle" || state.status === "loading") ? NAME_AWAITED : NAME_UNKNOWN
   return (serverId) => {
     for (const [webId, id] of state?.serverIds ?? []) {
-      if (id === serverId) return state?.records.find((record) => record.id === webId)?.name ?? webId
+      if (id === serverId) return state?.records.find((record) => record.id === webId)?.name ?? unnamed
     }
-    return `${prefix}-${serverId}`
+    return unnamed
   }
 }
 

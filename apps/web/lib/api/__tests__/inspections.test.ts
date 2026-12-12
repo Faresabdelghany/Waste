@@ -22,6 +22,7 @@ import { isLocalRefusal } from "@/lib/records/fields"
 import { addInspectionPhoto, CLOSE_INSPECTION, inspectionAdapter, toInspectionCreateBody, toInspectionPatchBody } from "../records/inspections"
 import { isServerBacked } from "../records/modules"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2027-03-04T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-04T09:00:00.000Z", updatedAt: "2027-03-04T09:30:00.000Z" }
@@ -56,12 +57,12 @@ describe("a field inspection as a record", () => {
     assert.ok(isServerBacked(INSPECTIONS_MODULE.workspaceId, INSPECTIONS_MODULE.moduleId))
     const record = recordFrom(inspectionAdapter, atTheBin, context)
     assert.equal(record.id, `field-inspection-${atTheBin.id}`)
-    assert.deepEqual([record.name, record.context, record.status, record.value], [`asset-${id(3)} · 2027-03-04`, "Major finding", "Open", "Contamination · Overfilled"])
-    assert.deepEqual([record.facts.Container, record.facts.Photos, record.facts.Inspected], [`asset-${id(3)}`, "1", "2027-03-04 10:00"])
+    assert.deepEqual([record.name, record.context, record.status, record.value], [`${NAME_UNKNOWN} · 2027-03-04`, "Major finding", "Open", "Contamination · Overfilled"])
+    assert.deepEqual([record.facts.Container, record.facts.Photos, record.facts.Inspected], [NAME_UNKNOWN, "1", "2027-03-04 10:00"])
     assert.deepEqual(record.submittedValues, { containerId: `asset-${id(3)}`, propertyId: "", outcome: "major", findings: "contamination, overfilled", note: "", status: "open" })
     assert.ok(inspectionAdapter.owns(record))
     const atTheHouse = recordFrom(inspectionAdapter, { ...atTheBin, containerId: null, propertyId: id(6), outcome: "compliant", findings: [], status: "closed", closedAt: "2027-03-04T11:00:00.000Z" }, context)
-    assert.deepEqual([atTheHouse.facts.Property, atTheHouse.value, atTheHouse.status, atTheHouse.facts.Closed], [`property-${id(6)}`, "Nothing found", "Closed", "2027-03-04 12:00"])
+    assert.deepEqual([atTheHouse.facts.Property, atTheHouse.value, atTheHouse.status, atTheHouse.facts.Closed], [NAME_UNKNOWN, "Nothing found", "Closed", "2027-03-04 12:00"])
   })
 
   test("is recorded by its form, photographed and closed in its details, and corrected by the generic Edit only while open", () => {

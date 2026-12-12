@@ -254,7 +254,7 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
       id,
       name: product.name,
       // Its project too: each project keeps its own catalogue, so "All permitted projects" lists one product per project under one name.
-      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.name ?? project.webId}`,
+      context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.label}`,
       status: statusLabel(product.status),
       value: defaultPriceOf(product, id, project.webId, context),
       description: product.invoiceName === null ? "No invoice name yet: an invoice line reads the product's own name." : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,
@@ -464,7 +464,7 @@ export const priceRowAdapter: ResourceAdapter<PriceListRow, RowWrite> = {
     const product = referenced(context, PRODUCT_PREFIX, row.productId)
     const productRecord = context.resolve.byServerId(row.productId)
     const unit = oneOf(PRODUCT_UNITS, productRecord === undefined ? undefined : typed(productRecord, "priceUnit"))
-    const productName = product.name ?? product.webId
+    const productName = product.label
     const listName = list?.name ?? webIdOf(PRICE_LIST_PREFIX, row.priceListId)
     const condition = (prefix: string, serverId: string | null) => (serverId === null ? undefined : { id: webIdVia(context, prefix, serverId), name: nameVia(context, prefix, serverId) })
     const area = condition(AREA_PREFIX, row.planningAreaId)

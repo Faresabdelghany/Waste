@@ -42,16 +42,19 @@ import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-da
 
 import { create, get, listAll, patch, put } from "../client"
 import { patchOf, type Client, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
-import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, NAME_AWAITED, NAME_UNKNOWN, type LocalRefusal } from "@/lib/records/fields"
 import { HAUL_OUT_ACTIONS } from "./haul-out"
 import { SET_STOCK_MINIMUMS, SET_STOCK_MINIMUMS_ACTION } from "./stock"
 
 export const refusal = (path: string, message: string): LocalRefusal => ({ path, message })
 
-/** A loaded record a server id stands for: the web id the store knows it under, or `<prefix>-<uuid>` when nothing loaded carries it, and its name where loaded. */
-export function referenced(context: MappingContext, prefix: string, serverId: string): { webId: string; name?: string } {
+/** What a reference the store holds no row of reads as: "…" while its module may still bring it, else "—" — never its id chip, which is no name for a person (#720). */
+export const unnamed = (context: MappingContext, prefix: string): string => (context.resolve.awaits?.(prefix) === true ? NAME_AWAITED : NAME_UNKNOWN)
+
+/** A row another names, by server id: its web id (the loaded row's, else its id chip, for the wire), its name where loaded, and what a person reads for it (`label`), its name or `unnamed`'s placeholder. */
+export function referenced(context: MappingContext, prefix: string, serverId: string): { webId: string; name?: string; label: string } {
   const record = context.resolve.byServerId(serverId, prefix)
-  return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name }
+  return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name, label: record?.name ?? unnamed(context, prefix) }
 }
 
 /**
@@ -507,7 +510,7 @@ export const warehouseAdapter: ResourceAdapter<Warehouse> = {
     const depot = warehouse.depotId === null ? undefined : referenced(context, "depot", warehouse.depotId)
     const facts: Record<string, string> = { Code: warehouse.code, Address: warehouse.address }
     if (warehouse.location !== null) facts.Coordinates = coordinatesFact(warehouse.location)
-    if (depot !== undefined) facts["Colocated depot"] = depot.name ?? depot.webId
+    if (depot !== undefined) facts["Colocated depot"] = depot.label
     if (project.name !== undefined) facts.Project = project.name
     return {
       name: warehouse.name,

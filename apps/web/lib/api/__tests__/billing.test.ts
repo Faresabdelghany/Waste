@@ -47,6 +47,7 @@ import { productAdapter } from "../records/pricing"
 import { customerAdapter } from "../records/registry"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, spellsStatus, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -184,7 +185,7 @@ describe("the billable events module", () => {
     assert.equal(stuck.name, "Ticket · no product")
     assert.equal(stuck.value, "No product")
     assert.equal(stuck.facts["Block reason"], "No product")
-    assert.equal(stuck.facts.Ticket, `ticket-${TICKET}`)
+    assert.equal(stuck.facts.Ticket, NAME_AWAITED)
     const dropped = recordFrom(billableEventAdapter, { ...blocked, status: "cancelled", cancelledAt: "2026-09-30T10:00:00.000Z", cancelledBy: ADMIN, cancelReason: "duplicate" }, context())
     assert.equal(dropped.value, "", "a cancelled event is blocked by nothing any more")
     assert.equal(dropped.facts.Cancelled, "2026-09-30 12:00 · Duplicate")
@@ -213,7 +214,7 @@ describe("the billable events module", () => {
     const record = recordFrom(billableEventAdapter, weighed, context())
     assert.equal(record.facts.Kind, "Weight charge")
     assert.equal(record.facts.Weight, "8,240 kg")
-    assert.equal(record.facts.Unload, `unload-${UNLOAD}`, "named by its id where the weights are not read")
+    assert.equal(record.facts.Unload, NAME_AWAITED, "never by its id where the weights are not read (#720)")
     assert.equal(record.facts.Origin, "Reviewed weight charged by the tonne")
     assert.equal(record.facts["Unit price"], "DKK 4,223.00")
     assert.equal(recordFrom(billableEventAdapter, ready, context()).facts.Weight, undefined, "a pickup's event weighs nothing")

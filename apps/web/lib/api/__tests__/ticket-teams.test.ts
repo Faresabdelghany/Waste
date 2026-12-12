@@ -26,6 +26,7 @@ import { isTicketTeamRecord, ticketTeamAdapter, ticketTeamsModule } from "../rec
 import { ticketAdapter } from "../records/tickets"
 import { moveDefaultTeam } from "../ticket-team-defaults"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-10-28T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-28T08:00:00.000Z", updatedAt: "2026-10-28T08:00:00.000Z" }
@@ -138,11 +139,11 @@ describe("a ticket's team", () => {
     bookedPickupId: null, location: null, countedBy: null,
   }
 
-  test("reads as the team's name once the teams are loaded, its id chip before, and No team for none", () => {
+  test("reads as the team's name once the teams are loaded, … before, never its id chip, and No team for none", () => {
     const record = recordFrom(ticketAdapter, ticket, withTeams)
     assert.equal(record.facts.Team, "Container desk")
     assert.equal(record.submittedValues?.teamId, deskRecord.id)
-    assert.equal(recordFrom(ticketAdapter, ticket, context).facts.Team, `team-${deskId}`)
+    assert.equal(recordFrom(ticketAdapter, ticket, context).facts.Team, NAME_AWAITED)
     const none = recordFrom(ticketAdapter, { ...ticket, teamId: null }, withTeams)
     assert.equal(none.facts.Team, "No team")
     assert.equal(none.submittedValues?.teamId, NO_ONE)

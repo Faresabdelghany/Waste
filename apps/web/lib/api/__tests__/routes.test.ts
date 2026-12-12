@@ -30,6 +30,7 @@ import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, CANCEL_ROUTE, applyBalance, bala
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -184,10 +185,11 @@ describe("a route", () => {
     })
   })
 
-  test("names its references by id chip until their modules load, and its scheme by the scheme's web id", () => {
+  test("names its references by — where nothing is read, keeps their ids for the wire, and its scheme by the scheme's web id", () => {
     const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
-    assert.equal(record.facts.Vehicle, `vehicle-${wh24.id}`)
-    assert.equal(record.facts.Driver, `driver-${mads.id}`)
+    assert.equal(record.facts.Vehicle, NAME_UNKNOWN)
+    assert.equal(record.facts.Driver, NAME_UNKNOWN)
+    assert.equal(record.owner, NAME_UNKNOWN)
     assert.equal(record.submittedValues?.vehicleId, `vehicle-${wh24.id}`)
     assert.equal(record.submittedValues?.driverId, `driver-${mads.id}`)
     assert.equal(record.submittedValues?.depotId, `depot-${nordhavn.id}`)

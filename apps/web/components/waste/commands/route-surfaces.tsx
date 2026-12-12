@@ -75,7 +75,7 @@ import { shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
-import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
+import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
 import { ADD_STOP, applyBalance, ASSIGN_ROUTE, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
@@ -130,8 +130,8 @@ function BalanceDaySurface() {
   const pickers = useRelationPickers()
   const moduleReady = useModuleReady(ROUTES_MODULE)
   const projects = useServerModuleState(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const routeName = useServerNames(ROUTES_MODULE, "route")
-  const stopName = useServerNames(PICKUPS_MODULE, "pickup")
+  const routeName = useServerNames(ROUTES_MODULE)
+  const stopName = useServerNames(PICKUPS_MODULE)
   const [step, setStep] = useState<"closed" | "day" | "proposal">("closed")
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
   const [proposal, setProposal] = useState<RouteBalancePreview | null>(null)
@@ -271,6 +271,10 @@ function DispatchDaySurface() {
   const moduleReady = useModuleReady(ROUTES_MODULE)
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   const routeState = useServerModuleState(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
+  // The planned drivers and vehicles the dialog lists each route by: it opens once the fleet has answered and the routes name them (#720).
+  const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId)
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
+  const namesAwaited = drivers.pending || vehicles.pending || dispatchDayAwaitsNames(routes.records)
   const [step, setStep] = useState<"closed" | "day" | "routes">("closed")
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
   // What the dispatcher ticked or unticked, over each row's own reading (`dispatchDayRow`).
@@ -330,7 +334,7 @@ function DispatchDaySurface() {
 
   return (
     <>
-      <Button size="sm" variant="outline" disabled={!moduleReady || client === null || !pickers.readyFor(DISPATCH_DAY_FORM)} onClick={() => setStep("day")}>
+      <Button size="sm" variant="outline" disabled={!moduleReady || namesAwaited || client === null || !pickers.readyFor(DISPATCH_DAY_FORM)} onClick={() => setStep("day")}>
         Dispatch day
       </Button>
       {step === "day" && (
@@ -418,8 +422,8 @@ export function NewRouteSurface() {
 }
 
 function useSessionLine(): (session: Session, timezone: string | undefined) => string {
-  const driverName = useServerNames(DRIVERS_MODULE, "driver")
-  const vehicleName = useServerNames(VEHICLES_MODULE, "vehicle")
+  const driverName = useServerNames(DRIVERS_MODULE)
+  const vehicleName = useServerNames(VEHICLES_MODULE)
   return (session, timezone) =>
     `${shownOn(session.startedAt, timezone)} → ${session.endedAt === null ? (session.pausedAt === null ? "open" : "paused") : shownOn(session.endedAt, timezone)} · ${driverName(session.driverId)} · ${callsignOf(vehicleName(session.vehicleId))}`
 }
@@ -1183,7 +1187,7 @@ export function LiveRouteSurface({ record }: RowSurfaceProps) {
   const version = record.submittedValues?.lastSeenAt ?? ""
   const track = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeTrack)
   const etas = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeEtas)
-  const stopName = useServerNames(PICKUPS_MODULE, "pickup")
+  const stopName = useServerNames(PICKUPS_MODULE)
   const sessionLine = useSessionLine()
   const openRoute = useOpenRecord(ROUTES_MODULE.moduleId)
   const timezone = pickers.timezoneOf(record.projectIds?.[0])

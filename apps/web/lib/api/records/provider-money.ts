@@ -138,7 +138,7 @@ export const providerPriceAdapter: ResourceAdapter<ServiceProviderPrice, IndexWr
     const product = referenced(context, PRODUCT_PREFIX, price.productId)
     const productRecord = context.resolve.byServerId(price.productId)
     const unit = PRODUCT_UNITS.find((candidate) => candidate === (productRecord === undefined ? undefined : typed(productRecord, "priceUnit")))
-    const productName = product.name ?? product.webId
+    const productName = product.label
     const project = referenced(context, "project", price.projectId)
     const lastDay = price.validTo === null ? undefined : lastDayIn(price.validTo)
     const money = (minor: number) => formatMinor(minor, price.currency)

@@ -61,6 +61,14 @@ export type Resolver = {
   find: (moduleKey: string, predicate: (record: BusinessRecord) => boolean) => BusinessRecord | undefined
   /** Every record of one module, by key, the predicate holds for, in its order: for a reading that counts each — a container's planning areas, where areas overlap (#207). */
   filter: (moduleKey: string, predicate: (record: BusinessRecord) => boolean) => BusinessRecord[]
+  /**
+   * Whether a row of this id prefix may yet be read (#720): none of the
+   * modules it is read in is ready and one is still to answer. A name the
+   * resolver misses reads "…" then, and "—" once nothing more will come — a
+   * module the role does not read, or one read that holds no such row.
+   * Absent, nothing is awaited.
+   */
+  awaits?: (prefix: string) => boolean
 }
 
 export const NOTHING_RESOLVED: Resolver = { byServerId: () => undefined, serverIdOf: () => undefined, find: () => undefined, filter: () => [] }

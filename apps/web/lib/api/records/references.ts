@@ -5,22 +5,24 @@
 // chip (`<prefix>-<uuid>`, the shape `webIdOf` gives a row nothing loaded
 // carries) where it is not, so a reference a record shows before its module
 // loads still travels back to the API as its id and an unchanged reference is
-// never refused. The server-to-web direction is places.ts' `referenced`.
+// never refused. The server-to-web direction is places.ts' `referenced`. A
+// person never reads an id chip: a name the store cannot give is `unnamed`'s.
 import type { BusinessRecord } from "@/lib/data/business-modules"
 
 import { type MappingContext } from "./adapter"
 import { typed, type LocalRefusal } from "@/lib/records/fields"
 import { referenced, refusal } from "./places"
 
+export { unnamed } from "./places"
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** The web id a server id stands for: the loaded row's, else its id chip. */
 export const webIdVia = (context: MappingContext, prefix: string, serverId: string): string => referenced(context, prefix, serverId).webId
 
-/** What a reference reads as: the loaded row's name, else its id chip. */
+/** What a reference reads as: the loaded row's name, else "…" or "—" (`unnamed`). */
 export function nameVia(context: MappingContext, prefix: string, serverId: string): string {
-  const row = referenced(context, prefix, serverId)
-  return row.name ?? row.webId
+  return referenced(context, prefix, serverId).label
 }
 
 export type ReferenceRule = {

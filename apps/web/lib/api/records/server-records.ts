@@ -86,6 +86,7 @@ import { UNREACHABLE_STATUS, type ApiClient } from "../client"
 import { ApiProblem, BODY_INVALID, genericProblem, isAccountRefusal, isGrantRefusal, labelled, problemOfError, type Problem } from "../problem"
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
+import { MODULES_OF_PREFIX } from "./reference-kinds"
 import { WORKSPACES, moduleSpecOfKey } from "@/lib/modules/manifest"
 import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { dayIn } from "@/lib/format/clock"
@@ -365,6 +366,18 @@ export function resolverOver(state: ServerRecordsState, extra?: MappingRows, not
         if (found !== undefined) return found
       }
       return undefined
+    },
+    awaits: (prefix) => {
+      // The module being mapped answers for its own rows: a row it lists that it has not mapped yet is not awaited.
+      const keys = (MODULES_OF_PREFIX[prefix] ?? []).filter((key) => key !== own)
+      if (keys.length === 0 || keys.some((key) => state.get(key)?.status === "ready")) return false
+      const awaited = keys.filter((key) => {
+        const status = state.get(key)?.status ?? "idle"
+        return status === "idle" || status === "loading"
+      })
+      // Noted as scanned, so the mapping is read again once that module lands, whatever rows it holds.
+      for (const key of awaited) noted?.scanned.add(key)
+      return awaited.length > 0
     },
     filter: (moduleKey, predicate) => {
       // A module read again while ready is both in the state and the extra: each record once, the loaded first, as `find` prefers it.

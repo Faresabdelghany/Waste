@@ -27,6 +27,7 @@ import { isServerBacked, SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { commandRecord, keptRefusal, loaded, loadModule, readModuleInto, rereadsOf, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const problem400 = (path: string, message: string) => ({ type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path, message }] })
 
@@ -177,8 +178,8 @@ describe("a container", () => {
     assert.equal(record.facts.Project, "Copenhagen Central")
     assert.equal(record.facts["Waste fractions"], "Residual")
     assert.equal(record.facts.Placement, "From 2026-01-01, open")
-    assert.equal(record.facts.Subscription, `subscription-${subscriptionId}`, "an id chip until the subscriptions' module is switched (9a)")
-    assert.equal(stocked.facts.Warehouse, `warehouse-${warehouseId}`, "an id chip until the warehouses' module is switched (5a)")
+    assert.equal(record.facts.Subscription, NAME_AWAITED, "no id chip while the subscriptions are not read (#720)")
+    assert.equal(stocked.facts.Warehouse, NAME_AWAITED, "no id chip while the warehouses are not read (#720)")
     assert.equal(stocked.facts.Placement, "From 2026-01-01 to 2026-08-31", "the last day in, as every period in the web reads")
     assert.equal(stocked.facts.Notes, "Dented lid")
   })
@@ -186,7 +187,7 @@ describe("a container", () => {
   test("at no place today, the list's address is where the ledger has it, never its type and project", () => {
     assert.equal(record.facts.Address, undefined, "the Address fact is a place's alone")
     assert.equal(containerAddress(record), "No stock record")
-    assert.equal(containerAddress(stocked), `In warehouse · warehouse-${warehouseId}`)
+    assert.equal(containerAddress(stocked), `In warehouse · ${NAME_AWAITED}`)
     const retired = recordFrom(containerAdapter, withPlacements({ ...inStock, assetState: { ...inStock.assetState!, status: "retired", warehouseId: null } }, []), context())
     assert.equal(containerAddress(retired), "Retired")
     assert.equal(containerAddress({ ...record, facts: { ...record.facts, "Serves at": "Dock 4 · Harbor Offices, not located yet" } }), "Dock 4 · Harbor Offices, not located yet", "a place not located yet is still where it serves")
@@ -507,8 +508,8 @@ describe("the inventory module", () => {
     const [first, second] = result.records
     assert.equal(first.id, `movement-${receipt.id}`)
     assert.equal(first.status, "Receipt")
-    assert.equal(first.context, `Supplier → warehouse-${warehouseId}`, "the warehouse an id chip until 5a")
-    assert.equal(second.context, `warehouse-${warehouseId} → Maintenance at warehouse-${warehouseId}`)
+    assert.equal(first.context, `Supplier → ${NAME_AWAITED}`, "the warehouse unnamed while it is not read")
+    assert.equal(second.context, `${NAME_AWAITED} → Maintenance at ${NAME_AWAITED}`)
     assert.equal(first.facts.Container, "BIN-99017")
     assert.equal(first.facts.Reference, "DN-4471")
     assert.equal(second.facts.Reason, "Cracked lid")
