@@ -10,6 +10,8 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       shown: "tab",
       details: "provider-page",
       filters: "service-providers",
+      // The rich view for its row Edit (#726): a provider's company details are changed from its row as from its page.
+      view: { seededFactColumns: ["Contact email"] },
       providerOperated: true,
       label: "Service Providers",
       title: "Service Providers",

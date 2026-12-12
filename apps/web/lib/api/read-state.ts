@@ -54,3 +54,20 @@ export function readSentence(read: { viewed?: boolean; problem: string | null; a
 export function countOnceRead(rows: number, state: Pick<ModuleState, "status"> | null): number | null {
   return state === null || state.status === "ready" ? rows : null
 }
+
+/** A count beside a record: a number once read, null while on the way, "—" where its rows will not arrive. */
+export type RelationshipCount = number | null | "—"
+
+/** The states a module's rows will not arrive from: nothing to wait for, so no count to show. */
+const UNANSWERED: ReadonlySet<ModuleState["status"]> = new Set(["not-granted", "failed", "kept-on-api"])
+
+/**
+ * A relationship's count on a record's page (#726): its rows once their
+ * module is read (`countOnceRead`), "—" where they will not be — the module
+ * not granted to the role, its read failed, or no API to read it from — and
+ * null only while they are on the way, so no figure says Loading for good.
+ */
+export function relationshipCount(rows: number, state: Pick<ModuleState, "status"> | null): RelationshipCount {
+  if (state !== null && UNANSWERED.has(state.status)) return "—"
+  return countOnceRead(rows, state)
+}

@@ -23,9 +23,10 @@
 // by the wire's names where it has none.
 import type { AuditedTable } from "@waste/contracts/audit"
 import type { ModuleKey } from "@waste/domain/access/modules"
+import type { Lifecycle } from "@waste/domain/lifecycle"
 
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
-import { type LocalRefusal, webIdOf } from "@/lib/records/fields"
+import { type LocalRefusal, statusLabel, webIdOf } from "@/lib/records/fields"
 
 import type { ApiClient } from "../client"
 import type { FieldLabels } from "../problem"
@@ -160,6 +161,11 @@ type Envelope = "id" | "updated" | "freshness" | "source" | "owner" | "value" | 
 /** What a mapping says of a resource: the module's own fields, and any of the envelope's it says otherwise (a credit note's id, a row's value). */
 export type RecordFields = Omit<BusinessRecord, Envelope> & Partial<Pick<BusinessRecord, Envelope>>
 
+/** A domain lifecycle as the labels a record offers (`unavailable` → `Active`, `Maintenance`, `Retired`), status by status (#726). */
+export function transitionLabels<Status extends string>(lifecycle: Lifecycle<Status>): Readonly<Record<Status, readonly string[]>> {
+  return Object.fromEntries(Object.entries<readonly string[]>(lifecycle).map(([from, moves]) => [from, moves.map(statusLabel)])) as unknown as Record<Status, readonly string[]>
+}
+
 /**
  * One wire resource as a module's rows: `R` the resource the API answers,
  * `Create` and `Patch` the bodies its writes send — the contracts' types, or
@@ -187,6 +193,14 @@ export type ResourceAdapter<R extends Resource, Create = unknown, Patch = unknow
    * the API does not take on a patch: every status move is then refused.
    */
   statuses?: readonly string[]
+  /**
+   * The domain's lifecycle over `statuses` (#726): which status a row may be
+   * moved to from the one it has. The workspace offers exactly these moves
+   * (`lifecycleTransitions` in server-records.ts), never the fixture
+   * lifecycle's next two. Absent for a kind whose status moves by commands or
+   * not at all.
+   */
+  lifecycle?: Lifecycle<string>
   /** Every row the caller reaches, whole; null for a kind the module lists through another adapter. */
   list: ((client: Client) => Promise<R[]>) | null
   /** The resource as the prototype shows it: its own fields, over the envelope the store fills (`recordFrom`). */

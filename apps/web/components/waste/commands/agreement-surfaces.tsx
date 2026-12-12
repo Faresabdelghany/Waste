@@ -23,7 +23,7 @@ import { useModuleReady, useRelationPickers, useRowHistory } from "@/components/
 import { cancelPause, changeService, pauseSubscription, resumePause, subscriptionPauses, terminateAgreement } from "@/lib/api/records/agreements"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { dayIn } from "@/lib/format/clock"
-import { AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, subscriptionProductOptions } from "@/lib/data/agreements"
+import { AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, subscriptionProductOptions, takesAgreementChanges } from "@/lib/data/agreements"
 import type { BusinessFormField, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { PRODUCTS_MODULE } from "@/lib/data/commercial"
@@ -34,7 +34,8 @@ import type { SubscriptionPause } from "@waste/contracts/agreements"
 const projectOf = (record: BusinessRecord): string | undefined => (typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined)
 
 export function AgreementCommandsSurface({ record }: RowSurfaceProps) {
-  if (isAgreementRecord(record)) return <TerminateSurface record={record} />
+  // A cancelled agreement takes no change (#726): nothing to terminate.
+  if (isAgreementRecord(record)) return takesAgreementChanges(record) ? <TerminateSurface record={record} /> : null
   if (isSubscriptionRecord(record)) return <SubscriptionLifecycleSurface record={record} />
   return null
 }

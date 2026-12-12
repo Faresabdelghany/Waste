@@ -3,6 +3,7 @@
 import Link from "next/link"
 import {
   Buildings,
+  PencilSimple,
   Plus,
 } from "@phosphor-icons/react/dist/ssr"
 
@@ -13,7 +14,7 @@ import type {
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
-import { PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
+import { PageActions, PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import {
   Table,
@@ -30,8 +31,9 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { countedOf } from "@/lib/format/counts"
 import { useServerModuleState } from "@/components/platform/business-record-store"
-import { countOnceRead } from "@/lib/api/read-state"
+import { countOnceRead, relationshipCount, type RelationshipCount } from "@/lib/api/read-state"
 import type { ModuleState } from "@/lib/api/records/server-records"
+import type { ModuleLocation } from "@/lib/data/business-modules"
 import { awaitedRowsSentence } from "@/lib/table-copy"
 
 function providerStatusTone(status: string): StatusTone {
@@ -69,10 +71,10 @@ function InformationItem({
   )
 }
 
-/** Each count null until its module has been read (`countOnceRead`, #656). */
-type RelationshipCounts = { users: number | null; vehicles: number | null; drivers: number | null; serviceAreas: number | null }
+/** Each count null while its module is being read, "—" where it will not be (`relationshipCount`, #726). */
+type RelationshipCounts = { users: RelationshipCount; vehicles: RelationshipCount; drivers: RelationshipCount; serviceAreas: RelationshipCount }
 
-const countRead = (count: number | null) => (count === null ? "Loading…" : String(count))
+const countRead = (count: RelationshipCount) => (count === null ? "Loading…" : String(count))
 
 function ServiceProviderInformation({
   record,
@@ -265,8 +267,8 @@ function RelatedRecordsTable({
 }
 
 /** A tab's count, drawn only once its module has been read (#656). */
-function TabCount({ count }: { count: number | null }) {
-  return count === null ? null : <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>
+function TabCount({ count }: { count: RelationshipCount }) {
+  return count === null || count === "—" ? null : <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>
 }
 
 export function ServiceProviderDetailsPage({
@@ -276,11 +278,15 @@ export function ServiceProviderDetailsPage({
   drivers,
   serviceAreas,
   serviceProviderPrices,
+  usersAt,
   onBack,
   onCreate,
+  onEdit,
 }: {
   record: BusinessRecord
   users: readonly BusinessRecord[]
+  /** The module the provider's users are read from: its own team for a provider's account, Settings' accounts for the office (#726). */
+  usersAt: ModuleLocation
   vehicles: readonly BusinessRecord[]
   drivers: readonly BusinessRecord[]
   serviceAreas: readonly BusinessRecord[]
@@ -289,20 +295,22 @@ export function ServiceProviderDetailsPage({
   onCreate: (
     target: "user" | "vehicle" | "driver" | "service-area" | "service-provider-price",
   ) => void
+  /** Opens the provider's edit form; absent where the viewer may not edit it. */
+  onEdit?: () => void
 }) {
   const states = {
-    users: useServerModuleState("service-providers", "service-provider-workspace"),
+    users: useServerModuleState(usersAt.workspaceId, usersAt.moduleId),
     vehicles: useServerModuleState("fleet", "vehicles"),
     drivers: useServerModuleState("fleet", "drivers"),
     serviceAreas: useServerModuleState("service-providers", "service-areas"),
     prices: useServerModuleState("commercial", "service-provider-prices"),
   }
   const counts = {
-    users: countOnceRead(users.length, states.users),
-    vehicles: countOnceRead(vehicles.length, states.vehicles),
-    drivers: countOnceRead(drivers.length, states.drivers),
-    serviceAreas: countOnceRead(serviceAreas.length, states.serviceAreas),
-    prices: countOnceRead(serviceProviderPrices.length, states.prices),
+    users: relationshipCount(users.length, states.users),
+    vehicles: relationshipCount(vehicles.length, states.vehicles),
+    drivers: relationshipCount(drivers.length, states.drivers),
+    serviceAreas: relationshipCount(serviceAreas.length, states.serviceAreas),
+    prices: relationshipCount(serviceProviderPrices.length, states.prices),
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -323,8 +331,8 @@ export function ServiceProviderDetailsPage({
       </header>
 
       <Tabs defaultValue="information" className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-border/40 px-4 py-3">
-          <div className="overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-4 py-3">
+          <div className="min-w-0 overflow-x-auto">
             <PillTabsList>
               <PillTab value="information">
                 Service provider information
@@ -346,6 +354,14 @@ export function ServiceProviderDetailsPage({
               </PillTab>
             </PillTabsList>
           </div>
+          {onEdit ? (
+            <PageActions>
+              <Button size="sm" variant="outline" onClick={onEdit}>
+                <PencilSimple className="h-4 w-4" />
+                Edit service provider
+              </Button>
+            </PageActions>
+          ) : null}
         </div>
 
         <TabsContent value="information" className="mt-0 min-h-0 flex-1">
