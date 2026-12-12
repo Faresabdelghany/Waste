@@ -54,6 +54,7 @@ import {
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
 import { CUSTOMERS_MODULE, customerFormSchemaOnApi } from "@/lib/data/customer-form"
+import { formSchemaOnApi } from "@/lib/data/forms-on-api"
 import { MASTER_DATA_MODULE, masterDataKindForField, masterDataKindOf } from "@/lib/data/master-data"
 import {
   collectFactColumnOptions,
@@ -314,6 +315,12 @@ const DEFAULT_PROJECT_SCOPE: ProjectScope = FIXTURE_PROJECT_IDS.copenhagen
 type PendingAction = {
   record: BusinessRecord
   action: string
+}
+
+/** A related create's form: on the API path, for a switched module, only what its adapter sends (#725). */
+function relatedFormSchema(workspaceId: WorkspaceId, moduleId: string, apiConfigured: boolean) {
+  const registered = getBusinessFormSchema(workspaceId, moduleId)
+  return registered && apiConfigured && isServerBacked(workspaceId, moduleId) ? formSchemaOnApi(registered) : registered
 }
 
 function localDateInputValue(date = new Date()) {
@@ -1032,9 +1039,11 @@ export function BusinessWorkspace({
     const registered = getBusinessFormSchema(workspace.id, activeModule.id)
     // The customer form as the API takes it: its kind, name and details alone (lib/data/customer-form.ts).
     const customersOnApi = activeModuleSwitched && workspace.id === CUSTOMERS_MODULE.workspaceId && activeModule.id === CUSTOMERS_MODULE.moduleId
+    // The fleet, provider, warehouse and depot forms as the API takes them: only what their adapters send (lib/data/forms-on-api.ts, #725).
+    const onApi = activeModuleSwitched && registered ? formSchemaOnApi(registered) : registered
     return serviceProviderScopedFormSchema(
       // The agreement form as the API takes it: the fields the wire has no home for gone (lib/data/agreements.ts).
-      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : customersOnApi && registered ? customerFormSchemaOnApi(registered) : registered,
+      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : customersOnApi && registered ? customerFormSchemaOnApi(registered) : onApi,
       activeModule.providerForm,
       serviceProviderScopeId,
     )
@@ -1043,8 +1052,8 @@ export function BusinessWorkspace({
   const formSchema = useMemo(
     () =>
       relatedCreateTarget?.schemaOverride ??
-      (relatedCreateModule ? getBusinessFormSchema(relatedCreateModule.workspaceId, relatedCreateModule.module.id) : activeModuleFormSchema),
-    [activeModuleFormSchema, relatedCreateModule, relatedCreateTarget?.schemaOverride],
+      (relatedCreateModule ? relatedFormSchema(relatedCreateModule.workspaceId, relatedCreateModule.module.id, apiConfigured) : activeModuleFormSchema),
+    [activeModuleFormSchema, apiConfigured, relatedCreateModule, relatedCreateTarget?.schemaOverride],
   )
   const canOpenBusinessForm =
     Boolean(activeModuleFormSchema?.execution) &&
