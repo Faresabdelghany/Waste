@@ -1178,7 +1178,7 @@ export async function commandRecord(client: ApiClient, module: ServerModule, cur
   if (command === undefined) return refused(genericProblem(400, `The API has no "${name}" for a ${adapter.prefix}`))
   const serverId = current.serverIds.get(record.id)
   if (serverId === undefined) return refused(genericProblem(400, `${record.name} is not on the API yet: wait for it to be saved, then try again`))
-  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now }
+  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now, replacing: record }
   const touches = command.touches ?? []
   const requests = trackingClient(client)
   let sent = false
@@ -1259,7 +1259,7 @@ export async function rereadRecord(client: ApiClient, module: ServerModule, curr
   if (adapter.read === undefined) return refused(genericProblem(400, `A ${adapter.prefix} is not read back on its own`))
   const serverId = current.serverIds.get(record.id)
   if (serverId === undefined) return refused(genericProblem(400, `${record.name} is not on the API yet`))
-  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now }
+  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now, replacing: record }
   try {
     const resource = await adapter.read(client, serverId)
     return { kind: "done", record: { ...recordFrom(adapter, resource, context), id: record.id }, serverId: resource.id }
