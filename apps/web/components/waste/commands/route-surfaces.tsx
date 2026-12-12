@@ -76,7 +76,7 @@ import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
 import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
-import { ADD_STOP, applyBalance, ASSIGN_ROUTE, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
+import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -499,6 +499,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const grants = useGrants()
   // The bookings Add stop may collect (O11 of #290): booked ones of the route's project for its day.
   const bulkyBookings = useModuleRecords(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId)
+  // The vehicles Assign offers, each judged against the route's open stops (#723).
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
   const moduleReady = useModuleReady(ROUTES_MODULE)
   // The routes a move goes to or a merge takes in (O23 of #290): the project's others that have not started.
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
@@ -641,7 +643,12 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           open
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => run(ROUTE_COMMAND_OF[open.name], values)}
-          relationOptions={(field, values) => (field.id === "bulkyBookingId" ? bookingsForRoute(bulkyBookings.records, record) : pickers.options(field, values, projectId))}
+          relationOptions={(field, values) => {
+            if (field.id === "bulkyBookingId") return bookingsForRoute(bulkyBookings.records, record)
+            const options = pickers.options(field, values, projectId)
+            // A vehicle the route's open stops do not fit is listed, disabled with the reason, never offered for the API to refuse (#723).
+            return open.name === "assign" && field.id === "vehicleId" ? assignVehicleOptions(options, vehicles.records, detail?.pickups, typeof record.submittedValues?.vehicleId === "string" ? record.submittedValues.vehicleId : undefined) : options
+          }}
           initialValueOverrides={open.values}
         />
       )}

@@ -57,10 +57,13 @@ import { A_WORK_ORDER_OF_A_CONTAINER } from "@waste/domain/execution/office-stop
 import { DISPATCH_MANY_MAX } from "@waste/domain/execution/routes"
 import { OFFICE_CANCEL_REASON_CODES, OFFICE_STOP_SERVICES, type OfficeStopService } from "@waste/domain/execution/vocabulary"
 import { BOOKED_WITH, type BookedField } from "@waste/domain/execution/work-orders"
+import { carriesFraction, fractionsCarried, noCompartmentFor } from "@waste/domain/resources/fleet-fit"
+import { loadsWaste } from "@waste/domain/execution/workload"
 import type { PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import { isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
@@ -74,6 +77,7 @@ import { hasPrefix, isLocalRefusal, ofKind, statusLabel, typed, typedFlag, webId
 import { FLEET_AND_DEPOT_PICKS } from "./allocations"
 import { shownOn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
+import { compartmentsOfRecord } from "./fleet"
 import { serviceProviderAdapter } from "./organisation"
 import { projectServerIdOf, referenced, refusal, unloadingStationAdapter, warehouseAdapter } from "./places"
 import { nameVia, referencedServerId, webIdVia, type ReferenceRule } from "./references"
@@ -140,6 +144,33 @@ export function assignmentOf(context: MappingContext, { driverId, vehicleId, tra
   return parts.length === 0 ? undefined : parts.join(" · ")
 }
 
+/** A stop as Assign's vehicle list reads it (#723): its service, its status and its fraction, by server id and by name. */
+type AssignStop = Pick<RouteDetail["pickups"][number], "service" | "status" | "wasteFractionId" | "wasteFractionName">
+
+/**
+ * Assign's vehicles over the route's open stops (#723): a vehicle with no
+ * compartment for a fraction an open stop that loads waste collects is listed
+ * disabled, its label saying why in the API's own words — the first rule
+ * `assign` refuses a vehicle by (`firstMisfit`, @waste/domain/resources/fleet-fit);
+ * a vehicle whose compartments name no fraction carries any. The vehicle the
+ * route has stays pickable, since leaving it is no move, and every option
+ * stands as it is until the route's stops are read.
+ */
+export function assignVehicleOptions(options: readonly BusinessFormOption[], vehicles: readonly BusinessRecord[], stops: readonly AssignStop[] | undefined, current?: string): BusinessFormOption[] {
+  if (stops === undefined) return [...options]
+  const collected = stops.filter((stop) => stop.status === "planned" && loadsWaste(stop))
+  if (collected.length === 0) return [...options]
+  const byId = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]))
+  return options.map((option) => {
+    const vehicle = byId.get(option.value)
+    if (vehicle === undefined || option.value === current) return option
+    const fractions = fractionsCarried(compartmentsOfRecord(vehicle))
+    const uncarried = collected.find((stop) => !carriesFraction(fractions, stop.wasteFractionId))
+    if (uncarried === undefined) return option
+    return { ...option, label: `${option.label} — ${noCompartmentFor(callsignOf(option.label), uncarried.wasteFractionName)}`, disabled: true }
+  })
+}
+
 /** "3 stops", "1 stop", "2/3 stops" once any stop is decided: the map counts a route's stops off the first. */
 function stopsValue({ planned, total }: Route["progress"]): string {
   if (planned === total) return `${count(total, "stop")}`
@@ -158,6 +189,19 @@ const HOLD_RELEASED_BY = "Release hold; an edit of its scheme's start, depot or 
 /** Whether the office holds the route (#209): `release-hold` hands it back (#226). */
 export const isHeldRoute = (record: Pick<BusinessRecord, "submittedValues">): boolean => typeof record.submittedValues?.heldAt === "string" && record.submittedValues.heldAt !== ""
 
+/**
+ * The scheme as the row an answer replaces named it (#723): a command's
+ * answer, or the row read back, mapped while the store cannot name the
+ * scheme keeps the name and the planning area the row had, so the route's
+ * page does not lose its scheme line until the routes are read again.
+ */
+function schemeAsNamed(schemeServerId: string, replacing: BusinessRecord | undefined): { name: string; facts: Record<string, string> } | undefined {
+  const name = replacing?.facts["Route scheme"]
+  if (replacing === undefined || name === undefined || replacing.submittedValues?.schemeId !== webIdOf(SCHEME_PREFIX, schemeServerId)) return undefined
+  const area = replacing.facts.Area
+  return { name, facts: area === undefined ? {} : { "Planning area": area } }
+}
+
 export function toRouteRecord(route: RouteRead, context: MappingContext): RecordFields {
   const project = projectOf(route, context)
   const at = (instant: string | null) => (instant === null ? undefined : shownOn(instant, project.timezone))
@@ -165,7 +209,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const driver = route.planned.driverId === null ? undefined : nameVia(context, "driver", route.planned.driverId)
   const trailer = route.planned.trailerId === null ? undefined : callsignOf(nameVia(context, "vehicle", route.planned.trailerId))
   // The office's ad-hoc route (#111) names no scheme and no group.
-  const scheme = route.routeSchemeId === null ? undefined : context.resolve.byServerId(route.routeSchemeId, SCHEME_PREFIX)
+  const scheme = route.routeSchemeId === null ? undefined : (context.resolve.byServerId(route.routeSchemeId, SCHEME_PREFIX) ?? schemeAsNamed(route.routeSchemeId, context.replacing))
   // The route carries no area on the wire: it is filed under its scheme's, once the schemes are loaded (#177).
   const area = scheme?.facts["Planning area"]
   // The project and the scheme are named once the store holds them, and said nowhere before: a Service Provider's account reads

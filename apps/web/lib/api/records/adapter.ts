@@ -83,6 +83,13 @@ export type MappingContext = {
    * the module again once that day turns. Absent, the day is read off `now`.
    */
   today?: (timezone: string | undefined) => string
+  /**
+   * The row an answer replaces — a command's, a row read back on its own —
+   * so a reference the store cannot name as the answer lands is named as the
+   * row named it, rather than dropped until the module is read again (#723).
+   * Absent on a module's read, which names only what the store holds.
+   */
+  replacing?: BusinessRecord
 }
 
 /** What a command's dialog hands the store: its values by field, opaque to the store and read only by the command's `toBody`. */
