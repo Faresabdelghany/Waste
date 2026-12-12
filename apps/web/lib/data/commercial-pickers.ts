@@ -16,7 +16,7 @@ import type { BusinessRecord } from "./business-modules"
 import { invoiceOwes, isInvoiceDocument, isPriceListRecord } from "./commercial"
 import { masterDataKindOf } from "./master-data-kinds"
 import { isPlanningAreaRecord } from "./planning-areas"
-import { isAssignmentRecord, isServiceAreaRecord } from "./provider-money"
+import { isAssignmentRecord, isServiceAreaRecord, providerTakesNewWork } from "./provider-money"
 
 export type CommercialPickerRows = {
   products: readonly BusinessRecord[]
@@ -57,7 +57,8 @@ export function commercialRowsFor(fieldId: string, values: BusinessFormValues, r
     case "zoneIds":
       return rows.areas.filter(isPlanningAreaRecord).filter(ofProject(projectOf(values, rows, projectId)))
     case "serviceProviderId":
-      return rows.providers ?? []
+      // An award goes to a provider the company still works with (#739); the one a dialog opens with stays offered (`keptOptions`).
+      return (rows.providers ?? []).filter(providerTakesNewWork)
     case "wasteFractionIds":
       return (rows.master ?? []).filter((record) => masterDataKindOf(record) === "waste-fraction")
     case "serviceAreaId":

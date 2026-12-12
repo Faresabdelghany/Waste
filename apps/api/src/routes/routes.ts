@@ -121,7 +121,7 @@ import { detailOf, getReachedRoute, listReceipts, listRoutes, lockedRoute, noSuc
 import { findDriver, findVehicle, type DriverRow, type OwnedBy, type VehicleRow } from "./fleet-lookups"
 import { activePlansByRoute, ensurePlan } from "./plan-shapes"
 import { NO_SHIFT, NO_WORKLOAD, shiftsByRoute, workloadsByRoute } from "./workload"
-import { requireDepot, requireServiceProvider, requireUnloadingStation, type Scope } from "./references"
+import { refuseInactiveServiceProvider, requireDepot, requireServiceProvider, requireUnloadingStation, type Scope } from "./references"
 import { findScheme, MODULE as SCHEMES_MODULE } from "./scheme-groups"
 import { askGenerationBestEffort } from "./generation"
 import { stamp } from "./shared"
@@ -734,6 +734,8 @@ export function routeRoutes(deps: RouteDeps) {
         if (vehicle !== null) refuseVehicleNotActive(vehicle.status, vehicleLabel(vehicle))
         if (trailer !== null) refuseVehicleNotActive(trailer.status, vehicleLabel(trailer), "trailer")
         if (driver !== null) refuseUnavailableDriver(driver.status, driver.name, "a route")
+        // A provider the route is planned for afresh is one the company still works with (#739).
+        if (changes.provider) await refuseInactiveServiceProvider(tx, principal.companyId, after.plannedServiceProviderId, "a route")
         await refuseCrewAway(tx, scope, { vehicleId: vehicle?.id, trailerId: trailer?.id, driverId: driver?.id }, oneDay(current.operatingDate), "a route")
         // Then the day beyond the route (O7 of #290): an allocation reserving the crew with another, and the crew named afresh on another route at once.
         if (changes.vehicle || changes.driver || changes.trailer) {

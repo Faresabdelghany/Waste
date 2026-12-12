@@ -56,7 +56,7 @@ import { groupReleases, type HoldRelease } from "@waste/db/commands/route-holds"
 import type { Today } from "@waste/db/query/project-clock"
 import { invalidRequest, problem } from "../problem"
 import { NO_POSITION_LEFT } from "./collection-groups"
-import type { Scope } from "./references"
+import { refuseInactiveServiceProvider, type Scope } from "./references"
 import {
   clearGroupSets,
   groupNameTaken,
@@ -143,6 +143,11 @@ export async function requireGroupEdit(
     return { vehicleId: named("vehicleId"), driverId: named("driverId"), days: entry.days }
   })
   requireFleetInService(mergeReferences(crews.map((crew, n) => referencesOf(crew, { prefix: path(n) }))), rows)
+  // A provider an entry names afresh is active (#739): an added group's, one that moves, and the stored one of a group un-parked here.
+  for (const { entry, group } of edit) {
+    const unparking = group !== undefined && isParked(group.days) && groupRuns(entry)
+    if (group === undefined || unparking || (entry.serviceProviderId ?? null) !== group.serviceProviderId) await refuseInactiveServiceProvider(tx, scope.companyId, entry.serviceProviderId, "a collection group")
+  }
   await requireFleetThere(tx, scope, scheme, crews, today)
   // The structure over the groups as the edit leaves them, in the order they stand — the order a read lists them in, position then id, an added group after the stored ones — since its sentences name groups in that order.
   const standing = [...edit.map(({ entry, group, position }) => ({ ...entry, position, id: group?.id })), ...leftOut.map((group) => ({ ...group, days: [] }))]

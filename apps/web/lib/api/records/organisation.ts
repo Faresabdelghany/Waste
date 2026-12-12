@@ -281,12 +281,16 @@ function kindOfContext(context: string): string {
 
 const PROVIDER_CHILD_PREFIXES = ["service-provider-access-", "service-provider-activity-", "service-provider-price-", "service-provider-workspace-"]
 
+/** The provider adapter's commands, by the names its page and its list's rows send (#739). */
+export const DEACTIVATE_PROVIDER = "deactivate"
+export const REACTIVATE_PROVIDER = "reactivate"
+
 export const serviceProviderAdapter: ResourceAdapter<ServiceProvider, ServiceProviderCreate, ServiceProviderPatch> = {
   prefix: "service-provider",
   auditTable: "service_provider",
   // Other modules' records carry the prefix too (`service-provider-access-…`); here the prefix is the provider row's own, and a new row is the form's `recordKind`.
   owns: (record) => (hasPrefix("service-provider")(record) && !PROVIDER_CHILD_PREFIXES.some((prefix) => record.id.startsWith(prefix))) || record.recordKind === "Service provider company",
-  // A provider has no status on the wire; the record's is the fixture's and moves nowhere.
+  // A provider's status (#739) is the server's and `ServiceProviderPatch` has no member for it: it moves through the two commands below, never a patch.
   statuses: undefined,
   list: (client) => listAll<ServiceProvider>(client, "/service-providers"),
   toRecord: (provider) => {
@@ -296,7 +300,7 @@ export const serviceProviderAdapter: ResourceAdapter<ServiceProvider, ServicePro
       name: provider.legalName,
       context: `${countryName(provider.country)} · ${provider.registrationNumber}`,
       value: provider.contactName,
-      status: "Active",
+      status: statusLabel(provider.status),
       facts: {
         CVR: provider.registrationNumber,
         Country: countryName(provider.country),
@@ -337,6 +341,17 @@ export const serviceProviderAdapter: ResourceAdapter<ServiceProvider, ServicePro
     })),
   create: (client, body) => create<ServiceProvider>(client, "/service-providers", body).then((created) => created.body),
   update: (client, serverId, body) => patch<ServiceProvider>(client, `/service-providers/${serverId}`, body),
+  // Both need `edit` on `service-providers.service-providers`; a deactivation under live work is the API's 409, shown as it words it.
+  commands: {
+    [DEACTIVATE_PROVIDER]: {
+      run: (client, serverId) => command<ServiceProvider>(client, `/service-providers/${serverId}/deactivate`),
+      refused: (record) => `${record.name} was not deactivated`,
+    },
+    [REACTIVATE_PROVIDER]: {
+      run: (client, serverId) => command<ServiceProvider>(client, `/service-providers/${serverId}/reactivate`),
+      refused: (record) => `${record.name} was not reactivated`,
+    },
+  },
 }
 
 /** The web's sparse access map from the wire's normalised grants. */
