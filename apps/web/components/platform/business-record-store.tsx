@@ -22,7 +22,7 @@ import {
   hasLegacyIds,
   migrateLegacyRecordBuckets,
 } from "@/lib/data/legacy-ids"
-import { problemSentence } from "@/lib/api/problem"
+import { failureSentence } from "@/lib/api/problem"
 import { type CommandInput, type Resolver } from "@/lib/api/records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { ME_PROJECTS } from "@/lib/api/records/me-projects"
@@ -208,9 +208,9 @@ const storedRecords = persistedStore<StoredRecords>(BUSINESS_RECORDS_STORAGE_KEY
 })
 
 const TOASTS: RecordStoreNotices = {
-  // A refusal is told to the person in the API's words: the toast for a write or a read the API refused.
+  // A refusal is told to the person in the API's words, a failure of the server's as one it could not reach (#727): the toast for a write or a read.
   refused: (what, problem) => {
-    toast.error(what, { description: problemSentence(problem) })
+    toast.error(what, { description: failureSentence(problem) })
   },
   // A write the API took whose answer could not be shown (#243): said as saved, never as a refusal, so nobody sends it again.
   landed: (name) => {
@@ -222,7 +222,7 @@ const TOASTS: RecordStoreNotices = {
   },
   // A write refused before it was sent, its module not read (#243): one toast for the module, which a sync of many of its rows replaces rather than stacks.
   unsent: (key, name, problem) => {
-    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: problemSentence(problem) })
+    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: failureSentence(problem) })
   },
 }
 

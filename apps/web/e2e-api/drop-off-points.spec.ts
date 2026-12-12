@@ -56,7 +56,7 @@ test("the office registers a drop-off point with what it takes, its hours and an
   await dialog.getByLabel("Weekly hours").fill("Mon 18:00–10:00")
   await dialog.getByRole("button", { name: "Create drop-off point" }).click()
   await expect(page.getByText(`${name} was not saved`)).toBeVisible()
-  await expect(page.getByText("Monday: a window must open before it closes (18:00–10:00)")).toBeVisible()
+  await expect(page.getByText("Monday: a window must open before it closes (18:00–10:00)").first()).toBeVisible()
   await expect(dialog, "the dialog stays open on a refusal").toBeVisible()
 
   await dialog.getByLabel("Weekly hours").fill("Mon–Fri 10:00–18:00\nSat 09:00–12:00, 13:00–17:00")
