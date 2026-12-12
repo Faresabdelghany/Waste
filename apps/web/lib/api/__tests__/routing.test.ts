@@ -6,7 +6,7 @@ import { describe, test } from "node:test"
 
 import { RoutingPreviewRequest } from "@waste/contracts/routing-preview"
 
-import { optimiseRoute, planDetail, previewRoad, readsRoutingQuota, routingQuota } from "../routing"
+import { asksRoutingQuota, optimiseRoute, planDetail, previewRoad, readsRoutingQuota, routingQuota } from "../routing"
 import { charterOf } from "../../modules/grants"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
 
@@ -55,5 +55,15 @@ describe("who is asked the routing quota", () => {
     assert.equal(readsRoutingQuota(charterOf("customer-service")), false)
     assert.equal(readsRoutingQuota(charterOf("integration-writer")), false)
     assert.equal(readsRoutingQuota(null), true, "fixture mode has no grants to refuse by")
+  })
+
+  test("on the Pilot nobody is asked before /me answers, so a driver opening /routes asks nothing on the way to the Driver App (#714)", () => {
+    const meOf = (role: string) => ({ role: { grants: charterOf(role) } })
+    assert.equal(asksRoutingQuota({ apiConfigured: true, me: null }), false, "the gate shows the page before /me, and grants unread refuse nothing")
+    assert.equal(asksRoutingQuota({ apiConfigured: true, me: meOf("driver") }), false)
+    assert.equal(asksRoutingQuota({ apiConfigured: true, me: meOf("route-planner") }), true)
+    assert.equal(asksRoutingQuota({ apiConfigured: true, me: meOf("customer-service") }), false)
+    assert.equal(asksRoutingQuota({ apiConfigured: false, me: null }), true, "fixture mode's office may")
+    assert.equal(asksRoutingQuota({ apiConfigured: false, me: null, fixtureRole: "customer-service" }), false)
   })
 })
