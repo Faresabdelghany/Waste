@@ -22,11 +22,10 @@ import { modulesMayView } from "@/lib/modules/grants"
 import { keptOnApi } from "@/lib/api/records/server-records"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import { cn } from "@/lib/utils"
-import { projectWebIdOf } from "@/lib/api/records/me-projects"
+import { projectTimezoneIn, projectWebIdOf } from "@/lib/api/records/me-projects"
 import type { ReportWindowQuery } from "@/lib/api/reports"
 import { mayView as mayViewImports } from "@/lib/imports/import-file"
 import { dayIn } from "@/lib/format/clock"
-import { timezoneOfProject } from "@/lib/data/route-schemes"
 import { DASHBOARD_RANGES, DEFAULT_RANGE, intervalLabel, PERFORMANCE_MODULE, previousWindow, rangeOf, windowEnding, type DashboardRangeId } from "@/lib/insight/dashboard"
 
 import { PerformanceCards } from "./performance-cards"
@@ -51,7 +50,7 @@ export function DashboardOnApi() {
 
   // Today on the project's clock where the store holds its timezone — the one asked for, else the person's first — and the browser's otherwise.
   const clockProject = projects.find((candidate) => candidate.id === projectId) ?? projects[0]
-  const timezone = clockProject === undefined ? undefined : timezoneOfProject(getRecords("configure", "organization"), projectWebIdOf(clockProject))
+  const timezone = clockProject === undefined ? undefined : projectTimezoneIn(projectWebIdOf(clockProject), getRecords("configure", "organization"), projects)
   const today = dayIn(new Date(), timezone)
 
   const range = rangeOf(rangeId)

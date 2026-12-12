@@ -74,7 +74,7 @@ import {
 } from "@/lib/data/commercial-forms"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { dayIn } from "@/lib/format/clock"
-import { ROUTE_SCHEMES_MODULE, timezoneOfProject } from "@/lib/data/route-schemes"
+import { ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
 import { waitingSentence } from "@/lib/api/read-state"
 
 /** Add manual event: the office's entry, priced by the agreement's list or at a price of the person's own. */
@@ -164,7 +164,7 @@ function useCustomerName(): (serverId: string) => string {
 
 export function RunBillingSurface({ label }: PrimarySurfaceProps) {
   const client = useApiClient()
-  const { upsertRecord, refreshModule, getRecords } = useBusinessRecordStore()
+  const { upsertRecord, refreshModule } = useBusinessRecordStore()
   const pickers = useCommercialPickers()
   const resolve = useCommercialResolver()
   const moduleReady = useModuleReady(BILLING_MODULE)
@@ -180,7 +180,7 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
     setValues(submitted)
     // A run is for a closed period: Last day is held to the picked project's today on its own clock.
     const projectWebId = typeof submitted.projectId === "string" ? submitted.projectId : undefined
-    const today = dayIn(new Date(), timezoneOfProject(getRecords("configure", "organization"), projectWebId))
+    const today = dayIn(new Date(), pickers.timezoneOf(projectWebId))
     const body = billingRunBody(blankNone(submitted), resolve, today)
     if (isLocalRefusal(body)) {
       toast.error("The run was not previewed", { description: body.message })

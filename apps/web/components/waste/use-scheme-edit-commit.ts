@@ -29,11 +29,12 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction } fro
 import { toast } from "sonner"
 
 import { useBusinessRecordStore, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
+import { useProjectTimezoneOf } from "@/components/platform/use-command-support"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import type { WriteOutcome } from "@/lib/api/records/server-records"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 import { dayIn } from "@/lib/format/clock"
-import { schemeEditOnApi, schemeEditStatusOnApi, timezoneOfProject, validationWhenUnplaced, type SchemeOneOff } from "@/lib/data/route-schemes"
+import { schemeEditOnApi, schemeEditStatusOnApi, validationWhenUnplaced, type SchemeOneOff } from "@/lib/data/route-schemes"
 import type { SchemeEditApplication, SchemeEditQuestion } from "@/lib/prototype/route-schemes/edit"
 import { schemeLiveValidation } from "@/lib/prototype/route-schemes/lifecycle"
 import { formatShortDay } from "@waste/domain/days"
@@ -68,6 +69,8 @@ export function useSchemeEditCommit({
   const [pendingSchemeEdit, setPendingSchemeEdit] = useState<PendingSchemeEdit | null>(null)
   // The API's routes, once the routes module has read them; null before, or when the read failed.
   const routesState = useServerModuleState("route-studio", "routes")
+  // The project's today, on its clock as the organisation or `/me` names it (#721).
+  const timezoneOf = useProjectTimezoneOf()
   const apiRoutes = routesState?.status === "ready" ? routesState.records : null
   const containersPlaced = useContainersPlaced()
   // The route commands come from the store as the routes' state does: the workspace that supplies the deps is fenced (#209).
@@ -134,7 +137,7 @@ export function useSchemeEditCommit({
       apply?: SchemeEditApplication,
     ) => {
       const projectId = typeof before.submittedValues?.projectId === "string" ? before.submittedValues.projectId : undefined
-      const today = dayIn(new Date(), timezoneOfProject(moduleRecords("configure", "organization"), projectId))
+      const today = dayIn(new Date(), timezoneOf(projectId))
       const decided = schemeEditOnApi(before, after, apiRoutes, today, apply)
       if (decided.kind === "ask") {
         setPendingSchemeEdit({ before, after, onSaved, question: decided.question })
@@ -163,7 +166,7 @@ export function useSchemeEditCommit({
         toast.success(`${scheme.name} updated`, decided.following === 0 ? undefined : { description: `The next generation of its routes brings ${count(decided.following, "planned route")} to it.` })
       })
     },
-    [apiRoutes, containersPlaced, moduleRecords, moveOneOff, setSelectedRecord, upsertRecord],
+    [apiRoutes, containersPlaced, moduleRecords, moveOneOff, setSelectedRecord, timezoneOf, upsertRecord],
   )
 
   /** The dialog's answer: the pending edit is decided again, with `apply`, by the commit of this render. */

@@ -83,3 +83,23 @@ export function withMeProjects(state: ServerRecordsState, projects: readonly MeP
 export function projectScopeOfMe(projects: readonly MeProject[] | undefined): ProjectScope {
   return projects?.length === 1 ? (projectWebIdOf(projects[0]) as ProjectScope) : ALL_PROJECTS
 }
+
+/**
+ * The timezone of the project of that web id, the clock an office page reads
+ * its times on (#721): the organisation module's record where the store holds
+ * it, else the project as `/me` names it, which every role reads — a
+ * Dispatcher or a Route Planner views no configure.organization, and its
+ * pages read on the same clock as the administrator's. Undefined when
+ * neither names it, and only then the browser's clock stands in.
+ */
+export function projectTimezoneIn(
+  projectId: string | undefined,
+  organisation: readonly Pick<BusinessRecord, "id" | "submittedValues">[],
+  meProjects: readonly Pick<MeProject, "id" | "timezone">[] | undefined,
+): string | undefined {
+  if (projectId === undefined || projectId === "") return undefined
+  const held = organisation.find((record) => record.id === projectId)?.submittedValues?.timezone
+  if (typeof held === "string" && held !== "") return held
+  const own = meProjects?.find((project) => projectWebIdOf(project) === projectId)?.timezone
+  return own === undefined || own === "" ? undefined : own
+}
