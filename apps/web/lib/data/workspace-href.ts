@@ -7,7 +7,7 @@
 import { CONTROL_CENTER_TWIN } from "@/lib/modules/keys"
 import { WORKSPACES, moduleSpecOf, type ModuleLocation } from "@/lib/modules/manifest"
 
-import { DEFAULT_SETTINGS_PANE, settingsAddressHref, settingsHref } from "@/lib/modules/settings-panes"
+import { settingsAddressHref, settingsHref } from "@/lib/modules/settings-panes"
 
 export function moduleParams(moduleId: string, recordId?: string, params?: URLSearchParams): URLSearchParams {
   const named = new URLSearchParams(params)
@@ -32,7 +32,7 @@ export function workspaceHref(location: ModuleLocation, recordId?: string, { pag
   if (typeof shown === "object") {
     const opened = recordId === undefined ? undefined : shown.opens?.(recordId)
     if (opened !== undefined) return settingsAddressHref(opened)
-    return settingsHref(shown.pane === "default" ? DEFAULT_SETTINGS_PANE : shown.pane, { record: recordId })
+    return settingsHref(shown.pane, { record: recordId })
   }
   // Configure's one module with no pane, Control Center, opens its twin.
   if (workspaceId === "configure") return workspaceHref(CONTROL_CENTER_TWIN, recordId)

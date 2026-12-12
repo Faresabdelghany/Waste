@@ -33,9 +33,13 @@ describe("the Settings panes", () => {
     assert.deepEqual(shown("ticket-comms"), { pane: "tickets", params: { tab: "deadlines" } })
   })
 
-  test("Company & projects is gone with the browser's organisation store, a link to it opening the default pane", () => {
-    assert.equal(settingsPaneOf("company"), undefined)
-    assert.equal(paneShown("company"), DEFAULT_SETTINGS_PANE)
+  test("Company & projects is the API's under its old id, listed to a role that views the organisation (#744)", () => {
+    assert.equal(settingsPaneOf("company")?.label, "Company & projects")
+    assert.equal(paneShown("company"), "company")
+    assert.equal(settingsHref("company"), "/settings?pane=company")
+    const listed = (key: string) => settingsNav("", undefined, charterOf(key)).flatMap((section) => section.panes.map((pane) => pane.id)).includes("company")
+    assert.equal(listed("company-administrator"), true)
+    assert.equal(listed("driver"), false)
   })
 
   test("the ticket panes the Tickets page took the place of open it at their tab, so a link made before it reads as it did (#548 of #544)", () => {
@@ -123,7 +127,7 @@ describe("Settings addresses", () => {
 
   test("a Configure module's record opens its pane, with the record where the pane reads one", () => {
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "areas" }, "area-1"), "/settings?pane=areas&record=area-1")
-    assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "organization" }, "company-1"), `/settings?pane=${DEFAULT_SETTINGS_PANE}`)
+    assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "organization" }, "company-1"), "/settings?pane=company")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "templates" }), "/settings?pane=tickets")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "finance" }), "/settings?pane=finance-invoicing")
     assert.equal(migrateLegacyHref("/plan?module=areas&record=area-1#map"), "/settings?pane=areas&record=area-1#map")

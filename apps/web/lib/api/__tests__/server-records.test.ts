@@ -206,7 +206,7 @@ describe("what a pane reading its own module is told on the Pilot", () => {
       ready: false,
       pending: false,
       notGranted: true,
-      problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role is not allowed to view Configure › Company & Projects." },
+      problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role is not allowed to view Configure › Company & projects." },
     })
   })
 
