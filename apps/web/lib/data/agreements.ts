@@ -158,6 +158,31 @@ export function agreementPriceListOptions(records: readonly BusinessRecord[], va
   return current === undefined || options.some((option) => option.value === current) ? options : [...options, { value: current, label: current }]
 }
 
+/** The currency a project prices in, as the organisation's record carries it; undefined for a project the store does not hold or one read without it. */
+export function projectCurrencyOf(projects: readonly BusinessRecord[], projectId: string | undefined): string | undefined {
+  if (projectId === undefined) return undefined
+  const currency = projects.find((project) => project.id === projectId)?.submittedValues?.currency
+  return typeof currency === "string" && currency.trim() !== "" ? currency.trim() : undefined
+}
+
+/**
+ * What a change on the agreement form fills in elsewhere (#747): a project
+ * picked brings its own currency — an agreement is billed in its project's
+ * unless the person says otherwise — and a project or a currency changed
+ * lets a named price list go back to the project's default, since a list is
+ * one of the project's in the agreement's currency and the old one is
+ * neither.
+ */
+export function agreementFills(fieldId: string, values: BusinessFormValues, projects: readonly BusinessRecord[]): BusinessFormValues {
+  if (fieldId !== "projectId" && fieldId !== "currency") return {}
+  const currency = fieldId === "projectId" ? projectCurrencyOf(projects, valueOf(values, "projectId")) : undefined
+  const list = valueOf(values, "priceListId")
+  return {
+    ...(currency === undefined ? {} : { currency }),
+    ...(list !== undefined && list !== PROJECT_DEFAULT_LIST ? { priceListId: PROJECT_DEFAULT_LIST } : {}),
+  }
+}
+
 /**
  * The project a subscription form's pickers offer rows of: the subscription
  * form has no project field, so the dialog keeps none of the values it was

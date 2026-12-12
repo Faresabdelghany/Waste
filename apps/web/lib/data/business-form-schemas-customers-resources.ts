@@ -844,16 +844,14 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             ],
           },
           {
+            // Any ISO 4217 code, checked by shape as the contracts check it, and the project's own once one is picked (#747): never a list that leaves a project's currency out.
             id: "currency",
             label: "Currency",
-            type: "select",
+            type: "text",
             required: true,
-            defaultValue: "DKK",
-            options: [
-              { value: "DKK", label: "DKK" },
-              { value: "NOK", label: "NOK" },
-              { value: "EUR", label: "EUR" },
-            ],
+            format: "currency",
+            placeholder: "DKK",
+            description: "The project's currency when a project is picked. The price list is one in this currency.",
           },
         ],
       },
