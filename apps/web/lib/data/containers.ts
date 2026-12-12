@@ -29,6 +29,7 @@ import { AGREEMENTS_MODULE } from "./agreements"
 import { type BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { MASTER_DATA_MODULE } from "./master-data"
+import { NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
 
 export const ORGANISATION_MODULE = moduleAt("configure.organization")
 export const WAREHOUSES_MODULE = moduleAt("resources.warehouses")
@@ -170,7 +171,8 @@ export function updateContainerRecord(record: BusinessRecord, values: BusinessFo
   return { ...record, name: label, submittedValues: { ...record.submittedValues, ...values } }
 }
 
-const warehouse = (description?: string): BusinessFormField => ({ id: "warehouseId", label: "Warehouse", type: "select", required: true, relation: WAREHOUSES_MODULE, description })
+// A movement arrives only at an active or a restricted warehouse of the container's project (#746).
+const warehouse = (description?: string): BusinessFormField => ({ id: "warehouseId", label: "Warehouse", type: "select", required: true, relation: STOCKING_WAREHOUSES, emptyLabel: NO_STOCKING_WAREHOUSE, description })
 const occurredAt: BusinessFormField = { id: "occurredAt", label: "When it happened", type: "datetime", description: "Now when blank." }
 const reference: BusinessFormField = { id: "reference", label: "Reference", type: "text", placeholder: "A delivery note or a ticket" }
 const reason = (required: boolean): BusinessFormField => ({ id: "reason", label: "Reason", type: "textarea", required })
@@ -205,7 +207,7 @@ export const CONTAINER_COMMAND_FORMS: Readonly<Record<OfferedContainerCommand, B
   issue: commandForm("Issue into service", "The container enters service at a subscription's place, or publicly at one of the project's shared points, from the stock it stands in: the placement and the issue movement together.", "Issue into service", [
     { id: "servedBy", label: "Serves", type: "select", defaultValue: SERVED_BY_SUBSCRIPTION, options: SERVED_BY_OPTIONS },
     { id: "subscriptionId", label: "Subscription", type: "select", relation: AGREEMENTS_MODULE, visibleWhen: UNDER_A_SUBSCRIPTION, requiredWhen: UNDER_A_SUBSCRIPTION, description: "The subscription it serves, at the place the subscription is delivered at." },
-    { id: "sharedPointId", label: "Shared point", type: "select", relation: moduleAt("customers.shared"), visibleWhen: SERVING_PUBLICLY, requiredWhen: SERVING_PUBLICLY, description: "A litter or dog bin the project serves itself: no subscription, so its collections are charged to nobody." },
+    { id: "sharedPointId", label: "Shared point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: SERVING_PUBLICLY, requiredWhen: SERVING_PUBLICLY, description: "A litter or dog bin the project serves itself: no subscription, so its collections are charged to nobody." },
     { id: "wasteFractionId", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
     { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, description: "Blank serves at the product's cadence." },
     { id: "validFrom", label: "First day in service", type: "date", required: true },

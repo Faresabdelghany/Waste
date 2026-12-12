@@ -47,12 +47,13 @@ import type { BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { AGREEMENTS_MODULE } from "./agreements"
 import { BULKY_BOOKINGS_MODULE } from "./bulky"
-import { mintedRecord, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "./containers"
+import { mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { MASTER_DATA_MODULE } from "./master-data"
 import { OFFICE_STOP_SERVICE_OPTIONS } from "./pickup-services"
 import { pickupReasonLabel } from "./route-labels"
-import { NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
+import { NO_ONE } from "./properties"
 import { SERVICE_PROVIDERS_MODULE } from "./provider-money"
+import { NO_SERVED_PROPERTY, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
 
 export const ROUTES_MODULE = moduleAt("route-studio.routes")
 
@@ -162,9 +163,9 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
       { id: "subscriptionId", label: "Subscription", type: "select", relation: AGREEMENTS_MODULE, visibleWhen: A_DELIVERY, requiredWhen: A_DELIVERY, description: "The subscription the container serves under once delivered, at the place it is delivered at." },
       { id: "deliveryFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: A_DELIVERY, description: "Blank takes the subscription's product's." },
       { id: "replacementContainerId", label: "Replacement", type: "select", relation: CONTAINERS_MODULE, visibleWhen: A_SWAP, requiredWhen: A_SWAP, description: "The container from stock the driver brings in its place." },
-      { id: "warehouseId", label: "Back to warehouse", type: "select", relation: WAREHOUSES_MODULE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
-      { id: "propertyId", label: "Property", type: "select", relation: PROPERTIES_MODULE, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
-      { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SHARED_POINTS_MODULE, visibleWhen: AT_A_POINT, requiredWhen: AT_A_POINT },
+      { id: "warehouseId", label: "Back to warehouse", type: "select", relation: STOCKING_WAREHOUSES, emptyLabel: NO_STOCKING_WAREHOUSE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
+      { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
+      { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: AT_A_POINT, requiredWhen: AT_A_POINT },
       { id: "wasteFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: AT_AN_ADDRESS, requiredWhen: AT_AN_ADDRESS },
       { id: "note", label: "Note for the driver", type: "textarea" },
     ],

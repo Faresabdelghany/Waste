@@ -10,10 +10,13 @@
 // A picker reads the module the store loaded: a switched module's rows once
 // the API has answered and nothing before (`useModuleRecords` on the Pilot),
 // a module not switched yet its fixtures, which the adapter then refuses by
-// name since the API holds no such row. It shows every row — a status gates
-// a new reference and never an existing one (#79), so a closed warehouse or a
-// retired vehicle is listed with its status beside its name, and the API's
-// 409 says why it was refused.
+// name since the API holds no such row. A row is listed with its status
+// beside its name; a field whose relation names the statuses the API takes a
+// new reference in (`allowedStatuses`: a warehouse a movement arrives at, a
+// property or a point a subscription or a stop is delivered at) offers those
+// alone, of the form's project (`referableRows`, #746, #748) — a status gates
+// a new reference and never an existing one (#79), so the value a form opens
+// with stays offered, by its name.
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
@@ -30,8 +33,7 @@ import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, Busines
 import { type BusinessRecord, type ModuleLocation, type WorkspaceId } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import type { MasterDataKind } from "@/lib/data/master-data-kinds"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
-import { recordsForProject } from "@/lib/data/project-scope"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
 import { providerTakesNewWork, SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -164,15 +166,15 @@ export function useRelationPickers(): RelationPickers {
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTACTS_MODULE)) {
       return field.type === "select" && !field.required ? optionalRowOptions(live(contacts.records)) : rowOptions(live(contacts.records))
     }
-    const ofProject = (records: readonly BusinessRecord[]) => recordsForProject(live(records), project)
-    // A member property: the form's project's, since a set holds its own project's properties alone.
+    const ofProject = (records: readonly BusinessRecord[]) => referableRows(field, live(records), project)
+    // A member property: the form's project's, since a set holds its own project's properties alone; a stop's, an active one (`allowedStatuses`).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(PROPERTIES_MODULE)) return rowOptions(ofProject(properties.records))
     // A container or a shared point a route's added stop collects at (#111): the route's project's, with its status beside it; Add stop's container one its placement serves (`stopContainerRows`).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTAINERS_MODULE)) {
       const rows = ofProject(containers.records)
       return (field.id === "containerId" && values.stopAt === STOP_AT_CONTAINER ? stopContainerRows(rows, values.service) : rows).map((record) => optionOf(record, true))
     }
-    // A placement's or a subscription's point (`sharedPointId`) is a new reference, which a draft or a closed point refuses; a stop or a ticket may name any.
+    // A placement's or a subscription's point (`sharedPointId`) is a new reference, which a draft or a closed point refuses, and so is a stop's (`allowedStatuses`); a ticket may name any.
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) {
       const rows = ofProject(points.records)
       return (field.id === "sharedPointId" ? rows.filter(pointTakesNewPlacements) : rows).map((record) => optionOf(record, true))
@@ -188,16 +190,21 @@ export function useRelationPickers(): RelationPickers {
         return subscriptionOptions(live(agreements.records), project)
       case "projectId":
         return (organisation.notGranted ? meProjects : live(organisation.records).filter((record) => record.id.startsWith("project-"))).map((record) => optionOf(record, false))
+      // A warehouse a movement arrives at (#746): the form's project's, active or restricted (`allowedStatuses`).
       case "warehouseId":
-        return live(warehouses.records).map((record) => optionOf(record, true))
+        return referableRows(field, live(warehouses.records), project).map((record) => optionOf(record, true))
       default:
         return field.options ?? []
     }
   }
-  // The value a form opens with stays offered, as its id chip where the
-  // module has no such row loaded: an existing reference is never refused.
+  // The value a form opens with stays offered, by its name where its module
+  // holds the row and as its id chip where not: an existing reference is never refused.
+  const nameIn = (field: BusinessFormField) => (value: string) => {
+    const record = field.relation === undefined ? undefined : byKey.get(keyOf(field.relation))?.records.find((candidate) => candidate.id === value)
+    return record === undefined ? undefined : optionOf(record, true).label
+  }
   const options = (field: BusinessFormField, values: BusinessFormValues, projectId?: string, opened?: BusinessFormValues): readonly BusinessFormOption[] =>
-    keptOptions(field, rowsFor(field, values, projectId), keptValue(field.id, values, opened))
+    keptOptions(field, rowsFor(field, values, projectId), keptValue(field.id, values, opened), nameIn(field))
   // A module the role does not view is nothing to wait for: its picker offers what the person has, and the rest of the form stands (Issue #217).
   const answered = (state: { ready: boolean; notGranted: boolean } | undefined) => state === undefined || state.ready || state.notGranted
   const readyFor = (schema: BusinessFormSchema) =>

@@ -9,8 +9,12 @@ import { describe, test } from "node:test"
 
 import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, rowOptions, stopContainerRows, subscriptionOptions } from "../place-pickers"
+import { subscriptionFormSchema, subscriptionProjectOf } from "../agreements"
+import { CONTAINER_COMMAND_FORMS } from "../containers"
+import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
+import { NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
+import { ROUTE_COMMAND_FORMS } from "../routes"
 import { SERVING_KEY } from "../../prototype/route-schemes/matching"
 
 const row = (id: string, name: string, status: string, over: Partial<BusinessRecord> = {}): BusinessRecord => ({
@@ -154,5 +158,79 @@ describe("the containers Add stop offers", () => {
 
   test("a delivery brings a container from stock, so every container is offered", () => {
     assert.deepEqual(stopContainerRows([placed, inStock, ended], "deliver").map((record) => record.name), ["BIN-91005", "BIN-91002", "BIN-91007"])
+  })
+})
+
+describe("a new reference's picker (#746, #748): the form's project's rows, in a status the API takes a new one in", () => {
+  const fieldOf = (schema: { sections: readonly { fields: readonly BusinessFormField[] }[] }, id: string): BusinessFormField => {
+    const found = schema.sections.flatMap((section) => section.fields).find((field) => field.id === id)
+    assert.ok(found, id)
+    return found
+  }
+
+  test("a status allowed as the domain's token matches the label a row shows", () => {
+    assert.equal(statusOffered(STOCKING_WAREHOUSES, { status: "Restricted" }), true)
+    assert.equal(statusOffered(STOCKING_WAREHOUSES, { status: "Draft" }), false)
+    assert.equal(statusOffered(undefined, { status: "Closed" }), true, "a relation naming no statuses offers every row")
+    assert.equal(statusOffered({ allowedStatuses: ["Upcoming", "Active"] }, { status: "Active" }), true, "labels allowed as before")
+  })
+
+  test("Receive, Return, Transfer and Adjust offer the container's project's active and restricted warehouses alone, and say why when none is", () => {
+    const warehouses = [
+      row("warehouse-west", "Warehouse West", "Active", { projectIds: ["project-copenhagen"] }),
+      row("warehouse-satellite", "Harbor Satellite Warehouse", "Restricted", { projectIds: ["project-cairo"] }),
+      row("warehouse-cairo", "CAIRO Nasr City Bin Store", "Draft", { projectIds: ["project-cairo"] }),
+      row("warehouse-closed", "Jev test", "Closed", { projectIds: ["project-cairo"] }),
+      row("warehouse-cairo-2", "CAIRO Heliopolis Store", "Active", { projectIds: ["project-cairo"] }),
+    ]
+    for (const name of ["receive", "return", "transfer", "adjust"] as const) {
+      const field = fieldOf(CONTAINER_COMMAND_FORMS[name], "warehouseId")
+      assert.deepEqual(referableRows(field, warehouses, "project-cairo").map((record) => record.id), ["warehouse-satellite", "warehouse-cairo-2"], name)
+      assert.deepEqual(referableRows(field, warehouses.slice(0, 4).filter((record) => record.id !== "warehouse-satellite"), "project-cairo"), [], `${name}: none to offer`)
+      assert.equal(field.emptyLabel, NO_STOCKING_WAREHOUSE, name)
+    }
+    assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "warehouseId"), warehouses, "project-copenhagen").map((record) => record.id), ["warehouse-west"], "a stop's warehouse it goes back to")
+  })
+
+  test("Add subscription offers the agreement's project's active properties and open or restricted points, the project read off the agreement", () => {
+    const agreement = row("agreement-cai", "CAI-AGR-001", "Active", { recordKind: "Agreement", projectIds: ["project-cairo"] })
+    const values = { agreementId: "agreement-cai" }
+    const project = subscriptionProjectOf(values, [agreement])
+    assert.equal(project, "project-cairo")
+    const properties = [
+      row("property-parkvej", "Parkvej 18", "Active", { projectIds: ["project-copenhagen"] }),
+      row("property-tower-a", "CAIRO Nasr Tower A", "Active", { projectIds: ["project-cairo"] }),
+      row("property-tower-b", "CAIRO Nasr Tower B", "Inactive", { projectIds: ["project-cairo"] }),
+    ]
+    const points = [
+      row("point-open", "Nasr Point", "Open", { projectIds: ["project-cairo"] }),
+      row("point-draft", "Nasr Draft Point", "Draft", { projectIds: ["project-cairo"] }),
+      row("point-cph", "Kongens Nytorv", "Open", { projectIds: ["project-copenhagen"] }),
+    ]
+    const property = fieldOf(subscriptionFormSchema, "propertyId")
+    const point = fieldOf(subscriptionFormSchema, "sharedPointId")
+    assert.equal(property.relation?.allowedStatuses, SERVED_PROPERTIES.allowedStatuses)
+    assert.equal(point.relation?.allowedStatuses, SERVING_POINTS.allowedStatuses)
+    assert.deepEqual(referableRows(property, properties, project).map((record) => record.id), ["property-tower-a"])
+    assert.deepEqual(referableRows(point, points, project).map((record) => record.id), ["point-open"])
+    assert.equal(subscriptionProjectOf({ agreementId: "agreement-gone" }, [agreement]), undefined, "no project where the agreement is not held: every project's then")
+  })
+
+  test("Add stop's property and point are the route's project's served ones", () => {
+    const properties = [row("property-a", "A", "Active", { projectIds: ["project-cairo"] }), row("property-b", "B", "Inactive", { projectIds: ["project-cairo"] })]
+    assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "propertyId"), properties, "project-cairo").map((record) => record.id), ["property-a"])
+    const points = [row("point-a", "A", "Restricted", { projectIds: ["project-cairo"] }), row("point-b", "B", "Closed", { projectIds: ["project-cairo"] })]
+    assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "sharedCollectionPointId"), points, "project-cairo").map((record) => record.id), ["point-a"])
+  })
+
+  test("a value the form opens with that no longer qualifies stays offered, by its name", () => {
+    const select: Pick<BusinessFormField, "type"> = { type: "select" }
+    const offered = [{ value: "warehouse-west", label: "Warehouse West · Active" }]
+    assert.deepEqual(keptOptions(select, offered, "warehouse-closed", (value) => (value === "warehouse-closed" ? "Jev test · Closed" : undefined)), [...offered, { value: "warehouse-closed", label: "Jev test · Closed" }])
+    assert.deepEqual(keptOptions(select, offered, "warehouse-gone", () => undefined), [...offered, { value: "warehouse-gone", label: "warehouse-gone" }], "its id where no row holds it")
+  })
+
+  test("a refused subscription is told by what it is, never by the minute it was made", () => {
+    assert.equal(subscriptionFormSchema.pendingName, "The new subscription")
   })
 })
