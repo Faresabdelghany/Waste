@@ -42,7 +42,7 @@ import { count } from "@waste/domain/text"
 import { moduleAt } from "@/lib/modules/keys"
 import { NAME_AWAITED, statusLabel } from "@/lib/records/fields"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
-import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "./allocations"
+import { DEPOTS_MODULE } from "./allocations"
 import type { BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { AGREEMENTS_MODULE } from "./agreements"
@@ -53,7 +53,7 @@ import { OFFICE_STOP_SERVICE_OPTIONS } from "./pickup-services"
 import { pickupReasonLabel } from "./route-labels"
 import { NO_ONE } from "./properties"
 import { SERVICE_PROVIDERS_MODULE } from "./provider-money"
-import { NO_SERVED_PROPERTY, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
+import { NO_SERVED_PROPERTY, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, RECEIVING_STATIONS, ROUTE_DRIVERS, ROUTE_VEHICLES, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
 
 export const ROUTES_MODULE = moduleAt("route-studio.routes")
 
@@ -115,12 +115,12 @@ export const CANCEL_REASON_OPTIONS: readonly BusinessFormOption[] = OFFICE_CANCE
 /** Each route command's dialog, its fields the keys its `toBody` reads. */
 export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, BusinessFormSchema>> = {
   assign: routeForm("Assign", "The Planned Assignment: what is expected to run the route. Only what you change is sent; a cleared field is cleared.", "Assign", [
-    { id: "vehicleId", label: "Vehicle", type: "select", relation: VEHICLES_MODULE },
-    { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE, description: "A route is dispatched to its planned driver." },
-    { id: "trailerId", label: "Trailer", type: "select", relation: VEHICLES_MODULE },
+    { id: "vehicleId", label: "Vehicle", type: "select", relation: ROUTE_VEHICLES },
+    { id: "driverId", label: "Driver", type: "select", relation: ROUTE_DRIVERS, description: "A route is dispatched to its planned driver." },
+    { id: "trailerId", label: "Trailer", type: "select", relation: ROUTE_VEHICLES },
     { id: "serviceProviderId", label: "Service provider", type: "select", relation: SERVICE_PROVIDERS_MODULE, description: "The company that runs the route, where it is not your own." },
     { id: "depotId", label: "Depot", type: "select", relation: DEPOTS_MODULE },
-    { id: "unloadingStationId", label: "Unloading station", type: "select", relation: DEPOTS_MODULE },
+    { id: "unloadingStationId", label: "Unloading station", type: "select", relation: RECEIVING_STATIONS },
     {
       id: "acceptSameDay",
       label: SAME_DAY_LABEL,
@@ -189,9 +189,9 @@ export const ROUTE_CREATE_FORM: BusinessFormSchema = {
         { id: "projectId", label: "Project", type: "select", required: true, relation: ORGANISATION_MODULE },
         { id: "operatingDate", label: "Operating date", type: "date", required: true, description: "The day it runs, and its service date." },
         { id: "depotId", label: "Depot", type: "select", relation: DEPOTS_MODULE },
-        { id: "unloadingStationId", label: "Unloading station", type: "select", relation: DEPOTS_MODULE },
-        { id: "vehicleId", label: "Vehicle", type: "select", relation: VEHICLES_MODULE },
-        { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE, description: "A route is dispatched to its planned driver." },
+        { id: "unloadingStationId", label: "Unloading station", type: "select", relation: RECEIVING_STATIONS },
+        { id: "vehicleId", label: "Vehicle", type: "select", relation: ROUTE_VEHICLES },
+        { id: "driverId", label: "Driver", type: "select", relation: ROUTE_DRIVERS, description: "A route is dispatched to its planned driver." },
         { id: "note", label: "Note", type: "textarea" },
         {
           id: "acceptSameDay",

@@ -181,6 +181,10 @@ test("a driver works a dispatched route on a phone, through an outage, and every
     await expect(page.getByText("Paused", { exact: true })).toBeHidden()
 
     await page.getByRole("button", { name: "Record unload" }).click()
+    // The route's own station is picked from the start, and none where it names none (#759): never the first in the list.
+    const station = dialog.getByLabel("Unloading station")
+    await expect(station).toHaveValue(route.planned.unloadingStationId ?? "")
+    if (route.planned.unloadingStationId === null) await station.selectOption({ index: 1 })
     await dialog.getByLabel("Net kg").fill("1180")
     await dialog.getByRole("button", { name: "Record unload" }).click()
     await expect(dialog).toBeHidden()

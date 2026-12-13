@@ -384,6 +384,19 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(acceptsNone.errors, [{ path: "unloadingStationId", message: "Glassworks accepts none of this route's waste fractions" }])
       const empty = await fresh({ pickups: [] })
       assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a route with no pickups yet collects nothing a station could refuse")
+      // A station that receives no load is a 409 naming it, after the 400s (#759); one the route already names is not asked again.
+      const setGlassworks = (status: "active" | "seasonal" | "draft" | "closed") =>
+        withCompany(pool.db, a.companyId, (tx: Tx) => tx.update(unloadingStation).set({ status }).where(and(eq(unloadingStation.companyId, a.companyId), eq(unloadingStation.id, glassworks))))
+      const another = await fresh({ pickups: [] })
+      for (const status of ["closed", "draft"] as const) {
+        await setGlassworks(status)
+        const closed = await refused(await command(another.id, "assign", { unloadingStationId: glassworks }), 409)
+        assert.equal(closed.detail, `Glassworks is ${status}; a route empties at a station that is active or seasonal`)
+      }
+      assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "the station a route already names is not a new reference")
+      await setGlassworks("seasonal")
+      assert.equal((await commanded(another.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a seasonal station receives loads")
+      await setGlassworks("active")
 
       const noClass = await refused(await command(seeded.id, "assign", { vehicleId: fleet.vehicles.wh24.id, driverId: fleet.drivers.jonas.id }), 400)
       assert.deepEqual(noClass.errors, [{ path: "driverId", message: "Jonas Lind holds no licence class on record" }])

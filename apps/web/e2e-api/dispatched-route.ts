@@ -37,7 +37,7 @@ export type Route = {
   projectId: string
   operatingDate: string
   serviceDate: string
-  planned: { driverId: string | null; vehicleId: string | null; trailerId: string | null }
+  planned: { driverId: string | null; vehicleId: string | null; trailerId: string | null; unloadingStationId: string | null }
 }
 export type RouteDetail = Route & { pickups: Pickup[] }
 export type GenerationRun = { id: string; status: string; routesCreated: number; routesRefreshed: number; error: string | null }

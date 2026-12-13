@@ -130,7 +130,8 @@ export type MaintenanceOrderStatus = (typeof MAINTENANCE_ORDER_STATUSES)[number]
 // vehicle in the workshop today is planned with for next month, so an
 // allocation or a collection group takes any vehicle not retired, while a
 // route goes out with an active one; a driver is named while active; a
-// warehouse takes and issues stock while active or restricted; an allocation
+// warehouse takes and issues stock while active or restricted; an unloading
+// station receives a load while active or seasonal; an allocation
 // reserves while planned or confirmed, the way the exclusion constraints read
 // it; a decommission reason, a sensor and a maintenance plan are named while
 // active.
@@ -143,6 +144,8 @@ export const ACTIVE_VEHICLE_STATUSES = ["active"] as const satisfies readonly Ve
 export const ACTIVE_DRIVER_STATUSES = ["active"] as const satisfies readonly DriverStatus[]
 /** A warehouse a stock movement arrives at or leaves. */
 export const STOCKING_WAREHOUSE_STATUSES = without(WAREHOUSE_STATUSES, "draft", "closed")
+/** An unloading station a route is planned to empty at or an unload is recorded at: a draft is not open yet, a closed one no longer takes loads. */
+export const RECEIVING_STATION_STATUSES = without(UNLOADING_STATION_STATUSES, "draft", "closed")
 /** An allocation that reserves its vehicle, trailer and driver; `released` reserves nothing, and the exclusion constraints leave out what this leaves out (packages/db `hand-written.test.ts` holds them to it). */
 export const LIVE_ALLOCATION_STATUSES = without(ALLOCATION_STATUSES, "released")
 /** A decommission reason a new decommission gives. */

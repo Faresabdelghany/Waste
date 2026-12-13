@@ -181,7 +181,7 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
         takesPhoto={false}
         onConfirm={(reason, note) => void app.tap({ kind: "report-problem", routeId: detail.id, body: { reason, note: note ?? "" } }).then(confirm("report-problem"))}
       />
-      <UnloadDialog open={dialog === "unload"} onOpenChange={close} me={me} onConfirm={(body) => void app.tap({ kind: "record-unload", routeId: detail.id, body }).then(confirm("record-unload"))} />
+      <UnloadDialog open={dialog === "unload"} onOpenChange={close} me={me} route={detail} onConfirm={(body) => void app.tap({ kind: "record-unload", routeId: detail.id, body }).then(confirm("record-unload"))} />
       <EndRouteDialog open={dialog === "end"} onOpenChange={close} warning={endRouteWarning(detail, state.waiting)} onConfirm={() => void app.tap({ kind: "end-route", routeId: detail.id, body: {} })} />
       <DriverRouteMessages routeId={detail.id} />
     </main>

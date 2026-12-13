@@ -26,7 +26,7 @@
 // `{ routeId, body }` — and `DriverMe` the connected client's start screen,
 // with the three lists its commands pick from (#144): the active vehicles
 // and trailers of the driver profile's project a `start-route` names, and
-// the company's stations that are not closed, with what each accepts, and
+// the company's stations that receive loads, with what each accepts, and
 // its fractions, which a `record-unload` names — narrowed from the rows the
 // synced client reads in its `company` bucket (#104 §3), which a browser
 // has no bucket for.
@@ -285,7 +285,7 @@ export const DriverMe = z.object({
   routes: z.array(Route),
   /** The `active` powered vehicles and trailers of the driver profile's project, by id. */
   vehicles: z.array(DriverVehicle),
-  /** The company's stations that are not `closed`, by id. */
+  /** The company's stations that receive loads, `active` or `seasonal`, by id. */
   unloadingStations: z.array(DriverUnloadingStation),
   /** The company's, by id. */
   wasteFractions: z.array(DriverWasteFraction),
