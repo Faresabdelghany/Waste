@@ -312,7 +312,7 @@ test("a swap is booked through Add stop with its replacement from stock and its 
     expect(received.status(), await received.text()).toBe(201)
     return container
   }
-  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, for the fraction it collects, where it names one (#792) — the seed places its Paper bins under the Cardboard product — and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
+  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, for the fraction it collects, where it names one (#792) — the seed places its Paper bins under the Cardboard product for Cardboard (#797) — and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
   const under = (await (await api.get(`/subscriptions/${servedUnder.subscriptionId}`)).json()) as { productId: string; quantity: number }
   const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null; wasteFractionId: string | null }
   const raised = await api.patch(`/subscriptions/${servedUnder.subscriptionId}`, { data: { quantity: under.quantity + 1 } })
