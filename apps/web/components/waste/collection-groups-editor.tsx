@@ -31,7 +31,10 @@ import {
 } from "@/components/ui/select"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
+import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
+import { groupDriverOptions, groupVehicleOptions } from "@/lib/api/records/collection-group-crew"
+import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
@@ -62,6 +65,7 @@ export function RecordSelect({
   label,
   placeholder,
   records,
+  options,
   value,
   onChange,
   hint,
@@ -69,6 +73,8 @@ export function RecordSelect({
   label: string
   placeholder: string
   records: BusinessRecord[]
+  /** The picks offered, in place of every record by its name: a disabled one says why in its label, and the value held is among them. */
+  options?: readonly BusinessFormOption[]
   value?: string
   onChange: (value: string) => void
   hint?: string
@@ -81,13 +87,13 @@ export function RecordSelect({
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
-          {records.map((record) => (
-            <SelectItem key={record.id} value={record.id}>
-              {record.name}
+          {(options ?? records.map((record): BusinessFormOption => ({ value: record.id, label: record.name }))).map((option) => (
+            <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+              {option.label}
             </SelectItem>
           ))}
           {/* A value no offered row holds — a row of a module not read from the API yet — shows as its id. */}
-          {value && !records.some((record) => record.id === value) && (
+          {value && options === undefined && !records.some((record) => record.id === value) && (
             <SelectItem value={value} className="font-mono text-xs">
               {value}
             </SelectItem>
@@ -538,6 +544,7 @@ export function CollectionGroupsEditor({
   const containers = useModuleRecords("resources", "containers").records
   const vehicles = useModuleRecords("fleet", "vehicles").records
   const drivers = useModuleRecords("fleet", "drivers").records
+  const fractionRecords = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId).records
   const serviceProviders = useModuleRecords("service-providers", "service-providers").records
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId).records
   const projects = useModuleRecords("configure", "organization").records
@@ -716,6 +723,8 @@ export function CollectionGroupsEditor({
           pickableContainers={containers}
           vehicles={vehicles}
           drivers={drivers}
+          fractionRecords={fractionRecords}
+          projectId={projectId}
           serviceProviders={serviceProviders}
           areaId={planningAreaId}
           areaName={areas.find((area) => area.id === planningAreaId)?.name}
@@ -737,6 +746,8 @@ function CollectionGroupSpoke({
   pickableContainers,
   vehicles,
   drivers,
+  fractionRecords,
+  projectId,
   serviceProviders,
   areaId,
   areaName,
@@ -752,6 +763,10 @@ function CollectionGroupSpoke({
   pickableContainers: BusinessRecord[]
   vehicles: BusinessRecord[]
   drivers: BusinessRecord[]
+  /** The master data, whose waste fractions name what a vehicle's compartments carry. */
+  fractionRecords: readonly BusinessRecord[]
+  /** The scheme's project, whose crew alone a group takes (#779). */
+  projectId?: string
   serviceProviders: BusinessRecord[]
   areaId?: string
   areaName?: string
@@ -833,6 +848,8 @@ function CollectionGroupSpoke({
           label="Vehicle"
           placeholder="Select vehicle"
           records={vehicles}
+          // The project's powered vehicles in service, one lacking a compartment for the rule's fractions disabled (#779); the group's own stays.
+          options={groupVehicleOptions(vehicles, projectId, group.vehicleId, group.stopSource === "rule" ? { fractions: group.fractions, fractionRecords } : undefined)}
           value={group.vehicleId}
           onChange={(id) => pick(vehicles, "vehicleId", "vehicleName", id)}
         />
@@ -840,6 +857,7 @@ function CollectionGroupSpoke({
           label="Default driver"
           placeholder="Select driver"
           records={drivers}
+          options={groupDriverOptions(drivers, projectId, group.driverId)}
           value={group.driverId}
           onChange={(id) => pick(drivers, "driverId", "driverName", id)}
         />

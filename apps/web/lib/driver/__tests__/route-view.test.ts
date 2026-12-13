@@ -260,8 +260,10 @@ function sessionOf() {
 }
 
 describe("a read the display cache stands in for (O25 of #290)", () => {
-  test("says it is the server's last answer and when it came, on the phone's clock", () => {
+  test("says it is the server's last answer and when it came, on the project's clock", () => {
     assert.equal(keptNotice("2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Offline copy: the server's answer at 07:42. What you do now is sent when the connection returns.")
+    // The project's clock, not the phone's (#781): Cairo's 10:27, where the phone set to New York said 03:27.
+    assert.equal(keptNotice("2026-12-13T08:27:00.000Z", "Africa/Cairo"), "Offline copy: the server's answer at 10:27. What you do now is sent when the connection returns.")
   })
 })
 

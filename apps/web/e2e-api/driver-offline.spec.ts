@@ -32,6 +32,12 @@ test("a driver reads their route with no signal, marked as the server's last ans
     // The route screen, reached inside the app, is kept by the shell.
     await expect.poll(() => page.evaluate(async (path) => (await caches.match(path)) !== undefined, `/driver/routes/${route.id}`), { timeout: 15_000 }).toBe(true)
 
+    // The Driver App reads its own door alone (#781): an offline reload, whose `/me` cannot be read, asks nothing of the office's modules, offline or once back.
+    const officeReads: string[] = []
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname
+      if (path.startsWith("/waste-api/") && !path.startsWith("/waste-api/driver/") && path !== "/waste-api/me") officeReads.push(path)
+    })
     await context.setOffline(true)
     await page.reload()
     await expect(stops).toHaveCount(count)
@@ -47,6 +53,8 @@ test("a driver reads their route with no signal, marked as the server's last ans
     await page.getByRole("button", { name: "Refresh" }).click()
     await expect(offlineCopy).toHaveCount(0)
     await expect(page.getByRole("status").filter({ hasText: "Can't reach the server" })).toHaveCount(0)
+    await expect(page.getByText(/could not be read from the API/)).toHaveCount(0)
+    expect(officeReads, "the office's modules are never read on the Driver App").toEqual([])
   } finally {
     await context.close()
   }

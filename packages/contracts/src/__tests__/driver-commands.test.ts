@@ -260,9 +260,9 @@ describe("what the door answers and stores", () => {
       { id: THIRD, name: "Sydhavn drop-off", location: POINT, weighbridge: false, wasteFractionIds: [] },
     ]
     const wasteFractions = [{ id: ID, key: "residual", name: "Residual waste" }]
-    const me = { driver, openSession: null, routes: [], vehicles, unloadingStations, wasteFractions }
+    const me = { driver, openSession: null, routes: [], vehicles, unloadingStations, wasteFractions, timezone: "Africa/Cairo" }
     assert.deepEqual(DriverMe.parse(me), me)
-    for (const key of ["routes", "vehicles", "unloadingStations", "wasteFractions"]) {
+    for (const key of ["routes", "vehicles", "unloadingStations", "wasteFractions", "timezone"]) {
       assert.deepEqual(refusal(DriverMe.safeParse({ ...me, [key]: undefined })).map((issue) => issue.path), [key], `${key} is always there, empty or not`)
     }
 
@@ -337,8 +337,9 @@ describe("what the door answers and stores", () => {
       progress: { planned: 1, completed: 0, skipped: 0, failed: 0, total: 1, fraction: 0 },
       ...STAMPS,
     }
-    const detail = { ...route, pickups: [joined], activePlan: null, session: null, sessions: [], unloads: [] }
+    const detail = { ...route, pickups: [joined], activePlan: null, session: null, sessions: [], unloads: [], timezone: "Europe/Copenhagen" }
     assert.deepEqual(DriverRouteDetail.parse(detail), detail)
+    assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, timezone: undefined })).map((issue) => issue.path), ["timezone"], "the route's screen tells its times on its project's clock (#781)")
     assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, pickups: [pickup] })).map((issue) => issue.path).sort(), ["pickups.0.address", "pickups.0.containerLabel", "pickups.0.driverInstructions", "pickups.0.location", "pickups.0.wasteFractionName"], "a bare pickup is the office's shape, not the driver's")
     assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, label: "RC-1043" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }], "the route's own rule holds here too")
   })

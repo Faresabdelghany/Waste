@@ -19,6 +19,8 @@ export default defineConfig([
     "**/test-results/**",
     "**/test-results-api/**",
     "apps/web/next-env.d.ts",
+    // MapLibre's tile worker, copied from the package before every build (#788).
+    "apps/web/public/maplibre/**",
   ]),
 
   // The Next.js app: Next's own core-web-vitals and TypeScript rule sets.

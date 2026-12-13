@@ -4,12 +4,22 @@
 // container of another type, or one more than the quantity on any day of the
 // placement, does not serve under it. A product naming no container type
 // takes any. The rules judge a new issue only: the placements already there
-// stand, though they count against the quantity.
+// stand, though they count against the quantity. A move to another
+// subscription (#771) keeps its placement's fraction, so it is held to the
+// new product's fraction too (#779): a product naming none collects any.
 import type { Period } from "../periods"
 
 /** Whether a product takes a container of the type: any where the product names none. */
 export const productTakes = (productContainerTypeId: string | null | undefined, containerTypeId: string): boolean =>
   productContainerTypeId == null || productContainerTypeId === containerTypeId
+
+/** Whether a product collects the fraction a placement serves: any where the product names none. */
+export const productCollects = (productWasteFractionId: string | null | undefined, wasteFractionId: string): boolean =>
+  productWasteFractionId == null || productWasteFractionId === wasteFractionId
+
+/** What a move of a container to a subscription whose product collects another fraction than its placement serves is told, at the subscription (#779). */
+export const wrongFraction = (named: { product: string; productFraction: string; container: string; containerFraction: string }): string =>
+  `${named.product} collects ${named.productFraction}; ${named.container} is placed for ${named.containerFraction}`
 
 /** What an issue of a container of another type than its subscription's product collects is told, at the subscription. */
 export const wrongContainerType = (named: { product: string; productType: string; container: string; containerType: string }): string =>
