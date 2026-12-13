@@ -11,9 +11,9 @@ import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
 import { subscriptionFormSchema, subscriptionProjectOf } from "../agreements"
 import { CONTAINER_COMMAND_FORMS } from "../containers"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
+import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
-import { NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
+import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
 import { ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM } from "../routes"
 import { SERVING_KEY } from "../../prototype/route-schemes/matching"
 
@@ -253,5 +253,40 @@ describe("a new reference's picker (#746, #748): the form's project's rows, in a
 
   test("a refused subscription is told by what it is, never by the minute it was made", () => {
     assert.equal(subscriptionFormSchema.pendingName, "The new subscription")
+  })
+})
+
+describe("Issue into service's subscription picker (#754)", () => {
+  const project = { projectIds: ["project-cairo"] }
+  const product = (id: string, containerType?: string) => row(id, id, "Active", { ...project, submittedValues: containerType === undefined ? {} : { containerType } })
+  const subscription = (id: string, productId: string, quantity: string) =>
+    row(id, id, "Active", { ...project, recordKind: "Subscription", facts: { Property: "City Stars Mall" }, submittedValues: { productId, quantity } })
+  const serving = (subscriptionId: string, from: string, until: string | null = null) => JSON.stringify({ asOf: "2026-12-13", periods: [{ from, until, areaIds: [], fractions: [], subscriptionId }] })
+  const bin = (id: string, containerType: string, servingAt?: string) => row(id, id, "In service", { ...project, submittedValues: { containerType, ...(servingAt === undefined ? {} : { [SERVING_KEY]: servingAt }) } })
+
+  const products = [product("product-1100", "master-1100"), product("product-any")]
+  const residual = subscription("subscription-residual", "product-1100", "2")
+  const anything = subscription("subscription-any", "product-any", "1")
+  const issuing = bin("container-240", "master-240")
+
+  test("offers only the subscriptions whose product takes the container's type, a product naming none taking any", () => {
+    const offered = issueSubscriptionOptions([residual, anything], { products, containers: [] }, issuing, "project-cairo", "2026-12-13")
+    assert.deepEqual(offered.map((option) => option.value), ["subscription-any"])
+    const big = bin("container-1100", "master-1100")
+    assert.deepEqual(issueSubscriptionOptions([residual, anything], { products, containers: [] }, big, "project-cairo", "2026-12-13").map((option) => option.value), ["subscription-residual", "subscription-any"])
+  })
+
+  test("lists a subscription holding its quantity from the first day disabled, saying why, and offers it again from the day a placement ends", () => {
+    const big = bin("container-1100", "master-1100")
+    const containers = [bin("container-a", "master-1100", serving("subscription-residual", "2026-01-01")), bin("container-b", "master-1100", serving("subscription-residual", "2026-06-01", "2027-01-01"))]
+    const [full] = issueSubscriptionOptions([residual], { products, containers }, big, "project-cairo", "2026-12-13")
+    assert.deepEqual(full, { value: "subscription-residual", label: "subscription-residual · City Stars Mall · full: 2 of 2 in service", disabled: true })
+    const [free] = issueSubscriptionOptions([residual], { products, containers }, big, "project-cairo", "2027-01-01")
+    assert.equal(free.disabled, undefined)
+  })
+
+  test("says why when none takes the container", () => {
+    const field = CONTAINER_COMMAND_FORMS.issue.sections[0].fields.find((candidate) => candidate.id === "subscriptionId")
+    assert.equal(field?.emptyLabel, NO_FITTING_SUBSCRIPTION)
   })
 })

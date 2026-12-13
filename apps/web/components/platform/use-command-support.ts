@@ -33,7 +33,10 @@ import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, Busines
 import { type BusinessRecord, type ModuleLocation, type WorkspaceId } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import type { MasterDataKind } from "@/lib/data/master-data-kinds"
-import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
+import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, stopContainerRows, subscriptionOptions } from "@/lib/data/place-pickers"
+import { PRODUCTS_MODULE } from "@/lib/data/commercial"
+import { dayInTimezone } from "@waste/domain/clock"
+import { isIsoDate } from "@waste/domain/days"
 import { providerTakesNewWork, SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { STOP_AT_CONTAINER } from "@/lib/data/routes"
 import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -112,9 +115,11 @@ export type RelationPickers = {
    * property, a container, a shared point, a vehicle, a trailer, a driver or a
    * depot only of the project the form names (or `projectId`). `opened` is
    * what the dialog opened with, the one value kept offered though no row
-   * holds it (`keptValue`): `{}` for a create.
+   * holds it (`keptValue`): `{}` for a create. `issuing` is the container
+   * Issue into service puts into service, whose subscriptions are the ones
+   * its type and their quantity take (#754).
    */
-  options: (field: BusinessFormField, values: BusinessFormValues, projectId?: string, opened?: BusinessFormValues) => readonly BusinessFormOption[]
+  options: (field: BusinessFormField, values: BusinessFormValues, projectId?: string, opened?: BusinessFormValues, issuing?: BusinessRecord) => readonly BusinessFormOption[]
   /** The timezone of a project, by its web id, as the organisation module holds it. */
   timezoneOf: (projectId: string | undefined) => string | undefined
 }
@@ -132,8 +137,10 @@ export function useRelationPickers(): RelationPickers {
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
   const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
   const providers = useModuleRecords(SERVICE_PROVIDERS_MODULE.workspaceId, SERVICE_PROVIDERS_MODULE.moduleId)
+  const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
   // A role that does not view the organisation picks from `/me`'s projects (Issue #217).
   const meProjects = useMeProjects()
+  const timezoneOf = useProjectTimezoneOf()
   const byKey = new Map([
     [keyOf(ORGANISATION_MODULE), organisation],
     [keyOf(MASTER_DATA_MODULE), master],
@@ -152,7 +159,7 @@ export function useRelationPickers(): RelationPickers {
   // The places module holds the depots and the unloading stations: each field offers its own kind (#179).
   const places = live(depots.records)
   const fleetAndPlaces = { fleet: live(vehicles.records), drivers: live(drivers.records), depots: places.filter(depotAdapter.owns), stations: places.filter(unloadingStationAdapter.owns) }
-  const rowsFor = (field: BusinessFormField, values: BusinessFormValues, projectId?: string): readonly BusinessFormOption[] => {
+  const rowsFor = (field: BusinessFormField, values: BusinessFormValues, projectId?: string, issuing?: BusinessRecord): readonly BusinessFormOption[] => {
     const kind = MASTER_KIND_BY_FIELD[field.id]
     if (kind !== undefined) {
       const project = projectId ?? (typeof values.projectId === "string" ? values.projectId : undefined)
@@ -186,8 +193,13 @@ export function useRelationPickers(): RelationPickers {
     // An inactive provider takes no new work (#739); the one a form opens with stays offered (`options`, below).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SERVICE_PROVIDERS_MODULE)) return live(providers.records).filter((record) => serviceProviderAdapter.owns(record) && providerTakesNewWork(record)).map((record) => optionOf(record, false))
     switch (field.id) {
-      case "subscriptionId":
-        return subscriptionOptions(live(agreements.records), project)
+      case "subscriptionId": {
+        if (issuing === undefined) return subscriptionOptions(live(agreements.records), project)
+        // Issue into service (#754): the subscriptions whose product takes the container's type, a full one disabled saying so, counted from its first day in service — today until one is picked.
+        const timezone = timezoneOf(project)
+        const from = typeof values.validFrom === "string" && isIsoDate(values.validFrom) ? values.validFrom : dayInTimezone(new Date(), timezone ?? "UTC")
+        return issueSubscriptionOptions(live(agreements.records), { products: live(products.records), containers: live(containers.records) }, issuing, project, from)
+      }
       case "projectId":
         return (organisation.notGranted ? meProjects : live(organisation.records).filter((record) => record.id.startsWith("project-"))).map((record) => optionOf(record, false))
       // A warehouse a movement arrives at (#746): the form's project's, active or restricted (`allowedStatuses`).
@@ -203,13 +215,12 @@ export function useRelationPickers(): RelationPickers {
     const record = field.relation === undefined ? undefined : byKey.get(keyOf(field.relation))?.records.find((candidate) => candidate.id === value)
     return record === undefined ? undefined : optionOf(record, true).label
   }
-  const options = (field: BusinessFormField, values: BusinessFormValues, projectId?: string, opened?: BusinessFormValues): readonly BusinessFormOption[] =>
-    keptOptions(field, rowsFor(field, values, projectId), keptValue(field.id, values, opened), nameIn(field))
+  const options = (field: BusinessFormField, values: BusinessFormValues, projectId?: string, opened?: BusinessFormValues, issuing?: BusinessRecord): readonly BusinessFormOption[] =>
+    keptOptions(field, rowsFor(field, values, projectId, issuing), keptValue(field.id, values, opened), nameIn(field))
   // A module the role does not view is nothing to wait for: its picker offers what the person has, and the rest of the form stands (Issue #217).
   const answered = (state: { ready: boolean; notGranted: boolean } | undefined) => state === undefined || state.ready || state.notGranted
   const readyFor = (schema: BusinessFormSchema) =>
     schema.sections.every((section) => section.fields.every((field) => field.relation === undefined || answered(byKey.get(keyOf(field.relation)))))
-  const timezoneOf = useProjectTimezoneOf()
   return { readyFor, options, timezoneOf }
 }
 
