@@ -88,14 +88,19 @@ const KIND = {
 
 const isOwnership = (value: string): value is ContainerOwnership => (CONTAINER_OWNERSHIPS as readonly string[]).includes(value)
 
+/**
+ * The placement a container's record shows: the one in force on the project's
+ * day, the ledger's where that is the one (#776). A container returned with a
+ * last day ahead and issued again from the day after has the ledger on the
+ * booked placement while it still stands where today's serves, so the
+ * ledger's is shown only where none serves today; then the latest.
+ */
 function placementShown(resource: ContainerResource, day: string): ContainerServicePlacement | undefined {
   const serving = resource.assetState?.placementId
-  if (serving) {
-    const found = resource.placements.find((placement) => placement.id === serving)
-    if (found) return found
-  }
+  const ledgers = serving ? resource.placements.find((placement) => placement.id === serving) : undefined
+  if (ledgers !== undefined && servesOn(ledgers, day)) return ledgers
   const latestFirst = [...resource.placements].sort((a, b) => b.validFrom.localeCompare(a.validFrom) || b.id.localeCompare(a.id))
-  return latestFirst.find((placement) => servesOn(placement, day)) ?? latestFirst[0]
+  return latestFirst.find((placement) => servesOn(placement, day)) ?? ledgers ?? latestFirst[0]
 }
 
 const periodOf = (placement: ContainerServicePlacement) => (placement.validTo === null ? `From ${placement.validFrom}, open` : `From ${placement.validFrom} to ${lastDayIn(placement.validTo)}`)
@@ -389,7 +394,9 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
       if (placement.effectiveServiceFrequencyId !== null) facts["Service frequency"] = nameVia(context, "frequency", placement.effectiveServiceFrequencyId)
     }
     if (resource.notes !== null) facts.Notes = resource.notes
-    const place = containerPlace(placement, resource.placements, projectWebId, timezone, context)
+    // The ledger has it out of service — returned or retired, its placement's last day still ahead — so it stands at no place today (#776).
+    const outOfService = state !== null && state.status !== "in-service"
+    const place = containerPlace(placement, resource.placements, projectWebId, timezone, context, { outOfService })
     Object.assign(facts, place.facts)
     return {
       name: resource.label,

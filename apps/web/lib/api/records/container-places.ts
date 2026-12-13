@@ -173,9 +173,17 @@ function areasAt(at: LngLat, projectWebId: string, context: MappingContext): Bus
  * only the name for a place not yet located, and where and from when for one
  * that serves later. `projectWebId` scopes the planning areas: an area is its
  * project's, so another project's outline over the same street is not the
- * container's.
+ * container's. `outOfService` is the ledger's word that it has left: it is
+ * then listed at no place's details, its placement's last day still ahead.
  */
-export function containerPlace(shown: ContainerServicePlacement | undefined, placements: readonly ContainerServicePlacement[], projectWebId: string, timezone: string | undefined, context: MappingContext): ContainerPlace {
+export function containerPlace(
+  shown: ContainerServicePlacement | undefined,
+  placements: readonly ContainerServicePlacement[],
+  projectWebId: string,
+  timezone: string | undefined,
+  context: MappingContext,
+  { outOfService = false }: { outOfService?: boolean } = {},
+): ContainerPlace {
   const day = todayIn(context, timezone)
   // Each placement read through once: its chain, its point and its areas serve its period and, for the one shown, the map's readings.
   const read = new Map(
@@ -211,8 +219,8 @@ export function containerPlace(shown: ContainerServicePlacement | undefined, pla
     // Serving later: where and from when, for the preview's matched rows; the map's readings are today's.
     return { facts: period.from > day ? { "Serves at": `${placeLabel(place, address)} — from ${period.from}` } : {}, values }
   }
-  // The place it serves at today, which the place's own details list it under (#753).
-  const servesAt = { [SERVES_AT_KEY]: place.id }
+  // The place it serves at today, which the place's own details list it under (#753); none while the ledger has it out of service (#776).
+  const servesAt: Record<string, string> = outOfService ? {} : { [SERVES_AT_KEY]: place.id }
   if (point === undefined) return { facts: { "Serves at": `${place.name}, not located yet` }, values: { ...values, ...servesAt } }
   const { latitude, longitude } = point
   const kind = property?.facts["Property type"]

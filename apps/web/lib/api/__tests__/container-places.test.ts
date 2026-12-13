@@ -237,20 +237,6 @@ describe("a container serving nowhere today", () => {
     }
   })
 
-  test("nor one the ledger has in service at another placement than the one in force today: its record shows that one, so its place is not today's", () => {
-    // Returned with a last day ahead, and issued under the point from the day after: the ledger serves the point's placement, which is not in force yet.
-    const container = containerOf("01a0d2a4-a280-7014-8000-000000000012", "BIN-91012")
-    const today = placementOf("01a0d2a4-a280-7015-8000-000000000012", container, atParkvej, "2026-01-01", "2026-10-05")
-    const next = placementOf("01a0d2a4-a280-7015-8000-000000000013", container, atKongens, "2026-10-05", null)
-    const assetState = { status: "in-service" as const, warehouseId: null, placementId: next.id, since: "2026-09-29T08:00:00.000Z", movementId: "01a0d2a4-a280-7030-8000-000000000001" }
-    const record = recordFrom(containerAdapter, { ...container, assetState, placements: [today, next] }, context)
-    assert.equal(record.facts.Placement, "From 2026-10-05, open", "the record shows the placement the ledger serves")
-    assert.equal(record.facts.Property, undefined)
-    assert.equal(record.facts["Shared collection point"], undefined)
-    assert.equal(containerLocation(record, FIXTURE_GAZETTEER), null)
-    assert.deepEqual(readingOf(record), serving({ from: "2026-01-01", until: "2026-10-05", areaIds: [areaId, blockId], place: PARKVEJ, subscriptionId: underParkvej }, { from: "2026-10-05", until: null, areaIds: [], place: KONGENS, subscriptionId: underKongens, shown: true }))
-    assert.equal(record.facts["Serves at"], `${KONGENS} — from 2026-10-05`, "a point by its name and its address")
-  })
 })
 
 describe("a public placement (M12 of #293)", () => {
@@ -294,6 +280,35 @@ describe("what a place is served with (#753)", () => {
     assert.equal(atPoint.submittedValues?.[SERVES_AT_KEY], `shared-point-${kongens.id}`)
     assert.deepEqual([ended.submittedValues?.[SERVES_AT_KEY], ahead.submittedValues?.[SERVES_AT_KEY]], [undefined, undefined], "serving nowhere today")
     assert.deepEqual(containersAt([today, unlocated, atPoint, ended, ahead], PARKVEJ_ID).map((record) => record.name), ["BIN-91101"])
+  })
+
+  test("a container the ledger serves at a booked placement still stands where today's serves, until its last day (#776)", () => {
+    // Returned with its last day tomorrow, and issued under the point from the day after: the ledger names the booked placement.
+    const container = containerOf("01a0d2a4-a280-7014-8000-000000000111", "BIN-91111")
+    const today = placementOf("01a0d2a4-a280-7015-8000-000000000111", container, atParkvej, "2026-01-01", "2026-10-02")
+    const booked = placementOf("01a0d2a4-a280-7015-8000-000000000112", container, atKongens, "2026-10-02", null)
+    const assetState = { status: "in-service" as const, warehouseId: null, placementId: booked.id, since: "2026-09-29T08:00:00.000Z", movementId: "01a0d2a4-a280-7030-8000-000000000001" }
+    const record = recordFrom(containerAdapter, { ...container, assetState, placements: [today, booked] }, context)
+    assert.equal(record.submittedValues?.[SERVES_AT_KEY], PARKVEJ_ID, "listed at the property today")
+    assert.deepEqual(containersAt([record], PARKVEJ_ID).map((row) => row.name), ["BIN-91111"])
+    assert.deepEqual(containersAt([record], `shared-point-${kongens.id}`), [], "not yet at the point")
+    assert.equal(record.facts.Placement, "From 2026-01-01 to 2026-10-01", "the record shows the placement in force today")
+    assert.equal(record.facts.Property, "Parkvej 18")
+    assert.deepEqual(containerLocation(record, FIXTURE_GAZETTEER), { lng: 12.5709, lat: 55.7012 }, "on today's map where it stands")
+    assert.deepEqual(readingOf(record), serving({ from: "2026-01-01", until: "2026-10-02", areaIds: [areaId, blockId], place: PARKVEJ, subscriptionId: underParkvej, shown: true }, { from: "2026-10-02", until: null, areaIds: [], place: KONGENS, subscriptionId: underKongens }))
+    // On the day after, it stands at the point.
+    const tomorrow = recordFrom(containerAdapter, { ...container, assetState, placements: [today, booked] }, { ...context, now: new Date("2026-10-02T12:00:00Z") })
+    assert.equal(tomorrow.submittedValues?.[SERVES_AT_KEY], `shared-point-${kongens.id}`)
+    assert.equal(tomorrow.facts.Placement, "From 2026-10-02, open")
+  })
+
+  test("a container the ledger has back in a warehouse is listed at no place, its placement's last day still ahead (#776)", () => {
+    const container = containerOf("01a0d2a4-a280-7014-8000-000000000113", "BIN-91113")
+    const ending = placementOf("01a0d2a4-a280-7015-8000-000000000113", container, atParkvej, "2026-01-01", "2026-10-01")
+    const assetState = { status: "in-warehouse" as const, warehouseId: null, placementId: ending.id, since: "2026-09-30T08:00:00.000Z", movementId: "01a0d2a4-a280-7030-8000-000000000002" }
+    const record = recordFrom(containerAdapter, { ...container, assetState, placements: [ending] }, context)
+    assert.equal(record.submittedValues?.[SERVES_AT_KEY], undefined)
+    assert.deepEqual(containersAt([record], PARKVEJ_ID), [])
   })
 
   test("a property's Services are the subscriptions in force there, read from the agreements module", () => {
