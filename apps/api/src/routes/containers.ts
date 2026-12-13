@@ -155,7 +155,7 @@ type PlacementRow = Pick<
   Exclude<keyof typeof placementColumns, "effectiveServiceFrequencyId">
 > & { effectiveServiceFrequencyId: string | null }
 
-function placementOf(row: PlacementRow): ContainerServicePlacement {
+export function placementOf(row: PlacementRow): ContainerServicePlacement {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -215,7 +215,7 @@ function placementsFrom(tx: Tx, companyId: string) {
 const servedPeriod = (row: { subscriptionValidFrom: string | null; subscriptionValidTo: string | null }): Period | null =>
   row.subscriptionValidFrom === null ? null : { validFrom: row.subscriptionValidFrom, validTo: row.subscriptionValidTo }
 
-const {
+export const {
   scope: placementScope,
   noSuch: noSuchPlacement,
   get: getPlacement,

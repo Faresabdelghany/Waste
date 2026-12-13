@@ -91,6 +91,7 @@ import { sharedCollectionPointRoutes } from "./routes/shared-collection-points"
 import { siteVisitRoutes } from "./routes/site-visits"
 import { stockBalanceRoutes } from "./routes/stock-balances"
 import { stopMoveRoutes } from "./routes/stop-moves"
+import { subscriptionMoveRoutes } from "./routes/subscription-moves"
 import { subscriptionPauseRoutes } from "./routes/subscription-pauses"
 import { tankRoutes } from "./routes/tanks"
 import { ticketChargeRoutes } from "./routes/ticket-charges"
@@ -142,6 +143,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,
+  subscriptionMoveRoutes,
   planningAreaRoutes,
   collectionCalendarRoutes,
   holidayListRoutes,

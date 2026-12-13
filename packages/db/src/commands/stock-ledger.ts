@@ -581,9 +581,9 @@ function requireStartsWithin(served: Period, validFrom: string): void {
  * product naming a container type takes a container of that type alone,
  * refused at `subscriptionId`; a product naming none takes any. Read
  * unlocked, beside the other values' checks, since a type is not what two
- * issues race over.
+ * issues race over. A move to another subscription (#771) is held to it too.
  */
-async function requireFitsProduct(tx: Tx, within: { companyId: string; projectId: string }, into: ContainerRef, subscriptionId: string): Promise<void> {
+export async function requireFitsProduct(tx: Tx, within: { companyId: string; projectId: string }, into: ContainerRef, subscriptionId: string): Promise<void> {
   const [sold] = await tx
     .select({ product: product.name, productTypeId: product.containerTypeId, productType: containerType.name })
     .from(subscription)
@@ -607,9 +607,10 @@ async function requireFitsProduct(tx: Tx, within: { companyId: string; projectId
  * the placement it opens, no day from its first holds more of the
  * subscription's containers than the quantity. Read under the subscription's
  * lock, so two issues into the last place are judged one after the other.
- * The placements already over the quantity stand, and count.
+ * The placements already over the quantity stand, and count. A move to
+ * another subscription (#771) is held to it too, under the same lock.
  */
-async function requireRoom(tx: Tx, companyId: string, subscriptionId: string, validFrom: string): Promise<void> {
+export async function requireRoom(tx: Tx, companyId: string, subscriptionId: string, validFrom: string): Promise<void> {
   const [held] = await tx
     .select({ quantity: subscription.quantity })
     .from(subscription)

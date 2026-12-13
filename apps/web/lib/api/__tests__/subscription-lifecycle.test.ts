@@ -17,6 +17,7 @@ import {
   CANCEL_PAUSE,
   CHANGE_NAMES_NOTHING,
   CHANGE_SERVICE,
+  MOVE_CONTAINERS,
   MOVE_PAUSE,
   PAUSE,
   pauseOutlasts,
@@ -144,5 +145,28 @@ describe("a termination", () => {
     const outcome = await actOnRecord(clientOver(fetch), agreementsModule, current, subscriptionRecord, PAUSE, { from: "2026-11-02", lastDay: "" }, { state, now: NOW })
     if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Paused from: Begins today or later")
     else assert.fail(outcome.kind)
+  })
+})
+
+describe("a bulk move to another subscription (#771)", () => {
+  const TARGET = "01a0d2a4-a280-7013-8000-000000000009"
+  const answer = { placements: [] }
+
+  test("is the move-containers command on the subscription or the agreement: the subscription by its server id and the first day under it", async () => {
+    const fromSubscription = await act(subscriptionRecord, MOVE_CONTAINERS, { from: "2026-12-14", toSubscriptionId: `subscription-${TARGET}` }, answer)
+    assert.deepEqual(sent(fromSubscription.calls), [["POST", `/subscriptions/${subscription.id}/move-containers`, { subscriptionId: TARGET, on: "2026-12-14" }]])
+    assert.deepEqual(fromSubscription.outcome, { kind: "done", answer })
+    const fromAgreement = await act(agreementRecord, MOVE_CONTAINERS, { from: "2026-12-14", toSubscriptionId: `subscription-${TARGET}` }, answer)
+    assert.deepEqual(sent(fromAgreement.calls), [["POST", `/agreements/${agreement.id}/move-containers`, { subscriptionId: TARGET, on: "2026-12-14" }]])
+  })
+
+  test("is refused at its field before the API sees it, and the API's refusal is told by the form's fields", async () => {
+    const undated = await act(subscriptionRecord, MOVE_CONTAINERS, { toSubscriptionId: `subscription-${TARGET}` }, answer)
+    assert.equal(undated.calls.length, 0)
+    const unpicked = await act(subscriptionRecord, MOVE_CONTAINERS, { from: "2026-12-14" }, answer)
+    assert.equal(unpicked.outcome.kind === "refused" ? problemSentence(unpicked.outcome.problem) : unpicked.outcome.kind, "New subscription: Pick a subscription the API holds")
+    const { fetch } = scripted([() => problem(400, BODY_INVALID, [{ path: "subscriptionId", message: "Not at the place BIN-0003 serves; a container that changes place is returned and issued again" }])])
+    const outcome = await actOnRecord(clientOver(fetch), agreementsModule, current, subscriptionRecord, MOVE_CONTAINERS, { from: "2026-12-14", toSubscriptionId: `subscription-${TARGET}` }, { state, now: NOW })
+    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, "New subscription: Not at the place BIN-0003 serves; a container that changes place is returned and issued again")
   })
 })

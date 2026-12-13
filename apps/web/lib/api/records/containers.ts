@@ -38,7 +38,7 @@
 // lends its id: a server container is `asset-<uuid>` from the start, the
 // API's id the handle the schemes' groups name it by (the plan on #81,
 // fixture ids (b)).
-import type { Container, ContainerOwnership, ContainerServicePlacement } from "@waste/contracts/containers"
+import type { Container, ContainerOwnership, ContainerServicePlacement, SubscriptionMove } from "@waste/contracts/containers"
 import type { StockMovement } from "@waste/contracts/stock"
 import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import { WAREHOUSE_WITH_A_STOCK_PLACE } from "@waste/domain/resources/asset-state"
@@ -316,6 +316,23 @@ export const CONTAINER_COMMANDS = {
     if (validFrom === undefined || !ISO_DAY.test(validFrom)) return refusal("validFrom", "Give the first day it serves")
     return bodyOf(publicly ? { sharedCollectionPointId: served } : { subscriptionId: served }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
   }, labelsOf("issue")),
+  // On under another subscription where it stands (#771): its placement ends on the day and goes on under the new one, with no
+  // movement, so the ledger is not read again.
+  moveSubscription: {
+    toBody: (input, _record, context) => {
+      const subscriptionId = inputReference(input, "toSubscriptionId", "subscription", context, KIND.subscription)
+      if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription the API holds")
+      const on = said(input, "from")
+      if (on === undefined || !ISO_DAY.test(on)) return refusal("from", "Give the first day under the new subscription")
+      return { subscriptionId, on } satisfies SubscriptionMove
+    },
+    labels: formLabels(CONTAINER_COMMAND_FORMS.moveSubscription, { subscriptionId: "toSubscriptionId", on: "from" }),
+    run: async (client, serverId, body) => {
+      await command<ContainerServicePlacement>(client, `/containers/${serverId}/subscription-move`, body)
+      return readBack(client, serverId)
+    },
+    refused: (record) => `${record.name} was not moved to another subscription`,
+  },
 } satisfies Record<string, RecordCommand<ContainerResource>>
 
 export type ContainerCommand = keyof typeof CONTAINER_COMMANDS
