@@ -9,7 +9,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { ContainerType, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
-import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
+import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, SubscriptionMove, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
 import type { Project } from "@waste/contracts/organisation"
 import { Adjust, Decommission, Receive, Return, Transfer, type DecommissionReason, type StockMovement } from "@waste/contracts/stock"
 import { WAREHOUSE_WITH_A_STOCK_PLACE } from "@waste/domain/resources/asset-state"
@@ -341,8 +341,21 @@ describe("the container's commands", () => {
 
   const bodyFor = (name: string, input: Record<string, unknown>, row: BusinessRecord = record) => containerAdapter.commands?.[name]?.toBody?.(input, row, context())
 
-  test("the container has the ledger's five commands and the one door into service", () => {
-    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "receive", "return", "transfer"])
+  test("the container has the ledger's five commands, the one door into service and the move to another subscription (#771)", () => {
+    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "moveSubscription", "receive", "return", "transfer"])
+  })
+
+  test("a move to another subscription posts the subscription and the day to the container's path, then reads the row back, and names no ledger: nothing moved (#771)", async () => {
+    const { fetch, calls } = scripted([() => json({ id: "01a0d2a4-a280-7015-8000-000000000009" }, 201), () => json(bin91007), () => pageOf([])])
+    const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "moveSubscription", { from: "2026-12-14", toSubscriptionId: `subscription-${subscriptionId}` }, options)
+    assert.deepEqual(
+      calls.map((call) => `${call.init.method} ${call.url}`),
+      [`POST http://api.test/containers/${bin91007.id}/subscription-move`, `GET http://api.test/containers/${bin91007.id}`, `GET http://api.test/placements?limit=200&containerId=${bin91007.id}`],
+    )
+    assert.deepEqual(bodyOf(calls[0]), { subscriptionId, on: "2026-12-14" })
+    assert.ok(SubscriptionMove.safeParse(bodyOf(calls[0])).success)
+    assert.equal(outcome.kind, "done")
+    assert.equal(containerAdapter.commands?.moveSubscription?.touches, undefined)
   })
 
   test("receive posts the warehouse to the container's command path, then the row is read back with the ledger's reading", async () => {
@@ -360,9 +373,9 @@ describe("the container's commands", () => {
     assert.equal(outcome.record.status, "In warehouse")
   })
 
-  test("every command names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
+  test("every command but the move to another subscription names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
     const ledger = moduleKeyOf(INVENTORY_MODULE.workspaceId, INVENTORY_MODULE.moduleId)
-    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) assert.deepEqual(command.touches, [ledger], name)
+    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) if (name !== "moveSubscription") assert.deepEqual(command.touches, [ledger], name)
     const { fetch } = scripted([() => json(movement, 201), () => json(received), () => pageOf([])])
     const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "receive", { warehouseId: nordhavn.webId }, options)
     assert.equal(outcome.kind, "done")

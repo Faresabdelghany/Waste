@@ -11,6 +11,7 @@ GET /agreements listAgreements bearer 200 400 401 403
 POST /agreements createAgreement bearer 201+Location 400 401 403 409
 GET /agreements/{id} getAgreement bearer 200 400 401 403 404
 PATCH /agreements/{id} patchAgreement bearer 200 400 401 403 404 409
+POST /agreements/{id}/move-containers moveAgreementContainers bearer 200 400 401 403 404 409
 GET /agreements/{id}/subscriptions listAgreementSubscriptions bearer 200 400 401 403 404
 POST /agreements/{id}/subscriptions createSubscription bearer 201+Location 400 401 403 404 409
 POST /agreements/{id}/terminate terminateAgreement bearer 200 400 401 403 404 409
@@ -94,6 +95,7 @@ GET /containers/{id}/movements listContainerMovements bearer 200 400 401 403 404
 POST /containers/{id}/placements createPlacement bearer 201+Location 400 401 403 404 409
 POST /containers/{id}/receive receiveContainer bearer 201 400 401 403 404 409
 POST /containers/{id}/return returnContainer bearer 201 400 401 403 404 409
+POST /containers/{id}/subscription-move moveContainerToSubscription bearer 201+Location 400 401 403 404 409
 POST /containers/{id}/transfer transferContainer bearer 201 400 401 403 404 409
 GET /contaminant-codes listContaminantCodes bearer 200 400 401 403
 POST /contaminant-codes createContaminantCode bearer 201+Location 400 401 403 409
@@ -456,6 +458,7 @@ GET /subscriptions listSubscriptions bearer 200 400 401 403
 GET /subscriptions/{id} getSubscription bearer 200 400 401 403 404
 PATCH /subscriptions/{id} patchSubscription bearer 200 400 401 403 404 409
 POST /subscriptions/{id}/change changeSubscription bearer 201+Location 400 401 403 404 409
+POST /subscriptions/{id}/move-containers moveSubscriptionContainers bearer 200 400 401 403 404 409
 POST /subscriptions/{id}/pauses pauseSubscription bearer 201+Location 400 401 403 404 409
 GET /tank-installations listTankInstallations bearer 200 400 401 403
 POST /tank-installations createTankInstallation bearer 201+Location 400 401 403 409
