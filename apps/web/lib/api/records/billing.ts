@@ -428,6 +428,24 @@ export function billingRunBody(values: BusinessFormValues, resolve: Resolver = N
   return { projectId, periodFrom, periodTo, ...(note === undefined ? {} : { note }) }
 }
 
+/**
+ * Run billing's Last day judged as the form is checked (#768): a period
+ * ending after the picked project's today, `todayOf` it on the project's own
+ * clock, is the API's refusal told at the field, naming that today and the
+ * project, before Preview sends anything. Nothing while either is unpicked.
+ */
+export function periodEndRefusal(values: BusinessFormValues, resolve: Resolver, todayOf: (projectWebId: string) => string): Record<string, string> {
+  const record = { submittedValues: values } as BusinessRecord
+  const projectWebId = typed(record, "projectId")
+  const periodTo = typed(record, "periodTo")
+  if (projectWebId === undefined || periodTo === undefined) return {}
+  const today = todayOf(projectWebId)
+  if (periodTo <= today) return {}
+  const serverId = resolve.serverIdOf(projectWebId)
+  const project = serverId === undefined ? undefined : resolve.byServerId(serverId)?.name
+  return { periodTo: `${PERIOD_ENDS_BY_TODAY} (${today}${project === undefined ? "" : ` in ${project}`})` }
+}
+
 /** `POST /billing-runs/preview`: what a run over the period would do — the counts, the totals per currency, the payers it would exclude — writing nothing. */
 export function previewBillingRun(client: Client, body: BillingRunCreate): Promise<BillingRunPreview> {
   return command<BillingRunPreview>(client, "/billing-runs/preview", body)

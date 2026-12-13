@@ -49,7 +49,7 @@ import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, webIdOf } from "@/lib/records/fields"
-import { billingRunBody, billingRunDetail, billingRunInvoices, eventCommandsOffered, eventPricedByList, eventQuestion, exclusionWords, deliveryLine, invoiceDeliveries, invoiceDetail, invoiceDocument, previewBillingRun, resendInvoice } from "@/lib/api/records/billing"
+import { billingRunBody, billingRunDetail, billingRunInvoices, eventCommandsOffered, eventPricedByList, eventQuestion, exclusionWords, deliveryLine, invoiceDeliveries, invoiceDetail, invoiceDocument, periodEndRefusal, previewBillingRun, resendInvoice } from "@/lib/api/records/billing"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { paymentsOfInvoice } from "@/lib/api/records/payments"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
@@ -198,6 +198,9 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
       .finally(() => setBusy(false))
   }
 
+  // Last day past the picked project's today is told at the field, as the API would refuse it (#768).
+  const periodEnd = (current: BusinessFormValues) => periodEndRefusal(blankNone(current), resolve, (projectWebId) => dayIn(new Date(), pickers.timezoneOf(projectWebId)))
+
   const runIt = () => {
     if (busy || preview === null) return
     const record = createBillingRunRecord(values, Date.now())
@@ -224,7 +227,7 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
         {label}
       </Button>
       {step === "period" && (
-        <BusinessRecordFormDialog schema={RUN_BILLING_FORM} open onOpenChange={(isOpen) => !isOpen && setStep("closed")} onSubmit={ask} relationOptions={(field, current) => pickers.options(field, current, undefined, values)} initialValueOverrides={values} />
+        <BusinessRecordFormDialog schema={RUN_BILLING_FORM} open onOpenChange={(isOpen) => !isOpen && setStep("closed")} onSubmit={ask} validateValues={periodEnd} relationOptions={(field, current) => pickers.options(field, current, undefined, values)} initialValueOverrides={values} />
       )}
       {step === "preview" && preview !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && !busy && setStep("closed")}>
