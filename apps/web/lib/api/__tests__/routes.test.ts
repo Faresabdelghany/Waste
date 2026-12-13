@@ -26,7 +26,7 @@ import { driverAdapter, vehicleAdapter } from "../records/fleet"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { depotAdapter, unloadingStationAdapter } from "../records/places"
-import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignTrailerOptions, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
+import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignDriverOptions, assignTrailerOptions, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
@@ -526,6 +526,33 @@ describe("the route's commands", () => {
     assert.deepEqual(assignVehicleOptions(options, vehicles, [{ ...stop, status: "completed" as const }]), options, "a stop done is not the vehicle's to serve")
   })
 
+  test("Assign marks a driver whose shift does not hold the route's planned day, saying how, and keeps them pickable (#769)", () => {
+    const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
+    const late = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000004", name: "Omar Farouk", shift: { from: "14:00", to: "22:00", breakMinutes: null, breakWindow: null } }, fleetContext)
+    const early = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000005", name: "Ahmed Hassan", shift: { from: "06:00", to: "14:00", breakMinutes: 30, breakWindow: null } }, fleetContext)
+    const short = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000006", name: "Sara Nabil", shift: { from: "08:00", to: "09:00", breakMinutes: null, breakWindow: null } }, fleetContext)
+    const drivers = [madsRecord, late, early, short]
+    const options = drivers.map((driver) => ({ value: driver.id, label: `${driver.name} · Active` }))
+    const route = { submittedValues: { plannedStartTime: "07:00" } }
+    // Its driver's 30 min break is in the measured 2 h 59 min, so the work is 2 h 29 min before any other driver's break.
+    const day = { shift: { from: "06:00", to: "14:00", breakMinutes: 30, breakWindow: null }, startsAt: "07:00", workSeconds: 2 * 3600 + 59 * 60, overShiftSeconds: 0 }
+    const offered = assignDriverOptions(options, drivers, route, day)
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [options[0].label, false],
+        [`${options[1].label} — shift 14:00–22:00, outside the route's 07:00–09:29`, false],
+        [options[2].label, false],
+        [`${options[3].label} — shift 08:00–09:00, starting 1 h 00 min into and ending 29 min before the end of the route's 07:00–09:29`, false],
+      ],
+      "no shift, or one that holds the day with its own break, is not marked; a mark never disables",
+    )
+    const unplanned = assignDriverOptions(options, drivers, { submittedValues: {} }, day)
+    assert.equal(unplanned[1].label, options[1].label, "without a planned start the route leaves at the driver's shift's start")
+    assert.deepEqual(assignDriverOptions(options, drivers, route, { ...day, workSeconds: null, overShiftSeconds: null }), options, "nothing is judged before a Plan is measured")
+    assert.deepEqual(assignDriverOptions(options, drivers, route, undefined), options, "nor before the route is read")
+  })
+
   test("Assign lists a trailer the driver's licence does not cover behind the vehicle disabled, in the API's words, judged on the form's driver and vehicle (#756)", () => {
     const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
     const omar = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000003", name: "Omar Farouk", licenceClass: "c" }, fleetContext)
@@ -723,6 +750,14 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
     assert.deepEqual([within.facts.Shift, within.facts["Shift check"]], ["07:00–15:00", "Within the shift: 1 h 00 min of work from 07:00"])
     const unmeasured = recordFrom(routeAdapter, detailOf(planned, { shift: { shift, startsAt: "07:00", workSeconds: null, overShiftSeconds: null } }), context())
     assert.deepEqual([unmeasured.facts.Shift, unmeasured.facts["Shift check"]], ["07:00–15:00 · 30 min break 11:00–12:30", undefined], "no verdict before a Plan is measured")
+    // Where the work lies against the shift (#769): before it, outside it, or on both sides of it.
+    const afternoon = { from: "14:00", to: "22:00", breakMinutes: null, breakWindow: null }
+    const before = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "07:00", workSeconds: 8_940, overShiftSeconds: 25_200 } }), context())
+    assert.equal(before.facts["Shift check"], "Outside the shift (14:00–22:00): 2 h 29 min of work from 07:00 to 09:29", "work ending before the shift is not over it")
+    const early = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "13:00", workSeconds: 7_200, overShiftSeconds: 3_600 } }), context())
+    assert.equal(early.facts["Shift check"], "Starts 1 h 00 min before the shift: 2 h 00 min of work from 13:00")
+    const both = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "13:00", workSeconds: 36_000, overShiftSeconds: 7_200 } }), context())
+    assert.equal(both.facts["Shift check"], "Starts 1 h 00 min before the shift and runs 1 h 00 min past its end: 10 h 00 min of work from 13:00")
     const none = recordFrom(routeAdapter, detailOf(planned), context())
     assert.deepEqual([none.facts.Shift, none.facts["Shift check"]], [undefined, undefined])
   })

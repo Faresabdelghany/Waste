@@ -62,6 +62,7 @@ import { combinationOf, isLicenceClassToken, licenceRefusal, licenceSentence } f
 import type { LicenceClass } from "@waste/domain/resources/vocabulary"
 import { THE_OPERATING_DATE } from "@waste/domain/execution/commands"
 import { isIsoDate } from "@waste/domain/days"
+import { departureOf, fitsShift, shiftFit, type DriverShift, type ShiftFit } from "@waste/domain/execution/shift"
 import { loadsWaste } from "@waste/domain/execution/workload"
 import type { PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { count } from "@waste/domain/text"
@@ -85,7 +86,7 @@ import { compartmentsOfRecord } from "./fleet"
 import { serviceProviderAdapter } from "./organisation"
 import { projectServerIdOf, referenced, refusal, unloadingStationAdapter, warehouseAdapter } from "./places"
 import { nameVia, referencedServerId, webIdVia, type ReferenceRule } from "./references"
-import { shiftFact } from "./time-windows"
+import { shiftFact, shiftOf } from "./time-windows"
 
 /**
  * How far back the routes and their stops are read: a window from this many
@@ -678,18 +679,65 @@ export const STOP_WARNING_SENTENCES: Readonly<Record<PlanStopWarning, string>> =
 }
 
 /**
+ * Where a planned day lies against a shift (#769), as a sentence: outside it
+ * where no minute of the work falls inside the shift, else how long before
+ * its start the work begins and how long past its end it runs — "Over
+ * shift" for work past the end alone — and within it otherwise.
+ */
+export function shiftFitWords(fit: ShiftFit, shift: Pick<DriverShift, "from" | "to">): string {
+  if (fit.outside) return `Outside the shift (${shift.from}–${shift.to})`
+  const early = fit.earlySeconds > 0 ? `Starts ${formatDuration(fit.earlySeconds)} before the shift` : undefined
+  if (fit.lateSeconds === 0) return early ?? "Within the shift"
+  return early === undefined ? `Over shift by ${formatDuration(fit.lateSeconds)}` : `${early} and runs ${formatDuration(fit.lateSeconds)} past its end`
+}
+
+/**
  * A route's day against its planned driver's shift (O14 of #290), as its
- * facts say it: the shift, and the server's over-shift verdict — within it,
- * or how far the planned day runs outside it — once a Plan is measured.
- * Neither for a driver without a shift on record.
+ * facts say it: the shift, and where the planned day lies against it —
+ * within it, outside it, starting before it or running past its end (#769)
+ * — once a Plan is measured. Neither for a driver without a shift on record.
  */
 export function shiftFacts(day: RouteShift): Record<string, string> {
   if (day.shift === null) return {}
   const facts: Record<string, string> = { Shift: shiftFact(day.shift) }
   if (day.overShiftSeconds === null || day.workSeconds === null) return facts
-  const planned = `${formatDuration(day.workSeconds)} of work from ${day.startsAt ?? day.shift.from}`
-  facts["Shift check"] = day.overShiftSeconds > 0 ? `Over shift by ${formatDuration(day.overShiftSeconds)}: ${planned}` : `Within the shift: ${planned}`
+  const startsAt = day.startsAt ?? day.shift.from
+  const fit = shiftFit(day.shift, startsAt, day.workSeconds)
+  facts["Shift check"] = `${shiftFitWords(fit, day.shift)}: ${formatDuration(day.workSeconds)} of work from ${startsAt}${fit.outside ? ` to ${fit.endsAt}` : ""}`
   return facts
+}
+
+/** How a shift misses a planned day, as Assign's driver picker says it after the shift: "outside", "ending 1 h 00 min into", "starting 30 min after"… */
+function shiftMissWords(fit: ShiftFit): string {
+  if (fit.outside) return "outside"
+  const parts = [fit.earlySeconds > 0 ? `starting ${formatDuration(fit.earlySeconds)} into` : undefined, fit.lateSeconds > 0 ? `ending ${formatDuration(fit.lateSeconds)} before the end of` : undefined]
+  return parts.filter((part) => part !== undefined).join(" and ")
+}
+
+/**
+ * Assign's drivers judged against the route's planned day (#769): a driver
+ * whose shift does not hold it is listed with why — `Omar Farouk — shift
+ * 14:00–22:00, outside the route's 07:00–09:29` — and stays selectable,
+ * since the shift's end is never a bound (the API plans such a route and
+ * tells it, `routeShift`) and the office may know better. The route leaves
+ * at its planned start, else the driver's shift's start, and works what its
+ * read measured less its driver's break, plus the picked driver's. Nothing
+ * is judged without a measured Plan, nor for a driver without a shift.
+ */
+export function assignDriverOptions(options: readonly BusinessFormOption[], drivers: readonly BusinessRecord[], route: Pick<BusinessRecord, "submittedValues">, day: RouteShift | undefined): BusinessFormOption[] {
+  if (day === undefined || day.workSeconds === null) return [...options]
+  const work = day.workSeconds - (day.shift?.breakMinutes ?? 0) * 60
+  const plannedStart = typed(route, "plannedStartTime") ?? null
+  const byId = new Map(drivers.map((driver) => [driver.id, driver]))
+  return options.map((option) => {
+    const driver = byId.get(option.value)
+    const shift = driver === undefined ? null : shiftOf(driver)
+    if (shift === null || isLocalRefusal(shift)) return option
+    const startsAt = departureOf(plannedStart, shift) ?? shift.from
+    const fit = shiftFit(shift, startsAt, work + (shift.breakMinutes ?? 0) * 60)
+    if (fitsShift(fit)) return option
+    return { ...option, label: `${option.label} — shift ${shift.from}–${shift.to}, ${shiftMissWords(fit)} the route's ${startsAt}–${fit.endsAt}` }
+  })
 }
 
 /**
