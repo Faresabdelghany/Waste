@@ -16,7 +16,7 @@ import { isTrailerRecord } from "@/lib/modules/fleet"
 import { statusToken, typed } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
 import { containerServesAhead, servingReadingOf } from "@/lib/prototype/route-schemes/matching"
-import { peakInForce, productTakes } from "@waste/domain/registry/subscription-fit"
+import { peakInForce, productCollects, productTakes } from "@waste/domain/registry/subscription-fit"
 
 import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormValues, BusinessRelationTarget } from "./business-form-types"
@@ -82,14 +82,27 @@ function subscriptionLabel(record: BusinessRecord): string {
 export const fullLabel = (inService: number, quantity: number) => `full: ${inService} of ${quantity} in service`
 
 /**
+ * Whether a subscription's product takes a container of the type and
+ * collects the fraction (#754, #779, #792), as the API judges an issue and a
+ * move: a product naming neither takes any, one the store holds no product of
+ * is offered for the API to judge, and so is a type or a fraction not known.
+ */
+export function productFits(subscription: BusinessRecord, products: readonly BusinessRecord[], containerType: string | undefined, fraction: string | undefined): boolean {
+  const productId = typed(subscription, "productId")
+  const sold = productId === undefined ? undefined : products.find((candidate) => candidate.id === productId)
+  if (sold === undefined) return true
+  return (containerType === undefined || productTakes(typed(sold, "containerType") ?? null, containerType)) && (fraction === undefined || productCollects(typed(sold, "wasteFraction") ?? null, fraction))
+}
+
+/**
  * The subscriptions Issue into service offers a container (#754), as the API
- * judges them: the project's, whose product takes the container's type — a
- * product naming none takes any, and one the role reads no product of is
- * offered for the API to judge — and, of those, the ones already holding
- * their quantity from `from` on listed but disabled, saying so. The
- * containers in service are counted off the other containers' serving
- * (`SERVING_KEY`), the placements the store read, at the fullest day from
- * `from` (`peakInForce`, the API's own count).
+ * judges them: the project's, whose product takes the container's type and
+ * collects the fraction the form picks (#792) — a product naming none takes
+ * any, and one the role reads no product of is offered for the API to judge —
+ * and, of those, the ones already holding their quantity from `from` on
+ * listed but disabled, saying so. The containers in service are counted off
+ * the other containers' serving (`SERVING_KEY`), the placements the store
+ * read, at the fullest day from `from` (`peakInForce`, the API's own count).
  */
 export function issueSubscriptionOptions(
   records: readonly BusinessRecord[],
@@ -97,16 +110,12 @@ export function issueSubscriptionOptions(
   issuing: BusinessRecord,
   projectId: string | undefined,
   from: string,
+  fraction?: string,
 ): BusinessFormOption[] {
   const containerType = typed(issuing, "containerType")
-  const productTypeOf = (subscription: BusinessRecord) => {
-    const productId = typed(subscription, "productId")
-    const product = productId === undefined ? undefined : read.products.find((candidate) => candidate.id === productId)
-    return product === undefined ? undefined : (typed(product, "containerType") ?? null)
-  }
   const servings = read.containers.filter((record) => record.id !== issuing.id).flatMap((record) => servingReadingOf(record)?.periods ?? [])
   return subscriptionsOf(records, projectId)
-    .filter((subscription) => containerType === undefined || productTakes(productTypeOf(subscription), containerType))
+    .filter((subscription) => productFits(subscription, read.products, containerType, fraction === "" ? undefined : fraction))
     .map((subscription) => {
       const option = optionOf(subscription, subscriptionLabel(subscription))
       const quantity = Number(typed(subscription, "quantity") ?? "1")

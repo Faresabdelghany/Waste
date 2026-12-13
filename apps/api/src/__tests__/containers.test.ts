@@ -658,6 +658,33 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       // A product naming no container type takes any: the suite's own subscriptions place 240 L bins under products that name none.
       assert.equal((await place(await stocked("BIN-3484"))).subscriptionId, subscribed.id)
     })
+
+    test("holds the fraction it names to its subscription's product, refusing at the subscription in the move's sentence (#792)", async () => {
+      const paper = await create(olivia, "/waste-fractions", { key: "paper", name: "Paper" }, WasteFraction)
+      const paperCollection = await create(
+        olivia,
+        "/products",
+        { projectId: a.projects.copenhagen.id, name: "Paper collection", kind: "container-collection", unit: "pickup", serviceFrequencyId: weekly.id, wasteFractionId: paper.id, status: "active" },
+        Product,
+      )
+      const customer = await create(olivia, "/customers", { kind: "organisation", name: "Paper Office" }, Customer)
+      const office = await property(a.projects.copenhagen.id, "Paper Office", "Østerbrogade 9, 2100 København Ø")
+      const forPaper = await subscribeTo(await agreement("AGR-3410", a.projects.copenhagen.id, customer.id), paperCollection.id, office.id, 2)
+
+      const into = await stocked("BIN-3485")
+      const wrong = await refused(
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: forPaper.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        400,
+      )
+      assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: "Paper collection collects Paper; BIN-3485 is placed for Residual waste" }])
+      assert.deepEqual((await placements(olivia, `?containerId=${into.id}`)).items, [], "nothing was written")
+      assert.equal((await one(olivia, into.id)).assetState?.status, "in-warehouse", "nor issued")
+
+      const placed = await place(into, { subscriptionId: forPaper.id, wasteFractionId: paper.id })
+      assert.deepEqual([placed.subscriptionId, placed.wasteFractionId], [forPaper.id, paper.id], "a placement of the fraction the product collects is taken")
+      // A product naming no fraction collects any: the suite's own subscriptions take residual under products that name none.
+      assert.equal((await place(await stocked("BIN-3486"), { wasteFractionId: paper.id })).wasteFractionId, paper.id)
+    })
   })
 
   describe("a public placement (M12 of #293)", () => {

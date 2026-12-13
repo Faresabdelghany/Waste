@@ -195,10 +195,11 @@ export function useRelationPickers(): RelationPickers {
     switch (field.id) {
       case "subscriptionId": {
         if (issuing === undefined) return subscriptionOptions(live(agreements.records), project)
-        // Issue into service (#754): the subscriptions whose product takes the container's type, a full one disabled saying so, counted from its first day in service — today until one is picked.
+        // Issue into service (#754): the subscriptions whose product takes the container's type and collects the fraction picked (#792), a full one disabled saying so, counted from its first day in service — today until one is picked.
         const timezone = timezoneOf(project)
         const from = typeof values.validFrom === "string" && isIsoDate(values.validFrom) ? values.validFrom : dayInTimezone(new Date(), timezone ?? "UTC")
-        return issueSubscriptionOptions(live(agreements.records), { products: live(products.records), containers: live(containers.records) }, issuing, project, from)
+        const fraction = typeof values.wasteFractionId === "string" && values.wasteFractionId !== "" ? values.wasteFractionId : undefined
+        return issueSubscriptionOptions(live(agreements.records), { products: live(products.records), containers: live(containers.records) }, issuing, project, from, fraction)
       }
       case "projectId":
         return (organisation.notGranted ? meProjects : live(organisation.records).filter((record) => record.id.startsWith("project-"))).map((record) => optionOf(record, false))

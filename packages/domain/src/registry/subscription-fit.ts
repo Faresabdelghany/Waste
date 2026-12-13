@@ -6,7 +6,8 @@
 // takes any. The rules judge a new issue only: the placements already there
 // stand, though they count against the quantity. A move to another
 // subscription (#771) keeps its placement's fraction, so it is held to the
-// new product's fraction too (#779): a product naming none collects any.
+// new product's fraction too (#779), and an issue the fraction it names
+// (#792): a product naming none collects any.
 import type { Period } from "../periods"
 
 /** Whether a product takes a container of the type: any where the product names none. */
@@ -17,7 +18,7 @@ export const productTakes = (productContainerTypeId: string | null | undefined, 
 export const productCollects = (productWasteFractionId: string | null | undefined, wasteFractionId: string): boolean =>
   productWasteFractionId == null || productWasteFractionId === wasteFractionId
 
-/** What a move of a container to a subscription whose product collects another fraction than its placement serves is told, at the subscription (#779). */
+/** What an issue or a move of a container to a subscription whose product collects another fraction than its placement serves is told, at the subscription (#779, #792). */
 export const wrongFraction = (named: { product: string; productFraction: string; container: string; containerFraction: string }): string =>
   `${named.product} collects ${named.productFraction}; ${named.container} is placed for ${named.containerFraction}`
 
