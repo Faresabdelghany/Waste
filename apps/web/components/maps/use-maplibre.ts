@@ -4,9 +4,10 @@
 // planning map, a route's map, the guided setup's and the public drop-off
 // map. MapLibre 6 derives its module-worker URL from its own module URL, which
 // Turbopack's chunking breaks (the worker never starts, no tile loads), so the
-// route handler at app/maplibre/[version]/[asset] serves the worker and its
-// shared chunk from the installed package, the version stamp keeping the
-// immutable cache honest across upgrades. Every map is north-up and flat: an
+// worker and its shared chunk are served as static files from
+// public/maplibre/<version>/, copied there from the installed package by
+// scripts/maplibre-worker.mjs, the version stamp keeping the immutable cache
+// honest across upgrades. Every map is north-up and flat: an
 // overlay's road moves with one translate-and-scale transform, which assumes
 // no rotation or pitch.
 import { getVersion, Map as MapLibreMap, NavigationControl, setWorkerUrl, type MapOptions, type StyleSpecification } from "maplibre-gl"

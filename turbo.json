@@ -78,7 +78,8 @@
       ],
       "outputs": [
         ".next/**",
-        "!.next/cache/**"
+        "!.next/cache/**",
+        "public/maplibre/**"
       ],
       "env": [
         "WASTE_API_ORIGIN"

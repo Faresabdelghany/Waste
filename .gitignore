@@ -58,6 +58,10 @@ apps/web/e2e-api/.auth/
 # `pnpm db:signing-key`, named by supabase/config.toml, never committed.
 supabase/signing_keys.json
 
+# MapLibre's tile worker (#788): copied from the installed package by
+# apps/web/scripts/maplibre-worker.mjs before every dev and build.
+apps/web/public/maplibre/
+
 # Turborepo
 .turbo/
 
