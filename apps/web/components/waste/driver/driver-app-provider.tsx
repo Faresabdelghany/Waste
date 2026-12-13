@@ -21,6 +21,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
+import { useNoOfficeRecords } from "@/components/platform/business-record-store"
 import { installPromptOfThisTab } from "@/components/waste/driver/driver-install-hint"
 import { whoOf } from "@/lib/api/session"
 import { registerShell, SHELL_ENABLED } from "@/lib/driver/app-shell"
@@ -50,6 +51,8 @@ export function DriverAppProvider({ children }: { children: ReactNode }) {
   const { session } = useApiSession()
   const who = session === null ? null : whoOf(session)
   const [app] = useState<DriverAppController>(driverAppOfThisTab)
+  // The Driver App reads its own door alone, never the office's modules (#781).
+  useNoOfficeRecords()
 
   useEffect(() => {
     app.setSession(who === null ? null : { who, client })

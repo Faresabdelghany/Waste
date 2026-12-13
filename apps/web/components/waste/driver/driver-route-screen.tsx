@@ -109,7 +109,7 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
             {waiting > 0 && <Badge variant="outline">Sending {waiting}</Badge>}
           </div>
         </div>
-        <KeptNotice readAt={state.shownFrom.routes[detail.id]} />
+        <KeptNotice readAt={state.shownFrom.routes[detail.id]} timeZone={detail.timezone} />
         <RejectionList rejections={rejections} onDismiss={app.dismiss} />
         <TapConfirmation tap={confirmed} onDismiss={() => setConfirmed(null)} />
         {routeMaps !== null && (
@@ -183,7 +183,7 @@ function RouteDetailView({ detail, me }: { detail: DriverRouteDetail; me: Driver
       />
       <UnloadDialog open={dialog === "unload"} onOpenChange={close} me={me} route={detail} onConfirm={(body) => void app.tap({ kind: "record-unload", routeId: detail.id, body }).then(confirm("record-unload"))} />
       <EndRouteDialog open={dialog === "end"} onOpenChange={close} warning={endRouteWarning(detail, state.waiting)} onConfirm={() => void app.tap({ kind: "end-route", routeId: detail.id, body: {} })} />
-      <DriverRouteMessages routeId={detail.id} />
+      <DriverRouteMessages routeId={detail.id} timeZone={detail.timezone} />
     </main>
   )
 }

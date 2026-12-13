@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { DriverRouteMessageCreate } from "@waste/contracts/route-messages"
 import { ROUTE_MESSAGE_BODY_MAX } from "@waste/domain/execution/route-messages"
 
-import { authorLine, mintMessageId, sendable } from "../route-messages"
+import { authorLine, mintMessageId, sendable, sentAt } from "../route-messages"
 
 describe("a route's messages on the Driver App (O24 of #290)", () => {
   test("a message's id is minted on the device as the API takes it", () => {
@@ -19,5 +19,11 @@ describe("a route's messages on the Driver App (O24 of #290)", () => {
     assert.equal(sendable(" On my way "), true)
     assert.equal(authorLine({ author: "driver", senderName: "Mads Jensen" }), "You")
     assert.equal(authorLine({ author: "office", senderName: "Olivia Larsen" }), "Office · Olivia Larsen")
+  })
+
+  test("a message tells when it was sent on the route's project's clock, never the phone's (#781)", () => {
+    // 08:30 UTC: 10:30 in Cairo, whatever the phone's own timezone.
+    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "Africa/Cairo"), "13 Dec, 10:30")
+    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "America/New_York"), "13 Dec, 03:30")
   })
 })

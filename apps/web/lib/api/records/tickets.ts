@@ -654,6 +654,15 @@ export function evidenceProofLine(proof: EvidenceProof, timezone: string | undef
   return [shownOn(proof.occurredAt, timezone), statusLabel(proof.kind), statusLabel(proof.source), proof.outcome === null ? undefined : statusLabel(proof.outcome), proof.reason === null ? undefined : statusLabel(proof.reason)].filter(Boolean).join(" · ")
 }
 
+/**
+ * The photos the driver recorded at the ticket's stop (#781), in recording
+ * order: what a problem was reported with, shown beside the ticket's own
+ * words, since the person handling it reads those first. A signature is the
+ * stop's evidence, never an attachment; a proof naming no object has none to
+ * show.
+ */
+export const stopPhotos = (evidence: Pick<StopEvidence, "proofs">): EvidenceProof[] => evidence.proofs.filter((proof) => proof.kind === "photo" && proof.objectKey !== null)
+
 /** Where the device stood for the outcome, latitude first as a person reads a place: `55.67610, 12.56830`. */
 export const evidencePlace = (location: StopEvidence["location"]): string => (location === null ? "Not recorded" : `${location.coordinates[1].toFixed(5)}, ${location.coordinates[0].toFixed(5)}`)
 

@@ -11,6 +11,7 @@ import { routeMessageIssue } from "@waste/domain/execution/route-messages"
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
 import { get, post, type ApiClient } from "../api/client"
+import { dayAndTimeOn } from "../format/clock"
 
 export const readDriverRouteMessages = (client: ApiClient, routeId: string): Promise<RouteMessage[]> => get<RouteMessage[]>(client, `/driver/routes/${encodeURIComponent(routeId)}/messages`)
 
@@ -23,3 +24,6 @@ export const sendDriverRouteMessage = (client: ApiClient, routeId: string, messa
 export const sendable = (text: string): boolean => routeMessageIssue(text) === null
 
 export const authorLine = (message: Pick<RouteMessage, "author" | "senderName">): string => (message.author === "driver" ? "You" : `Office · ${message.senderName}`)
+
+/** When a message was sent, on the route's project's clock (#781), as the office's thread tells it: `13 Dec, 10:30`. */
+export const sentAt = (message: Pick<RouteMessage, "recordedAt">, timeZone: string | undefined): string => dayAndTimeOn(message.recordedAt, timeZone)

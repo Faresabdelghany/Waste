@@ -15,11 +15,12 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { authorLine, mintMessageId, readDriverRouteMessages, sendable, sendDriverRouteMessage } from "@/lib/driver/route-messages"
+import { authorLine, mintMessageId, readDriverRouteMessages, sendable, sendDriverRouteMessage, sentAt } from "@/lib/driver/route-messages"
 
 const THREAD_POLL_MS = 30_000
 
-export function DriverRouteMessages({ routeId }: { routeId: string }) {
+/** `timeZone` is the route's project's clock, which each message's time is told on (#781). */
+export function DriverRouteMessages({ routeId, timeZone }: { routeId: string; timeZone: string | undefined }) {
   const client = useApiClient()
   const [thread, setThread] = useState<RouteMessage[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -79,7 +80,10 @@ export function DriverRouteMessages({ routeId }: { routeId: string }) {
         <ol aria-label="Messages" className="flex flex-col gap-2">
           {thread.map((message) => (
             <li key={message.id} className={message.author === "driver" ? "ml-6 rounded-lg bg-muted px-3 py-2" : "mr-6 rounded-lg border px-3 py-2"}>
-              <p className="text-xs text-muted-foreground">{authorLine(message)}</p>
+              <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>{authorLine(message)}</span>
+                <time dateTime={message.recordedAt}>{sentAt(message, timeZone)}</time>
+              </p>
               <p className="whitespace-pre-wrap text-sm">{message.body}</p>
             </li>
           ))}

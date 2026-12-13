@@ -43,7 +43,7 @@ function StartContent() {
 
   return (
     <main className="flex flex-col gap-4">
-      <KeptNotice readAt={state.shownFrom.me} />
+      <KeptNotice readAt={state.shownFrom.me} timeZone={me.timezone} />
       {open !== undefined && (
         <section className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
           <div>
