@@ -71,6 +71,8 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)
   const options = (field: BusinessFormField, values: BusinessFormValues) => pickers.options(field, values, projectId)
+  // Issue into service offers the subscriptions this container's type and their quantity take (#754).
+  const issueOptions = (field: BusinessFormField, values: BusinessFormValues) => pickers.options(field, values, projectId, undefined, record)
   const offered = (schema: BusinessFormSchema) => moduleReady && !busy && pickers.readyFor(schema)
 
   const openEdit = (row: BusinessRecord) => setOpen({ kind: "edit", schema: containerEditForm(row), values: containerFormValues(row) })
@@ -116,7 +118,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
         <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={saveEdit} relationOptions={options} initialValueOverrides={open.values} />
       )}
       {open?.kind === "command" && (
-        <BusinessRecordFormDialog schema={CONTAINER_COMMAND_FORMS[open.name]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(open.name, values)} relationOptions={options} />
+        <BusinessRecordFormDialog schema={CONTAINER_COMMAND_FORMS[open.name]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(open.name, values)} relationOptions={open.name === "issue" ? issueOptions : options} />
       )}
     </section>
   )

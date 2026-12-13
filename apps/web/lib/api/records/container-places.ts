@@ -124,14 +124,14 @@ function contains({ rings: [outer, ...holes] }: LoadedArea, at: LngLat): boolean
 }
 
 /** A placement read through: its subscription's agreement — none for a public placement — its place, and the period the three share (null where they share none); undefined where a link is not loaded. */
-type Chain = { agreement: BusinessRecord | undefined; property: BusinessRecord | undefined; place: BusinessRecord | undefined; period: Period | null }
+type Chain = { subscription: BusinessRecord | undefined; agreement: BusinessRecord | undefined; property: BusinessRecord | undefined; place: BusinessRecord | undefined; period: Period | null }
 
 function chainOf(placement: ContainerServicePlacement, context: MappingContext): Chain | undefined {
   // A public placement (M12 of #293) stands at the project's own point with no subscription: its period is its own.
   if (placement.subscriptionId === null) {
     const point = placement.sharedCollectionPointId === null ? undefined : context.resolve.byServerId(placement.sharedCollectionPointId)
     if (point === undefined || !isSharedPointRecord(point)) return undefined
-    return { agreement: undefined, property: undefined, place: point, period: shared([{ from: placement.validFrom, until: placement.validTo }]) }
+    return { subscription: undefined, agreement: undefined, property: undefined, place: point, period: shared([{ from: placement.validFrom, until: placement.validTo }]) }
   }
   const subscription = context.resolve.byServerId(placement.subscriptionId)
   if (subscription === undefined || !isSubscriptionRecord(subscription)) return undefined
@@ -140,7 +140,7 @@ function chainOf(placement: ContainerServicePlacement, context: MappingContext):
   const property = placeRecord(typed(subscription, "propertyId"), PROPERTY_PREFIX, isPropertyRecord, context)
   const point = property === undefined ? placeRecord(typed(subscription, "sharedPointId"), SHARED_POINT_PREFIX, isSharedPointRecord, context) : undefined
   const period = shared([{ from: placement.validFrom, until: placement.validTo }, periodOf(subscription, "validFrom", "validTo"), periodOf(agreement, "effectiveFrom", "effectiveTo")])
-  return { agreement, property, place: property ?? point, period }
+  return { subscription, agreement, property, place: property ?? point, period }
 }
 
 /** A place as a person reads it: a property is named by its address, a point by its name and its address. */
@@ -195,6 +195,8 @@ export function containerPlace(shown: ContainerServicePlacement | undefined, pla
         areaIds: areas.map((area) => area.id),
         areaNames: areas.map((area) => area.name),
         fractions: [nameVia(context, "fraction", placement.wasteFractionId)],
+        // The subscription it serves under, by its web id: what Issue into service counts against the quantity (#754).
+        ...(chain.subscription === undefined ? {} : { subscriptionId: chain.subscription.id }),
         ...(chain.place === undefined ? {} : { place: placeLabel(chain.place, addressOf(chain, chain.place)) }),
         ...(placement.id === shown?.id ? { shown: true as const } : {}),
       },
