@@ -4,10 +4,12 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
+
 import { resolveActiveRouteSummaries } from "@/components/platform/active-routes-store"
 
 import type { BusinessRecord } from "../business-modules"
-import { navBadgeOf, navItemActive, navItems, type NavItem } from "../sidebar"
+import { footerItemsFor, navBadgeOf, navItemActive, navItems, type NavItem } from "../sidebar"
 
 const route = (id: string, extra: Partial<BusinessRecord> = {}): BusinessRecord => ({
   id,
@@ -78,5 +80,20 @@ describe("the nav item a page is", () => {
       "/control-center": [],
     }
     for (const [pathname, items] of Object.entries(expected)) assert.deepEqual(activeOn(pathname), items, pathname)
+  })
+})
+
+describe("the footer's items a role is offered", () => {
+  const seeded = (key: SystemRoleKey) => SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? []
+  const offered = (grants: Parameters<typeof footerItemsFor>[0]) => footerItemsFor(grants).map((item) => item.label)
+
+  test("Ticket templates only to a role that views the message templates; Settings to everyone (#778)", () => {
+    for (const key of ["dispatcher", "fleet-manager", "route-planner"] as const) assert.deepEqual(offered(seeded(key)), ["Settings"], key)
+    for (const key of ["company-administrator", "operations-manager", "customer-service"] as const) assert.deepEqual(offered(seeded(key)), ["Settings", "Ticket templates"], key)
+    assert.deepEqual(offered([]), ["Settings"], "a role that views nothing still has its own Settings")
+  })
+
+  test("every item where nothing holds the account back: fixture mode, or the Pilot's before /me is read", () => {
+    assert.deepEqual(offered(null), ["Settings", "Ticket templates"])
   })
 })
