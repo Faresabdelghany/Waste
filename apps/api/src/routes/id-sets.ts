@@ -1,6 +1,7 @@
 // The set of ids that travels with a company-wide record (Issue #101, slice
 // 3): the container types a Vehicle Type may service, the waste fractions an
-// Unloading Station accepts. Both are one sentence — a record, and the rows
+// Unloading Station accepts, and the projects it serves (#759). Each is one
+// sentence — a record, and the rows
 // of this company it names, nothing more about each — so the mechanics are
 // here once and each route module says only which table, which columns and
 // which check.
@@ -9,10 +10,11 @@
 // the reason collection-calendars.ts spelled its own: an entry there is a row
 // named by id *with a role* on a *project-scoped* child of a project-scoped
 // parent, and `Entry`, `Parent`, `MemberTable` and `replaceSet` all carry the
-// role and the project. An entry here is an id and nothing else, and the two
-// tables are the company's — `container_type_vehicle_type` and
-// `unloading_station_fraction` have no `project_id`, since a type and a
-// station serve every project. Generalising members.ts over both shapes would
+// role and the project. An entry here is an id and nothing else, and the
+// tables are the company's — `container_type_vehicle_type`,
+// `unloading_station_fraction` and `unloading_station_project` have no
+// `project_id` of their own, since a type and a station are the company's
+// (the last names the projects a station serves, #759, as its entries). Generalising members.ts over both shapes would
 // make every one of its callers spell an optional role and an optional project
 // for a thing that has neither. The four steps are the same, though, and kept
 // the same: a page loads every parent's entries in one query and groups them,

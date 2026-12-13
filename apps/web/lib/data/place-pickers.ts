@@ -10,6 +10,8 @@
 // shared points a new reference names (#746, #748), in the statuses the API
 // takes a new one in (`referableRows`), and so are a route's crew and
 // station (#759).
+import { servesProject } from "@waste/domain/resources/places"
+
 import { isTrailerRecord } from "@/lib/modules/fleet"
 import { statusToken, typed } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
@@ -115,6 +117,23 @@ export function issueSubscriptionOptions(
     })
 }
 
+/** The form's multiselect of the projects an unloading station serves (#759), by web id, on the station's record; empty is every project. */
+export const STATION_PROJECTS_KEY = "servedProjectIds"
+
+/** What a station naming no project reads as. */
+export const EVERY_PROJECT = "Every project"
+
+/**
+ * Whether a station's record serves the project a form names (#759,
+ * `servesProject` in @waste/domain/resources/places): one naming no project
+ * serves every one; every station before a project is known.
+ */
+export function stationServes(record: Pick<BusinessRecord, "submittedValues">, projectId: string | undefined): boolean {
+  if (projectId === undefined || projectId === "") return true
+  const served = splitList(typeof record.submittedValues?.[STATION_PROJECTS_KEY] === "string" ? record.submittedValues[STATION_PROJECTS_KEY] : undefined)
+  return servesProject(served, projectId)
+}
+
 /** The fleet's rows and the places', the depots apart from the unloading stations: what a crew or a route's ends are picked from. */
 export type FleetAndPlaces = {
   /** The fleet module's rows, powered vehicles and trailers alike. */
@@ -130,8 +149,8 @@ export type FleetAndPlaces = {
  * one the route runs in, or the one the form picked. The API takes a vehicle,
  * a trailer, a driver and a depot of the route's project alone ("Not a
  * powered vehicle of this project"), and an unloading station of the
- * company, which names no project and so is offered in every one
- * (`recordsForProject`). A field whose relation names the statuses the API
+ * company that serves the project — names it, or names none (`stationServes`,
+ * #759). A field whose relation names the statuses the API
  * takes a new reference in offers those alone (`statusOffered`, #759): a
  * route's vehicle, trailer and driver active, its station active or seasonal
  * (`ROUTE_VEHICLES`, `ROUTE_DRIVERS`, `RECEIVING_STATIONS`), the value a form
@@ -150,7 +169,7 @@ export function fleetAndPlaceRows(field: Pick<BusinessFormField, "id" | "relatio
     case "depotId":
       return ofProject(rows.depots)
     case "unloadingStationId":
-      return ofProject(rows.stations)
+      return ofProject(rows.stations).filter((record) => stationServes(record, projectId))
     default:
       return undefined
   }

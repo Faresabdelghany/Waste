@@ -39,7 +39,8 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
-import { requireServiceProvider, requireUnloadingStation, requireVehicle, requireWasteFraction } from "./references"
+import { refuseStationNotServing, requireServiceProvider, requireUnloadingStation, requireVehicle, requireWasteFraction } from "./references"
+import { OUTBOUND_STATION_RULE } from "@waste/domain/resources/places"
 import { requireNotAhead } from "./shared"
 import { findStation, getStation } from "./unloading-stations"
 
@@ -252,7 +253,7 @@ export function outboundLoadRoutes(deps: RouteDeps) {
         invalid: ["the body is missing a field, holds a value of the wrong shape, names a member the server owns, sends a load to the station it leaves, gives neither our vehicle nor a plate, breaks the weights' rule, names a project the caller does not work in or a station, fraction, vehicle or hauler that is not one, or departs after the request's clock"],
         responses: {
           201: describeCreated("The load as it was written.", OutboundLoad),
-          409: describeProblem("The station it leaves is not a transfer station, or the station it goes to does not take the fraction."),
+          409: describeProblem("The station it leaves is not a transfer station, either station does not serve the project (#759), or the station it goes to does not take the fraction."),
         },
       },
       async (c) => {
@@ -272,6 +273,8 @@ export function outboundLoadRoutes(deps: RouteDeps) {
         // Every 400 above, every 409 below.
         const from = (await findStation(tx, principal, values.fromStationId))!
         if (!from.transfer) throw problem(409, { detail: notATransferStation(from.name) })
+        await refuseStationNotServing(tx, companyId, values.fromStationId, values.projectId, OUTBOUND_STATION_RULE)
+        await refuseStationNotServing(tx, companyId, values.toStationId, values.projectId, OUTBOUND_STATION_RULE)
         const takes = await stationTakes(tx, companyId, values.toStationId, values.wasteFractionId)
         if (!takes.takes) throw problem(409, { detail: notTaken(takes) })
         const registration =

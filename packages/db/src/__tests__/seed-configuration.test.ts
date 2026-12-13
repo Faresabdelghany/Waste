@@ -32,7 +32,7 @@ import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from 
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
 import { messageTemplate } from "../schema/messaging"
 import { holidayList, holidayListHoliday, project } from "../schema/organisation"
-import { depot, unloadingStation, unloadingStationFraction, warehouse } from "../schema/places"
+import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "../schema/places"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme } from "../schema/route-schemes"
 import { DEMO_IDS, seedDemo, type DemoSeedReport } from "../seed/demo"
@@ -184,6 +184,15 @@ describe("the pilot's configuration against a fresh database", { skip: database.
           resources.unloadingStations["station-provestenen"],
           registry.wasteFractions[fraction],
         ]),
+      ],
+    )
+    // ARC Amager names no project and so serves every one, Cairo's included; Prøvestenen serves the two Copenhagen projects (#759).
+    const serves = await owner.db.select().from(unloadingStationProject).orderBy(unloadingStationProject.id)
+    assert.deepEqual(
+      serves.map((row) => [row.id, row.unloadingStationId, row.projectId]),
+      [
+        [resources.unloadingStationProjects["station-provestenen:copenhagen"], resources.unloadingStations["station-provestenen"], DEMO_IDS.projects.copenhagen],
+        [resources.unloadingStationProjects["station-provestenen:harbor"], resources.unloadingStations["station-provestenen"], DEMO_IDS.projects.harbor],
       ],
     )
   })
@@ -852,6 +861,7 @@ const CONFIGURATION_TABLES = [
   "warehouse",
   "unloading_station",
   "unloading_station_fraction",
+  "unloading_station_project",
   "vehicle",
   "vehicle_compartment",
   "vehicle_compartment_fraction",

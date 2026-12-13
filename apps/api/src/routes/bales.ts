@@ -34,7 +34,8 @@ import { pageAt } from "../pagination"
 import { describeProblem, problem } from "../problem"
 import { scoped } from "../scoped"
 import { requireActiveGrade, requireGrade } from "./commodity-grades"
-import { requireUnloadingStation } from "./references"
+import { refuseStationNotServing, requireUnloadingStation } from "./references"
+import { BALE_STATION_RULE } from "@waste/domain/resources/places"
 import { requireNotAhead } from "./shared"
 import { findStation, getStation } from "./unloading-stations"
 
@@ -157,7 +158,7 @@ export function baleRoutes(deps: RouteDeps) {
         invalid: ["the body is missing a field, holds a value of the wrong shape, names a member the server owns, names a project the caller does not work in or a station or grade that is not the company's, or was pressed after the request's clock"],
         responses: {
           201: describeCreated("The bale as it was written.", Bale),
-          409: describeProblem("The station is not a transfer station, or the grade is retired."),
+          409: describeProblem("The station is not a transfer station or does not serve the project (#759), or the grade is retired."),
         },
       },
       async (c) => {
@@ -173,6 +174,7 @@ export function baleRoutes(deps: RouteDeps) {
         // Every 400 above, every 409 below.
         const station = (await findStation(tx, principal, values.unloadingStationId))!
         if (!station.transfer) throw problem(409, { detail: notASortingFacility(station.name) })
+        await refuseStationNotServing(tx, companyId, values.unloadingStationId, values.projectId, BALE_STATION_RULE)
         requireActiveGrade(grade)
         const number = await nextNumberOf(tx, bale, companyId)
         const [row] = await tx

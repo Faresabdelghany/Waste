@@ -33,6 +33,7 @@ import {
   type PickupState,
   type RouteState,
   type SessionState,
+  type StationState,
   type VehicleState,
 } from "../commands"
 import { objectKeyNames, objectKeyOf } from "../../storage-objects"
@@ -74,6 +75,8 @@ const pickup = (over: Partial<PickupState> = {}): PickupState => ({ id: PICKUP, 
 const truck: VehicleState = { id: VEHICLE, label: "WH-24", kind: "powered-vehicle", status: "active", requiredLicenceClass: "c" }
 const trailer: VehicleState = { id: TRAILER, label: "WH-T3", kind: "trailer", status: "active", requiredLicenceClass: "ce" }
 
+const arc: StationState = { name: "ARC Amager", status: "active", projectIds: [], routeProject: { id: "project-copenhagen", name: "Copenhagen Central" } }
+
 const running = (over: Partial<Lookups> = {}): Lookups => ({
   companyId: COMPANY,
   route: route("active"),
@@ -82,7 +85,7 @@ const running = (over: Partial<Lookups> = {}): Lookups => ({
   pickup: pickup(),
   vehicle: undefined,
   trailer: undefined,
-  station: { name: "ARC Amager", status: "active" },
+  station: arc,
   fractionKnown: true,
   ...over,
 })
@@ -411,11 +414,25 @@ describe("decide: the body", () => {
   test("an unload is recorded at a station that receives loads, the 400s judged first (#759)", () => {
     const body = { unloadingStationId: STATION, wasteFractionId: FRACTION, netKg: 4200 }
     for (const status of ["draft", "closed"] as const) {
-      assert.deepEqual(rejected(decide(command("record-unload", body), mads, running({ station: { name: "ARC Amager", status } }), clock)), { status: 409, detail: stationNotReceiving("ARC Amager", status) })
+      assert.deepEqual(rejected(decide(command("record-unload", body), mads, running({ station: { ...arc, status } }), clock)), { status: 409, detail: stationNotReceiving("ARC Amager", status) })
     }
     assert.equal(stationNotReceiving("ARC Amager", "closed"), "ARC Amager is closed; an unload is recorded at a station that is active or seasonal")
-    assert.equal(applied(decide(command("record-unload", body), mads, running({ station: { name: "ARC Amager", status: "seasonal" } }), clock)).length, 2)
-    assert.equal(rejected(decide(command("record-unload", body), mads, running({ station: { name: "ARC Amager", status: "closed" }, fractionKnown: false }), clock)).status, 400)
+    assert.equal(applied(decide(command("record-unload", body), mads, running({ station: { ...arc, status: "seasonal" } }), clock)).length, 2)
+    assert.equal(rejected(decide(command("record-unload", body), mads, running({ station: { ...arc, status: "closed" }, fractionKnown: false }), clock)).status, 400)
+  })
+
+  test("an unload is recorded at a station that serves the route's project, one naming none serving every project (#759)", () => {
+    const body = { unloadingStationId: STATION, wasteFractionId: FRACTION, netKg: 4200 }
+    const elsewhere = { ...arc, projectIds: ["project-harbor"] }
+    assert.deepEqual(rejected(decide(command("record-unload", body), mads, running({ station: elsewhere }), clock)), {
+      status: 409,
+      detail: "ARC Amager doesn't serve Copenhagen Central; an unload is recorded at a station that serves the route's project",
+    })
+    assert.equal(applied(decide(command("record-unload", body), mads, running({ station: { ...arc, projectIds: ["project-harbor", "project-copenhagen"] } }), clock)).length, 2)
+    assert.equal(applied(decide(command("record-unload", body), mads, running({ station: { ...arc, projectIds: [] } }), clock)).length, 2)
+    // The status is judged first, and every 400 before both.
+    assert.equal(rejected(decide(command("record-unload", body), mads, running({ station: { ...elsewhere, status: "closed" } }), clock)).detail, stationNotReceiving("ARC Amager", "closed"))
+    assert.equal(rejected(decide(command("record-unload", body), mads, running({ station: elsewhere, fractionKnown: false }), clock)).status, 400)
   })
 
   test("a load the station refused is recorded with the station's reason and words (O9 of #290)", () => {

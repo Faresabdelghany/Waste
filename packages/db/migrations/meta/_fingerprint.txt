@@ -5118,6 +5118,24 @@ index wms.unloading_station_fraction unloading_station_fraction_waste_fraction_i
 trigger wms.unloading_station_fraction unloading_station_fraction_audit_trail enabled=O CREATE TRIGGER unloading_station_fraction_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.unloading_station_fraction FOR EACH ROW EXECUTE FUNCTION wms.audit_row('unloading_station', 'unloading_station_id')
 trigger wms.unloading_station_fraction unloading_station_fraction_touch_updated_at enabled=O CREATE TRIGGER unloading_station_fraction_touch_updated_at BEFORE UPDATE ON wms.unloading_station_fraction FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.unloading_station_fraction unloading_station_fraction_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
+relation wms.unloading_station_project kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
+column wms.unloading_station_project 1 id uuid not-null default=wms.uuidv7()
+column wms.unloading_station_project 2 company_id uuid not-null
+column wms.unloading_station_project 3 created_at timestamp with time zone not-null default=now()
+column wms.unloading_station_project 4 updated_at timestamp with time zone not-null default=now()
+column wms.unloading_station_project 5 unloading_station_id uuid not-null
+column wms.unloading_station_project 6 project_id uuid not-null
+constraint wms.unloading_station_project unloading_station_project_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
+constraint wms.unloading_station_project unloading_station_project_membership_key UNIQUE (company_id, unloading_station_id, project_id)
+constraint wms.unloading_station_project unloading_station_project_pkey PRIMARY KEY (id)
+constraint wms.unloading_station_project unloading_station_project_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
+constraint wms.unloading_station_project unloading_station_project_unloading_station_id_fk FOREIGN KEY (company_id, unloading_station_id) REFERENCES wms.unloading_station(company_id, id)
+index wms.unloading_station_project unloading_station_project_membership_key CREATE UNIQUE INDEX unloading_station_project_membership_key ON wms.unloading_station_project USING btree (company_id, unloading_station_id, project_id)
+index wms.unloading_station_project unloading_station_project_pkey CREATE UNIQUE INDEX unloading_station_project_pkey ON wms.unloading_station_project USING btree (id)
+index wms.unloading_station_project unloading_station_project_project_id_idx CREATE INDEX unloading_station_project_project_id_idx ON wms.unloading_station_project USING btree (company_id, project_id)
+trigger wms.unloading_station_project unloading_station_project_audit_trail enabled=O CREATE TRIGGER unloading_station_project_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.unloading_station_project FOR EACH ROW EXECUTE FUNCTION wms.audit_row('unloading_station', 'unloading_station_id')
+trigger wms.unloading_station_project unloading_station_project_touch_updated_at enabled=O CREATE TRIGGER unloading_station_project_touch_updated_at BEFORE UPDATE ON wms.unloading_station_project FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
+policy wms.unloading_station_project unloading_station_project_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.user_account kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.user_account 1 id uuid not-null default=wms.uuidv7()
 column wms.user_account 2 company_id uuid not-null
@@ -5784,4 +5802,5 @@ journal 1797028778531 7f8ead47b0b4638c11dd51e332197d3106611712c3abcdabfae72a05b3
 journal 1797067623036 3ecba0ce7068248bd255462ed6d5d12277a184b00b4dd300099eb6e03abb7c09
 journal 1797106521868 82a5d54f7f28e196043659a2dfb023294d044daec218058f1497cb15136c2efd
 journal 1797140923333 22a2c9103bd547d35c3b180b87c24ff4e8e8091a2fde3b52256aa90a2ff7e95d
+journal 1797143092816 af4aa0c4f0f62221cc7ade5ab70ac9ffd6554086450998b9191c5431c606eb2f
 pgboss-version 42

@@ -68,6 +68,7 @@ const CONFIGURATION_COUNTS = {
   warehouses: 3,
   unloadingStations: 2,
   unloadingStationFractions: 6,
+  unloadingStationProjects: 2,
   vehicles: 5,
   vehicleCompartments: 4,
   vehicleCompartmentFractions: 5,
@@ -168,6 +169,7 @@ describe("the demo seed's fixed ids", () => {
       dropOffPointFraction: 0x033,
       dropOffPointHours: 0x034,
       messageTemplate: 0x035,
+      unloadingStationProject: 0x036,
     })
     assert.equal(demoId("routeScheme", 1), "01a0d2a4-a280-701a-8000-000000000001")
   })
@@ -190,6 +192,7 @@ describe("the demo seed's fixed ids", () => {
       warehouses: "warehouse",
       unloadingStations: "unloadingStation",
       unloadingStationFractions: "unloadingStationFraction",
+      unloadingStationProjects: "unloadingStationProject",
       vehicles: "vehicle",
       vehicleCompartments: "vehicleCompartment",
       vehicleCompartmentFractions: "vehicleCompartmentFraction",

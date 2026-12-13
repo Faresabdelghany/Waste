@@ -8,7 +8,7 @@ import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { driverCommand, outboxEvent, route as routeTable, session } from "@waste/db/schema/execution"
 import { plan, planStop } from "@waste/db/schema/routing"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { withCompany } from "@waste/db/tenant"
 import { ROUTING_MEASURE_QUEUE } from "@waste/db/commands/plans"
@@ -397,6 +397,25 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       await setGlassworks("seasonal")
       assert.equal((await commanded(another.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a seasonal station receives loads")
       await setGlassworks("active")
+      // A station that names projects serves those alone (#759): named afresh on another project's route it is a 409 naming both, after the 400s; one naming none serves every project.
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx: Tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, glassworks)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: glassworks, projectId })))
+        })
+      try {
+        await serves([a.projects.harbor.id])
+        const third = await fresh({ pickups: [] })
+        const notServed = await refused(await command(third.id, "assign", { unloadingStationId: glassworks }), 409)
+        assert.equal(notServed.detail, `Glassworks doesn't serve ${a.projects.copenhagen.name}; a route empties at a station that serves its project`)
+        const adHoc = await refused(await olivia("/routes", { method: "POST", body: { projectId: a.projects.copenhagen.id, operatingDate: "2026-10-06", unloadingStationId: glassworks } }), 409)
+        assert.equal(adHoc.detail, notServed.detail, "New route holds the same rule")
+        assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "the station a route already names is not asked again")
+        await serves([a.projects.harbor.id, a.projects.copenhagen.id])
+        assert.equal((await commanded(third.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a station naming the route's project serves it")
+      } finally {
+        await serves([])
+      }
 
       const noClass = await refused(await command(seeded.id, "assign", { vehicleId: fleet.vehicles.wh24.id, driverId: fleet.drivers.jonas.id }), 400)
       assert.deepEqual(noClass.errors, [{ path: "driverId", message: "Jonas Lind holds no licence class on record" }])
