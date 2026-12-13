@@ -14,7 +14,7 @@ import type { Vehicle } from "@waste/contracts/fleet"
 import { ALL_PROJECTS, isInProjectScope, type ProjectRecordId } from "../../data/project-scope"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
-import { calendarProjectsOf, ME_PROJECTS, projectRecordOf, projectScopeOfMe, withMeProjects, projectsForLabels } from "../records/me-projects"
+import { calendarProjectsOf, ME_PROJECTS, projectRecordOf, projectScopeOfMe, projectServerIdIn, projectWebIdOf, withMeProjects, projectsForLabels } from "../records/me-projects"
 import { resolveProjectCalendar, schemeCalendarOf } from "@/lib/prototype/route-schemes/project-calendar"
 import { holidayDecision } from "@waste/domain/planning/occurrences"
 import { fleetVehiclesModule, vehicleAdapter } from "../records/fleet"
@@ -131,5 +131,30 @@ describe("a project's calendar from /me, for a role that views neither the organ
     const held = { ...projectRecordOf(cairo), name: "Cairo (organisation)" }
     assert.deepEqual(calendarProjectsOf([held], meRecords), [held])
     assert.deepEqual(calendarProjectsOf([], meRecords), meRecords)
+  })
+})
+
+// Balance day sends a project's server id (#793). It took it from the
+// organisation module alone, which only the Company Administrator views, so an
+// Operations Manager, a Route Planner or a Dispatcher was told "The project has
+// not been read from the API yet" and could never balance a day.
+describe("a project's server id, for a command on a project's day", () => {
+  const copenhagenId = projectWebIdOf(copenhagen)
+
+  test("is /me's project where the organisation module is not granted", () => {
+    assert.equal(projectServerIdIn(copenhagenId, { serverIds: new Map() }, [copenhagen, harbor]), copenhagen.id)
+    assert.equal(projectServerIdIn(copenhagenId, null, [copenhagen]), copenhagen.id)
+  })
+
+  test("is the organisation module's where the store holds the project", () => {
+    assert.equal(projectServerIdIn(copenhagenId, { serverIds: new Map([[copenhagenId, "held-server-id"]]) }, [copenhagen]), "held-server-id")
+  })
+
+  test("is undefined only where neither names the project", () => {
+    assert.equal(projectServerIdIn(copenhagenId, null, undefined), undefined)
+    assert.equal(projectServerIdIn(copenhagenId, { serverIds: new Map() }, []), undefined)
+    assert.equal(projectServerIdIn("project-elsewhere", null, [copenhagen]), undefined)
+    assert.equal(projectServerIdIn(undefined, null, [copenhagen]), undefined)
+    assert.equal(projectServerIdIn("", null, [copenhagen]), undefined)
   })
 })
