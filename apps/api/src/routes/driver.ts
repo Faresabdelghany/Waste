@@ -170,7 +170,7 @@ import { container } from "@waste/db/schema/containers"
 import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { driverCommand, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
 import { tankInstallation } from "@waste/db/schema/tanks"
-import { dayOnClock, todayOnClock } from "@waste/db/query/project-clock"
+import { dayOnClock, projectTimezone, todayOnClock } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { project } from "@waste/db/schema/organisation"
@@ -1110,7 +1110,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverMe",
         summary: "The driver's start screen",
         description:
-          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project, each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that receive loads — `active` or `seasonal` — and serve the driver profile's project — name it, or name no project and so serve every one (#759) — each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same lists as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
+          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project, each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that receive loads — `active` or `seasonal` — and serve the driver profile's project — name it, or name no project and so serve every one (#759) — each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id — and `timezone`, the driver profile's project's clock, which the start screen tells a time on. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same lists as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
         module: MODULE,
         action: "view",
         forbidden: NO_DRIVER_PROFILE,
@@ -1127,7 +1127,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         if (row === undefined) throw new Error(`driver ${profile.id} resolved and then not found`)
         const open = await openSessionOf(tx, principal.companyId, profile)
         const routes = await dayRoutes(tx, principal, profile, now(), {})
-        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile)) }
+        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile)), timezone: await projectTimezone(tx, principal.companyId, profile.projectId) }
         return c.json(body)
       },
     )
@@ -1164,7 +1164,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverRoute",
         summary: "One of the driver's routes, with its stops and their places",
         description:
-          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name` — the open session or null, every session oldest first, and its unloads oldest first: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
+          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name` — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -1181,10 +1181,10 @@ export function driverDoorRoutes(deps: RouteDeps) {
         const profile = await resolveDriver(tx, principal)
         const row = await findAssignedRoute(tx, principal, profile, id)
         if (row === undefined) throw noSuchAssignedRoute(id)
-        const [answered, pickups] = await Promise.all([routeWithSessions(tx, principal.companyId, row), driverPickupsOfRoute(tx, principal.companyId, id)])
+        const [answered, pickups, timezone] = await Promise.all([routeWithSessions(tx, principal.companyId, row), driverPickupsOfRoute(tx, principal.companyId, id), projectTimezone(tx, principal.companyId, row.projectId)])
         // The driver door orders by sequence and reads only the active Plan of a route assigned to them (#124 §5).
         const context = await planContextOf(tx, principal.companyId, row, pickups)
-        const body: DriverRouteDetail = { ...answered, pickups: sequencedPickups(pickups, context), activePlan: context.activePlan }
+        const body: DriverRouteDetail = { ...answered, pickups: sequencedPickups(pickups, context), activePlan: context.activePlan, timezone }
         return c.json(body)
       },
     )

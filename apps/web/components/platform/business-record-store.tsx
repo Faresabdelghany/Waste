@@ -161,6 +161,8 @@ export type BusinessRecordStores = {
   hydrated: ExternalStore<boolean>
   /** The switched modules and what moves them (lib/api/records/record-store.ts): the server's half of the store. */
   api: RecordStore
+  /** How many surfaces that read none of the office's modules are mounted (`useNoOfficeRecords`): while any is, the switched modules are not loaded. */
+  officeOff: ExternalStore<number>
 }
 
 // The context carries the stable store handles, never the state itself — see
@@ -241,6 +243,7 @@ export function BusinessRecordStoreProvider({
     records: createExternalStore<StoredRecords>(EMPTY_STORED_RECORDS),
     hydrated: createExternalStore(false),
     api: createRecordStore(TOASTS),
+    officeOff: createExternalStore(0),
   }))
   const client = useApiClient()
   const identity = useApiSessionIdentity()
@@ -266,7 +269,14 @@ export function BusinessRecordStoreProvider({
 
   // The switched modules follow the session, not the token: read again only
   // when the API or the person changes (`useApiSessionIdentity`, `startSession`).
-  useEffect(() => stores.api.startSession(identity !== null, loadMe), [identity, stores, loadMe])
+  // A surface of its own that reads none of them — the Driver App (#781) —
+  // turns them off while it shows: a driver's offline reload, whose `/me`
+  // cannot be read, would otherwise try every module blind once the
+  // connection returns and toast each refusal. The surface's effect runs
+  // before this one in the commit that mounts it, so the count is read here
+  // rather than from the render, and no load starts only to be stopped.
+  const officeOff = useSyncExternalStore(stores.officeOff.subscribe, stores.officeOff.getSnapshot, stores.officeOff.getServerSnapshot) > 0
+  useEffect(() => stores.api.startSession(identity !== null && stores.officeOff.getSnapshot() === 0, loadMe), [identity, officeOff, stores, loadMe])
 
   // The watcher: what a module's last read read, and the day it read (`watchReads`).
   useEffect(() => stores.api.watch(), [stores])
@@ -290,6 +300,21 @@ export function useLoadFirst(modules: readonly ModuleLocation[]): void {
   useEffect(() => {
     stores?.api.loadFirst?.set(modules.map((module) => moduleKeyOf(module.workspaceId, module.moduleId)))
   }, [stores, modules])
+}
+
+/**
+ * Declares the surface it is called in one that reads none of the office's
+ * switched modules (the Driver App, #781): while it is mounted the record
+ * store loads nothing, whatever `/me` says or fails to say, and so asks the
+ * API nothing a driver's role is refused and toasts nothing.
+ */
+export function useNoOfficeRecords(): void {
+  const stores = useContext(BusinessRecordStoreContext)
+  useEffect(() => {
+    if (stores === null) return
+    stores.officeOff.set((count) => count + 1)
+    return () => stores.officeOff.set((count) => count - 1)
+  }, [stores])
 }
 
 /** True once stored records have been loaded — see BusinessRecordStores. */

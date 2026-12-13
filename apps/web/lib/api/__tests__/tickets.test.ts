@@ -20,7 +20,7 @@ import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
-import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
+import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
 import { ASSIGNEE_ACCOUNT_KEY, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
@@ -654,6 +654,15 @@ describe("the stop's evidence (M6 of #293)", () => {
     assert.equal(evidenceProofLine(evidence.proofs[0], "Europe/Copenhagen"), "2026-10-05 07:12 · Failure · Driver app · Not presented")
     assert.equal(evidencePlace(evidence.location), "55.67610, 12.56830", "latitude first, as a person reads a place")
     assert.equal(evidencePlace(null), "Not recorded")
+  })
+
+  test("a problem's photos are the stop's photo proofs that name an object, in recording order, never its signature or a bare event (#781)", () => {
+    const proof = (id: string, kind: StopEvidence["proofs"][number]["kind"], objectKey: string | null) => ({ id, kind, source: "driver-app" as const, occurredAt: "2026-12-13T08:27:32.000Z", reason: null, outcome: null, objectKey })
+    const photo = proof("01a26e83-aa30-7091-8c27-feaa437862e1", "photo", `${routeId}/${routeId}/01a26e83-aa30-7091-8c27-feaa437862e1.jpg`)
+    const reported = { ...evidence, proofs: [photo, proof("01a26e83-aa37-728b-8286-c93451e968d0", "problem", null), proof("01a26e84-403e-7633-8ab7-c9c1ee96bebc", "signature", `${routeId}/${routeId}/01a26e84-403e-7633-8ab7-c9c1ee96bebc.png`), proof("01a26e84-403e-7633-8ab7-c9c1ee96bebd", "photo", null)] }
+    assert.ok(StopEvidence.safeParse(reported).success)
+    assert.deepEqual(stopPhotos(reported), [photo])
+    assert.deepEqual(stopPhotos(evidence), [], "a failure recorded with no photo shows none")
   })
 
   test("the reply is a command: its note where said and whether it completes, and the ticket the API answers replaces the row", async () => {

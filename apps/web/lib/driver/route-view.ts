@@ -188,8 +188,10 @@ export function endRouteWarning(route: Pick<DriverRouteDetail, "id" | "pickups">
 
 /**
  * What a read the display cache stands in for says (O25 of #290): the
- * server's last answer, and when it gave it, on the phone's own clock — the
- * driver's, where the route runs.
+ * server's last answer, and when it gave it, on the project's clock the
+ * answer names (#781), as every other time the office and the driver read —
+ * never the phone's, which may be set anywhere. A kept answer from before the
+ * door named its clock has none, and is told on the phone's.
  */
 export function keptNotice(readAt: string, timeZone?: string): string {
   const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", ...(timeZone === undefined ? {} : { timeZone }) }).format(new Date(readAt))

@@ -54,7 +54,7 @@ import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
 import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
@@ -322,6 +322,16 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 {!ready && <p className="text-sm text-muted-foreground">{waitingSentence("tickets", "the ticket's commands follow")}</p>}
                 <article className="rounded-xl border border-border/70 bg-card px-4 py-3.5 shadow-sm">
                   <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{live.description}</p>
+                  {/* The driver's photos from the stop (#781), beside the words that say a photo is attached: signed under the stops' grant, the Evidence below saying why where they cannot be. */}
+                  {evidence != null && stopPhotos(evidence).length > 0 && (
+                    <ul aria-label="Photos from the stop" className="mt-3 flex flex-wrap gap-3">
+                      {stopPhotos(evidence).map((proof) => (
+                        <li key={proof.id}>
+                          <ProofObject proof={proof} links={objects} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Badge variant="outline" className="rounded-full font-normal">
                       {live.facts.Kind}

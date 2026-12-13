@@ -53,6 +53,7 @@ import { eachOnce } from "@waste/domain/requests"
 import * as z from "zod"
 
 import { WasteFraction } from "./catalogue"
+import { Timezone } from "./codes"
 import { ContainerIdentifier } from "./containers"
 import { IsoDateTime } from "./dates"
 import { CommandOutcome, DriverCommandKind, DriverPickupReason, FillLevel, IdentificationMethod, ObjectKey } from "./execution"
@@ -289,6 +290,8 @@ export const DriverMe = z.object({
   unloadingStations: z.array(DriverUnloadingStation),
   /** The company's, by id. */
   wasteFractions: z.array(DriverWasteFraction),
+  /** The driver profile's project's clock (#781): the timezone the start screen tells a time on, never the phone's. */
+  timezone: Timezone,
 })
 export type DriverMe = z.infer<typeof DriverMe>
 
@@ -363,6 +366,8 @@ export const DriverRouteDetail = z
     sessions: z.array(Session),
     /** Oldest first. */
     unloads: z.array(Unload),
+    /** The route's project's clock (#781): the timezone the route's screen tells a time on — a kept answer's, a message's — never the phone's. */
+    timezone: Timezone,
   })
   .refine(labelMatches, labelIsTheNumber)
 export type DriverRouteDetail = z.infer<typeof DriverRouteDetail>

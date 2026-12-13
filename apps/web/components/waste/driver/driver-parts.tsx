@@ -64,13 +64,13 @@ export function DriverLink({ href, onClick, ...props }: ComponentProps<typeof Li
   return <Link href={href} onClick={follow} {...props} />
 }
 
-/** A read the display cache stands in for (O25 of #290): the server's last answer, said so with when it came; nothing while the read is live. */
-export function KeptNotice({ readAt }: { readAt: string | null | undefined }) {
+/** A read the display cache stands in for (O25 of #290): the server's last answer, said so with when it came on the project's clock (#781); nothing while the read is live. */
+export function KeptNotice({ readAt, timeZone }: { readAt: string | null | undefined; timeZone: string | undefined }) {
   if (readAt == null) return null
   return (
     <p role="note" aria-label="Offline copy" className="flex gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
       <ClockCounterClockwise aria-hidden className="mt-0.5 shrink-0" />
-      {keptNotice(readAt)}
+      {keptNotice(readAt, timeZone)}
     </p>
   )
 }

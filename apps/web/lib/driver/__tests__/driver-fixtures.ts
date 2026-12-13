@@ -90,7 +90,7 @@ export function pickup(n: number, overrides: Partial<DriverPickup> = {}): Driver
 }
 
 export function routeDetail(overrides: Partial<DriverRouteDetail> = {}): DriverRouteDetail {
-  return { ...route(), pickups: [pickup(1), pickup(2), pickup(3)], activePlan: null, session: null, sessions: [], unloads: [], ...overrides }
+  return { ...route(), pickups: [pickup(1), pickup(2), pickup(3)], activePlan: null, session: null, sessions: [], unloads: [], timezone: "Europe/Copenhagen", ...overrides }
 }
 
 export function driverMe(overrides: Partial<DriverMe> = {}): DriverMe {
@@ -120,6 +120,7 @@ export function driverMe(overrides: Partial<DriverMe> = {}): DriverMe {
     ],
     unloadingStations: [{ id: STATION_ID, name: "ARC Amager", location: { type: "Point", coordinates: [12.62, 55.68] }, weighbridge: true, wasteFractionIds: [FRACTION_ID] }],
     wasteFractions: [{ id: FRACTION_ID, key: "residual", name: "Residual" }],
+    timezone: "Europe/Copenhagen",
     ...overrides,
   }
 }
