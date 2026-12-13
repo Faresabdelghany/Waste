@@ -6,7 +6,7 @@ import { Page } from "@waste/contracts/pagination"
 import { Unload } from "@waste/contracts/unloads"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { outboxEvent } from "@waste/db/schema/execution"
-import { unloadingStation } from "@waste/db/schema/places"
+import { unloadingStation, unloadingStationProject } from "@waste/db/schema/places"
 import { withCompany } from "@waste/db/tenant"
 import { OCCURRED_WINDOW_ORDERED } from "@waste/domain/clock"
 import { BOTH_GROSS_AND_TARE, NET_IS_GROSS_LESS_TARE, SAY_WHY_REFUSED } from "@waste/domain/execution/unloads"
@@ -155,6 +155,28 @@ describe("the unload endpoints", { skip: database.skip || owner.skip }, () => {
       // Any station of the company, since a full truck unloads where it can; but an accepted load is of a fraction the station takes (O9 of #290).
       const notTaken = await refused(await post(routeId, ticket({ wasteFractionId: ex.fractions.glass.id, netKg: 600, occurredAt: at(ex.day, "12:55").toISOString() })), 400)
       assert.deepEqual(notTaken.errors, [{ path: "wasteFractionId", message: "Station ARC Amager Bakke does not take Glass" }])
+    })
+
+    test("refuses a station that serves another project, after every other refusal; one naming none serves every project (#759)", async () => {
+      const routeId = ex.routes.completed.id
+      const amager = fleet.stations.amager.id
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx: Tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, amager)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: amager, projectId })))
+        })
+      const project = Object.values(a.projects).find((candidate) => candidate.id === ex.routes.completed.projectId)!
+      const elsewhere = Object.values(a.projects).find((candidate) => candidate.id !== project.id)!
+      try {
+        await serves([elsewhere.id])
+        const refusedHere = await refused(await post(routeId, ticket({ occurredAt: at(ex.day, "13:05").toISOString() })), 409)
+        assert.equal(refusedHere.detail, `ARC Amager Bakke doesn't serve ${project.name}; an unload is recorded at a station that serves the route's project`)
+        assert.equal((await refused(await post(routeId, ticket({ netKg: 0 })), 400)).status, 400, "a 400 first")
+        await serves([elsewhere.id, project.id])
+        assert.equal((await record(routeId, ticket({ occurredAt: at(ex.day, "13:06").toISOString() }))).unloadingStationId, amager)
+      } finally {
+        await serves([])
+      }
     })
 
     test("refuses a route that has not run and a cancelled one (409), one out of reach (404), and a role without create (403)", async () => {

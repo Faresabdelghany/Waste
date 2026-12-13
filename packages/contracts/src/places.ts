@@ -8,7 +8,9 @@
 //
 // A Depot and a Warehouse are a project's; an Unloading Station is the
 // company's, because ARC Amager is where every Copenhagen project unloads, so
-// it carries no `projectId` anywhere. A depot and a station are always
+// it carries no `projectId`. What it carries instead is `projectIds` (#759),
+// the projects it serves: none is every project of the company, as ARC Amager
+// serves them, and a station naming projects serves those alone. A depot and a station are always
 // located — a route departs from a point and empties at one — and a
 // warehouse is registered before it is geocoded, so its point is nullable
 // like a property's. Every point is a `FlatPoint` (geojson.ts), since the
@@ -28,10 +30,11 @@
 //
 // A station's fractions — what it accepts — travel with the record and are
 // replaced whole through `PUT /unloading-stations/:id/fractions`; a create
-// may carry the set it starts with, a patch never does.
+// may carry the set it starts with, a patch never does. Its projects are the
+// same kind of set, through `PUT /unloading-stations/:id/projects`.
 import { EACH_FRACTION_ONCE } from "@waste/domain/registry/catalogue"
 import { eachOnce, SET_MAX } from "@waste/domain/requests"
-import { BOTH_HOURS_OR_NEITHER, hoursShape, PROVIDER_WITH_PROVIDER_OWNERSHIP, providerShape, providerShapeGiven } from "@waste/domain/resources/places"
+import { BOTH_HOURS_OR_NEITHER, EACH_PROJECT_ONCE, hoursShape, PROVIDER_WITH_PROVIDER_OWNERSHIP, providerShape, providerShapeGiven } from "@waste/domain/resources/places"
 import * as z from "zod"
 
 import { IsoTime } from "./dates"
@@ -140,6 +143,9 @@ const eachFractionOnce = { message: EACH_FRACTION_ONCE, path: ["wasteFractionIds
 
 const WasteFractionIds = z.array(Id)
 const WasteFractionIdsBody = WasteFractionIds.max(SET_MAX)
+const ProjectIds = z.array(Id)
+const ProjectIdsBody = ProjectIds.max(SET_MAX)
+const eachProjectOnce = { message: EACH_PROJECT_ONCE, path: ["projectIds"] }
 
 export const UnloadingStation = z.object({
   ...stamped,
@@ -162,10 +168,12 @@ export const UnloadingStation = z.object({
   notes: Paragraph.nullable(),
   /** What the station accepts, by id; replaced whole through its own route. */
   wasteFractionIds: WasteFractionIds,
+  /** The projects the station serves, by id; none is every project of the company (#759). Replaced whole through its own route. Absent from a row from before it, read as none. */
+  projectIds: ProjectIds.default([]),
 })
 export type UnloadingStation = z.infer<typeof UnloadingStation>
 
-/** The station is the company's, so no project is here; the ownership has no default, since the plant the company delivers to is as common as its own. A patch takes everything but the code and the fractions, a set with its own route. */
+/** The station is the company's, so no `projectId` is here, only the projects it serves; the ownership has no default, since the plant the company delivers to is as common as its own. A patch takes everything but the code, the fractions and the projects, sets with their own routes. */
 const unloadingStationBodies = resourceBodies(
   {
     code: Label,
@@ -181,14 +189,16 @@ const unloadingStationBodies = resourceBodies(
     status: UnloadingStationStatus.default("active").describe("Defaults to active when absent: a station is registered because routes already empty there."),
     notes: Paragraph.nullable().optional(),
     wasteFractionIds: WasteFractionIdsBody.default([]).describe("The fractions the station starts out accepting; none when absent."),
+    projectIds: ProjectIdsBody.default([]).describe("The projects the station serves; none when absent, which is every project of the company."),
   },
-  { createOnly: { code: true, wasteFractionIds: true } },
+  { createOnly: { code: true, wasteFractionIds: true, projectIds: true } },
 )
 
 export const UnloadingStationCreate = unloadingStationBodies.create
   .refine((body) => providerShapeGiven(body.ownership, body), providerWithProviderOwnership)
   .refine(hoursShapeGiven, bothHoursOrNeither)
   .refine((body) => eachOnce(body.wasteFractionIds), eachFractionOnce)
+  .refine((body) => eachOnce(body.projectIds), eachProjectOnce)
 export type UnloadingStationCreate = z.infer<typeof UnloadingStationCreate>
 
 export const UnloadingStationPatch = unloadingStationBodies.patch.refine((patch) => providerShape(patch.ownership, patch), providerWithProviderOwnership).refine(hoursShape, bothHoursOrNeither)
@@ -197,6 +207,10 @@ export type UnloadingStationPatch = z.infer<typeof UnloadingStationPatch>
 /** The whole set of fractions the station accepts, replacing what it had. */
 export const UnloadingStationFractionsSet = z.strictObject({ wasteFractionIds: WasteFractionIdsBody }).refine((body) => eachOnce(body.wasteFractionIds), eachFractionOnce)
 export type UnloadingStationFractionsSet = z.infer<typeof UnloadingStationFractionsSet>
+
+/** The whole set of projects the station serves, replacing what it had; an empty list is every project of the company (#759). */
+export const UnloadingStationProjectsSet = z.strictObject({ projectIds: ProjectIdsBody }).refine((body) => eachOnce(body.projectIds), eachProjectOnce)
+export type UnloadingStationProjectsSet = z.infer<typeof UnloadingStationProjectsSet>
 
 export const WarehouseListQuery = ProjectScopedListQuery.extend({
   status: WarehouseStatus.optional(),

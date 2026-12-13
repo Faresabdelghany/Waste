@@ -10,7 +10,7 @@ import { Route } from "@waste/contracts/routes"
 import { Unload } from "@waste/contracts/unloads"
 import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { ticket as ticketTable } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
 import {
@@ -236,6 +236,27 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
         valueOf(await applied(tip("04")), "unload", Unload)
       } finally {
         await setStation("active")
+      }
+    })
+
+    test("record-unload refuses a station that serves another project, after its 400s and its status; one naming none serves every project (#759)", async () => {
+      const route = await minted()
+      await started(route)
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, fleet.stations.amager.id)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: fleet.stations.amager.id, projectId })))
+        })
+      const tip = (minute: string, extra: Record<string, unknown> = {}) =>
+        envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 100, ...extra }, { occurredAt: at(`12:${minute}`) })
+      try {
+        await serves([a.projects.harbor.id])
+        await rejected(tip("01"), 409, `ARC Amager Bakke doesn't serve ${a.projects.copenhagen.name}; an unload is recorded at a station that serves the route's project`)
+        await rejected(tip("02", { wasteFractionId: theirFixtures.residual.id }), 400, NOT_A_FRACTION)
+        await serves([a.projects.harbor.id, a.projects.copenhagen.id])
+        valueOf(await applied(tip("03")), "unload", Unload)
+      } finally {
+        await serves([])
       }
     })
 

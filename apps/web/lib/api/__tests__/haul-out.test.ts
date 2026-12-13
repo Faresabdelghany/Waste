@@ -44,6 +44,7 @@ const omlast: UnloadingStation = {
   status: "active",
   notes: null,
   wasteFractionIds: [],
+  projectIds: [],
 }
 const station = (): BusinessRecord => recordFrom(unloadingStationAdapter, omlast, context)
 

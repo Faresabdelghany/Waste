@@ -1667,6 +1667,15 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             relation: projectRelation,
           },
           {
+            // The projects an unloading station serves (#759): none is every
+            // project of the company, as a station shared by every project is.
+            id: "servedProjectIds",
+            label: "Serves projects",
+            type: "multiselect",
+            description: "The projects whose routes may unload here; none means every project.",
+            relation: projectRelation,
+          },
+          {
             id: "source",
             label: "Record source",
             type: "select",

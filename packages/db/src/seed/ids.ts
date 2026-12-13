@@ -91,6 +91,7 @@ export const DEMO_KINDS = {
   dropOffPointFraction: 0x033,
   dropOffPointHours: 0x034,
   messageTemplate: 0x035,
+  unloadingStationProject: 0x036,
 } as const
 
 export type DemoKind = keyof typeof DEMO_KINDS

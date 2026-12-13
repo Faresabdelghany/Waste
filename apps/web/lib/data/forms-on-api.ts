@@ -57,10 +57,11 @@ export const FORMS_ON_API: Readonly<Record<string, FormOnApi>> = {
     sectionTitles: { "scope-source": "Project", "operating-settings": "Colocated depot" },
   },
   // A depot and an unloading station on the wire (`DepotCreate`, `UnloadingStationCreate`): no record source or effective dates, and a colocated warehouse is the warehouse's to name.
-  // A station is the company's, so it asks no project; a weighbridge and a transfer station are a station's alone.
+  // A station is the company's, so it asks no project, only the projects it serves (#759); a weighbridge and a transfer station are a station's alone.
   "resources.depots": {
     fields: new Set([
       "projectId",
+      "servedProjectIds",
       "locationType",
       "name",
       "code",
@@ -77,6 +78,8 @@ export const FORMS_ON_API: Readonly<Record<string, FormOnApi>> = {
     ]),
     fieldOverrides: {
       projectId: { required: false, visibleWhen: A_DEPOT, requiredWhen: A_DEPOT },
+      // A station is the company's and serves the projects it names, or every one (#759).
+      servedProjectIds: { visibleWhen: A_STATION },
       operatingHours: { placeholder: "05:00–22:00", description: "One opening and one closing time, the same every day, or none." },
       weighbridgeAvailable: { visibleWhen: A_STATION },
       transferStation: { visibleWhen: A_STATION },

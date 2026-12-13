@@ -107,7 +107,8 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { periodAfter, requireOrdered } from "./periods"
-import { refuseInactiveServiceProvider, requireDepot, requirePlanningArea, requireUnloadingStation, type Scope } from "./references"
+import { refuseInactiveServiceProvider, refuseStationNotServing, requireDepot, requirePlanningArea, requireUnloadingStation, type Scope } from "./references"
+import { ROUTE_STATION_RULE } from "@waste/domain/resources/places"
 import { groupsReleasing, requireGroupEdit, writeGroupEdit } from "./scheme-edit"
 import { sameSeasons, storedSeasonsOf, writeSeasons } from "./scheme-seasons"
 import { CREW_THERE, fleetOf, getScheme, groupsOf, listSchemes, mergeReferences, MODULE, noSuchScheme, pickOf, referencesOf, requireFleetInService, requireFleetThere, requireGroupCarries, requireGroupDriver, requireGroupReferences, requireNotArchived, requireNotPickedTwice, requireStructure, SCHEME_NAME_IN_FORCE, SCHEME_NAME_IN_FORCE_SENTENCE, schemeColumns, schemeScope, schemesOf, schemeWithGroups, writeGroupSets } from "./scheme-groups"
@@ -165,6 +166,8 @@ export async function writeScheme(tx: Tx, principal: Principal, body: RouteSchem
   for (const group of asked) await refuseInactiveServiceProvider(tx, principal.companyId, group.serviceProviderId, "a collection group")
   await requireFleetThere(tx, scope, values, asked, today)
   await requireStructure(tx, scope, { status: values.status, serviceDays: values.serviceDays, planningAreaId: values.planningAreaId ?? null }, asked)
+  // The station serves the scheme's project (#759): its routes empty there.
+  await refuseStationNotServing(tx, principal.companyId, values.unloadingStationId, values.projectId, ROUTE_STATION_RULE)
 
   const schemeId = newId()
   const [row] = await refuseOverlap({ [SCHEME_NAME_IN_FORCE]: SCHEME_NAME_IN_FORCE_SENTENCE }, () =>
@@ -266,7 +269,7 @@ export function routeSchemeRoutes(deps: RouteDeps) {
         invalid: [`the body is missing a field, names a member the server owns, names a project this account does not work in, ends on or before the day it starts, gives the week rotation with the wrong cadence, leaves a weekday out of a daily scheme, gives a daily scheme seasons or gives seasons that overlap, share a name or name a day not every year has, carries no group or more than ${GROUPS_MAX}, names a group twice, runs a group on a day the scheme does not serve, gives a group both a rule and containers or neither, picks a container two groups run on the same day, names a group's driver who may not take the group's vehicle, or names a planning area, depot, unloading station, waste fraction, container type, vehicle type, container, service provider, vehicle or driver outside the scope its key allows — each at the entry that is wrong`],
         responses: {
           201: describeCreated("The route scheme as it was written, with its collection groups.", RouteScheme),
-          409: describeProblem("A group's vehicle is retired or out of use on the day the crew is judged, or its driver is inactive, suspended or absent on it, a route scheme of this name is already in force over part of that period, or the scheme is created `validated` and does not hold together: the detail lists every structural sentence that fails."),
+          409: describeProblem("A group's vehicle is retired or out of use on the day the crew is judged, or its driver is inactive, suspended or absent on it, the unloading station does not serve the scheme's project (#759), a route scheme of this name is already in force over part of that period, or the scheme is created `validated` and does not hold together: the detail lists every structural sentence that fails."),
         },
       },
       async (c) => created(c, "/route-schemes", await writeScheme(c.get("tx"), c.get("principal"), c.req.valid("json"), now)),
@@ -314,7 +317,7 @@ export function routeSchemeRoutes(deps: RouteDeps) {
           200: describeJson("The route scheme as it now stands, with its collection groups.", RouteScheme),
           403: describeProblem("No active account here, or the caller's role does not allow `edit` on `route-studio.schemes` — nor `create`, where an entry of `collectionGroups` adds a group."),
           404: describeProblem("No route scheme with that id in the projects this account works in."),
-          409: describeProblem("Collection groups run on days the scheme would no longer serve, a vehicle an entry names afresh is retired or out of use on the day the crew is judged, or a driver so named is inactive, suspended or absent on it, the scheme is or becomes `validated` and does not hold together (the detail lists every sentence), an entry takes the name a parked group keeps, or another scheme of that name is already in force over part of the period, or an added group is given no position and the last stands at the last position a group can take."),
+          409: describeProblem("Collection groups run on days the scheme would no longer serve, the unloading station named afresh does not serve the scheme's project (#759), a vehicle an entry names afresh is retired or out of use on the day the crew is judged, or a driver so named is inactive, suspended or absent on it, the scheme is or becomes `validated` and does not hold together (the detail lists every sentence), an entry takes the name a parked group keeps, or another scheme of that name is already in force over part of the period, or an added group is given no position and the last stands at the last position a group can take."),
         },
       },
       async (c) => {
@@ -360,6 +363,8 @@ export function routeSchemeRoutes(deps: RouteDeps) {
           }
           await requireStructure(tx, scope, merged, groups)
         }
+        // A station the patch names afresh serves the scheme's project (#759); the one it already names is not asked again.
+        if (patch.unloadingStationId !== current.unloadingStationId) await refuseStationNotServing(tx, principal.companyId, patch.unloadingStationId, current.projectId, ROUTE_STATION_RULE)
 
         const [row] = await refuseOverlap({ [SCHEME_NAME_IN_FORCE]: SCHEME_NAME_IN_FORCE_SENTENCE }, () =>
           tx

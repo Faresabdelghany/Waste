@@ -11,7 +11,7 @@ import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
 import { subscriptionFormSchema, subscriptionProjectOf } from "../agreements"
 import { CONTAINER_COMMAND_FORMS } from "../containers"
-import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
+import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, STATION_PROJECTS_KEY, stationServes, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
 import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
 import { ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM } from "../routes"
@@ -126,6 +126,17 @@ describe("the fleet and the places a route names (#673)", () => {
   test("offers the company's unloading stations in every project, since a station names none", () => {
     assert.deepEqual(ids("unloadingStationId", cairo), ["station-1"])
     assert.deepEqual(ids("unloadingStationId", copenhagen), ["station-1"])
+  })
+
+  test("offers a station naming projects on a route of those projects alone, one naming none in every project, and every station before a project is known (#759)", () => {
+    const copenhagens = row("station-5", "Prøvestenen", "Active", { submittedValues: { [STATION_PROJECTS_KEY]: `${copenhagen},project-harbor` } })
+    const served = { ...rows, stations: [station, copenhagens] }
+    const offered = (projectId: string | undefined) => fleetAndPlaceRows({ id: "unloadingStationId" }, served, projectId)?.map((record) => record.id)
+    assert.deepEqual(offered(cairo), ["station-1"], "Cairo is not offered Copenhagen's station")
+    assert.deepEqual(offered(copenhagen), ["station-1", "station-5"])
+    assert.deepEqual(offered(undefined), ["station-1", "station-5"])
+    assert.equal(stationServes(copenhagens, "project-harbor"), true)
+    assert.equal(stationServes(station, cairo), true, "a station naming none serves every project")
   })
 
   test("follows the project: another one picked offers its own", () => {

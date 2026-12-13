@@ -179,7 +179,7 @@ An operational base for vehicles, drivers, route departure, and route return.
 _Avoid_: Warehouse, unloading station
 
 **Unloading Station**:
-A destination where a route unloads collected material and records weight or disposal evidence.
+A destination where a route unloads collected material and records weight or disposal evidence. It is the company's, not a Project's, and serves the Projects it names, or every Project when it names none: a route, a Route Scheme or an Unload of another Project does not use it.
 _Avoid_: Depot, warehouse
 
 **Transfer Station**:
