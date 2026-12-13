@@ -23,6 +23,7 @@ import { shownOn } from "@/lib/format/clock"
 import { containerMovements } from "@/lib/api/records/containers"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
+import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { containerSource, moveTargetOptions } from "@/lib/data/subscription-moves"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -74,10 +75,13 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)
   const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
-  // A move to another subscription (#771) offers the project's at the place the container serves, in force from the day picked.
+  const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
+  const containers = useModuleRecords(workspaceId, moduleId)
+  // A move to another subscription (#771) offers the project's at the place the container serves, in force from the day picked, whose product takes its type and fraction, a full one disabled (#779).
   const moveSource = containerSource(record, agreements.records)
+  const moveFit = { container: record, products: products.records, containers: containers.records }
   const options = (field: BusinessFormField, values: BusinessFormValues) =>
-    field.id === "toSubscriptionId" ? moveTargetOptions(agreements.records, moveSource === undefined ? [] : [moveSource], typeof values.from === "string" ? values.from : undefined) : pickers.options(field, values, projectId)
+    field.id === "toSubscriptionId" ? moveTargetOptions(agreements.records, moveSource === undefined ? [] : [moveSource], typeof values.from === "string" ? values.from : undefined, moveFit) : pickers.options(field, values, projectId)
   // Issue into service offers the subscriptions this container's type and their quantity take (#754).
   const issueOptions = (field: BusinessFormField, values: BusinessFormValues) => pickers.options(field, values, projectId, undefined, record)
   const offered = (schema: BusinessFormSchema) => moduleReady && !busy && pickers.readyFor(schema)

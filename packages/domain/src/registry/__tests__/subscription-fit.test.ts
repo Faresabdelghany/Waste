@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { peakInForce, productTakes, subscriptionFull, subscriptionHasRoom, wrongContainerType } from "../subscription-fit"
+import { peakInForce, productCollects, productTakes, subscriptionFull, subscriptionHasRoom, wrongContainerType, wrongFraction } from "../subscription-fit"
 
 const BIN_1100 = "01a0d3a5-e5e0-7000-8000-000000000001"
 const BIN_240 = "01a0d3a5-e5e0-7000-8000-000000000002"
@@ -24,6 +24,28 @@ describe("productTakes", () => {
     assert.equal(
       wrongContainerType({ product: "Residual 1100L collection", productType: "Four-wheel bin · 1,100 L", container: "BIN-0017", containerType: "Two-wheel bin · 240 L" }),
       "Residual 1100L collection collects Four-wheel bin · 1,100 L; BIN-0017 is a Two-wheel bin · 240 L",
+    )
+  })
+})
+
+describe("productCollects", () => {
+  const RESIDUAL = "01a0d3a5-e5e0-7000-8000-000000000011"
+  const PAPER = "01a0d3a5-e5e0-7000-8000-000000000012"
+
+  test("collects its own fraction and refuses another", () => {
+    assert.equal(productCollects(RESIDUAL, RESIDUAL), true)
+    assert.equal(productCollects(PAPER, RESIDUAL), false)
+  })
+
+  test("collects any fraction where the product names none", () => {
+    assert.equal(productCollects(null, RESIDUAL), true)
+    assert.equal(productCollects(undefined, RESIDUAL), true)
+  })
+
+  test("names both fractions in the sentence", () => {
+    assert.equal(
+      wrongFraction({ product: "Paper 660L collection", productFraction: "Paper", container: "BIN-0003", containerFraction: "Residual" }),
+      "Paper 660L collection collects Paper; BIN-0003 is placed for Residual",
     )
   })
 })

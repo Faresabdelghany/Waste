@@ -13,7 +13,8 @@
 // between the same pair take turns — and the rows read again underneath; then
 // every invalid input (the new subscription the project's, another than the
 // one it serves, at the same place, in force on the day, its product taking
-// the container's type, the day after the placement's first), then every
+// the container's type and collecting the placement's fraction (#779), the
+// day after the placement's first), then every
 // conflict (a placement of the container beginning on or after the day, the
 // place no longer served, the subscription's quantity full). A bulk move
 // (`moveServingContainers`) takes every container's lock first, in id order,
@@ -22,12 +23,14 @@
 import { inForceOn } from "@waste/domain/periods"
 import { Refused } from "@waste/domain/refusal"
 import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
+import { productCollects, wrongFraction } from "@waste/domain/registry/subscription-fit"
 import { ALREADY_SERVES, movesAfterItStarted, NOTHING_TO_MOVE, notAtThePlace, placedAgainFrom, samePlace, servesNowhereBefore, type ServedAt } from "@waste/domain/registry/subscription-moves"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { newId } from "../ids"
 import { subscription } from "../schema/agreements"
+import { product, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
 import { property, sharedCollectionPoint } from "../schema/customers"
 import { lockRow, lockRows, refuseOverlap, type Actor } from "./shared"
@@ -60,6 +63,29 @@ async function findTarget(tx: Tx, within: Within, id: string) {
     .limit(1)
   if (row === undefined) throw Refused.invalid("subscriptionId", NOT_A_SUBSCRIPTION)
   return row
+}
+
+/**
+ * The new subscription's product collects the fraction the placement serves
+ * (#779): the move keeps the placement's fraction, so a product naming
+ * another — a Paper collection for a Residual bin — is refused at the
+ * subscription, in the domain's sentence. A product naming none collects any.
+ */
+async function requireCollectsFraction(tx: Tx, within: Within, subject: ContainerRef, subscriptionId: string, wasteFractionId: string): Promise<void> {
+  const [sold] = await tx
+    .select({ product: product.name, productFractionId: product.wasteFractionId, productFraction: wasteFraction.name })
+    .from(subscription)
+    .innerJoin(product, and(eq(product.companyId, within.companyId), eq(product.id, subscription.productId)))
+    .leftJoin(wasteFraction, and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, product.wasteFractionId)))
+    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.id, subscriptionId)))
+    .limit(1)
+  if (sold === undefined || productCollects(sold.productFractionId, wasteFractionId)) return
+  const [held] = await tx
+    .select({ name: wasteFraction.name })
+    .from(wasteFraction)
+    .where(and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, wasteFractionId)))
+    .limit(1)
+  throw Refused.invalid("subscriptionId", wrongFraction({ product: sold.product, productFraction: sold.productFraction ?? "", container: subject.label, containerFraction: held?.name ?? wasteFractionId }))
 }
 
 /** The container's placement the move ends: its latest to begin before `on`, with the place it serves at — its subscription's, or its own point for a public placement — and that subscription's end. */
@@ -124,6 +150,7 @@ export async function moveToSubscription(tx: Tx, actor: Actor, subject: Containe
   const servedAt: ServedAt = { propertyId: current.propertyId ?? null, sharedCollectionPointId: current.subscriptionPointId ?? current.ownPointId ?? null }
   if (!samePlace(servedAt, into)) throw Refused.invalid("subscriptionId", notAtThePlace(subject.label))
   await requireFitsProduct(tx, within, subject, into.id)
+  await requireCollectsFraction(tx, within, subject, into.id, current.wasteFractionId)
   if (!inForceOn(into, on)) throw Refused.invalid("on", OUTSIDE_SUBSCRIPTION)
   const ends = current.validTo === null || current.validTo > on
   // The end held inside the period of the subscription it served; a public placement has none to stay inside.

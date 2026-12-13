@@ -3,7 +3,8 @@
 // under the new subscription begins there, at the same place, with no stock
 // movement and one change in its history; refused, with nothing written, when
 // the new subscription is at another place, is the one it serves, takes
-// another container type or is full, or the day does not fit; and the bulk
+// another container type or another fraction or is full, or the day does not
+// fit; and the bulk
 // move from a subscription or an agreement, all or none.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
@@ -169,6 +170,22 @@ describe("a move to another subscription where the container stands (#771)", { s
     assert.equal((await move(first, { subscriptionId: one.id, on: ON })).status, 201)
     const full = await refusal(await move(container, { subscriptionId: one.id, on: ON }), 409)
     assert.equal(full.detail, "The subscription is for 1 container and 1 is already in service from that day; end a placement or raise the quantity first")
+  })
+
+  test("holds the container to the new subscription's product fraction, since the move keeps the placement's (#779)", async () => {
+    const paper = await create("/waste-fractions", { key: "paper", name: "Paper" }, WasteFraction)
+    const paperCollection = await create("/products", { projectId: a.projects.copenhagen.id, name: "Paper collection", kind: "container-collection", unit: "pickup", wasteFractionId: paper.id, status: "active" }, Product)
+    const residualCollection = await create("/products", { projectId: a.projects.copenhagen.id, name: "Residual waste collection", kind: "container-collection", unit: "pickup", wasteFractionId: residual.id, status: "active" }, Product)
+    const { at, old } = await replaced("CAI-AGR-020")
+    const forPaper = await subscribe(await agreement("CAI-AGR-020-PAPER", ON), at, { productId: paperCollection.id })
+    const container = await placed(old)
+    const wrong = await refusal(await move(container, { subscriptionId: forPaper.id, on: ON }), 400)
+    assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: `Paper collection collects Paper; ${container.label} is placed for Residual waste` }])
+    const [only] = await placementsOf(container)
+    assert.deepEqual([only.subscriptionId, only.validTo], [old.id, null], "nothing was written")
+
+    const forResidual = await subscribe(await agreement("CAI-AGR-020-RESIDUAL", ON), at, { productId: residualCollection.id })
+    assert.equal((await move(container, { subscriptionId: forResidual.id, on: ON })).status, 201, "a product of the placement's fraction takes it")
   })
 
   test("is refused for a container not in service, and for one placed again from a later day", async () => {
