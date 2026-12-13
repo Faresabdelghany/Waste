@@ -53,6 +53,7 @@
 // never reaches `decide`, since the route records that rejection itself with
 // the schema's issues.
 import { combinationOf, licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
+import { doesNotServe, servesProject, UNLOAD_STATION_RULE } from "../resources/places"
 import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, type LicenceClass, type UnloadingStationStatus, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
 import { takesReference } from "../status-gates"
 import type { PositionFix } from "./positions"
@@ -130,8 +131,8 @@ export type PickupState = { id: string; position: number; status: PickupStatus; 
 
 /** A vehicle or a trailer the body names, as read in the route's project. */
 export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass }
-/** The station a `record-unload` names, as its status gate reads it. */
-export type StationState = { name: string; status: UnloadingStationStatus }
+/** The station a `record-unload` names, as its status gate reads it, with the projects it names (none: it serves every project, #759) and the route's project it is judged against. */
+export type StationState = { name: string; status: UnloadingStationStatus; projectIds: readonly string[]; routeProject: { id: string; name: string } }
 
 /**
  * What the applier read for this command, each lookup bounded the way the
@@ -403,6 +404,8 @@ export function decide(command: Command, driver: CommandDriver, state: Lookups, 
       if (body.objectKey !== undefined && !objectKeyNames(body.objectKey, { companyId: state.companyId, routeId: route.id, commandId: command.id })) return invalid("body.objectKey", OBJECT_KEY_NAMES_ANOTHER)
       // The station's status after every 400 (#759): a status gates a new reference, and an unload is one.
       if (!takesReference(state.station.status, RECEIVING_STATION_STATUSES)) return reject(409, stationNotReceiving(state.station.name, state.station.status))
+      // And it serves the route's project (#759): a station that names projects is no other project's.
+      if (!servesProject(state.station.projectIds, state.station.routeProject.id)) return reject(409, doesNotServe(state.station.name, state.station.routeProject.name, UNLOAD_STATION_RULE))
       const unload: UnloadDraft = {
         id: command.id,
         unloadingStationId: body.unloadingStationId,

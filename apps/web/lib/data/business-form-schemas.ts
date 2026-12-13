@@ -138,6 +138,10 @@ const conditionalFields: Record<
   "resources.depots.acceptedFractionIds": {
     condition: { fieldId: "locationType", equals: "unloading" },
   },
+  // The projects a station serves (#759), none being every project: a station's alone, and never required.
+  "resources.depots.servedProjectIds": {
+    condition: { fieldId: "locationType", equals: "unloading" },
+  },
   "resources.depots.vehicleCapacity": {
     condition: { fieldId: "locationType", equals: "depot" },
   },

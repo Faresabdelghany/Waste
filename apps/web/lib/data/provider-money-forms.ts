@@ -274,7 +274,7 @@ export const UNLOAD_FORM: BusinessFormSchema = {
       title: "Where and when",
       fields: [
         { id: "routeId", label: "Route", type: "select", required: true, relation: ROUTES_MODULE, description: "A route that ran: active or completed." },
-        { id: "unloadingStationId", label: "Unloading station", type: "select", required: true, relation: DEPOTS_MODULE, description: "Any station of the company, not only the route's own; a load it took is of a fraction it takes." },
+        { id: "unloadingStationId", label: "Unloading station", type: "select", required: true, relation: DEPOTS_MODULE, description: "Any station that serves the route's project, not only the route's own; a load it took is of a fraction it takes." },
         { id: "wasteFractionId", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
         { id: "occurredAt", label: "Tipped at", type: "datetime", required: true, description: "On the route's project's clock." },
       ],

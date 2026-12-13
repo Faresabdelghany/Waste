@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { EACH_FRACTION_ONCE } from "@waste/domain/registry/catalogue"
-import { BOTH_HOURS_OR_NEITHER, hoursShape, PROVIDER_WITH_PROVIDER_OWNERSHIP, providerShape } from "@waste/domain/resources/places"
+import { BOTH_HOURS_OR_NEITHER, EACH_PROJECT_ONCE, hoursShape, PROVIDER_WITH_PROVIDER_OWNERSHIP, providerShape } from "@waste/domain/resources/places"
 
-import { Depot, DepotCreate, DepotListQuery, DepotPatch, UnloadingStation, UnloadingStationCreate, UnloadingStationFractionsSet, UnloadingStationListQuery, UnloadingStationPatch, Warehouse, WarehouseCreate, WarehouseListQuery, WarehousePatch } from "../places"
+import { Depot, DepotCreate, DepotListQuery, DepotPatch, UnloadingStation, UnloadingStationCreate, UnloadingStationFractionsSet, UnloadingStationListQuery, UnloadingStationPatch, UnloadingStationProjectsSet, Warehouse, WarehouseCreate, WarehouseListQuery, WarehousePatch } from "../places"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -54,6 +54,7 @@ const station = {
   status: "active",
   notes: null,
   wasteFractionIds: [OTHER, THIRD],
+  projectIds: [ID],
   ...STAMPS,
 }
 
@@ -152,11 +153,15 @@ describe("UnloadingStation", () => {
     assert.equal(Object.keys(UnloadingStation.shape).includes("projectId"), false)
     assert.equal(UnloadingStation.safeParse({ ...station, ownership: "leased" }).success, false, "a vehicle's ownership, not a station's")
     assert.deepEqual(UnloadingStation.parse({ ...station, wasteFractionIds: [] }).wasteFractionIds, [])
+    const { projectIds: _projects, ...before } = station
+    assert.deepEqual(UnloadingStation.parse(before).projectIds, [], "a row from before #759 serves every project")
   })
 
   test("the create names its ownership, defaults the weighbridge, the status and the fractions, holds the shapes, and mints nothing", () => {
     const body = { code: "ARC-AMAGER", name: "ARC Amager Bakke", address: "Vindmøllevej 6", location: POINT, ownership: "external" }
-    assert.deepEqual(UnloadingStationCreate.parse(body), { ...body, weighbridge: false, transfer: false, status: "active", wasteFractionIds: [] })
+    assert.deepEqual(UnloadingStationCreate.parse(body), { ...body, weighbridge: false, transfer: false, status: "active", wasteFractionIds: [], projectIds: [] })
+    assert.deepEqual(UnloadingStationCreate.parse({ ...body, projectIds: [OTHER] }).projectIds, [OTHER])
+    assert.deepEqual(refusal(UnloadingStationCreate.safeParse({ ...body, projectIds: [OTHER, OTHER] })), [{ path: "projectIds", message: EACH_PROJECT_ONCE }])
     assert.deepEqual(refusal(UnloadingStationCreate.safeParse({ ...body, ownership: "service-provider" })), [providerIssue])
     assert.deepEqual(refusal(UnloadingStationCreate.safeParse({ ...body, opensAt: "06:00" })), [hoursIssue])
     assert.deepEqual(refusal(UnloadingStationCreate.safeParse({ ...body, wasteFractionIds: [OTHER, OTHER] })), [{ path: "wasteFractionIds", message: EACH_FRACTION_ONCE }])
@@ -176,10 +181,13 @@ describe("UnloadingStation", () => {
     assert.deepEqual(UnloadingStationPatch.parse({ weighbridge: true, status: "closed" }), { weighbridge: true, status: "closed" })
     assert.deepEqual(refusal(UnloadingStationPatch.safeParse({ ownership: "service-provider", serviceProviderId: null })), [providerIssue])
     refusesAnEmptyPatch(UnloadingStationPatch)
-    for (const key of ["code", "wasteFractionIds"]) assert.match(refusal(UnloadingStationPatch.safeParse({ name: "x", [key]: "y" }))[0].message, new RegExp(key))
+    for (const key of ["code", "wasteFractionIds", "projectIds"]) assert.match(refusal(UnloadingStationPatch.safeParse({ name: "x", [key]: "y" }))[0].message, new RegExp(key))
     assert.deepEqual(UnloadingStationFractionsSet.parse({ wasteFractionIds: [THIRD] }), { wasteFractionIds: [THIRD] })
     assert.deepEqual(UnloadingStationFractionsSet.parse({ wasteFractionIds: [] }), { wasteFractionIds: [] })
     assert.deepEqual(refusal(UnloadingStationFractionsSet.safeParse({ wasteFractionIds: [THIRD, THIRD] })), [{ path: "wasteFractionIds", message: EACH_FRACTION_ONCE }])
+    assert.deepEqual(UnloadingStationProjectsSet.parse({ projectIds: [] }), { projectIds: [] }, "every project")
+    assert.deepEqual(refusal(UnloadingStationProjectsSet.safeParse({ projectIds: [THIRD, THIRD] })), [{ path: "projectIds", message: EACH_PROJECT_ONCE }])
+    assert.equal(UnloadingStationProjectsSet.safeParse({ projectIds: tooManyIds }).success, false)
     assert.equal(UnloadingStation.parse({ ...station, wasteFractionIds: tooManyIds }).wasteFractionIds.length, tooManyIds.length, "the bound is a body's")
   })
 })

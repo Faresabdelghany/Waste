@@ -144,7 +144,7 @@ import {
   subscriptionProjectOf,
   takesAgreementChanges,
 } from "@/lib/data/agreements"
-import { statusOffered } from "@/lib/data/place-pickers"
+import { STATION_PROJECTS_KEY, stationServes, statusOffered } from "@/lib/data/place-pickers"
 import { awaitedRowsSentence, listCountLabel } from "@/lib/table-copy"
 import { cn, slugify } from "@/lib/utils"
 import { createModuleSync } from "@/lib/url/module-sync"
@@ -2125,6 +2125,8 @@ export function BusinessWorkspace({
             const pinned = pinnedProjectId(projectScope)
             return pinned === null || record.id === pinned
           }
+          // The projects an unloading station serves (#759): every project, whatever the scope, since the station is the company's.
+          if (field.id === STATION_PROJECTS_KEY) return isProjectRecordId(record.id)
           if (/(company|tenant)Id$/i.test(field.id)) {
             if (
               !record.id.startsWith("company-") &&
@@ -2135,6 +2137,8 @@ export function BusinessWorkspace({
           }
           // The module's own rule for which of its rows a field of this id is offered (a contact field's persons, a trailer field's trailers).
           if (resolved.module.picked?.offers?.(field.id, record) === false) return false
+          // A route's or a scheme's unloading station serves its project (#759): the projects it names, or every one where it names none.
+          if (field.id === "unloadingStationId" && !stationServes(record, selectedProjectId || (pinnedProjectId(projectScope) ?? undefined))) return false
 
           if (
             selectedProjectId &&

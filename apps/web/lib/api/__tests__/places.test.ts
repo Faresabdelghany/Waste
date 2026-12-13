@@ -47,7 +47,7 @@ const mixed: WasteFraction = { ...residual, id: "01a0d2a4-a280-7005-8000-0000000
 const at = (lng: number, lat: number) => ({ type: "Point" as const, coordinates: [lng, lat] as [number, number] })
 
 const nordhavnDepot: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: at(12.5958, 55.7091), ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
-const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id, mixed.id] }
+const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id, mixed.id], projectIds: [] }
 const west: Warehouse = { id: "01a0d2a4-a280-7011-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "WAREHOUSE-WEST", name: "Warehouse West", address: "Logistikvej 8, Valby", location: null, depotId: null, status: "active", notes: null }
 const nordhavnWarehouse: Warehouse = { ...west, id: "01a0d2a4-a280-7011-8000-000000000002", code: "WAREHOUSE-NORDHAVN", name: "Nordhavn Warehouse", address: "Kaj 14, Nordhavn", depotId: nordhavnDepot.id }
 
@@ -297,6 +297,7 @@ describe("an unloading station", () => {
       Ownership: "External",
       Weighbridge: "Yes",
       Fractions: "Residual · Mixed",
+      Projects: "Every project",
     })
     assert.deepEqual(record.submittedValues, {
       locationType: "unloading",
@@ -309,6 +310,7 @@ describe("an unloading station", () => {
       serviceProviderId: "",
       operatingHours: "",
       acceptedFractionIds: `${fractionWebId(residual)},${fractionWebId(mixed)}`,
+      servedProjectIds: "",
       weighbridgeAvailable: true,
       transferStation: false,
     })
@@ -343,9 +345,13 @@ describe("an unloading station", () => {
       transfer: false,
       status: "draft",
       wasteFractionIds: [glass.id, residual.id],
+      projectIds: [],
     })
     assert.ok(UnloadingStationCreate.safeParse(body).success)
+    const served = unloadingStationAdapter.toCreateBody?.({ ...paper, submittedValues: { ...paper.submittedValues, servedProjectIds: `${harborWebId},${copenhagenWebId}` } }, context()) as { projectIds: string[] }
+    assert.deepEqual(served.projectIds, [harbor.id, copenhagen.id], "the projects it serves by server id (#759)")
     const refuse = (over: Record<string, string | boolean>) => unloadingStationAdapter.toCreateBody?.({ ...paper, submittedValues: { ...paper.submittedValues, ...over } }, context())
+    assert.deepEqual(refuse({ servedProjectIds: "project-nowhere" }), { path: "servedProjectIds", message: "Pick projects the API holds" })
     assert.deepEqual(refuse({ ownership: "" }), { path: "ownership", message: "Say whose the station is: the company's, a service provider's or external" })
     assert.deepEqual(refuse({ acceptedFractionIds: "fraction-nowhere" }), { path: "acceptedFractionIds", message: "Pick waste fractions the API holds" })
     assert.deepEqual(refuse({ latitude: "" }), { path: "latitude", message: "An unloading station has a location: give the latitude and longitude" })
@@ -367,6 +373,8 @@ describe("an unloading station", () => {
     assert.equal(unloadingStationAdapter.toPatchBody?.(record, reordered, context()), null)
     const emptied: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, acceptedFractionIds: "" } }
     assert.deepEqual(unloadingStationAdapter.toPatchBody?.(record, emptied, context()), { wasteFractionIds: [] }, "a station that takes nothing yet is a set of none")
+    const served: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, servedProjectIds: copenhagenWebId } }
+    assert.deepEqual(unloadingStationAdapter.toPatchBody?.(record, served, context()), { projectIds: [copenhagen.id] }, "the projects it serves are a set of their own (#759)")
     const recoded: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, code: "ARC" } }
     assert.deepEqual(unloadingStationAdapter.toPatchBody?.(record, recoded, context()), { path: "code", message: "The code is set once: an unloading station that needs another code is another unloading station" })
     const rekinded: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, locationType: "depot" } }
@@ -384,6 +392,18 @@ describe("an unloading station", () => {
     const setOnly = scripted([() => json(reset)])
     await unloadingStationAdapter.update!(clientOver(setOnly.fetch), arc.id, { wasteFractionIds: [glass.id] })
     assert.deepEqual(setOnly.calls.map((call) => `${call.init.method} ${call.url}`), [`PUT http://api.test/unloading-stations/${arc.id}/fractions`])
+    const projectsOnly = scripted([() => json({ ...arc, projectIds: [copenhagen.id] })])
+    const servesCopenhagen = await unloadingStationAdapter.update!(clientOver(projectsOnly.fetch), arc.id, { projectIds: [copenhagen.id] })
+    assert.deepEqual(projectsOnly.calls.map((call) => `${call.init.method} ${call.url}`), [`PUT http://api.test/unloading-stations/${arc.id}/projects`])
+    assert.deepEqual(bodyOf(projectsOnly.calls[0]), { projectIds: [copenhagen.id] })
+    assert.deepEqual(servesCopenhagen.projectIds, [copenhagen.id])
+  })
+
+  test("a station serving projects names them in its facts and its form, by the web ids the store knows them under (#759)", () => {
+    const served = recordFrom(unloadingStationAdapter, { ...arc, projectIds: [copenhagen.id, harbor.id] }, context())
+    assert.equal(served.facts.Projects, "Copenhagen Central · Harbor Commercial")
+    assert.equal(served.submittedValues?.servedProjectIds, `${copenhagenRecord.id},${harborRecord.id}`)
+    assert.equal(served.projectIds, undefined, "still the company's record, shown in every scope")
   })
 })
 

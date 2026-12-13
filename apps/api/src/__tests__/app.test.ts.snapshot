@@ -504,6 +504,7 @@ GET /unloading-stations/{id}/adjustments listMaterialAdjustments bearer 200 400 
 POST /unloading-stations/{id}/adjustments createMaterialAdjustment bearer 201 400 401 403 404 409
 GET /unloading-stations/{id}/commodity-stock getUnloadingStationCommodityStock bearer 200 400 401 403 404
 PUT /unloading-stations/{id}/fractions putUnloadingStationFractions bearer 200 400 401 403 404
+PUT /unloading-stations/{id}/projects putUnloadingStationProjects bearer 200 400 401 403 404
 GET /unloading-stations/{id}/stock getUnloadingStationStock bearer 200 400 401 403 404
 GET /unloads listUnloads bearer 200 400 401 403
 GET /unloads/{id} getUnload bearer 200 400 401 403 404

@@ -68,7 +68,7 @@ import { dropOffPoint, dropOffPointException, dropOffPointFraction, dropOffPoint
 import { bale, commodityGrade, salesContract, salesContractPrice } from "@waste/db/schema/commodities"
 import { materialAdjustment, outboundLoad } from "@waste/db/schema/haul-out"
 import { fillReading, sensor, sensorPairing } from "@waste/db/schema/sensors"
-import { depot, unloadingStation, unloadingStationFraction, warehouse } from "@waste/db/schema/places"
+import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "@waste/db/schema/places"
 import { decommissionReason, stockMinimum, stockMovement } from "@waste/db/schema/stock"
 import {
   customer,
@@ -501,6 +501,7 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(vehicle).where(eq(vehicle.companyId, companyId))
     await tx.delete(driver).where(eq(driver.companyId, companyId))
     await tx.delete(unloadingStationFraction).where(eq(unloadingStationFraction.companyId, companyId))
+    await tx.delete(unloadingStationProject).where(eq(unloadingStationProject.companyId, companyId))
     await tx.delete(unloadingStation).where(eq(unloadingStation.companyId, companyId))
     await tx.delete(stockMinimum).where(eq(stockMinimum.companyId, companyId))
     await tx.delete(warehouse).where(eq(warehouse.companyId, companyId))

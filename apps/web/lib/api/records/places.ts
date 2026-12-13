@@ -18,7 +18,10 @@
 // fractions are the form's multiselect over the master module, by web id
 // through the resolver, replaced whole through `PUT …/fractions` as a
 // vehicle type's container types are. A depot and a warehouse are a
-// project's; a station is the company's and shows in every scope.
+// project's; a station is the company's and shows in every scope, and the
+// projects it serves (#759) are the form's multiselect over the projects
+// (`STATION_PROJECTS_KEY`), none being every project, replaced whole through
+// `PUT …/projects`.
 //
 // Refusals come before the API where the API would refuse: what is set once
 // (a place's code, its project, its kind of location), a provider that does
@@ -41,6 +44,7 @@ import { DEPOT_OWNERSHIPS, DEPOT_STATUSES, UNLOADING_STATION_OWNERSHIPS, UNLOADI
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { HOURS_EVERY_DAY, hoursRefusal, timesIn, TWO_TIMES_OR_NOTHING } from "@/lib/data/field-formats"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
+import { EVERY_PROJECT, STATION_PROJECTS_KEY } from "@/lib/data/place-pickers"
 
 import { create, get, listAll, patch, put } from "../client"
 import { patchOf, type Client, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -350,9 +354,21 @@ export const depotAdapter: ResourceAdapter<Depot> = {
 type StationWrite = {
   station?: object
   wasteFractionIds?: string[]
+  projectIds?: string[]
 }
 
 const FRACTIONS_KEY = "acceptedFractionIds"
+
+/** The projects a record names under `STATION_PROJECTS_KEY`, as server ids, or a refusal for one the store does not hold. */
+function stationProjectServerIdsOf(record: BusinessRecord, context: MappingContext): string[] | LocalRefusal {
+  const ids: string[] = []
+  for (const webId of splitList(typed(record, STATION_PROJECTS_KEY))) {
+    const serverId = context.resolve.serverIdOf(webId)
+    if (serverId === undefined) return refusal(STATION_PROJECTS_KEY, "Pick projects the API holds")
+    ids.push(serverId)
+  }
+  return ids
+}
 
 export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown, StationWrite> = {
   prefix: "station",
@@ -364,6 +380,8 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
   toRecord: (station, context) => {
     const provider = station.serviceProviderId === null ? undefined : referenced(context, "service-provider", station.serviceProviderId)
     const fractions = station.wasteFractionIds.map((id) => referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id))
+    // A row from before #759 carries no set: it serves every project.
+    const projects = (station.projectIds ?? []).map((id) => referenced(context, "project", id))
     const hours = hoursLabel(station.opensAt, station.closesAt)
     const facts: Record<string, string> = {
       Kind: "Unloading station",
@@ -378,6 +396,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     if (station.transfer) facts["Transfer station"] = "Yes"
     const fractionNames = namesOf(fractions)
     if (fractionNames !== undefined) facts.Fractions = fractionNames
+    facts.Projects = projects.length === 0 ? EVERY_PROJECT : projects.map((project) => project.label).join(" · ")
     return {
       name: station.name,
       context: `Unloading station · ${statusLabel(station.ownership).toLowerCase()}`,
@@ -398,6 +417,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
         serviceProviderId: provider?.webId ?? "",
         operatingHours: hours,
         [FRACTIONS_KEY]: fractions.map((fraction) => fraction.webId).join(","),
+        [STATION_PROJECTS_KEY]: projects.map((project) => project.webId).join(","),
         weighbridgeAvailable: station.weighbridge,
         transferStation: station.transfer,
       },
@@ -422,6 +442,8 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     if (isLocalRefusal(hours)) return hours
     const wasteFractionIds = fractionServerIdsOf(record, FRACTIONS_KEY, context)
     if (isLocalRefusal(wasteFractionIds)) return wasteFractionIds
+    const projectIds = stationProjectServerIdsOf(record, context)
+    if (isLocalRefusal(projectIds)) return projectIds
     const status = createStatusOf(record, UNLOADING_STATION_STATUSES, "an unloading station")
     if (isLocalRefusal(status)) return status
     return {
@@ -436,6 +458,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
       transfer: typedFlag(record, "transferStation") ?? false,
       ...(status === undefined ? {} : { status }),
       wasteFractionIds,
+      projectIds,
     }
   },
   toPatchBody: (before, after, context) => {
@@ -456,6 +479,9 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     const is = fractionServerIdsOf(after, FRACTIONS_KEY, context)
     if (isLocalRefusal(is)) return is
     const was = fractionServerIdsOf(before, FRACTIONS_KEY, context)
+    const serves = stationProjectServerIdsOf(after, context)
+    if (isLocalRefusal(serves)) return serves
+    const served = stationProjectServerIdsOf(before, context)
     const station = withStatus(
       patchOf(before, after, (record) => {
         const point = pointOf(record, "")
@@ -480,18 +506,21 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     // A set the store could not read before (a row loaded while the master data had failed) is replaced only when the form changed it.
     const wasIds = isLocalRefusal(was) ? undefined : was
     const wasteFractionIds = wasIds !== undefined && sameSet(wasIds, is) ? undefined : is
-    if (station === null && wasteFractionIds === undefined) return null
-    const write: StationWrite = { ...(station === null ? {} : { station }), ...(wasteFractionIds === undefined ? {} : { wasteFractionIds }) }
+    const servedIds = isLocalRefusal(served) ? undefined : served
+    const projectIds = servedIds !== undefined && sameSet(servedIds, serves) ? undefined : serves
+    if (station === null && wasteFractionIds === undefined && projectIds === undefined) return null
+    const write: StationWrite = { ...(station === null ? {} : { station }), ...(wasteFractionIds === undefined ? {} : { wasteFractionIds }), ...(projectIds === undefined ? {} : { projectIds }) }
     return write
   },
   create: (client, body) => create<UnloadingStation>(client, "/unloading-stations", body).then((created) => created.body),
-  // The station first, then the whole set through its own route; the answer
+  // The station first, then each whole set through its own route; the answer
   // is the station as it now stands. Two requests are two, as the vehicle
   // types' update says.
   update: async (client, serverId, write) => {
     let station: UnloadingStation | undefined
     if (write.station !== undefined) station = await patch<UnloadingStation>(client, `/unloading-stations/${serverId}`, write.station)
     if (write.wasteFractionIds !== undefined) station = await put<UnloadingStation>(client, `/unloading-stations/${serverId}/fractions`, { wasteFractionIds: write.wasteFractionIds })
+    if (write.projectIds !== undefined) station = await put<UnloadingStation>(client, `/unloading-stations/${serverId}/projects`, { projectIds: write.projectIds })
     return station ?? (await get<UnloadingStation>(client, `/unloading-stations/${serverId}`))
   },
   // A transfer station's stock adjustments and its loads (M17 of #293): requests about the station that answer another resource.

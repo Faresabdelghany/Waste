@@ -14,7 +14,8 @@
 // too. It is made on a route that ran, `active` or `completed` (#104 §7.21:
 // the office may capture on a completed route where the device may not after
 // `end-route`) — a route that has not is refused (409), and a cancelled one
-// does not change. The station is one of the company's — any station, since
+// does not change. The station is one of the company's that serves the route's
+// project (#759) — any such station, since
 // a full truck unloads where it can and the route's planned one is a default
 // the device offers, not a rule — and the fraction one of the company's, each
 // a 400 at its field; the weights hold the table's own sentence at the
@@ -67,7 +68,8 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest } from "../problem"
 import { getUnload, listUnloads, lockedRoute } from "./execution-shapes"
-import { requireRoute, requireUnloadingStation, requireWasteFraction } from "./references"
+import { refuseStationNotServing, requireRoute, requireUnloadingStation, requireWasteFraction } from "./references"
+import { UNLOAD_STATION_RULE } from "@waste/domain/resources/places"
 import { requireRan } from "./routes"
 import { requireNotAhead } from "./shared"
 import { noteRefusal, transferNoteInputOf } from "./transfer-notes"
@@ -184,7 +186,7 @@ export function unloadRoutes(deps: RouteDeps) {
         operationId: "recordRouteUnload",
         summary: "Capture an unload the office holds the ticket for",
         description:
-          "The office's capture of a weighbridge ticket on a route that ran (`active` or `completed`; a route that has not is refused, 409, and a cancelled one does not change): appends one Unload with `source` dispatch, the caller as its recorder, no session, and a server-minted id. The station is one of this company's — any station, since a full truck unloads where it can — and the fraction one of this company's (400 at the field). `netKg` is what was tipped, whole kilograms; `grossKg` and `tareKg` come together or not at all (400 at `tareKg`), and where both are given net is gross less tare (400 at `netKg`). `occurredAt` is when the truck tipped, on the caller's word, and at most five minutes ahead of the request's clock (400). `refusal` says the station refused the load: a reason from the list, and a note, which `other` needs (400 at `refusal.note`). An accepted load's fraction is one the station takes — a station that names none takes nothing — and any other is a 400 at `wasteFractionId` naming the station; a refused load's fraction may be any. The answer carries `load`, the stops' weights of the fraction on board against the net, as every unload does. The `unload-recorded` event is written in the same transaction, carrying the unload as answered.",
+          "The office's capture of a weighbridge ticket on a route that ran (`active` or `completed`; a route that has not is refused, 409, and a cancelled one does not change): appends one Unload with `source` dispatch, the caller as its recorder, no session, and a server-minted id. The station is one of this company's that serves the route's project — any such station, since a full truck unloads where it can; one naming projects and not the route's is refused (409) after every other refusal, one naming none serves every project (#759) — and the fraction one of this company's (400 at the field). `netKg` is what was tipped, whole kilograms; `grossKg` and `tareKg` come together or not at all (400 at `tareKg`), and where both are given net is gross less tare (400 at `netKg`). `occurredAt` is when the truck tipped, on the caller's word, and at most five minutes ahead of the request's clock (400). `refusal` says the station refused the load: a reason from the list, and a note, which `other` needs (400 at `refusal.note`). An accepted load's fraction is one the station takes — a station that names none takes nothing — and any other is a 400 at `wasteFractionId` naming the station; a refused load's fraction may be any. The answer carries `load`, the stops' weights of the fraction on board against the net, as every unload does. The `unload-recorded` event is written in the same transaction, carrying the unload as answered.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -193,7 +195,7 @@ export function unloadRoutes(deps: RouteDeps) {
         responses: {
           201: describeCreated("The unload as it was appended.", Unload),
           404: describeProblem("No route with that id in the projects this account works in."),
-          409: describeProblem("The route has not run, or is cancelled."),
+          409: describeProblem("The route has not run, or is cancelled, or the station does not serve the route's project."),
         },
       },
       async (c) => {
@@ -215,6 +217,8 @@ export function unloadRoutes(deps: RouteDeps) {
         const tipped = new Date(occurredAt)
         requireNotAhead(tipped, at)
         requireRan(current)
+        // Then the 409 that needs the body (#759): the station serves the route's project.
+        await refuseStationNotServing(tx, principal.companyId, unloadingStationId, current.projectId, UNLOAD_STATION_RULE)
         const answered = await recordOfficeUnload(tx, principal.companyId, {
           projectId: current.projectId,
           routeId: current.id,

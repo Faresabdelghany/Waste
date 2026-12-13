@@ -13,8 +13,8 @@ import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { property as propertyTable, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { pickup as pickupTable } from "@waste/db/schema/execution"
-import { vehicle as vehicleTable, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { driver as driverTable, vehicle as vehicleTable, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import { withCompany } from "@waste/db/tenant"
 import {
@@ -203,6 +203,36 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
           await tx.delete(unloadingStationFraction).where(and(eq(unloadingStationFraction.companyId, companyId), inArray(unloadingStationFraction.id, memberships.map((row) => row.id))))
           await tx.delete(unloadingStation).where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.id, [seasonal.id, draft.id, closed.id])))
           await tx.delete(wasteFraction).where(and(eq(wasteFraction.companyId, companyId), inArray(wasteFraction.id, [glass.id, food.id])))
+        })
+      }
+    })
+
+    test("GET /driver/me lists the stations that serve the driver profile's project: those naming it, and those naming none (#759)", async () => {
+      const { companyId } = a
+      const [{ projectId }] = await withCompany(pool.db, companyId, (tx) => tx.select({ projectId: driverTable.projectId }).from(driverTable).where(eq(driverTable.id, fleet.drivers.mads.id)))
+      const elsewhereId = [a.projects.copenhagen.id, a.projects.harbor.id, a.projects.cairo.id].find((id) => id !== projectId)!
+      const station = (code: string) => ({ id: mint(), companyId, code, name: code, address: `${code}, Kystbyen`, location: { type: "Point" as const, coordinates: [12.6, 55.7] as [number, number] }, ownership: "company" as const, status: "active" as const })
+      const ours = station("TS-OURS")
+      const theirs = station("TS-THEIRS")
+      const links = [
+        { id: mint(), companyId, unloadingStationId: ours.id, projectId },
+        { id: mint(), companyId, unloadingStationId: ours.id, projectId: elsewhereId },
+        { id: mint(), companyId, unloadingStationId: theirs.id, projectId: elsewhereId },
+      ]
+      await withCompany(pool.db, companyId, async (tx) => {
+        await tx.insert(unloadingStation).values([ours, theirs])
+        await tx.insert(unloadingStationProject).values(links)
+      })
+      try {
+        const me = DriverMe.parse(await (await mads("/driver/me")).json())
+        const listed = me.unloadingStations.map(({ id }) => id)
+        assert.ok(listed.includes(fleet.stations.amager.id), "a station naming no project serves every one")
+        assert.ok(listed.includes(ours.id), "one naming the driver's project among others")
+        assert.ok(!listed.includes(theirs.id), "never one naming another project alone")
+      } finally {
+        await withCompany(pool.db, companyId, async (tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, companyId), inArray(unloadingStationProject.id, links.map((row) => row.id))))
+          await tx.delete(unloadingStation).where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.id, [ours.id, theirs.id])))
         })
       }
     })

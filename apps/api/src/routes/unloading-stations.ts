@@ -1,7 +1,8 @@
 // Where a route empties (Issue #101): the Unloading Station and the fractions
 // it accepts. `GET /unloading-stations` lists them, `POST /unloading-stations`
 // registers one, `GET`/`PATCH /unloading-stations/:id` read and change one,
-// and `PUT /unloading-stations/:id/fractions` replaces what it accepts. No
+// `PUT /unloading-stations/:id/fractions` replaces what it accepts, and
+// `PUT /unloading-stations/:id/projects` the projects it serves (#759). No
 // delete: a station the schemes point at and the Unloads (step 6) will
 // happen at is behind those rows, and `status: "closed"` is what "remove a
 // station" means here.
@@ -9,8 +10,14 @@
 // An Unloading Station is not a Depot and not a Warehouse, and unlike them it
 // is the company's and no project's: ARC Amager is where every Copenhagen
 // project unloads — the reasoning that made a Customer the company's — so
-// there is no `projectId` anywhere, the code and the name are unique per
-// company, and a scheme of any project may name any station of the company.
+// there is no `projectId`, and the code and the name are unique per company.
+// What it has instead is `projectIds` (#759), the projects it serves: none is
+// every project of the company, as ARC Amager serves them, and a station
+// naming projects serves those alone, so a route, a scheme, an unload, a bale
+// or an outbound load of another project may not name it
+// (`refuseStationNotServing`, routes/references.ts). Each id is a project of
+// the company, whichever the caller works in, since the station is the
+// company's (400 at `projectIds.N`); the list reads every station still.
 //
 // The second fence still applies, in the one way a company-wide row can
 // carry it. Until step 7 resolves a Service Provider's visibility through
@@ -23,7 +30,7 @@
 // reads are 404s, and its writes find no row; a create, which no scope can
 // bound, is refused up front (403 stating the rule, since a better body would
 // not help). An account that works in any project of the company reaches
-// every station, since a station serves every project, and so does one that
+// every station, since a station is the company's, and so does one that
 // works in all of them while the company has none yet: `allProjects` is the
 // grant, not the count, and a company registers its plant before its first
 // project. This is deliberately not the rule the other company-wide families
@@ -31,10 +38,10 @@
 // with the grant reads the company's vocabulary: a vocabulary says nothing
 // about the company's operation, and where it unloads does. The driver door
 // is the one other reader, and it answers a driver and not an account:
-// `GET /driver/me` lists the company's stations that are not closed to every
-// active driver, a provider's among them, since `record-unload` takes any of
-// the company's and a driver who unloads names one (routes/driver.ts,
-// `pickLists`).
+// `GET /driver/me` lists the company's stations that receive loads and serve
+// the driver profile's project to every active driver, a provider's among
+// them, since `record-unload` takes such a station and a driver who unloads
+// names one (routes/driver.ts, `pickLists`).
 //
 // The fractions are the set that travels with the record, through the
 // company-wide, role-less sibling in routes/id-sets.ts: read with the station
@@ -45,7 +52,9 @@
 // given, in read order, rather than reading it back. `?wasteFractionId=` on
 // the list answers the stations that accept a fraction, as one `exists`, and
 // is held to a fraction of this company (400 on the query), like the
-// containers list's `warehouseId`.
+// containers list's `warehouseId`. The projects are the second such set, the
+// same mechanics (`projects`): read with the station, a create may carry them,
+// the PUT replaces them whole.
 //
 // The two shape rules and the hours are the depot's (routes/place-rules.ts):
 // the owning provider is named with `service-provider` ownership and with
@@ -57,10 +66,11 @@
 // families).
 import type { FlatPoint } from "@waste/contracts/geojson"
 import { Page } from "@waste/contracts/pagination"
-import { UnloadingStation, UnloadingStationCreate, UnloadingStationFractionsSet, UnloadingStationListQuery, UnloadingStationPatch } from "@waste/contracts/places"
+import { UnloadingStation, UnloadingStationCreate, UnloadingStationFractionsSet, UnloadingStationListQuery, UnloadingStationPatch, UnloadingStationProjectsSet } from "@waste/contracts/places"
 import type { Tx } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { project } from "@waste/db/schema/organisation"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { and, eq, exists, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { refuseCheck, refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
@@ -75,7 +85,7 @@ import { describeProblem, problem } from "../problem"
 import { scoped } from "../scoped"
 import { asRead, idsFor, idsOf, replaceIdSet, requireEachOf, writeIds, type IdSet } from "./id-sets"
 import { hourOf, placeShapeInvalid, pointInvalid, requirePlacePatch } from "./place-rules"
-import { requireServiceProvider, requireWasteFraction } from "./references"
+import { requireCompanyProject, requireServiceProvider, requireWasteFraction } from "./references"
 
 const MODULE = "resources.depots"
 const UnloadingStationPage = Page(UnloadingStation)
@@ -109,8 +119,20 @@ export const fractions: IdSet<typeof unloadingStationFraction> = {
   require: requireEachOf(wasteFraction, "wasteFractionIds", requireWasteFraction),
 }
 
-/** The row on the wire, with the fractions the page loaded for it, by id. The two coded fields are text with a CHECK in the database and an enum here; the hours drop Postgres's seconds; the point is the contracts' `FlatPoint`, since the column is flat and refuses a third ordinate on write, however the column's type spells the altitude as optional. */
-function stationOf(row: Row, wasteFractionIds: readonly string[]): UnloadingStation {
+/** The projects the station serves (#759): the projects of this company, one row per project; none is every project. */
+export const projects: IdSet<typeof unloadingStationProject> = {
+  table: unloadingStationProject,
+  parentId: unloadingStationProject.unloadingStationId,
+  entryId: unloadingStationProject.projectId,
+  rowOf: (projectId, owner) => ({ id: newId(), companyId: owner.companyId, unloadingStationId: owner.id, projectId }),
+  require: requireEachOf(project, "projectIds", requireCompanyProject),
+}
+
+/** The two sets of a station, by id, as a page loads them. */
+type Sets = { wasteFractionIds: readonly string[]; projectIds: readonly string[] }
+
+/** The row on the wire, with the fractions and the projects the page loaded for it, by id. The two coded fields are text with a CHECK in the database and an enum here; the hours drop Postgres's seconds; the point is the contracts' `FlatPoint`, since the column is flat and refuses a third ordinate on write, however the column's type spells the altitude as optional. */
+function stationOf(row: Row, { wasteFractionIds, projectIds }: Sets): UnloadingStation {
   return {
     id: row.id,
     code: row.code,
@@ -126,13 +148,14 @@ function stationOf(row: Row, wasteFractionIds: readonly string[]): UnloadingStat
     status: row.status,
     notes: row.notes,
     wasteFractionIds: [...wasteFractionIds],
+    projectIds: [...projectIds],
     ...stampsOf(row),
   }
 }
 
-/** One station on the wire, its fractions read back the way a page reads them, so an answer equals the next read. */
-async function stationWithFractions(tx: Tx, companyId: string, row: Row): Promise<UnloadingStation> {
-  return stationOf(row, await idsFor(tx, fractions, companyId, row.id))
+/** One station on the wire, its sets read back the way a page reads them, so an answer equals the next read. */
+async function stationWithSets(tx: Tx, companyId: string, row: Row): Promise<UnloadingStation> {
+  return stationOf(row, { wasteFractionIds: await idsFor(tx, fractions, companyId, row.id), projectIds: await idsFor(tx, projects, companyId, row.id) })
 }
 
 /** `unique (company_id, code)` and `unique (company_id, name)`: each is one station's inside a company, and free in the next. */
@@ -150,7 +173,7 @@ const CHECKS = { ...pointInvalid(LOCATION_INVALID), ...placeShapeInvalid("unload
 /** What an account that works in no project is told when it tries to register a station: the rule in the header, as a 403 since a better body would not help. */
 const REACHES_NO_STATION = "This account works in no project and reaches no unloading station"
 
-/** Whether the caller works in any project of the company — or in all of them, which is a grant and holds while the company has none yet: what reaching a station, which serves every project, takes. */
+/** Whether the caller works in any project of the company — or in all of them, which is a grant and holds while the company has none yet: what reaching a station, which is the company's, takes. */
 const worksInAProject = (principal: Principal): boolean => principal.user.allProjects || projectIdsOf(principal).length > 0
 
 /**
@@ -180,7 +203,7 @@ export function unloadingStationRoutes(deps: RouteDeps) {
         operationId: "listUnloadingStations",
         summary: "The company's unloading stations",
         description:
-          "One page of the company's unloading stations, oldest first (ids are time-ordered), each with `wasteFractionIds`, what it accepts, by id. A station is the company's and serves every project, so there is no `projectId` to narrow by; an account that works in no project of the company, such as a service provider's, reads an empty page, since where the company unloads is not its to see until step 7. `status` narrows it to the stations in that state and `wasteFractionId` to the stations that accept that fraction, which must be a waste fraction of this company (400 on the query). Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of the company's unloading stations, oldest first (ids are time-ordered), each with `wasteFractionIds`, what it accepts, and `projectIds`, the projects it serves — none is every project of the company (#759) — by id. A station is the company's, so there is no `projectId` to narrow by; an account that works in no project of the company, such as a service provider's, reads an empty page, since where the company unloads is not its to see until step 7. `status` narrows it to the stations in that state and `wasteFractionId` to the stations that accept that fraction, which must be a waste fraction of this company (400 on the query). Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         query: UnloadingStationListQuery,
@@ -202,8 +225,10 @@ export function unloadingStationRoutes(deps: RouteDeps) {
           status === undefined ? undefined : eq(unloadingStation.status, status),
           wasteFractionId === undefined ? undefined : accepting(principal.companyId, wasteFractionId),
         )
-        const held = await idsOf(tx, fractions, principal.companyId, items.map((row) => row.id))
-        return c.json({ items: items.map((row) => stationOf(row, held.get(row.id) ?? [])), nextCursor })
+        const ids = items.map((row) => row.id)
+        const held = await idsOf(tx, fractions, principal.companyId, ids)
+        const served = await idsOf(tx, projects, principal.companyId, ids)
+        return c.json({ items: items.map((row) => stationOf(row, { wasteFractionIds: held.get(row.id) ?? [], projectIds: served.get(row.id) ?? [] })), nextCursor })
       },
     )
     .post(
@@ -212,24 +237,25 @@ export function unloadingStationRoutes(deps: RouteDeps) {
         operationId: "createUnloadingStation",
         summary: "Register an unloading station",
         description:
-          "Registers an unloading station for the company — a station serves every project, so the body names none, and an account that works in no project of the company may not register one (403). The code is the stable reference a person quotes (`ARC-AMAGER`) and is set once; the code and the name are each unique inside the company. The location is required — a route empties at a point — and one off the globe is refused before the database sees it. The ownership has no default, since the plant the company delivers to (`external`) is as common as its own; the owning service provider is named with `service-provider` ownership and with nothing else, this company's (400 on `serviceProviderId`). The opening hours are two times, both or neither (400 on `closesAt`); an overnight window is allowed. `weighbridge` says whether the station weighs what is delivered and defaults to false; the tickets themselves are Execution's. `transfer` says whether it is a transfer station, which holds what is tipped there and sends it on in outbound loads (M17 of #293), and defaults to false. `wasteFractionIds` is what the station starts out accepting, each a waste fraction of this company (400 at `wasteFractionIds.N` otherwise) and each named once, none when absent. The status defaults to `active`. The server mints the id.",
+          "Registers an unloading station for the company — a station is the company's, so the body names no `projectId`, and an account that works in no project of the company may not register one (403). The code is the stable reference a person quotes (`ARC-AMAGER`) and is set once; the code and the name are each unique inside the company. The location is required — a route empties at a point — and one off the globe is refused before the database sees it. The ownership has no default, since the plant the company delivers to (`external`) is as common as its own; the owning service provider is named with `service-provider` ownership and with nothing else, this company's (400 on `serviceProviderId`). The opening hours are two times, both or neither (400 on `closesAt`); an overnight window is allowed. `weighbridge` says whether the station weighs what is delivered and defaults to false; the tickets themselves are Execution's. `transfer` says whether it is a transfer station, which holds what is tipped there and sends it on in outbound loads (M17 of #293), and defaults to false. `wasteFractionIds` is what the station starts out accepting, each a waste fraction of this company (400 at `wasteFractionIds.N` otherwise) and each named once, none when absent. `projectIds` is the projects the station serves, each a project of this company (400 at `projectIds.N` otherwise) and each named once; none when absent, which is every project of the company (#759). The status defaults to `active`. The server mints the id.",
         module: MODULE,
         action: "create",
         body: UnloadingStationCreate,
-        invalid: ["the body is missing a field, names a member the server owns, holds a point off the globe, names a provider without service-provider ownership or none with it, gives one opening time without the other, names the same fraction twice, or names a service provider or a waste fraction that is not this company's"],
+        invalid: ["the body is missing a field, names a member the server owns, holds a point off the globe, names a provider without service-provider ownership or none with it, gives one opening time without the other, names the same fraction or project twice, or names a service provider, a waste fraction or a project that is not this company's"],
         forbidden: "the account works in no project of the company and so reaches no station",
         responses: {
-          201: describeCreated("The unloading station as it was written, with its fractions by id.", UnloadingStation),
+          201: describeCreated("The unloading station as it was written, with its fractions and its projects by id.", UnloadingStation),
           409: describeProblem("The company already has an unloading station with that code, or one with that name."),
         },
       },
       async (c) => {
-        const { wasteFractionIds, ...values } = c.req.valid("json")
+        const { wasteFractionIds, projectIds, ...values } = c.req.valid("json")
         const tx = c.get("tx")
         const principal = c.get("principal")
         if (!worksInAProject(principal)) throw problem(403, { detail: REACHES_NO_STATION })
         await requireServiceProvider(tx, principal.companyId, values.serviceProviderId)
         await fractions.require(tx, principal.companyId, wasteFractionIds)
+        await projects.require(tx, principal.companyId, projectIds)
         const [row] = await refuseCheck(CHECKS, () =>
           refuseDuplicate({ [CODE_TAKEN]: codeTaken(values.code), [NAME_TAKEN]: nameTaken(values.name) }, () =>
             tx
@@ -239,7 +265,8 @@ export function unloadingStationRoutes(deps: RouteDeps) {
           ),
         )
         await writeIds(tx, fractions, { companyId: principal.companyId, id: row.id }, wasteFractionIds)
-        return created(c, "/unloading-stations", stationOf(row, asRead(wasteFractionIds)))
+        await writeIds(tx, projects, { companyId: principal.companyId, id: row.id }, projectIds)
+        return created(c, "/unloading-stations", stationOf(row, { wasteFractionIds: asRead(wasteFractionIds), projectIds: asRead(projectIds) }))
       },
     )
     .get(
@@ -262,7 +289,7 @@ export function unloadingStationRoutes(deps: RouteDeps) {
         const tx = c.get("tx")
         const principal = c.get("principal")
         const row = await getStation(tx, principal, id)
-        return c.json(await stationWithFractions(tx, principal.companyId, row))
+        return c.json(await stationWithSets(tx, principal.companyId, row))
       },
     )
     .patch(
@@ -271,12 +298,12 @@ export function unloadingStationRoutes(deps: RouteDeps) {
         operationId: "patchUnloadingStation",
         summary: "Change an unloading station",
         description:
-          "Changes one unloading station of the caller's company; every field is optional and at least one must be given. The location may move but not be cleared, since a route empties at a point; a null clears the provider, the hours or the notes. The patch is held against the stored row, so a change that would leave the station naming a provider without service-provider ownership, or none with it, or with one opening time and not the other, is refused in the same words as on a create. The code does not change: it is the reference the schemes quote, and a station that needs another code is another station. The fractions are a set, so they are `PUT /unloading-stations/{id}/fractions`.",
+          "Changes one unloading station of the caller's company; every field is optional and at least one must be given. The location may move but not be cleared, since a route empties at a point; a null clears the provider, the hours or the notes. The patch is held against the stored row, so a change that would leave the station naming a provider without service-provider ownership, or none with it, or with one opening time and not the other, is refused in the same words as on a create. The code does not change: it is the reference the schemes quote, and a station that needs another code is another station. The fractions and the projects are sets, so they are `PUT /unloading-stations/{id}/fractions` and `PUT /unloading-stations/{id}/projects`.",
         module: MODULE,
         action: "edit",
         params: IdParam,
         body: UnloadingStationPatch,
-        invalid: ["the patch is empty, names a field the caller does not own (the code and the fractions included), holds a point off the globe, would leave the ownership and the provider disagreeing or one opening time without the other, or names a service provider that is not this company's"],
+        invalid: ["the patch is empty, names a field the caller does not own (the code, the fractions and the projects included), holds a point off the globe, would leave the ownership and the provider disagreeing or one opening time without the other, or names a service provider that is not this company's"],
         responses: {
           200: describeJson("The unloading station as it now stands, with its fractions.", UnloadingStation),
           404: describeProblem("No unloading station with that id in this company, or none this account reaches."),
@@ -309,7 +336,7 @@ export function unloadingStationRoutes(deps: RouteDeps) {
           ),
         )
         if (row === undefined) throw noSuchStation(id)
-        return c.json(await stationWithFractions(tx, principal.companyId, row))
+        return c.json(await stationWithSets(tx, principal.companyId, row))
       },
     )
     .put(
@@ -342,7 +369,40 @@ export function unloadingStationRoutes(deps: RouteDeps) {
             .returning(columns),
         )
         if (row === undefined) throw noSuchStation(id)
-        return c.json(stationOf(row, asRead(wasteFractionIds)))
+        return c.json(stationOf(row, { wasteFractionIds: asRead(wasteFractionIds), projectIds: await idsFor(tx, projects, principal.companyId, row.id) }))
+      },
+    )
+    .put(
+      "/unloading-stations/:id/projects",
+      {
+        operationId: "putUnloadingStationProjects",
+        summary: "Replace the projects an unloading station serves",
+        description:
+          "Replaces the whole set of projects the station serves with the one in the body (#759): an empty list is a station that serves every project of the company, as one registered without projects does, and a station naming projects serves those alone — a route, a route scheme, an unload, a bale or an outbound load of another project may not name it afterwards (409), while what already names it is left as it is. Every id is a project of this company, whichever the caller works in (400 at `projectIds.N` otherwise), each named once (400 on `projectIds`). The station's `updatedAt` moves, since the set is part of the station on the wire.",
+        module: MODULE,
+        action: "edit",
+        params: IdParam,
+        body: UnloadingStationProjectsSet,
+        invalid: ["the body is missing `projectIds`, names a member it does not own, names the same project twice, or names a project that is not this company's"],
+        responses: {
+          200: describeJson("The unloading station with the projects it now serves.", UnloadingStation),
+          404: describeProblem("No unloading station with that id in this company, or none this account reaches."),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const { projectIds } = c.req.valid("json")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const row = await replaceIdSet(tx, projects, principal.companyId, projectIds, (stamped) =>
+          tx
+            .update(unloadingStation)
+            .set(stamped)
+            .where(and(reaches(principal), eq(unloadingStation.id, id)))
+            .returning(columns),
+        )
+        if (row === undefined) throw noSuchStation(id)
+        return c.json(stationOf(row, { wasteFractionIds: await idsFor(tx, fractions, principal.companyId, row.id), projectIds: asRead(projectIds) }))
       },
     )
 }

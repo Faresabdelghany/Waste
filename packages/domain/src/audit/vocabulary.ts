@@ -50,6 +50,7 @@ export const AUDITED_TABLES = {
   depot: "resources.depots",
   unloading_station: "resources.depots",
   unloading_station_fraction: "resources.depots",
+  unloading_station_project: "resources.depots",
   warehouse: "resources.warehouses",
   vehicle: "fleet.vehicles",
   vehicle_compartment: "fleet.vehicles",
