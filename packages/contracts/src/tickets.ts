@@ -39,7 +39,8 @@
 // following, and merges the values it names into the stored ones.
 //
 // `TicketEvent` is a history row — `recorded`, never `updatedAt` — a snapshot
-// of the status and the assignee after the event, and it runs the domain's
+// of the status and the assignee after the event, an edit's row carrying what
+// it moved (`changes`, #767), and it runs the domain's
 // `ticketEventShape` as a refine at `kind`
 // (@waste/domain/resolution/event-shapes, the `ProofOfService` precedent), so
 // a row that disagrees with its kind does not parse on the client either.
@@ -207,6 +208,10 @@ export const NamedTicket = z
   .refine(labelMatches, labelIsTheNumber)
 export type NamedTicket = z.infer<typeof NamedTicket>
 
+/** What an edit moved (#767): each field by its key, as `[before, after]`. */
+export const TicketChanges = z.record(z.string(), z.tuple([z.unknown(), z.unknown()]))
+export type TicketChanges = z.infer<typeof TicketChanges>
+
 export const TicketEvent = z
   .object({
     ...recorded,
@@ -225,6 +230,13 @@ export const TicketEvent = z
     visibility: TicketVisibility,
     /** An attachment's Storage key, on a comment. */
     objectKey: TicketObjectKey.nullable(),
+    /**
+     * On an `edited` row (#767): each field the patch moved, as `[before, after]` in the wire's spelling — `subject`,
+     * `description`, `kind`, `ticketTypeId`, `priority`, `dueAt`, `teamId`, `location`, a link by its key (`routeId`
+     * … `parentTicketId`) and a custom field's value as `fieldValues.<key>` — null for none. Null on every other kind,
+     * and absent on an event the outbox took before #767, read as none.
+     */
+    changes: TicketChanges.nullable().default(null),
     /** The outbox event a consumer's comment came from. */
     sourceEventId: Id.nullable(),
     /** The caller, or null for the consumer's rows. */

@@ -16,7 +16,10 @@ export const TICKET_LOCATION_FIELD = "location"
 export const LOCATION_FACT = "Location"
 
 /** What a point that will not read is told. */
-export const A_POINT = "Give the point as latitude, longitude, as a map shows it: 55.67610, 12.56830"
+export const A_POINT = "Give the point as latitude, longitude, as a map shows it: two numbers with a comma between"
+
+/** What a point's field shows while empty (#767): the order a map gives, never a place of any one project's. */
+export const POINT_PLACEHOLDER = "Latitude, longitude"
 
 /** "55.67610, 12.56830": the point as a person reads and types it, latitude first. */
 export const pointText = ({ coordinates: [longitude, latitude] }: FlatPoint): string => `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
@@ -44,7 +47,7 @@ export const TICKET_LOCATION: BusinessFormField = {
   id: TICKET_LOCATION_FIELD,
   label: "Location",
   type: "text",
-  placeholder: "55.67610, 12.56830",
+  placeholder: POINT_PLACEHOLDER,
   format: "point",
   description: "Where the case is, as latitude, longitude — fly-tipping's point, which a clearance booked for the ticket drives to. Blank for none.",
 }

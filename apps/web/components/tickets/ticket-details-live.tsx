@@ -7,9 +7,12 @@
 // due are the case's patch while the ticket is open; the status moves by the
 // command buttons, each offered where the domain's machine would move the
 // ticket (`offersTicketCommand`); the assignee by `assign`; the team (O30 of
-// #290) by the patch, among the active teams and None; the source, the
-// project and the links are read-only. A link is the linked row's name with
-// its way there where its module has loaded the row, its id chip otherwise.
+// #290) by the patch, among the active teams and None; the links, the words
+// and the point by Edit case's patch (#767); the source and the project are
+// read-only. A row the person cannot change is plain text, never a button. A
+// patch is a line in the history, naming what it moved from what to what. A
+// link is the linked row's name with its way there where its module has
+// loaded the row, its id chip otherwise.
 // The composer writes a comment, an internal note unless said to be the
 // customer's. No attachment and no SMS: the pilot has neither (#126).
 //
@@ -51,8 +54,8 @@ import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
+import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
@@ -64,7 +67,7 @@ import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { editFieldsForm, fieldValuesAfterEdit, formValuesOfFields, shownFieldValue, typeFieldsOf } from "@/lib/data/ticket-types"
 import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, offersBookAStop } from "@/lib/data/ticket-stops"
-import { A_POINT, mapsHref, pointFromText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
+import { A_POINT, mapsHref, POINT_PLACEHOLDER, pointFromText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
 import { cn } from "@/lib/utils"
 import { waitingSentence } from "@/lib/api/read-state"
 import type { StopEvidence, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
@@ -199,6 +202,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const offered = ready && !busy && !saving
   // A closed ticket's own fields are refused by the API until it is reopened: its edits are offered while it is open.
   const editable = offered && patches && isOpenTicketStatus(status)
+  // A row the person cannot change here is plain text, never a button that does nothing (#767): a closed ticket's, or a role's the patch is not offered to.
+  const changeable = patches && isOpenTicketStatus(status)
 
   const run = (name: TicketCommandName, input?: BusinessFormValues) =>
     send(name, input, (outcome) => {
@@ -339,7 +344,14 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   ) : (
                     <ol className="space-y-1" data-testid="ticket-history">
                       {detail.events.map((event) => (
-                        <HistoryRow key={event.id} event={event} who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : personIn(detail, event.recordedBy)} assignee={event.assigneeUserAccountId === null ? undefined : personIn(detail, event.assigneeUserAccountId)} at={shownOn(event.recordedAt, timezone)} />
+                        <HistoryRow
+                          key={event.id}
+                          event={event}
+                          who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : personIn(detail, event.recordedBy)}
+                          assignee={event.assigneeUserAccountId === null ? undefined : personIn(detail, event.assigneeUserAccountId)}
+                          at={shownOn(event.recordedAt, timezone)}
+                          edits={event.kind === "edited" ? editedLines(event.changes, { nameOf: (id) => detail.names[id] ?? resolve.byServerId(id)?.name, at: (iso) => shownOn(iso, timezone), fieldLabel: (key) => typeFields.find((field) => field.key === key)?.label }) : []}
+                        />
                       ))}
                     </ol>
                   )}
@@ -406,11 +418,11 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ticket</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Number" value={label} />
-                  <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
-                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
+                  <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
+                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
                   {/* Its type (#545 of #544): moving it moves the kind; a kind picked above moves it to that kind's default. */}
-                  <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
-                  <DueRow value={value("dueAt")} occurredAt={value("occurredAt")} shown={live.facts.Due ?? "None"} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
+                  <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} readOnly={!changeable || teams.notGranted} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
+                  <DueRow value={value("dueAt")} occurredAt={value("occurredAt")} shown={live.facts.Due ?? "None"} readOnly={!changeable} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
                   {/* What the due date reads as when the ticket was read (O4 of #290): overdue, on track, met or breached. */}
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
@@ -462,6 +474,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     value={value("teamId") || NO_ONE}
                     shown={live.facts.Team ?? "No team"}
                     options={teamOptions(teams.records.filter(isTicketTeamRecord), value("teamId"))}
+                    readOnly={!changeable || teams.notGranted}
                     disabled={!editable || !teams.ready}
                     onPick={(teamId) => save({ teamId }, teamId === NO_ONE ? "Team cleared" : "Ticket handed to the team")}
                   />
@@ -474,7 +487,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it is about</h3>
                 {/* Where the case is (M12 of #293): fly-tipping's point, which a clearance booked for the ticket drives to. */}
                 <div className="mt-3 border-y border-border/60" data-testid="ticket-location">
-                  <LocationRow value={value(TICKET_LOCATION_FIELD)} disabled={!editable} onSave={(location) => save({ [TICKET_LOCATION_FIELD]: location }, location === "" ? "Location cleared" : "Location set")} />
+                  <LocationRow value={value(TICKET_LOCATION_FIELD)} readOnly={!changeable} disabled={!editable} onSave={(location) => save({ [TICKET_LOCATION_FIELD]: location }, location === "" ? "Location cleared" : "Location set")} />
                 </div>
                 {links.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
@@ -665,7 +678,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => save(values, "Ticket saved")}
           relationOptions={(field, values) => pickers.options(field, values, projectId)}
-          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description }}
+          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description, [TICKET_LOCATION_FIELD]: value(TICKET_LOCATION_FIELD), ...Object.fromEntries(TICKET_LINK_KEYS.map((key) => [key, value(key) || NO_ONE])) }}
         />
       )}
     </Dialog>
@@ -682,17 +695,19 @@ const COMMENT_THREADS = {
 /** A comment's thread by its visibility; one the history does not know reads as the office's own, as it did before the provider's. */
 const threadOf = (visibility: string | null): keyof typeof COMMENT_THREADS => (visibility === "customer" || visibility === "service-provider" ? visibility : "internal")
 
-function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: string; assignee: string | undefined; at: string }) {
+function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; who: string; assignee: string | undefined; at: string; edits: readonly string[] }) {
   const title =
     event.kind === "created"
       ? "Opened"
-      : event.kind === "assigned"
-        ? assignee === undefined
-          ? "Unassigned"
-          : `Assigned to ${assignee}`
-        : event.kind === "status-changed"
-          ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
-          : COMMENT_THREADS[threadOf(event.visibility)].title
+      : event.kind === "edited"
+        ? "Edited"
+        : event.kind === "assigned"
+          ? assignee === undefined
+            ? "Unassigned"
+            : `Assigned to ${assignee}`
+          : event.kind === "status-changed"
+            ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
+            : COMMENT_THREADS[threadOf(event.visibility)].title
   const isComment = event.kind === "comment"
   const thread = COMMENT_THREADS[threadOf(event.visibility)]
   return (
@@ -702,6 +717,8 @@ function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: str
           <thread.Icon className={cn("h-4 w-4", thread.iconClass)} />
         ) : event.kind === "status-changed" ? (
           <CheckCircle className="h-4 w-4" weight="fill" />
+        ) : event.kind === "edited" ? (
+          <PencilSimple className="h-4 w-4" />
         ) : (
           <ClockCounterClockwise className="h-4 w-4" />
         )}
@@ -718,6 +735,13 @@ function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: str
         </div>
         {event.body !== null && (
           <p className={cn("mt-1 whitespace-pre-wrap text-sm leading-6", isComment ? "rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-foreground" : "text-muted-foreground")}>{event.body}</p>
+        )}
+        {edits.length > 0 && (
+          <ul className="mt-1 space-y-0.5 text-sm leading-6 text-muted-foreground" aria-label="What changed">
+            {edits.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         )}
         <p className="mt-1 text-[11px] text-muted-foreground">
           {who} · {at}
@@ -747,8 +771,9 @@ function teamOptions(records: readonly BusinessRecord[], current: string): { val
   return [{ value: NO_ONE, label: "No team" }, ...offered.map((record) => ({ value: record.id, label: record.name }))]
 }
 
-function OptionRow({ label, value, shown, options, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; disabled: boolean; onPick: (value: string) => void }) {
+function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false)
+  if (readOnly) return <Row label={label} value={shown} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -783,8 +808,9 @@ function OptionRow({ label, value, shown, options, disabled, onPick }: { label: 
   )
 }
 
-function PickRow({ label, value, tokens, disabled, onPick }: { label: string; value: string; tokens: readonly string[]; disabled: boolean; onPick: (token: string) => void }) {
+function PickRow({ label, value, tokens, readOnly, disabled, onPick }: { label: string; value: string; tokens: readonly string[]; readOnly: boolean; disabled: boolean; onPick: (token: string) => void }) {
   const [open, setOpen] = useState(false)
+  if (readOnly) return <Row label={label} value={statusLabel(value)} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -820,11 +846,12 @@ function PickRow({ label, value, tokens, disabled, onPick }: { label: string; va
 }
 
 /** The due, changed in place on the project's clock, or cleared. */
-function DueRow({ value, occurredAt, shown, disabled, onSave }: { value: string; occurredAt: string; shown: string; disabled: boolean; onSave: (dueAt: string) => void }) {
+function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { value: string; occurredAt: string; shown: string; readOnly: boolean; disabled: boolean; onSave: (dueAt: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
   // A due before the case occurred is refused at the field, never sent (#728).
   const early = dueBeforeOccurred(draft, occurredAt)
+  if (readOnly) return <Row label="Due" value={shown} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">Due</span>
@@ -880,7 +907,7 @@ function DueRow({ value, occurredAt, shown, disabled, onSave }: { value: string;
 }
 
 /** The ticket's point (M12 of #293), opened in a maps app and set in place: typed as a map gives it, latitude then longitude, refused before it is sent where it is no point. */
-function LocationRow({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (location: string) => void }) {
+function LocationRow({ value, readOnly, disabled, onSave }: { value: string; readOnly: boolean; disabled: boolean; onSave: (location: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
   const point = pointFromText(value)
@@ -895,49 +922,53 @@ function LocationRow({ value, disabled, onSave }: { value: string; disabled: boo
             <ArrowSquareOut className="h-3.5 w-3.5" />
           </a>
         )}
-        <Popover
-          open={open}
-          onOpenChange={(isOpen) => {
-            setOpen(isOpen)
-            if (isOpen) setDraft(value)
-          }}
-        >
-          <PopoverTrigger asChild>
-            <Button type="button" disabled={disabled} aria-label="Change Location" variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium tabular-nums hover:bg-accent disabled:opacity-60">
-              {value === "" ? "None" : value}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="!z-[100] w-80 space-y-2 p-3">
-            <Input aria-label="Location" placeholder="55.67610, 12.56830" value={draft} onChange={(event) => setDraft(event.target.value)} />
-            <p className={cn("text-xs", unreadable ? "text-destructive" : "text-muted-foreground")}>{unreadable ? A_POINT : "Latitude, longitude, as a map gives it."}</p>
-            <div className="flex justify-end gap-2">
-              {value !== "" && (
+        {readOnly ? (
+          <span className="px-2 py-1.5 font-medium tabular-nums">{value === "" ? "None" : value}</span>
+        ) : (
+          <Popover
+            open={open}
+            onOpenChange={(isOpen) => {
+              setOpen(isOpen)
+              if (isOpen) setDraft(value)
+            }}
+          >
+            <PopoverTrigger asChild>
+              <Button type="button" disabled={disabled} aria-label="Change Location" variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium tabular-nums hover:bg-accent disabled:opacity-60">
+                {value === "" ? "None" : value}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="!z-[100] w-80 space-y-2 p-3">
+              <Input aria-label="Location" placeholder={POINT_PLACEHOLDER} value={draft} onChange={(event) => setDraft(event.target.value)} />
+              <p className={cn("text-xs", unreadable ? "text-destructive" : "text-muted-foreground")}>{unreadable ? A_POINT : "Latitude, longitude, as a map gives it."}</p>
+              <div className="flex justify-end gap-2">
+                {value !== "" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setOpen(false)
+                      onSave("")
+                    }}
+                  >
+                    Clear
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="ghost"
                   size="sm"
+                  disabled={draft.trim() === "" || draft === value || unreadable}
                   onClick={() => {
                     setOpen(false)
-                    onSave("")
+                    onSave(draft.trim())
                   }}
                 >
-                  Clear
+                  Save
                 </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                disabled={draft.trim() === "" || draft === value || unreadable}
-                onClick={() => {
-                  setOpen(false)
-                  onSave(draft.trim())
-                }}
-              >
-                Save
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
       </span>
     </div>
   )

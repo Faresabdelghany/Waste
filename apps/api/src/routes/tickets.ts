@@ -20,8 +20,9 @@
 // in progress, reopening an open one, assigning the account already assigned
 // — the `confirm` precedent, #101), and on `move` writes the row and appends
 // the `ticket_event` through `moveTicket` (@waste/db/commands/ticket-automation), the one place a move
-// is followed by a history row. `PATCH` appends nothing — a field edit is the
-// audit log's (ADR-0005) — and `updatedAt` moves. A comment is appended and
+// is followed by a history row. `PATCH` appends an `edited` row naming each
+// field it moved from what to what (#767) — a ticket is no audited table, its
+// history being this ledger — and `updatedAt` moves. A comment is appended and
 // touches the row not at all, on a closed ticket too: a note after the fact
 // is a note; its snapshot is read under the row's lock like a command's, so
 // it is the row as it stands when the comment lands.
@@ -53,7 +54,7 @@
 // grant is `operate.tickets`, `view` to read, `create` to open a ticket and
 // to comment, `edit` for the patch and the seven commands.
 import { Page } from "@waste/contracts/pagination"
-import { NamedTicket, TicketAssign, TicketAssignees, TicketAssigneesQuery, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
+import { NamedTicket, type Ticket, TicketAssign, TicketAssignees, TicketAssigneesQuery, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
 import type { Tx } from "@waste/db/client"
 import { assigneesIn, assignTicket } from "@waste/db/commands/ticket-assignment"
 import { moveTicket, type TicketMoveColumns } from "@waste/db/commands/ticket-automation"
@@ -62,7 +63,7 @@ import { pickup, route } from "@waste/db/schema/execution"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import type { Action } from "@waste/domain/access/modules"
 import { mergedFieldValues, type TicketFieldValues } from "@waste/domain/resolution/ticket-types"
-import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
+import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, OCCURRED_NOT_AHEAD, PICKUP_WITH_ITS_ROUTE, ticketChanges } from "@waste/domain/resolution/tickets"
 import { closedTicket, ticketTransition } from "@waste/domain/resolution/transitions"
 import { CLOSED_TICKET_STATUSES, isClosedTicketStatus, OPEN_TICKET_STATUSES, type TicketCommand } from "@waste/domain/resolution/vocabulary"
 import { OPEN_ROUTE_STATUSES, pickupMissed, type MissedPickupStatus } from "@waste/domain/execution/vocabulary"
@@ -70,7 +71,7 @@ import { refuseUnofferedProduct } from "@waste/domain/registry/catalogue"
 import { refuseUnless } from "@waste/domain/status-gates"
 import { and, eq, exists, gte, inArray, isNotNull, isNull, lt, notInArray, or, type SQL } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
-import { appendTicketEvent, BY_SLA, openTicket } from "@waste/db/commands/open-ticket"
+import { appendTicketEvent, BY_SLA, dueWithin, openTicket, slaHoursOf, ticketRefOf } from "@waste/db/commands/open-ticket"
 import { alertOf } from "@waste/db/shapes/alerts"
 import { eventColumns, eventOf, labelOf, linksOf, NO_TICKET_LINKS, ticketColumns, ticketOf, type TicketRow } from "@waste/db/shapes/tickets"
 import { labelOf as routeLabelOf } from "@waste/db/shapes/routes"
@@ -299,6 +300,38 @@ const ANSWERED_BY_RECORD = "Answered with the stop's record."
 /** The 409 of a reply with evidence on a ticket about no stop. */
 const NO_STOP = "This ticket names no stop, so no record answers it"
 
+/**
+ * The fields an edit moves, flat, as an `edited` row names them (#767): the case's own, each link by its key, and
+ * each custom field's value as `fieldValues.<key>`, a value cleared reading as null.
+ */
+export function editedFieldsOf(answered: Ticket, keys: Iterable<string> = Object.keys(answered.fieldValues)): Record<string, unknown> {
+  const fields: Record<string, unknown> = {
+    subject: answered.subject,
+    description: answered.description,
+    kind: answered.kind,
+    ticketTypeId: answered.ticketTypeId,
+    priority: answered.priority,
+    dueAt: answered.dueAt,
+    teamId: answered.teamId,
+    location: answered.location,
+    ...answered.links,
+  }
+  for (const key of keys) fields[`fieldValues.${key}`] = answered.fieldValues[key] ?? null
+  return fields
+}
+
+/**
+ * The due a patch leaves where its body names none (#767): one the project's SLA set — the stored due is what the
+ * SLA gives the stored type, kind and priority — is recounted from when the case occurred under the ones the patch
+ * leaves, none where the SLA sets none; a due set by hand, or a patch moving none of the three, keeps it.
+ */
+async function dueAfterRetarget(tx: Tx, companyId: string, current: TicketRow, after: { kind: Ticket["kind"]; ticketTypeId: string; priority: Ticket["priority"] }): Promise<Date | null> {
+  if (after.kind === current.kind && after.ticketTypeId === current.ticketTypeId && after.priority === current.priority) return current.dueAt
+  const bySla = async (typed: typeof after) => dueWithin(current.occurredAt, await slaHoursOf(tx, companyId, { projectId: current.projectId, ...typed }))
+  const was = await bySla({ kind: current.kind, ticketTypeId: current.ticketTypeId, priority: current.priority })
+  return (was?.getTime() ?? null) === (current.dueAt?.getTime() ?? null) ? bySla(after) : current.dueAt
+}
+
 /** An open ticket past its due date at `at` (`overdue=true`), or every other ticket (`false`): `slaStateOf`'s `overdue`, in SQL. */
 /** A due date comes on or after the moment the case occurred, the same instant allowed (#740): the domain's rule, the web's too, at `dueAt`. */
 function requireDueAfterOccurred(dueAt: Date | null, occurredAt: Date): void {
@@ -429,7 +462,7 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "createTicket",
         summary: "Open a ticket",
         description:
-          "Opens a case in a project the caller works in (400 at `projectId` otherwise): the number is taken from the company's counter (`T-<n>`, never renumbered), the row is written `open`, and a `created` event is appended with the assignee if one and the caller as its recorder. `source` is one of the office's doors and defaults to `office`; `driver-app` and `dispatch` are the outbox consumer's and are refused. `occurredAt` is when the issue or request happened, the request's clock when absent, and may run at most five minutes ahead of it (400) — with no lower bound, since the office records a complaint made yesterday. `dueAt` is the due date, null for none, and comes on or after `occurredAt` — the same instant allowed — or is refused (400 at `dueAt`, `Due comes on or after Occurred.`); absent, it is the project's SLA target of the ticket's kind and priority counted from `occurredAt` (`GET /projects/:id/ticket-sla`: the kind's own target, else every kind's), and none where the project sets neither. Every link named is held to the ticket's project (400 at `links.<field>`): a route of the project, a pickup of that route (a pickup is named with its route, 400 at `links.pickupId`), a container, a property, a shared collection point, an agreement, a driver and a parent ticket of the project, a customer of the company; no status gates a link — a ticket is about whatever it is about. `assigneeUserAccountId` is an account of this company that is not deactivated and works in the project (400). `teamId` is the team the ticket waits with (O30 of #290): one of this company's (400) that is active (409, `The team \"…\" is retired; a ticket waits with an active team`), null for none, and, absent, the project's default team for the kind (`GET /projects/:id/ticket-team-defaults`) while that team is active, else none. `alertId` is an alert of the project (400) that is not resolved (409, `This alert is resolved and does not change`) and not linked to another ticket (409, `This alert is linked to ticket T-8831; an alert links to one ticket`); its `ticketId` is set in the same transaction. The `ticket-opened` event is written in the same transaction, carrying the ticket as answered, and `ticket-assigned` after it where an assignee is named (O16 of #290). A Service Provider's account opens a ticket about a route its provider runs alone: `links.routeId` names one (as `GET /routes` reaches it), `projectId` is that route's project, the source is left to its default — the API writes `service-provider` — and neither an assignee, a team nor an alert is named, those being the office's; each refused (400) at its field. A `missed-collection` naming an emptying whose driver recorded the bin was not presented — skipped or failed, reason `not-presented`, and not since corrected by the office — is answered by that record as it opens, unless `answerFromRecord` is false: a customer-visible `comment` quoting the record (as `GET /tickets/{id}/evidence` writes it) is appended, the case is completed `answered`, and `ticket-completed` follows `ticket-opened`; the 201 answers it completed. The reply is recorded, not sent: sending is the communications slice's, and a reply recorded before it is never sent after it. The ticket's Ticket Type (#545 of #544) is `ticketTypeId`, a type of this company (400, `Not a ticket type of this company`) that is active (409, `The ticket type \"…\" is retired; a ticket is of an active type`), whose kind `kind` agrees with where both are named (400 at `kind`), the ticket taking the type's kind; `kind` alone opens the kind's default type. `fieldValues` holds the type's custom fields' values by key: each key a field of the type and each value one its field takes (400 at `fieldValues.<key>`), and every field the type requires to open filled in (400 at its key, `Fill in Requested date: a ticket of type … is opened with it`). The type's opening actions (#546 of #544, `PUT /ticket-types/{id}/actions`) run after `ticket-opened`, in the same transaction, as the system and held to neither the type's roles nor its required fields, each leaving its line in the history; the 201 answers the ticket as they leave it. `ticket-assigned` for the body's assignee follows `ticket-opened` before them, carrying the ticket as it opened, and an action's assignee is told by its own; a missed collection its type's actions closed is not answered closed again, the record's reply recorded all the same. `location` is the case's point, a flat GeoJSON point, null or absent for none (M12 of #293): where fly-tipping lies, which a clearance booked for the ticket stands at.",
+          "Opens a case in a project the caller works in (400 at `projectId` otherwise): the number is taken from the company's counter (`T-<n>`, never renumbered), the row is written `open`, and a `created` event is appended with the assignee if one and the caller as its recorder. `source` is one of the office's doors and defaults to `office`; `driver-app` and `dispatch` are the outbox consumer's and are refused. `occurredAt` is when the issue or request happened, the request's clock when absent, and may run at most five minutes ahead of it (400, `Occurred cannot be in the future.`) — with no lower bound, since the office records a complaint made yesterday. `dueAt` is the due date, null for none, and comes on or after `occurredAt` — the same instant allowed — or is refused (400 at `dueAt`, `Due comes on or after Occurred.`); absent, it is the project's SLA target of the ticket's kind and priority counted from `occurredAt` (`GET /projects/:id/ticket-sla`: the kind's own target, else every kind's), and none where the project sets neither. Every link named is held to the ticket's project (400 at `links.<field>`): a route of the project, a pickup of that route (a pickup is named with its route, 400 at `links.pickupId`), a container, a property, a shared collection point, an agreement, a driver and a parent ticket of the project, a customer of the company; no status gates a link — a ticket is about whatever it is about. `assigneeUserAccountId` is an account of this company that is not deactivated and works in the project (400). `teamId` is the team the ticket waits with (O30 of #290): one of this company's (400) that is active (409, `The team \"…\" is retired; a ticket waits with an active team`), null for none, and, absent, the project's default team for the kind (`GET /projects/:id/ticket-team-defaults`) while that team is active, else none. `alertId` is an alert of the project (400) that is not resolved (409, `This alert is resolved and does not change`) and not linked to another ticket (409, `This alert is linked to ticket T-8831; an alert links to one ticket`); its `ticketId` is set in the same transaction. The `ticket-opened` event is written in the same transaction, carrying the ticket as answered, and `ticket-assigned` after it where an assignee is named (O16 of #290). A Service Provider's account opens a ticket about a route its provider runs alone: `links.routeId` names one (as `GET /routes` reaches it), `projectId` is that route's project, the source is left to its default — the API writes `service-provider` — and neither an assignee, a team nor an alert is named, those being the office's; each refused (400) at its field. A `missed-collection` naming an emptying whose driver recorded the bin was not presented — skipped or failed, reason `not-presented`, and not since corrected by the office — is answered by that record as it opens, unless `answerFromRecord` is false: a customer-visible `comment` quoting the record (as `GET /tickets/{id}/evidence` writes it) is appended, the case is completed `answered`, and `ticket-completed` follows `ticket-opened`; the 201 answers it completed. The reply is recorded, not sent: sending is the communications slice's, and a reply recorded before it is never sent after it. The ticket's Ticket Type (#545 of #544) is `ticketTypeId`, a type of this company (400, `Not a ticket type of this company`) that is active (409, `The ticket type \"…\" is retired; a ticket is of an active type`), whose kind `kind` agrees with where both are named (400 at `kind`), the ticket taking the type's kind; `kind` alone opens the kind's default type. `fieldValues` holds the type's custom fields' values by key: each key a field of the type and each value one its field takes (400 at `fieldValues.<key>`), and every field the type requires to open filled in (400 at its key, `Fill in Requested date: a ticket of type … is opened with it`). The type's opening actions (#546 of #544, `PUT /ticket-types/{id}/actions`) run after `ticket-opened`, in the same transaction, as the system and held to neither the type's roles nor its required fields, each leaving its line in the history; the 201 answers the ticket as they leave it. `ticket-assigned` for the body's assignee follows `ticket-opened` before them, carrying the ticket as it opened, and an action's assignee is told by its own; a missed collection its type's actions closed is not answered closed again, the record's reply recorded all the same. `location` is the case's point, a flat GeoJSON point, null or absent for none (M12 of #293): where fly-tipping lies, which a clearance booked for the ticket stands at.",
         module: MODULE,
         action: "create",
         body: TicketCreate,
@@ -453,7 +486,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const type = await typeToOpen(tx, principal.companyId, body)
         const fieldIssues = [...valueIssues(type.rules, body.fieldValues), ...openingIssues(type.rules, body.fieldValues)]
         if (fieldIssues.length > 0) throw invalidRequest("body", fieldIssues)
-        requireNotAhead(occurredAt, at)
+        requireNotAhead(occurredAt, at, "occurredAt", OCCURRED_NOT_AHEAD)
         // A due named is held to the moment the case occurred, the request's clock when the body names none; the SLA's due comes after it by its hours.
         const dueAt = body.dueAt === undefined ? BY_SLA : body.dueAt === null ? null : new Date(body.dueAt)
         if (dueAt !== BY_SLA) requireDueAfterOccurred(dueAt, occurredAt)
@@ -533,7 +566,7 @@ export function ticketRoutes(deps: RouteDeps) {
         description:
           "Moves the case's own fields — `subject`, `description`, `kind`, `ticketTypeId`, `fieldValues`, `priority`, `dueAt`, `teamId` and the `links` — and nothing the machine or the assignment owns: the status moves through the commands, the assignee through `assign`, and the source, the project, the number, the resolution and the stamps never. At least one field must be given. Under the ticket's row lock. " +
           CLOSED +
-          " Every link named is held as on the create (400 at `links.<field>`), the pickup rule against the row the patch leaves behind: a body moving `pickupId` alone names the stored route, one moving `routeId` under a stored pickup must name the pickup's route, and a body clearing the route under a pickup is refused at `links.pickupId`; a ticket may not be its own parent (400). `teamId` hands the case to another team, one of this company's (400) that is active (409) — the team it already waits with is kept whatever its status — or to none with null; the assignee stays as it is, and the kind moving does not move the team. `ticketTypeId` moves the ticket to another type of this company (400) that is active (409) — the type it already is of is kept whatever its status — its kind following, and `kind` beside it must be that type's (400 at `kind`); `kind` alone moves it to that kind's default type (#545 of #544). `fieldValues` is merged into the values the ticket holds: a value replaces one, held to its field on the type the patch leaves (400 at `fieldValues.<key>`), null clears one whatever its key, and a key not named stays; a type moved keeps the values the ticket holds. `dueAt` comes on or after the ticket's stored `occurredAt`, which never moves, the same instant allowed (400 at `dueAt`, `Due comes on or after Occurred.`). `location` sets, moves or (null) clears the case's point (M12 of #293); a clearance already booked keeps the point it was booked at. `updatedAt` moves; no history row is appended, since a field edit is the audit log's (ADR-0005).",
+          " Every link named is held as on the create (400 at `links.<field>`), the pickup rule against the row the patch leaves behind: a body moving `pickupId` alone names the stored route, one moving `routeId` under a stored pickup must name the pickup's route, and a body clearing the route under a pickup is refused at `links.pickupId`; a ticket may not be its own parent (400). `teamId` hands the case to another team, one of this company's (400) that is active (409) — the team it already waits with is kept whatever its status — or to none with null; the assignee stays as it is, and the kind moving does not move the team. `ticketTypeId` moves the ticket to another type of this company (400) that is active (409) — the type it already is of is kept whatever its status — its kind following, and `kind` beside it must be that type's (400 at `kind`); `kind` alone moves it to that kind's default type (#545 of #544). `fieldValues` is merged into the values the ticket holds: a value replaces one, held to its field on the type the patch leaves (400 at `fieldValues.<key>`), null clears one whatever its key, and a key not named stays; a type moved keeps the values the ticket holds. `dueAt` comes on or after the ticket's stored `occurredAt`, which never moves, the same instant allowed (400 at `dueAt`, `Due comes on or after Occurred.`). `location` sets, moves or (null) clears the case's point (M12 of #293); a clearance already booked keeps the point it was booked at. Where the body moves the priority, the kind or the type and names no `dueAt`, a due the project's SLA set — the stored due being what the SLA gives the stored type, kind and priority — is recounted from `occurredAt` under the ones the patch leaves, none where the SLA sets none; a due set by hand stays. `updatedAt` moves, and an `edited` event is appended carrying `changes`, each field the patch moved as `[before, after]` — the case's own by name, a link by its key, a custom field's value as `fieldValues.<key>` — the caller as its recorder (#767); a patch that moves nothing appends none.",
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -558,7 +591,7 @@ export function ticketRoutes(deps: RouteDeps) {
         const fieldIssues = valueIssues(type.rules, body.fieldValues)
         if (fieldIssues.length > 0) throw invalidRequest("body", fieldIssues)
         // The moment the case occurred never moves, so a due the patch names is held to the stored one.
-        const dueAt = body.dueAt === undefined ? current.dueAt : body.dueAt === null ? null : new Date(body.dueAt)
+        let dueAt = body.dueAt === undefined ? current.dueAt : body.dueAt === null ? null : new Date(body.dueAt)
         if (body.dueAt !== undefined) requireDueAfterOccurred(dueAt, current.occurredAt)
         const links = linksAfter(linksOf(current), body.links)
         await requireLinks(tx, scope, links, namedIn(body.links), current.id)
@@ -568,6 +601,9 @@ export function ticketRoutes(deps: RouteDeps) {
         refuseRetiredType(type)
         // A counting rule's ticket is its property's count (#547 of #544): the property stays.
         if (current.countingRuleId !== null && links.propertyId !== current.propertyId) throw problem(409, { detail: countedPropertyKept(labelOf(current)) })
+        const priority = body.priority ?? current.priority
+        // A due the SLA set follows the SLA (#767): another priority, kind or type, with no due named, recounts it from when the case occurred.
+        if (body.dueAt === undefined) dueAt = await dueAfterRetarget(tx, principal.companyId, current, { kind: type.rules.kind, ticketTypeId: type.rules.id, priority })
         const [row] = await tx
           .update(ticket)
           .set({
@@ -576,7 +612,7 @@ export function ticketRoutes(deps: RouteDeps) {
             kind: type.rules.kind,
             ticketTypeId: type.rules.id,
             fieldValues: body.fieldValues === undefined ? current.fieldValues : mergedFieldValues(current.fieldValues as TicketFieldValues, body.fieldValues),
-            priority: body.priority ?? current.priority,
+            priority,
             dueAt,
             teamId: body.teamId === undefined ? current.teamId : body.teamId,
             ...links,
@@ -586,7 +622,15 @@ export function ticketRoutes(deps: RouteDeps) {
           .where(and(ticketScope(principal), eq(ticket.id, id)))
           .returning(ticketColumns)
         if (row === undefined) throw noSuchTicket(id)
-        return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
+        // The edit's line in the history (#767): what it moved, from what to what, by whom; a patch that moved nothing appends none.
+        const before = ticketOf(current)
+        const answered = ticketOf(row)
+        const keys = new Set([...Object.keys(before.fieldValues), ...Object.keys(answered.fieldValues)])
+        const changes = ticketChanges(editedFieldsOf(before, keys), editedFieldsOf(answered, keys))
+        if (changes !== null) {
+          await appendTicketEvent(tx, ticketRefOf(principal.companyId, row), { kind: "edited", status: row.status, assigneeUserAccountId: row.assigneeUserAccountId, resolution: null, body: null, visibility: "internal", objectKey: null, changes, recordedBy: principal.user.id, sourceEventId: null }, newId)
+        }
+        return c.json(await namedTicket(tx, principal, answered))
       },
     )
     .post(
