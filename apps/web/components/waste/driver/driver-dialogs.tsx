@@ -17,11 +17,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { PhotoField } from "@/components/waste/driver/driver-proof-dialogs"
-import type { DriverMe } from "@waste/contracts/driver-commands"
+import type { DriverMe, DriverRouteDetail } from "@waste/contracts/driver-commands"
 import { SAY_WHY_REFUSED } from "@waste/domain/execution/unloads"
 import { DRIVER_PICKUP_REASONS, UNLOAD_REFUSAL_REASONS, type DriverPickupReason, type FillLevel, type UnloadRefusalReason } from "@waste/domain/execution/vocabulary"
 import { PARAGRAPH_MAX } from "@waste/domain/text"
 import { wholeKilograms, type PilotBody, type ProofBytes } from "@/lib/driver/commands"
+import { plannedStation, routeFraction, unloadStations } from "@/lib/driver/unload-choices"
 import { LITRES_MAX, litresOf } from "@/lib/data/tank-words"
 import { DRIVER_REASON_LABELS } from "@/lib/data/route-labels"
 import { FILL_OPTIONS } from "@/lib/data/fill-levels"
@@ -109,11 +110,14 @@ function ReasonForm({ confirm, noteRequired, takesPhoto, onConfirm, onClose }: O
 
 type UnloadBody = Omit<PilotBody<"record-unload">, "location" | "accuracyM">
 
-/** Record an unload: the station, the fraction it takes, the net weight, and a gross/tare pair and a weighbridge ticket where there are ones. */
-export function UnloadDialog({ open, onOpenChange, me, onConfirm }: DialogProps & { me: DriverMe; onConfirm: (body: UnloadBody) => void }) {
+/** Record an unload: the station — the route's own first and picked, else none picked (#759) — the fraction it takes, the net weight, and a gross/tare pair and a weighbridge ticket where there are ones. */
+export function UnloadDialog({ open, onOpenChange, me, route, onConfirm }: DialogProps & { me: DriverMe; route: Pick<DriverRouteDetail, "planned" | "pickups">; onConfirm: (body: UnloadBody) => void }) {
   const id = useId()
-  const [stationId, setStationId] = useState(me.unloadingStations[0]?.id ?? "")
-  const [fractionId, setFractionId] = useState("")
+  const stations = unloadStations(me.unloadingStations, route)
+  // Until the driver picks, the route's own station where the door lists it, else none: never the first in the list.
+  const [picked, setStationId] = useState<string | undefined>(undefined)
+  const stationId = picked !== undefined && stations.some((candidate) => candidate.id === picked) ? picked : plannedStation(stations, route)
+  const [fractionId, setFractionId] = useState(() => routeFraction(route.pickups) ?? "")
   const [net, setNet] = useState("")
   const [gross, setGross] = useState("")
   const [tare, setTare] = useState("")
@@ -123,7 +127,7 @@ export function UnloadDialog({ open, onOpenChange, me, onConfirm }: DialogProps 
   const [refused, setRefused] = useState(false)
   const [reason, setReason] = useState<UnloadRefusalReason>("contamination")
   const [refusalNote, setRefusalNote] = useState("")
-  const station = me.unloadingStations.find((candidate) => candidate.id === stationId)
+  const station = stations.find((candidate) => candidate.id === stationId)
   // What the station accepts where it says; any of the company's where it says nothing, or where it refused the load.
   const fractions = !refused && station !== undefined && station.wasteFractionIds.length > 0 ? me.wasteFractions.filter((fraction) => station.wasteFractionIds.includes(fraction.id)) : me.wasteFractions
   const wordless = refused && reason === "other" && refusalNote.trim() === ""
@@ -149,6 +153,7 @@ export function UnloadDialog({ open, onOpenChange, me, onConfirm }: DialogProps 
     onOpenChange(false)
     for (const clear of [setNet, setGross, setTare, setTicket, setNote, setRefusalNote]) clear("")
     setRefused(false)
+    setStationId(undefined)
   }
 
   return (
@@ -159,7 +164,12 @@ export function UnloadDialog({ open, onOpenChange, me, onConfirm }: DialogProps 
             <DialogTitle>Record an unload</DialogTitle>
           </DialogHeader>
           <NativeSelect id={`${id}-station`} label="Unloading station" value={stationId} onChange={setStationId}>
-            {me.unloadingStations.map((candidate) => (
+            {stationId === "" && (
+              <option value="" disabled>
+                Pick the station
+              </option>
+            )}
+            {stations.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.name}
               </option>
@@ -230,7 +240,7 @@ export function UnloadDialog({ open, onOpenChange, me, onConfirm }: DialogProps 
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="h-11">
+            <Button type="submit" className="h-11" disabled={stationId === ""}>
               Record unload
             </Button>
           </DialogFooter>

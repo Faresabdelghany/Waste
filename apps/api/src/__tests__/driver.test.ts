@@ -153,7 +153,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       }
     })
 
-    test("GET /driver/me answers what an unload picks from: the company's stations that are not closed, by id, each with exactly the fractions it accepts, and the company's fractions — none of another company's", async () => {
+    test("GET /driver/me answers what an unload picks from: the company's stations that receive loads (#759), by id, each with exactly the fractions it accepts, and the company's fractions — none of another company's", async () => {
       const { companyId } = a
       // Ids minted in order and the rows written in reverse, so the order the door answers in is its own and not the order the rows went in.
       const glass = { id: mint(), key: "glass", name: "Glass" }
@@ -184,8 +184,8 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
         const accepting = (id: string, wasteFractionIds: string[]) => ({ id, wasteFractionIds: [...wasteFractionIds].sort() })
         assert.deepEqual(
           me.unloadingStations.map(({ id, wasteFractionIds }) => ({ id, wasteFractionIds })),
-          byId([accepting(fleet.stations.amager.id, [fixtures.residual.id, glass.id]), accepting(seasonal.id, [food.id]), accepting(draft.id, [])]),
-          "the active, the seasonal and the draft station, each with its own fractions sorted by id and the draft one with none; not the closed one, none of the other company's",
+          byId([accepting(fleet.stations.amager.id, [fixtures.residual.id, glass.id]), accepting(seasonal.id, [food.id])]),
+          "the active and the seasonal station, each with its own fractions sorted by id; not the draft one, which is not open yet, nor the closed one, nor any of the other company's",
         )
         assert.deepEqual(
           me.unloadingStations.find(({ id }) => id === seasonal.id),

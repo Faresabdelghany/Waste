@@ -106,11 +106,12 @@ describe("the route's dialogs", () => {
     assert.deepEqual([fieldOf(form, "acceptSameDay")?.type, fieldOf(form, "acceptSameDay")?.defaultValue], ["checkbox", false])
     assert.deepEqual(fieldOf(form, "serviceProviderId")?.relation, SERVICE_PROVIDERS_MODULE)
     assert.deepEqual(requiredOf(form), [])
-    assert.deepEqual(fieldOf(form, "vehicleId")?.relation, VEHICLES_MODULE)
-    assert.deepEqual(fieldOf(form, "driverId")?.relation, DRIVERS_MODULE)
-    assert.deepEqual(fieldOf(form, "trailerId")?.relation, VEHICLES_MODULE)
+    // A route's crew and station in the statuses the API takes a new one in (#759), each the module that holds it.
+    assert.deepEqual(fieldOf(form, "vehicleId")?.relation, { ...VEHICLES_MODULE, allowedStatuses: ["active"] })
+    assert.deepEqual(fieldOf(form, "driverId")?.relation, { ...DRIVERS_MODULE, allowedStatuses: ["active"] })
+    assert.deepEqual(fieldOf(form, "trailerId")?.relation, { ...VEHICLES_MODULE, allowedStatuses: ["active"] })
     assert.deepEqual(fieldOf(form, "depotId")?.relation, DEPOTS_MODULE)
-    assert.deepEqual(fieldOf(form, "unloadingStationId")?.relation, DEPOTS_MODULE)
+    assert.deepEqual(fieldOf(form, "unloadingStationId")?.relation, { ...DEPOTS_MODULE, allowedStatuses: ["active", "seasonal"] })
   })
 
   test("the dialogs open on what the route holds, and a moved driver is the assign body the contract accepts", () => {

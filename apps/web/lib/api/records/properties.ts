@@ -82,8 +82,12 @@ import {
   SHARED_POINTS_MODULE,
 } from "@/lib/data/properties"
 
+import { AGREEMENTS_MODULE, isSubscriptionRecord } from "@/lib/data/agreements"
+import { servicesSummary } from "@/lib/data/place-services"
+import { moduleKeyOf } from "@/lib/modules/keys"
+
 import { create, get, listAll, patch, put } from "../client"
-import { PartialWrite, patchOf, type Client, type MappingContext, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
+import { PartialWrite, patchOf, type Client, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, statusLabel, typed, type LocalRefusal } from "@/lib/records/fields"
 import { isCompanyRecord } from "./organisation"
 import { coordinatesFact, coordinatesOf, countOf, createStatusOf, patchStatusOf, pointOf, projectMoved, projectServerIdOf, referenced, refusal, requiredText, sameSet, tokenOf, withStatus } from "./places"
@@ -212,6 +216,32 @@ function partiesOf(record: BusinessRecord, context: MappingContext): PropertyPar
   return parties
 }
 
+/** The agreements module, whose subscriptions name the property each is delivered at. */
+const AGREEMENTS_KEY = moduleKeyOf(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
+
+/** The subscriptions a mapping pass reads, by the server id of the property each is delivered at: once per resolver, not once per property. */
+const subscriptionsUnder = new WeakMap<Resolver, ReadonlyMap<string, readonly BusinessRecord[]>>()
+
+/**
+ * The subscriptions delivered at a property (#753), as the agreements module
+ * holds them: the Services column's reading. The module is scanned, so the
+ * properties are read again once its rows move; none where it is not read.
+ */
+function subscriptionsAtProperty(propertyId: string, context: MappingContext): readonly BusinessRecord[] {
+  let byProperty = subscriptionsUnder.get(context.resolve)
+  if (byProperty === undefined) {
+    const grouped = new Map<string, BusinessRecord[]>()
+    for (const subscription of context.resolve.filter(AGREEMENTS_KEY, isSubscriptionRecord)) {
+      const webId = typed(subscription, "propertyId")
+      const serverId = webId === undefined ? undefined : referencedServerId(webId, PROPERTY_PREFIX, context)
+      if (serverId !== undefined) grouped.set(serverId, [...(grouped.get(serverId) ?? []), subscription])
+    }
+    byProperty = grouped
+    subscriptionsUnder.set(context.resolve, byProperty)
+  }
+  return byProperty.get(propertyId) ?? []
+}
+
 const propertyKind = (record: BusinessRecord) => tokenOf(record, "propertyType", PROPERTY_KINDS, "kind", "a property")
 
 export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> = {
@@ -233,6 +263,8 @@ export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> 
       name: property.name,
       context: `${owners || "No owner"} · ${payers ? `Payer ${payers}` : "No payer"}`,
       status: statusLabel(property.status),
+      // What it is served with today: each subscription in force there (#753).
+      value: servicesSummary(subscriptionsAtProperty(property.id, context)),
       description: property.notes ?? "",
       facts: {
         "Property type": PROPERTY_KIND_LABELS[property.kind],

@@ -495,7 +495,7 @@ export function BusinessRecordFormDialog({
       if (isFieldRequired(field, values) && !hasValue(value)) {
         errors[field.id] =
           field.relation && options.length === 0
-            ? "No permitted records are available in the selected scope."
+            ? field.emptyLabel ?? "No permitted records are available in the selected scope."
             : `${field.label} is required.`
         continue
       }

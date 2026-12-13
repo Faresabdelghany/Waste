@@ -125,6 +125,7 @@ import type {
 import { isSoftDeleted, softDeletedRecord } from "@/lib/prototype/record-visibility"
 import { resolveBusinessRelation } from "@/lib/data/business-links"
 import { workspaceHref } from "@/lib/data/workspace-href"
+import { accountsLinkedElsewhere } from "@/lib/records/user-accounts"
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 import { moduleSpecOfKey, moduleSpecOf, type ProviderForm } from "@/lib/modules/manifest"
 import {
@@ -309,6 +310,8 @@ const CONTAINERS = moduleAt("resources.containers")
 const DEPOTS = moduleAt("resources.depots")
 const VEHICLES = moduleAt("fleet.vehicles")
 const DRIVERS = moduleAt("fleet.drivers")
+/** The driver form's record kind, whose linked account is one no other driver holds (#758). */
+const DRIVER_RECORD_KIND = "Driver workforce profile"
 const VEHICLE_PLANNING = moduleAt("fleet.vehicle-planning")
 const ROUTES = moduleAt("route-studio.routes")
 const PICKUPS = moduleAt("route-studio.pickups")
@@ -2021,6 +2024,8 @@ export function BusinessWorkspace({
       const relationRecords = getRecords(
         resolved.workspaceId,
         resolved.module.id)
+      const drivers = formSchema?.recordKind === DRIVER_RECORD_KIND && field.id === "linkedUserId" ? resolveFormModule(DRIVERS) : undefined
+      const linkedElsewhere = drivers ? accountsLinkedElsewhere(getRecords(drivers.workspaceId, drivers.module.id), editingRecord?.id) : new Set<string>()
       // On the API an agreement's price list is one of its project's lists in
       // its currency, the project's default list first, and a subscription's
       // product one of its agreement's project's (#291, lib/data/agreements.ts).
@@ -2056,6 +2061,8 @@ export function BusinessWorkspace({
         .filter((record) => !permittedIds || permittedIds.has(record.id))
         // A status the API takes a new reference in (`allowedStatuses`, #746, #748); the value the form holds stays offered.
         .filter((record) => statusOffered(field.relation, record) || record.id === values[field.id])
+        // A user account is linked to one driver (#758): one another driver holds is not offered, the value the form holds stays.
+        .filter((record) => !linkedElsewhere.has(record.id) || record.id === values[field.id])
         // An inactive provider takes no new work (#739): a vehicle, a driver or a group names one only where the form already does.
         .filter(
           (record) =>
@@ -2164,7 +2171,7 @@ export function BusinessWorkspace({
         label: labelOf ? labelOf(record) : record.name,
       }))
     },
-    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
+    [isAgreementsView, agreementPriceRows.records, agreementProducts.records, editingRecord?.id, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const formInitialValues = useMemo<BusinessFormValues>(() => {

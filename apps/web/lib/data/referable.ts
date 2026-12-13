@@ -1,11 +1,11 @@
-// The relations a new reference picks from (#746, #748): a module with the
+// The relations a new reference picks from (#746, #748, #759): a module with the
 // statuses the API takes a new reference to its rows in. A picker over one
 // offers the form's project's rows in those statuses alone (`referableRows`,
 // lib/data/place-pickers.ts; the workspace's generic forms the same through
 // `allowedStatuses`), the value a form opens with kept. The statuses are the
 // domain's own lists, which the API's gates read.
 import { SERVED_PROPERTY_STATUSES, SERVING_POINT_STATUSES } from "@waste/domain/registry/vocabulary"
-import { STOCKING_WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
+import { ACTIVE_DRIVER_STATUSES, ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, STOCKING_WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 
@@ -28,3 +28,12 @@ export const SERVING_POINTS: BusinessRelationTarget = { ...moduleAt("customers.s
 
 /** What a point picker says when the project has no open or restricted point. */
 export const NO_SERVING_POINT = "No open or restricted shared collection point in this project"
+
+/** A vehicle or a trailer a route is planned with (#759): an active one; the API refuses a retired, an unavailable or one in maintenance. */
+export const ROUTE_VEHICLES: BusinessRelationTarget = { ...moduleAt("fleet.vehicles"), allowedStatuses: ACTIVE_VEHICLE_STATUSES }
+
+/** A driver a route is planned with (#759): an active one; the API refuses an inactive or a suspended driver. */
+export const ROUTE_DRIVERS: BusinessRelationTarget = { ...moduleAt("fleet.drivers"), allowedStatuses: ACTIVE_DRIVER_STATUSES }
+
+/** An unloading station a route empties at (#759): an active or a seasonal one; a draft is not open yet and a closed one takes no load. The places module holds it beside the depots. */
+export const RECEIVING_STATIONS: BusinessRelationTarget = { ...moduleAt("resources.depots"), allowedStatuses: RECEIVING_STATION_STATUSES }

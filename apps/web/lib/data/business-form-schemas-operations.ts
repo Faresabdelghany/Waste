@@ -1868,6 +1868,8 @@ export const operationsBusinessFormSchemas = [
             label: "Linked user account",
             type: "select",
             relation: moduleAt("configure.access"),
+            description: "The account the driver signs in to the Driver App with. Offered are the user accounts with access to the driver's project that no other driver is linked to.",
+            emptyLabel: "No user account fits: grant one access to the driver's project in Settings › Users & roles",
           },
         ],
       },
