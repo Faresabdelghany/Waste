@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useModuleRecords } from "@/components/platform/business-record-store"
+import { useCalendarProjects } from "@/components/platform/use-command-support"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -547,7 +548,8 @@ export function CollectionGroupsEditor({
   const fractionRecords = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId).records
   const serviceProviders = useModuleRecords("service-providers", "service-providers").records
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId).records
-  const projects = useModuleRecords("configure", "organization").records
+  // A role that views no organisation names its project off `/me` (#777).
+  const projects = useCalendarProjects()
   const days = sortServiceDays(serviceDays)
   const [selectedId, setSelectedId] = useState<string | null>(groups[0]?.id ?? null)
 

@@ -104,10 +104,10 @@ describe("round trips per authenticated request", { skip: database.skip || owner
     await response.text()
   }
 
-  test("GET /me is four once the connection is warm: BEGIN, the company's setting, the Principal with its writer, COMMIT", async () => {
+  test("GET /me is five once the connection is warm: BEGIN, the company's setting, the Principal with its writer, its projects' calendars (#777), COMMIT", async () => {
     await answered(olivia, "/me")()
-    assert.equal(await proxy.count(answered(olivia, "/me")), 4)
-    // A provider's account, whose Service Provider rides on the same statement.
+    assert.equal(await proxy.count(answered(olivia, "/me")), 5)
+    // A provider's account, whose Service Provider rides on the Principal's statement, and which works in no project, so no calendar is read: four.
     await answered(lars, "/me")()
     assert.equal(await proxy.count(answered(lars, "/me")), 4)
   })
@@ -117,7 +117,7 @@ describe("round trips per authenticated request", { skip: database.skip || owner
     assert.equal(await proxy.count(answered(olivia, "/customers?limit=200")), 5)
   })
 
-  test("an API key's GET /me is five: its key's row is read before the account it belongs to", async () => {
+  test("an API key's GET /me is six: its key's row is read before the account it belongs to", async () => {
     const writer = SYSTEM_ROLES.find((systemRole) => systemRole.key === "integration-writer")
     assert.ok(writer)
     const roleId = testId()
@@ -131,6 +131,6 @@ describe("round trips per authenticated request", { skip: database.skip || owner
     const { key } = (await minted.json()) as { key: string }
     const gate: Call = (path) => Promise.resolve(app.request(path, { headers: { authorization: `Bearer ${key}` } }))
     await answered(gate, "/me")()
-    assert.equal(await proxy.count(answered(gate, "/me")), 5)
+    assert.equal(await proxy.count(answered(gate, "/me")), 6)
   })
 })

@@ -12,6 +12,13 @@
 //                no list record carries is a list with no days (a calendar
 //                carries no holidays). The Settings screen edits both; the
 //                wizard only reads them.
+// A role that views neither the organisation nor the holiday lists (an
+// Operations Manager, a Route Planner) reads its projects off `/me`, each
+// carrying its weekend and its list's days (#777, me-projects.ts): the days a
+// project record carries itself stand in where no list record is held. A
+// project the records do not hold at all has a calendar nobody knows
+// (`known: false`), told as such (`UNKNOWN_CALENDAR_LABEL`) and never as
+// "no list, Saturday–Sunday".
 // Pure data logic (type-only import of BusinessRecord).
 
 import type { BusinessRecord } from "../prototype-record"
@@ -28,6 +35,12 @@ import { parseServiceDays } from "./recurrence-values"
 /** The list name shown when the project has no holiday list. */
 export const NO_HOLIDAY_LIST_LABEL = "None on this project"
 
+/** What a calendar fact reads where the project's calendar was not read: never a default told as the project's (#777). */
+export const UNKNOWN_CALENDAR_LABEL = "Unknown"
+
+/** The calendar in one line where it was not read. */
+export const UNKNOWN_CALENDAR_SENTENCE = "Holiday list and weekend unknown: the project's calendar is not read"
+
 export type ProjectHolidayList = {
   name: string
   dates: HolidayList
@@ -39,6 +52,12 @@ export type ProjectCalendar = {
   /** null when the project has no holiday list. */
   list: ProjectHolidayList | null
   weekend: ServiceDay[]
+  /**
+   * False where no project record of that id is held, so neither its list
+   * nor its weekend is known: `list` is null and `weekend` planning's default
+   * only so a preview can still be drawn, and a surface says it is unknown.
+   */
+  known: boolean
 }
 
 export type ProjectCalendarRecords = {
@@ -46,9 +65,16 @@ export type ProjectCalendarRecords = {
   calendars: readonly BusinessRecord[]
 }
 
+/**
+ * The days the project rests on. A record that spells its weekend is read as
+ * it stands, an empty text being a project that works every day (#744, as
+ * the organisation's mapping says it); planning's default only where the
+ * record says nothing of it.
+ */
 export function projectWeekend(project: BusinessRecord | undefined): ServiceDay[] {
-  const days = parseServiceDays(typedString(project?.submittedValues, "weekend") ?? "")
-  return days.length > 0 ? days : [...DEFAULT_WEEKEND]
+  const spelled = project?.submittedValues?.weekend
+  if (typeof spelled === "string") return parseServiceDays(spelled)
+  return [...DEFAULT_WEEKEND]
 }
 
 export function projectHolidayListName(project: BusinessRecord | undefined): string | null {
@@ -63,10 +89,12 @@ export function resolveProjectCalendar(
   const project = projectId
     ? records.projects.find((record) => record.id === projectId)
     : undefined
+  const known = project !== undefined
   const name = projectHolidayListName(project)
-  if (!name) return { list: null, weekend: projectWeekend(project) }
+  if (!name) return { list: null, weekend: projectWeekend(project), known }
   const listRecord = holidayListNamed(name, records.calendars)
-  const entries = listRecord ? holidayListEntries(listRecord) : []
+  // The list's record where it is held; else the days the project record carries itself (`/me`'s, #777).
+  const entries = listRecord ? holidayListEntries(listRecord) : project ? holidayListEntries(project) : []
   return {
     list: {
       name,
@@ -77,6 +105,7 @@ export function resolveProjectCalendar(
       ...(listRecord ? { listRecord } : {}),
     },
     weekend: projectWeekend(project),
+    known,
   }
 }
 
@@ -88,7 +117,13 @@ export function weekendLabel(weekend: readonly ServiceDay[]): string {
   return formatWorkingDays([...weekend])
 }
 
+/** The list's name as a detail reads it: the unknown's label, "None on this project", or the list's. */
+export function holidayListLabel(calendar: ProjectCalendar): string {
+  return calendar.known ? (calendar.list?.name ?? NO_HOLIDAY_LIST_LABEL) : UNKNOWN_CALENDAR_LABEL
+}
+
 export function projectCalendarLabel(calendar: ProjectCalendar): string {
+  if (!calendar.known) return UNKNOWN_CALENDAR_SENTENCE
   return `${calendar.list?.name ?? NO_HOLIDAY_LIST_LABEL} · ${weekendLabel(calendar.weekend)} weekend`
 }
 

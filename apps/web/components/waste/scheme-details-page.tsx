@@ -50,8 +50,11 @@ import { schemeGroupPlans } from "@/lib/prototype/route-schemes/groups"
 import { schemeHolidayPolicy, schemeProjectId } from "@/lib/prototype/route-schemes/holidays"
 import { holidayListCountry } from "@/lib/prototype/route-schemes/holiday-list-records"
 import {
+  holidayListLabel,
   NO_HOLIDAY_LIST_LABEL,
   resolveProjectCalendar,
+  UNKNOWN_CALENDAR_LABEL,
+  UNKNOWN_CALENDAR_SENTENCE,
   weekendLabel,
   type ProjectCalendar,
 } from "@/lib/prototype/route-schemes/project-calendar"
@@ -130,7 +133,7 @@ import {
 import { readableKey } from "@/lib/data/record-key"
 import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
-import { useProjectTimezone } from "@/components/platform/use-command-support"
+import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
@@ -214,7 +217,8 @@ export function SchemeDetailsPage({
     COLLECTION_CALENDARS_MODULE.workspaceId,
     COLLECTION_CALENDARS_MODULE.moduleId,
   ).records
-  const projects = useModuleRecords("configure", "organization").records
+  // The organisation's projects, and for a role that views none `/me`'s, each carrying its weekend and its list's days (#777).
+  const projects = useCalendarProjects()
   // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255), which a role without the organisation reads off `/me` (#721).
   const schemeTimezone = useProjectTimezone(stringValueOf(record, "projectId"))
   const generation = useSchemeGenerationRuns(record, schemeTimezone)
@@ -656,11 +660,11 @@ function SchemeDetailsTab({
         <DetailCard title="Holidays">
           <StatRow
             label="Holiday list"
-            value={projectCalendar.list?.name ?? NO_HOLIDAY_LIST_LABEL}
+            value={holidayListLabel(projectCalendar)}
           />
-          <StatRow label="Weekend" value={weekendLabel(projectCalendar.weekend)} />
+          <StatRow label="Weekend" value={projectCalendar.known ? weekendLabel(projectCalendar.weekend) : UNKNOWN_CALENDAR_LABEL} />
           <StatRow label="Policy" value={HOLIDAY_POLICY_LABELS[holidayPolicy]} />
-          <StatRow label="Dates" value={String(projectCalendar.list?.dates.size ?? 0)} />
+          <StatRow label="Dates" value={projectCalendar.known ? String(projectCalendar.list?.dates.size ?? 0) : UNKNOWN_CALENDAR_LABEL} />
         </DetailCard>
 
         <DetailCard title="Recurrence">
@@ -1224,6 +1228,16 @@ function SchemeHolidaysTab({
     </Button>
   )
   const source = calendar.list
+  if (!calendar.known) {
+    return (
+      <div className="flex h-full min-h-64 items-center justify-center p-8">
+        <div className="max-w-sm text-center">
+          <CalendarBlank className="mx-auto h-6 w-6 text-muted-foreground" />
+          <p className="mt-2 text-sm font-medium text-warning-foreground">{UNKNOWN_CALENDAR_SENTENCE}</p>
+        </div>
+      </div>
+    )
+  }
   if (!source) {
     return (
       <div className="flex h-full min-h-64 items-center justify-center p-8">

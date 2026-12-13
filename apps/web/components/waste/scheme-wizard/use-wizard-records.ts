@@ -10,6 +10,7 @@ import { useMemo } from "react"
 
 import { useApiConfigured } from "@/components/platform/api-session-store"
 import { useModuleRecords as useStoreModuleRecords } from "@/components/platform/business-record-store"
+import { useCalendarProjects } from "@/components/platform/use-command-support"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
@@ -72,7 +73,8 @@ function useModuleRecords(workspaceId: WorkspaceId, moduleId: string): BusinessR
 export function useWizardRecords(): WizardRecords {
   const onApi = useApiConfigured()
   const containersPlaced = useContainersPlaced()
-  const projects = useModuleRecords("configure", "organization")
+  // The organisation's projects, and for a role that views none `/me`'s, each with its clock, weekend and holiday list's days (#777).
+  const projects = useCalendarProjects()
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId)
   const calendars = useModuleRecords(
     COLLECTION_CALENDARS_MODULE.workspaceId,
@@ -95,7 +97,7 @@ export function useWizardRecords(): WizardRecords {
 
   return {
     onApi,
-    projects: projectRecords.length > 0 ? projectRecords : projects,
+    projects: projectRecords.length > 0 ? projectRecords : [...projects],
     areas,
     calendars,
     depots: locations.filter((record) => locationType(record) !== "unloading"),

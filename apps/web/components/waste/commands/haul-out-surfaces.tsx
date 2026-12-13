@@ -22,7 +22,8 @@ import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { ReadRows } from "@/components/waste/commands/read-rows"
 import { StationBalesSection } from "@/components/waste/commands/commodity-surfaces"
-import { useModuleReady, useRecordsByServerId, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { useModuleReady, useProjectTimezoneOf, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { projectWebIdOf } from "@/lib/api/records/me-projects"
 import { dayAndTimeOn, wallClockIn } from "@/lib/format/clock"
 import { actOnStation, ADJUST_STOCK, CANCEL_LOAD, DISPUTE_LOAD, loadLine, RECEIVE_LOAD, RECONCILE_LOAD, SEND_LOAD, stationLoads, stationStock, stockLine } from "@/lib/api/records/haul-out"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
@@ -75,7 +76,8 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
   const transfer = isTransferStation(record)
   const stock = useRowHistory(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId, record, version, transfer ? stationStock : nothing)
   const loads = useRowHistory(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId, record, version, transfer ? stationLoads : nothing)
-  const projectByServerId = useRecordsByServerId(ORGANISATION_MODULE)
+  // A load's clock is its project's, which a role that views no organisation reads off `/me` (#721, #777).
+  const timezoneOf = useProjectTimezoneOf()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const master = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
   const stations = useModuleRecords(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId)
@@ -141,8 +143,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
         empty="No load has left this station yet."
         testId="transfer-station-loads"
         line={(load) => {
-          const zone = projectByServerId(load.projectId)?.submittedValues?.timezone
-          const timezone = typeof zone === "string" && zone !== "" ? zone : undefined
+          const timezone = timezoneOf(projectWebIdOf({ id: load.projectId }))
           return (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
