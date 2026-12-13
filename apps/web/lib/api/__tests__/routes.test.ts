@@ -26,7 +26,7 @@ import { driverAdapter, vehicleAdapter } from "../records/fleet"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { depotAdapter, unloadingStationAdapter } from "../records/places"
-import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
+import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignTrailerOptions, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
@@ -524,6 +524,27 @@ describe("the route's commands", () => {
     assert.equal(assignVehicleOptions(options, vehicles, [stop], glassOnly.id)[2].disabled, undefined, "the route's own vehicle stays pickable")
     assert.deepEqual(assignVehicleOptions(options, vehicles, undefined), options, "nothing is judged until the stops are read")
     assert.deepEqual(assignVehicleOptions(options, vehicles, [{ ...stop, status: "completed" as const }]), options, "a stop done is not the vehicle's to serve")
+  })
+
+  test("Assign lists a trailer the driver's licence does not cover behind the vehicle disabled, in the API's words, judged on the form's driver and vehicle (#756)", () => {
+    const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
+    const omar = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000003", name: "Omar Farouk", licenceClass: "c" }, fleetContext)
+    const light = recordFrom(vehicleAdapter, { ...trailer, id: "01a0d2a4-a280-7013-8000-000000000006", callsign: "WH-T13", registration: "TR 12 013", requiredLicenceClass: "b" }, fleetContext)
+    const fleet = { vehicles: [...vehicleRecords, light], drivers: [...driverRecords, omar] }
+    const options = [trailerRecord, light].map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · Active` }))
+    const route = { submittedValues: { operatingDate: "2026-10-01", vehicleId: wh24Record.id, driverId: madsRecord.id } }
+    assert.deepEqual(assignTrailerOptions(options, fleet, route, {}), options, "Mads holds CE, which covers WH-24 with either")
+    const offered = assignTrailerOptions(options, fleet, route, { driverId: omar.id })
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [`${options[0].label} — Omar Farouk needs a CE licence for WH-24 with WH-T12`, true],
+        [options[1].label, false],
+      ],
+      "the form's driver is judged: C covers WH-24 with a B trailer and not with a CE one",
+    )
+    assert.deepEqual(assignTrailerOptions(options, fleet, { submittedValues: { ...route.submittedValues, driverId: omar.id } }, {}), offered, "the route's own driver where the form names none")
+    assert.deepEqual(assignTrailerOptions(options, fleet, route, { driverId: "" }), options, "no driver, nothing to judge")
   })
 
   test("dispatch posts no body, and the route is Ready", async () => {

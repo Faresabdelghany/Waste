@@ -58,12 +58,16 @@ import { DISPATCH_MANY_MAX } from "@waste/domain/execution/routes"
 import { OFFICE_CANCEL_REASON_CODES, OFFICE_STOP_SERVICES, type OfficeStopService } from "@waste/domain/execution/vocabulary"
 import { BOOKED_WITH, type BookedField } from "@waste/domain/execution/work-orders"
 import { carriesFraction, fractionsCarried, noCompartmentFor } from "@waste/domain/resources/fleet-fit"
+import { combinationOf, isLicenceClassToken, licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
+import type { LicenceClass } from "@waste/domain/resources/vocabulary"
+import { THE_OPERATING_DATE } from "@waste/domain/execution/commands"
+import { isIsoDate } from "@waste/domain/days"
 import { loadsWaste } from "@waste/domain/execution/workload"
 import type { PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import type { BusinessFormOption } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
@@ -186,6 +190,46 @@ export function assignVehicleOptions(options: readonly BusinessFormOption[], veh
     const uncarried = collected.find((stop) => !carriesFraction(fractions, stop.wasteFractionId))
     if (uncarried === undefined) return option
     return { ...option, label: `${option.label} — ${noCompartmentFor(callsignOf(option.label), uncarried.wasteFractionName)}`, disabled: true }
+  })
+}
+
+/** A fleet record's licence class as the vocabulary's token (`CE` → `ce`), or undefined where it carries none the vocabulary knows. */
+function licenceClassOfRecord(record: BusinessRecord, key: string): LicenceClass | undefined {
+  const token = typed(record, key)?.toLowerCase()
+  return isLicenceClassToken(token) ? token : undefined
+}
+
+/**
+ * Assign's trailers for the driver and the vehicle the form names (#756): a
+ * trailer that raises the combination's class above what the driver holds
+ * on the operating date is listed disabled, its label saying why in the
+ * API's own words (`Omar Farouk needs a CE licence for CAI-OS1 with
+ * CAI-TR1`) — the rule `assign` refuses it by, `combinationOf` and
+ * `licenceRefusal` (@waste/domain/resources/licence). The driver and the
+ * vehicle are the form's where it has them, else the route's; nothing is
+ * judged while either is missing or unreadable, nor where the driver may not
+ * take the vehicle alone, which is the driver's refusal and not a trailer's.
+ */
+export function assignTrailerOptions(options: readonly BusinessFormOption[], fleet: { vehicles: readonly BusinessRecord[]; drivers: readonly BusinessRecord[] }, route: Pick<BusinessRecord, "submittedValues">, values: BusinessFormValues): BusinessFormOption[] {
+  const chosen = (key: string) => (typeof values[key] === "string" ? (values[key] as string) : typed(route, key))
+  const vehicle = fleet.vehicles.find((record) => record.id === chosen("vehicleId"))
+  const driver = fleet.drivers.find((record) => record.id === chosen("driverId"))
+  const day = typed(route, "operatingDate")
+  const vehicleClass = vehicle === undefined ? undefined : licenceClassOfRecord(vehicle, "requiredLicenceClass")
+  if (vehicle === undefined || driver === undefined || vehicleClass === undefined || day === undefined || !isIsoDate(day)) return [...options]
+  const expiry = typed(driver, "licenceExpiry")
+  const licence = { licenceClass: licenceClassOfRecord(driver, "licenceClass") ?? null, licenceExpiry: expiry !== undefined && isIsoDate(expiry) ? expiry : null }
+  if (licenceRefusal(licence, vehicleClass, day) !== undefined) return [...options]
+  const truck = { label: callsignOf(vehicle.name), requiredLicenceClass: vehicleClass }
+  const byId = new Map(fleet.vehicles.map((record) => [record.id, record]))
+  return options.map((option) => {
+    const trailer = byId.get(option.value)
+    const trailerClass = trailer === undefined ? undefined : licenceClassOfRecord(trailer, "requiredLicenceClass")
+    if (trailer === undefined || trailerClass === undefined) return option
+    const combination = combinationOf(truck, { label: callsignOf(trailer.name), requiredLicenceClass: trailerClass })
+    const refusal = licenceRefusal(licence, combination.requiredLicenceClass, day)
+    if (refusal === undefined) return option
+    return { ...option, label: `${option.label} — ${licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE)}`, disabled: true }
   })
 }
 

@@ -30,7 +30,8 @@
 // see, a trailer standing as another live allocation's `vehicle_id` over the
 // window (a row an import wrote, since the API never writes one), is a 400 on
 // `trailerId` here (#101 §6.21); the driver, where named, one of the
-// project's who holds the class the vehicle requires on the window's last day
+// project's who holds the class the vehicle requires — with a trailer, the
+// higher of the vehicle's and the trailer's (#756) — on the window's last day
 // — the last instant inside the half-open window, a millisecond before
 // `plannedTo`, rendered as a day in the project's timezone (@waste/domain/clock),
 // so a window ending at midnight is judged on the day before, the day the
@@ -48,8 +49,8 @@
 // hands in the fields it carries, and `holdReservation` judges those and what
 // depends on them — a new vehicle, trailer or driver is held to its scope and
 // its status; the driver's licence is judged again when the driver, the
-// vehicle or the window moved, since it is judged against the vehicle's class
-// on the window's last day; the trailer's other role again when the trailer
+// vehicle, the trailer or the window moved, since it is judged against the
+// combination's class on the window's last day; the trailer's other role again when the trailer
 // or the window moved; the window's order when either bound moved — and
 // reads a stored row only where a rule or an overlap sentence needs it, so a
 // note-only change to an allocation whose vehicle has since retired or whose
@@ -69,7 +70,7 @@ import { wasteFraction } from "@waste/db/schema/catalogue"
 import { WINDOW_ENDS_AFTER_IT_STARTS, windowOrdered } from "@waste/domain/resources/allocations"
 import { allocationOverPayload, carriesFraction, fractionsCarried, noCompartmentFor, payloadFor } from "@waste/domain/resources/fleet-fit"
 import { refuseRetiredVehicle, refuseUnavailableDriver } from "@waste/domain/resources/fleet"
-import { licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
+import { combinationOf, licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
 import { LIVE_ALLOCATION_STATUSES, type AllocationAction, type AllocationStatus } from "@waste/domain/resources/vocabulary"
 import { and, eq, gt, inArray, ne, sql, type SQL } from "drizzle-orm"
 import { dayInTimezone, lastDayInside } from "@waste/domain/clock"
@@ -289,8 +290,8 @@ async function fractionName(tx: Tx, companyId: string, id: string): Promise<stri
 async function holdReservation(tx: Tx, scope: Scope, reservation: Reservation, moved: Moved, except?: string): Promise<Reserved> {
   if (moved.window && !windowOrdered(reservation)) throw invalidRequest("body", [{ path: "plannedTo", message: WINDOW_ENDS_AFTER_IT_STARTS }])
 
-  // The licence is judged against the vehicle's class on the window's last day, so it moves with any of the three.
-  const judgeDriver = reservation.driverId !== null && (moved.driverId || moved.vehicleId || moved.window)
+  // The licence is judged against the class of the vehicle — with a trailer, the combination's (#756) — on the window's last day, so it moves with any of the four.
+  const judgeDriver = reservation.driverId !== null && (moved.driverId || moved.vehicleId || moved.trailerId || moved.window)
   // The vehicle is read when named afresh, when the window moved (its overlap sentence), and whenever the driver is judged (its class).
   const vehicle = moved.vehicleId || moved.window || judgeDriver ? await findVehicle(tx, scope, reservation.vehicleId, "powered-vehicle", "vehicleId") : null
 
@@ -316,10 +317,17 @@ async function holdReservation(tx: Tx, scope: Scope, reservation: Reservation, m
   let timezone: string | undefined
   const timezoneOf = async (): Promise<string> => (timezone ??= await projectTimezone(tx, scope.companyId, scope.projectId))
   if (driver !== null && vehicle !== null) {
+    // The trailer the allocation names, read here when the overlap check above did not.
+    const towed = reservation.trailerId === null ? null : (trailer ?? (await findVehicle(tx, scope, reservation.trailerId, "trailer", "trailerId")))
+    const truck = { label: vehicleLabel(vehicle), requiredLicenceClass: vehicle.requiredLicenceClass }
+    const combination = combinationOf(truck, towed === null ? null : { label: vehicleLabel(towed), requiredLicenceClass: towed.requiredLicenceClass })
     // The window's last day, where the driver is: the licence rule takes a day and refuses an instant, and the end itself is outside the window.
-    const refusal = licenceRefusal(driver, vehicle.requiredLicenceClass, lastDayInside(new Date(reservation.plannedTo), await timezoneOf()))
+    const day = lastDayInside(new Date(reservation.plannedTo), await timezoneOf())
+    const refusal = licenceRefusal(driver, combination.requiredLicenceClass, day)
     if (refusal !== undefined) {
-      throw invalidRequest("body", [{ path: "driverId", message: licenceSentence(refusal, { driver: driver.name, vehicle: vehicleLabel(vehicle) }) }])
+      // At the trailer where the body moved it and not the driver, and it is the trailer that raises the class.
+      const atTrailer = moved.trailerId && !moved.driverId && licenceRefusal(driver, truck.requiredLicenceClass, day) === undefined
+      throw invalidRequest("body", [{ path: atTrailer ? "trailerId" : "driverId", message: licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }) }])
     }
   }
 
@@ -392,7 +400,7 @@ async function setStatus(tx: Tx, principal: Principal, id: string, status: Alloc
 }
 
 const RESERVATION_RULES =
-  "The vehicle is a powered vehicle of that project; the trailer, where given, a trailer of it and not the vehicle of another live allocation over the window; the driver, where given, a driver of that project who holds the licence class the vehicle requires on the window's last day, the last instant inside it rendered in the project's timezone, so a window ending at midnight is judged on the day before — refused at `driverId` with the reason (no class on record, a class too low, a licence expiring before the window ends); the depot one of that project's, the waste fraction this company's. The vehicle carries what the allocation plans (O7 of #290): its waste fraction in one of its compartments (a vehicle whose compartments name none carries any), refused at `wasteFractionId` (`WH-24 has no compartment for Glass`), and its `requiredCapacityKg` within what one trip takes — of the fraction where it names one, the capacity of the compartments carrying it within the vehicle's payload — refused at `requiredCapacityKg` (`WH-24 takes 3000 kg of Glass on one trip, less than the 3500 kg required`); judged when the vehicle, the fraction or the capacity moves. The window is two instants and the end comes after the start. Then, after every such 400, the statuses: a vehicle or a trailer named afresh is in service and a driver named afresh is active — a retired, an inactive or a suspended one is refused (409) naming the row, its status and what the allocation needs, since the id is right and the row is there; and then whether each is there over the window's days on the project's clock (O6 of #290) — a vehicle or a trailer out of use, or a driver absent, on any of them is refused (409) naming the period — asked of what the body names afresh, and of the whole crew where the window moves."
+  "The vehicle is a powered vehicle of that project; the trailer, where given, a trailer of it and not the vehicle of another live allocation over the window; the driver, where given, a driver of that project who holds the licence class the vehicle requires on the window's last day, the last instant inside it rendered in the project's timezone, so a window ending at midnight is judged on the day before — refused at `driverId` with the reason (no class on record, a class too low, a licence expiring before the window ends); with a trailer, the class the combination requires, the higher of the vehicle's and the trailer's (#756), refused at `trailerId` instead where the body moves the trailer and not the driver and it is the trailer that raises the class; the depot one of that project's, the waste fraction this company's. The vehicle carries what the allocation plans (O7 of #290): its waste fraction in one of its compartments (a vehicle whose compartments name none carries any), refused at `wasteFractionId` (`WH-24 has no compartment for Glass`), and its `requiredCapacityKg` within what one trip takes — of the fraction where it names one, the capacity of the compartments carrying it within the vehicle's payload — refused at `requiredCapacityKg` (`WH-24 takes 3000 kg of Glass on one trip, less than the 3500 kg required`); judged when the vehicle, the fraction or the capacity moves. The window is two instants and the end comes after the start. Then, after every such 400, the statuses: a vehicle or a trailer named afresh is in service and a driver named afresh is active — a retired, an inactive or a suspended one is refused (409) naming the row, its status and what the allocation needs, since the id is right and the row is there; and then whether each is there over the window's days on the project's clock (O6 of #290) — a vehicle or a trailer out of use, or a driver absent, on any of them is refused (409) naming the period — asked of what the body names afresh, and of the whole crew where the window moves."
 
 /** An allocation's events, read once the allocation is the caller's. */
 const { list: listEvents } = scoped(vehicleAllocationEvent, { noun: "vehicle allocation event", reach: "company", columns: eventColumns })
