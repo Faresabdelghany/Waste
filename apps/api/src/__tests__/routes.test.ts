@@ -121,7 +121,7 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
     return RouteDetail.parse(await response.json())
   }
   /** The `Route` inside a detail: what an outbox payload carries. */
-  const routeOf = ({ pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, ...rest }: RouteDetail): Route => rest
+  const routeOf = ({ pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, ...rest }: RouteDetail): Route => rest
   /** The outbox rows about one aggregate, oldest first, read as `wms_api` under the fence. */
   const eventsAbout = async (aggregateId: string, companyId = a.companyId) =>
     await withCompany(pool.db, companyId, async (tx: Tx) =>
@@ -180,6 +180,24 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual((await refused(await olivia("/routes?cursor=nope"), 400)).errors?.map((error) => error.path), ["cursor"])
       assert.match((await refused(await ungranted("/routes"), 403)).detail ?? "", /view on route-studio\.routes/)
       assert.equal((await app.request("/routes")).status, 401)
+    })
+  })
+
+  describe("the names of a route's places (#760)", () => {
+    test("the list and the detail name the depot and the unloading station to a role that reads no places, and null where the route names none", async () => {
+      // The viewer is granted the routes alone, as the Dispatcher is: never `resources.depots`.
+      assert.equal((await viewer("/depots")).status, 403, "the viewer reads no places")
+      const listed = Page(RouteListItem)
+        .parse(await (await viewer("/routes?limit=200")).json())
+        .items.find((row) => row.id === ex.routes.ready.id)
+      assert.deepEqual([listed?.depotName, listed?.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"])
+      const detail = await read(ex.routes.ready.id, viewer)
+      assert.deepEqual([detail.depotName, detail.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"])
+      const bare = await fresh({ depotId: null, unloadingStationId: null })
+      const unnamed = await read(bare.id, viewer)
+      assert.deepEqual([unnamed.depotName, unnamed.unloadingStationName], [null, null])
+      const assigned = await commanded(bare.id, "assign", { depotId: fleet.depots.nordhavn.id, unloadingStationId: fleet.stations.amager.id })
+      assert.deepEqual([assigned.depotName, assigned.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"], "a command answers the route with its places named")
     })
   })
 

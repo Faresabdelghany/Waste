@@ -117,7 +117,7 @@ import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem, refusalOf } from "../problem"
-import { detailOf, getReachedRoute, listReceipts, listRoutes, lockedRoute, noSuchRoute, routeReach, routeScope } from "./execution-shapes"
+import { detailOf, getReachedRoute, listReceipts, listRoutes, lockedRoute, noSuchRoute, placeNamesFor, placeNamesOf, routeReach, routeScope } from "./execution-shapes"
 import { findDriver, findVehicle, type DriverRow, type OwnedBy, type VehicleRow } from "./fleet-lookups"
 import { activePlansByRoute, ensurePlan } from "./plan-shapes"
 import { NO_SHIFT, NO_WORKLOAD, shiftsByRoute, workloadsByRoute } from "./workload"
@@ -355,7 +355,7 @@ type Assignment = Pick<RouteRow, "plannedVehicleId" | "plannedDriverId" | "plann
 
 /** A route as a command and the outbox carry it: the detail without what hangs off it. */
 function routeOfDetail(detail: RouteDetail): Route {
-  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, ...answered } = detail
+  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, ...answered } = detail
   return answered
 }
 
@@ -602,8 +602,8 @@ export function routeRoutes(deps: RouteDeps) {
           plannedVehicleId === undefined ? undefined : eq(route.plannedVehicleId, plannedVehicleId),
         )
         const [listed, plans, workloads] = await Promise.all([routesOf(tx, principal.companyId, items), activePlansByRoute(tx, principal.companyId, items), workloadsByRoute(tx, principal.companyId, items)])
-        const shifts = await shiftsByRoute(tx, principal.companyId, items, workloads)
-        const page: RouteListItem[] = listed.map((item) => ({ ...item, activePlan: plans.get(item.id) ?? null, workload: workloads.get(item.id) ?? NO_WORKLOAD, shift: shifts.get(item.id) ?? NO_SHIFT }))
+        const [shifts, places] = await Promise.all([shiftsByRoute(tx, principal.companyId, items, workloads), placeNamesOf(tx, principal.companyId, items)])
+        const page: RouteListItem[] = listed.map((item) => ({ ...item, ...placeNamesFor(places, item.id), activePlan: plans.get(item.id) ?? null, workload: workloads.get(item.id) ?? NO_WORKLOAD, shift: shifts.get(item.id) ?? NO_SHIFT }))
         return c.json({ items: page, nextCursor })
       },
     )

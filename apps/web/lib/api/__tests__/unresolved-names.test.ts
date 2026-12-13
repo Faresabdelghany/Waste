@@ -158,6 +158,32 @@ describe("a reference the store cannot name (#720)", () => {
   })
 })
 
+describe("a route names its depot and its unloading station from its own read (#760)", () => {
+  const read = { ...route, depotName: "CAIRO Nasr City Depot", unloadingStationName: "CAIRO 15th of May Transfer Station" }
+
+  test("a Dispatcher, granted no places, reads the names the route's read carries", () => {
+    const record = recordFrom(routeAdapter, read, { resolve: resolverOver(firstSeconds), now: NOW })
+    assert.equal(record.facts.Depot, "CAIRO Nasr City Depot")
+    assert.equal(record.facts.Unloading, "CAIRO 15th of May Transfer Station")
+    assert.equal(record.submittedValues?.depotId, `depot-${route.planned.depotId}`, "the id still travels to the wire")
+  })
+
+  test("a command's answer, which carries no names, keeps what the row it replaces said of the same place", () => {
+    const before = recordFrom(routeAdapter, read, { resolve: resolverOver(firstSeconds), now: NOW })
+    const answered = recordFrom(routeAdapter, route, { resolve: resolverOver(firstSeconds), now: NOW, replacing: before })
+    assert.equal(answered.facts.Depot, "CAIRO Nasr City Depot")
+    assert.equal(answered.facts.Unloading, "CAIRO 15th of May Transfer Station")
+    const moved = { ...route, planned: { ...route.planned, depotId: "01a0d2a4-a280-7010-8000-000000000002" } }
+    assert.equal(recordFrom(routeAdapter, moved, { resolve: resolverOver(firstSeconds), now: NOW, replacing: before }).facts.Depot, NAME_UNKNOWN, "another depot is not named by the old one's name")
+  })
+
+  test("a read that names no depot leaves it unnamed rather than guessing", () => {
+    const bare = { ...route, depotName: null, unloadingStationName: null }
+    const record = recordFrom(routeAdapter, bare, { resolve: resolverOver(firstSeconds), now: NOW })
+    assert.equal(record.facts.Depot, NAME_UNKNOWN)
+  })
+})
+
 describe("Dispatch day waits on the names it lists (#720)", () => {
   test("opens once no route is listed by a driver or a vehicle still being read", () => {
     assert.equal(dispatchDayAwaitsNames([{ facts: { Driver: NAME_AWAITED, Vehicle: "WH-24" } }]), true)
