@@ -436,6 +436,30 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.equal((await eventsAbout(seeded.id)).length, 1, "one reassignment went through")
     })
 
+    test("holds the driver to the combination's class where the route names a trailer (#756): the higher of the vehicle's and the trailer's, at the trailer when it alone moved", async () => {
+      // A C driver and a trailer that needs CE, of this test's own: WH-24 (C) alone is Omar's to drive, with the trailer it is not.
+      const omar = { id: testId(), name: "Omar Farouk" }
+      const heavyTrailer = testId()
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        const [{ vehicleTypeId }] = await tx.select({ vehicleTypeId: vehicle.vehicleTypeId }).from(vehicle).where(eq(vehicle.id, fleet.vehicles.trailer.id))
+        await tx.insert(driver).values({ ...omar, companyId: a.companyId, projectId: a.projects.copenhagen.id, employment: "employee", licenceClass: "c", licenceExpiry: "2030-12-31", status: "active" })
+        await tx.insert(vehicle).values({ id: heavyTrailer, companyId: a.companyId, projectId: a.projects.copenhagen.id, registration: "CN 90 756", callsign: "WH-T56", kind: "trailer", vehicleTypeId, ownership: "company", status: "active", requiredLicenceClass: "ce" })
+      })
+      const seeded = await fresh()
+      await commanded(seeded.id, "assign", { vehicleId: fleet.vehicles.wh24.id, driverId: omar.id })
+      const sentence = "Omar Farouk needs a CE licence for WH-24 with WH-T56"
+      const towed = await refused(await command(seeded.id, "assign", { trailerId: heavyTrailer }), 400)
+      assert.deepEqual(towed.errors, [{ path: "trailerId", message: sentence }], "the trailer raised the class, so the trailer is refused")
+      assert.equal((await read(seeded.id)).planned.trailerId, null, "nothing was written")
+      const withDriver = await refused(await command(seeded.id, "assign", { trailerId: heavyTrailer, driverId: omar.id }), 400)
+      assert.deepEqual(withDriver.errors, [{ path: "driverId", message: sentence }], "a body moving the driver too is refused at the driver")
+      const pair = await commanded(seeded.id, "assign", { trailerId: heavyTrailer, driverId: fleet.drivers.mads.id })
+      assert.equal(pair.planned.trailerId, heavyTrailer, "Mads holds CE, which covers the pair")
+      const back = await refused(await command(seeded.id, "assign", { driverId: omar.id }), 400)
+      assert.deepEqual(back.errors, [{ path: "driverId", message: sentence }], "a driver moving alone is judged against the stored vehicle and trailer")
+      assert.equal((await commanded(seeded.id, "assign", { trailerId: fleet.vehicles.trailer.id, driverId: omar.id })).planned.driverId, omar.id, "a B trailer behind a C truck needs C")
+    })
+
     test("moves the planned service provider (O5 of #290): one of the company's, cleared with null, holding the planned route and telling the reassignment", async () => {
       const seeded = await fresh()
       await nextMillisecond()
