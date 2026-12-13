@@ -8,7 +8,8 @@
 // The fleet and the places a route or an allocation names are its project's
 // (#673), as the API judges them, and so are the warehouses, properties and
 // shared points a new reference names (#746, #748), in the statuses the API
-// takes a new one in (`referableRows`).
+// takes a new one in (`referableRows`), and so are a route's crew and
+// station (#759).
 import { isTrailerRecord } from "@/lib/modules/fleet"
 import { statusToken } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
@@ -86,12 +87,16 @@ export type FleetAndPlaces = {
  * a trailer, a driver and a depot of the route's project alone ("Not a
  * powered vehicle of this project"), and an unloading station of the
  * company, which names no project and so is offered in every one
- * (`recordsForProject`). Every row before a project is known; undefined for
- * any other field.
+ * (`recordsForProject`). A field whose relation names the statuses the API
+ * takes a new reference in offers those alone (`statusOffered`, #759): a
+ * route's vehicle, trailer and driver active, its station active or seasonal
+ * (`ROUTE_VEHICLES`, `ROUTE_DRIVERS`, `RECEIVING_STATIONS`), the value a form
+ * opens with kept apart (`keptOptions`). Every row before a project is known;
+ * undefined for any other field.
  */
-export function fleetAndPlaceRows(fieldId: string, rows: FleetAndPlaces, projectId: string | undefined): BusinessRecord[] | undefined {
-  const ofProject = (records: readonly BusinessRecord[]) => recordsForProject(records, projectId)
-  switch (fieldId) {
+export function fleetAndPlaceRows(field: Pick<BusinessFormField, "id" | "relation">, rows: FleetAndPlaces, projectId: string | undefined): BusinessRecord[] | undefined {
+  const ofProject = (records: readonly BusinessRecord[]) => recordsForProject(records, projectId).filter((record) => statusOffered(field.relation, record))
+  switch (field.id) {
     case "vehicleId":
       return ofProject(rows.fleet.filter((record) => !isTrailerRecord(record)))
     case "trailerId":

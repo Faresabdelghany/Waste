@@ -53,7 +53,7 @@
 // never reaches `decide`, since the route records that rejection itself with
 // the schema's issues.
 import { licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
-import { ACTIVE_VEHICLE_STATUSES, type LicenceClass, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
+import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, type LicenceClass, type UnloadingStationStatus, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
 import { takesReference } from "../status-gates"
 import type { PositionFix } from "./positions"
 import { alreadyDecided, notActive, PICKUP_OUTCOME_OF, routeTransition, type PickupCommand, type PickupOutcome } from "./transitions"
@@ -130,6 +130,8 @@ export type PickupState = { id: string; position: number; status: PickupStatus; 
 
 /** A vehicle or a trailer the body names, as read in the route's project. */
 export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass }
+/** The station a `record-unload` names, as its status gate reads it. */
+export type StationState = { name: string; status: UnloadingStationStatus }
 
 /**
  * What the applier read for this command, each lookup bounded the way the
@@ -161,8 +163,8 @@ export type Lookups = {
    * command.
    */
   vehicleMisfit?: string
-  /** Whether the station a `record-unload` names is the company's. */
-  stationKnown: boolean
+  /** The station a `record-unload` names, of the company; undefined where it names none of the company's. */
+  station: StationState | undefined
   /** Whether the fraction a `record-unload` names is the company's. */
   fractionKnown: boolean
   /** For an `arrive` that confirms its container (O19 of #290): the container the pickup names (null for an address-only stop), and the company's containers the code names. Absent for every other command. */
@@ -268,6 +270,8 @@ export const notInService = (label: string, status: VehicleStatus, as: "vehicle"
 /** A device ending a route the office cancelled meanwhile: applied as nothing, so the driver is not locked out, and the log says why. */
 export const ROUTE_CANCELLED_NOTHING_TO_END = "The route was cancelled; nothing to end"
 export const NOT_A_STATION = "Not an unloading station of this company"
+/** A `record-unload` naming a station that receives no load (#759): a draft is not open yet, a closed one no longer takes loads. */
+export const stationNotReceiving = (name: string, status: UnloadingStationStatus): string => `${name} is ${status}; an unload is recorded at a station that is active or seasonal`
 export const NOT_A_FRACTION = "Not a waste fraction of this company"
 /** An `objectKey` outside the command's own prefix. */
 export const OBJECT_KEY_NAMES_ANOTHER = "The object key names another route or another command"
@@ -394,9 +398,11 @@ export function decide(command: Command, driver: CommandDriver, state: Lookups, 
       return { apply: [{ kind: "append-proof", proof: proof(command, "note", { pickupId: pickup?.id, note: command.body.note }) }] }
     case "record-unload": {
       const { body } = command
-      if (!state.stationKnown) return invalid("body.unloadingStationId", NOT_A_STATION)
+      if (state.station === undefined) return invalid("body.unloadingStationId", NOT_A_STATION)
       if (!state.fractionKnown) return invalid("body.wasteFractionId", NOT_A_FRACTION)
       if (body.objectKey !== undefined && !objectKeyNames(body.objectKey, { companyId: state.companyId, routeId: route.id, commandId: command.id })) return invalid("body.objectKey", OBJECT_KEY_NAMES_ANOTHER)
+      // The station's status after every 400 (#759): a status gates a new reference, and an unload is one.
+      if (!takesReference(state.station.status, RECEIVING_STATION_STATUSES)) return reject(409, stationNotReceiving(state.station.name, state.station.status))
       const unload: UnloadDraft = {
         id: command.id,
         unloadingStationId: body.unloadingStationId,

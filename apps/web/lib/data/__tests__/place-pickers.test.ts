@@ -14,8 +14,14 @@ import { CONTAINER_COMMAND_FORMS } from "../containers"
 import { fleetAndPlaceRows, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
 import { NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
-import { ROUTE_COMMAND_FORMS } from "../routes"
+import { ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM } from "../routes"
 import { SERVING_KEY } from "../../prototype/route-schemes/matching"
+
+const fieldOf = (schema: { sections: readonly { fields: readonly BusinessFormField[] }[] }, id: string): BusinessFormField => {
+  const found = schema.sections.flatMap((section) => section.fields).find((field) => field.id === id)
+  assert.ok(found, id)
+  return found
+}
 
 const row = (id: string, name: string, status: string, over: Partial<BusinessRecord> = {}): BusinessRecord => ({
   id,
@@ -107,7 +113,8 @@ describe("the fleet and the places a route names (#673)", () => {
   const depotElsewhere = row("depot-2", "Copenhagen Central Yard", "Active", { projectIds: [copenhagen] })
   const station = row("station-1", "ARC Amager", "Active")
   const rows = { fleet: [truck, trailer, truckElsewhere, trailerElsewhere], drivers: [driver, driverElsewhere], depots: [depot, depotElsewhere], stations: [station] }
-  const ids = (fieldId: string, projectId: string | undefined) => fleetAndPlaceRows(fieldId, rows, projectId)?.map((record) => record.id)
+  // A field named by its id alone, its relation naming no statuses: the shape the allocations' and the tickets' fields have.
+  const ids = (fieldId: string, projectId: string | undefined) => fleetAndPlaceRows({ id: fieldId }, rows, projectId)?.map((record) => record.id)
 
   test("offers the project's powered vehicles, trailers, drivers and depots alone, each field its own kind", () => {
     assert.deepEqual(ids("vehicleId", cairo), ["vehicle-1"])
@@ -132,13 +139,33 @@ describe("the fleet and the places a route names (#673)", () => {
     assert.deepEqual(ids("trailerId", ""), ["vehicle-2", "vehicle-4"])
   })
 
-  test("hides no row by status: a retired vehicle of the project is offered, and the API says why it is refused", () => {
+  test("hides no row by status where the field's relation names none: a retired vehicle of the project is offered, and the API says why it is refused", () => {
     const retired = row("vehicle-5", "WH-99", "Retired", { projectIds: [cairo], submittedValues: { resourceKind: "powered-vehicle" } })
-    assert.deepEqual(fleetAndPlaceRows("vehicleId", { ...rows, fleet: [truck, retired] }, cairo)?.map((record) => record.id), ["vehicle-1", "vehicle-5"])
+    assert.deepEqual(fleetAndPlaceRows({ id: "vehicleId" }, { ...rows, fleet: [truck, retired] }, cairo)?.map((record) => record.id), ["vehicle-1", "vehicle-5"])
+  })
+
+  test("a route's Assign and New route offer an active crew and a station that receives loads alone (#759)", () => {
+    const retiredTrailer = row("vehicle-6", "TR-0", "Retired", { projectIds: [cairo], submittedValues: { resourceKind: "trailer" } })
+    const inMaintenance = row("vehicle-7", "WH-30", "Maintenance", { projectIds: [cairo], submittedValues: { resourceKind: "powered-vehicle" } })
+    const inactive = row("driver-3", "Omar Said", "Inactive", { projectIds: [cairo] })
+    const suspended = row("driver-4", "Karim Adel", "Suspended", { projectIds: [cairo] })
+    const seasonal = row("station-2", "Nordkaj", "Seasonal")
+    const draft = row("station-3", "Sydkaj", "Draft")
+    const closed = row("station-4", "Østkaj", "Closed")
+    const wider = { fleet: [truck, trailer, retiredTrailer, inMaintenance], drivers: [driver, inactive, suspended], depots: [depot], stations: [station, seasonal, draft, closed] }
+    for (const [name, schema] of [["Assign", ROUTE_COMMAND_FORMS.assign], ["New route", ROUTE_CREATE_FORM]] as const) {
+      const offered = (fieldId: string) => fleetAndPlaceRows(fieldOf(schema, fieldId), wider, cairo)?.map((record) => record.id)
+      assert.deepEqual(offered("vehicleId"), ["vehicle-1"], `${name}: no vehicle in maintenance`)
+      assert.deepEqual(offered("driverId"), ["driver-1"], `${name}: no inactive or suspended driver`)
+      assert.deepEqual(offered("unloadingStationId"), ["station-1", "station-2"], `${name}: no draft or closed station`)
+    }
+    assert.deepEqual(fleetAndPlaceRows(fieldOf(ROUTE_COMMAND_FORMS.assign, "trailerId"), wider, cairo)?.map((record) => record.id), ["vehicle-2"], "no retired trailer")
+    const kept = keptOptions(fieldOf(ROUTE_COMMAND_FORMS.assign, "driverId"), rowOptions(fleetAndPlaceRows(fieldOf(ROUTE_COMMAND_FORMS.assign, "driverId"), wider, cairo) ?? []), "driver-3", () => "Omar Said · Inactive")
+    assert.deepEqual(kept.map((option) => option.value), ["driver-1", "driver-3"], "the driver a route already names stays offered")
   })
 
   test("answers nothing for a field of another kind", () => {
-    assert.equal(fleetAndPlaceRows("containerId", rows, cairo), undefined)
+    assert.equal(fleetAndPlaceRows({ id: "containerId" }, rows, cairo), undefined)
   })
 })
 
@@ -162,12 +189,6 @@ describe("the containers Add stop offers", () => {
 })
 
 describe("a new reference's picker (#746, #748): the form's project's rows, in a status the API takes a new one in", () => {
-  const fieldOf = (schema: { sections: readonly { fields: readonly BusinessFormField[] }[] }, id: string): BusinessFormField => {
-    const found = schema.sections.flatMap((section) => section.fields).find((field) => field.id === id)
-    assert.ok(found, id)
-    return found
-  }
-
   test("a status allowed as the domain's token matches the label a row shows", () => {
     assert.equal(statusOffered(STOCKING_WAREHOUSES, { status: "Restricted" }), true)
     assert.equal(statusOffered(STOCKING_WAREHOUSES, { status: "Draft" }), false)

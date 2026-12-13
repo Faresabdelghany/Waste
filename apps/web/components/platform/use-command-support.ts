@@ -179,8 +179,8 @@ export function useRelationPickers(): RelationPickers {
       const rows = ofProject(points.records)
       return (field.id === "sharedPointId" ? rows.filter(pointTakesNewPlacements) : rows).map((record) => optionOf(record, true))
     }
-    // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations.
-    const crew = fleetAndPlaceRows(field.id, fleetAndPlaces, project)
+    // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations; a route's in the statuses the API takes (#759).
+    const crew = fleetAndPlaceRows(field, fleetAndPlaces, project)
     if (crew !== undefined) return crew.map((record) => optionOf(record, true))
     // The company a route's Assign names as the one that runs it (O5 of #290): the service providers themselves, not their child rows.
     // An inactive provider takes no new work (#739); the one a form opens with stays offered (`options`, below).
