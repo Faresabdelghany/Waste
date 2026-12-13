@@ -10,12 +10,17 @@
 // its project as it would for an administrator. The pinned scope derives from
 // the same projects (`projectScopeOfMe`). Each carries its timezone and its
 // currency as the organisation's record does, so a row is read on its
-// project's clock whatever the role views. A role that views the organisation
-// reads its rows, whole, and nothing is filed here.
+// project's clock whatever the role views, and its calendar — its weekend, its
+// holiday list's name and the list's days (#777) — so a scheme's holidays and
+// its preview's dates are the project's for a role that views neither the
+// organisation nor the holiday lists (`resolveProjectCalendar`). A role that
+// views the organisation reads its rows, whole, and nothing is filed here.
 import type { Me } from "@waste/contracts/me"
 
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { ALL_PROJECTS, type ProjectScope } from "@/lib/data/project-scope"
+import { HOLIDAY_LIST_KEYS } from "@/lib/prototype/route-schemes/holiday-list-records"
+import { holidayEntryValues } from "@/lib/prototype/route-schemes/holiday-lists"
 
 import { webIdOf } from "@/lib/records/fields"
 import type { ModuleState, ServerRecordsState } from "./server-records"
@@ -30,9 +35,17 @@ export function projectWebIdOf(project: Pick<MeProject, "id">): string {
   return webIdOf("project", project.id)
 }
 
-/** A project as the resolver reads it: its web id and name, and its clock and currency under the organisation record's keys; nothing else its read would add. */
-function projectRecordOf(project: MeProject): BusinessRecord {
+/**
+ * A project as the resolver reads it: its web id and name, its clock and
+ * currency and its weekend and holiday list under the organisation record's
+ * keys, and the list's days under a holiday list record's (`holidayDates`,
+ * `holidayNames`), which `resolveProjectCalendar` reads where no list record
+ * is held; nothing else its read would add.
+ */
+export function projectRecordOf(project: MeProject): BusinessRecord {
   const id = projectWebIdOf(project)
+  const list = project.holidayList
+  const days = list === null ? null : holidayEntryValues(list.holidays.map((holiday) => ({ date: holiday.day, name: holiday.name ?? "" })))
   return {
     id,
     name: project.name,
@@ -48,8 +61,32 @@ function projectRecordOf(project: MeProject): BusinessRecord {
     freshness: "",
     projectIds: [id],
     recordKind: "Project",
-    submittedValues: { timezone: project.timezone, currency: project.currency },
+    submittedValues: {
+      timezone: project.timezone,
+      currency: project.currency,
+      // As the organisation's mapping spells it: an empty text is a project that works every day.
+      weekend: project.weekend.join(", "),
+      ...(list === null || days === null
+        ? {}
+        : {
+            holidayList: list.name,
+            [HOLIDAY_LIST_KEYS.dates]: days.holidayDates,
+            ...(days.holidayNames === "" ? {} : { [HOLIDAY_LIST_KEYS.names]: days.holidayNames }),
+          }),
+    },
   }
+}
+
+/**
+ * The project records a calendar is resolved over (#777): the organisation
+ * module's, then each of `/me`'s it does not hold. A role that views no
+ * organisation — an Operations Manager, a Route Planner — reads its
+ * projects' weekend and holidays off `/me`, never a default.
+ */
+export function calendarProjectsOf(organisation: readonly BusinessRecord[], meProjects: readonly BusinessRecord[]): readonly BusinessRecord[] {
+  if (meProjects.length === 0) return organisation
+  const held = new Set(organisation.map((record) => record.id))
+  return [...organisation, ...meProjects.filter((record) => !held.has(record.id))]
 }
 
 /**

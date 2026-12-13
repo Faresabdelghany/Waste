@@ -146,7 +146,7 @@ function daysOffTheClock(): string[] {
 // Bug: `/me` named a project by its id and name alone, so for a role that does not view the organisation the
 // project's clock was the browser's: every day and time its rows read was the browser's, not the project's.
 describe("a project /me names, for a role that does not view the organisation", () => {
-  const kiritimati = { id: "01a0d2a4-a280-7002-8000-000000000009", name: "Line Islands", timezone: "Pacific/Kiritimati", currency: "AUD" }
+  const kiritimati = { id: "01a0d2a4-a280-7002-8000-000000000009", name: "Line Islands", timezone: "Pacific/Kiritimati", currency: "AUD", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
   const state = withMeProjects(new Map(), [kiritimati])
 
   test("carries the project's clock and currency", () => {

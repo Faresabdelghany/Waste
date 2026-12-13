@@ -22,7 +22,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { projectTimezoneIn } from "@/lib/api/records/me-projects"
+import { calendarProjectsOf, projectTimezoneIn } from "@/lib/api/records/me-projects"
 import { depotAdapter, unloadingStationAdapter } from "@/lib/api/records/places"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "@/lib/data/containers"
 import { serviceProviderAdapter } from "@/lib/api/records/organisation"
@@ -230,6 +230,18 @@ export function useProjectTimezoneOf(): (projectId: string | undefined) => strin
   const { me } = useApiSession()
   const meProjects = me?.projects
   return useCallback((projectId: string | undefined) => projectTimezoneIn(projectId, organisation, meProjects), [organisation, meProjects])
+}
+
+/**
+ * The project records a project's calendar and clock are read from (#777):
+ * the organisation's, and for a role that views none `/me`'s, each carrying
+ * its timezone, its weekend and its holiday list's days — never a default
+ * weekend or an empty list standing in for a project the role cannot read.
+ */
+export function useCalendarProjects(): readonly BusinessRecord[] {
+  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId).records
+  const meProjects = useMeProjects()
+  return useMemo(() => calendarProjectsOf(organisation, meProjects), [organisation, meProjects])
 }
 
 /** A project's timezone: for a surface that shows times on the project's clock and picks no rows (`useRelationPickers` reads every module a picker may name). */

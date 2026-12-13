@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test"
 import { Me } from "@waste/contracts/me"
 import { createDb, type Database } from "@waste/db/client"
 import { driver } from "@waste/db/schema/fleet"
-import { company, project } from "@waste/db/schema/organisation"
+import { company, holidayList, holidayListHoliday, project } from "@waste/db/schema/organisation"
 import { withCompany } from "@waste/db/tenant"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 import { MODULE_KEYS } from "@waste/domain/access/modules"
@@ -71,6 +71,9 @@ describe("the request path against the database", { skip: database.skip }, () =>
   const get = async (path: string, token: string, hono: { request: (typeof app)["request"] } = app) =>
     hono.request(path, { headers: { authorization: `Bearer ${token}` } })
 
+  /** A tenant's project as `/me` names it: the seed's projects rest on Saturday and Sunday and on no holiday list. */
+  const asMe = (own: Tenant["projects"][keyof Tenant["projects"]]) => ({ ...own, weekend: ["saturday", "sunday"], holidayList: null })
+
   const grants = (list: readonly { moduleKey: string; actions: readonly string[] }[]) =>
     list.map((grant) => ({ moduleKey: grant.moduleKey, actions: [...grant.actions] }))
 
@@ -98,7 +101,7 @@ describe("the request path against the database", { skip: database.skip }, () =>
           system: true,
           grants: grants(a.roles.administrator.grants),
         },
-        projects: [a.projects.cairo, a.projects.copenhagen, a.projects.harbor],
+        projects: [a.projects.cairo, a.projects.copenhagen, a.projects.harbor].map(asMe),
         serviceProvider: null,
         driver: null,
       })
@@ -140,7 +143,7 @@ describe("the request path against the database", { skip: database.skip }, () =>
       assert.equal(body.role.key, null)
       assert.equal(body.role.system, false)
       assert.deepEqual(body.role.grants, [{ moduleKey: "configure.access", actions: ["view"] }])
-      assert.deepEqual(body.projects, [a.projects.copenhagen])
+      assert.deepEqual(body.projects, [asMe(a.projects.copenhagen)])
       assert.equal(body.serviceProvider, null)
     })
 
@@ -154,6 +157,36 @@ describe("the request path against the database", { skip: database.skip }, () =>
           ["Harbor Commercial", "Europe/Copenhagen", "DKK"],
         ],
       )
+    })
+
+    test("names each project's calendar, its weekend and its holiday list with the days, to a role that views neither the organisation nor the holiday lists (#777)", async () => {
+      const copenhagen = a.projects.copenhagen.id
+      const days = [
+        { day: "2027-04-25", name: "Sinai Liberation Day" },
+        { day: "2027-01-07", name: null },
+      ]
+      // The viewer's role grants configure.access alone, as an Operations Manager's grants no configure.organization nor configure.calendars.
+      await withCompany(pool.db, a.companyId, async (tx) => {
+        const [list] = await tx.select({ id: holidayList.id }).from(holidayList).where(and(eq(holidayList.companyId, a.companyId), eq(holidayList.name, "Egyptian public holidays")))
+        await tx.insert(holidayListHoliday).values(days.map((day) => ({ id: testId(), companyId: a.companyId, holidayListId: list.id, day: day.day, name: day.name })))
+        await tx.update(project).set({ weekend: ["friday", "saturday"], holidayList: "Egyptian public holidays" }).where(and(eq(project.companyId, a.companyId), eq(project.id, copenhagen)))
+      })
+      try {
+        const body = Me.parse(await (await get("/me", await tokenFor(a.users.viewer, a.companyId))).json())
+        assert.equal(body.role.grants.some((grant) => grant.moduleKey === "configure.organization" || grant.moduleKey === "configure.calendars"), false)
+        assert.deepEqual(body.projects, [
+          {
+            ...a.projects.copenhagen,
+            weekend: ["friday", "saturday"],
+            holidayList: { name: "Egyptian public holidays", holidays: [{ day: "2027-01-07", name: null }, { day: "2027-04-25", name: "Sinai Liberation Day" }] },
+          },
+        ])
+      } finally {
+        await withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.update(project).set({ weekend: ["saturday", "sunday"], holidayList: null }).where(and(eq(project.companyId, a.companyId), eq(project.id, copenhagen)))
+          await tx.delete(holidayListHoliday).where(eq(holidayListHoliday.companyId, a.companyId))
+        })
+      }
     })
 
     test("answers the other tenant's Olivia her own company: two tenants on one database never meet", async () => {
