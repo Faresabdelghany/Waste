@@ -75,7 +75,7 @@ import { aheadOfClock, NOT_A_FRACTION, RECORDED_AFTER_IT_HAPPENED } from "@waste
 import { ENDS_AFTER_IT_STARTS, type Period } from "@waste/domain/periods"
 import { Refused } from "@waste/domain/refusal"
 import { refuseUnservedPlace, type Place as ServedPlace } from "@waste/domain/registry/served-places"
-import { peakInForce, productTakes, subscriptionFull, wrongContainerType } from "@waste/domain/registry/subscription-fit"
+import { peakInForce, productCollects, productTakes, subscriptionFull, wrongContainerType, wrongFraction } from "@waste/domain/registry/subscription-fit"
 import { assetStateOf as stateAfter, movementShape } from "@waste/domain/resources/asset-state"
 import { ACTIVE_DECOMMISSION_REASON_STATUSES, STOCKING_WAREHOUSE_STATUSES, type AssetStatus, type StockMovementKind, type StockPlaceKind, type WarehouseStatus } from "@waste/domain/resources/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
@@ -603,6 +603,31 @@ export async function requireFitsProduct(tx: Tx, within: { companyId: string; pr
 }
 
 /**
+ * The subscription's product collects the fraction the placement serves
+ * (#779, #792): a product naming another — a Paper collection for a Residual
+ * bin — is refused at `subscriptionId`, in the domain's sentence; a product
+ * naming none collects any. The office's issue holds the fraction its body
+ * names to it, and a move to another subscription the fraction its placement
+ * keeps. Read unlocked, as the type is.
+ */
+export async function requireCollectsFraction(tx: Tx, within: { companyId: string; projectId: string }, subject: ContainerRef, subscriptionId: string, wasteFractionId: string): Promise<void> {
+  const [sold] = await tx
+    .select({ product: product.name, productFractionId: product.wasteFractionId, productFraction: wasteFraction.name })
+    .from(subscription)
+    .innerJoin(product, and(eq(product.companyId, within.companyId), eq(product.id, subscription.productId)))
+    .leftJoin(wasteFraction, and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, product.wasteFractionId)))
+    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.id, subscriptionId)))
+    .limit(1)
+  if (sold === undefined || productCollects(sold.productFractionId, wasteFractionId)) return
+  const [held] = await tx
+    .select({ name: wasteFraction.name })
+    .from(wasteFraction)
+    .where(and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, wasteFractionId)))
+    .limit(1)
+  throw Refused.invalid("subscriptionId", wrongFraction({ product: sold.product, productFraction: sold.productFraction ?? "", container: subject.label, containerFraction: held?.name ?? wasteFractionId }))
+}
+
+/**
  * The office's issue fits inside its subscription's quantity (#754): with
  * the placement it opens, no day from its first holds more of the
  * subscription's containers than the quantity. Read under the subscription's
@@ -644,8 +669,8 @@ export type IssueValues = { subscriptionId?: string | null; sharedCollectionPoin
  * whatever the container's state; the period is read again and held again
  * under the subscription's lock inside `open`, and this unlocked check is the
  * cheap one that answers first. `heldToSubscription`, the office's door's
- * alone, holds the container to its subscription's product type and quantity
- * (#754); a work order's completion records what the field did, judged when
+ * alone, holds the container to its subscription's product type, fraction (#792)
+ * and quantity (#754); a work order's completion records what the field did, judged when
  * the office booked it. Answers the movement, which names the placement.
  */
 export async function issueContainer(
@@ -670,7 +695,10 @@ export async function issueContainer(
     throw Refused.invalid("serviceFrequencyId", NOT_A_SERVICE_FREQUENCY)
   }
   if (served !== null) requireStartsWithin(served, values.validFrom)
-  if (heldToSubscription && subscriptionId !== null) await requireFitsProduct(tx, within, into, subscriptionId)
+  if (heldToSubscription && subscriptionId !== null) {
+    await requireFitsProduct(tx, within, into, subscriptionId)
+    await requireCollectsFraction(tx, within, into, subscriptionId, values.wasteFractionId)
+  }
 
   const movement = await move(tx, actor, into, {
     kind: "issue",
