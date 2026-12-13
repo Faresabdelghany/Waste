@@ -62,6 +62,10 @@ supabase/signing_keys.json
 # apps/web/scripts/maplibre-worker.mjs before every dev and build.
 apps/web/public/maplibre/
 
+# The web build's commit (#791): written by apps/web/scripts/version-file.mjs
+# before every build.
+apps/web/public/version.json
+
 # Turborepo
 .turbo/
 

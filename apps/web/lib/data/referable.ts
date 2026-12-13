@@ -38,5 +38,5 @@ export const ROUTE_DRIVERS: BusinessRelationTarget = { ...moduleAt("fleet.driver
 /** An unloading station a route empties at (#759): an active or a seasonal one; a draft is not open yet and a closed one takes no load. The places module holds it beside the depots. */
 export const RECEIVING_STATIONS: BusinessRelationTarget = { ...moduleAt("resources.depots"), allowedStatuses: RECEIVING_STATION_STATUSES }
 
-/** What Issue into service's subscription picker says when the project has none whose product takes the container's type (#754). */
-export const NO_FITTING_SUBSCRIPTION = "No subscription in this project whose product takes this container's type"
+/** What Issue into service's subscription picker says when the project has none whose product takes the container's type and collects the fraction picked (#754, #792). */
+export const NO_FITTING_SUBSCRIPTION = "No subscription in this project whose product takes this container's type and collects this fraction"

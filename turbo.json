@@ -79,7 +79,8 @@
       "outputs": [
         ".next/**",
         "!.next/cache/**",
-        "public/maplibre/**"
+        "public/maplibre/**",
+        "public/version.json"
       ],
       "env": [
         "WASTE_API_ORIGIN"

@@ -556,7 +556,7 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
     assert.deepEqual([bin77104.projectId, bin77104.label, bin77104.containerTypeId, bin77104.barcode, bin77104.rfid, bin77104.serialNumber, bin77104.ownership], [
       DEMO_IDS.projects.harbor,
       "BIN-77104",
-      registry.containerTypes["four-wheel-1100"],
+      registry.containerTypes["four-wheel-660"],
       "WH77104",
       "E20077104",
       "SULO-26-77104",

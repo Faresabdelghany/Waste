@@ -61,10 +61,15 @@
 //   "Paper & cardboard", so paper too) and for glass, and none for organic,
 //   plastic, metal, mixed or wastewater. A container in service whose fraction
 //   one of those products collects is placed under it at its property, in the
-//   agreement the prototype names; its fixture container type stays on the
-//   container row even where the product is sold with another size (a 5,000 L
-//   underground residual container under the 240 L residual product). A
-//   container of any other fraction is seeded and stands unplaced — BIN-82014
+//   agreement the prototype names, and held to the rules an issue into
+//   service is (#754, #792, #797): the placement serves the fraction its
+//   product collects, so a Paper container is placed for Cardboard, the one
+//   fraction "Paper & cardboard" can name, and the container is of the type
+//   its product names — a 240 L bin under the 240 L residual product, a
+//   660 L bin under the cardboard one, an igloo under the glass one —
+//   whatever type the fixture's rotation gives it. The rule is the seed's,
+//   so a database seeded before it has its rows corrected in place, on the
+//   same ids. A container of any other fraction is seeded and stands unplaced — BIN-82014
 //   at Parkvej 18 among them, since no organic product exists — as does one
 //   in storage, in transit, ended, or at a property that is not a fixture
 //   (BIN-66420). The subscription's quantity is the number of containers
@@ -139,6 +144,7 @@ import {
   SEEDED_PROPERTY_COUNT,
   seededContainer,
   seededProperty,
+  type SeededContainer,
   type SeededOwnership,
   type SeededPropertyStatus,
   type SeededPropertyType,
@@ -686,7 +692,8 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     key: "asset-44831",
     project: "copenhagen",
     label: "BIN-44831",
-    containerType: "four-wheel-1100",
+    // Under the glass igloo product, so an igloo (#797); the fixture's 1,100 L bin was not one the product collects.
+    containerType: "igloo-2500",
     barcode: "WH44831",
     rfid: null,
     serialNumber: "SULO-22-44831",
@@ -710,7 +717,8 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     key: "asset-77104",
     project: "harbor",
     label: "BIN-77104",
-    containerType: "four-wheel-1100",
+    // Under the 660 L cardboard product, so a 660 L bin (#797); the fixture's 1,100 L bin was not one the product collects.
+    containerType: "four-wheel-660",
     barcode: "WH77104",
     rfid: "E20077104",
     serialNumber: "SULO-26-77104",
@@ -781,6 +789,17 @@ function containerTypeKeyNamed(name: string): ContainerTypeKey {
   return key
 }
 
+/**
+ * The type a seeded container is seeded as: its product's, where it stands
+ * placed under a product that names one (#754, #797), and otherwise the type
+ * the fixture's rotation gives it.
+ */
+function seededContainerTypeOf(seeded: SeededContainer): ContainerTypeKey {
+  const productKey = seeded.inService ? PRODUCT_BY_FRACTION[wasteFractionKeyNamed(seeded.fraction)] : undefined
+  const named = productKey ? PRODUCTS.find((spec) => spec.key === productKey)?.containerType : null
+  return named ?? containerTypeKeyNamed(seeded.containerType)
+}
+
 function seededContainerSpec(index: number): ContainerSpec {
   const seeded = seededContainer(index)
   const standsAt = seededProperty(seeded.propertyIndex)
@@ -788,7 +807,7 @@ function seededContainerSpec(index: number): ContainerSpec {
     key: seeded.recordId,
     project: seeded.project,
     label: seeded.label,
-    containerType: containerTypeKeyNamed(seeded.containerType),
+    containerType: seededContainerTypeOf(seeded),
     barcode: seeded.barcode,
     rfid: seeded.rfid,
     serialNumber: seeded.serialNumber,
@@ -1132,7 +1151,8 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       validTo: period.validTo,
       containerId: required(containerIds, spec.key, "container"),
       subscriptionId: required(subscriptionIds, spelled, "subscription"),
-      wasteFractionId: wasteFractionId(stands.fraction),
+      // The fraction its product collects, where the product names one (#792, #797): a Paper container under the cardboard product is placed for Cardboard.
+      wasteFractionId: wasteFractionId(under.wasteFraction ?? stands.fraction),
       serviceFrequencyId: overrides ? serviceFrequencyId(spec.project, overrides) : null,
     }
   })

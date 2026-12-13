@@ -11,7 +11,7 @@
 // subscription holding its quantity is listed disabled, saying so, as Issue
 // into service lists it (#754).
 import { firstDayOut } from "@waste/domain/periods"
-import { peakInForce, productCollects, productTakes } from "@waste/domain/registry/subscription-fit"
+import { peakInForce } from "@waste/domain/registry/subscription-fit"
 import { movableTo, type MoveSource, type MoveTarget, type ServedAt } from "@waste/domain/registry/subscription-moves"
 
 import { servingReadingOf } from "@/lib/prototype/route-schemes/matching"
@@ -20,7 +20,7 @@ import { typed } from "@/lib/records/fields"
 import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormOption } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
-import { fullLabel } from "./place-pickers"
+import { fullLabel, productFits } from "./place-pickers"
 
 const valueOf = (record: BusinessRecord, key: string): string | null => {
   const value = record.submittedValues?.[key]
@@ -66,20 +66,8 @@ export function agreementSources(agreement: BusinessRecord, subscriptions: reado
 /** What one container's move is held to beyond the place and the day: the container, the products the subscriptions name and the containers whose serving counts against a quantity. */
 export type MoveFit = { container: BusinessRecord; products: readonly BusinessRecord[]; containers: readonly BusinessRecord[] }
 
-/**
- * Whether a subscription's product takes the container's type and collects
- * the fraction its placement serves (#754, #779): a product naming neither
- * takes any, and one the store holds no product of is offered for the API
- * to judge, as a container whose type or fraction it does not read is.
- */
-function productFits(subscription: BusinessRecord, fit: MoveFit): boolean {
-  const productId = typed(subscription, "productId")
-  const sold = productId === undefined ? undefined : fit.products.find((candidate) => candidate.id === productId)
-  if (sold === undefined) return true
-  const containerType = typed(fit.container, "containerType")
-  const fraction = typed(fit.container, "wasteFraction")
-  return (containerType === undefined || productTakes(typed(sold, "containerType") ?? null, containerType)) && (fraction === undefined || productCollects(typed(sold, "wasteFraction") ?? null, fraction))
-}
+/** Whether a subscription's product takes the container's type and collects the fraction its placement serves (#754, #779), by the issue's own rule. */
+const fitsProduct = (subscription: BusinessRecord, fit: MoveFit): boolean => productFits(subscription, fit.products, typed(fit.container, "containerType"), typed(fit.container, "wasteFraction"))
 
 /** A subscription holding its quantity from `on` on, counted off the other containers' serving at the fullest day (`peakInForce`, the API's own count): its option disabled, saying so. */
 function withRoom(option: BusinessFormOption, subscription: BusinessRecord, fit: MoveFit, on: string): BusinessFormOption {
@@ -107,7 +95,7 @@ export function moveTargetOptions(subscriptions: readonly BusinessRecord[], sour
     .filter(isSubscriptionRecord)
     .filter((record) => {
       const target = targetOf(record)
-      return target !== undefined && sources.some((source) => movableTo(target, source, on)) && (fit === undefined || productFits(record, fit))
+      return target !== undefined && sources.some((source) => movableTo(target, source, on)) && (fit === undefined || fitsProduct(record, fit))
     })
     .map((record) => {
       const place = record.facts.Property ?? record.facts["Shared collection point"]

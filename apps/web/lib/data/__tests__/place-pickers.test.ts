@@ -296,6 +296,21 @@ describe("Issue into service's subscription picker (#754)", () => {
     assert.equal(free.disabled, undefined)
   })
 
+  test("offers only the subscriptions whose product collects the fraction picked, a product naming none collecting any, and every one before a fraction is picked (#792)", () => {
+    const fractioned = (id: string, wasteFraction?: string) => row(id, id, "Active", { ...project, submittedValues: wasteFraction === undefined ? {} : { wasteFraction } })
+    const paper = subscription("subscription-paper", "product-paper", "2")
+    const either = subscription("subscription-either", "product-either", "2")
+    const read = { products: [fractioned("product-paper", "master-paper"), fractioned("product-either")], containers: [] }
+    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13", "master-residual").map((option) => option.value), ["subscription-either"])
+    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13", "master-paper").map((option) => option.value), ["subscription-paper", "subscription-either"])
+    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13").map((option) => option.value), ["subscription-paper", "subscription-either"])
+  })
+
+  test("asks for the fraction before the subscription, so the subscriptions offered follow it", () => {
+    const ids = CONTAINER_COMMAND_FORMS.issue.sections[0].fields.map((field) => field.id)
+    assert.ok(ids.indexOf("wasteFractionId") < ids.indexOf("subscriptionId"))
+  })
+
   test("says why when none takes the container", () => {
     const field = CONTAINER_COMMAND_FORMS.issue.sections[0].fields.find((candidate) => candidate.id === "subscriptionId")
     assert.equal(field?.emptyLabel, NO_FITTING_SUBSCRIPTION)

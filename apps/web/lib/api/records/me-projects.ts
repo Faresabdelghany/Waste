@@ -140,3 +140,21 @@ export function projectTimezoneIn(
   const own = meProjects?.find((project) => projectWebIdOf(project) === projectId)?.timezone
   return own === undefined || own === "" ? undefined : own
 }
+
+/**
+ * The server id of the project of that web id, which a command on a project's
+ * day sends (Balance day, #793): the organisation module's where the store
+ * holds it, else the project as `/me` names it — an Operations Manager, a
+ * Route Planner or a Dispatcher views no configure.organization and still
+ * balances a day of its own projects. Undefined when neither names it.
+ */
+export function projectServerIdIn(
+  projectId: string | undefined,
+  organisation: Pick<ModuleState, "serverIds"> | null | undefined,
+  meProjects: readonly Pick<MeProject, "id">[] | undefined,
+): string | undefined {
+  if (projectId === undefined || projectId === "") return undefined
+  const held = organisation?.serverIds.get(projectId)
+  if (held !== undefined) return held
+  return meProjects?.find((project) => projectWebIdOf(project) === projectId)?.id
+}

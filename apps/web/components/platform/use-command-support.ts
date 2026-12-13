@@ -22,7 +22,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { calendarProjectsOf, projectTimezoneIn } from "@/lib/api/records/me-projects"
+import { calendarProjectsOf, projectServerIdIn, projectTimezoneIn } from "@/lib/api/records/me-projects"
 import { depotAdapter, unloadingStationAdapter } from "@/lib/api/records/places"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "@/lib/data/containers"
 import { serviceProviderAdapter } from "@/lib/api/records/organisation"
@@ -195,10 +195,11 @@ export function useRelationPickers(): RelationPickers {
     switch (field.id) {
       case "subscriptionId": {
         if (issuing === undefined) return subscriptionOptions(live(agreements.records), project)
-        // Issue into service (#754): the subscriptions whose product takes the container's type, a full one disabled saying so, counted from its first day in service — today until one is picked.
+        // Issue into service (#754): the subscriptions whose product takes the container's type and collects the fraction picked (#792), a full one disabled saying so, counted from its first day in service — today until one is picked.
         const timezone = timezoneOf(project)
         const from = typeof values.validFrom === "string" && isIsoDate(values.validFrom) ? values.validFrom : dayInTimezone(new Date(), timezone ?? "UTC")
-        return issueSubscriptionOptions(live(agreements.records), { products: live(products.records), containers: live(containers.records) }, issuing, project, from)
+        const fraction = typeof values.wasteFractionId === "string" && values.wasteFractionId !== "" ? values.wasteFractionId : undefined
+        return issueSubscriptionOptions(live(agreements.records), { products: live(products.records), containers: live(containers.records) }, issuing, project, from, fraction)
       }
       case "projectId":
         return (organisation.notGranted ? meProjects : live(organisation.records).filter((record) => record.id.startsWith("project-"))).map((record) => optionOf(record, false))
@@ -230,6 +231,14 @@ export function useProjectTimezoneOf(): (projectId: string | undefined) => strin
   const { me } = useApiSession()
   const meProjects = me?.projects
   return useCallback((projectId: string | undefined) => projectTimezoneIn(projectId, organisation, meProjects), [organisation, meProjects])
+}
+
+/** A project's server id by its web id: the organisation module's, else `/me`'s project, which a role without configure.organization reads (`projectServerIdIn`, #793). */
+export function useProjectServerIdOf(): (projectId: string | undefined) => string | undefined {
+  const organisation = useServerModuleState(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
+  const { me } = useApiSession()
+  const meProjects = me?.projects
+  return useCallback((projectId: string | undefined) => projectServerIdIn(projectId, organisation, meProjects), [organisation, meProjects])
 }
 
 /**

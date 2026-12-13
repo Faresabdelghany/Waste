@@ -23,18 +23,16 @@
 import { inForceOn } from "@waste/domain/periods"
 import { Refused } from "@waste/domain/refusal"
 import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
-import { productCollects, wrongFraction } from "@waste/domain/registry/subscription-fit"
 import { ALREADY_SERVES, movesAfterItStarted, NOTHING_TO_MOVE, notAtThePlace, placedAgainFrom, samePlace, servesNowhereBefore, type ServedAt } from "@waste/domain/registry/subscription-moves"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { newId } from "../ids"
 import { subscription } from "../schema/agreements"
-import { product, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
 import { property, sharedCollectionPoint } from "../schema/customers"
 import { lockRow, lockRows, refuseOverlap, type Actor } from "./shared"
-import { ALREADY_PLACED, alreadyPlaced, OUTSIDE_SUBSCRIPTION, requireDeparture, requireFitsProduct, requireRoom, type ContainerRef } from "./stock-ledger"
+import { ALREADY_PLACED, alreadyPlaced, OUTSIDE_SUBSCRIPTION, requireCollectsFraction, requireDeparture, requireFitsProduct, requireRoom, type ContainerRef } from "./stock-ledger"
 
 /** What a move names: the subscription the container serves from `on`, the first day under it. */
 export type SubscriptionMoveValues = { subscriptionId: string; on: string }
@@ -63,29 +61,6 @@ async function findTarget(tx: Tx, within: Within, id: string) {
     .limit(1)
   if (row === undefined) throw Refused.invalid("subscriptionId", NOT_A_SUBSCRIPTION)
   return row
-}
-
-/**
- * The new subscription's product collects the fraction the placement serves
- * (#779): the move keeps the placement's fraction, so a product naming
- * another — a Paper collection for a Residual bin — is refused at the
- * subscription, in the domain's sentence. A product naming none collects any.
- */
-async function requireCollectsFraction(tx: Tx, within: Within, subject: ContainerRef, subscriptionId: string, wasteFractionId: string): Promise<void> {
-  const [sold] = await tx
-    .select({ product: product.name, productFractionId: product.wasteFractionId, productFraction: wasteFraction.name })
-    .from(subscription)
-    .innerJoin(product, and(eq(product.companyId, within.companyId), eq(product.id, subscription.productId)))
-    .leftJoin(wasteFraction, and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, product.wasteFractionId)))
-    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.id, subscriptionId)))
-    .limit(1)
-  if (sold === undefined || productCollects(sold.productFractionId, wasteFractionId)) return
-  const [held] = await tx
-    .select({ name: wasteFraction.name })
-    .from(wasteFraction)
-    .where(and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, wasteFractionId)))
-    .limit(1)
-  throw Refused.invalid("subscriptionId", wrongFraction({ product: sold.product, productFraction: sold.productFraction ?? "", container: subject.label, containerFraction: held?.name ?? wasteFractionId }))
 }
 
 /** The container's placement the move ends: its latest to begin before `on`, with the place it serves at — its subscription's, or its own point for a public placement — and that subscription's end. */

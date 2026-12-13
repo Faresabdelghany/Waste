@@ -312,13 +312,13 @@ test("a swap is booked through Add stop with its replacement from stock and its 
     expect(received.status(), await received.text()).toBe(201)
     return container
   }
-  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
+  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, for the fraction it collects, where it names one (#792) — the seed places its Paper bins under the Cardboard product for Cardboard (#797) — and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
   const under = (await (await api.get(`/subscriptions/${servedUnder.subscriptionId}`)).json()) as { productId: string; quantity: number }
-  const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null }
+  const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null; wasteFractionId: string | null }
   const raised = await api.patch(`/subscriptions/${servedUnder.subscriptionId}`, { data: { quantity: under.quantity + 1 } })
   expect(raised.status(), await raised.text()).toBe(200)
   const taken = await inStock("E2E-TAKEN", sold.containerTypeId ?? seeded.containerTypeId)
-  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
+  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
   expect(issued.status(), await issued.text()).toBe(201)
   const replacement = await inStock("E2E-SWAP")
   const label = replacement.label
@@ -369,7 +369,8 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   expect(serving.assetState?.status).toBe("in-service")
   const placed = await placementRead(serving.assetState?.placementId)
   const where = ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId }: PlacementRead) => ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId })
-  expect(where(placed)).toEqual(where(servedUnder))
+  // The replacement serves where the one taken did, for the fraction that one was issued for.
+  expect(where(placed)).toEqual({ ...where(servedUnder), wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId })
 })
 
 test("a defective bin's ticket books its repair on a dispatched route from the ticket itself, and the driver's completion services the ticket (O3c of #290)", async ({ api, browser, page }) => {
