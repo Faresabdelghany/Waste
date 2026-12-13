@@ -29,6 +29,7 @@ import {
   billingModule,
   billingRunAdapter,
   billingRunBody,
+  periodEndRefusal,
   deliveryLine,
   eventCommandsOffered,
   eventPricedByList,
@@ -420,6 +421,21 @@ describe("the billing runs module", () => {
     assert.deepEqual(billingRunBody(values, resolverOver(state), "2026-09-30"), body, "a period ending today is closed by the run")
     assert.deepEqual(billingRunBody({ ...values, projectId: "" }, resolverOver(state)), { path: "projectId", message: "Pick a project" })
     assert.deepEqual(billingRunBody({ ...values, periodFrom: "" }, resolverOver(state)), { path: "periodFrom", message: "Pick the first day of the period" })
+  })
+
+  test("tells a Last day past the picked project's today at the field, naming that today and the project, before Preview sends anything (#768)", () => {
+    const values = { projectId: COPENHAGEN, periodFrom: "2026-12-01", periodTo: "2026-12-31" }
+    const asked: string[] = []
+    const todayOf = (projectWebId: string) => {
+      asked.push(projectWebId)
+      return "2026-12-13"
+    }
+    assert.deepEqual(periodEndRefusal(values, resolverOver(state), todayOf), { periodTo: `${PERIOD_ENDS_BY_TODAY} (2026-12-13 in Copenhagen Central)` })
+    assert.deepEqual(asked, [COPENHAGEN], "on the picked project's own clock")
+    assert.deepEqual(periodEndRefusal({ ...values, periodTo: "2026-12-13" }, resolverOver(state), todayOf), {}, "a period ending today is closed by the run")
+    assert.deepEqual(periodEndRefusal({ ...values, periodTo: "" }, resolverOver(state), todayOf), {}, "nothing while Last day is unpicked")
+    assert.deepEqual(periodEndRefusal({ ...values, projectId: "" }, resolverOver(state), todayOf), {}, "nothing while the project is unpicked")
+    assert.deepEqual(periodEndRefusal(values, resolverOver(new Map()), todayOf), { periodTo: `${PERIOD_ENDS_BY_TODAY} (2026-12-13)` }, "the today alone where the project is not read")
   })
 
   test("says why a run passed over a payer: every event blocked, or held for review, or each one or the other (M14 of #293)", () => {
