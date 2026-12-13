@@ -148,7 +148,23 @@ describe("the forms on the API path ask only what their adapters send (#725)", (
     for (const gone of ["source", "effectiveFrom", "effectiveTo", "linkedWarehouseId"]) assert.ok(!depot.includes(gone) && !station.includes(gone), gone)
     assert.ok(depot.includes("projectId") && depot.includes("vehicleCapacity") && !depot.includes("weighbridgeAvailable") && !depot.includes("transferStation"))
     assert.ok(!station.includes("projectId") && station.includes("acceptedFractionIds") && station.includes("weighbridgeAvailable") && station.includes("transferStation"))
+    assert.ok(station.includes("servedProjectIds") && !depot.includes("servedProjectIds"))
     assert.deepEqual(schema.validationRules, [])
+  })
+
+  test("Depots: a station's Project section holds Serves projects alone, never required, so the dialog draws it; a depot's holds its operating project (#784)", () => {
+    const schema = apiForm("resources", "depots")
+    const sectionsFor = (locationType: string) =>
+      schema.sections
+        .map((section) => [section.title, section.fields.filter((field) => matches(field.visibleWhen, { locationType })).map((field) => field.id)] as const)
+        .filter(([, fields]) => fields.length > 0)
+    assert.deepEqual(sectionsFor("unloading")[0], ["Project", ["servedProjectIds"]])
+    assert.deepEqual(sectionsFor("depot")[0], ["Project", ["projectId"]])
+    const served = schema.sections.flatMap((section) => section.fields).find((field) => field.id === "servedProjectIds")
+    assert.ok(served !== undefined)
+    assert.equal(served.type, "multiselect")
+    assert.equal(served.label, "Serves projects")
+    assert.ok(!served.required && served.requiredWhen === undefined)
   })
 
   test("a form not listed stays as the registry has it", () => {
