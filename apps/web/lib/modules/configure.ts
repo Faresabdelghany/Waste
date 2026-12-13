@@ -2,6 +2,7 @@
 // business records (each its `configure.<module>` bucket) that the rest of the
 // app names, and each module opens the Settings pane that manages it.
 import { hasPrefix, serverIdIn } from "@/lib/records/fields"
+import { userAccountLabel, userAccountRowOffered } from "@/lib/records/user-accounts"
 
 import { record } from "./fixture-records"
 import { workspaceSpec } from "./spec"
@@ -36,6 +37,8 @@ export const CONFIGURE = workspaceSpec("configure", {
     },
     access: {
       shown: { pane: "access" },
+      // It holds the roles beside the users: a field naming a user account is offered the users alone, each with its role (#758).
+      picked: { offers: userAccountRowOffered, label: userAccountLabel },
       form: false,
       label: "Users, Roles & Teams",
       title: "Users, Roles, Teams, and Access",
