@@ -163,7 +163,9 @@ export function useSchemeEditCommit({
       whenSaved(upsertRecord("route-studio", "schemes", scheme), () => {
         setSelectedRecord((current) => (current?.id === scheme.id ? scheme : current))
         onSaved(scheme)
-        toast.success(`${scheme.name} updated`, decided.following === 0 ? undefined : { description: `The next generation of its routes brings ${count(decided.following, "planned route")} to it.` })
+        // The office's holds the save handed back are reported with it (#780), after what the next generation brings.
+        const said = [decided.following === 0 ? null : `The next generation of its routes brings ${count(decided.following, "planned route")} to it.`, decided.releases ?? null].filter((line) => line !== null)
+        toast.success(`${scheme.name} updated`, said.length === 0 ? undefined : { description: said.join(" ") })
       })
     },
     [apiRoutes, containersPlaced, moduleRecords, moveOneOff, setSelectedRecord, timezoneOf, upsertRecord],

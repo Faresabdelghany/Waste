@@ -2,7 +2,8 @@ import { WORKSPACE_KEYS, type WorkspaceKey } from "@waste/domain/access/modules"
 
 import { WORKSPACES } from "@/lib/modules/manifest"
 
-import type { SettingsPaneId } from "@/lib/modules/settings-panes"
+import type { Grants } from "@/lib/modules/grants"
+import { settingsPane, settingsPaneListed, type SettingsPaneId } from "@/lib/modules/settings-panes"
 
 /** A workspace the sidebar lists: every one but Configure, whose modules are Settings'. */
 export type NavItemId = Exclude<WorkspaceKey, "configure">
@@ -75,3 +76,14 @@ export const footerItems: SidebarFooterItem[] = [
   { id: "settings", label: "Settings", pane: "account" },
   { id: "templates", label: "Ticket templates", pane: "message-templates" },
 ]
+
+/**
+ * The footer's items a role is offered, in the sidebar and in Search alike:
+ * those whose pane Settings' nav lists to it (`settingsPaneListed`), so a role
+ * is never offered a pane that would only say it is not shown (#778). With no
+ * grants — fixture mode, or the Pilot's while `/me` is unread — every item.
+ */
+export function footerItemsFor(grants: Grants | null): SidebarFooterItem[] {
+  const listed = settingsPaneListed(grants)
+  return footerItems.filter((item) => listed(settingsPane(item.pane)))
+}
