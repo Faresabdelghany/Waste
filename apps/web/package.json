@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/maplibre-worker.mjs && next build",
+    "build": "node scripts/maplibre-worker.mjs && node scripts/version-file.mjs && next build",
     "dev": "node scripts/maplibre-worker.mjs && next dev -p 3000",
     "lint": "eslint .",
     "start": "next start",
