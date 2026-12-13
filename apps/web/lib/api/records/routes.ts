@@ -52,7 +52,7 @@
 import type { DriverCommandReceipt } from "@waste/contracts/driver-commands"
 import type { PickupDetail } from "@waste/contracts/pickups"
 import type { OptimiseAnswer, Plan } from "@waste/contracts/plans"
-import type { Route, RouteBalanceApply, RouteBalanceDay, RouteBalancePreview, RouteBalanceResult, RouteDayLoad, RouteDetail, RouteDispatchResults, RouteShift, RouteWorkload } from "@waste/contracts/routes"
+import type { Route, RouteBalanceApply, RouteBalanceDay, RouteBalancePreview, RouteBalanceResult, RouteDayLoad, RouteDetail, RouteDispatchResults, RoutePlaceNames, RouteShift, RouteWorkload } from "@waste/contracts/routes"
 import { A_WORK_ORDER_OF_A_CONTAINER } from "@waste/domain/execution/office-stops"
 import { DISPATCH_MANY_MAX } from "@waste/domain/execution/routes"
 import { OFFICE_CANCEL_REASON_CODES, OFFICE_STOP_SERVICES, type OfficeStopService } from "@waste/domain/execution/vocabulary"
@@ -73,7 +73,7 @@ import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CO
 import { command, create, get, listAll, put } from "../client"
 import { said, type Client, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { hasPrefix, isLocalRefusal, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
+import { hasPrefix, isLocalRefusal, NAME_AWAITED, NAME_UNKNOWN, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
 import { FLEET_AND_DEPOT_PICKS } from "./allocations"
 import { shownOn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
@@ -132,8 +132,26 @@ const SCHEME_PREFIX = "scheme"
 const GROUP_PREFIX = "group"
 const PICKUP_PREFIX = "pickup"
 
-/** A route as a read may carry it: the list's and the detail's with the active Plan and the workload (O10 of #290), the live read's with the Plan alone. */
-type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift }
+/** A route as a read may carry it: the list's and the detail's with the active Plan and the workload (O10 of #290), the live read's with the Plan alone; every read's with its places' names (#760), a command's `Route` without them. */
+type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift } & Partial<RoutePlaceNames>
+
+/**
+ * A planned place as the route names it (#760): the places module's row
+ * where the store holds it, else the name the route's read carried — which
+ * every role that reads the route reads, the Dispatcher's, granted no places,
+ * too — or, on a `Route` a command answers without names, what the row it
+ * replaces said of the same place — else `unnamed`'s "…" or "—".
+ */
+function placeNamed(context: MappingContext, [fact, field, prefix]: readonly [string, string, string], serverId: string, carried: string | null | undefined): string {
+  const { webId, name, label } = referenced(context, prefix, serverId)
+  const replacing = context.replacing
+  const said = carried === undefined && replacing?.submittedValues?.[field] === webId ? replacing.facts[fact] : undefined
+  const kept = said === NAME_AWAITED || said === NAME_UNKNOWN ? undefined : said
+  return name ?? carried ?? kept ?? label
+}
+
+const DEPOT_FACT = ["Depot", "depotId", "depot"] as const
+const UNLOADING_FACT = ["Unloading", "unloadingStationId", "station"] as const
 
 /** "WH-24" for "WH-24 · CN 42 018": a vehicle as the fixtures and the map name it, its callsign; an id chip as it stands. */
 export const callsignOf = (name: string) => name.split(" · ")[0] ?? name
@@ -227,8 +245,8 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   if (driver !== undefined) facts.Driver = driver
   if (trailer !== undefined) facts.Trailer = trailer
   if (route.planned.serviceProviderId !== null) facts["Service provider"] = nameVia(context, "service-provider", route.planned.serviceProviderId)
-  if (route.planned.depotId !== null) facts.Depot = nameVia(context, "depot", route.planned.depotId)
-  if (route.planned.unloadingStationId !== null) facts.Unloading = nameVia(context, "station", route.planned.unloadingStationId)
+  if (route.planned.depotId !== null) facts.Depot = placeNamed(context, DEPOT_FACT, route.planned.depotId, route.depotName)
+  if (route.planned.unloadingStationId !== null) facts.Unloading = placeNamed(context, UNLOADING_FACT, route.planned.unloadingStationId, route.unloadingStationName)
   // The active Plan's measure, once it has one (O5 of #290): the road the route drives and how long it takes, the time at its stops added (O10).
   const plan = "activePlan" in route ? route.activePlan : undefined
   const workload = "workload" in route ? route.workload : undefined

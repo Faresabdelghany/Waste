@@ -37,7 +37,7 @@ import { describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem } from "../problem"
 import { scoped } from "../scoped"
-import { getSession, listSessions, openSessionsByRoute, sessionOf } from "./execution-shapes"
+import { getSession, listSessions, openSessionsByRoute, placeNamesFor, placeNamesOf, sessionOf } from "./execution-shapes"
 import { activePlansByRoute } from "./plan-shapes"
 import { liveEtaOf, newestPositionsBySession } from "./positions"
 import { requireRoute } from "./references"
@@ -97,11 +97,12 @@ export function liveRoutes(deps: RouteDeps) {
           or(eq(route.status, "active"), and(eq(route.status, "ready"), eq(route.operatingDate, today))),
         )
         const ids = items.map((row) => row.id)
-        const [progress, sessions, locations, plans] = await Promise.all([
+        const [progress, sessions, locations, plans, places] = await Promise.all([
           progressByRoute(tx, principal.companyId, ids),
           openSessionsByRoute(tx, principal.companyId, ids),
           lastLocationsByRoute(tx, principal.companyId, ids),
           activePlansByRoute(tx, principal.companyId, items),
+          placeNamesOf(tx, principal.companyId, items),
         ])
         const positions = await newestPositionsBySession(
           tx,
@@ -116,6 +117,7 @@ export function liveRoutes(deps: RouteDeps) {
           const open = sessions.get(row.id)
           return {
             ...routeOf(row, progressFor(progress, row.id)),
+            ...placeNamesFor(places, row.id),
             activePlan: plans.get(row.id) ?? null,
             session: open === undefined ? null : sessionOf(open),
             lastLocation: locations.get(row.id) ?? null,

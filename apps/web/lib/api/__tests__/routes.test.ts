@@ -81,7 +81,7 @@ const plan: ActivePlan = { id: "01a0d2a4-a280-7032-8000-000000000001", solver: "
 const NO_WORKLOAD: RouteWorkload = { stopSeconds: 0, expectedKg: null, unexpectedStops: 0, capacityKg: null, overCapacityKg: null }
 /** A route whose driver has no shift on record (O14 of #290). */
 const NO_SHIFT: RouteShift = { shift: null, startsAt: null, workSeconds: null, overShiftSeconds: null }
-const detailOf = (route: Route, over: Partial<RouteDetail> = {}): RouteDetail => ({ ...route, pickups: [], activePlan: null, workload: NO_WORKLOAD, shift: NO_SHIFT, session: null, sessions: [], unloads: [], ...over })
+const detailOf = (route: Route, over: Partial<RouteDetail> = {}): RouteDetail => ({ ...route, depotName: null, unloadingStationName: null, pickups: [], activePlan: null, workload: NO_WORKLOAD, shift: NO_SHIFT, session: null, sessions: [], unloads: [], ...over })
 
 // What the store has loaded when the routes load: the organisation, the places, the fleet.
 const noResolve: MappingContext = { resolve: NOTHING_RESOLVED, now: NOW }

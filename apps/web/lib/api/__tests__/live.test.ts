@@ -57,8 +57,8 @@ const route: Route = {
   progress: { planned: 2, completed: 1, skipped: 0, failed: 0, total: 3, fraction: 1 / 3 },
 }
 const session: Session = { id: "01a0d2a4-a280-7035-8000-000000000001", ...STAMPS, projectId: copenhagen.id, routeId: route.id, driverId: mads.id, vehicleId: wh31.id, trailerId: null, deviceId: "phone-mads", appVersion: "a1b2c3", startedAt: "2026-10-01T04:31:00.000Z", endedAt: null, pausedAt: null, lastSeenAt: "2026-10-01T07:16:00.000Z" }
-const live: LiveRoute = { ...route, activePlan: null, session, lastLocation: { type: "Point", coordinates: [12.568337, 55.676098] }, lastPosition: null, eta: null, lastSeenAt: session.lastSeenAt, paused: false }
-const dueToday: LiveRoute = { ...route, id: "01a0d2a4-a280-7030-8000-000000000002", number: 1043, label: "RC-1043", status: "ready", startedAt: null, actual: { vehicleId: null, driverId: null, trailerId: null }, progress: { planned: 3, completed: 0, skipped: 0, failed: 0, total: 3, fraction: 0 }, activePlan: null, session: null, lastLocation: null, lastPosition: null, eta: null, lastSeenAt: null, paused: false }
+const live: LiveRoute = { ...route, depotName: null, unloadingStationName: null, activePlan: null, session, lastLocation: { type: "Point", coordinates: [12.568337, 55.676098] }, lastPosition: null, eta: null, lastSeenAt: session.lastSeenAt, paused: false }
+const dueToday: LiveRoute = { ...route, depotName: null, unloadingStationName: null, id: "01a0d2a4-a280-7030-8000-000000000002", number: 1043, label: "RC-1043", status: "ready", startedAt: null, actual: { vehicleId: null, driverId: null, trailerId: null }, progress: { planned: 3, completed: 0, skipped: 0, failed: 0, total: 3, fraction: 0 }, activePlan: null, session: null, lastLocation: null, lastPosition: null, eta: null, lastSeenAt: null, paused: false }
 
 const noResolve = (resolver: Resolver = NOTHING_RESOLVED): MappingContext => ({ resolve: resolver, now: NOW })
 const serverIdsOf = (records: readonly BusinessRecord[], ids: readonly string[]) => new Map(records.map((record, index) => [record.id, ids[index]]))
