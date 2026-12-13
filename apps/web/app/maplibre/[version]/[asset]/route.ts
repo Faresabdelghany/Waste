@@ -19,7 +19,12 @@ const VERSION_SHAPE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 // Read through the app's own `node_modules/maplibre-gl`, a pnpm symlink:
 // next.config.mjs's `outputFileTracingIncludes` puts the files under that
 // path in the deployment's trace, without which every read misses (404).
-const distDir = path.join(process.cwd(), MAPLIBRE_DIST_DIR)
+// `turbopackIgnore` keeps the tracer off the path (#788): a read under the
+// working directory with a dynamic rest is traced as a glob of the whole app,
+// node_modules included, and on Vercel that glob walks into pnpm's
+// self-link `node_modules/.pnpm/node_modules/@waste/web` and fails the build
+// at random with "is a symlink causes that causes an infinite loop".
+const distDir = path.join(/* turbopackIgnore: true */ process.cwd(), MAPLIBRE_DIST_DIR)
 
 export async function GET(
   _request: Request,
@@ -32,7 +37,7 @@ export async function GET(
   try {
     // Read as text: a Buffer is no longer a valid Response body under
     // TypeScript 5.9 typings, and the worker is a UTF-8 JavaScript file anyway.
-    const body = await readFile(path.join(distDir, asset), "utf8")
+    const body = await readFile(/* turbopackIgnore: true */ path.join(distDir, asset), "utf8")
     return new NextResponse(body, {
       headers: {
         "Content-Type": "text/javascript; charset=utf-8",

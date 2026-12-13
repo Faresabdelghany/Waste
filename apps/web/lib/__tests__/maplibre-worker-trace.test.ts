@@ -4,9 +4,12 @@
 // reads them, and on Vercel the route answered 404 and no base map drew.
 // The include is matched against the route the way Next's build matches it
 // (collect-build-traces.js: picomatch, dot and contains), and names every
-// file the route serves, each present in the installed package.
+// file the route serves, each present in the installed package. The route's
+// own reads are hidden from the tracer (#788): traced, a read under
+// `process.cwd()` globs the whole app and its node_modules, and on Vercel the
+// glob met pnpm's self-link and failed the build at random.
 import assert from "node:assert/strict"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { describe, test } from "node:test"
@@ -22,6 +25,7 @@ const picomatch = createRequire(import.meta.url)("next/dist/compiled/picomatch")
 
 const ROUTE = "/maplibre/[version]/[asset]"
 const APP_DIR = path.join(import.meta.dirname, "..", "..")
+const ROUTE_FILE = path.join(APP_DIR, "app", "maplibre", "[version]", "[asset]", "route.ts")
 
 function includesFor(route: string): string[] {
   const includes = nextConfig.outputFileTracingIncludes ?? {}
@@ -42,5 +46,14 @@ describe("the MapLibre worker route's trace", () => {
     for (const asset of MAPLIBRE_WORKER_ASSETS) {
       assert.ok(existsSync(path.join(APP_DIR, MAPLIBRE_DIST_DIR, asset)), asset)
     }
+  })
+
+  test("the route's reads carry turbopackIgnore, so the tracer does not glob the app", () => {
+    const source = readFileSync(ROUTE_FILE, "utf8")
+    const cwd = source.match(/process\.cwd\(\)/g) ?? []
+    const ignored = source.match(/\/\* turbopackIgnore: true \*\/ process\.cwd\(\)/g) ?? []
+    assert.ok(cwd.length > 0, "the route reads under process.cwd()")
+    assert.equal(ignored.length, cwd.length)
+    assert.match(source, /readFile\(\/\* turbopackIgnore: true \*\//)
   })
 })
