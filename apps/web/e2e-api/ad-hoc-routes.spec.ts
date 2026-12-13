@@ -304,15 +304,20 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   expect(servedUnder, `${seeded.label} serves on ${route.serviceDate}`).toBeTruthy()
   const warehouse = (await listAll<Named>(api, "/warehouses")).find((row) => row.name === "Nordhavn Warehouse")
   expect(warehouse, "the seed holds Nordhavn Warehouse").toBeTruthy()
-  const inStock = async (prefix: string) => {
-    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId: seeded.containerTypeId } })
+  const inStock = async (prefix: string, containerTypeId = seeded.containerTypeId) => {
+    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId } })
     expect(created.status(), await created.text()).toBe(201)
     const container = (await created.json()) as Ledgered
     const received = await api.post(`/containers/${container.id}/receive`, { data: { warehouseId: warehouse?.id } })
     expect(received.status(), await received.text()).toBe(201)
     return container
   }
-  const taken = await inStock("E2E-TAKEN")
+  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
+  const under = (await (await api.get(`/subscriptions/${servedUnder.subscriptionId}`)).json()) as { productId: string; quantity: number }
+  const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null }
+  const raised = await api.patch(`/subscriptions/${servedUnder.subscriptionId}`, { data: { quantity: under.quantity + 1 } })
+  expect(raised.status(), await raised.text()).toBe(200)
+  const taken = await inStock("E2E-TAKEN", sold.containerTypeId ?? seeded.containerTypeId)
   const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
   expect(issued.status(), await issued.text()).toBe(201)
   const replacement = await inStock("E2E-SWAP")

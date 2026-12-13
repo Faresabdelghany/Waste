@@ -129,6 +129,7 @@ export const eventColumns = {
   body: ticketEvent.body,
   visibility: ticketEvent.visibility,
   objectKey: ticketEvent.objectKey,
+  changes: ticketEvent.changes,
   sourceEventId: ticketEvent.sourceEventId,
   recordedBy: ticketEvent.recordedBy,
 }
@@ -148,6 +149,7 @@ export function eventOf(row: TicketEventRow): TicketEvent {
     body: row.body,
     visibility: row.visibility,
     objectKey: row.objectKey,
+    changes: (row.changes ?? null) as TicketEvent["changes"],
     sourceEventId: row.sourceEventId,
     recordedBy: row.recordedBy,
   }

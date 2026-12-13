@@ -113,8 +113,8 @@ describe("New ticket", () => {
     assert.ok(TicketCreate.safeParse(body).success)
   })
 
-  test("the edit names the case's own words and its patch is the contracts'", () => {
-    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description", "location"])
+  test("the edit names the case's own words, its point and what it is about (#767), never whether the stop's record answers it", () => {
+    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description", "location", "routeId", "pickupId", "containerId", "customerId", "propertyId", "sharedCollectionPointId", "agreementId", "driverId", "parentTicketId"])
   })
 })
 

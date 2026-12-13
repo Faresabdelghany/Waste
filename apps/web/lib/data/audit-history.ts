@@ -8,9 +8,12 @@
 // points at where the store holds that row, and the column naming the row
 // itself — a set row's parent — left out, since the whole history is the
 // row's. A period's end is said as its last day in, never the wire's first
-// day out.
+// day out. A container moved to another subscription (#771) — one placement
+// ended on a day and the next begun on it under another subscription — reads
+// as the one move it is.
 import type { AuditEvent } from "@waste/contracts/audit"
 import { lastDayIn } from "@waste/domain/periods"
+import { movedTo } from "@waste/domain/registry/subscription-moves"
 import { capitalised } from "@/lib/format/words"
 import { statusLabel } from "@/lib/records/fields"
 
@@ -101,17 +104,44 @@ function whoOf(actor: AuditEvent["actor"]): string {
   return actor.fullName === "" ? "A removed account" : actor.fullName
 }
 
+const PLACEMENT = "container_service_placement"
+
+const dayAfter = (event: AuditEvent | undefined, column: string): string | undefined => {
+  const after = event?.changed[column]?.[1]
+  return typeof after === "string" && ISO_DAY.test(after) ? after : undefined
+}
+
+/**
+ * A container moved to another subscription where it stands (#771): one request that ended a placement on a day and began
+ * the same container's placement under another subscription on it, read as the one move it is, never as two set rows.
+ */
+function movedLine(events: readonly AuditEvent[], reading: HistoryReading): HistoryLine | undefined {
+  if (events.length !== 2 || events.some((event) => event.table !== PLACEMENT)) return undefined
+  const ended = events.find((event) => event.action === "update")
+  const begun = events.find((event) => event.action === "insert")
+  const on = dayAfter(begun, "valid_from")
+  const subscriptionId = begun?.changed.subscription_id?.[1]
+  if (on === undefined || dayAfter(ended, "valid_to") !== on || typeof subscriptionId !== "string") return undefined
+  return { what: movedTo(reading.nameOf(subscriptionId) ?? subscriptionId, on), changes: [] }
+}
+
 /** The history of `subject`, one entry per request, newest first as the log answered it. */
 export function historyEntriesOf(events: readonly AuditEvent[], subject: { table: string; rowId: string }, reading: HistoryReading): HistoryEntry[] {
   const entries = new Map<string, HistoryEntry>()
+  const byRequest = new Map<string, AuditEvent[]>()
   for (const event of events) {
     const entry = entries.get(event.transactionId)
     const line = lineOf(event, subject, reading)
     if (entry === undefined) {
       entries.set(event.transactionId, { key: event.transactionId, when: reading.when(event.recordedAt, event), who: whoOf(event.actor), reason: event.reason, lines: [line] })
+      byRequest.set(event.transactionId, [event])
     } else {
       entry.lines.push(line)
+      byRequest.get(event.transactionId)?.push(event)
     }
   }
-  return [...entries.values()]
+  return [...entries.values()].map((entry) => {
+    const moved = movedLine(byRequest.get(entry.key) ?? [], reading)
+    return moved === undefined ? entry : { ...entry, lines: [moved] }
+  })
 }

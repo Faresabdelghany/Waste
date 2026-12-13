@@ -11,9 +11,10 @@
 // takes a new one in (`referableRows`), and so are a route's crew and
 // station (#759).
 import { isTrailerRecord } from "@/lib/modules/fleet"
-import { statusToken } from "@/lib/records/fields"
+import { statusToken, typed } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
-import { containerServesAhead } from "@/lib/prototype/route-schemes/matching"
+import { containerServesAhead, servingReadingOf } from "@/lib/prototype/route-schemes/matching"
+import { peakInForce, productTakes } from "@waste/domain/registry/subscription-fit"
 
 import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormValues, BusinessRelationTarget } from "./business-form-types"
@@ -62,12 +63,55 @@ export function referableRows<T extends Pick<BusinessRecord, "projectIds" | "sta
 }
 
 export function subscriptionOptions(records: readonly BusinessRecord[], projectId: string | undefined): BusinessFormOption[] {
-  return records
+  return subscriptionsOf(records, projectId).map((record) => optionOf(record, subscriptionLabel(record)))
+}
+
+const subscriptionsOf = (records: readonly BusinessRecord[], projectId: string | undefined) =>
+  records
     .filter(isSubscriptionRecord)
     .filter((record) => projectId === undefined || record.projectIds === undefined || record.projectIds.length === 0 || record.projectIds.includes(projectId))
-    .map((record) => {
-      const place = record.facts.Property ?? record.facts["Shared collection point"]
-      return optionOf(record, place === undefined ? record.name : `${record.name} · ${place}`)
+
+function subscriptionLabel(record: BusinessRecord): string {
+  const place = record.facts.Property ?? record.facts["Shared collection point"]
+  return place === undefined ? record.name : `${record.name} · ${place}`
+}
+
+/** What a subscription holding its quantity says beside its name, disabled: the containers in service at the fullest and the quantity. */
+export const fullLabel = (inService: number, quantity: number) => `full: ${inService} of ${quantity} in service`
+
+/**
+ * The subscriptions Issue into service offers a container (#754), as the API
+ * judges them: the project's, whose product takes the container's type — a
+ * product naming none takes any, and one the role reads no product of is
+ * offered for the API to judge — and, of those, the ones already holding
+ * their quantity from `from` on listed but disabled, saying so. The
+ * containers in service are counted off the other containers' serving
+ * (`SERVING_KEY`), the placements the store read, at the fullest day from
+ * `from` (`peakInForce`, the API's own count).
+ */
+export function issueSubscriptionOptions(
+  records: readonly BusinessRecord[],
+  read: { products: readonly BusinessRecord[]; containers: readonly BusinessRecord[] },
+  issuing: BusinessRecord,
+  projectId: string | undefined,
+  from: string,
+): BusinessFormOption[] {
+  const containerType = typed(issuing, "containerType")
+  const productTypeOf = (subscription: BusinessRecord) => {
+    const productId = typed(subscription, "productId")
+    const product = productId === undefined ? undefined : read.products.find((candidate) => candidate.id === productId)
+    return product === undefined ? undefined : (typed(product, "containerType") ?? null)
+  }
+  const servings = read.containers.filter((record) => record.id !== issuing.id).flatMap((record) => servingReadingOf(record)?.periods ?? [])
+  return subscriptionsOf(records, projectId)
+    .filter((subscription) => containerType === undefined || productTakes(productTypeOf(subscription), containerType))
+    .map((subscription) => {
+      const option = optionOf(subscription, subscriptionLabel(subscription))
+      const quantity = Number(typed(subscription, "quantity") ?? "1")
+      if (!Number.isInteger(quantity) || quantity < 1) return option
+      const placed = servings.filter((period) => period.subscriptionId === subscription.id).map((period) => ({ validFrom: period.from, validTo: period.until }))
+      const inService = peakInForce(placed, from)
+      return inService < quantity ? option : { ...option, label: `${option.label} · ${fullLabel(inService, quantity)}`, disabled: true }
     })
 }
 

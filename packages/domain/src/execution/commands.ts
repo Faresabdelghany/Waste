@@ -52,7 +52,7 @@
 // because this package depends on nothing; a body that failed its schema
 // never reaches `decide`, since the route records that rejection itself with
 // the schema's issues.
-import { licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
+import { combinationOf, licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
 import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, type LicenceClass, type UnloadingStationStatus, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
 import { takesReference } from "../status-gates"
 import type { PositionFix } from "./positions"
@@ -460,7 +460,7 @@ function decidePositions(command: Command<"record-positions">, session: SessionS
   return { apply: [{ kind: "append-positions", points: command.body.points }] }
 }
 
-/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle requires on the operating date, and the vehicle serves the route's planned stops. */
+/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle — with the trailer, the combination — requires on the operating date, and the vehicle serves the route's planned stops. */
 function decideStart(command: Command<"start-route">, driver: CommandDriver, route: RouteState, state: Lookups): Decision {
   const transition = routeTransition(route.status, "start", route.label)
   if (transition.kind !== "move") return reject(409, transition.kind === "refuse" ? transition.sentence : notActive(route.label))
@@ -469,8 +469,13 @@ function decideStart(command: Command<"start-route">, driver: CommandDriver, rou
   const { body } = command
   if (vehicle === undefined || vehicle.id !== body.vehicleId || vehicle.kind !== "powered-vehicle") return invalid("body.vehicleId", NOT_A_POWERED_VEHICLE)
   if (body.trailerId !== undefined && (trailer === undefined || trailer.id !== body.trailerId || trailer.kind !== "trailer")) return invalid("body.trailerId", NOT_A_TRAILER)
-  const refusal = licenceRefusal(driver, vehicle.requiredLicenceClass, route.operatingDate)
-  if (refusal !== undefined) return invalid("body.vehicleId", licenceSentence(refusal, { driver: driver.name, vehicle: vehicle.label }, THE_OPERATING_DATE))
+  // The driver holds the class of what they take out (#756): the vehicle, and with a trailer the higher of the two — refused at the trailer where it is the trailer that raises it.
+  const combination = combinationOf(vehicle, body.trailerId === undefined ? null : trailer)
+  const refusal = licenceRefusal(driver, combination.requiredLicenceClass, route.operatingDate)
+  if (refusal !== undefined) {
+    const path = licenceRefusal(driver, vehicle.requiredLicenceClass, route.operatingDate) === undefined ? "body.trailerId" : "body.vehicleId"
+    return invalid(path, licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE))
+  }
   // Only an active vehicle goes out: one in the workshop or otherwise unavailable is planned with for next month, not driven today.
   if (!takesReference(vehicle.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(vehicle.label, vehicle.status, "vehicle"))
   if (trailer !== undefined && body.trailerId !== undefined && !takesReference(trailer.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(trailer.label, trailer.status, "trailer"))

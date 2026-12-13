@@ -76,7 +76,7 @@ import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
 import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
-import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
+import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, assignTrailerOptions, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -499,8 +499,9 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const grants = useGrants()
   // The bookings Add stop may collect (O11 of #290): booked ones of the route's project for its day.
   const bulkyBookings = useModuleRecords(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId)
-  // The vehicles Assign offers, each judged against the route's open stops (#723).
+  // The vehicles Assign offers, each judged against the route's open stops (#723), its trailers against the driver's licence (#756), and its drivers against the route's planned day (#769).
   const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
+  const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId)
   const moduleReady = useModuleReady(ROUTES_MODULE)
   // The routes a move goes to or a merge takes in (O23 of #290): the project's others that have not started.
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
@@ -647,7 +648,12 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
             if (field.id === "bulkyBookingId") return bookingsForRoute(bulkyBookings.records, record)
             const options = pickers.options(field, values, projectId)
             // A vehicle the route's open stops do not fit is listed, disabled with the reason, never offered for the API to refuse (#723).
-            return open.name === "assign" && field.id === "vehicleId" ? assignVehicleOptions(options, vehicles.records, detail?.pickups, typeof record.submittedValues?.vehicleId === "string" ? record.submittedValues.vehicleId : undefined) : options
+            if (open.name === "assign" && field.id === "vehicleId") return assignVehicleOptions(options, vehicles.records, detail?.pickups, typeof record.submittedValues?.vehicleId === "string" ? record.submittedValues.vehicleId : undefined)
+            // A driver whose shift does not hold the route's planned day is marked with how, and stays pickable: the API plans such a route and tells it (#769).
+            if (open.name === "assign" && field.id === "driverId") return assignDriverOptions(options, drivers.records, record, detail?.shift)
+            // So is a trailer the driver's licence does not cover behind the vehicle (#756).
+            if (open.name === "assign" && field.id === "trailerId") return assignTrailerOptions(options, { vehicles: vehicles.records, drivers: drivers.records }, record, values)
+            return options
           }}
           initialValueOverrides={open.values}
         />

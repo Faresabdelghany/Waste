@@ -59,6 +59,8 @@ const clock: Clock = { now: NOW, skewAheadMs: 5 * 60_000, backdateMs: 48 * 3_600
 const shifted = (ms: number): string => new Date(Date.parse(NOW) + ms).toISOString()
 
 const mads: CommandDriver = { id: "018f7c31-a000-7000-8000-000000000060", name: "Mads Jensen", licenceClass: "c", licenceExpiry: "2030-01-01" }
+/** Mads with the class the truck and its CE trailer need together (#756). */
+const madsWithCe: CommandDriver = { ...mads, licenceClass: "ce" }
 const route = (status: RouteStatus, driverId: string | null = mads.id): RouteState => ({
   id: ROUTE,
   label: "RC-1042",
@@ -156,7 +158,7 @@ describe("decide: start-route", () => {
   const start = (body: Partial<Command<"start-route">["body"]> = {}) => command("start-route", { vehicleId: VEHICLE, ...body })
 
   test("a ready route starts: the session opens with the command's id, the actual assignment is the body's, a route-started proof keeps where the device stood, and route-started is worth an event", () => {
-    assert.deepEqual(applied(decide(start({ trailerId: TRAILER, appVersion: "1.4.0", location: point, accuracyM: 12 }), mads, readyToStart(), clock)), [
+    assert.deepEqual(applied(decide(start({ trailerId: TRAILER, appVersion: "1.4.0", location: point, accuracyM: 12 }), madsWithCe, readyToStart(), clock)), [
       { kind: "start-route", sessionId: COMMAND, vehicleId: VEHICLE, trailerId: TRAILER, appVersion: "1.4.0", at: EARLIER },
       { kind: "append-proof", proof: { id: COMMAND, kind: "route-started", pickupId: null, occurredAt: EARLIER, reason: null, note: null, weightKg: null, volumeLitres: null, objectKey: null, location: point, locationAccuracyM: 12 } },
       { kind: "event", event: { kind: "route-started", aggregate: "route", aggregateId: ROUTE } },
@@ -199,10 +201,19 @@ describe("decide: start-route", () => {
     assert.equal(applied(decide(start(), { ...mads, licenceExpiry: "2026-10-05" }, readyToStart(), clock)).length, 3, "the last day the licence holds is the operating date")
   })
 
+  test("with a trailer the driver holds the combination's class (#756): a C driver is refused a C truck pulling a CE trailer, at the trailer", () => {
+    const sentence = "Mads Jensen needs a CE licence for WH-24 with WH-T3"
+    assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), mads, readyToStart(), clock)), { status: 400, detail: sentence, errors: [{ path: "body.trailerId", message: sentence }] })
+    const heavy: VehicleState = { ...truck, requiredLicenceClass: "ce" }
+    assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), mads, readyToStart({ vehicle: heavy }), clock)).errors, [{ path: "body.vehicleId", message: sentence }], "the vehicle alone needs it: refused at the vehicle")
+    assert.equal(applied(decide(start({ trailerId: TRAILER }), madsWithCe, readyToStart(), clock)).length, 3, "CE covers the pair")
+    assert.equal(applied(decide(start(), mads, readyToStart(), clock)).length, 3, "a trailer not hitched is not judged")
+  })
+
   test("only an active vehicle or trailer goes out: retired, in the workshop or unavailable is the fleet's 409 naming the status, after every 400", () => {
     for (const status of ["retired", "maintenance", "unavailable"] as const) {
       assert.deepEqual(rejected(decide(start(), mads, readyToStart({ vehicle: { ...truck, status } }), clock)), { status: 409, detail: notInService("WH-24", status, "vehicle") }, status)
-      assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), mads, readyToStart({ trailer: { ...trailer, status } }), clock)), { status: 409, detail: `WH-T3 is ${status}; a route needs a trailer in service` }, status)
+      assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), madsWithCe, readyToStart({ trailer: { ...trailer, status } }), clock)), { status: 409, detail: `WH-T3 is ${status}; a route needs a trailer in service` }, status)
     }
     assert.equal(notInService("WH-24", "maintenance", "vehicle"), "WH-24 is maintenance; a route needs a vehicle in service")
     // A trailer named but not hitched is not judged: the body did not name it.

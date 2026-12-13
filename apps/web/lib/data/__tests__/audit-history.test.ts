@@ -164,3 +164,28 @@ describe("a column its form names otherwise (QA of #705)", () => {
     assert.equal(fieldIdOf("shared_collection_point_id"), "sharedCollectionPointId")
   })
 })
+
+describe("a container moved to another subscription (#771)", () => {
+  const CONTAINER = "0199a000-0000-7000-8000-0000000000c1"
+  const OLD_PLACEMENT = "0199a000-0000-7000-8000-0000000000c2"
+  const NEW_PLACEMENT = "0199a000-0000-7000-8000-0000000000c3"
+  const container = { table: "container", rowId: CONTAINER } as const
+  const placement = (overrides: Partial<AuditEvent>) => event({ table: "container_service_placement", parentTable: "container", parentId: CONTAINER, transactionId: "41", ...overrides })
+  const readContainer = (events: AuditEvent[]) => historyEntriesOf(events, container, { nameOf: (id) => (id === SUBSCRIPTION ? "CAI-AGR-006 · Residual 240L" : undefined), when: (at) => at.slice(0, 10) })
+
+  test("one request ending its placement on a day and beginning the next under another subscription on it is one move", () => {
+    const [entry] = readContainer([
+      placement({ rowId: NEW_PLACEMENT, action: "insert", changed: { container_id: [null, CONTAINER], subscription_id: [null, SUBSCRIPTION], valid_from: [null, "2026-12-14"] } }),
+      placement({ rowId: OLD_PLACEMENT, action: "update", changed: { valid_to: [null, "2026-12-14"] } }),
+    ])
+    assert.deepEqual(entry.lines, [{ what: "Moved to subscription CAI-AGR-006 · Residual 240L from 2026-12-14", changes: [] }])
+  })
+
+  test("a placement ended on another day than the next begins stays two lines", () => {
+    const [entry] = readContainer([
+      placement({ rowId: NEW_PLACEMENT, action: "insert", changed: { subscription_id: [null, SUBSCRIPTION], valid_from: [null, "2026-12-20"] } }),
+      placement({ rowId: OLD_PLACEMENT, action: "update", changed: { valid_to: [null, "2026-12-14"] } }),
+    ])
+    assert.equal(entry.lines.length, 2)
+  })
+})

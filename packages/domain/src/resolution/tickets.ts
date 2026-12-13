@@ -62,3 +62,27 @@ export const KIND_CHARGED_ONCE = "Each ticket kind or type is charged at one pro
 
 /** The office's note after the record's reply: bounded so the two, a blank line between, fit a comment's paragraph. */
 export const REPLY_NOTE_MAX = 1500
+
+/**
+ * What an occurrence ahead of the clock is told (#767), by the API at `occurredAt` and by the web at the field: a case is
+ * recorded once it has happened, so its moment is never in the future (the API allowing a device's skew of minutes).
+ */
+export const OCCURRED_NOT_AHEAD = "Occurred cannot be in the future."
+
+/** One field an edit moved, as `[before, after]` (#767): JSON values as the wire spells them, null for none. */
+export type TicketChange = readonly [unknown, unknown]
+
+/**
+ * What an edit of a ticket's own fields moved (#767): each key of `after` whose value differs from `before`'s, as
+ * `[before, after]`, values compared as JSON spells them; undefined in `after` is a field the edit left alone. Null
+ * where nothing moved, so an edit restating the case appends no history row.
+ */
+export function ticketChanges(before: Readonly<Record<string, unknown>>, after: Readonly<Record<string, unknown>>): Record<string, TicketChange> | null {
+  const changes: Record<string, TicketChange> = {}
+  for (const [key, value] of Object.entries(after)) {
+    if (value === undefined) continue
+    const was = before[key] ?? null
+    if (JSON.stringify(was) !== JSON.stringify(value)) changes[key] = [was, value]
+  }
+  return Object.keys(changes).length === 0 ? null : changes
+}

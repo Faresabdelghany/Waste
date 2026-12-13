@@ -58,12 +58,17 @@ import { DISPATCH_MANY_MAX } from "@waste/domain/execution/routes"
 import { OFFICE_CANCEL_REASON_CODES, OFFICE_STOP_SERVICES, type OfficeStopService } from "@waste/domain/execution/vocabulary"
 import { BOOKED_WITH, type BookedField } from "@waste/domain/execution/work-orders"
 import { carriesFraction, fractionsCarried, noCompartmentFor } from "@waste/domain/resources/fleet-fit"
+import { combinationOf, isLicenceClassToken, licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
+import type { LicenceClass } from "@waste/domain/resources/vocabulary"
+import { THE_OPERATING_DATE } from "@waste/domain/execution/commands"
+import { isIsoDate } from "@waste/domain/days"
+import { departureOf, fitsShift, shiftFit, type DriverShift, type ShiftFit } from "@waste/domain/execution/shift"
 import { loadsWaste } from "@waste/domain/execution/workload"
 import type { PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import type { BusinessFormOption } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
@@ -81,7 +86,7 @@ import { compartmentsOfRecord } from "./fleet"
 import { serviceProviderAdapter } from "./organisation"
 import { projectServerIdOf, referenced, refusal, unloadingStationAdapter, warehouseAdapter } from "./places"
 import { nameVia, referencedServerId, webIdVia, type ReferenceRule } from "./references"
-import { shiftFact } from "./time-windows"
+import { shiftFact, shiftOf } from "./time-windows"
 
 /**
  * How far back the routes and their stops are read: a window from this many
@@ -186,6 +191,46 @@ export function assignVehicleOptions(options: readonly BusinessFormOption[], veh
     const uncarried = collected.find((stop) => !carriesFraction(fractions, stop.wasteFractionId))
     if (uncarried === undefined) return option
     return { ...option, label: `${option.label} — ${noCompartmentFor(callsignOf(option.label), uncarried.wasteFractionName)}`, disabled: true }
+  })
+}
+
+/** A fleet record's licence class as the vocabulary's token (`CE` → `ce`), or undefined where it carries none the vocabulary knows. */
+function licenceClassOfRecord(record: BusinessRecord, key: string): LicenceClass | undefined {
+  const token = typed(record, key)?.toLowerCase()
+  return isLicenceClassToken(token) ? token : undefined
+}
+
+/**
+ * Assign's trailers for the driver and the vehicle the form names (#756): a
+ * trailer that raises the combination's class above what the driver holds
+ * on the operating date is listed disabled, its label saying why in the
+ * API's own words (`Omar Farouk needs a CE licence for CAI-OS1 with
+ * CAI-TR1`) — the rule `assign` refuses it by, `combinationOf` and
+ * `licenceRefusal` (@waste/domain/resources/licence). The driver and the
+ * vehicle are the form's where it has them, else the route's; nothing is
+ * judged while either is missing or unreadable, nor where the driver may not
+ * take the vehicle alone, which is the driver's refusal and not a trailer's.
+ */
+export function assignTrailerOptions(options: readonly BusinessFormOption[], fleet: { vehicles: readonly BusinessRecord[]; drivers: readonly BusinessRecord[] }, route: Pick<BusinessRecord, "submittedValues">, values: BusinessFormValues): BusinessFormOption[] {
+  const chosen = (key: string) => (typeof values[key] === "string" ? (values[key] as string) : typed(route, key))
+  const vehicle = fleet.vehicles.find((record) => record.id === chosen("vehicleId"))
+  const driver = fleet.drivers.find((record) => record.id === chosen("driverId"))
+  const day = typed(route, "operatingDate")
+  const vehicleClass = vehicle === undefined ? undefined : licenceClassOfRecord(vehicle, "requiredLicenceClass")
+  if (vehicle === undefined || driver === undefined || vehicleClass === undefined || day === undefined || !isIsoDate(day)) return [...options]
+  const expiry = typed(driver, "licenceExpiry")
+  const licence = { licenceClass: licenceClassOfRecord(driver, "licenceClass") ?? null, licenceExpiry: expiry !== undefined && isIsoDate(expiry) ? expiry : null }
+  if (licenceRefusal(licence, vehicleClass, day) !== undefined) return [...options]
+  const truck = { label: callsignOf(vehicle.name), requiredLicenceClass: vehicleClass }
+  const byId = new Map(fleet.vehicles.map((record) => [record.id, record]))
+  return options.map((option) => {
+    const trailer = byId.get(option.value)
+    const trailerClass = trailer === undefined ? undefined : licenceClassOfRecord(trailer, "requiredLicenceClass")
+    if (trailer === undefined || trailerClass === undefined) return option
+    const combination = combinationOf(truck, { label: callsignOf(trailer.name), requiredLicenceClass: trailerClass })
+    const refusal = licenceRefusal(licence, combination.requiredLicenceClass, day)
+    if (refusal === undefined) return option
+    return { ...option, label: `${option.label} — ${licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE)}`, disabled: true }
   })
 }
 
@@ -634,18 +679,65 @@ export const STOP_WARNING_SENTENCES: Readonly<Record<PlanStopWarning, string>> =
 }
 
 /**
+ * Where a planned day lies against a shift (#769), as a sentence: outside it
+ * where no minute of the work falls inside the shift, else how long before
+ * its start the work begins and how long past its end it runs — "Over
+ * shift" for work past the end alone — and within it otherwise.
+ */
+export function shiftFitWords(fit: ShiftFit, shift: Pick<DriverShift, "from" | "to">): string {
+  if (fit.outside) return `Outside the shift (${shift.from}–${shift.to})`
+  const early = fit.earlySeconds > 0 ? `Starts ${formatDuration(fit.earlySeconds)} before the shift` : undefined
+  if (fit.lateSeconds === 0) return early ?? "Within the shift"
+  return early === undefined ? `Over shift by ${formatDuration(fit.lateSeconds)}` : `${early} and runs ${formatDuration(fit.lateSeconds)} past its end`
+}
+
+/**
  * A route's day against its planned driver's shift (O14 of #290), as its
- * facts say it: the shift, and the server's over-shift verdict — within it,
- * or how far the planned day runs outside it — once a Plan is measured.
- * Neither for a driver without a shift on record.
+ * facts say it: the shift, and where the planned day lies against it —
+ * within it, outside it, starting before it or running past its end (#769)
+ * — once a Plan is measured. Neither for a driver without a shift on record.
  */
 export function shiftFacts(day: RouteShift): Record<string, string> {
   if (day.shift === null) return {}
   const facts: Record<string, string> = { Shift: shiftFact(day.shift) }
   if (day.overShiftSeconds === null || day.workSeconds === null) return facts
-  const planned = `${formatDuration(day.workSeconds)} of work from ${day.startsAt ?? day.shift.from}`
-  facts["Shift check"] = day.overShiftSeconds > 0 ? `Over shift by ${formatDuration(day.overShiftSeconds)}: ${planned}` : `Within the shift: ${planned}`
+  const startsAt = day.startsAt ?? day.shift.from
+  const fit = shiftFit(day.shift, startsAt, day.workSeconds)
+  facts["Shift check"] = `${shiftFitWords(fit, day.shift)}: ${formatDuration(day.workSeconds)} of work from ${startsAt}${fit.outside ? ` to ${fit.endsAt}` : ""}`
   return facts
+}
+
+/** How a shift misses a planned day, as Assign's driver picker says it after the shift: "outside", "ending 1 h 00 min into", "starting 30 min after"… */
+function shiftMissWords(fit: ShiftFit): string {
+  if (fit.outside) return "outside"
+  const parts = [fit.earlySeconds > 0 ? `starting ${formatDuration(fit.earlySeconds)} into` : undefined, fit.lateSeconds > 0 ? `ending ${formatDuration(fit.lateSeconds)} before the end of` : undefined]
+  return parts.filter((part) => part !== undefined).join(" and ")
+}
+
+/**
+ * Assign's drivers judged against the route's planned day (#769): a driver
+ * whose shift does not hold it is listed with why — `Omar Farouk — shift
+ * 14:00–22:00, outside the route's 07:00–09:29` — and stays selectable,
+ * since the shift's end is never a bound (the API plans such a route and
+ * tells it, `routeShift`) and the office may know better. The route leaves
+ * at its planned start, else the driver's shift's start, and works what its
+ * read measured less its driver's break, plus the picked driver's. Nothing
+ * is judged without a measured Plan, nor for a driver without a shift.
+ */
+export function assignDriverOptions(options: readonly BusinessFormOption[], drivers: readonly BusinessRecord[], route: Pick<BusinessRecord, "submittedValues">, day: RouteShift | undefined): BusinessFormOption[] {
+  if (day === undefined || day.workSeconds === null) return [...options]
+  const work = day.workSeconds - (day.shift?.breakMinutes ?? 0) * 60
+  const plannedStart = typed(route, "plannedStartTime") ?? null
+  const byId = new Map(drivers.map((driver) => [driver.id, driver]))
+  return options.map((option) => {
+    const driver = byId.get(option.value)
+    const shift = driver === undefined ? null : shiftOf(driver)
+    if (shift === null || isLocalRefusal(shift)) return option
+    const startsAt = departureOf(plannedStart, shift) ?? shift.from
+    const fit = shiftFit(shift, startsAt, work + (shift.breakMinutes ?? 0) * 60)
+    if (fitsShift(fit)) return option
+    return { ...option, label: `${option.label} — shift ${shift.from}–${shift.to}, ${shiftMissWords(fit)} the route's ${startsAt}–${fit.endsAt}` }
+  })
 }
 
 /**

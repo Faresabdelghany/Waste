@@ -20,10 +20,11 @@ import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
-import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
+import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
 import { ASSIGNEE_ACCOUNT_KEY, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
+import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
@@ -356,6 +357,9 @@ describe("the office's create", () => {
     assert.deepEqual(create?.(minted({ ...typedValues, dueAt: "tomorrow" }), context()), { path: "dueAt", message: "Give the time as a date and a time" })
     // #728: a due before the case occurred, as the form's field says it.
     assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T08:00" }), context()), { path: "dueAt", message: DUE_BEFORE_OCCURRED })
+    // #767: a case is recorded once it has happened, in the API's words; the device skew of minutes is allowed, as the API allows it.
+    assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T13:00", dueAt: "2026-10-01T16:00" }), context()), { path: "occurredAt", message: OCCURRED_NOT_AHEAD })
+    assert.ok(!("path" in (create?.(minted({ ...typedValues, occurredAt: "2026-10-01T12:04", dueAt: "2026-10-01T16:00" }), context()) as object)), "four minutes ahead is the clock's skew")
   })
 
   test("posts to /tickets and the ticket the API answers replaces the minted row", async () => {
@@ -399,8 +403,19 @@ describe("the patch of a case's own fields", () => {
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ location: "behind the school" }), context()), { path: "location", message: A_POINT })
   })
 
-  test("never carries the status, the assignee, the source or the links", () => {
-    assert.equal(ticketAdapter.toPatchBody?.(record, edited({ source: "email", routeId: "", assigneeUserAccountId: olivia.id, status: "completed" }), context()), null)
+  test("never carries the status, the assignee or the source", () => {
+    assert.equal(ticketAdapter.toPatchBody?.(record, edited({ source: "email", assigneeUserAccountId: olivia.id, status: "completed" }), context()), null)
+  })
+
+  test("sends the links an edit moved, by server id, a cleared one as null, and leaves the others unresolved (#767)", () => {
+    const moved = ticketAdapter.toPatchBody?.(record, edited({ containerId: NO_ONE, customerId: housing.id, propertyId: strandboulevarden.id }), context())
+    assert.deepEqual(moved, { links: { containerId: null, propertyId, customerId } })
+    assert.ok(TicketPatch.safeParse(moved).success)
+    // A link the store cannot name, left as it was, is not resolved: the patch never waits on a module the role reads none of.
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ priority: "low" }), context(NOTHING_RESOLVED)), { priority: "low" })
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ customerId: "company-somebody" }), context()), { path: "customerId", message: "Pick a customer the API holds" })
+    // The route cleared under the stop the ticket names: the stop goes with its route, as the API would refuse it.
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ routeId: NO_ONE, pickupId: NO_ONE }), context()), { links: { routeId: null, pickupId: null } })
   })
 
   test("a status move is refused before the API sees it: the status moves by command", async () => {
@@ -546,7 +561,7 @@ describe("the ticket's commands", () => {
 })
 
 describe("the comment and the detail read", () => {
-  const event: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000001", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the caretaker", visibility: "internal", objectKey: null, sourceEventId: null, recordedBy: oliviaId }
+  const event: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000001", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the caretaker", visibility: "internal", objectKey: null, changes: null, sourceEventId: null, recordedBy: oliviaId }
 
   test("a comment is appended, internal unless said, as the contracts' TicketComment; the row stays as it is", async () => {
     const comment = ticketAdapter.actions?.[COMMENT_ON_TICKET]
@@ -660,5 +675,39 @@ describe("the stop's evidence (M6 of #293)", () => {
     const fieldsOf = (open: boolean) => replyWithEvidenceForm(open).sections.flatMap((section) => section.fields.map((field) => field.id))
     assert.deepEqual(fieldsOf(true), ["note", "complete"])
     assert.deepEqual(fieldsOf(false), ["note"])
+  })
+})
+
+describe("an edit's line in the history (#767)", () => {
+  const reading = { nameOf: (id: string) => ({ [routeId]: "RC-1042", [customerId]: "Østerbro Housing" })[id], at: (iso: string) => `${iso.slice(0, 10)} on the project's clock`, fieldLabel: (key: string) => (key === "requestedOn" ? "Requested date" : undefined) }
+
+  test("says each field it moved, from what to what, in words: a token, a row by name, the due on the project's clock, none as None", () => {
+    const changes: Record<string, [unknown, unknown]> = {
+      priority: ["none", "high"],
+      dueAt: [null, "2026-10-02T07:00:00.000Z"],
+      customerId: [null, customerId],
+      routeId: [routeId, null],
+      containerId: [containerId, null],
+      subject: ["Bin lids", "Bin lids left open"],
+      description: ["a", "b"],
+      location: [null, { type: "Point", coordinates: [12.5683, 55.6761] }],
+      "fieldValues.requestedOn": [null, "2026-10-05"],
+      "fieldValues.gone": ["x", null],
+    }
+    const edited: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000009", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "edited", status: "open", assigneeUserAccountId: null, resolution: null, body: null, visibility: "internal", objectKey: null, changes, sourceEventId: null, recordedBy: oliviaId }
+    assert.ok(TicketEvent.safeParse(edited).success, "an edit's row is the contracts' shape")
+    assert.deepEqual(editedLines(edited.changes, reading), [
+      "Priority: None → High",
+      "Due: None → 2026-10-02 on the project's clock",
+      "Customer: None → Østerbro Housing",
+      "Route: RC-1042 → None",
+      "Container: — → None",
+      "Subject: Bin lids → Bin lids left open",
+      "Description changed",
+      "Location: None → 55.67610, 12.56830",
+      "Requested date: None → 2026-10-05",
+      "gone: x → None",
+    ])
+    assert.deepEqual(editedLines(null, reading), [])
   })
 })

@@ -187,6 +187,21 @@ describe("a project's ticket SLA", { skip: database.skip || owner.skip }, () => 
       assert.equal((await open({ kind: "overflow", priority: "high", dueAt: at(1) })).dueAt, at(1))
     })
 
+    test("a due the SLA set follows another priority or kind the patch names, recounted from when it happened; one set by hand stays (#767)", async () => {
+      const patched = async (id: string, body: Record<string, unknown>): Promise<Ticket> => {
+        const response = await olivia(`/tickets/${id}`, { method: "PATCH", body })
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+        return Ticket.parse(await response.json())
+      }
+      const bySla = await open({ kind: "complaint", priority: "medium", occurredAt: at(-2) })
+      assert.equal(bySla.dueAt, null, "no target at medium: due never")
+      assert.equal((await patched(bySla.id, { priority: "high" })).dueAt, at(22), "every kind's high target, from when it happened")
+      assert.equal((await patched(bySla.id, { kind: "overflow" })).dueAt, at(2), "the kind's own target")
+      assert.equal((await patched(bySla.id, { priority: "low" })).dueAt, null, "a priority with no target is due never")
+      assert.equal((await patched(bySla.id, { priority: "high", dueAt: at(48) })).dueAt, at(48), "a due the patch names is its own")
+      assert.equal((await patched(bySla.id, { priority: "critical" })).dueAt, at(48), "a due set by hand stays")
+    })
+
     test("another project's targets are not this one's", async () => {
       const response = await olivia("/tickets", { method: "POST", body: { projectId: a.projects.cairo.id, subject: "Lid broken", description: "Seen on the round", kind: "overflow", priority: "high" } })
       assert.equal(Ticket.parse(await response.json()).dueAt, null)

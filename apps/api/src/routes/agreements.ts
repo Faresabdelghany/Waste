@@ -200,6 +200,8 @@ const OUTSIDE_AGREEMENT = "Outside the agreement's period"
 
 const { scope, noSuch: noSuchAgreement, find: findAgreement, get: getAgreement, locked: lockedAgreement, list: listAgreements } = scoped(agreement, { noun: "agreement", reach: "projects", columns })
 
+export { noSuchAgreement }
+
 export async function readAgreement(tx: Tx, principal: Principal, id: string): Promise<Agreement | undefined> {
   const row = await findAgreement(tx, principal, id)
   return row === undefined ? undefined : agreementOf(row)

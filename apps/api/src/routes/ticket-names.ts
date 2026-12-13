@@ -26,7 +26,7 @@ import { container } from "@waste/db/schema/containers"
 import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver } from "@waste/db/schema/fleet"
-import { team, ticket } from "@waste/db/schema/resolution"
+import { team, ticket, ticketType } from "@waste/db/schema/resolution"
 import { routeLabel, ticketLabel } from "@waste/domain/numbering"
 import { and, eq, inArray } from "drizzle-orm"
 
@@ -39,21 +39,27 @@ const named = (ids: ReadonlyArray<string | null>): string[] => [...new Set(ids.f
 /** A stop as a person reads it: its place on its route, and its container where it has one (`Stop 3 · BIN-82014`). */
 export const stopName = (position: number, containerLabel: string | null): string => (containerLabel === null ? `Stop ${position}` : `Stop ${position} · ${containerLabel}`)
 
-/** The ids a page of tickets and their history name, kind by kind. */
+/** The ids an edit's row names under one field (#767), before and after: those of the rows it moved the ticket from and to. */
+const editedIds = (events: readonly TicketEvent[], field: string): Array<string | null> =>
+  events.flatMap((event) => (event.changes?.[field] ?? []).map((value) => (typeof value === "string" ? value : null)))
+
+/** The ids a page of tickets and their history name, kind by kind: an edit's row naming the team, the type and the links it moved the ticket from and to. */
 export function idsNamedBy(tickets: readonly Ticket[], events: readonly TicketEvent[] = []) {
+  const edited = (field: string) => editedIds(events, field)
   return {
     people: named([...tickets.flatMap((row) => [row.assigneeUserAccountId, row.createdBy]), ...events.flatMap((event) => [event.recordedBy, event.assigneeUserAccountId])]),
-    teams: named(tickets.map((row) => row.teamId)),
-    routes: named(tickets.flatMap((row) => [row.links.routeId, row.recollectionRouteId, row.bookedRouteId])),
-    pickups: named(tickets.flatMap((row) => [row.links.pickupId, row.recollectionPickupId, row.bookedPickupId])),
-    containers: named(tickets.map((row) => row.links.containerId)),
-    properties: named(tickets.map((row) => row.links.propertyId)),
-    points: named(tickets.map((row) => row.links.sharedCollectionPointId)),
-    customers: named(tickets.map((row) => row.links.customerId)),
-    agreements: named(tickets.map((row) => row.links.agreementId)),
-    drivers: named(tickets.map((row) => row.links.driverId)),
+    teams: named([...tickets.map((row) => row.teamId), ...edited("teamId")]),
+    types: named(edited("ticketTypeId")),
+    routes: named([...tickets.flatMap((row) => [row.links.routeId, row.recollectionRouteId, row.bookedRouteId]), ...edited("routeId")]),
+    pickups: named([...tickets.flatMap((row) => [row.links.pickupId, row.recollectionPickupId, row.bookedPickupId]), ...edited("pickupId")]),
+    containers: named([...tickets.map((row) => row.links.containerId), ...edited("containerId")]),
+    properties: named([...tickets.map((row) => row.links.propertyId), ...edited("propertyId")]),
+    points: named([...tickets.map((row) => row.links.sharedCollectionPointId), ...edited("sharedCollectionPointId")]),
+    customers: named([...tickets.map((row) => row.links.customerId), ...edited("customerId")]),
+    agreements: named([...tickets.map((row) => row.links.agreementId), ...edited("agreementId")]),
+    drivers: named([...tickets.map((row) => row.links.driverId), ...edited("driverId")]),
     products: named(tickets.map((row) => row.chargeProductId)),
-    parents: named(tickets.map((row) => row.links.parentTicketId)),
+    parents: named([...tickets.map((row) => row.links.parentTicketId), ...edited("parentTicketId")]),
   }
 }
 
@@ -75,6 +81,7 @@ export async function ticketNames(tx: Tx, principal: Principal, tickets: readonl
     )
   }
   if (ids.teams.length > 0) put(await tx.select({ id: team.id, name: team.name }).from(team).where(and(eq(team.companyId, companyId), inArray(team.id, ids.teams))))
+  if (ids.types.length > 0) put(await tx.select({ id: ticketType.id, name: ticketType.name }).from(ticketType).where(and(eq(ticketType.companyId, companyId), inArray(ticketType.id, ids.types))))
   if (ids.routes.length > 0) {
     const rows = await tx.select({ id: route.id, number: route.number }).from(route).where(and(eq(route.companyId, companyId), inArray(route.id, ids.routes)))
     put(rows.map((row) => ({ id: row.id, name: routeLabel(row.number) })))

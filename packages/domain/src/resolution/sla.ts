@@ -8,8 +8,9 @@
 // driver's offline phone sent late, is due by the hours since it happened,
 // not since a person or a queue got to it. A ticket whose kind and priority
 // have none is due never, as before. The hours are the wall clock's: a
-// calendar of working hours is a later refinement. A later change of kind or
-// priority, or a reopen, moves nothing; the office sets a due date by hand.
+// calendar of working hours is a later refinement. A later change of kind,
+// type or priority recounts a due the SLA set (#767) and keeps one set by
+// hand; a reopen moves nothing, and the office sets a due date by hand.
 //
 // `slaStateOf` is what a due date reads as at an instant: an open ticket is
 // `overdue` past it and `due` until then, a closed one `met` it when it closed

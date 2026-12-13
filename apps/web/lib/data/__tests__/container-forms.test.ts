@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { ContainerType, WasteFraction } from "@waste/contracts/catalogue"
-import { ContainerCreate, ContainerServicePlacementCreate, type Container } from "@waste/contracts/containers"
+import { ContainerCreate, ContainerServicePlacementCreate, SubscriptionMove, type Container } from "@waste/contracts/containers"
 import type { Project } from "@waste/contracts/organisation"
 import { Adjust, Decommission, Receive, Return, Transfer } from "@waste/contracts/stock"
 
@@ -84,12 +84,13 @@ describe("the container's command dialogs", () => {
   const filled: Record<ContainerCommand, BusinessFormValues> = {
     receive: { warehouseId: warehouse, occurredAt: "", reference: "DN-4471" },
     issue: { servedBy: "subscription", subscriptionId, sharedPointId: "", wasteFractionId: organicRecord.id, serviceFrequencyId: "", validFrom: "2026-10-01", occurredAt: "", reference: "" },
+    moveSubscription: { from: "2026-12-14", toSubscriptionId: `subscription-${subscriptionId}` },
     return: { warehouseId: warehouse, toKind: "warehouse", lastDay: "2026-09-29", occurredAt: "", reason: "", reference: "" },
     transfer: { warehouseId: warehouse, toKind: "maintenance", occurredAt: "", reason: "Cracked lid", reference: "" },
     decommission: { decommissionReasonId: wornOutRecord.id, reason: "Burnt out", lastDay: "", occurredAt: "", reference: "" },
     adjust: { toKind: "warehouse", warehouseId: warehouse, reason: "Imported without its receipt", correctsMovementId: "", occurredAt: "" },
   }
-  const contracts: Record<ContainerCommand, { safeParse: (value: unknown) => { success: boolean } }> = { receive: Receive, issue: ContainerServicePlacementCreate, return: Return, transfer: Transfer, decommission: Decommission, adjust: Adjust }
+  const contracts: Record<ContainerCommand, { safeParse: (value: unknown) => { success: boolean } }> = { receive: Receive, issue: ContainerServicePlacementCreate, moveSubscription: SubscriptionMove, return: Return, transfer: Transfer, decommission: Decommission, adjust: Adjust }
 
   test("are offered for every command the container has, in the ledger's order", () => {
     assert.deepEqual([...CONTAINER_COMMANDS_OFFERED].sort(), Object.keys(containerAdapter.commands ?? {}).sort())
@@ -112,6 +113,10 @@ describe("the container's command dialogs", () => {
     assert.equal(body?.subscriptionId, subscriptionId)
   })
 
+  test("the move to another subscription sends the subscription by its server id and the first day under it (#771)", () => {
+    assert.deepEqual(containerAdapter.commands?.moveSubscription?.toBody?.(filled.moveSubscription, record, context), { subscriptionId, on: "2026-12-14" })
+  })
+
   test("a required field left blank is refused under that field's own id", () => {
     for (const name of CONTAINER_COMMANDS_OFFERED) {
       for (const fieldId of requiredOf(CONTAINER_COMMAND_FORMS[name])) {
@@ -124,11 +129,11 @@ describe("the container's command dialogs", () => {
 
 
 describe("the container commands a state takes", () => {
-  test("by the movement shapes: receive only a container never received, issue and transfer from stock, return only from service, nothing but adjust once retired", () => {
+  test("by the movement shapes: receive only a container never received, issue and transfer from stock, return and a move to another subscription only from service, nothing but adjust once retired", () => {
     assert.deepEqual(containerCommandsTaken(NO_STOCK_RECORD), ["receive", "adjust"])
     assert.deepEqual(containerCommandsTaken("In warehouse"), ["issue", "transfer", "decommission", "adjust"])
     assert.deepEqual(containerCommandsTaken("In maintenance"), ["issue", "transfer", "decommission", "adjust"])
-    assert.deepEqual(containerCommandsTaken("In service"), ["return", "decommission"])
+    assert.deepEqual(containerCommandsTaken("In service"), ["moveSubscription", "return", "decommission"])
     assert.deepEqual(containerCommandsTaken("Retired"), ["adjust"])
     assert.deepEqual(containerCommandsTaken("Somewhere new"), CONTAINER_COMMANDS_OFFERED, "a state it does not know leaves the API to decide")
   })

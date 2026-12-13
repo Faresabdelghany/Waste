@@ -85,6 +85,25 @@ export function holdsLicence(driver: Licence, required: LicenceClass, onDay: str
   return licenceRefusal(driver, required, onDay) === undefined
 }
 
+/** A powered vehicle or a trailer as the licence rule reads it: what a sentence calls it, and the class its driver needs. */
+export type Classed = { label: string; requiredLicenceClass: LicenceClass }
+
+/**
+ * What a driver takes out (#756): the powered vehicle, and the trailer where
+ * one is coupled. The combination requires the higher of the two classes —
+ * a C truck pulling a trailer that requires CE needs CE — and a sentence
+ * names it "CAI-OS1 with CAI-TR1"; without a trailer it is the vehicle as it
+ * stands. Every place the rule runs with a trailer in the plan (assign,
+ * reschedule, an allocation, a route's start) asks the rule of this.
+ */
+export function combinationOf(vehicle: Classed, trailer?: Classed | null): Classed {
+  if (trailer == null) return vehicle
+  return {
+    label: `${vehicle.label} with ${trailer.label}`,
+    requiredLicenceClass: coversClass(trailer.requiredLicenceClass, vehicle.requiredLicenceClass) ? trailer.requiredLicenceClass : vehicle.requiredLicenceClass,
+  }
+}
+
 /** A class as a person reads it off the card: `ce` is `CE`. */
 export const displayLicenceClass = (licenceClass: LicenceClass): string => licenceClass.toUpperCase()
 

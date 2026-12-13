@@ -6,8 +6,7 @@ import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 
 import { NamedTicket, Ticket, TicketAssignees, TicketDetail } from "@waste/contracts/tickets"
-import { RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
-import { DUE_BEFORE_OCCURRED, PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
+import { DUE_BEFORE_OCCURRED, OCCURRED_NOT_AHEAD, PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
 
 import { createApp } from "../app"
 import { type Call } from "./calls"
@@ -176,7 +175,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const errorsOf = async (values: Record<string, unknown>, call = olivia) => (await refused(await open(values, call), 400)).errors
       assert.deepEqual(await errorsOf({ projectId: a.projects.harbor.id }, viewer), [{ path: "projectId", message: "Not a project this account works in" }])
       assert.deepEqual(await errorsOf({}, lars), [{ path: "links.routeId", message: "A ticket NordRen ApS raises names a route NordRen ApS runs" }], "the provider's manager raises a ticket about a route it runs alone (#291 slice 23b), and this suite awards it none")
-      assert.deepEqual(await errorsOf({ occurredAt: new Date(NOON.getTime() + 6 * 60_000).toISOString() }), [{ path: "occurredAt", message: RECORDED_AFTER_IT_HAPPENED }])
+      assert.deepEqual(await errorsOf({ occurredAt: new Date(NOON.getTime() + 6 * 60_000).toISOString() }), [{ path: "occurredAt", message: OCCURRED_NOT_AHEAD }], "a case is recorded once it has happened (#767)")
       assert.equal((await opened({ occurredAt: new Date(NOON.getTime() + 4 * 60_000).toISOString() })).occurredAt, new Date(NOON.getTime() + 4 * 60_000).toISOString(), "four minutes ahead is a clock's skew")
       assert.deepEqual(await errorsOf({ source: "driver-app" }).then((errors) => errors?.map((error) => error.path)), ["source"], "the consumer's source is not the office's")
       assert.ok((await errorsOf({ status: "in-progress" }))?.some((error) => /status/.test(error.message)), "the status is the server's")
@@ -311,7 +310,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
   })
 
   describe("PATCH /tickets/:id", () => {
-    test("moves the case's own fields and the links, moves the stamp, appends nothing, and holds the pickup rule against the row it leaves behind", async () => {
+    test("moves the case's own fields and the links, moves the stamp, appends an edited row naming what moved, and holds the pickup rule against the row it leaves behind", async () => {
       const fresh = await opened({ links: { routeId: ex.routes.completed.id, pickupId: ex.routes.completed.pickupIds[0] } })
       await nextMillisecond()
       const moved = await patched(fresh.id, { subject: "Bin still not emptied", description: "Second week running.", kind: "complaint", priority: "high", dueAt: "2026-10-07T12:00:00Z", links: { containerId: ex.containers.bin1.id } })
@@ -319,13 +318,29 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual([moved.links.routeId, moved.links.pickupId, moved.links.containerId], [ex.routes.completed.id, ex.routes.completed.pickupIds[0], ex.containers.bin1.id], "a link the body did not name stands")
       assert.ok(moved.updatedAt > fresh.updatedAt, "the stamp moves")
       assert.deepEqual([moved.status, moved.source, moved.assigneeUserAccountId, moved.number], [fresh.status, fresh.source, fresh.assigneeUserAccountId, fresh.number], "nothing the machine or the assignment owns")
-      assert.equal((await history(fresh.id)).length, 1, "a field edit appends nothing: the audit log's, not the history's")
+      const [, edit] = await history(fresh.id)
+      assert.equal(edit?.kind, "edited", "a field edit is a line in the history (#767)")
+      assert.deepEqual(edit?.changes, {
+        subject: [fresh.subject, "Bin still not emptied"],
+        description: [fresh.description, "Second week running."],
+        kind: [fresh.kind, "complaint"],
+        ticketTypeId: [fresh.ticketTypeId, moved.ticketTypeId],
+        priority: [fresh.priority, "high"],
+        dueAt: [fresh.dueAt, "2026-10-07T12:00:00.000Z"],
+        containerId: [null, ex.containers.bin1.id],
+      }, "each field it moved, from what to what, and nothing it left")
+      assert.deepEqual([edit?.status, edit?.assigneeUserAccountId, edit?.recordedBy, edit?.body, edit?.visibility], [moved.status, moved.assigneeUserAccountId, a.users.olivia.id, null, "internal"], "the snapshot after it, by the caller")
       assert.equal((await eventsAbout(fresh.id)).length, 1, "and is nobody else's news")
+      await patched(fresh.id, { subject: "Bin still not emptied" })
+      assert.equal((await history(fresh.id)).length, 2, "a patch that moves nothing appends nothing")
 
       const otherStop = await patched(fresh.id, { links: { pickupId: ex.routes.completed.pickupIds[1] } })
       assert.equal(otherStop.links.pickupId, ex.routes.completed.pickupIds[1], "a pickup moved alone names the stored route")
       const cleared = await patched(fresh.id, { dueAt: null, links: { routeId: null, pickupId: null } })
       assert.deepEqual([cleared.dueAt, cleared.links.routeId, cleared.links.pickupId], [null, null, null], "null clears")
+      assert.deepEqual((await history(fresh.id)).at(-1)?.changes, { dueAt: ["2026-10-07T12:00:00.000Z", null], routeId: [ex.routes.completed.id, null], pickupId: [ex.routes.completed.pickupIds[1], null] })
+      const detail = await read(fresh.id)
+      assert.equal(detail.names[ex.routes.completed.id], ex.routes.completed.label, "the read names the rows an edit moved the ticket from, though it names them no more")
     })
 
     test("refuses a link out of reach, a route moved under a pickup, a route cleared under one, its own parent, a closed ticket, and a body that changes nothing", async () => {
