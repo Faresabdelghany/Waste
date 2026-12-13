@@ -27,6 +27,7 @@ import { webIdOf } from "@/lib/records/fields"
 import { agreementAdapter, subscriptionAdapter } from "../records/agreements"
 import { containerAdapter, type ContainerResource } from "../records/containers"
 import { SERVED_PUBLICLY } from "../../data/containers"
+import { containersAt, SERVES_AT_KEY, servicesSummary, subscriptionsAt } from "../../data/place-services"
 import { containerTypeAdapter, wasteFractionAdapter } from "../records/master-data"
 import { projectAdapter } from "../records/organisation"
 import { planningAreaAdapter } from "../records/planning"
@@ -271,5 +272,33 @@ describe("a public placement (M12 of #293)", () => {
     assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: pointWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { sharedCollectionPointId: kongens.id, wasteFractionId: residual.id, validFrom: "2026-10-01" })
     assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point the API holds" })
     assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: residualWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point the API holds" }, "a fraction is no point")
+  })
+})
+
+describe("what a place is served with (#753)", () => {
+  const PARKVEJ_ID = `property-${parkvej.id}`
+  const subscriptions = state.get("customers.agreements")?.records ?? []
+
+  test("a container names the place its placement serves at today, which the place's details list it under", () => {
+    const today = placed("BIN-91101", 101, atParkvej, "2026-01-01")
+    const unlocated = placed("BIN-91102", 102, atDock, "2026-01-01")
+    const atPoint = placed("BIN-91103", 103, atKongens, "2026-06-01")
+    const ended = placed("BIN-91104", 104, atParkvej, "2026-01-01", "2026-09-01")
+    const ahead = placed("BIN-91105", 105, atParkvej, "2026-10-01")
+    assert.equal(today.submittedValues?.[SERVES_AT_KEY], PARKVEJ_ID)
+    assert.equal(unlocated.submittedValues?.[SERVES_AT_KEY], `property-${dock4.id}`, "a place not yet located is still where it serves")
+    assert.equal(atPoint.submittedValues?.[SERVES_AT_KEY], `shared-point-${kongens.id}`)
+    assert.deepEqual([ended.submittedValues?.[SERVES_AT_KEY], ahead.submittedValues?.[SERVES_AT_KEY]], [undefined, undefined], "serving nowhere today")
+    assert.deepEqual(containersAt([today, unlocated, atPoint, ended, ahead], PARKVEJ_ID).map((record) => record.name), ["BIN-91101"])
+  })
+
+  test("a property's Services are the subscriptions in force there, read from the agreements module", () => {
+    const atParkvejRows = subscriptionsAt(subscriptions, PARKVEJ_ID)
+    assert.equal(atParkvejRows.length, 3, "the open, the ended and the one under an ended agreement")
+    const record = recordFrom(propertyAdapter, parkvej, context)
+    assert.notEqual(record.value, "")
+    assert.equal(record.value, servicesSummary(atParkvejRows))
+    assert.equal(record.value.split(" · ").length, 2, "the ended subscription is not a service")
+    assert.equal(recordFrom(propertyAdapter, parkvej, bare).value, "", "none where the agreements are not read")
   })
 })

@@ -45,6 +45,7 @@ import { periodHolds, SERVING_KEY, type ServingPeriod, type ServingReading } fro
 import { AGREEMENT_PREFIX, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "@/lib/data/agreements"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
+import { SERVES_AT_KEY } from "@/lib/data/place-services"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { isPropertyRecord, isSharedPointRecord, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import { firstDayOut, inForceOn } from "@waste/domain/periods"
@@ -208,7 +209,9 @@ export function containerPlace(shown: ContainerServicePlacement | undefined, pla
     // Serving later: where and from when, for the preview's matched rows; the map's readings are today's.
     return { facts: period.from > day ? { "Serves at": `${placeLabel(place, address)} — from ${period.from}` } : {}, values }
   }
-  if (point === undefined) return { facts: { "Serves at": `${place.name}, not located yet` }, values }
+  // The place it serves at today, which the place's own details list it under (#753).
+  const servesAt = { [SERVES_AT_KEY]: place.id }
+  if (point === undefined) return { facts: { "Serves at": `${place.name}, not located yet` }, values: { ...values, ...servesAt } }
   const { latitude, longitude } = point
   const kind = property?.facts["Property type"]
   return {
@@ -221,6 +224,6 @@ export function containerPlace(shown: ContainerServicePlacement | undefined, pla
       // Every area it lies in, for a person to read; the map's readers read the serving's ids and names (`containerAreaRefs`, #232).
       ...(areas.length === 0 ? {} : { "Planning area": areas.map((area) => area.name).join(" · ") }),
     },
-    values: { latitude, longitude, ...values, ...(areas.length === 0 ? {} : { planningAreaId: areas[0].id }) },
+    values: { latitude, longitude, ...values, ...servesAt, ...(areas.length === 0 ? {} : { planningAreaId: areas[0].id }) },
   }
 }
