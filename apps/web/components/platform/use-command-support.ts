@@ -22,7 +22,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { calendarProjectsOf, projectTimezoneIn } from "@/lib/api/records/me-projects"
+import { calendarProjectsOf, projectServerIdIn, projectTimezoneIn } from "@/lib/api/records/me-projects"
 import { depotAdapter, unloadingStationAdapter } from "@/lib/api/records/places"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "@/lib/data/containers"
 import { serviceProviderAdapter } from "@/lib/api/records/organisation"
@@ -230,6 +230,14 @@ export function useProjectTimezoneOf(): (projectId: string | undefined) => strin
   const { me } = useApiSession()
   const meProjects = me?.projects
   return useCallback((projectId: string | undefined) => projectTimezoneIn(projectId, organisation, meProjects), [organisation, meProjects])
+}
+
+/** A project's server id by its web id: the organisation module's, else `/me`'s project, which a role without configure.organization reads (`projectServerIdIn`, #793). */
+export function useProjectServerIdOf(): (projectId: string | undefined) => string | undefined {
+  const organisation = useServerModuleState(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
+  const { me } = useApiSession()
+  const meProjects = me?.projects
+  return useCallback((projectId: string | undefined) => projectServerIdIn(projectId, organisation, meProjects), [organisation, meProjects])
 }
 
 /**

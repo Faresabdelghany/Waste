@@ -62,7 +62,7 @@ import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ReadRows } from "@/components/waste/commands/read-rows"
-import { useCommandRunner, useModuleReady, useOpenRecord, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { useCommandRunner, useModuleReady, useOpenRecord, useProjectServerIdOf, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { ProofObject } from "@/components/platform/proof-object"
 import { useProofObjectLinks } from "@/components/platform/use-proof-object-links"
@@ -72,7 +72,7 @@ import { PLAN_POLL_MS } from "@/lib/map-planning/plan-readings"
 import { type CommandInput } from "@/lib/api/records/adapter"
 import { statusLabel, webIdOf } from "@/lib/records/fields"
 import { shownOn, timeOn } from "@/lib/format/clock"
-import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
+import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
 import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
@@ -129,7 +129,7 @@ function BalanceDaySurface() {
   const { refreshModule } = useBusinessRecordStore()
   const pickers = useRelationPickers()
   const moduleReady = useModuleReady(ROUTES_MODULE)
-  const projects = useServerModuleState(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
+  const projectServerIdOf = useProjectServerIdOf()
   const routeName = useServerNames(ROUTES_MODULE)
   const stopName = useServerNames(PICKUPS_MODULE)
   const [step, setStep] = useState<"closed" | "day" | "proposal">("closed")
@@ -139,12 +139,12 @@ function BalanceDaySurface() {
   const [answered, setAnswered] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ticked = proposal?.moves.filter((move) => !unticked.has(move.pickupId)) ?? []
-  const projectServerId = day === null ? undefined : projects?.serverIds.get(day.projectId)
+  const projectServerId = day === null ? undefined : projectServerIdOf(day.projectId)
 
   const pickDay = (values: BusinessFormValues) => {
     const projectId = typeof values.projectId === "string" ? values.projectId : ""
     const operatingDate = typeof values.operatingDate === "string" ? values.operatingDate : ""
-    const serverId = projects?.serverIds.get(projectId)
+    const serverId = projectServerIdOf(projectId)
     if (client === null || serverId === undefined) {
       toast.error("The day was not weighed", { description: "The project has not been read from the API yet." })
       return
