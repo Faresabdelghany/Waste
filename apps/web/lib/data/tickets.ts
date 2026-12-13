@@ -22,6 +22,7 @@ import { AGREEMENTS_MODULE } from "./agreements"
 import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
+import { formLabels } from "./business-form-records"
 import { PRODUCTS_MODULE } from "./commercial"
 import { CONTAINERS_MODULE, mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
@@ -149,17 +150,29 @@ export function ticketFormFor(types: readonly BusinessRecord[]): BusinessFormSch
   return { ...TICKET_FORM, sections: [caseSection, { id: "type-fields", title: "Type fields", description: "What the picked type asks for.", fields }, ...rest] }
 }
 
-/** Edit case: the case's own words and its point (M12 of #293); its kind, priority and due change in place in the details. */
+/** The links an open case may be moved to (#767): the office's nine, never whether the stop's record answers it, which is a create's alone. */
+const EDITED_LINK_FIELDS = TICKET_LINK_FIELDS.filter((field) => field.id !== "answerFromRecord")
+
+/** The form fields a ticket's link keys are: the record's submitted value each picker reads and writes. */
+export const TICKET_LINK_KEYS: readonly string[] = EDITED_LINK_FIELDS.map((field) => field.id)
+
+/** Edit case: the case's own words, its point (M12 of #293) and what it is about (#767); its kind, type, priority, due and team change in place in the details. */
 export const TICKET_EDIT_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "action",
   recordKind: "Ticket",
   title: "Edit case",
-  description: "The subject, the description and where the case is. The status moves by the ticket's commands, never here.",
+  description: "The subject, the description, where the case is and what it is about. The kind, type, priority, due and team change in the details; the status moves by the ticket's commands, never here.",
   submitLabel: "Save",
   execution: { kind: "append-event", completionMessage: "Ticket saved." },
-  sections: [{ id: "case", title: "Case", fields: [subject, description, TICKET_LOCATION] }],
+  sections: [
+    { id: "case", title: "Case", fields: [subject, description, TICKET_LOCATION] },
+    { id: "links", title: "What it is about", fields: EDITED_LINK_FIELDS },
+  ],
 }
+
+/** The words a refusal of a ticket's body names each field by (#767): the forms' labels, a link under its wire path too (`links.pickupId` is Stop). */
+export const TICKET_LABELS = formLabels(TICKET_FORM, Object.fromEntries(TICKET_LINK_KEYS.map((key) => [`links.${key}`, key])))
 
 /** The commands that say something, each a dialog; `start` is sent as it stands. */
 export type TicketCommandWithForm = "assign" | "wait" | "hold" | "complete" | "reject" | "reopen"

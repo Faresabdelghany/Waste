@@ -6,7 +6,7 @@ import { listAll, projectNamed } from "./tester"
 // Resolution on the API (Issue #182, slice 8 of #81; #147's acceptance as
 // far as the office's side goes): Operate's tickets and alerts are the API's
 // rows. The office opens a ticket about a route through New ticket, works it
-// in its details — assigns it to themselves, starts it, notes it internally,
+// in its details — raises its priority, assigns it to themselves, starts it, notes it internally,
 // completes it as recollected on a route picked from Route Studio — and the
 // history shows every step; the list's columns hold what they are headed
 // (#253); a command on a ticket another hand closed is the API's own
@@ -57,6 +57,13 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   const history = details.getByTestId("ticket-history")
   await expect(history).toContainText("Opened")
 
+  // A Details row is the case's patch while it is open, and the edit is a line in the history naming what moved (#767).
+  await details.getByRole("button", { name: "Change Priority" }).click()
+  const [reprioritised] = await Promise.all([answerOf(page, "PATCH", `/tickets/${ticket.id}`), page.getByRole("listbox", { name: "Priority" }).getByRole("option", { name: "Critical" }).click()])
+  expect(reprioritised.status(), await reprioritised.text()).toBe(200)
+  expect(reprioritised.request().postDataJSON()).toEqual({ priority: "critical" })
+  await expect(history).toContainText("Priority: High → Critical")
+
   await details.getByRole("button", { name: "Change Assignee" }).click()
   const assign = page.getByRole("dialog", { name: "Assign" })
   await pick(assign, page, "Assignee", me.user.fullName)
@@ -92,14 +99,15 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(history).toContainText("Completed · Recollected")
   // Closed, it takes Reopen alone, and its own fields wait for it to be reopened.
   await expect(commands.getByRole("button")).toHaveText(["Reopen"])
-  await expect(details.getByRole("button", { name: "Change Priority" })).toBeDisabled()
+  // A row a closed ticket cannot change is plain text, never a button that does nothing (#767).
+  await expect(details.getByRole("button", { name: "Change Priority" })).toHaveCount(0)
   await expect(details.getByRole("button", { name: "Edit case" })).toBeDisabled()
 
   // The history as the API holds it, in recording order.
   const read = await api.get(`/tickets/${ticket.id}`)
   const stored = (await read.json()) as ApiTicket & { events: ApiEvent[] }
   expect(stored).toMatchObject({ status: "completed", resolution: "recollected", recollectionRouteId: recollection.id, assigneeUserAccountId: me.user.id })
-  expect(stored.events.map((event) => event.kind)).toEqual(["created", "assigned", "status-changed", "comment", "status-changed"])
+  expect(stored.events.map((event) => event.kind)).toEqual(["created", "edited", "assigned", "status-changed", "comment", "status-changed"])
 
   await details.getByRole("button", { name: "Back to tickets" }).click()
   const search = page.getByRole("main").getByRole("textbox", { name: /^Search .+/ })

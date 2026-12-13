@@ -4782,15 +4782,18 @@ column wms.ticket_event 11 visibility text not-null default='internal'::text
 column wms.ticket_event 12 object_key text
 column wms.ticket_event 13 source_event_id uuid
 column wms.ticket_event 14 recorded_by uuid
+column wms.ticket_event 15 changes jsonb
 constraint wms.ticket_event ticket_event_assignee_user_account_id_fk FOREIGN KEY (company_id, assignee_user_account_id) REFERENCES wms.user_account(company_id, id)
+constraint wms.ticket_event ticket_event_changes_shape CHECK (((changes IS NULL) OR (jsonb_typeof(changes) = 'object'::text)))
 constraint wms.ticket_event ticket_event_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.ticket_event ticket_event_kind_one_of CHECK ((kind = ANY (ARRAY['created'::text, 'assigned'::text, 'status-changed'::text, 'comment'::text])))
+constraint wms.ticket_event ticket_event_kind_one_of CHECK ((kind = ANY (ARRAY['created'::text, 'assigned'::text, 'status-changed'::text, 'comment'::text, 'edited'::text])))
 constraint wms.ticket_event ticket_event_kind_shape CHECK (
 CASE kind
-    WHEN 'created'::text THEN ((body IS NULL) AND (object_key IS NULL) AND (visibility = 'internal'::text) AND (resolution IS NULL))
-    WHEN 'assigned'::text THEN ((object_key IS NULL) AND (visibility = 'internal'::text) AND (resolution IS NULL))
-    WHEN 'status-changed'::text THEN ((object_key IS NULL) AND (visibility = 'internal'::text) AND ((status = 'completed'::text) = (resolution IS NOT NULL)))
-    WHEN 'comment'::text THEN ((body IS NOT NULL) AND (resolution IS NULL))
+    WHEN 'created'::text THEN ((body IS NULL) AND (object_key IS NULL) AND (changes IS NULL) AND (visibility = 'internal'::text) AND (resolution IS NULL))
+    WHEN 'assigned'::text THEN ((object_key IS NULL) AND (changes IS NULL) AND (visibility = 'internal'::text) AND (resolution IS NULL))
+    WHEN 'status-changed'::text THEN ((object_key IS NULL) AND (changes IS NULL) AND (visibility = 'internal'::text) AND ((status = 'completed'::text) = (resolution IS NOT NULL)))
+    WHEN 'comment'::text THEN ((body IS NOT NULL) AND (changes IS NULL) AND (resolution IS NULL))
+    WHEN 'edited'::text THEN ((body IS NULL) AND (object_key IS NULL) AND (changes IS NOT NULL) AND (visibility = 'internal'::text) AND (resolution IS NULL))
     ELSE false
 END)
 constraint wms.ticket_event ticket_event_pkey PRIMARY KEY (id)
@@ -5780,4 +5783,5 @@ journal 1797028244658 f22326e6f8c1e65ba795904e61edb9aaf510c533b2eaf80f9d450d46e8
 journal 1797028778531 7f8ead47b0b4638c11dd51e332197d3106611712c3abcdabfae72a05b30d5113
 journal 1797067623036 3ecba0ce7068248bd255462ed6d5d12277a184b00b4dd300099eb6e03abb7c09
 journal 1797106521868 82a5d54f7f28e196043659a2dfb023294d044daec218058f1497cb15136c2efd
+journal 1797140923333 22a2c9103bd547d35c3b180b87c24ff4e8e8091a2fde3b52256aa90a2ff7e95d
 pgboss-version 42

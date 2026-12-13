@@ -358,7 +358,7 @@ describe("GET /openapi.json", () => {
     assert.match(create, /`T-<n>`, never renumbered/)
     assert.match(create, /a pickup is named with its route, 400 at `links\.pickupId`/)
     assert.match(create, /no status gates a link/)
-    assert.match(create, /at most five minutes ahead of it \(400\) — with no lower bound/)
+    assert.match(create, /at most five minutes ahead of it \(400, `Occurred cannot be in the future\.`\) — with no lower bound/)
     assert.match(create, /not resolved \(409, `This alert is resolved and does not change`\) and not linked to another ticket \(409, `This alert is linked to ticket T-8831; an alert links to one ticket`\)/)
     assert.match(create, /The `ticket-opened` event is written in the same transaction/)
     const closed = /A completed or rejected ticket is refused \(409, `Ticket T-8831 is completed; reopen it first`\)/
@@ -371,7 +371,8 @@ describe("GET /openapi.json", () => {
     assert.match(reopen, /open in any of the four open statuses answers 200 as it stands, without a write or an event/)
     const patch = document.paths["/tickets/{id}"].patch.description ?? ""
     assert.match(patch, /a body clearing the route under a pickup is refused at `links\.pickupId`/)
-    assert.match(patch, /no history row is appended/)
+    assert.match(patch, /an `edited` event is appended carrying `changes`/)
+    assert.match(patch, /a due the project's SLA set .* is recounted from `occurredAt`/)
     assert.match(document.paths["/tickets/{id}/assign"].post.description ?? "", /The account already assigned answers 200 as the ticket stands, without a write or an event/)
     const complete = document.paths["/tickets/{id}/complete"].post.description ?? ""
     assert.match(complete, /With `recollected`, and only then \(400 at `recollectionRouteId` otherwise\)/)

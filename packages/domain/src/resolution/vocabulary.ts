@@ -30,8 +30,10 @@
 // `completed` ticket ended in — a re-collection arranged, the request
 // fulfilled, information given, nothing to do, a duplicate — and a `rejected`
 // ticket has a reason and no resolution. `TICKET_EVENT_KINDS` is what a
-// history row is; there is no `edited`, since the history of a field edit is
-// the audit log's and not the domain model's (ADR-0005). `TICKET_VISIBILITIES`
+// history row is; `edited` is the patch of the case's own fields (#767),
+// carrying each field it moved from what to what, since a ticket is no
+// audited table: its history is this ledger, every write to its row
+// appending a row of it. `TICKET_VISIBILITIES`
 // is who may read a comment: the office, the office and the customer the
 // ticket is about, or the office and the Service Provider that runs the
 // ticket's route (#291 slice 23b, migration 0025) — the one thread a
@@ -88,8 +90,8 @@ export const TICKET_PRIORITIES = ["critical", "high", "medium", "low", "none"] a
 export const TICKET_SOURCES = ["office", "phone", "email", "portal", "driver-app", "dispatch", "import", "integration", "service-provider", "counting-rule"] as const
 /** What a completed Ticket ended in; a rejected one has a reason and no resolution. */
 export const TICKET_RESOLUTIONS = ["recollected", "serviced", "answered", "no-action", "duplicate"] as const
-/** What a row of a Ticket's history is; there is no `edited` (ADR-0005). */
-export const TICKET_EVENT_KINDS = ["created", "assigned", "status-changed", "comment"] as const
+/** What a row of a Ticket's history is; `edited` the patch of its own fields, with what moved (#767). */
+export const TICKET_EVENT_KINDS = ["created", "assigned", "status-changed", "comment", "edited"] as const
 /** Who may read a comment: the office, the office and the customer, or the office and the Service Provider running the ticket's route. */
 export const TICKET_VISIBILITIES = ["internal", "customer", "service-provider"] as const
 /** What an Alert is about: the prototype's six condition types, verbatim as tokens. */

@@ -39,7 +39,9 @@
 // list's "Mine" compares with is `/me`'s account, a server id.
 import type { FlatPoint } from "@waste/contracts/geojson"
 import type { EvidenceProof, StopEvidence, Ticket, TicketDetail, TicketEvent, TicketEvidence, TicketLinks, TicketNames } from "@waste/contracts/tickets"
+import { aheadOfClock } from "@waste/domain/execution/commands"
 import { slaStateOf, type SlaState } from "@waste/domain/resolution/sla"
+import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
 import { isBillableResolution, OFFICE_TICKET_SOURCES, TICKET_COMMANDS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_VISIBILITIES, type TicketCommand, type TicketResolution, type TicketStatus } from "@waste/domain/resolution/vocabulary"
 
@@ -53,7 +55,7 @@ import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD
 import { command, create, get, listAll, patch } from "../client"
 import { patchOf, said, type Client, type CommandInput, type MappingContext, type RecordAction, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, ofKind, statusLabel, statusToken, typed, type LocalRefusal } from "@/lib/records/fields"
-import { ASSIGNEE_ACCOUNT_KEY, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_NUMBER_FACT, TICKET_SLA_FACT, TICKETS_MODULE } from "@/lib/data/tickets"
+import { ASSIGNEE_ACCOUNT_KEY, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_LABELS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, TICKETS_MODULE } from "@/lib/data/tickets"
 import { projectTimezoneOf } from "./clock"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
@@ -294,6 +296,8 @@ export function toTicketCreateBody(record: BusinessRecord, context: MappingConte
   const timezone = projectTimezoneOf(record, context)
   const occurredAt = instantIn(record, "occurredAt", timezone, A_TIME)
   if (isLocalRefusal(occurredAt)) return occurredAt
+  // A case is recorded once it has happened (#767): the API's bound, its skew allowed, told in its words.
+  if (occurredAt !== undefined && aheadOfClock(new Date(occurredAt), context.now ?? new Date())) return refusal("occurredAt", OCCURRED_NOT_AHEAD)
   const dueAt = instantIn(record, "dueAt", timezone, A_TIME)
   if (isLocalRefusal(dueAt)) return dueAt
   // Both on the project's clock as typed, so the wall-clock strings compare as the instants do.
@@ -397,7 +401,31 @@ function locationOf(record: BusinessRecord): FlatPoint | null | LocalRefusal {
   return point === undefined ? refusal(TICKET_LOCATION_FIELD, A_POINT) : point
 }
 
-/** `PATCH /tickets/:id`: what moved of the case's own fields, its team and its point among them — never the status, the assignee, the source or the links. */
+/**
+ * The links an edit moved (#767): each whose web id differs, by server id, null where it was cleared; a link left as
+ * it was is never resolved, so a row the role cannot load stays as the ticket names it. Null where none moved. A stop
+ * picked on another route than the one the edit leaves is refused here as the API would.
+ */
+function linksPatch(before: BusinessRecord, after: BusinessRecord, context: MappingContext): Record<string, string | null> | null | LocalRefusal {
+  const links: Record<string, string | null> = {}
+  for (const [key, prefix, fact, owns] of OFFICE_TICKET_LINKS) {
+    const was = typed(before, key) ?? NO_ONE
+    const is = typed(after, key) ?? NO_ONE
+    if (was === is) continue
+    const serverId = linkOf(after, key, prefix, fact, owns, context)
+    if (isLocalRefusal(serverId)) return serverId
+    links[key] = serverId ?? null
+  }
+  if (typeof links.pickupId === "string") {
+    const stopRouteId = routeOfStop(links.pickupId, context)
+    const routeWebId = typed(after, "routeId")
+    const routeId = routeWebId === undefined || routeWebId === NO_ONE ? undefined : referencedServerId(routeWebId, "route", context, { owns: routeAdapter.owns })
+    if (routeId === undefined || (stopRouteId !== undefined && stopRouteId !== routeId)) return refusal("pickupId", "Pick a stop on the ticket's route")
+  }
+  return Object.keys(links).length === 0 ? null : links
+}
+
+/** `PATCH /tickets/:id`: what moved of the case's own fields, its team, its point and its links among them — never the status, the assignee or the source. */
 export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord, context: MappingContext): unknown | null | LocalRefusal {
   for (const [key, tokens, sentence] of [
     ["kind", TICKET_KINDS, KIND_SENTENCE],
@@ -438,8 +466,10 @@ export function toTicketPatchBody(before: BusinessRecord, after: BusinessRecord,
   })
   // The values the edit moved, merged by the API into the ones the ticket holds.
   const fieldValues = fieldValuesPatch(before, after)
-  if (fields === null && fieldValues === null) return null
-  return { ...(fields ?? {}), ...(fieldValues === null ? {} : { fieldValues }) }
+  const links = linksPatch(before, after, context)
+  if (isLocalRefusal(links)) return links
+  if (fields === null && fieldValues === null && links === null) return null
+  return { ...(fields ?? {}), ...(fieldValues === null ? {} : { fieldValues }), ...(links === null ? {} : { links }) }
 }
 
 // Each command answers the ticket as it now stands, which replaces the row;
@@ -544,6 +574,52 @@ export function commentOnTicket(sendAction: SendAction, recordId: string, input:
   return sendAction(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId, recordId, COMMENT_ON_TICKET, input, options) as Promise<ActionOutcome<TicketEvent>>
 }
 
+/** What an edit's row names each field it moved by (#767): the details' and the forms' words; a custom field by its label, which the caller knows. */
+const EDITED_FIELD_LABELS: Readonly<Record<string, string>> = {
+  subject: "Subject",
+  description: "Description",
+  kind: "Kind",
+  ticketTypeId: "Type",
+  priority: "Priority",
+  dueAt: "Due",
+  teamId: "Team",
+  location: "Location",
+  ...Object.fromEntries(TICKET_LINKS.map(([key, , fact]) => [key, fact])),
+}
+
+/** The fields an edit's row names a row by its id: each one's name is the API's, by id, in the read's `names`. */
+const EDITED_IDS = new Set(["ticketTypeId", "teamId", ...TICKET_LINKS.map(([key]) => key)])
+
+/** How an edit's row is read: the name of a row by id, an instant on the project's clock, a custom field's label by its key. */
+export type EditedReading = { nameOf: (serverId: string) => string | undefined; at: (iso: string) => string; fieldLabel: (key: string) => string | undefined }
+
+/** One value an edit moved, as a person reads it: none as "None", a row by its name, a token in words, an instant on the project's clock, a point latitude first. */
+function editedValue(field: string, value: unknown, reading: EditedReading): string {
+  if (value === null || value === undefined || value === "") return "None"
+  if (typeof value === "string") {
+    if (EDITED_IDS.has(field)) return reading.nameOf(value) ?? "—"
+    if (field === "dueAt") return reading.at(value)
+    if (field === "kind" || field === "priority") return statusLabel(value)
+    return value
+  }
+  if (field === "location" && typeof value === "object") return pointText(value as FlatPoint)
+  if (typeof value === "boolean") return value ? "Yes" : "No"
+  return typeof value === "number" ? String(value) : JSON.stringify(value)
+}
+
+/**
+ * What an edit moved (#767), a line a field, in the order the row names them: `Priority: None → High`, a row by its
+ * name, the due on the project's clock. The description's words are long, so it is said to have changed.
+ */
+export function editedLines(changes: TicketEvent["changes"], reading: EditedReading): string[] {
+  return Object.entries(changes ?? {}).map(([field, [before, after]]) => {
+    const custom = field.startsWith("fieldValues.") ? field.slice("fieldValues.".length) : undefined
+    const label = custom === undefined ? (EDITED_FIELD_LABELS[field] ?? field) : (reading.fieldLabel(custom) ?? custom)
+    if (field === "description") return `${label} changed`
+    return `${label}: ${editedValue(field, before, reading)} → ${editedValue(field, after, reading)}`
+  })
+}
+
 /** The ticket as its own read gives it: its history in recording order and the alerts naming it. */
 export function ticketDetail(client: Client, serverId: string): Promise<TicketDetail> {
   return get<TicketDetail>(client, `/tickets/${serverId}`)
@@ -583,6 +659,8 @@ export const evidencePlace = (location: StopEvidence["location"]): string => (lo
 
 export const ticketAdapter: ResourceAdapter<TicketAnswered> = {
   prefix: TICKET_PREFIX,
+  // A refusal names the form's field (#767): `Occurred: …`, a link by its picker's label.
+  labels: TICKET_LABELS,
   owns: isTicketRecord,
   // Open, in progress, pending, on hold, completed and rejected move by the commands alone.
   statuses: undefined,

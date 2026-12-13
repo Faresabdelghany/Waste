@@ -129,6 +129,8 @@ export type TicketEventDraft = {
   body: string | null
   visibility: TicketVisibility
   objectKey: string | null
+  /** On an edit (#767): each field it moved as `[before, after]`; absent or null on every other kind. */
+  changes?: Readonly<Record<string, readonly [unknown, unknown]>> | null
   /** The caller, or null for the consumer's rows. */
   recordedBy: string | null
   /** The outbox event a consumer's comment came from; null otherwise. */
@@ -157,6 +159,7 @@ export async function appendTicketEvent(tx: Tx, ticketRef: TicketRef, event: Tic
       body: event.body,
       visibility: event.visibility,
       objectKey: event.objectKey,
+      changes: event.changes ?? null,
       sourceEventId: event.sourceEventId,
       recordedBy: event.recordedBy,
     })
