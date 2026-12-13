@@ -32,7 +32,7 @@ const me = (grants: Me["role"]["grants"]): Me => ({
   user: { id: "01a0d2a4-a280-7005-8000-000000000001", email: "olivia.larsen@kystbyen.example", fullName: "Olivia Larsen", status: "active", allProjects: false, primaryAdministrator: false },
   company: { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" },
   role: { id: "01a0d2a4-a280-7004-8000-000000000001", key: null, name: "Customer desk", scope: "Company", system: false, grants },
-  projects: [{ id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" }],
+  projects: [{ id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday", "sunday"], holidayList: null }],
   serviceProvider: null,
   driver: null,
 })

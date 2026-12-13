@@ -74,7 +74,7 @@ import { SCHEME_EDIT_POLICY_LABELS } from "@/lib/prototype/route-schemes/creatio
 import type { Action } from "@waste/domain/access/modules"
 import { draftGroups } from "@/lib/prototype/route-schemes/draft"
 import { driverFormOptions } from "@/lib/data/driver-form-options"
-import { NO_HOLIDAY_LIST_LABEL, resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
+import { holidayListLabel, resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
 import { HOLIDAY_POLICY_LABELS } from "@waste/domain/planning/occurrences"
 import {
   schemeAttention,
@@ -242,12 +242,12 @@ import {
 } from "@/components/waste/scheme-create-flow"
 import { CollectionGroupsEditorDialog } from "@/components/waste/collection-groups-editor"
 import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
-import { useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
+import { useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useMeProjects, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf, waitingFirst } from "@/components/waste/commands/command-surfaces"
 import { failureSentence, isAccountRefusal } from "@/lib/api/problem"
 import { answered, writeGate } from "@/lib/api/records/write-gate"
-import { projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
+import { calendarProjectsOf, projectScopeOfMe, projectsForLabels } from "@/lib/api/records/me-projects"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
 import { CONTAINER_PLACE_MODULES } from "@/lib/api/records/container-places"
 import type { ServerModule } from "@/lib/api/records/adapter"
@@ -961,15 +961,18 @@ export function BusinessWorkspace({
     () => projectsForLabels(projectRecords, apiConfigured ? me?.projects : undefined),
     [projectRecords, apiConfigured, me],
   )
+  // The projects a scheme's calendar and clock are read from: the organisation's, and for a role that views none `/me`'s, which carry their timezone, weekend and holiday list's days (#777).
+  const meProjectRecords = useMeProjects()
+  const calendarProjects = useMemo(() => calendarProjectsOf(projectRecords, meProjectRecords), [projectRecords, meProjectRecords])
   // The day the quick scheme form's driver is held to their licence on (#178).
   const schemeLicenceDayOf = useCallback(
-    (values: BusinessFormValues) => quickSchemeLicenceDay(values, projectRecords, apiConfigured),
-    [apiConfigured, projectRecords],
+    (values: BusinessFormValues) => quickSchemeLicenceDay(values, calendarProjects, apiConfigured),
+    [apiConfigured, calendarProjects],
   )
   // The quick scheme form's "Next dates": the project's holidays under the form's policy (skip where unsaid), as generation decides them.
   const schemeRecurrenceCalendar = useCallback(
-    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, projectRecords, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
-    [moduleRecords, projectRecords],
+    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, calendarProjects, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
+    [moduleRecords, calendarProjects],
   )
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
@@ -3084,10 +3087,12 @@ export function BusinessWorkspace({
         ...(data.serviceType ? { "Service type": data.serviceType } : {}),
         // Holidays follow the project (holiday model 2026-09-16): its explicit list.
         "Holiday list":
-          resolveProjectCalendar(data.projectId, {
-            projects: recordsAt(ORGANISATION),
-            calendars: moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId),
-          }).list?.name ?? NO_HOLIDAY_LIST_LABEL,
+          holidayListLabel(
+            resolveProjectCalendar(data.projectId, {
+              projects: calendarProjects,
+              calendars: moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId),
+            }),
+          ),
         ...(recurrence ? { Recurrence: recurrenceSentence(recurrence) } : {}),
         ...(data.effectiveFrom
           ? {

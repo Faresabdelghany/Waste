@@ -7,10 +7,13 @@ import { generateOccurrences, occurrencePreview } from "@waste/domain/planning/o
 import { quickSchemeRecurrenceCalendar } from "../../../data/route-schemes"
 import {
   collectionDatesOf,
+  holidayListLabel,
   NO_HOLIDAY_LIST_LABEL,
   projectCalendarLabel,
   resolveProjectCalendar,
   schemeCalendarOf,
+  UNKNOWN_CALENDAR_LABEL,
+  UNKNOWN_CALENDAR_SENTENCE,
   weekendLabel,
 } from "../project-calendar"
 import { EGYPT_HOLIDAY_DATES, EGYPT_WEEKEND, calendarOf, sunToThu } from "./cairo-fixture"
@@ -121,9 +124,37 @@ describe("resolveProjectCalendar", () => {
       "saturday",
       "sunday",
     ])
+    assert.equal(resolveProjectCalendar("project-harbor", { projects, calendars }).known, true, "a project held that says nothing of its weekend rests on the default, told as its own")
+  })
+
+  // #777: a role that could not read the project was told "None on this project · Sat–Sun weekend".
+  test("a project the records do not hold has a calendar nobody knows, told as unknown and never as the defaults", () => {
     const unknown = resolveProjectCalendar("project-nowhere", { projects, calendars })
-    assert.deepEqual(unknown.weekend, ["saturday", "sunday"])
+    assert.equal(unknown.known, false)
     assert.equal(unknown.list, null)
+    assert.equal(holidayListLabel(unknown), UNKNOWN_CALENDAR_LABEL)
+    assert.equal(projectCalendarLabel(unknown), UNKNOWN_CALENDAR_SENTENCE)
+    assert.doesNotMatch(projectCalendarLabel(unknown), /Sat–Sun|None on this project/)
+    assert.equal(resolveProjectCalendar("project-nowhere", { projects: [], calendars: [] }).known, false, "nor with no project records at all")
+  })
+
+  test("a project that spells an empty weekend works every day, and is never handed the default (#744)", () => {
+    const everyDay = { ...projects[0], id: "project-every-day", submittedValues: { weekend: "" } } as BusinessRecord
+    assert.deepEqual(resolveProjectCalendar("project-every-day", { projects: [everyDay], calendars: [] }).weekend, [])
+  })
+
+  test("the days a project record carries itself date its list where no list record is held (`/me`'s, #777)", () => {
+    const carried = {
+      ...projects[0],
+      id: "project-carried",
+      submittedValues: { weekend: "friday, saturday", holidayList: "Egyptian public holidays", holidayDates: "2027-01-07, 2027-04-25", holidayNames: JSON.stringify({ "2027-04-25": "Sinai Liberation Day" }) },
+    } as BusinessRecord
+    const calendar = resolveProjectCalendar("project-carried", { projects: [carried], calendars: [] })
+    assert.equal(calendar.known, true)
+    assert.deepEqual(calendar.weekend, ["friday", "saturday"])
+    assert.equal(calendar.list?.name, "Egyptian public holidays")
+    assert.deepEqual([...(calendar.list?.dates.keys() ?? [])].sort(), ["2027-01-07", "2027-04-25"])
+    assert.equal(projectCalendarLabel(calendar), "Egyptian public holidays · Fri–Sat weekend")
   })
 
   test("weekendLabel", () => {
