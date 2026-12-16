@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 
-import { apiCommitOf, type Commits, DRIFT_INTERVAL_MS, DRIFT_TIMEOUT_MS, judge, onlyUnreleased, watchDrift, webCommitOf } from "../drift"
+import { apiCommitOf, type Commits, differenceBetween, DRIFT_INTERVAL_MS, DRIFT_TIMEOUT_MS, judge, noneTheWebs, onlyUnreleased, watchDrift, webCommitOf } from "../drift"
 
 const A = "a".repeat(40)
 const B = "b".repeat(40)
@@ -25,11 +26,54 @@ describe("the Pilot drift check", () => {
   test("judges equal commits, documentation-only differences, real differences and unreadable sides", async () => {
     const none = async () => null
     assert.equal((await judge({ web: { commit: A }, api: { commit: A } }, none)).same, true)
-    assert.equal((await judge({ web: { commit: A }, api: { commit: B } }, async () => ["README.md"])).same, true)
-    const drift = await judge({ web: { commit: A }, api: { commit: B } }, async () => ["apps/api/src/app.ts"])
+    assert.equal((await judge({ web: { commit: A }, api: { commit: B } }, async () => ({ files: ["README.md"], newer: A }))).same, true)
+    const drift = await judge({ web: { commit: A }, api: { commit: B } }, async () => ({ files: ["apps/web/app/page.tsx"], newer: B }))
     assert.deepEqual(drift, { same: false, line: `web runs ${A} but API runs ${B}` })
     assert.equal((await judge({ web: { commit: A }, api: { commit: B } }, none)).same, false)
     assert.match((await judge({ web: { problem: "down" }, api: { commit: B } }, none)).line, /cannot compare: web: down; API b{40}/)
+  })
+
+  test("takes a web behind the API by changes it is not built from as the same build, and an API behind by them as drift", async () => {
+    const commits: Commits = { web: { commit: A }, api: { commit: B } }
+    const migration = ["packages/db/migrations/0130_pgboss_row_security.sql", "packages/db/migrations/meta/_journal.json", "docs/x.md"]
+    assert.equal((await judge(commits, async () => ({ files: migration, newer: B }))).same, true)
+    assert.equal((await judge(commits, async () => ({ files: migration, newer: A }))).same, false, "the API is the one behind: its release never came")
+    for (const webs of ["apps/web/app/page.tsx", "packages/domain/src/ids.ts", "pnpm-lock.yaml"]) {
+      assert.equal((await judge(commits, async () => ({ files: [...migration, webs], newer: B }))).same, false, webs)
+    }
+  })
+
+  test("names as not the web's exactly the workspace packages the web does not depend on", () => {
+    const root = new URL("../../../../", import.meta.url)
+    const packages = new Map<string, { folder: string; needs: string[] }>()
+    for (const parent of ["apps", "packages"]) {
+      for (const name of readdirSync(new URL(parent, root))) {
+        const file = new URL(`${parent}/${name}/package.json`, root)
+        if (!existsSync(file)) continue
+        const manifest = JSON.parse(readFileSync(file, "utf8")) as { name: string; dependencies?: object; devDependencies?: object }
+        packages.set(manifest.name, { folder: `${parent}/${name}`, needs: Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }) })
+      }
+    }
+    const webs = new Set<string>()
+    const visit = (name: string) => {
+      const found = packages.get(name)
+      if (found === undefined || webs.has(found.folder)) return
+      webs.add(found.folder)
+      found.needs.forEach(visit)
+    }
+    const web = [...packages].find(([, { folder }]) => folder === "apps/web")
+    assert.ok(web)
+    visit(web[0])
+    for (const { folder } of packages.values()) assert.equal(noneTheWebs([`${folder}/src/file.ts`]), !webs.has(folder), folder)
+  })
+
+  test("reads which commit is newer, and both names of a moved file, off GitHub's comparison", async () => {
+    const moved = { status: "ahead", files: [{ filename: "apps/api/src/a.ts", previous_filename: "apps/web/lib/a.ts" }] }
+    const github = (answers: Record<string, unknown>) => ({ read: async <T,>(path: string) => answers[path] as T })
+    assert.deepEqual(await differenceBetween(github({ [`/compare/${A}...${B}`]: moved }), A, B), { files: ["apps/web/lib/a.ts", "apps/api/src/a.ts"], newer: B })
+    const behind = github({ [`/compare/${A}...${B}`]: { status: "behind", files: [] }, [`/compare/${B}...${A}`]: moved })
+    assert.equal((await differenceBetween(behind, A, B))?.newer, A)
+    assert.equal(await differenceBetween(github({ [`/compare/${A}...${B}`]: { status: "diverged", files: [] } }), A, B), null)
   })
 
   function clock() {
