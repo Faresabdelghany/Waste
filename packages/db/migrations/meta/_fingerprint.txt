@@ -18,14 +18,14 @@ membership wms_public member=<owner> grantor=supabase_admin admin=true inherit=f
 membership wms_public member=wms_api grantor=<owner> admin=false inherit=false set=true
 membership wms_worker member=<owner> grantor=<owner> admin=false inherit=true set=true
 membership wms_worker member=<owner> grantor=supabase_admin admin=true inherit=false set=false
-relation drizzle.__drizzle_migrations kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner>]
+relation drizzle.__drizzle_migrations kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner>]
 column drizzle.__drizzle_migrations 1 id integer not-null default=nextval('drizzle.__drizzle_migrations_id_seq'::regclass)
 column drizzle.__drizzle_migrations 2 hash text not-null
 column drizzle.__drizzle_migrations 3 created_at bigint
 constraint drizzle.__drizzle_migrations __drizzle_migrations_pkey PRIMARY KEY (id)
 index drizzle.__drizzle_migrations __drizzle_migrations_pkey CREATE UNIQUE INDEX __drizzle_migrations_pkey ON drizzle.__drizzle_migrations USING btree (id)
 relation drizzle.__drizzle_migrations_id_seq kind=sequence owner=<owner> persistence=p rls=false force-rls=false replica-identity=n sequence=integer start=1 increment=1 min=1 max=2147483647 cache=1 cycle=false owned-by=drizzle.__drizzle_migrations.id acl=[<owner>=SELECT,UPDATE,USAGE/<owner>]
-relation pgboss.bam kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+relation pgboss.bam kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.bam 1 id uuid not-null default=gen_random_uuid()
 column pgboss.bam 2 name text not-null
 column pgboss.bam 3 version integer not-null
@@ -39,7 +39,8 @@ column pgboss.bam 10 started_on timestamp with time zone
 column pgboss.bam 11 completed_on timestamp with time zone
 constraint pgboss.bam bam_pkey PRIMARY KEY (id)
 index pgboss.bam bam_pkey CREATE UNIQUE INDEX bam_pkey ON pgboss.bam USING btree (id)
-relation pgboss.job kind=partitioned-table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d partition-by=LIST (name) acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.bam bam_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.job kind=partitioned-table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d partition-by=LIST (name) acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.job 1 id uuid not-null default=gen_random_uuid()
 column pgboss.job 2 name text not-null
 column pgboss.job 3 priority integer not-null default=0
@@ -75,7 +76,8 @@ column pgboss.job 32 source_created_on timestamp with time zone
 column pgboss.job 33 source_retry_count integer
 constraint pgboss.job job_pkey PRIMARY KEY (name, id)
 index pgboss.job job_pkey CREATE UNIQUE INDEX job_pkey ON ONLY pgboss.job USING btree (name, id)
-relation pgboss.job_common kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d inherits=pgboss.job bound=DEFAULT acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.job job_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.job_common kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d inherits=pgboss.job bound=DEFAULT acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.job_common 1 id uuid not-null default=gen_random_uuid()
 column pgboss.job_common 2 name text not-null
 column pgboss.job_common 3 priority integer not-null default=0
@@ -124,7 +126,8 @@ index pgboss.job_common job_common_i7 CREATE INDEX job_common_i7 ON pgboss.job_c
 index pgboss.job_common job_common_i8 CREATE UNIQUE INDEX job_common_i8 ON pgboss.job_common USING btree (name, singleton_key) WHERE ((state = ANY (ARRAY['active'::pgboss.job_state, 'retry'::pgboss.job_state, 'failed'::pgboss.job_state])) AND (policy = 'key_strict_fifo'::text))
 index pgboss.job_common job_common_i9 CREATE INDEX job_common_i9 ON pgboss.job_common USING btree (name, id) WHERE (blocking AND (state = 'completed'::pgboss.job_state))
 index pgboss.job_common job_common_pkey CREATE UNIQUE INDEX job_common_pkey ON pgboss.job_common USING btree (name, id)
-relation pgboss.job_dependency kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.job_common job_common_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.job_dependency kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.job_dependency 1 child_name text not-null
 column pgboss.job_dependency 2 child_id uuid not-null
 column pgboss.job_dependency 3 parent_name text not-null
@@ -132,7 +135,8 @@ column pgboss.job_dependency 4 parent_id uuid not-null
 constraint pgboss.job_dependency job_dependency_pkey PRIMARY KEY (child_name, child_id, parent_name, parent_id)
 index pgboss.job_dependency job_dep_parent_idx CREATE INDEX job_dep_parent_idx ON pgboss.job_dependency USING btree (parent_name, parent_id)
 index pgboss.job_dependency job_dependency_pkey CREATE UNIQUE INDEX job_dependency_pkey ON pgboss.job_dependency USING btree (child_name, child_id, parent_name, parent_id)
-relation pgboss.queue kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.job_dependency job_dependency_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.queue kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.queue 1 name text not-null
 column pgboss.queue 2 policy text not-null
 column pgboss.queue 3 retry_limit integer not-null
@@ -165,7 +169,8 @@ constraint pgboss.queue queue_check CHECK ((dead_letter IS DISTINCT FROM name))
 constraint pgboss.queue queue_dead_letter_fkey FOREIGN KEY (dead_letter) REFERENCES pgboss.queue(name)
 constraint pgboss.queue queue_pkey PRIMARY KEY (name)
 index pgboss.queue queue_pkey CREATE UNIQUE INDEX queue_pkey ON pgboss.queue USING btree (name)
-relation pgboss.queue_stats kind=partitioned-table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d partition-by=RANGE (captured_on) acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.queue queue_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.queue_stats kind=partitioned-table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d partition-by=RANGE (captured_on) acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.queue_stats 1 id uuid not-null default=gen_random_uuid()
 column pgboss.queue_stats 2 name text not-null
 column pgboss.queue_stats 3 deferred_count integer not-null default=0
@@ -178,7 +183,8 @@ column pgboss.queue_stats 9 captured_on timestamp with time zone not-null defaul
 constraint pgboss.queue_stats queue_stats_pkey PRIMARY KEY (id, captured_on)
 index pgboss.queue_stats queue_stats_i1 CREATE INDEX queue_stats_i1 ON ONLY pgboss.queue_stats USING btree (name, captured_on DESC) INCLUDE (deferred_count, queued_count, ready_count, active_count, failed_count, total_count)
 index pgboss.queue_stats queue_stats_pkey CREATE UNIQUE INDEX queue_stats_pkey ON ONLY pgboss.queue_stats USING btree (id, captured_on)
-relation pgboss.schedule kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.queue_stats queue_stats_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.schedule kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.schedule 1 name text not-null
 column pgboss.schedule 2 key text not-null default=''::text
 column pgboss.schedule 3 kind text not-null default='cron'::text
@@ -193,7 +199,8 @@ constraint pgboss.schedule schedule_kind_check CHECK ((kind = ANY (ARRAY['cron':
 constraint pgboss.schedule schedule_name_fkey FOREIGN KEY (name) REFERENCES pgboss.queue(name) ON DELETE CASCADE
 constraint pgboss.schedule schedule_pkey PRIMARY KEY (name, key)
 index pgboss.schedule schedule_pkey CREATE UNIQUE INDEX schedule_pkey ON pgboss.schedule USING btree (name, key)
-relation pgboss.subscription kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.schedule schedule_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.subscription kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.subscription 1 event text not-null
 column pgboss.subscription 2 name text not-null
 column pgboss.subscription 3 created_on timestamp with time zone not-null default=now()
@@ -201,7 +208,8 @@ column pgboss.subscription 4 updated_on timestamp with time zone not-null defaul
 constraint pgboss.subscription subscription_name_fkey FOREIGN KEY (name) REFERENCES pgboss.queue(name) ON DELETE CASCADE
 constraint pgboss.subscription subscription_pkey PRIMARY KEY (event, name)
 index pgboss.subscription subscription_pkey CREATE UNIQUE INDEX subscription_pkey ON pgboss.subscription USING btree (event, name)
-relation pgboss.version kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.subscription subscription_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.version kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.version 1 version integer not-null
 column pgboss.version 2 cron_on timestamp with time zone
 column pgboss.version 3 bam_on timestamp with time zone
@@ -210,7 +218,8 @@ column pgboss.version 5 reindex_on timestamp with time zone
 column pgboss.version 6 monitor_backoff_on timestamp with time zone
 constraint pgboss.version version_pkey PRIMARY KEY (version)
 index pgboss.version version_pkey CREATE UNIQUE INDEX version_pkey ON pgboss.version USING btree (version)
-relation pgboss.warning kind=table owner=<owner> persistence=p rls=false force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
+policy pgboss.version version_api_access permissive ALL to=wms_api using=true check=true
+relation pgboss.warning kind=table owner=<owner> persistence=p rls=true force-rls=false replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
 column pgboss.warning 1 id uuid not-null default=gen_random_uuid()
 column pgboss.warning 2 type text not-null
 column pgboss.warning 3 message text not-null
@@ -219,6 +228,7 @@ column pgboss.warning 5 created_on timestamp with time zone not-null default=now
 constraint pgboss.warning warning_pkey PRIMARY KEY (id)
 index pgboss.warning warning_i1 CREATE INDEX warning_i1 ON pgboss.warning USING btree (created_on DESC)
 index pgboss.warning warning_pkey CREATE UNIQUE INDEX warning_pkey ON pgboss.warning USING btree (id)
+policy pgboss.warning warning_api_access permissive ALL to=wms_api using=true check=true
 relation wms.access_credential kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.access_credential 1 id uuid not-null default=wms.uuidv7()
 column wms.access_credential 2 company_id uuid not-null
@@ -5656,18 +5666,18 @@ index wms.weight_review weight_review_project_id_idx CREATE INDEX weight_review_
 index wms.weight_review weight_review_reviewed_by_idx CREATE INDEX weight_review_reviewed_by_idx ON wms.weight_review USING btree (company_id, reviewed_by)
 index wms.weight_review weight_review_unload_id_idx CREATE INDEX weight_review_unload_id_idx ON wms.weight_review USING btree (company_id, unload_id, id)
 policy wms.weight_review weight_review_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-function pgboss.create_queue(queue_name text, options jsonb) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:414394c97224574f14b2e4b1a2765a836c24faaba627ad33504e5fb8f6da8df4
-function pgboss.delete_queue(queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:39df331dbfb3c58c14251e93e087fa26c1dbb1417ce940d35757b374f521e377
-function pgboss.job_now() returns=timestamp with time zone kind=f language=sql volatility=s security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:3f827e651af737cc16b9094387f67010edb3eb7d4d7daf1b2a043d91e222d434
-function pgboss.job_table_format(command text, table_name text) returns=text kind=f language=sql volatility=i security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:8c810cd35be8b723a23ef85757404d25729d2f0e8f15c59d242915c135026800
-function pgboss.job_table_run(command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:484a8e6c2754ba95e846a8feb1a791701a4a79ff0eb2802c6d082b7bc98a43fe
-function pgboss.job_table_run_async(command_name text, version integer, command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:3eeb338c4219bc926b18e7dfa9bfed3fb6e379ede69deb8fda7ae338e562dfbc
+function pgboss.create_queue(queue_name text, options jsonb) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:47be538a3f3ac3cfacd4852436887718037758a5789017f51be2526e6847a7f1
+function pgboss.delete_queue(queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:123807604b305b121aeddb4f160557f317aa08ba54d122bede62b0899e70c57d
+function pgboss.job_now() returns=timestamp with time zone kind=f language=sql volatility=s security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:7ed8acb2a4ac418cfdf324f9bc0c78544ec35f414c234d34a87c70fcbb1e692a
+function pgboss.job_table_format(command text, table_name text) returns=text kind=f language=sql volatility=i security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:9d1fca8774fe42b8d2133893114938ceaf7a0d1c5bd430b704e64a47dcfe4fad
+function pgboss.job_table_run(command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:7cf0186c8f4ccc39cedcbe0abefe806e1ba147ce040cf39073891bef2f83dc49
+function pgboss.job_table_run_async(command_name text, version integer, command text, tbl_name text, queue_name text) returns=void kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path=pg_catalog, pgboss owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner> wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>] definition=sha256:2236cb84fa5c6009c1fb4f6bcc007cc3fbb897785acf8859b0e28974922bbb38
 function public.custom_access_token_hook(event jsonb) returns=jsonb kind=f language=plpgsql volatility=v security=definer leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> supabase_auth_admin=EXECUTE/<owner>] definition=sha256:d2997b9203b18391c2dfa80f77cda30a548d82f38cdb02afc15a8d9d7cd95bda
 function wms.audit_row() returns=trigger kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:521ebe2c73340116d37e978803ba229519004efaa7741c3ac63ced9091504c1e
-function wms.current_company_id() returns=uuid kind=f language=sql volatility=s security=invoker leakproof=false strict=false parallel=s config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:b71ab5ed9aa5b1a28d007d6cb4a610c9e359b9017dac1602e4f0cdec2c818345
+function wms.current_company_id() returns=uuid kind=f language=sql volatility=s security=invoker leakproof=false strict=false parallel=s config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:33fd72df718941770afacd1b270b6d6e1806f9fc96c85a91d47ba9ea637d3191
 function wms.login_is_one_kind() returns=trigger kind=f language=plpgsql volatility=v security=definer leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner>] definition=sha256:53ac6de22d5b5e0aaa35aa69be4c5631e4ede518516e7da45ceaffd9b0fa7a99
 function wms.touch_updated_at() returns=trigger kind=f language=plpgsql volatility=v security=invoker leakproof=false strict=false parallel=u config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:c0ce23ad4411c35b23ddcac383c7968118296a4552277c22e9ac0e9a1eb826a1
-function wms.uuidv7() returns=uuid kind=f language=sql volatility=v security=invoker leakproof=false strict=false parallel=s config=none owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:2c0a2510199d1c6b9609fd581f967fe015e01ece2e0fa7727479fe55a93a557f
+function wms.uuidv7() returns=uuid kind=f language=sql volatility=v security=invoker leakproof=false strict=false parallel=s config=search_path="" owner=<owner> acl=[<owner>=EXECUTE/<owner> PUBLIC=EXECUTE/<owner>] definition=sha256:ac646ff4426882035cadab33bac94b102219935c850fce2173c95d1644400b23
 type pgboss.job_state kind=e labels=created,retry,active,completed,cancelled,failed owner=<owner> acl=[<owner>=USAGE/<owner> PUBLIC=USAGE/<owner>]
 default-acl pgboss functions for=<owner> acl=[wms_api=EXECUTE/<owner> wms_worker=EXECUTE/<owner>]
 default-acl pgboss tables for=<owner> acl=[wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=DELETE,INSERT,SELECT,UPDATE/<owner>]
@@ -5803,4 +5813,5 @@ journal 1797067623036 3ecba0ce7068248bd255462ed6d5d12277a184b00b4dd300099eb6e03a
 journal 1797106521868 82a5d54f7f28e196043659a2dfb023294d044daec218058f1497cb15136c2efd
 journal 1797140923333 22a2c9103bd547d35c3b180b87c24ff4e8e8091a2fde3b52256aa90a2ff7e95d
 journal 1797143092816 af4aa0c4f0f62221cc7ade5ab70ac9ffd6554086450998b9191c5431c606eb2f
+journal 1797423431856 8f51af965f22dc7268e2481acae52b7061ed811fbd765f7c299d8f92290ddfc1
 pgboss-version 42
