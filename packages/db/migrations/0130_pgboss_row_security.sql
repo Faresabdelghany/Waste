@@ -1,6 +1,6 @@
 -- Row-level security on the drizzle journal and pg-boss's tables, and a pinned
--- search path on the wms and pg-boss functions: run by hand on the Pilot on
--- 2026-12-16, kept here so every database has them. Every statement may run
+-- search path on pg-boss's functions: run by hand on the Pilot on 2026-12-16,
+-- kept here so every database has them. Every statement may run
 -- again over a database that already carries it, and passes over a table or a
 -- function that is not there.
 --
@@ -50,14 +50,17 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- Postgres has no ALTER FUNCTION IF EXISTS, so each is looked up first.
+-- Postgres has no ALTER FUNCTION IF EXISTS, so each is looked up first. The two
+-- wms functions were given a search path on the Pilot by hand too, and it is
+-- taken off again: their BEGIN ATOMIC bodies bind names at creation, and a SQL
+-- function with a SET clause never inlines (0001).
 DO $$
 DECLARE
   signature text;
 BEGIN
   FOREACH signature IN ARRAY ARRAY['wms.uuidv7()', 'wms.current_company_id()'] LOOP
     IF to_regprocedure(signature) IS NOT NULL THEN
-      EXECUTE format('ALTER FUNCTION %s SET search_path = %L', to_regprocedure(signature), '');
+      EXECUTE format('ALTER FUNCTION %s RESET search_path', to_regprocedure(signature));
     END IF;
   END LOOP;
   FOREACH signature IN ARRAY ARRAY[
