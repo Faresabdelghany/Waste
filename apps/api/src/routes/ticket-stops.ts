@@ -16,10 +16,11 @@
 // driver's completion and the office's correction to completed service the
 // ticket, a correction away from completed comments on it. Misses reach it
 // through Resolution's consumer.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Tx } from "@waste/db/client"
 import { bookTicket as bookTicketStop, plannedStopAnswering } from "@waste/db/commands/ticket-stops"
 import { ticket } from "@waste/db/schema/resolution"
-import { answeredAlready, bookedFor, notAnsweredBy, onlyAnOpenTicket, servicesAnswering, stopMismatch } from "@waste/domain/resolution/ticket-stops"
+import { answeredAlready, aPointToClear, bookedFor, notAnsweredBy, onlyAnOpenTicket, servicesAnswering, stopMismatch } from "@waste/domain/resolution/ticket-stops"
 import type { PickupService } from "@waste/domain/execution/vocabulary"
 import { OPEN_TICKET_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { and, eq } from "drizzle-orm"
@@ -56,6 +57,17 @@ export async function requireTicketForStop(tx: Tx, principal: Principal, scope: 
   const onItsContainer = stopMismatch({ containerId: row.containerId, propertyId: null, sharedCollectionPointId: null }, { ...stop, propertyId: null, sharedCollectionPointId: null })
   if (onItsContainer !== undefined) throw invalidRequest("body", [onItsContainer])
   return row
+}
+
+/**
+ * The point a clearance stands at (M12 of #293): its fly-tipping ticket's
+ * location, copied onto the stop as it is booked, so the stop keeps the point
+ * it was driven to whatever the ticket says later. A ticket with none is a
+ * 409: the point is the ticket's to set first.
+ */
+export function pointToClear(row: TicketRow): FlatPoint {
+  if (row.location === null) throw problem(409, { detail: aPointToClear(ticketLabelOf(row)) })
+  return row.location as FlatPoint
 }
 
 /**

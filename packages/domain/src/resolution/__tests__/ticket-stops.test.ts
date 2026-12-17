@@ -5,13 +5,14 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { TICKET_KINDS } from "../vocabulary"
-import { answeredAlready, bookedFor, correctedAway, isStopTicketKind, notAnsweredBy, onlyAnOpenTicket, servedAfterClose, servicedBy, servicesAnswering, stopCorrected, stopMismatch, stopMissed } from "../ticket-stops"
+import { answeredAlready, aPointToClear, bookedFor, correctedAway, isStopTicketKind, notAnsweredBy, onlyAnOpenTicket, servedAfterClose, servicedBy, servicesAnswering, stopCorrected, stopMismatch, stopMissed } from "../ticket-stops"
 
 const stop = { position: 4, route: "RC-1042" }
 
 describe("the tickets a stop answers", () => {
-  test("a container request by a delivery, an overflow by an emptying, a defective container by a repair or a swap; no other kind", () => {
-    assert.deepEqual(TICKET_KINDS.filter(isStopTicketKind), ["overflow", "container-request", "container-defect"])
+  test("a container request by a delivery, an overflow by an emptying, a defective container by a repair or a swap, fly-tipping by a clearance; no other kind", () => {
+    assert.deepEqual(TICKET_KINDS.filter(isStopTicketKind), ["overflow", "container-request", "container-defect", "fly-tipping"])
+    assert.deepEqual(servicesAnswering("fly-tipping"), ["clear"])
     assert.deepEqual(servicesAnswering("container-request"), ["deliver"])
     assert.deepEqual(servicesAnswering("overflow"), ["empty"])
     assert.deepEqual(servicesAnswering("container-defect"), ["repair", "swap"])
@@ -23,6 +24,8 @@ describe("the tickets a stop answers", () => {
     assert.equal(notAnsweredBy("container-defect", "deliver"), "A container defect is answered by a repair or a swap, not a delivery")
     assert.equal(notAnsweredBy("overflow", "wash"), "An overflow is answered by an emptying, not a wash")
     assert.equal(notAnsweredBy("complaint", "empty"), "A complaint is not answered by a stop")
+    assert.equal(notAnsweredBy("fly-tipping", "empty"), "A fly-tipping ticket is answered by a clearance, not an emptying")
+    assert.equal(notAnsweredBy("overflow", "clear"), "An overflow is answered by an emptying, not a clearance")
   })
 })
 
@@ -38,6 +41,12 @@ describe("a stop held to what its ticket is about", () => {
     assert.deepEqual(stopMismatch(ticket, { service: "repair", containerId: "bin-2", propertyId: "parkvej", sharedCollectionPointId: null }), { path: "containerId", message: "Name the container the ticket is about" })
     assert.equal(stopMismatch(ticket, { service: "swap", containerId: "bin-1", propertyId: "parkvej", sharedCollectionPointId: null }), undefined)
     assert.equal(stopMismatch(ticket, { service: "deliver", containerId: "bin-9", propertyId: "parkvej", sharedCollectionPointId: null }), undefined)
+  })
+
+  test("a clearance stands at its ticket's point, so no place of its own is held to the ticket's (M12 of #293)", () => {
+    const ticket = { containerId: null, propertyId: "parkvej", sharedCollectionPointId: null }
+    assert.equal(stopMismatch(ticket, { service: "clear", containerId: null, propertyId: null, sharedCollectionPointId: null }), undefined)
+    assert.equal(aPointToClear("T-8831"), "Ticket T-8831 has no location; set the point to clear before booking a clearance")
   })
 
   test("a ticket's place is the stop's: a delivery's by its subscription, a container's by its placement, an address-only stop's by its own", () => {

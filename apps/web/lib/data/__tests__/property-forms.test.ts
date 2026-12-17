@@ -28,6 +28,7 @@ import {
   SHARED_POINT_EDIT_FORM,
   SHARED_POINT_FORM,
   updatedRecord,
+  pointTakesNewPlacements,
 } from "../properties"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
@@ -124,5 +125,11 @@ describe("the shared collection point form on the Pilot", () => {
     assert.equal(made.status, "Draft")
     const body = sharedPointAdapter.toCreateBody?.(made, context)
     assert.ok(SharedCollectionPointCreate.safeParse(body).success, JSON.stringify(body))
+  })
+})
+
+describe("a point offered to a new placement", () => {
+  test("is open or restricted: a draft or a closed point refuses a new reference", () => {
+    assert.deepEqual(["Draft", "Open", "Restricted", "Closed"].map((status) => pointTakesNewPlacements({ status })), [false, true, true, false])
   })
 })

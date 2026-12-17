@@ -7,7 +7,8 @@ import { describe, test } from "node:test"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
 
 import type { Grants } from "@/lib/modules/grants"
-import { afterSignIn, carriesNext, gateOf, landingOf, returnPath, signInTarget, type GateState } from "../landing"
+import { navItems } from "@/lib/data/sidebar"
+import { afterSignIn, carriesNext, gateOf, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const DRIVER = { driver: { id: "01a0d2a4-a280-7019-8000-000000000001" }, serviceProvider: null }
@@ -53,6 +54,13 @@ describe("the landing", () => {
   test("an office account whose role views nothing anywhere lands on operations, which says so", () => {
     assert.equal(landingOf({ ...OFFICE, role: { key: null, grants: [] } }), "/operate")
     assert.equal(landingOf({ ...OFFICE, role: { key: null, grants: [{ moduleKey: "configure.access", actions: ["view"] }] } }), "/operate")
+  })
+
+  test("an account of the Driver role lands on the driver's app before a Driver names its Login, where the app says why; a provider's comes to its workspace first", () => {
+    const driverRole = { role: { key: "driver", grants: SYSTEM_ROLES.find((role) => role.key === "driver")?.grants ?? [] } }
+    assert.equal(landingOf({ ...OFFICE, ...driverRole }), "/driver")
+    assert.equal(landingOf({ ...DRIVER, ...driverRole }), "/driver")
+    assert.equal(landingOf({ ...PROVIDER, ...driverRole }), "/service-provider-workspace")
   })
 
   test("a provider's driver is a driver first: the phone is where the work is", () => {
@@ -152,5 +160,82 @@ describe("the sign-in gate", () => {
     assert.equal(carriesNext({ reason: "expired" }), true)
     assert.equal(carriesNext({ reason: "signed-out" }), false)
     assert.equal(carriesNext({ reason: "refused", detail: "No active account in this company is bound to this login", by: "api" }), false)
+  })
+})
+
+describe("the sidebar's pages", () => {
+  const shown = (grants: Parameters<typeof viewsNavItem>[0]) => navItems.filter(viewsNavItem(grants)).map((item) => item.href)
+  const seeded = (key: SystemRoleKey) => SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? []
+
+  test("are every page where nothing holds the account back: fixture mode's office, or while /me is unread", () => {
+    assert.deepEqual(shown(null), navItems.map((item) => item.href))
+  })
+
+  test("are only those a role views anything on, by the landing's own reading", () => {
+    assert.deepEqual(shown(seeded("company-administrator")), navItems.map((item) => item.href))
+    assert.deepEqual(shown(seeded("dispatcher")), ["/performance", "/tickets", "/route-studio", "/fleet", "/customers"])
+    assert.deepEqual(shown([{ moduleKey: "fleet.vehicles", actions: ["view"] }]), ["/fleet"])
+    // The Driver App is no office page, so the Driver role is offered none.
+    assert.deepEqual(shown(seeded("driver")), [])
+    assert.deepEqual(shown([]), [])
+  })
+
+  test("the landing is always among them where it is not operations' own refusal", () => {
+    for (const role of SYSTEM_ROLES) {
+      const landing = landingOf({ ...OFFICE, role: { key: null, grants: role.grants } })
+      const pages = navItems.filter(viewsNavItem(role.grants))
+      assert.ok(pages.length === 0 ? landing === "/operate" : pages.some((item) => item.paths.includes(landing)), `${role.key} lands on ${landing}, one of ${pages.map((item) => item.href).join(", ")}`)
+    }
+  })
+})
+
+describe("a Service Provider's account on a page not its own (#704)", () => {
+  test("is sent to its workspace from any office page", () => {
+    for (const page of ["/operate", "/performance", "/customers", "/route-studio", "/plan", "/commercial", "/driver"]) {
+      assert.equal(landingRedirectOf(PROVIDER, page), "/service-provider-workspace", page)
+    }
+  })
+
+  test("stays on its workspace, its settings, /login and the public pages", () => {
+    for (const page of ["/service-provider-workspace", "/service-provider-workspace/team", "/settings", "/login", "/p/kystbyen/calendar"]) {
+      assert.equal(landingRedirectOf(PROVIDER, page), null, page)
+    }
+    assert.equal(landingRedirectOf(PROVIDER, "/service-provider-workspace-x"), "/service-provider-workspace", "a page merely named like it is not its own")
+  })
+
+  test("never moves the office, a provider's driver, or anyone before /me has answered", () => {
+    assert.equal(landingRedirectOf(OFFICE, "/operate"), null)
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/driver"), null)
+    assert.equal(landingRedirectOf(null, "/operate"), null)
+  })
+})
+
+describe("an account that lands on the Driver App, on a page not its own (#710)", () => {
+  const DRIVER_ROLE_ACCOUNT = { ...OFFICE, role: { key: "driver" as const, grants: SYSTEM_ROLES.find((role) => role.key === "driver")?.grants ?? [] } }
+  const OFFICE_PAGES = ["/operate", "/performance", "/customers", "/routes", "/route-studio", "/plan", "/commercial", "/settings", "/templates", "/service-provider-workspace"]
+
+  test("is sent to the Driver App from any office page: a driver, and an account of the Driver role before a Driver names its Login", () => {
+    for (const account of [DRIVER, DRIVER_ROLE_ACCOUNT]) {
+      for (const page of OFFICE_PAGES) assert.equal(landingRedirectOf(account, page), "/driver", page)
+    }
+  })
+
+  test("stays on the Driver App, /login and the public pages", () => {
+    for (const account of [DRIVER, DRIVER_ROLE_ACCOUNT]) {
+      for (const page of ["/driver", "/driver/routes/route-1", "/login", "/p/kystbyen/calendar"]) assert.equal(landingRedirectOf(account, page), null, page)
+    }
+    assert.equal(landingRedirectOf(DRIVER, "/driver-x"), "/driver", "a page merely named like it is not its own")
+  })
+
+  test("a provider's driver is a driver first, and keeps its provider's workspace", () => {
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/customers"), "/driver")
+    assert.equal(landingRedirectOf(PROVIDERS_DRIVER, "/service-provider-workspace"), null)
+  })
+
+  test("never moves an office role", () => {
+    for (const key of ["company-administrator", "dispatcher", "route-planner"] as const) {
+      const account = { ...OFFICE, role: { key, grants: SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? [] } }
+      assert.equal(landingRedirectOf(account, "/routes"), null, key)
+    }
   })
 })

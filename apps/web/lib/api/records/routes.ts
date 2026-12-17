@@ -52,15 +52,23 @@
 import type { DriverCommandReceipt } from "@waste/contracts/driver-commands"
 import type { PickupDetail } from "@waste/contracts/pickups"
 import type { OptimiseAnswer, Plan } from "@waste/contracts/plans"
-import type { Route, RouteBalanceApply, RouteBalanceDay, RouteBalancePreview, RouteBalanceResult, RouteDayLoad, RouteDetail, RouteDispatchResults, RouteShift, RouteWorkload } from "@waste/contracts/routes"
+import type { Route, RouteBalanceApply, RouteBalanceDay, RouteBalancePreview, RouteBalanceResult, RouteDayLoad, RouteDetail, RouteDispatchResults, RoutePlaceNames, RouteShift, RouteWorkload } from "@waste/contracts/routes"
 import { A_WORK_ORDER_OF_A_CONTAINER } from "@waste/domain/execution/office-stops"
 import { DISPATCH_MANY_MAX } from "@waste/domain/execution/routes"
 import { OFFICE_CANCEL_REASON_CODES, OFFICE_STOP_SERVICES, type OfficeStopService } from "@waste/domain/execution/vocabulary"
 import { BOOKED_WITH, type BookedField } from "@waste/domain/execution/work-orders"
+import { carriesFraction, fractionsCarried, noCompartmentFor } from "@waste/domain/resources/fleet-fit"
+import { combinationOf, isLicenceClassToken, licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
+import type { LicenceClass } from "@waste/domain/resources/vocabulary"
+import { THE_OPERATING_DATE } from "@waste/domain/execution/commands"
+import { isIsoDate } from "@waste/domain/days"
+import { departureOf, fitsShift, shiftFit, type DriverShift, type ShiftFit } from "@waste/domain/execution/shift"
+import { loadsWaste } from "@waste/domain/execution/workload"
 import type { PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 import { masterDataKindOf } from "@/lib/data/master-data"
 import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
@@ -70,14 +78,15 @@ import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CO
 import { command, create, get, listAll, put } from "../client"
 import { said, type Client, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { hasPrefix, isLocalRefusal, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
+import { hasPrefix, isLocalRefusal, NAME_AWAITED, NAME_UNKNOWN, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
 import { FLEET_AND_DEPOT_PICKS } from "./allocations"
 import { shownOn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
+import { compartmentsOfRecord } from "./fleet"
 import { serviceProviderAdapter } from "./organisation"
 import { projectServerIdOf, referenced, refusal, unloadingStationAdapter, warehouseAdapter } from "./places"
 import { nameVia, referencedServerId, webIdVia, type ReferenceRule } from "./references"
-import { shiftFact } from "./time-windows"
+import { shiftFact, shiftOf } from "./time-windows"
 
 /**
  * How far back the routes and their stops are read: a window from this many
@@ -128,8 +137,26 @@ const SCHEME_PREFIX = "scheme"
 const GROUP_PREFIX = "group"
 const PICKUP_PREFIX = "pickup"
 
-/** A route as a read may carry it: the list's and the detail's with the active Plan and the workload (O10 of #290), the live read's with the Plan alone. */
-type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift }
+/** A route as a read may carry it: the list's and the detail's with the active Plan and the workload (O10 of #290), the live read's with the Plan alone; every read's with its places' names (#760), a command's `Route` without them. */
+type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift } & Partial<RoutePlaceNames>
+
+/**
+ * A planned place as the route names it (#760): the places module's row
+ * where the store holds it, else the name the route's read carried — which
+ * every role that reads the route reads, the Dispatcher's, granted no places,
+ * too — or, on a `Route` a command answers without names, what the row it
+ * replaces said of the same place — else `unnamed`'s "…" or "—".
+ */
+function placeNamed(context: MappingContext, [fact, field, prefix]: readonly [string, string, string], serverId: string, carried: string | null | undefined): string {
+  const { webId, name, label } = referenced(context, prefix, serverId)
+  const replacing = context.replacing
+  const said = carried === undefined && replacing?.submittedValues?.[field] === webId ? replacing.facts[fact] : undefined
+  const kept = said === NAME_AWAITED || said === NAME_UNKNOWN ? undefined : said
+  return name ?? carried ?? kept ?? label
+}
+
+const DEPOT_FACT = ["Depot", "depotId", "depot"] as const
+const UNLOADING_FACT = ["Unloading", "unloadingStationId", "station"] as const
 
 /** "WH-24" for "WH-24 · CN 42 018": a vehicle as the fixtures and the map name it, its callsign; an id chip as it stands. */
 export const callsignOf = (name: string) => name.split(" · ")[0] ?? name
@@ -138,6 +165,73 @@ export const callsignOf = (name: string) => name.split(" · ")[0] ?? name
 export function assignmentOf(context: MappingContext, { driverId, vehicleId, trailerId }: { driverId: string | null; vehicleId: string | null; trailerId: string | null }): string | undefined {
   const parts = [driverId === null ? undefined : nameVia(context, "driver", driverId), ...[vehicleId, trailerId].map((id) => (id === null ? undefined : callsignOf(nameVia(context, "vehicle", id))))].filter(Boolean)
   return parts.length === 0 ? undefined : parts.join(" · ")
+}
+
+/** A stop as Assign's vehicle list reads it (#723): its service, its status and its fraction, by server id and by name. */
+type AssignStop = Pick<RouteDetail["pickups"][number], "service" | "status" | "wasteFractionId" | "wasteFractionName">
+
+/**
+ * Assign's vehicles over the route's open stops (#723): a vehicle with no
+ * compartment for a fraction an open stop that loads waste collects is listed
+ * disabled, its label saying why in the API's own words — the first rule
+ * `assign` refuses a vehicle by (`firstMisfit`, @waste/domain/resources/fleet-fit);
+ * a vehicle whose compartments name no fraction carries any. The vehicle the
+ * route has stays pickable, since leaving it is no move, and every option
+ * stands as it is until the route's stops are read.
+ */
+export function assignVehicleOptions(options: readonly BusinessFormOption[], vehicles: readonly BusinessRecord[], stops: readonly AssignStop[] | undefined, current?: string): BusinessFormOption[] {
+  if (stops === undefined) return [...options]
+  const collected = stops.filter((stop) => stop.status === "planned" && loadsWaste(stop))
+  if (collected.length === 0) return [...options]
+  const byId = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]))
+  return options.map((option) => {
+    const vehicle = byId.get(option.value)
+    if (vehicle === undefined || option.value === current) return option
+    const fractions = fractionsCarried(compartmentsOfRecord(vehicle))
+    const uncarried = collected.find((stop) => !carriesFraction(fractions, stop.wasteFractionId))
+    if (uncarried === undefined) return option
+    return { ...option, label: `${option.label} — ${noCompartmentFor(callsignOf(option.label), uncarried.wasteFractionName)}`, disabled: true }
+  })
+}
+
+/** A fleet record's licence class as the vocabulary's token (`CE` → `ce`), or undefined where it carries none the vocabulary knows. */
+function licenceClassOfRecord(record: BusinessRecord, key: string): LicenceClass | undefined {
+  const token = typed(record, key)?.toLowerCase()
+  return isLicenceClassToken(token) ? token : undefined
+}
+
+/**
+ * Assign's trailers for the driver and the vehicle the form names (#756): a
+ * trailer that raises the combination's class above what the driver holds
+ * on the operating date is listed disabled, its label saying why in the
+ * API's own words (`Omar Farouk needs a CE licence for CAI-OS1 with
+ * CAI-TR1`) — the rule `assign` refuses it by, `combinationOf` and
+ * `licenceRefusal` (@waste/domain/resources/licence). The driver and the
+ * vehicle are the form's where it has them, else the route's; nothing is
+ * judged while either is missing or unreadable, nor where the driver may not
+ * take the vehicle alone, which is the driver's refusal and not a trailer's.
+ */
+export function assignTrailerOptions(options: readonly BusinessFormOption[], fleet: { vehicles: readonly BusinessRecord[]; drivers: readonly BusinessRecord[] }, route: Pick<BusinessRecord, "submittedValues">, values: BusinessFormValues): BusinessFormOption[] {
+  const chosen = (key: string) => (typeof values[key] === "string" ? (values[key] as string) : typed(route, key))
+  const vehicle = fleet.vehicles.find((record) => record.id === chosen("vehicleId"))
+  const driver = fleet.drivers.find((record) => record.id === chosen("driverId"))
+  const day = typed(route, "operatingDate")
+  const vehicleClass = vehicle === undefined ? undefined : licenceClassOfRecord(vehicle, "requiredLicenceClass")
+  if (vehicle === undefined || driver === undefined || vehicleClass === undefined || day === undefined || !isIsoDate(day)) return [...options]
+  const expiry = typed(driver, "licenceExpiry")
+  const licence = { licenceClass: licenceClassOfRecord(driver, "licenceClass") ?? null, licenceExpiry: expiry !== undefined && isIsoDate(expiry) ? expiry : null }
+  if (licenceRefusal(licence, vehicleClass, day) !== undefined) return [...options]
+  const truck = { label: callsignOf(vehicle.name), requiredLicenceClass: vehicleClass }
+  const byId = new Map(fleet.vehicles.map((record) => [record.id, record]))
+  return options.map((option) => {
+    const trailer = byId.get(option.value)
+    const trailerClass = trailer === undefined ? undefined : licenceClassOfRecord(trailer, "requiredLicenceClass")
+    if (trailer === undefined || trailerClass === undefined) return option
+    const combination = combinationOf(truck, { label: callsignOf(trailer.name), requiredLicenceClass: trailerClass })
+    const refusal = licenceRefusal(licence, combination.requiredLicenceClass, day)
+    if (refusal === undefined) return option
+    return { ...option, label: `${option.label} — ${licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE)}`, disabled: true }
+  })
 }
 
 /** "3 stops", "1 stop", "2/3 stops" once any stop is decided: the map counts a route's stops off the first. */
@@ -158,6 +252,19 @@ const HOLD_RELEASED_BY = "Release hold; an edit of its scheme's start, depot or 
 /** Whether the office holds the route (#209): `release-hold` hands it back (#226). */
 export const isHeldRoute = (record: Pick<BusinessRecord, "submittedValues">): boolean => typeof record.submittedValues?.heldAt === "string" && record.submittedValues.heldAt !== ""
 
+/**
+ * The scheme as the row an answer replaces named it (#723): a command's
+ * answer, or the row read back, mapped while the store cannot name the
+ * scheme keeps the name and the planning area the row had, so the route's
+ * page does not lose its scheme line until the routes are read again.
+ */
+function schemeAsNamed(schemeServerId: string, replacing: BusinessRecord | undefined): { name: string; facts: Record<string, string> } | undefined {
+  const name = replacing?.facts["Route scheme"]
+  if (replacing === undefined || name === undefined || replacing.submittedValues?.schemeId !== webIdOf(SCHEME_PREFIX, schemeServerId)) return undefined
+  const area = replacing.facts.Area
+  return { name, facts: area === undefined ? {} : { "Planning area": area } }
+}
+
 export function toRouteRecord(route: RouteRead, context: MappingContext): RecordFields {
   const project = projectOf(route, context)
   const at = (instant: string | null) => (instant === null ? undefined : shownOn(instant, project.timezone))
@@ -165,14 +272,16 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const driver = route.planned.driverId === null ? undefined : nameVia(context, "driver", route.planned.driverId)
   const trailer = route.planned.trailerId === null ? undefined : callsignOf(nameVia(context, "vehicle", route.planned.trailerId))
   // The office's ad-hoc route (#111) names no scheme and no group.
-  const scheme = route.routeSchemeId === null ? undefined : context.resolve.byServerId(route.routeSchemeId)
+  const scheme = route.routeSchemeId === null ? undefined : (context.resolve.byServerId(route.routeSchemeId, SCHEME_PREFIX) ?? schemeAsNamed(route.routeSchemeId, context.replacing))
   // The route carries no area on the wire: it is filed under its scheme's, once the schemes are loaded (#177).
   const area = scheme?.facts["Planning area"]
+  // The project and the scheme are named once the store holds them, and said nowhere before: a Service Provider's account reads
+  // neither (it works in no project and reads no scheme), and an id chip in its Routes table is no name.
   const facts: Record<string, string> = {
-    Project: project.name ?? project.webId,
+    ...(project.name === undefined ? {} : { Project: project.name }),
     ...(area === undefined ? {} : { Area: area }),
     // An ad-hoc route says whose it is where a generated one names its scheme.
-    ...(route.routeSchemeId === null ? { Origin: MADE_BY_THE_OFFICE } : { "Route scheme": nameVia(context, SCHEME_PREFIX, route.routeSchemeId) }),
+    ...(route.routeSchemeId === null ? { Origin: MADE_BY_THE_OFFICE } : scheme === undefined ? {} : { "Route scheme": scheme.name }),
     "Service date": route.serviceDate,
     "Operating date": route.operatingDate,
   }
@@ -181,8 +290,8 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   if (driver !== undefined) facts.Driver = driver
   if (trailer !== undefined) facts.Trailer = trailer
   if (route.planned.serviceProviderId !== null) facts["Service provider"] = nameVia(context, "service-provider", route.planned.serviceProviderId)
-  if (route.planned.depotId !== null) facts.Depot = nameVia(context, "depot", route.planned.depotId)
-  if (route.planned.unloadingStationId !== null) facts.Unloading = nameVia(context, "station", route.planned.unloadingStationId)
+  if (route.planned.depotId !== null) facts.Depot = placeNamed(context, DEPOT_FACT, route.planned.depotId, route.depotName)
+  if (route.planned.unloadingStationId !== null) facts.Unloading = placeNamed(context, UNLOADING_FACT, route.planned.unloadingStationId, route.unloadingStationName)
   // The active Plan's measure, once it has one (O5 of #290): the road the route drives and how long it takes, the time at its stops added (O10).
   const plan = "activePlan" in route ? route.activePlan : undefined
   const workload = "workload" in route ? route.workload : undefined
@@ -217,7 +326,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const reference = (prefix: string, serverId: string | null) => (serverId === null ? "" : webIdVia(context, prefix, serverId))
   return {
     name: route.label,
-    context: [project.name ?? project.webId, area].filter(Boolean).join(" · "),
+    context: [project.name, area].filter(Boolean).join(" · "),
     status: statusLabel(route.status),
     owner: driver ?? "Unassigned",
     value: stopsValue(route.progress),
@@ -243,6 +352,8 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
       depotId: reference("depot", route.planned.depotId),
       unloadingStationId: reference("station", route.planned.unloadingStationId),
       status: route.status,
+      // The stops still to collect, which Dispatch asks about where there are none (#678).
+      openStops: String(route.progress.planned),
       cancelReasonCode: route.cancelReasonCode ?? "",
       heldAt: route.heldAt ?? "",
       ...("activePlan" in route ? { [ROUTE_ACTIVE_PLAN_KEY]: JSON.stringify(route.activePlan ?? null) } : {}),
@@ -476,6 +587,8 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   // An emptying is the API's default, so a body says a service only where it is a work order (O3 of #290).
   const service = said(input, "service") ?? "empty"
   if (!isOfficeStopService(service)) return refusal("service", "Book an emptying or one of the work orders offered")
+  // A clearance (M12 of #293) is booked from its fly-tipping ticket: it stands at the ticket's point and names the fraction it collects.
+  if (service === "clear") return clearanceBody(input, context)
   if (service !== "empty" && at !== STOP_AT_CONTAINER) return refusal("stopAt", A_WORK_ORDER_OF_A_CONTAINER)
   // The ticket the stop is booked to answer (O3c of #290), where Book a stop names one.
   const ticketWebId = said(input, "ticketId")
@@ -502,6 +615,19 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
   if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
   return withNote({ [field]: placeId, wasteFractionId })
+}
+
+/** A clearance's body (M12 of #293): its ticket and the fraction it collects, each by server id, and the note; no place, which the ticket's point gives. */
+function clearanceBody(input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
+  const ticketWebId = said(input, "ticketId")
+  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: hasPrefix("ticket") })
+  if (ticketId === undefined) return refusal("ticketId", "Book a clearance from its fly-tipping ticket")
+  const fraction = said(input, "wasteFractionId")
+  if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction the clearance collects")
+  const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
+  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+  const note = said(input, "note")
+  return { service: "clear", ticketId, wasteFractionId, ...(note === undefined ? {} : { note }) }
 }
 
 /** What an ad-hoc route may name beside its project and its day: everything an assign moves but the trailer and the service provider, which `RouteCreate` does not take, held as `assign` holds them. */
@@ -553,18 +679,65 @@ export const STOP_WARNING_SENTENCES: Readonly<Record<PlanStopWarning, string>> =
 }
 
 /**
+ * Where a planned day lies against a shift (#769), as a sentence: outside it
+ * where no minute of the work falls inside the shift, else how long before
+ * its start the work begins and how long past its end it runs — "Over
+ * shift" for work past the end alone — and within it otherwise.
+ */
+export function shiftFitWords(fit: ShiftFit, shift: Pick<DriverShift, "from" | "to">): string {
+  if (fit.outside) return `Outside the shift (${shift.from}–${shift.to})`
+  const early = fit.earlySeconds > 0 ? `Starts ${formatDuration(fit.earlySeconds)} before the shift` : undefined
+  if (fit.lateSeconds === 0) return early ?? "Within the shift"
+  return early === undefined ? `Over shift by ${formatDuration(fit.lateSeconds)}` : `${early} and runs ${formatDuration(fit.lateSeconds)} past its end`
+}
+
+/**
  * A route's day against its planned driver's shift (O14 of #290), as its
- * facts say it: the shift, and the server's over-shift verdict — within it,
- * or how far the planned day runs outside it — once a Plan is measured.
- * Neither for a driver without a shift on record.
+ * facts say it: the shift, and where the planned day lies against it —
+ * within it, outside it, starting before it or running past its end (#769)
+ * — once a Plan is measured. Neither for a driver without a shift on record.
  */
 export function shiftFacts(day: RouteShift): Record<string, string> {
   if (day.shift === null) return {}
   const facts: Record<string, string> = { Shift: shiftFact(day.shift) }
   if (day.overShiftSeconds === null || day.workSeconds === null) return facts
-  const planned = `${formatDuration(day.workSeconds)} of work from ${day.startsAt ?? day.shift.from}`
-  facts["Shift check"] = day.overShiftSeconds > 0 ? `Over shift by ${formatDuration(day.overShiftSeconds)}: ${planned}` : `Within the shift: ${planned}`
+  const startsAt = day.startsAt ?? day.shift.from
+  const fit = shiftFit(day.shift, startsAt, day.workSeconds)
+  facts["Shift check"] = `${shiftFitWords(fit, day.shift)}: ${formatDuration(day.workSeconds)} of work from ${startsAt}${fit.outside ? ` to ${fit.endsAt}` : ""}`
   return facts
+}
+
+/** How a shift misses a planned day, as Assign's driver picker says it after the shift: "outside", "ending 1 h 00 min into", "starting 30 min after"… */
+function shiftMissWords(fit: ShiftFit): string {
+  if (fit.outside) return "outside"
+  const parts = [fit.earlySeconds > 0 ? `starting ${formatDuration(fit.earlySeconds)} into` : undefined, fit.lateSeconds > 0 ? `ending ${formatDuration(fit.lateSeconds)} before the end of` : undefined]
+  return parts.filter((part) => part !== undefined).join(" and ")
+}
+
+/**
+ * Assign's drivers judged against the route's planned day (#769): a driver
+ * whose shift does not hold it is listed with why — `Omar Farouk — shift
+ * 14:00–22:00, outside the route's 07:00–09:29` — and stays selectable,
+ * since the shift's end is never a bound (the API plans such a route and
+ * tells it, `routeShift`) and the office may know better. The route leaves
+ * at its planned start, else the driver's shift's start, and works what its
+ * read measured less its driver's break, plus the picked driver's. Nothing
+ * is judged without a measured Plan, nor for a driver without a shift.
+ */
+export function assignDriverOptions(options: readonly BusinessFormOption[], drivers: readonly BusinessRecord[], route: Pick<BusinessRecord, "submittedValues">, day: RouteShift | undefined): BusinessFormOption[] {
+  if (day === undefined || day.workSeconds === null) return [...options]
+  const work = day.workSeconds - (day.shift?.breakMinutes ?? 0) * 60
+  const plannedStart = typed(route, "plannedStartTime") ?? null
+  const byId = new Map(drivers.map((driver) => [driver.id, driver]))
+  return options.map((option) => {
+    const driver = byId.get(option.value)
+    const shift = driver === undefined ? null : shiftOf(driver)
+    if (shift === null || isLocalRefusal(shift)) return option
+    const startsAt = departureOf(plannedStart, shift) ?? shift.from
+    const fit = shiftFit(shift, startsAt, work + (shift.breakMinutes ?? 0) * 60)
+    if (fitsShift(fit)) return option
+    return { ...option, label: `${option.label} — shift ${shift.from}–${shift.to}, ${shiftMissWords(fit)} the route's ${startsAt}–${fit.endsAt}` }
+  })
 }
 
 /**

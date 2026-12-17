@@ -16,18 +16,22 @@ import { createExternalStore, type ExternalStore } from "../../external-store"
 import { genericProblem, isAccountRefusal, problemOfError, type Problem } from "../problem"
 import { type CommandInput, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
+import { moduleSpecOf } from "@/lib/modules/manifest"
 import { withMeProjects, type MeProject } from "./me-projects"
 import { MODULES_WITHOUT_ME, SERVER_MODULES, serverModuleOf, viewableModules } from "./modules"
 import { organisationModule } from "./organisation"
 import {
   actOnRecord,
   adapterFor,
+  askedAgain,
   clocksRead,
   commandRecord,
   dayTurnRereads,
   readModuleInto,
   readsChanged,
   readSourcesNow,
+  remapModule,
+  READ_RETRY_DELAYS_MS,
   rereadRecord,
   rereadsOf,
   sameSources,
@@ -38,6 +42,8 @@ import {
   writeRecord,
   type ActionOutcome,
   type CommandOutcome,
+  type ModuleLists,
+  type ModuleState,
   type RereadOutcome,
   type SendAction,
   type ServerRecordsState,
@@ -105,6 +111,16 @@ export type RecordStoreState = {
   sessionSignal: ExternalStore<AbortSignal | null>
   /** Whether the session's load is still reading its modules: a module read again for what it read waits for it, since a module the load has yet to read may answer what the mapping missed. */
   loading: ExternalStore<boolean>
+  /**
+   * The modules the page in front of the person shows, by key, in the page's
+   * order, or none: the session's load reads them next (`loadSlots`, #707),
+   * so their lists do not wait for every module ahead of them in
+   * SERVER_MODULES. A list page names its own module; Map Planning names
+   * every module the map is drawn from. Set by the workspace
+   * (`useLoadFirst`); optional, so a context built without one reads in
+   * SERVER_MODULES' order.
+   */
+  loadFirst?: ExternalStore<readonly string[]>
 }
 
 export type RecordStoreContext = RecordStoreState & { notices: RecordStoreNotices }
@@ -121,7 +137,7 @@ export type RecordStore = RecordStoreContext & {
    * signed in; answers the stop, which aborts what is still out. See
    * `startSession`.
    */
-  startSession: (signedIn: boolean, loadMe: () => Promise<Me>) => () => void
+  startSession: (signedIn: boolean, loadMe: () => Promise<Me>, options?: SessionOptions) => () => void
   /** Reads a module again for what it read or the day it read; answers the stop. See `watchReads`. */
   watch: (options?: WatchOptions) => () => void
   /**
@@ -152,11 +168,12 @@ export function createRecordStore(notices: RecordStoreNotices): RecordStore {
     generation: createExternalStore(0),
     sessionSignal: createExternalStore<AbortSignal | null>(null),
     loading: createExternalStore(false),
+    loadFirst: createExternalStore<readonly string[]>([]),
     notices,
   }
   return {
     ...context,
-    startSession: (signedIn, loadMe) => startSession(context, signedIn, loadMe),
+    startSession: (signedIn, loadMe, options) => startSession(context, signedIn, loadMe, options),
     watch: (options) => watchReads(context, options),
     write: (workspaceId, moduleId, record, target, options) => write(context, workspaceId, moduleId, record, target, options),
     sendCommand: (workspaceId, moduleId, recordId, name, input) => sendCommand(context, workspaceId, moduleId, recordId, name, input),
@@ -181,9 +198,12 @@ function enqueue<T>(pending: Map<string, Promise<unknown>>, key: string, turn: (
   return next
 }
 
+/** A module as a person knows it: its label, never its key (`route-studio.weighbridge` is a name nobody outside the code knows, #679). */
+const moduleNameOf = (module: ServerModule): string => moduleSpecOf(module)?.label ?? "A list"
+
 /** A module's read the API refused or did not answer, told as the load tells it; the account's own refusal is /login's to say. */
-function reportRead(context: RecordStoreContext, key: string, problem: Problem) {
-  if (!isAccountRefusal(problem)) context.notices.refused(`${key} could not be read from the API`, problem)
+function reportRead(context: RecordStoreContext, module: ServerModule, problem: Problem) {
+  if (!isAccountRefusal(problem)) context.notices.refused(`${moduleNameOf(module)} could not be read from the API`, problem)
 }
 
 /**
@@ -193,8 +213,9 @@ function reportRead(context: RecordStoreContext, key: string, problem: Problem) 
  * hour, changes neither and reloads nothing, since a request in flight reads
  * the current client at the moment it is sent. No session (signed out,
  * adapter off, expired and not refreshed) empties them. The switched modules'
- * lists are asked for a few at a time (`LOAD_READS_IN_FLIGHT`, #649) and land
- * in SERVER_MODULES' order, each mapped once the one before it has landed, so
+ * lists are asked for a few at a time (`LOAD_READS_IN_FLIGHT`, #649), the
+ * page's own modules first after the organisation (`loadSlots`, #707), and land
+ * in the order they went out, each mapped once the one before it has landed, so
  * a later module's mapping resolves the earlier ones' rows (a user names its
  * role and its projects) as when they were read one after the other; a
  * module that fails is reported
@@ -204,9 +225,13 @@ function reportRead(context: RecordStoreContext, key: string, problem: Problem) 
  * grants `view` on are read (`viewableModules`, Issue #145); the rest are
  * never requested and are marked not granted, told to nobody (Issue #200), so
  * nobody meets a refusal for a pane they cannot open and a pane they do open
- * says why it is empty. A `/me` that cannot be read leaves the grants
- * unknown, and every module is tried as before but a provider's own
- * (`MODULES_WITHOUT_ME`, #291 C24). A load the session outlives — the person
+ * says why it is empty. A `/me` that fails on the way — a 5xx, or an API that
+ * did not answer — is read again first, as a module's lists are
+ * (`READ_RETRY_DELAYS_MS`, #679). One that still cannot be read leaves the
+ * grants unknown, and every module is tried as before but a provider's own
+ * (`MODULES_WITHOUT_ME`, #291 C24), blind: a module whose view the API then
+ * refuses the role is not granted, as `/me` would have said, and told to
+ * nobody (`grantsUnknown`, #679). A load the session outlives — the person
  * signs out mid-way — is aborted by the stop, not left to finish into a store
  * that no longer wants it, and a write it outlives is dropped when it answers
  * (`generation`). Every change of person or API empties the modules first, a
@@ -220,30 +245,119 @@ function reportRead(context: RecordStoreContext, key: string, problem: Problem) 
  */
 export const LOAD_READS_IN_FLIGHT = 3
 
-/** At most `size` fetches at once; the next starts as one settles, in the order they asked. */
-function fetchSlots(size: number): <T>(fetch: () => Promise<T>) => Promise<T> {
+/**
+ * The session load's slots (#649) and the order its modules take them in
+ * (#707). At most `size` modules' lists are out at once; when a slot frees,
+ * the next module to take it is the organisation while it waits — its
+ * projects scope and label every other module's rows —, then the first still
+ * waiting of the modules `first` names, in its order (`readFirst`: the
+ * modules the page in front of the person shows, then the modules their
+ * mappings wait on; read as the slot frees, so a page opened while the load
+ * is under way is next), then the rest in the order they asked,
+ * SERVER_MODULES'. A named module the load does not read is passed over. A
+ * module is mapped once the module that took a slot before it has landed
+ * (`turn`), as when they were read one after the other, so a list on the
+ * Pilot waits for the organisation and the reads already out, not for every
+ * module ahead of it. A row a page's module names in a module not yet read is
+ * found once that module lands, when the load maps the page's module again
+ * from its lists (`startSession`'s `landedWith`), as for any module read
+ * before one it names: the order decides how many reads a load takes and how
+ * soon a page is whole, never which rows it ends up showing.
+ */
+export function loadSlots(size: number, first: () => readonly string[]) {
+  const organisation = moduleKeyOf(organisationModule.workspaceId, organisationModule.moduleId)
   let out = 0
-  const waiting: (() => void)[] = []
-  return (fetch) =>
-    new Promise((resolve, reject) => {
-      const run = () => {
-        out += 1
-        fetch()
-          .then(resolve, reject)
-          .finally(() => {
-            out -= 1
-            waiting.shift()?.()
+  let draining = false
+  const waiting: { key: string; run: () => void }[] = []
+  const turns = new Map<string, (before: Promise<unknown>) => void>()
+  const settled = new Map<string, Promise<unknown>>()
+  /** Every module's turn: the read of the one that took a slot before it, settled. */
+  let lastTaken: Promise<unknown> = Promise.resolve()
+  const waitingAt = (key: string) => waiting.findIndex((entry) => entry.key === key)
+  const next = () => {
+    const at = [organisation, ...first()].map(waitingAt).find((index) => index >= 0) ?? 0
+    const [taken] = waiting.splice(at, 1)
+    turns.get(taken.key)?.(lastTaken)
+    lastTaken = settled.get(taken.key) ?? Promise.resolve()
+    taken.run()
+  }
+  // The modules ask in one go; the slots are handed out once they all have, so the first picks see every one.
+  const drain = () => {
+    draining = false
+    while (out < size && waiting.length > 0) next()
+  }
+  return {
+    /** The module's turn, which settles once its slot is taken and the module before it has landed. */
+    turn: (key: string): Promise<unknown> => new Promise((resolve) => turns.set(key, resolve)),
+    /** The module's read, settled, which the module after it waits for. */
+    landed: (key: string, read: Promise<unknown>) => settled.set(key, read.catch(() => null)),
+    /** The module's fetch, sent once it has a slot. */
+    slot:
+      (key: string) =>
+      <T,>(fetch: () => Promise<T>): Promise<T> =>
+        new Promise((resolve, reject) => {
+          waiting.push({
+            key,
+            run: () => {
+              out += 1
+              fetch()
+                .then(resolve, reject)
+                .finally(() => {
+                  out -= 1
+                  if (waiting.length > 0 && out < size) next()
+                })
+            },
           })
-      }
-      if (out < size) run()
-      else waiting.push(run)
-    })
+          if (!draining) {
+            draining = true
+            queueMicrotask(drain)
+          }
+        }),
+  }
+}
+
+/** The modules holding each kind of row, by the kind's web prefix (`vehicle`, `depot`): a kind a mapping looked up and missed names the module it waits on. */
+export function modulesByPrefix(modules: readonly ServerModule[]): ReadonlyMap<string, readonly string[]> {
+  const byPrefix = new Map<string, string[]>()
+  for (const module of modules) {
+    const key = moduleKeyOf(module.workspaceId, module.moduleId)
+    for (const { prefix } of module.resources) {
+      const keys = byPrefix.get(prefix) ?? []
+      if (!keys.includes(key)) byPrefix.set(prefix, [...keys, key])
+    }
+  }
+  return byPrefix
+}
+
+/**
+ * The modules the session's load reads first (#707), in order: the page's
+ * (`loadFirst`), then — once one of them has mapped — the modules holding the
+ * kinds its mapping looked up and found nowhere (`MappingReads.missed`'s
+ * prefixes: a route's vehicle, driver and scheme), and theirs in turn (the
+ * scheme's planning area), so the rows a page shows are named as soon as
+ * those land rather than after every module ahead of them in SERVER_MODULES.
+ * Nothing declares what a module reads: its own mapping says so.
+ */
+export function readFirst(page: readonly string[], state: ServerRecordsState, byPrefix: ReadonlyMap<string, readonly string[]>): string[] {
+  const order = [...new Set(page)]
+  for (let at = 0; at < order.length; at += 1) {
+    for (const prefix of state.get(order[at])?.reads?.missed.prefixes ?? []) {
+      for (const key of byPrefix.get(prefix) ?? []) if (!order.includes(key)) order.push(key)
+    }
+  }
+  return order
+}
+
+/** How a session's load is run; a test hands its own waits. */
+export type SessionOptions = {
+  /** The waits before `/me` or a module's lists, failed on the way, are asked again (`READ_RETRY_DELAYS_MS`). */
+  retryDelaysMs?: readonly number[]
 }
 
 /** The client a load's read is sent with: the token as it stands, or the one the session began with, under the session's signal. */
 const sessionClient = (context: RecordStoreContext, initial: ApiClient, signal: AbortSignal): ApiClient => ({ ...(context.client.getSnapshot() ?? initial), signal })
 
-export function startSession(context: RecordStoreContext, signedIn: boolean, loadMe: () => Promise<Me>): () => void {
+export function startSession(context: RecordStoreContext, signedIn: boolean, loadMe: () => Promise<Me>, { retryDelaysMs = READ_RETRY_DELAYS_MS }: SessionOptions = {}): () => void {
   const { server } = context
   context.generation.set((generation) => generation + 1)
   server.set(NO_SERVER_MODULES)
@@ -254,12 +368,17 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
   context.sessionSignal.set(controller.signal)
   context.loading.set(true)
   const run = async () => {
+    const alive = () => !controller.signal.aborted
     let modules = MODULES_WITHOUT_ME
     let projects: readonly MeProject[] | undefined
+    let grantsUnknown = true
     try {
-      const me = await loadMe()
+      // Asked again while the API does not answer, before the modules are tried blind (#679).
+      const me = await askedAgain(loadMe, alive, retryDelaysMs)
+      if (me === undefined) return
       modules = viewableModules(me.role.grants, SERVER_MODULES, { provider: me.serviceProvider !== null })
       projects = me.projects
+      grantsUnknown = false
     } catch (error) {
       // The account's refusal has ended the session; anything else leaves the grants unknown.
       if (controller.signal.aborted || isAccountRefusal(problemOfError(error))) return
@@ -270,34 +389,72 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
       // Where the role does not view the organisation, a row's project resolves through `/me`'s projects (Issue #217).
       return projects !== undefined && !modules.includes(organisationModule) ? withMeProjects(marked, projects) : marked
     })
-    // Every module's read is queued at once, in order, so a read again after a
-    // command (Issue #198) still follows the load's read of its module. The
-    // lists go out a few at a time (#649) and each module is mapped only once
-    // the one before it has landed, as when they were read one after the other.
-    const slot = fetchSlots(LOAD_READS_IN_FLIGHT)
-    let turn: Promise<unknown> = Promise.resolve()
-    const reads = modules.map((module) => {
+    // Every module's read is queued at once, so a read again after a command
+    // (Issue #198) still follows the load's read of its module. The lists go
+    // out a few at a time (#649), the page's modules the first after the
+    // organisation (#707), and each module is mapped only once the one that
+    // went out before it has landed, as when they were read one after the other.
+    const byPrefix = modulesByPrefix(modules)
+    const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => readFirst(context.loadFirst?.getSnapshot() ?? [], server.getSnapshot(), byPrefix))
+    const landed = new Set<string>()
+    const reads: { module: ServerModule; read: Promise<Problem | null> }[] = []
+    modules.forEach((module, index) => {
       const key = moduleKeyOf(module.workspaceId, module.moduleId)
-      const after = turn
+      // A module mapped before modules ahead of it in SERVER_MODULES had
+      // landed — a page's, or one it waits on — is mapped again from the same
+      // lists (#707): as soon as a module its mapping read lands under it
+      // (`readsChanged`: the vehicle a route names, the scheme its area is
+      // read off), and once more when every module ahead of it has, so its
+      // rows read as they would have in that order and the store has no
+      // reason to send its read a second time. Each only while the store
+      // holds the module as the last of them left it (`remapModule`).
+      const ahead = reads.map((earlier) => earlier.read.catch(() => null))
+      const landedWith = (lists: ModuleLists, mapped: ModuleState) => {
+        landed.add(key)
+        if (modules.slice(0, index).every((earlier) => landed.has(moduleKeyOf(earlier.workspaceId, earlier.moduleId)))) return
+        let held = mapped
+        const remap = () => {
+          held = remapModule(server, module, lists, held) ?? held
+        }
+        // Looked at once the store's change is done, never inside it: a remap is a change of its own.
+        let looking = false
+        const unsubscribe = server.subscribe(() => {
+          if (looking) return
+          looking = true
+          queueMicrotask(() => {
+            looking = false
+            const state = server.getSnapshot()
+            if (!alive() || state.get(key) !== held) unsubscribe()
+            else if (readsChanged(state, key).length > 0) remap()
+          })
+        })
+        void Promise.all(ahead).then(() => {
+          unsubscribe()
+          if (alive()) remap()
+        })
+      }
       const read = enqueue(context.pendingReads, key, () =>
         // The token as it stands when this module's lists are asked for; the
         // one the session began with if it lapsed under it, so the read goes
         // out and the API's refusal is reported rather than nothing at all.
         readModuleInto(server, sessionClient(context, initial, controller.signal), module, {
-          alive: () => !controller.signal.aborted,
-          fetchSlot: slot,
-          turn: after,
-        }),
+          alive,
+          retryDelaysMs,
+          fetchSlot: slots.slot(key),
+          turn: slots.turn(key),
+          grantsUnknown,
+          landedWith,
+        }).finally(() => landed.add(key)),
       )
-      turn = read.catch(() => null)
-      return { key, read }
+      slots.landed(key, read)
+      reads.push({ module, read })
     })
-    for (const { key, read } of reads) {
+    for (const { module, read } of reads) {
       const problem = await read.catch(problemOfError)
       if (controller.signal.aborted) return
       if (problem === null) continue
       if (isAccountRefusal(problem)) return
-      reportRead(context, key, problem)
+      reportRead(context, module, problem)
     }
   }
   void run().finally(() => {
@@ -327,9 +484,9 @@ function rereadModule(context: RecordStoreContext, module: ServerModule, outlive
     try {
       const client: ApiClient = { ...(context.client.getSnapshot() ?? commandClient), signal }
       const problem = await readModuleInto(context.server, client, module, { alive })
-      if (problem !== null && alive()) reportRead(context, key, problem)
+      if (problem !== null && alive()) reportRead(context, module, problem)
     } catch (error) {
-      if (alive()) reportRead(context, key, problemOfError(error))
+      if (alive()) reportRead(context, module, problemOfError(error))
     }
   })
 }
@@ -645,6 +802,13 @@ export function watchReads(context: RecordStoreContext, { onReturn = pageReturns
         return
       }
       due.delete(key)
+      // What it read may have come right while it waited: the page's module
+      // mapped again from its own lists once the load had read the modules it
+      // went out ahead of (`remapModule`, #707) has nothing left to read again.
+      if (forWhatItRead && readsChanged(context.server.getSnapshot(), key).length === 0) {
+        asked.delete(key)
+        return
+      }
       const client = context.client.getSnapshot()
       if (client === null) return
       if (forWhatItRead) counted(key)

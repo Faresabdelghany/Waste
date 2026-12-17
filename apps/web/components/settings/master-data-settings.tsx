@@ -58,6 +58,7 @@ import {
   createMasterDataRecord,
   isMasterDataKind,
   masterDataEditSchema,
+  masterDataRelationOptions,
   masterDataFieldErrors,
   masterDataFormValues,
   masterDataKindOf,
@@ -68,6 +69,8 @@ import {
 } from "@/lib/data/master-data"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { moduleReadSentence } from "@/lib/api/read-state"
+import { useGrants } from "@/components/platform/use-grants"
+import { writesOn } from "@/lib/modules/grants"
 
 const STATUS_READERS: FilterValueReaders = { statuses: (record) => singleFilterValue(record.status) }
 
@@ -85,6 +88,8 @@ function detailOf(record: BusinessRecord, kind: MasterDataKind): string {
       return record.facts.Status === "Retired" ? `${record.facts.Fractions ?? "Every fraction"} · Retired` : (record.facts.Fractions ?? "Every fraction")
     case "decommission-reason":
       return record.facts.Status === "Retired" ? `${record.facts.Code ?? "—"} · Retired` : (record.facts.Code ?? "—")
+    case "commodity-grade":
+      return record.facts.Status === "Retired" ? `${record.facts["Sorted from"] ?? "—"} · Retired` : (record.facts["Sorted from"] ?? "—")
   }
 }
 
@@ -117,12 +122,8 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
     wasteFractionName: (wasteFractionId) => wasteFractions.find((record) => record.id === wasteFractionId)?.name,
   }
 
-  const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] => {
-    if (field.id === "projectId") return projectRecords.map((record) => ({ value: record.id, label: record.name }))
-    if (field.id === "containerTypeIds") return containerTypes.map((record) => ({ value: record.id, label: record.name }))
-    if (field.id === "wasteFractionIds") return wasteFractions.map((record) => ({ value: record.id, label: record.name }))
-    return field.options ?? []
-  }
+  const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] =>
+    masterDataRelationOptions(field, { projects: projectRecords, containerTypes, wasteFractions })
 
   const details = MASTER_DATA_KIND_DETAILS[kind]
   const createSchema = useMemo(() => masterDataSchema(kind), [kind])
@@ -202,6 +203,8 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
 
   // A frequency names a project, so its create waits for the projects too; the other kinds need only their own module.
   const canCreate = master.ready && !saving && (kind !== "service-frequency" || organisation.ready)
+  // Every kind is the API's `configure.master`: an Operations Manager edits the rows and makes none, a Customer Service reads them.
+  const writes = writesOn(useGrants(), "configure.master")
 
   const unread = moduleReadSentence(master, "master data", { is: true })
   const emptyMessage = unread ?? (ofKind.length === 0 ? `No ${details.plural.toLowerCase()} yet.` : `No ${details.plural.toLowerCase()} match this search.`)
@@ -245,10 +248,12 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
         total={ofKind.length}
         answered={unread === null}
         actions={
-          <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!canCreate}>
-            <Plus className="h-4 w-4" weight="bold" />
-            New {details.label.toLowerCase()}
-          </Button>
+          writes.create && (
+            <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!canCreate}>
+              <Plus className="h-4 w-4" weight="bold" />
+              New {details.label.toLowerCase()}
+            </Button>
+          )
         }
       >
         <div className="overflow-x-auto">
@@ -256,7 +261,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead>Name</TableHead>
-                <TableHead>{kind === "waste-fraction" ? "Key" : kind === "container-type" ? "Volume" : kind === "service-frequency" ? "Cadence" : kind === "contaminant-code" ? "Fractions" : kind === "decommission-reason" ? "Code" : "Container types"}</TableHead>
+                <TableHead>{kind === "waste-fraction" ? "Key" : kind === "container-type" ? "Volume" : kind === "service-frequency" ? "Cadence" : kind === "contaminant-code" ? "Fractions" : kind === "decommission-reason" ? "Code" : kind === "commodity-grade" ? "Sorted from" : "Container types"}</TableHead>
                 {kind === "waste-fraction" && <TableHead>Waste code</TableHead>}
                 <TableHead>Scope</TableHead>
                 <TableHead>Updated</TableHead>
@@ -285,15 +290,17 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{scope}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{record.updated}</TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => setEditing(record)}
-                        aria-label={`Edit ${record.name}`}
-                      >
-                        <PencilSimple className="h-4 w-4" />
-                      </Button>
+                      {writes.edit && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => setEditing(record)}
+                          aria-label={`Edit ${record.name}`}
+                        >
+                          <PencilSimple className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

@@ -26,7 +26,7 @@
 // `{ routeId, body }` — and `DriverMe` the connected client's start screen,
 // with the three lists its commands pick from (#144): the active vehicles
 // and trailers of the driver profile's project a `start-route` names, and
-// the company's stations that are not closed, with what each accepts, and
+// the company's stations that receive loads, with what each accepts, and
 // its fractions, which a `record-unload` names — narrowed from the rows the
 // synced client reads in its `company` bucket (#104 §3), which a browser
 // has no bucket for.
@@ -53,6 +53,7 @@ import { eachOnce } from "@waste/domain/requests"
 import * as z from "zod"
 
 import { WasteFraction } from "./catalogue"
+import { Timezone } from "./codes"
 import { ContainerIdentifier } from "./containers"
 import { IsoDateTime } from "./dates"
 import { CommandOutcome, DriverCommandKind, DriverPickupReason, FillLevel, IdentificationMethod, ObjectKey } from "./execution"
@@ -285,10 +286,12 @@ export const DriverMe = z.object({
   routes: z.array(Route),
   /** The `active` powered vehicles and trailers of the driver profile's project, by id. */
   vehicles: z.array(DriverVehicle),
-  /** The company's stations that are not `closed`, by id. */
+  /** The company's stations that receive loads, `active` or `seasonal`, by id. */
   unloadingStations: z.array(DriverUnloadingStation),
   /** The company's, by id. */
   wasteFractions: z.array(DriverWasteFraction),
+  /** The driver profile's project's clock (#781): the timezone the start screen tells a time on, never the phone's. */
+  timezone: Timezone,
 })
 export type DriverMe = z.infer<typeof DriverMe>
 
@@ -363,6 +366,8 @@ export const DriverRouteDetail = z
     sessions: z.array(Session),
     /** Oldest first. */
     unloads: z.array(Unload),
+    /** The route's project's clock (#781): the timezone the route's screen tells a time on — a kept answer's, a message's — never the phone's. */
+    timezone: Timezone,
   })
   .refine(labelMatches, labelIsTheNumber)
 export type DriverRouteDetail = z.infer<typeof DriverRouteDetail>

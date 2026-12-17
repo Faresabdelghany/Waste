@@ -33,6 +33,7 @@ import type { BusinessRecord } from "./business-modules"
 import {
   BILLING_RUN_RECORD_KIND,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_RECORD_KIND,
   CREDIT_REASON_OPTIONS,
@@ -41,6 +42,7 @@ import {
   INVOICES_MODULE,
   OFFICE_CANCEL_REASONS,
   PAYMENT_RECORD_KIND,
+  invoiceOwes,
   PRICE_LIST_RECORD_KIND,
   PRICE_ROW_RECORD_KIND,
   PRICE_ROWS_MODULE,
@@ -160,7 +162,7 @@ export const PRICE_LIST_FORM: BusinessFormSchema = {
       title: "Price list",
       fields: [
         project,
-        { id: "code", label: "Code", type: "text", required: true, placeholder: "PL-CPH-2027", description: "Letters, digits and single hyphens; set once." },
+        { id: "code", label: "Code", type: "text", required: true, placeholder: "pl-cph-2027", description: "Letters, digits and single hyphens, kept in lowercase as you type; set once." },
         { id: "name", label: "Name", type: "text", placeholder: "Copenhagen 2027", description: "The code when blank." },
         { id: "currency", label: "Currency", type: "text", placeholder: "DKK", description: "The project's when blank; a default list is always in it." },
         { id: "isDefault", label: "The project's default list", type: "checkbox", description: "What an agreement without a list of its own is priced under: one per project." },
@@ -178,6 +180,19 @@ export const PRICE_LIST_FORM: BusinessFormSchema = {
   ],
   validationRules: [{ type: "date-order", startField: "validFrom", endField: "validTo", message: "The list ends on or after the day it starts", allowSame: true }],
   execution: { kind: "create-record", completionMessage: "The price list was created." },
+}
+
+/**
+ * What a new list's field fills in as it changes (#749). The code is a slug on
+ * the wire, which keeps it lowercase (`@waste/contracts/price-lists`), so the
+ * field shows it as it will be stored rather than lowering it unseen; a project
+ * picked lends the list its currency, which stays editable.
+ */
+export function priceListFills(fieldId: string, values: BusinessFormValues, currencyOfProject: (projectId: string) => string | undefined): BusinessFormValues {
+  if (fieldId === "code" && typeof values.code === "string") return { code: values.code.toLowerCase() }
+  if (fieldId !== "projectId" || typeof values.projectId !== "string" || values.projectId === "") return {}
+  const currency = currencyOfProject(values.projectId)
+  return currency === undefined || currency === "" ? {} : { currency }
 }
 
 export const priceListEditForm = (record: BusinessRecord): BusinessFormSchema =>
@@ -219,7 +234,7 @@ export const PRICE_ROW_FORM: BusinessFormSchema = {
     {
       id: "price",
       title: "Product and amount",
-      fields: [priceList, product(), { id: "amount", label: "Amount", type: "number", required: true, min: 0, description: "Per the product's unit, in the list's currency: 18.50." }, { id: "note", label: "Note", type: "textarea" }],
+      fields: [priceList, product(), { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, description: "Per the product's unit, in the list's currency: 18.50." }, { id: "note", label: "Note", type: "textarea" }],
     },
     {
       id: "conditions",
@@ -303,7 +318,7 @@ export const EVENT_FORM: BusinessFormSchema = {
       title: "A price of your own",
       description: "Leave both blank for the list's price; give both or neither.",
       fields: [
-        { id: "unitPrice", label: "Unit price", type: "number", min: 0, description: "In the agreement's currency: 300.00." },
+        { id: "unitPrice", label: "Unit price", type: "number", min: 0, decimals: 2, description: "In the agreement's currency: 300.00." },
         { id: "overrideReason", label: "Why this price", type: "text", requiredWhen: { fieldId: "unitPrice", hasValue: true } },
       ],
     },
@@ -450,6 +465,8 @@ export function creditNoteForm(invoice: Pick<BusinessRecord, "name">, detail: Pi
       },
       ...(lines.length === 0 ? [] : [{ id: "lines", title: "Lines", fields: lines }]),
     ],
+    // Naming the lines names one at least: said at each line before the note is sent, not as a refusal after.
+    validationRules: [{ type: "filled", fields: lines.map((line) => line.id), when: { fieldId: "scope", oneOf: ["lines"] }, at: lines.map((line) => line.id), message: CREDIT_A_LINE }],
     execution: { kind: "create-record", completionMessage: "The credit note was issued." },
   }
 }
@@ -479,7 +496,7 @@ export const PAYMENT_FORM: BusinessFormSchema = {
         project,
         invoicePaid("Optional: an invoice of the project. Without one, the payment waits unmatched."),
         customer("Payer", "Optional: the invoice's payer where an invoice is named."),
-        { id: "amount", label: "Amount", type: "number", required: true, min: 0, description: "In the invoice's currency, else the project's." },
+        { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, description: "In the invoice's currency, else the project's." },
         { id: "paidOn", label: "Paid on", type: "date", required: true },
         { id: "reference", label: "Payer's reference", type: "text", placeholder: "+71<000000260071881+85123456<" },
         { id: "note", label: "Note", type: "textarea" },
@@ -491,6 +508,32 @@ export const PAYMENT_FORM: BusinessFormSchema = {
 
 export function createPaymentRecord(values: BusinessFormValues, now: number): BusinessRecord {
   return mintedRecord({ id: `payments-payment-${now}`, name: "Payment", status: "Unmatched", recordKind: PAYMENT_RECORD_KIND, values: blankNone(values) })
+}
+
+/**
+ * Whether Match to invoice offers an invoice to a payment: an invoice, never a
+ * credit note, in the payment's currency, of its payer where it names one, and
+ * owing something still — what the API takes, so no pick is refused after.
+ */
+export function invoiceMatchesPayment(payment: Pick<BusinessRecord, "submittedValues">, invoice: Pick<BusinessRecord, "submittedValues" | "facts">): boolean {
+  const paid = payment.submittedValues ?? {}
+  const owed = invoice.submittedValues ?? {}
+  if (owed.kind !== "invoice") return false
+  if (typeof paid.currency === "string" && owed.currency !== paid.currency) return false
+  if (typeof paid.customerId === "string" && paid.customerId !== "" && owed.customerId !== paid.customerId) return false
+  return invoiceOwes(invoice)
+}
+
+/**
+ * What picking a field fills in on Register payment: an invoice's payer as
+ * the Payer and its project as the Project, since the API takes no other.
+ */
+export function paymentFills(fieldId: string, values: BusinessFormValues, invoices: readonly Pick<BusinessRecord, "id" | "submittedValues" | "projectIds">[]): BusinessFormValues {
+  if (fieldId !== "invoiceId") return {}
+  const invoice = invoices.find((candidate) => candidate.id === values.invoiceId)
+  const payer = invoice?.submittedValues?.customerId
+  const project = invoice?.projectIds?.[0]
+  return { ...(typeof payer === "string" && payer !== "" ? { customerId: payer } : {}), ...(project === undefined ? {} : { projectId: project }) }
 }
 
 export function allocateForm(payment: BusinessRecord): BusinessFormSchema {
@@ -508,13 +551,16 @@ export function allocateForm(payment: BusinessRecord): BusinessFormSchema {
         title: "Match",
         fields: [
           { ...invoicePaid("An invoice of the payment's project, in its currency."), required: true },
-          { id: "amount", label: "Amount", type: "number", min: 0, description: "Blank applies all that remains." },
+          { id: "amount", label: "Amount", type: "number", min: 0, decimals: 2, description: "Blank applies all that remains." },
         ],
       },
     ],
     execution: { kind: "append-event", completionMessage: "The payment was matched." },
   }
 }
+
+/** What Import bank statement says of its file: the columns, by either separator the reader takes (`separatorOf`). */
+export const BANK_FILE_HINT = "Our CSV: booked_on, amount, currency, reference and text, separated by commas or semicolons."
 
 /** Import bank statement's first question: the project the lines that match nothing land in. */
 export const BANK_IMPORT_FORM: BusinessFormSchema = {
@@ -526,6 +572,20 @@ export const BANK_IMPORT_FORM: BusinessFormSchema = {
   submitLabel: "Choose the file",
   sections: [{ id: "import", title: "Import bank statement", fields: [project] }],
   execution: { kind: "preview", completionMessage: "The statement was read." },
+}
+
+/**
+ * The currency a statement opens on (#747): the one every project of the
+ * company prices in, read from the organisation's project records; none
+ * where the projects price in several or none is read, the person then
+ * saying which — never a currency the web presumes.
+ */
+export function statementCurrencyOf(projects: readonly BusinessRecord[]): BusinessFormValues {
+  const currencies = new Set(projects.flatMap((project) => {
+    const currency = project.submittedValues?.currency
+    return typeof currency === "string" && currency.trim() !== "" ? [currency.trim()] : []
+  }))
+  return currencies.size === 1 ? { currency: [...currencies][0] } : {}
 }
 
 export const STATEMENT_FORM: BusinessFormSchema = {
@@ -540,7 +600,7 @@ export const STATEMENT_FORM: BusinessFormSchema = {
       id: "window",
       title: "Statement",
       fields: [
-        { id: "currency", label: "Currency", type: "text", required: true, defaultValue: "DKK" },
+        { id: "currency", label: "Currency", type: "text", required: true, format: "currency", placeholder: "DKK", description: "A statement is in one currency: its invoices and payments in another are left out." },
         { id: "from", label: "First day", type: "date", required: true },
         { id: "to", label: "Last day", type: "date", required: true },
       ],

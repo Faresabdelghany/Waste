@@ -24,13 +24,14 @@ import { LEDGER_KEPT, SITE_VISIT_COMMANDS, siteVisitAdapter, siteVisitsWindowFro
 import { checkInVisit, readFrequentVisitors, readVisitSites, searchVisitAddresses } from "../site-visits"
 import { clientOver, json, scripted } from "./scripted-fetch"
 import { keptRefusal } from "../records/server-records"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2027-03-04T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-01T09:00:00.000Z", updatedAt: "2027-03-01T09:30:00.000Z" }
 const id = (n: number) => `01a0d2a4-a280-7060-8000-0000000000${String(n).padStart(2, "0")}`
 const PROJECT = id(1)
 
-/** A resolver that holds the project alone, as `project-<id>` named Copenhagen: every other row is named by its id chip, `<prefix>-<id>`. */
+/** A resolver that holds the project alone, as `project-<id>` named Copenhagen: every other row is named "—", never by its id chip. */
 const holding: Resolver = {
   ...NOTHING_RESOLVED,
   byServerId: (serverId) => (serverId === PROJECT ? ({ id: `project-${PROJECT}`, name: "Copenhagen", submittedValues: { timezone: "Europe/Copenhagen" } } as unknown as BusinessRecord) : undefined),
@@ -61,13 +62,13 @@ describe("an access credential as a record", () => {
     const record = recordFrom(accessCredentialAdapter, householdCard, context)
     assert.equal(record.id, `credential-${householdCard.id}`)
     assert.deepEqual([record.name, record.status, record.value], ["H100 · Garden card", "In force", "2027-01-01 to 2027-12-31"])
-    assert.equal(record.facts?.Property, `property-${id(3)}`)
+    assert.equal(record.facts?.Property, NAME_UNKNOWN)
     assert.equal(record.submittedValues?.[CREDENTIAL_LAST_DAY_KEY], "2027-12-31", "the end as its last day in force")
     assert.ok(accessCredentialAdapter.owns(record))
     assert.ok(accessCredentialAdapter.owns({ ...record, id: "site-access-credential-1793088183182" }), "a row the dialog has just made, by its recordKind")
 
     const business = recordFrom(accessCredentialAdapter, businessPlate, context)
-    assert.deepEqual([business.facts?.Customer, business.facts?.Agreement], [`customer-${id(5)}`, `agreement-${id(6)}`])
+    assert.deepEqual([business.facts?.Customer, business.facts?.Agreement], [NAME_UNKNOWN, NAME_UNKNOWN])
     assert.equal(recordFrom(accessCredentialAdapter, { ...businessPlate, blockedAt: "2027-03-02T10:00:00.000Z", blockedReason: "Card reported lost" }, context).status, "Blocked")
     assert.equal(recordFrom(accessCredentialAdapter, { ...businessPlate, validTo: "2027-03-04" }, context).status, "Ended", "the first day out is today")
     assert.equal(recordFrom(accessCredentialAdapter, { ...businessPlate, validFrom: "2027-04-01" }, context).status, "Upcoming")
@@ -157,18 +158,18 @@ describe("a site visit as a record", () => {
     const record = recordFrom(siteVisitAdapter, admitted, context)
     assert.equal(record.id, `site-visit-${admitted.id}`)
     assert.equal(record.status, "Admitted")
-    assert.equal(record.value, `3rd visit this year: product-${id(17)}`)
-    assert.equal(record.facts?.Brought, `fraction-${id(15)}, fraction-${id(16)}`)
+    assert.equal(record.value, `3rd visit this year: ${NAME_UNKNOWN}`)
+    assert.equal(record.facts?.Brought, `${NAME_UNKNOWN}, ${NAME_UNKNOWN}`)
     assert.equal(record.facts?.Plate, "AB12345")
-    assert.equal(record.facts?.Site, `drop-off-${id(11)}`)
-    assert.equal(record.context, `drop-off-${id(11)} · AB12345`)
+    assert.equal(record.facts?.Site, NAME_UNKNOWN)
+    assert.equal(record.context, `${NAME_UNKNOWN} · AB12345`)
 
     const refused = recordFrom(siteVisitAdapter, { ...admitted, outcome: "refused", refusalReason: "credential-blocked", charge: null, wasteFractionIds: [] }, context)
     assert.deepEqual([refused.status, refused.value, refused.facts?.["Refused because"], refused.facts?.Brought], ["Refused", "Not charged", "Blocked", "Nothing recorded"])
     const voided = recordFrom(siteVisitAdapter, { ...admitted, voidedAt: "2027-03-04T11:00:00.000Z", voidedBy: id(14), voidReason: "Wrong plate" }, context)
     assert.deepEqual([voided.status, voided.facts?.["Voided because"]], ["Voided", "Wrong plate"])
     const byAddress = recordFrom(siteVisitAdapter, { ...admitted, identification: "property", identifierValue: null, credentialId: null }, context)
-    assert.equal(byAddress.context, `drop-off-${id(11)} · property-${id(3)}`)
+    assert.equal(byAddress.context, `${NAME_UNKNOWN} · ${NAME_UNKNOWN}`)
   })
 
   test("takes no patch, and Void says why", async () => {

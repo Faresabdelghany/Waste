@@ -19,6 +19,7 @@
 // the table draws them today. The rows go out in the table's order before
 // any grouping, every page of them.
 import type { BusinessRecord } from "./business-modules"
+import { containerAddress } from "./containers"
 import { csvFileName, csvOf, downloadCsv } from "./csv"
 
 export type ExportColumn = { header: string; cell: (record: BusinessRecord) => string }
@@ -60,6 +61,13 @@ export function factOf(record: BusinessRecord, label: string, fallback = "—"):
   return value || fallback
 }
 
+/**
+ * A provider's team member's role, as the Team table and its export show it:
+ * the fixture's `Role` or `Service provider role`, else the Pilot's `Roles`,
+ * the fact the user adapter names an account's role by.
+ */
+export const teamMemberRole = (record: BusinessRecord): string => factOf(record, "Role", factOf(record, "Service provider role", factOf(record, "Roles")))
+
 /** A container's sensor cell, as its two lines read: the fill level and the sensor, or that it has none. */
 function sensorCell(record: BusinessRecord): string {
   const sensor = factOf(record, "Sensor", "Not fitted")
@@ -83,7 +91,7 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
             {
               header: "Address / location",
               cell: (record: BusinessRecord) => {
-                const address = factOf(record, "Address", record.context)
+                const address = containerAddress(record)
                 const curb = factOf(record, "Curb location")
                 return curb === "—" ? address : `${address} · ${curb}`
               },
@@ -108,7 +116,7 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
     columns.push(
       { header: "Email", cell: (record) => factOf(record, "Email", factOf(record, "User email")) },
       fact("Phone number"),
-      { header: "Role", cell: (record) => factOf(record, "Role", factOf(record, "Service provider role")) },
+      { header: "Role", cell: teamMemberRole },
     )
   } else if (options.showContext) {
     columns.push(

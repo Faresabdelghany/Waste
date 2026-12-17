@@ -71,9 +71,14 @@
 // every kept fix, which the drain passes over and a reload closes into a
 // command; a closed batch is a `record-positions` command minted then, so it
 // takes its place in the queue's order at its close, and a pause or an
-// end-route tap closes the open batch before the tap's own command. Positions
-// are no action of the driver's: they are not counted among the actions
-// waiting, nor is a rejection of one shown — the server keeps its receipt.
+// end-route tap stops the recording and closes the open batch before the
+// tap's own command, so no fix is kept after it. Once such a command is
+// answered and leaves the queue, the recording waits for a read of its route
+// begun after the answer: the read on screen from before it still shows the
+// session open, and a fix kept off it would reach the door after the end and
+// be refused (#719). Positions are no action of the driver's: they are not
+// counted among the actions waiting, nor is a rejection of one shown — the
+// server keeps its receipt.
 import type { DriverIdentification, DriverMe, DriverRouteDetail } from "@waste/contracts/driver-commands"
 import { BATCH_MAX, carriesLocation } from "@waste/domain/execution/command-batches"
 import { NO_PROOF_STORAGE } from "@waste/domain/storage-objects"
@@ -247,6 +252,16 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     await persist(entry)
   }
 
+  /**
+   * A count every route read's start and every stopping answer takes a number
+   * from, and the routes whose pause or end the door answered, under the
+   * number of that answer: such a route records again only off a read begun
+   * after it (#719).
+   */
+  let sequence = 0
+  const stoppedAt = new Map<string, number>()
+  const stops = (kind: PilotCommandKind) => kind === "pause" || kind === "end-route"
+
   /** The open batch's row, and whose it is: rewritten on every kept fix so a reload finds it. */
   let collecting: QueueEntry | null = null
   const recorder = createPositionRecorder({
@@ -280,8 +295,9 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
   /**
    * The route to record for: one on screen whose last read has this
    * driver's session open and not paused, and no pause or end of which waits
-   * in the queue — the tap that would stop it already made. The session's
-   * start bounds the fixes, as the door does.
+   * in the queue — the tap that would stop it already made — nor was answered
+   * since the route was last read. The session's start bounds the fixes, as
+   * the door does.
    */
   const recordingFor = (): { routeId: string; since: string } | null => {
     if (disposed || !loaded || !session?.client) return null
@@ -292,7 +308,8 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       if (read?.status !== "ready") continue
       const open = read.detail.session
       if (open === null || !sessionRecords(read.detail, driverId)) continue
-      if (mine().some((entry) => entry.command.routeId === id && (entry.command.kind === "pause" || entry.command.kind === "end-route"))) continue
+      if (stoppedAt.has(id)) continue
+      if (mine().some((entry) => entry.command.routeId === id && stops(entry.command.kind))) continue
       return { routeId: id, since: open.startedAt }
     }
     return null
@@ -443,8 +460,11 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
   }
 
   const readRoute = async (client: ApiClient, id: string): Promise<boolean> => {
+    const begun = ++sequence
     try {
       const detail = await withDeadline(client, (under) => readDriverRoute(under, id))
+      // A read begun after the route's pause or end was answered shows what that answer left.
+      if ((stoppedAt.get(id) ?? Number.POSITIVE_INFINITY) < begun) stoppedAt.delete(id)
       store.set((state) => ({ ...state, routes: { ...state.routes, [id]: { status: "ready", detail } }, unreachable: false, shownFrom: { ...state.shownFrom, routes: without(state.shownFrom.routes, id) } }))
       syncRecording()
       const readAt = new Date(now()).toISOString()
@@ -604,6 +624,8 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       return [{ commandId: id, kind, routeId, pickupId: pickupIdOf(entry.command), sentence: row.problem === undefined ? "The server rejected this action" : problemSentence(row.problem) }]
     })
     const doneIds = new Set(done.map((entry) => entry.command.id))
+    // A pause or an end answered: its route records again only off a read begun after this, never off the one on screen (#719).
+    for (const entry of done) if (stops(entry.command.kind)) stoppedAt.set(entry.command.routeId, ++sequence)
     entries = entries.filter((entry) => !doneIds.has(entry.command.id))
     if (session?.who !== current.who) {
       // Answered for someone no longer signed in here: the rows leave the queue, and nothing of the answer reaches the screen.
@@ -666,6 +688,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
         // Another person: nothing the last one read or was told stays on screen.
         aged.clear()
         fresh.clear()
+        stoppedAt.clear()
         store.set({ ...INITIAL, waiting: actions() })
         if (loaded && next !== null) void showKept()
         if (loaded && next?.client) void refresh().then(drain)
@@ -718,8 +741,8 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       const owner = session?.who
       if (owner === undefined) throw new Error("Nobody is signed in")
       await open()
-      // The fixes kept before a pause or the route's end go first, so the door takes them while the session still runs.
-      if (tap.kind === "pause" || tap.kind === "end-route") recorder.close()
+      // The fixes kept before a pause or the route's end go first, so the door takes them while the session still runs; the watch stops with them, so no fix is kept after the tap (#719).
+      if (stops(tap.kind)) recorder.follow(null)
       const occurredAt = new Date(now()).toISOString()
       const id = nextId()
       const located = carriesLocation(tap.kind)

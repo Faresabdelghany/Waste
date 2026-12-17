@@ -13,10 +13,10 @@
 import { isAgreementRecord } from "./agreements"
 import type { BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
-import { isInvoiceDocument, isPriceListRecord } from "./commercial"
+import { invoiceOwes, isInvoiceDocument, isPriceListRecord } from "./commercial"
 import { masterDataKindOf } from "./master-data-kinds"
 import { isPlanningAreaRecord } from "./planning-areas"
-import { isAssignmentRecord, isServiceAreaRecord } from "./provider-money"
+import { isAssignmentRecord, isServiceAreaRecord, providerTakesNewWork } from "./provider-money"
 
 export type CommercialPickerRows = {
   products: readonly BusinessRecord[]
@@ -57,13 +57,15 @@ export function commercialRowsFor(fieldId: string, values: BusinessFormValues, r
     case "zoneIds":
       return rows.areas.filter(isPlanningAreaRecord).filter(ofProject(projectOf(values, rows, projectId)))
     case "serviceProviderId":
-      return rows.providers ?? []
+      // An award goes to a provider the company still works with (#739); the one a dialog opens with stays offered (`keptOptions`).
+      return (rows.providers ?? []).filter(providerTakesNewWork)
     case "wasteFractionIds":
       return (rows.master ?? []).filter((record) => masterDataKindOf(record) === "waste-fraction")
     case "serviceAreaId":
       return (rows.serviceAreas ?? []).filter(isServiceAreaRecord).filter(ofProject(projectOf(values, rows, projectId)))
     case "invoiceId":
-      return (rows.invoices ?? []).filter((record) => isInvoiceDocument(record) && record.submittedValues?.kind === "invoice").filter(ofProject(projectOf(values, rows, projectId)))
+      // An invoice that owes something still: a paid or credited one takes no payment.
+      return (rows.invoices ?? []).filter((record) => isInvoiceDocument(record) && record.submittedValues?.kind === "invoice" && invoiceOwes(record)).filter(ofProject(projectOf(values, rows, projectId)))
     case "serviceAreaAssignmentId":
       return (rows.serviceAreas ?? []).filter(isAssignmentRecord).filter(ofProject(projectOf(values, rows, projectId)))
     default:

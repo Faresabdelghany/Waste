@@ -121,7 +121,7 @@ describe("a customer on the prototype's record", () => {
     assert.deepEqual(customerAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, paymentTermsDays: "" } }, context), { kind: "organisation", name: "Nørrebro Boligselskab" })
   })
 
-  test("the module is Customers → Contacts & Companies", () => {
+  test("the module is Customers → Customers", () => {
     assert.equal(customersModule.workspaceId, "customers")
     assert.equal(customersModule.moduleId, "contacts")
   })

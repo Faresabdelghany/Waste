@@ -198,7 +198,7 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
       [first.billableEventId, "pickup", "ready", FIXTURE_DAY, tenant.agreements.anna.id, bin.subscriptionId, tenant.products.residual.id, 1],
     )
     assert.deepEqual([recorded.priceListRowId, recorded.unitPriceMinor, recorded.netMinor, recorded.vatPercent, recorded.vatMinor, recorded.currency], [tenant.priceList.rows.residualCentrum.id, 13_500, 13_500, 25, 3_375, "DKK"], "the Centrum row wins: the scheme names the planning area, and a row naming it scores over the default")
-    assert.deepEqual(recorded.links, { routeId: seeded.id, pickupId, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null })
+    assert.deepEqual(recorded.links, { routeId: seeded.id, pickupId, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null })
     assert.deepEqual([recorded.createdBy, recorded.sourceEventId, recorded.blockReason, recorded.cancelledAt], [null, event.id, null, null])
 
     // At-least-once: the same job again is one row. The redelivery finds the pickup's live event and the domain says nothing; the index behind it (`billable_event_source_event_id_idx`) is the word for the race two workers make, proved below on the reversal.
@@ -321,6 +321,16 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
     assert.equal((await handle(published("pickup-corrected", collected, pickupPayload(seeded.id, collected, litter.containerId)))).did, "nothing")
     assert.equal((await handle(published("pickup-completed", washed, { ...pickupPayload(seeded.id, washed, litter.containerId), origin: "office" }))).did, "nothing")
     assert.deepEqual([...(await eventsOfPickup(collected)), ...(await eventsOfPickup(washed))], [], "nothing in Finance's queue, blocked or otherwise")
+  })
+
+  test("a clearance of fly-tipping (M12 of #293) records nothing — its completion or a correction to completed — rather than a blocked no-subscription event: it stands at a point no agreement reaches, and its ticket keeps its own charge", async () => {
+    const location = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
+    const seeded = await seedCompletedRoute(pool, tenant, [{ containerId: null, propertyId: null, location, origin: "office", service: "clear" }])
+    const [cleared] = seeded.pickupIds
+    const clearance = { ...pickupPayload(seeded.id, cleared, null), propertyId: null, location, origin: "office", service: "clear" }
+    const completed = await handle(published("pickup-completed", cleared, clearance))
+    const corrected = await handle(published("pickup-corrected", cleared, clearance))
+    assert.deepEqual([completed.did, completed.billableEventId, corrected.did, await eventsOfPickup(cleared)], ["nothing", null, "nothing", []])
   })
 
   test("a bulky collection's completion records a job at its booking's product, charged to the booking's agreement with no subscription (O11 of #290), and a correction away cancels it", async () => {
@@ -481,7 +491,7 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
       ["reversal", "ready", original.serviceDate, original.agreementId, original.subscriptionId, original.productId, 1, null],
     )
     assert.deepEqual([reversal.unitPriceMinor, reversal.netMinor, reversal.vatPercent, reversal.vatMinor, reversal.currency], [10_000, -10_000, 25, -2_500, "DKK"])
-    assert.deepEqual(reversal.links, { routeId: null, pickupId: null, ticketId: null, reversesEventId: original.id, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null })
+    assert.deepEqual(reversal.links, { routeId: null, pickupId: null, ticketId: null, reversesEventId: original.id, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null })
     assert.deepEqual([reversal.createdBy, reversal.sourceEventId], [null, correction.id])
     assert.equal((await eventsOfPickup(pickupId))[0].status, "reversed", "the original reads reversed now")
 
@@ -558,7 +568,7 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
       [recorded.kind, recorded.status, recorded.blockReason, recorded.serviceDate, recorded.agreementId, recorded.subscriptionId, recorded.productId, recorded.quantity, recorded.netMinor, recorded.createdBy],
       ["ticket", "blocked", "no-product", "2026-10-08", tenant.agreements.housing.id, null, null, 1, null, null],
     )
-    assert.deepEqual(recorded.links, { routeId: null, pickupId: null, ticketId: direct.id, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null })
+    assert.deepEqual(recorded.links, { routeId: null, pickupId: null, ticketId: direct.id, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null })
 
     // Through the pickup it names: the placement's agreement on the route's service date, with that placement's subscription.
     const bin = await placeBin(pool, tenant, "BIN-TICKET-1", { agreementId: tenant.agreements.anna.id, productId: tenant.products.residual.id })

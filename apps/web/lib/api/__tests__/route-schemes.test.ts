@@ -49,7 +49,7 @@ const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T0
 
 // The seeded rows the schemes name, as the API answers them (packages/db/src/seed).
 const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
-const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "contact@nordren.example" }
+const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "contact@nordren.example", status: "active" }
 const indreBy: PlanningArea = { id: "01a0d2a4-a280-7016-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "OP-CEN-01", name: "Indre By Operations", purpose: "route-planning" }
 const indreByBoundary: PlanningAreaBoundary = { id: "01a0d2a4-a280-7017-8000-000000000001", ...STAMPS, projectId: copenhagen.id, planningAreaId: indreBy.id, boundary: { type: "Polygon", coordinates: [[[12.56, 55.67], [12.59, 55.67], [12.59, 55.69], [12.56, 55.67]]] }, validFrom: "2026-01-01", validTo: null }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7007-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
@@ -421,7 +421,7 @@ describe("a scheme the quick form makes", () => {
     const { fetch, calls } = scripted([])
     const outcome = await writeRecord(clientOver(fetch), routeSchemesModule, loaded({ records: [], serverIds: new Map() }, 1), quickRecord({ group: { fractions: ["Residual", "Garden waste"] } }), { state, now: NOW })
     assert.equal(calls.length, 0)
-    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'The request body is invalid — wasteFraction: The API holds no waste fraction named "Garden waste"')
+    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'Waste fraction: The API holds no waste fraction named "Garden waste"')
   })
 })
 
@@ -675,16 +675,16 @@ describe("an edit of a scheme", () => {
   test("a group that picks containers picks one at least, added or restated, refused before the API", async () => {
     const empty = await edited(central, withGroups((current) => [current[0], { id: "group-2", name: "Picks", days: ["friday"], fractions: [], stopSource: "manual", containerIds: [] }]), [])
     assert.equal(empty.calls.length, 0)
-    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "The request body is invalid — containerIds: A group that picks containers picks one at least")
+    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "Containers: A group that picks containers picks one at least")
   })
 
   test("is refused before the API where the wire cannot follow: a group changing how it finds its stops, a scheme changing project", async () => {
     const moved = await edited(central, withValues({ stopSelection: "manual", containerIds: `asset-${PICKS[0]}` }), [])
     assert.equal(moved.outcome.kind, "refused")
     assert.equal(moved.calls.length, 0)
-    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "The request body is invalid — stopSelection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
+    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "Stop selection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
     const elsewhere = await edited(central, withValues({ projectId: "project-harbor" }), [])
-    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "The request body is invalid — projectId: A scheme stays in its project")
+    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "Project: A scheme stays in its project")
   })
 
   test("a refusal writes nothing: the one request's 409 is the API's sentence, and the row stays as it was", async () => {

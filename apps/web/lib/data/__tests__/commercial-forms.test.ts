@@ -24,6 +24,9 @@ import { explainQuery, priceListAdapter, priceRowAdapter, productAdapter } from 
 import { customerAdapter } from "../../api/records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
+import { filledRuleBreaks } from "../business-form-records"
+import { getBusinessFormSchema } from "../business-form-schemas"
+import { CREDIT_A_LINE } from "../commercial"
 import { type BusinessRecord } from "../business-modules"
 import {
   blankNone,
@@ -41,12 +44,16 @@ import {
   PRICE_LIST_FORM,
   PRICE_ROW_FORM,
   priceListEditForm,
+  priceListFills,
   priceRowEditForm,
   PRODUCT_FORM,
   productEditForm,
   productFormValues,
+  invoiceMatchesPayment, paymentFills, BANK_FILE_HINT,
   remainingByLine,
   RUN_BILLING_FORM,
+  STATEMENT_FORM,
+  statementCurrencyOf,
   updatePriceListRecord,
   updateProductRecord,
 } from "../commercial-forms"
@@ -63,7 +70,7 @@ const agreement: Agreement = { id: "01a0d2a4-a280-7012-8000-000000000001", ...ST
 const product: Product = { id: "01a0d2a4-a280-700a-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Residual waste · 240L bin", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: bin240.id, wasteFractionId: residual.id, serviceFrequencyId: null, invoiceName: null, invoiceCode: null, vatPercent: 25, freeDays: null }
 const list: PriceList = { id: "01a0d2a4-a280-7028-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "PL-Copenhagen-2026", name: "PL-Copenhagen-2026", currency: "DKK", isDefault: true, notes: null, validFrom: "2026-01-01", validTo: null }
 const AREA = "01a0d2a4-a280-7015-8000-000000000001"
-const invoice: Invoice = { id: "01a0d2a4-a280-7080-8000-000000000001", recordedAt: STAMPS.createdAt, projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: null, creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 60000, vatMinor: 15000, grossMinor: 75000, issuedBy: null, paymentReference: null, paidMinor: 0, outstandingMinor: 75000, paymentStatus: "open" }
+const invoice: Invoice = { id: "01a0d2a4-a280-7080-8000-000000000001", recordedAt: STAMPS.createdAt, projectId: copenhagen.id, number: 26007188, label: "INV-26007188", kind: "invoice", customerId: osterbro.id, currency: "DKK", issuedOn: "2026-09-30", dueOn: "2026-10-30", periodFrom: "2026-09-01", periodTo: "2026-09-30", billingRunId: null, creditsInvoiceId: null, creditReason: null, creditNote: null, netMinor: 60000, vatMinor: 15000, grossMinor: 75000, issuedBy: null, paymentReference: null, paidMinor: 0, outstandingMinor: 75000, paymentStatus: "open", delivery: null }
 
 const bare = (): MappingContext => ({ resolve: NOTHING_RESOLVED, now: NOW })
 const moduleOf = (records: BusinessRecord[], ids: string[]) => loaded({ records, serverIds: new Map(records.map((record, index) => [record.id, ids[index]])) }, 1)
@@ -118,6 +125,17 @@ describe("the Price Engine's Pilot forms", () => {
     const patch = productAdapter.toPatchBody?.(productRecord, edited, context)
     assert.deepEqual(patch, { status: "inactive", containerTypeId: null, invoiceCode: "RES-240" })
     assert.ok(ProductPatch.safeParse(patch).success)
+  })
+
+  test("a new price list takes its project's currency when the project is picked, and shows its code as the wire keeps it (#749)", () => {
+    const currencyOf = (projectId: string) => (projectId === projectRecord.id ? "EGP" : undefined)
+    assert.deepEqual(priceListFills("projectId", { projectId: projectRecord.id, currency: "" }, currencyOf), { currency: "EGP" })
+    assert.deepEqual(priceListFills("projectId", { projectId: "project-unknown", currency: "DKK" }, currencyOf), {}, "a project of no known currency leaves the field as it stands")
+    assert.deepEqual(priceListFills("currency", { projectId: projectRecord.id, currency: "USD" }, currencyOf), {}, "a currency typed over stays")
+    assert.deepEqual(priceListFills("code", { code: "PL-Cairo-2026" }, currencyOf), { code: "pl-cairo-2026" })
+    const create = (code: string) => PriceListCreate.safeParse({ projectId: copenhagen.id, code, name: "Cairo 2026", validFrom: "2026-01-01" }).success
+    assert.ok(create("pl-cairo-2026"), "the code shown is the code the contract takes")
+    assert.equal(create("PL-Cairo-2026"), false, "the contract keeps a code lowercase, so the field shows it so")
   })
 
   test("a price list filled in is the create the contract accepts, and its edit moves only what the wire patches", () => {
@@ -186,10 +204,88 @@ describe("the Price Engine's Pilot forms", () => {
     const form = creditNoteForm(invoiceRecord, detail, remaining)
     offersExactly(form, ["reason", "note", "scope", creditLineField(line.id)])
     assert.equal(form.sections[1].fields[0].max, 2)
+    // Naming the lines and naming none is told at the lines before anything is sent; crediting every line needs none named.
+    const named = form.validationRules?.find((rule) => rule.type === "filled")
+    assert.ok(named !== undefined && named.type === "filled")
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "" }), [creditLineField(line.id)])
+    assert.equal(named.message, CREDIT_A_LINE)
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "lines", [creditLineField(line.id)]: "1" }), [])
+    assert.deepEqual(filledRuleBreaks(named, { reason: "duplicate", scope: "all" }), [])
     const all = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "duplicate", note: "", scope: "all" }, 1), context))
     assert.ok(CreditNoteCreate.safeParse(all.body).success)
     const partial = body(invoiceAdapter.toCreateBody!(createCreditNoteRecord(invoiceRecord, { reason: "quantity-correction", note: "One", scope: "lines", [creditLineField(line.id)]: "1" }, 1), context))
     assert.deepEqual(partial.body, { reason: "quantity-correction", note: "One", lines: [{ lineId: line.id, quantity: 1 }] })
     assert.ok(CreditNoteCreate.safeParse(partial.body).success)
+  })
+})
+
+describe("the invoices' list", () => {
+  test("its banner names only what an invoice offers: a run issues it, its details download it and credit it", () => {
+    const reason = getBusinessFormSchema("commercial", "invoices")?.disabledReason ?? ""
+    assert.match(reason, /Billing Runs/)
+    assert.match(reason, /PDF/)
+    assert.match(reason, /credit note/)
+    // No developer's wording, and no command the invoice's details do not offer.
+    for (const word of [/Generic creation/i, /cancel/i, /send/i]) assert.doesNotMatch(reason, word)
+  })
+})
+
+describe("Match to invoice", () => {
+  const payment = { submittedValues: { projectId: "p", customerId: "customer-a", currency: "DKK" } }
+  const invoice = (submittedValues: BusinessFormValues, payment = "Open") => ({ submittedValues, facts: { Payment: payment } })
+  const owing = { kind: "invoice", customerId: "customer-a", currency: "DKK" }
+
+  test("offers the payer's invoices in the payment's currency that still owe", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing)), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Partially paid")), true)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Overdue")), true)
+  })
+
+  test("never another payer's, another currency's, a credit note or a settled invoice: the API refuses each", () => {
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, customerId: "customer-b" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, currency: "EUR" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice({ ...owing, kind: "credit-note" })), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Paid")), false)
+    assert.equal(invoiceMatchesPayment(payment, invoice(owing, "Credited")), false)
+  })
+
+  test("a payment naming no payer yet may be matched to any payer's invoice", () => {
+    assert.equal(invoiceMatchesPayment({ submittedValues: { currency: "DKK" } }, invoice({ ...owing, customerId: "customer-b" })), true)
+  })
+})
+
+describe("Register payment's payer", () => {
+  const invoices: { id: string; submittedValues: BusinessFormValues; projectIds?: string[] }[] = [{ id: "invoice-1", submittedValues: { customerId: "customer-osterbro" }, projectIds: ["project-copenhagen"] }, { id: "invoice-2", submittedValues: {} }]
+
+  test("is filled from the invoice picked, with its project: the payer and project the API takes", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-1" }, invoices), { customerId: "customer-osterbro", projectId: "project-copenhagen" })
+  })
+
+  test("is left as it is by an invoice naming no payer, None, or any other field", () => {
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "invoice-2" }, invoices), {})
+    assert.deepEqual(paymentFills("invoiceId", { invoiceId: "__none__" }, invoices), {})
+    assert.deepEqual(paymentFills("amount", { invoiceId: "invoice-1" }, invoices), {})
+  })
+})
+
+describe("Import bank statement's hint", () => {
+  test("names both separators the reader takes, as a file of either is read", async () => {
+    const { bankFileOf } = await import("@waste/domain/finance/payments")
+    assert.match(BANK_FILE_HINT, /separated by commas or semicolons/)
+    const header = ["booked_on", "amount", "currency", "reference", "text"]
+    for (const separator of [",", ";"]) {
+      const file = bankFileOf([header.join(separator), ["2026-12-10", "9.88", "DKK", "", "Betaling INV-1000"].join(separator)].join("\n"))
+      assert.deepEqual([file.refusals, file.lines.length], [[], 1], `a file separated by ${separator} is read`)
+    }
+  })
+
+  test("a statement opens on the one currency the company's projects price in, and on none where they price in several (#747)", () => {
+    const project = (id: string, currency?: string) => ({ id, name: id, status: "Active", recordKind: "Project", submittedValues: currency === undefined ? {} : { currency } }) as unknown as BusinessRecord
+    assert.deepEqual(statementCurrencyOf([project("project-cairo", "EGP"), project("project-giza", "EGP")]), { currency: "EGP" })
+    assert.deepEqual(statementCurrencyOf([project("project-cairo", "EGP"), project("project-copenhagen", "DKK")]), {}, "the person says which")
+    assert.deepEqual(statementCurrencyOf([]), {}, "never a DKK presumed")
+    const currency = STATEMENT_FORM.sections.flatMap((section) => section.fields).find((field) => field.id === "currency")
+    assert.equal(currency?.defaultValue, undefined)
+    assert.equal(currency?.format, "currency")
   })
 })

@@ -140,13 +140,14 @@ describe("the container lifecycle commands and the ledger's reads", { skip: data
     subscribed = await create(
       olivia,
       `/agreements/${(await agreement("AGR-5001")).id}/subscriptions`,
-      { productId: collection.id, propertyId: (await property("Parkvej 18")).id, validFrom: JANUARY },
+      // Many containers, one after another: the quantity's own rule is containers.test.ts's (#754).
+      { productId: collection.id, propertyId: (await property("Parkvej 18")).id, validFrom: JANUARY, quantity: 100 },
       Subscription,
     )
     bounded = await create(
       olivia,
       `/agreements/${(await agreement("AGR-5002")).id}/subscriptions`,
-      { productId: collection.id, propertyId: (await property("Strandvej 7")).id, validFrom: JANUARY, validTo: OCTOBER },
+      { productId: collection.id, propertyId: (await property("Strandvej 7")).id, validFrom: JANUARY, validTo: OCTOBER, quantity: 100 },
       Subscription,
     )
 

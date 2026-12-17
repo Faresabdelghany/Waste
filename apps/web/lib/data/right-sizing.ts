@@ -7,6 +7,7 @@
 // suggested one unless another is picked, or a frequency as a decision alone,
 // or dismisses either with why. The words and the two forms are here.
 import type { FillLevel } from "@waste/domain/execution/vocabulary"
+import { RIGHT_SIZING_MIN } from "@waste/domain/inspections/right-sizing"
 import type { RightSizingDirection, RightSizingStatus } from "@waste/domain/inspections/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
@@ -69,5 +70,7 @@ export const RIGHT_SIZING_SCHEMA: BusinessFormSchema = {
   description: "Proposals are made from the drivers' fill estimates, nightly or by Propose now.",
   submitLabel: "Propose",
   disabledReason: "A proposal is made from the drivers' fill estimates, never by hand.",
+  // The empty list's why (QA of #705): nothing is proposed until a container's stops carry enough estimates.
+  emptyHint: `A proposal needs ${RIGHT_SIZING_MIN} fill estimates for a container, recorded by its drivers at its stops. Until a container has them, Propose now has nothing to propose.`,
   sections: [],
 }

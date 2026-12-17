@@ -58,6 +58,13 @@ export const VehicleCompartment = z.object({
   capacityKg: Amount.nullable(),
   volumeLitres: Amount.nullable(),
   wasteFractionIds: CompartmentFractionIds,
+  /**
+   * The names of `wasteFractionIds`, in the same order (#700): a read says
+   * what a compartment takes to whoever reads the vehicle — a Service
+   * Provider's account its own fleet's — without a read of the master data,
+   * which a provider's role is granted none of.
+   */
+  wasteFractionNames: z.array(Label),
 })
 export type VehicleCompartment = z.infer<typeof VehicleCompartment>
 

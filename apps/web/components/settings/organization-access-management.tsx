@@ -17,6 +17,7 @@ import {
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { InviteUserDialog } from "@/components/settings/invite-user-dialog"
+import { EditUserDialog } from "@/components/settings/edit-user-dialog"
 import { NewRoleDialog } from "@/components/settings/new-role-dialog"
 import { PilotRolePermissionsPanel } from "@/components/settings/pilot-role-permissions"
 import { Badge } from "@/components/ui/badge"
@@ -87,6 +88,7 @@ import { emptyBusinessFilters, matchesBusinessFilters, singleFilterValue, type B
 import { cn } from "@/lib/utils"
 import { countOnceRead, moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { writesOn } from "@/lib/modules/grants"
 import { densityClass, detailsColumn, listView, RecordToolbar } from "@/components/platform/record-toolbar"
 
 const roleScopeOptions = [
@@ -100,10 +102,13 @@ function UserRowActions({
   row,
   self,
   disabled,
+  onEdit,
   onDeactivate,
   onReactivate,
 }: {
   row: UserRow
+  /** Absent where the role may not change an account. */
+  onEdit?: () => void
   /** The signed-in person's own row: deactivating it would end their own session, and only another administrator could undo it. */
   self: boolean
   disabled: boolean
@@ -126,6 +131,7 @@ function UserRowActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
+        {onEdit !== undefined && <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>}
         {deactivated ? (
           <DropdownMenuItem onSelect={onReactivate}>Reactivate</DropdownMenuItem>
         ) : self ? (
@@ -405,6 +411,8 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
   const [pendingCommandId, setPendingCommandId] = useState<string | null>(null)
   const [deactivating, setDeactivating] = useState<UserRow | null>(null)
   const [deactivateOpen, setDeactivateOpen] = useState(false)
+  const [editingUser, setEditingUser] = useState<UserRow | null>(null)
+  const editsUsers = writesOn(useGrants(), "configure.access").edit
 
   const accessRecords = getRecords(
     "configure",
@@ -470,6 +478,8 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
     const row = deactivating
     void runUserCommand(row, DEACTIVATE_USER, `${row.name} deactivated`).finally(() => setDeactivateOpen(false))
   }
+
+  const editedRecord = editingUser === null ? undefined : accessRecords.find((record) => record.id === editingUser.id)
 
   const normalizedUserQuery = userQuery.trim().toLowerCase()
   const filteredUsers = useMemo(() => {
@@ -677,6 +687,7 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
                         row={user}
                         self={user.email.toLowerCase() === selfEmail}
                         disabled={pendingCommandId !== null}
+                        onEdit={editsUsers ? () => setEditingUser(user) : undefined}
                         onDeactivate={() => askToDeactivate(user)}
                         onReactivate={() =>
                           void runUserCommand(user, REACTIVATE_USER, `${user.name} reactivated`)
@@ -826,6 +837,22 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
           accessModuleState.status === "ready" ? upsertRecord("configure", "access", record, { report: false }) : undefined
         }
       />
+
+      {editingUser !== null && editedRecord !== undefined && (
+        <EditUserDialog
+          key={editingUser.id}
+          record={editedRecord}
+          primaryAdministrator={editingUser.primaryAdministrator}
+          onClose={() => setEditingUser(null)}
+          roles={roleOptions}
+          projects={projectOptions}
+          providers={providerOptions}
+          // The dialog says a refusal itself, so the store's toast is off.
+          save={(record) =>
+            accessModuleState.status === "ready" ? upsertRecord("configure", "access", record, { report: false }) : undefined
+          }
+        />
+      )}
 
       <Dialog open={deactivateOpen} onOpenChange={(nextOpen) => { if (!nextOpen && pendingCommandId === null) setDeactivateOpen(false) }}>
         <DialogContent className="sm:max-w-md">

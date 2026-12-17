@@ -14,8 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import { RouteSurfacePage } from "@/components/waste/commands/route-surfaces"
-import { TICKETS_MODULE } from "@/lib/data/tickets"
-import { workspaceHref } from "@/lib/data/workspace-href"
+import { ticketHref, TICKETS_MODULE } from "@/lib/data/tickets"
 import type { BusinessRecord, ModuleDefinition } from "@/lib/data/business-modules"
 import { cn } from "@/lib/utils"
 
@@ -215,9 +214,9 @@ function TicketsTab({
                       className="hover:bg-muted/60"
                     >
                       <TableCell className="min-w-[260px] py-3">
-                        <p className="text-sm font-medium text-foreground">
+                        <Link href={ticketHref(ticketRecord.id)} className="block text-sm font-medium text-foreground hover:underline">
                           {ticketRecord.name}
-                        </p>
+                        </Link>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {ticketRecord.context}
                         </p>
@@ -244,7 +243,7 @@ function TicketsTab({
                       <TableCell className="py-3 text-right">
                         <Button variant="ghost" size="sm" asChild>
                           <Link
-                            href={workspaceHref(TICKETS_MODULE, ticketRecord.id)}
+                            href={ticketHref(ticketRecord.id)}
                           >
                             Open
                           </Link>

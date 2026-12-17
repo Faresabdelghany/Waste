@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ProgressCircle } from "@/components/progress-circle"
-import { NARROWED_HINT } from "@/lib/table-copy"
+import { emptyTableHint } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
 
 export function recordStatusTone(status: string): StatusTone {
@@ -113,14 +113,16 @@ function RecordStatusBadge({ status }: { status: string }) {
 /**
  * What a record view says in place of rows. `waiting` says the rows have not come from the API yet, or why
  * they could not (`awaitedRowsSentence`); `narrowed` says the module has rows its search or filters hide,
- * the one case another search is worth suggesting; with neither, it says there are no records yet.
+ * the one case another search is worth suggesting; with neither, it says there are no records yet, with the
+ * module's `hint` beneath where it has one.
  */
-export function NoRecordsShown({ narrowed, waiting = null }: { narrowed: boolean; waiting?: string | null }) {
+export function NoRecordsShown({ narrowed, waiting = null, hint }: { narrowed: boolean; waiting?: string | null; hint?: string }) {
+  const beneath = emptyTableHint({ narrowed, waiting, moduleHint: hint })
   return (
     <div className="flex h-52 flex-col items-center justify-center gap-2 text-center">
       <MagnifyingGlass className="h-6 w-6 text-muted-foreground" />
       <p className="text-sm font-medium">{waiting ?? (narrowed ? "No matching records" : "No records yet")}</p>
-      {waiting === null && narrowed ? <p className="text-xs text-muted-foreground">{NARROWED_HINT}</p> : null}
+      {beneath === null ? null : <p className="max-w-md text-xs text-muted-foreground">{beneath}</p>}
     </div>
   )
 }

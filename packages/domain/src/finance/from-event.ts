@@ -351,6 +351,8 @@ export type BillableEventLinks = {
   unloadId: string | null
   /** The Scale Ticket line a `scale-ticket` event charges for (M16b of #293); null on every other kind. */
   scaleTicketLineId: string | null
+  /** The payment reminder a `reminder-fee` event charges for (#291 C17); null on every other kind. */
+  reminderId: string | null
 }
 
 /** The event the consumer records: what the writer takes from the draft, the rest being the outbox event's. */
@@ -386,7 +388,7 @@ const chargedOtherwise = (unit: ProductUnit): boolean => chargedByPeriod(unit) |
 /** Whether a ticket's work may be charged at the product (#291 C3): never one sold by the month or the day, which a billing run charges by its period; the completion's as the person named it; the kind's only while it is offered, a retired one being the office's to replace. */
 export const chargesTicketWork = (charge: TicketChargeFacts): boolean => !chargedOtherwise(charge.product.unit) && (charge.source === "completion" || charge.product.status === "active")
 
-const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null }
+const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
 
 /** Whether a bulky collection may be charged at its booking's product (O11 of #290): one sold by the job or by the item (#449), while it is offered — a retired one is the office's to replace, never a silent charge. */
 export const chargesJob = (job: JobChargeFacts): boolean => isBulkyProductUnit(job.product.unit) && job.product.status === "active"

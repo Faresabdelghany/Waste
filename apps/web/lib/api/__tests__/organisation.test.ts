@@ -58,7 +58,7 @@ const copenhagen: Project = {
 }
 const harbor: Project = { ...copenhagen, id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", kind: "Business unit", status: "onboarding", holidayList: null }
 const aarhus: Project = { ...copenhagen, id: "019995e0-0000-7000-8000-00000000abcd", name: "Aarhus North", kind: "Contract", weekend: ["friday", "saturday"], holidayList: null }
-const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars.mikkelsen@nordren.example" }
+const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars.mikkelsen@nordren.example", status: "active" }
 const administrator: Role = {
   id: "01a0d2a4-a280-7004-8000-000000000001",
   ...STAMPS,
@@ -338,6 +338,10 @@ describe("the service providers", () => {
     assert.equal(record.facts.CVR, "40291188")
     assert.equal(record.facts["Primary contact"], "Lars Mikkelsen")
     assert.equal(record.status, "Active")
+    // #728: the page and the form say the country by name, as the facts do; a write reads it back to the code.
+    assert.equal(record.submittedValues?.country, "Denmark")
+    assert.deepEqual(serviceProviderAdapter.toPatchBody?.(record, { ...record, submittedValues: { ...record.submittedValues, contactName: "Lars M" } }, context()), { contactName: "Lars M" }, "the country unmoved is not sent")
+    assert.deepEqual(serviceProviderAdapter.toCreateBody?.(record, context()), { legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars.mikkelsen@nordren.example" })
   })
 
   test("the list's columns are headed by what the record holds: its country and registration number, then its primary contact (#654)", () => {

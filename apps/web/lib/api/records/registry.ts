@@ -28,10 +28,12 @@
 // Archived, which the API has no column for, so the store refuses a move
 // there before the API sees it and the workspace offers neither.
 import type { Customer } from "@waste/contracts/customers"
+import { CUSTOMER_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import { CUSTOMER_STATUSES } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { CUSTOMER_LABELS } from "@/lib/data/customer-form"
 import { paymentTermsLabel } from "@/lib/data/finance-settings"
 
 import { create, listAll, patch } from "../client"
@@ -80,11 +82,13 @@ function customerFields(record: BusinessRecord) {
 }
 
 export const customerAdapter: ResourceAdapter<Customer> = {
+  labels: CUSTOMER_LABELS,
   prefix: "customer",
   auditTable: "customer",
   // Both prefixes, and nothing else the module could hold.
   owns: (record) => customerKindOf(record) !== undefined,
   statuses: CUSTOMER_STATUSES,
+  lifecycle: CUSTOMER_LIFECYCLE,
   list: (client) => listAll<Customer>(client, "/customers"),
   toRecord: (customer) => {
     const prefix = CUSTOMER_PREFIXES[customer.kind]
@@ -106,7 +110,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
       status: statusLabel(customer.status),
       facts,
       // A Customer is the company's (Issue #78), so it carries no project and shows in every scope.
-      recordKind: "Contact or Customer Organization",
+      recordKind: "Customer",
       submittedValues: {
         partyType: PARTY_TYPE_OF_KIND[customer.kind],
         displayName: customer.name,
@@ -151,7 +155,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
   },
 }
 
-/** Customers → Contacts & Companies. */
+/** Customers → Customers (the module once called Contacts & Companies). */
 export const customersModule = {
   ...moduleAt("customers.contacts"),
   resources: [customerAdapter],

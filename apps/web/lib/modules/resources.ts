@@ -1,4 +1,39 @@
+import type { BusinessRecord } from "@/lib/prototype/prototype-record"
+
 import { workspaceSpec } from "./spec"
+
+/**
+ * Whether a place is an unloading station: its typed kind, which the server's
+ * rows and the fixture form carry (`locationType`), else the server id's
+ * `station-` prefix. The depots module holds the depots and the unloading
+ * stations alike.
+ */
+export function isUnloadingStationRecord(record: Pick<BusinessRecord, "id" | "submittedValues">): boolean {
+  const kind = record.submittedValues?.locationType
+  return typeof kind === "string" && kind !== "" ? kind === "unloading" : record.id.startsWith("station-")
+}
+
+/** The fields that name a depot: a route scheme's Departure depot, a vehicle's or a driver's Home depot, a warehouse's Colocated depot (#728). */
+const DEPOT_FIELDS: ReadonlySet<string> = new Set(["depotId", "homeDepotId", "colocatedDepotId"])
+
+/**
+ * Whether a depots-module row is offered by a field of this id: a depot field
+ * (`DEPOT_FIELDS`) the depots alone, an unloading station field the stations
+ * alone, as the route's own pickers split them (#179), and any other field
+ * every row.
+ */
+export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "id" | "submittedValues">): boolean {
+  if (DEPOT_FIELDS.has(fieldId)) return !isUnloadingStationRecord(record)
+  if (fieldId === "unloadingStationId") return isUnloadingStationRecord(record)
+  return true
+}
+
+/** A bale's station field: a transfer station alone, since bales are pressed only where material is held. */
+export const BALE_STATION_FIELD = "transferStationId"
+
+/** Whether a depot or unloading row is a transfer station: an unloading station with Transfer station ticked. */
+export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean =>
+  record.submittedValues?.locationType === "unloading" && record.submittedValues?.transferStation === true
 
 export const RESOURCES = workspaceSpec("resources", {
   label: "Assets & Inventory",
@@ -60,6 +95,8 @@ export const RESOURCES = workspaceSpec("resources", {
     },
     depots: {
       shown: "tab",
+      // A Departure depot offers the depots, an Unloading station the stations, and a bale's station a transfer station alone, since the API refuses a depot or any other unloading station there.
+      picked: { offers: (fieldId, record) => placeRowOffered(fieldId, record) && (fieldId !== BALE_STATION_FIELD || isTransferStation(record)) },
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",
@@ -109,6 +146,23 @@ export const RESOURCES = workspaceSpec("resources", {
         "A sensor measures one container at a time, and a container is measured by one sensor at a time.",
         "A container read at or past its pairing's threshold raises an alert.",
         "A sensor is retired, never deleted.",
+      ],
+    },
+    bales: {
+      shown: "more",
+      // The Bales a sorting facility presses (M25 of #293): on the API only, so no fixture records (lib/api/records/bales.ts); a bale's void is its details' (components/waste/commands/commodity-surfaces.tsx), and a transfer station's commodity stock is read in its details beside the loose stock.
+      label: "Bales",
+      title: "Bales",
+      description: "The bales a transfer station presses from its sorted material: the grade, the net, where each stands in the yard, and what the station holds of each grade.",
+      entityLabel: "Bale",
+      contextLabel: "Grade · station",
+      valueLabel: "Net",
+      primaryAction: "Press bale",
+      lifecycle: ["In stock", "Voided"],
+      rules: [
+        "A bale is pressed only at a transfer station, of an active grade.",
+        "A bale's kilograms leave the station's loose stock of the fraction its grade is sorted from; a voided bale's come back.",
+        "A bale is voided saying why, never deleted.",
       ],
     },
   },

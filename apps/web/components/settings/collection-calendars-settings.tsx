@@ -32,9 +32,11 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import {
   useBusinessRecordStore,
   useBusinessRecordsHydrated,
+  useMeProjects,
   useModuleRecords,
   whenSaved,
 } from "@/components/platform/business-record-store"
+import { calendarProjectsOf } from "@/lib/api/records/me-projects"
 import { recordStatusTone } from "@/components/platform/business-record-views"
 import { useActorName } from "@/components/platform/shell-identity"
 import { densityClass, detailsColumn, listView, RECENT_ORDERS, RecordToolbar, sortByView } from "@/components/platform/record-toolbar"
@@ -64,7 +66,7 @@ import { SERVICE_DAY_SHORT_LABELS, SERVICE_DAYS } from "@waste/domain/days"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { isHolidayListRecord } from "@/lib/prototype/route-schemes/holiday-list-records"
 import { calendarRowSummary } from "@/lib/prototype/route-schemes/calendar-list"
-import { resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
+import { resolveProjectCalendar, UNKNOWN_CALENDAR_LABEL } from "@/lib/prototype/route-schemes/project-calendar"
 import { moduleReadSentence } from "@/lib/api/read-state"
 
 export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
@@ -98,17 +100,20 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
   const projectRecords = organisation.records.filter(
     (record) => !isSoftDeleted(record) && record.id.startsWith("project-"),
   )
+  // A role that views the calendars and not the organisation reads its projects' weekends off `/me` (#777), never a default.
+  const meProjects = useMeProjects()
+  const calendarProjects = calendarProjectsOf(projectRecords, meProjects)
 
   const lookups: CollectionCalendarLookups = {
     projectName: (projectId) =>
-      projectRecords.find((record) => record.id === projectId)?.name,
+      calendarProjects.find((record) => record.id === projectId)?.name,
     recordName: (relation, recordId) =>
       relationRecords(relation).find((record) => record.id === recordId)?.name,
   }
 
   const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] => {
     if (!field.relation) return field.options ?? []
-    const records = field.id === "projectId" ? projectRecords : relationRecords(field.relation)
+    const records = field.id === "projectId" ? calendarProjects : relationRecords(field.relation)
     return records.map((record) => ({ value: record.id, label: record.name }))
   }
 
@@ -135,13 +140,13 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
   const rows = calendarRecords.map((record) => {
     const projectId = record.projectIds?.length === 1 ? record.projectIds[0] : undefined
     const workingWeek = resolveProjectCalendar(projectId, {
-      projects: projectRecords,
+      projects: calendarProjects,
       calendars: calendarRecords,
     })
     return {
       record,
       project: projectLabel(record),
-      workingDays: workingWeek.weekend.length > 0 ? workingDaysLabel(workingWeek.weekend) : "All days",
+      workingDays: projectId === undefined ? "—" : !workingWeek.known ? UNKNOWN_CALENDAR_LABEL : workingWeek.weekend.length > 0 ? workingDaysLabel(workingWeek.weekend) : "All days",
       ...calendarRowSummary(record),
     }
   })

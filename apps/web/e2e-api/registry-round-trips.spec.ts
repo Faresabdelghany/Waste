@@ -79,12 +79,10 @@ async function addServiceProvider(page: Page, values: { legalName: string; regis
   await page.getByRole("button", { name: "Add service provider" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Add service provider" })).toBeVisible()
-  await pick(dialog, page, "Project", TESTER_PROJECT)
   await dialog.getByLabel("Legal company name").fill(values.legalName)
   await dialog.getByLabel("Registration number").fill(values.registrationNumber)
   await dialog.getByLabel("Primary contact").fill(values.contactName)
   await dialog.getByLabel("Contact email").fill(values.contactEmail)
-  await dialog.getByLabel("Relationship starts").fill("2026-10-01")
   const [response] = await Promise.all([answerOf(page, "POST", "/service-providers"), dialog.getByRole("button", { name: "Add service provider" }).click()])
   return response
 }
@@ -152,13 +150,33 @@ test("Service Providers: created in the browser with Location, read back, change
   expect(read.status()).toBe(200)
   expect(await read.json()).toEqual(body)
 
-  // The provider's page offers no edit form yet, so the change goes through the API under the browser's token; the page then shows the server's row.
-  const edited = await api.patch(location, { data: { contactName: "E2E Contact, renamed" } })
+  // The provider's page edits its company details (#726): the patch carries what moved, and a fresh read shows the server's row.
+  await page.getByRole("button", { name: "Edit service provider" }).click()
+  const editDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit service provider" }) })
+  await expect(editDialog.getByLabel("Primary contact")).toHaveValue("E2E Contact")
+  await editDialog.getByLabel("Primary contact").fill("E2E Contact, renamed")
+  const [edited] = await Promise.all([answerOf(page, "PATCH", `/service-providers/${body.id}`), editDialog.getByRole("button", { name: "Save changes" }).click()])
   expect(edited.status()).toBe(200)
   expect(await edited.json()).toMatchObject({ id: body.id, contactName: "E2E Contact, renamed" })
+  expect(edited.request().postDataJSON()).toEqual({ contactName: "E2E Contact, renamed" })
   await openLoaded(page, "/service-providers", "/service-providers")
   await (await rowNamed(page, legalName)).click()
   await expect(page.getByRole("definition").filter({ hasText: "E2E Contact, renamed" })).toBeVisible()
+
+  // Deactivated and reactivated from its page (#739), each the API's command and each kept after a reload.
+  const [deactivated] = await Promise.all([answerOf(page, "POST", `/service-providers/${body.id}/deactivate`), page.getByRole("button", { name: "Deactivate" }).click()])
+  expect(deactivated.status()).toBe(200)
+  expect(await deactivated.json()).toMatchObject({ id: body.id, status: "inactive" })
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible()
+  await openLoaded(page, "/service-providers", "/service-providers")
+  await (await rowNamed(page, legalName)).click()
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible()
+  const [reactivated] = await Promise.all([answerOf(page, "POST", `/service-providers/${body.id}/reactivate`), page.getByRole("button", { name: "Reactivate" }).click()])
+  expect(reactivated.status()).toBe(200)
+  expect(await reactivated.json()).toMatchObject({ id: body.id, status: "active" })
+  await openLoaded(page, "/service-providers", "/service-providers")
+  await (await rowNamed(page, legalName)).click()
+  await expect(page.getByRole("button", { name: "Deactivate" })).toBeVisible()
 
   // A registration number somebody else takes after this page loaded: the form cannot know, the API's 409 is told in its sentence, and the row is gone.
   await openLoaded(page, "/service-providers", "/service-providers")
@@ -168,7 +186,7 @@ test("Service Providers: created in the browser with Location, read back, change
   const refused = await addServiceProvider(page, { legalName: otherName, registrationNumber: taken, contactName: "Somebody", contactEmail: "somebody@waste-e2e.example" })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherName} was not saved`)).toBeVisible()
-  await expect(page.getByText(`This company already has a service provider with the registration number ${taken} in DK`)).toBeVisible()
+  await expect(page.getByText(`This company already has a service provider with the registration number ${taken} in DK`).first()).toBeVisible()
   // The dialog waited for the answer and stays open with what was typed, its submit free again, to correct the number (#239).
   const kept = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add service provider" }) })
   await expect(kept.getByLabel("Legal company name")).toHaveValue(otherName)
@@ -193,12 +211,10 @@ test("Service Providers: the dialog holds its submit while the create is out, an
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add service provider" }) })
   const submit = dialog.getByRole("button", { name: "Add service provider" })
   await page.getByRole("button", { name: "Add service provider" }).click()
-  await pick(dialog, page, "Project", TESTER_PROJECT)
   await dialog.getByLabel("Legal company name").fill(uniqueName("E2E Held Provider"))
   await dialog.getByLabel("Registration number").fill(registrationNumber())
   await dialog.getByLabel("Primary contact").fill("Held")
   await dialog.getByLabel("Contact email").fill("held@waste-e2e.example")
-  await dialog.getByLabel("Relationship starts").fill("2026-10-01")
   const answered = answerOf(page, "POST", "/service-providers")
   await submit.click()
   await expect(submit).toBeDisabled()
@@ -220,19 +236,16 @@ test("Service Providers: the dialog holds its submit while the create is out, an
 })
 
 async function createOrganisation(page: Page, values: { name: string; registrationNumber: string; email: string }) {
-  await page.getByRole("button", { name: "Create party" }).click()
+  await page.getByRole("button", { name: "Create customer" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create contact or company" })).toBeVisible()
-  await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  await expect(dialog.getByRole("heading", { name: "Create customer" })).toBeVisible()
+  // A Customer belongs to the company, not to a project, and its form asks no project, role or relationship date (#705).
   await dialog.getByRole("combobox", { name: /^Party type/ }).click()
   await page.getByRole("option", { name: "Company or organization" }).click()
   await dialog.getByLabel("Display or legal name").fill(values.name)
   await dialog.getByLabel("Organization identifier").fill(values.registrationNumber)
   await dialog.getByLabel("Email", { exact: true }).fill(values.email)
-  await dialog.getByRole("combobox", { name: /^Role/ }).click()
-  await page.getByRole("option", { name: "Customer", exact: true }).click()
-  await dialog.getByLabel("Relationship effective from").fill("2026-10-01")
-  const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create party" }).click()])
+  const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create customer" }).click()])
   return response
 }
 
@@ -242,7 +255,7 @@ async function organisationThroughApi(api: APIRequestContext, registration: stri
   return (await response.json()) as Customer
 }
 
-test("Contacts & Companies: created in the browser with Location, read back, moved to Inactive, and a registration taken meanwhile refused by sentence", async ({ page, api }) => {
+test("Customers: created in the browser with Location, read back, moved to Inactive, and a registration taken meanwhile refused by sentence", async ({ page, api }) => {
   const name = uniqueName("E2E Organisation")
   const registration = registrationNumber()
   await openLoaded(page, "/customers?module=contacts", "/customers")
@@ -279,7 +292,7 @@ test("Contacts & Companies: created in the browser with Location, read back, mov
   const refused = await createOrganisation(page, { name: otherName, registrationNumber: taken, email: "other@waste-e2e.example" })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherName} was not saved`)).toBeVisible()
-  await expect(page.getByText(`This company already has a customer with registration number ${taken}`)).toBeVisible()
+  await expect(page.getByText(`This company already has a customer with registration number ${taken}`).first()).toBeVisible()
   await openLoaded(page, "/customers?module=contacts", "/customers")
   await expect(await rowNamed(page, name)).toBeVisible()
   await expect(await rowNamed(page, elsewhere.name)).toBeVisible()
@@ -336,6 +349,8 @@ async function createAgreement(page: Page, values: { number: string; customer: s
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Create agreement" })).toBeVisible()
   await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  // The form presumes no currency: the project picked brings its own, the tester's project pricing in DKK (#747).
+  await expect(dialog.getByLabel(/^Currency/)).toHaveValue("DKK")
   await dialog.getByLabel("Agreement number").fill(values.number)
   await dialog.getByRole("combobox", { name: /^Customer/ }).click()
   await page.getByRole("option", { name: values.customer, exact: true }).click()
@@ -454,7 +469,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   await (await rowNamed(page, `${number} · ${customer.name}`)).click()
   const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} · Draft`, property: property.name, quantity: "1" })
   expect(refusedProduct.status()).toBe(409)
-  await expect(page.getByText("The product is draft; only an active product can be subscribed to")).toBeVisible()
+  await expect(page.getByText("The product is draft; only an active product can be subscribed to").first()).toBeVisible()
 
   // Cancelled is the wire's third status, offered from a running agreement and patched like the first move; the subscription under it stands (#79: a status gates a new reference, never an existing one).
   await openAgreementsLoaded(page)
@@ -472,7 +487,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} · Inactive`, payer: customer.name })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherNumber} was not saved`)).toBeVisible()
-  await expect(page.getByText("The customer is inactive; an agreement needs an active customer")).toBeVisible()
+  await expect(page.getByText("The customer is inactive; an agreement needs an active customer").first()).toBeVisible()
   await openAgreementsLoaded(page)
   await expect(await rowNamed(page, `${number} · ${customer.name}`)).toBeVisible()
   await expect(await rowNamed(page, otherNumber)).toHaveCount(0)
@@ -622,12 +637,20 @@ test("Properties: created in the browser with its owner and its point, read back
   expect(deactivated.status()).toBe(200)
   expect(await deactivated.json()).toMatchObject({ id: property.id, status: "inactive" })
 
-  // #79 on a subscription: the property picker offers the inactive property, and the API refuses the new reference in its own sentence.
+  // #79 on a subscription: Add subscription's picker offers an active property alone (#748), and the API refuses the new reference in its own sentence.
   await openAgreementsLoaded(page)
   await (await rowNamed(page, `${agreement.number} · ${owner.name}`)).click()
-  const refused = await addSubscription(page, agreement.id, { product: product.name, property: `${name} B`, quantity: "1" })
+  await page.getByRole("dialog").getByRole("button", { name: "Add subscription" }).click()
+  const adding = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add subscription" }) })
+  await expect(adding).toBeVisible()
+  await adding.getByRole("combobox", { name: /^Property/ }).click()
+  // The project's seeded properties are offered, so the list is open before the inactive one is looked for.
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await expect(page.getByRole("option", { name: new RegExp(`^${escapeRegExp(`${name} B`)}`) })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const refused = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, propertyId: property.id, validFrom: "2026-10-01", validTo: "2026-12-31" } })
   expect(refused.status()).toBe(409)
-  await expect(page.getByText("The property is inactive; a subscription needs an active property")).toBeVisible()
+  expect(((await refused.json()) as { detail: string }).detail).toBe("The property is inactive; a subscription needs an active property")
 })
 
 test("Properties: found in the address register through the picker, geocoded as it is created, and typed over in the edit, which lets the register's address go (#291 C13)", async ({ page, api }) => {
@@ -778,8 +801,8 @@ test("Shared points: planned in the browser open with its members, read back, it
   await page.getByTestId("container-commands").getByRole("button", { name: "Issue into service", exact: true }).click()
   const issue = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Issue into service" }) })
   await expect(issue).toBeVisible()
-  await pickOne(page, issue, "Subscription", new RegExp(escapeRegExp(name)))
   await pickOne(page, issue, "Waste fraction", /^Residual/)
+  await pickOne(page, issue, "Subscription", new RegExp(escapeRegExp(name)))
   await issue.getByLabel("First day in service").fill("2026-10-01")
   const [refused] = await Promise.all([answerOf(page, "POST", `/containers/${container.id}/placements`), issue.getByRole("button", { name: "Issue into service", exact: true }).click()])
   expect(refused.status()).toBe(409)

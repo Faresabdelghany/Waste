@@ -204,11 +204,14 @@ export function driverOptionLabel(driver: DriverProfile): string {
   return driver.licenceClass !== null ? `${driver.name} · ${driver.licenceClass}` : driver.name
 }
 
-/** Why the driver may not take the vehicle, for a submit check; undefined when they may (or nothing is judged). */
+/** Why the driver may not take the vehicle, for a submit check; undefined when they may (or nothing is judged). With `judged`, a licence run out by that day does not hold, as the API judges it (#178). */
 export function driverIneligibilityReason(
   driver: FleetRecord | undefined,
   vehicle: FleetRecord | undefined,
+  judged?: JudgedDay,
 ): string | undefined {
   if (!driver || !vehicle) return undefined
-  return driverEligibility(driverProfile(driver), vehicleProfile(vehicle).licenceClass).reason
+  const profile = vehicleProfile(vehicle)
+  const on = judged === undefined ? undefined : { judged, vehicleLabel: profile.callsign }
+  return driverEligibility(driverProfile(driver), profile.licenceClass, on).reason
 }

@@ -10,6 +10,7 @@
 
 import type { AuditEvent } from "@waste/contracts/audit"
 
+import { useApiSession } from "@/components/platform/api-session-store"
 import { useServerModuleState, useServerResolver } from "@/components/platform/business-record-store"
 import { useReport } from "@/components/platform/use-report"
 import { problemSentence } from "@/lib/api/problem"
@@ -17,7 +18,8 @@ import { typed } from "@/lib/records/fields"
 import { historyPage, historySubjectOf } from "@/lib/api/records/audit"
 import { shownOn } from "@/lib/format/clock"
 import { serverModuleOf } from "@/lib/api/records/modules"
-import { historyEntriesOf } from "@/lib/data/audit-history"
+import { historyEntriesOf, historyFieldsOf } from "@/lib/data/audit-history"
+import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 /** Each row object the store hands out, numbered the first time it is seen: a replaced row is a new number, and its history is read again. */
@@ -35,6 +37,7 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
   const module = serverModuleOf(workspaceId, moduleId)
   const state = useServerModuleState(workspaceId, moduleId)
   const resolve = useServerResolver()
+  const { me } = useApiSession()
   const row = state?.records.find((candidate) => candidate.id === record.id) ?? record
   const subject = module === undefined || state === null ? null : historySubjectOf(module, record, state.serverIds)
   // Asked only under a key, and a key only with a subject; mounted per record (the sheet's key), so what is shown greyed is this row's.
@@ -43,9 +46,11 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
   )
   if (subject === null) return null
 
+  // The project as the store resolves it, else as `/me` names it (#721).
   const timezoneOf = (event: AuditEvent) => {
-    const project = event.projectId === null ? undefined : resolve.byServerId(event.projectId)
-    return project === undefined ? undefined : typed(project, "timezone")
+    if (event.projectId === null) return undefined
+    const project = resolve.byServerId(event.projectId)
+    return (project === undefined ? undefined : typed(project, "timezone")) ?? me?.projects.find((own) => own.id === event.projectId)?.timezone
   }
   const entries =
     read.shown === null
@@ -53,6 +58,7 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
       : historyEntriesOf(read.shown.items, subject, {
           nameOf: (serverId) => resolve.byServerId(serverId)?.name,
           when: (recordedAt, event) => shownOn(recordedAt, timezoneOf(event)),
+          fieldOf: historyFieldsOf(getBusinessFormSchema(workspaceId, moduleId)?.sections.flatMap((section) => section.fields) ?? []),
         })
 
   return (

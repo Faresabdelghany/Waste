@@ -1,0 +1,51 @@
+# Whether the Pilot's web (Vercel, built from main on every push) and its API
+# (Suga, built from the deploy branch a release moves) run the same commit
+# (#791). After every run of the Pilot database workflow and every half hour,
+# apps/pilot/src/drift.ts reads the web's /version.json and the API's
+# `build.commit` on /healthz through the web's /waste-api door, and fails with
+# both commits where they still differ after twenty minutes; it stands aside
+# while CI or a release is under way on main, whose own run after it judges.
+# It holds no secret and writes nothing: the URLs are public, and the token
+# reads the repository's commits and runs.
+name: Pilot drift
+
+on:
+  workflow_run:
+    workflows: [Pilot database]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# One watch at a time; a scheduled run arriving while one watches waits.
+concurrency:
+  group: pilot-drift
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  PILOT_WEB_URL: https://waste-roan.vercel.app
+
+jobs:
+  compare:
+    name: Compare the Pilot's web and API commits
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          filter: "@waste/pilot..."
+      - name: Compare, waiting up to twenty minutes for them to agree
+        working-directory: apps/pilot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --import tsx src/drift.ts

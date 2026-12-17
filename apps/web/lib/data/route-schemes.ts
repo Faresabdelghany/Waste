@@ -4,6 +4,8 @@
  * module is Route Studio's (lib/modules/route-studio.ts), and this is the one
  * place that spells where the records live.
  */
+import { resolveProjectCalendar, schemeCalendarOf } from "@/lib/prototype/route-schemes/project-calendar"
+import { isHolidayPolicy } from "@waste/domain/planning/occurrences"
 import { schemeLicenceDay, type JudgedDay } from "@waste/domain/planning/checks"
 import { PLAN_AHEAD_DAYS_DEFAULT, planAheadDaysAllowed } from "@waste/domain/planning/lifecycle"
 import { moduleAt } from "@/lib/modules/keys"
@@ -11,14 +13,14 @@ import { editChangesGeneration, futureRefreshableRoutes, schemeAfterOneOff, sche
 import { collectionGroupsOfRecord, collectionGroupsToValues, type CollectionGroup } from "@/lib/prototype/route-schemes/groups"
 import { schemeGenerationRecorded } from "@/lib/prototype/route-schemes/lifecycle"
 import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-create"
-import { isIsoDate } from "@waste/domain/days"
+import { formatShortDay, isIsoDate, serviceDayOf } from "@waste/domain/days"
 import { isNoMatchIssue, type SchemeValidationResult } from "@/lib/prototype/route-schemes/validation"
 import { count } from "@waste/domain/text"
 
 import { typed } from "@/lib/records/fields"
 import { dayIn } from "@/lib/format/clock"
 
-import type { BusinessFormValues } from "./business-form-types"
+import type { BusinessFormValues, RecurrenceCalendar } from "./business-form-types"
 import type { BusinessRecord, ModuleLocation } from "./business-modules"
 import { serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
@@ -37,6 +39,12 @@ export function planAheadToggledSentence(scheme: BusinessRecord, enabled: boolea
   return enabled
     ? `${scheme.name} keeps its next ${count(planAheadDaysOf(scheme), "day")} planned through the nightly plan-ahead run.`
     : `${scheme.name} stops auto-generating; already-generated routes remain.`
+}
+
+/** The owner a scheme's details name, or none: the API's scheme carries no owner, so its record's is empty and the row is left out rather than shown blank. */
+export function schemeOwnerOf(record: Pick<BusinessRecord, "owner">): string | null {
+  const owner = record.owner.trim()
+  return owner === "" ? null : owner
 }
 
 /**
@@ -117,6 +125,44 @@ export function timezoneOfProject(projects: readonly BusinessRecord[], projectId
 export function licenceDayOf(effectiveFrom: string, timezone: string | undefined, now: Date = new Date()): JudgedDay {
   const today = dayIn(now, timezone)
   return schemeLicenceDay(isIsoDate(effectiveFrom) ? effectiveFrom : today, today)
+}
+
+/**
+ * What the quick form's "Next dates" holds the recurrence to: the calendar of
+ * the project the form names (its holiday list and weekend) and the form's
+ * holiday policy, `skip` where it names none — the policy a quick scheme is
+ * written with — so the preview leaves out Christmas Day as generation does.
+ * No project named, no calendar: the recurrence's own dates.
+ */
+export function quickSchemeRecurrenceCalendar(
+  values: BusinessFormValues,
+  projects: readonly BusinessRecord[],
+  calendars: readonly BusinessRecord[],
+): RecurrenceCalendar | undefined {
+  const projectId = typeof values.projectId === "string" && values.projectId !== "" ? values.projectId : undefined
+  if (projectId === undefined) return undefined
+  return {
+    calendar: schemeCalendarOf(resolveProjectCalendar(projectId, { projects, calendars })),
+    holidayPolicy: isHolidayPolicy(values.holidayPolicy) ? values.holidayPolicy : "skip",
+  }
+}
+
+/**
+ * The day the quick form's driver is held to their licence on (#178): on the
+ * API, the scheme's first day or the project's today, whichever is later, as
+ * the API judges a group's driver; in fixture mode none, and the class alone
+ * is judged, as before.
+ */
+export function quickSchemeLicenceDay(
+  values: { readonly [key: string]: unknown },
+  projects: readonly BusinessRecord[],
+  onApi: boolean,
+  now: Date = new Date(),
+): JudgedDay | undefined {
+  if (!onApi) return undefined
+  const effectiveFrom = typeof values.effectiveFrom === "string" ? values.effectiveFrom : ""
+  const projectId = typeof values.projectId === "string" ? values.projectId : undefined
+  return licenceDayOf(effectiveFrom, timezoneOfProject(projects, projectId), now)
 }
 
 export const PREVIEW_UNPLACED = "The containers' places are not read, so this preview cannot count them; the API matches containers when it generates routes."
@@ -200,8 +246,8 @@ export type OneOffMove = { routeId: string; command: "assign" | "reschedule"; in
  */
 export type SchemeOneOff = { kind: "one-off"; date: string; moves: OneOffMove[]; scheme: BusinessRecord | null }
 
-/** What a scheme edit does on the Pilot: ask how it applies, refuse it with the reason, save it — `following` the routes the save reaches when they are next generated — or move the next collection's routes alone. */
-export type SchemeEditOnApi = { kind: "save"; following: number } | { kind: "ask"; question: SchemeEditQuestion } | { kind: "refuse"; message: string } | SchemeOneOff
+/** What a scheme edit does on the Pilot: ask how it applies, refuse it with the reason, save it — `following` the routes the save reaches when they are next generated, `releases` the sentence naming the office's holds it hands back (#780) where it hands back any — or move the next collection's routes alone. */
+export type SchemeEditOnApi = { kind: "save"; following: number; releases?: string } | { kind: "ask"; question: SchemeEditQuestion } | { kind: "refuse"; message: string } | SchemeOneOff
 
 /** The scheme's values a route copies and the office can move on it: the start by `reschedule`, the depot and the station by `assign`. */
 const ONE_OFF_SCHEME_KEYS = ["plannedStartTime", "depotId", "unloadingStationId"] as const
@@ -321,6 +367,94 @@ export function schemeOneOffOnApi(before: BusinessRecord, after: BusinessRecord,
   return { kind: "one-off", date, moves, scheme: scheme.name === before.name && sameValues(scheme, before) ? null : scheme }
 }
 
+/** What the toast says of the holds where the routes are not read, and the edit moves what a hold keeps (#780). */
+export const HOLDS_UNREAD = "Any route the office moved by hand that this change reaches is handed back to the scheme."
+
+/** Whether the edit moves anything a hold keeps — the scheme's start, depot or station, a group's fleet or days, the service days, the holiday policy — so it may release a hold whatever the routes. */
+function touchesHolds(before: BusinessRecord, after: BusinessRecord): boolean {
+  const keys = [...RELEASING_SCHEME_KEYS, "serviceDays", "holidayPolicy", "plannedVehicleId", "plannedDriverId", "serviceProviderId"]
+  if (keys.some((key) => valueOf(before, key) !== valueOf(after, key))) return true
+  return canonical(valueOf(before, "collectionGroups")) !== canonical(valueOf(after, "collectionGroups"))
+}
+
+/** The edit's scheme values whose change releases every held route of the scheme (the API's `PATCH /route-schemes/{id}`, #209). */
+const RELEASING_SCHEME_KEYS = ["plannedStartTime", "depotId", "unloadingStationId"] as const
+
+/**
+ * The routes of the scheme the office moved by hand (`heldAt`, #209) that a
+ * save of this edit hands back to the scheme, by the API's rule for a scheme
+ * patch: a change of the scheme's planned start, depot or unloading station
+ * releases every held route of the scheme; a change of a group's vehicle,
+ * driver or provider, or a running group parked, releases that group's; a
+ * service day taken from the scheme or from a group releases the held routes
+ * whose own service day it was. `holidayPolicy` is whether a new holiday
+ * policy may release more — the API re-decides the routes around a holiday,
+ * which the web does not work out — while the scheme has a held route left.
+ * The release itself is the API's, in the save's transaction (#780 only says it).
+ */
+export function holdsReleasedOnApi(before: BusinessRecord, after: BusinessRecord, routes: readonly BusinessRecord[]): { released: BusinessRecord[]; holidayPolicy: boolean } {
+  const held = routes
+    .filter((route) => typed(route, "schemeId") === before.id && typed(route, "status") === "planned" && typed(route, "heldAt") !== undefined)
+    .sort((a, b) => (valueOf(a, "serviceDate").localeCompare(valueOf(b, "serviceDate")) || a.name.localeCompare(b.name)))
+  if (held.length === 0) return { released: [], holidayPolicy: false }
+  const schemeMoved = RELEASING_SCHEME_KEYS.some((key) => valueOf(before, key) !== valueOf(after, key))
+  const daysAfter = new Set(serviceDaysFromValues(after.submittedValues))
+  const priorGroups = collectionGroupsOfRecord(before, serviceDaysFromValues(before.submittedValues))
+  const groups = collectionGroupsOfRecord(after, serviceDaysFromValues(after.submittedValues))
+  // A route's group: by its `collectionGroupId`, else — the legacy shape's implicit group — the one running on its service day.
+  const groupOf = (list: typeof groups, route: BusinessRecord): (typeof groups)[number] | undefined => {
+    const id = valueOf(route, "collectionGroupId")
+    const day = serviceDayOf(valueOf(route, "serviceDate"))
+    return list.find((group) => group.id === id) ?? (list.every((group) => group.implicit) ? list.find((group) => group.days.includes(day)) : undefined)
+  }
+  const released = held.filter((route) => {
+    if (schemeMoved) return true
+    const serviceDate = valueOf(route, "serviceDate")
+    if (!isIsoDate(serviceDate)) return false
+    const day = serviceDayOf(serviceDate)
+    if (daysAfter.size > 0 && !daysAfter.has(day)) return true
+    const prior = groupOf(priorGroups, route)
+    if (prior === undefined) return false
+    const now = prior.implicit ? groupOf(groups, route) : groups.find((group) => group.id === prior.id)
+    if (now === undefined || now.days.length === 0) return prior.days.length > 0
+    if (prior.days.includes(day) && !now.days.includes(day)) return true
+    return (["vehicleId", "driverId", "serviceProviderId"] as const).some((key) => (prior[key] ?? "") !== (now[key] ?? ""))
+  })
+  const holidayPolicy = valueOf(before, "holidayPolicy") !== valueOf(after, "holidayPolicy") && released.length < held.length
+  return { released, holidayPolicy }
+}
+
+/** A held route as the sentence names it: its label, and the day the office moved it to where that is not its service day. */
+const heldRouteNamed = (route: BusinessRecord): string => {
+  const operating = typed(route, "operatingDate")
+  return operating !== undefined && isIsoDate(operating) && operating !== valueOf(route, "serviceDate") ? `${route.name} (moved to ${formatShortDay(operating)})` : route.name
+}
+
+/** At most this many held routes are named in the sentence; the rest are counted. */
+const HELD_NAMED_MAX = 5
+
+/**
+ * The sentence telling what a save of the edit does to the office's holds
+ * (#780), or null where it releases none: the routes named — up to
+ * `HELD_NAMED_MAX`, the rest counted — and that they go back to the scheme at
+ * the next generation run, as the dialog asks and the toast reports.
+ */
+export function holdsReleasedSentence(released: { released: readonly BusinessRecord[]; holidayPolicy: boolean }, tense: "will" | "did"): string | null {
+  const { released: routes, holidayPolicy } = released
+  const policy = tense === "will" ? "The new holiday policy also hands back any held route it moves around a holiday." : "The new holiday policy also handed back any held route it moves around a holiday."
+  if (routes.length === 0) return holidayPolicy ? policy : null
+  const named = routes.slice(0, HELD_NAMED_MAX).map(heldRouteNamed)
+  const rest = routes.length - named.length
+  const list = rest > 0 ? `${named.join(", ")} and ${rest} more` : named.join(", ")
+  const they = routes.length === 1 ? "it goes" : "they go"
+  const subject = `${count(routes.length, "route")} the office moved by hand (${list})`
+  const sentence =
+    tense === "will"
+      ? `This hands back ${subject} to the scheme: the office's hold is released, and ${they} back to the scheme's day, start and assignment when its routes are next generated.`
+      : `Handed back ${subject} to the scheme: ${they} back to the scheme's day, start and assignment when its routes are next generated.`
+  return holidayPolicy ? `${sentence} ${policy}` : sentence
+}
+
 /**
  * What a scheme edit does on the Pilot (#179), the edit policy's question
  * (lib/prototype/route-schemes/edit) over the routes the API holds — `routes`,
@@ -346,7 +480,9 @@ export function schemeEditOnApi(before: BusinessRecord, after: BusinessRecord, r
       .sort()
   if (before.status === "Draft" || !schemeGenerationRecorded(before) || !shapesCollections(before, after)) return { kind: "save", following: 0 }
   const policy = apply ?? schemeEditPolicy(before.submittedValues)
-  if (policy === "future") return { kind: "save", following: following().length }
+  // The holds a save releases (#780), said where the routes are read; unread, the save cannot name them, and the sentence says what it does instead.
+  const releases = routes === null ? (touchesHolds(before, after) ? HOLDS_UNREAD : null) : holdsReleasedSentence(holdsReleasedOnApi(before, after, routes), "did")
+  if (policy === "future") return { kind: "save", following: following().length, ...(releases === null ? {} : { releases }) }
   const stored = apply === undefined
   if (routes === null) return { kind: "refuse", message: policy === "single" && stored ? `${ONE_OFF_UNREAD} ${STORED_ONE_OFF}` : ROUTES_NOT_READ }
   const oneOff = schemeOneOffOnApi(before, after, routes, today)
@@ -355,7 +491,8 @@ export function schemeEditOnApi(before: BusinessRecord, after: BusinessRecord, r
     return { kind: "refuse", message: stored ? `${oneOff.message} ${STORED_ONE_OFF}` : oneOff.message }
   }
   const dates = following()
-  if (dates.length === 0) return { kind: "save", following: 0 }
+  if (dates.length === 0) return { kind: "save", following: 0, ...(releases === null ? {} : { releases }) }
+  const warning = holdsReleasedSentence(holdsReleasedOnApi(before, after, routes), "will")
   return {
     kind: "ask",
     question: {
@@ -365,6 +502,7 @@ export function schemeEditOnApi(before: BusinessRecord, after: BusinessRecord, r
         future: {
           label: SCHEME_EDIT_APPLICATION_OPTIONS.future.label,
           description: "The scheme is saved as edited, and its planned routes follow it when its routes are next generated — Generate on its page, or the nightly Plan Ahead run over the days it covers. Routes that are ready, active or completed stay as they are.",
+          ...(warning === null ? {} : { warning }),
         },
         single: { label: SCHEME_EDIT_APPLICATION_OPTIONS.single.label, description: ONE_OFF_DESCRIPTION, ...(oneOff.kind === "one-off" ? {} : { unavailable: oneOff.message }) },
       },

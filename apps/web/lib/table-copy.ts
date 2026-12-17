@@ -1,4 +1,4 @@
-import { problemSentence, type Problem } from "./api/problem"
+import { isUnanswered, problemSentence, type Problem } from "./api/problem"
 
 export function recordCountLabel(shown: number, total: number = shown): string {
   const noun = total === 1 ? "record" : "records"
@@ -23,7 +23,23 @@ export function pageRangeLabel({ page, pageSize, totalCount, emptyLabel, answere
  */
 export const NARROWED_HINT = "Try a different search or filter."
 
+/** The line beneath an empty table's message: the narrowed hint while a search or filter hides its rows, the module's own when it has none at all, none while its rows are awaited. */
+export function emptyTableHint({ narrowed, waiting, moduleHint }: { narrowed: boolean; waiting: string | null; moduleHint?: string }): string | null {
+  if (waiting !== null) return null
+  return narrowed ? NARROWED_HINT : (moduleHint ?? null)
+}
+
 type ModuleRead = { readonly status: string; readonly problem: Problem | null }
+
+/**
+ * Why a read failed, after "could not be read": the API's own sentence where it refused, and where it
+ * never answered — down, or a proxy answering in its place — that it could not be reached, never the
+ * proxy's text (#679).
+ */
+function unreadBecause(problem: Problem | null): string {
+  if (problem === null) return ""
+  return isUnanswered(problem) ? " because the API could not be reached" : ` (${problemSentence(problem)})`
+}
 
 /**
  * What an empty table says in place of "No records yet" while a module on the API has not answered:
@@ -34,6 +50,6 @@ export function awaitedRowsSentence(state: ModuleRead | null): string | null {
   if (state === null) return null
   if (state.status === "kept-on-api") return state.problem === null ? null : problemSentence(state.problem)
   if (state.status === "idle" || state.status === "loading") return "Loading records…"
-  if (state.status === "failed") return state.problem === null ? "The records could not be read. Reload the page to try again." : `The records could not be read (${problemSentence(state.problem)}). Reload the page to try again.`
+  if (state.status === "failed") return `The records could not be read${unreadBecause(state.problem)}. Reload the page to try again.`
   return null
 }

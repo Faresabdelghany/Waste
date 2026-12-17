@@ -125,7 +125,7 @@ export const commercialImproveBusinessFormSchemas = [
         title: "Product and amount",
         fields: [
           { id: "productId", label: "Product", type: "select", required: true, relation: moduleAt("commercial.products") },
-          { id: "amount", label: "Amount", type: "number", required: true, min: 0, unit: "EUR" },
+          { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, unit: "EUR" },
           {
             id: "unit",
             label: "Unit",
@@ -192,12 +192,51 @@ export const commercialImproveBusinessFormSchemas = [
         fields: [
           { id: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: "2026-08-20" },
           { id: "effectiveTo", label: "Effective to", type: "date", description: "Optional end date." },
-          { id: "scheduledAmount", label: "Scheduled amount", type: "number", min: 0, unit: "EUR", description: "Optional: a future amount that takes over on the scheduled date." },
+          { id: "scheduledAmount", label: "Scheduled amount", type: "number", min: 0, decimals: 2, unit: "EUR", description: "Optional: a future amount that takes over on the scheduled date." },
           { id: "scheduledFrom", label: "Scheduled from", type: "date" },
           { id: "scheduledRevertOn", label: "Scheduled revert on", type: "date" },
         ],
       },
     ],
+  },
+  {
+    // The Sales Contracts a sorting facility sells its grades under (M25 of
+    // #293): a buyer, a grade, the kilograms, a period and the first price per
+    // tonne in the project's currency; a later price is the details' Change price.
+    key: "commercial.sales-contracts",
+    mode: "create",
+    recordKind: "Sales contract",
+    title: "New sales contract",
+    description: "A grade sold to a buyer over a period: so many kilograms at a price per tonne in the project's currency, which runs over the whole period until a change cuts it.",
+    submitLabel: "Create sales contract",
+    nameField: "reference",
+    pendingName: "The new sales contract",
+    contextFieldIds: ["customerId", "gradeId"],
+    sections: [
+      {
+        id: "sale",
+        title: "What is sold, to whom",
+        fields: [
+          { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
+          { id: "customerId", label: "Buyer", type: "select", required: true, relation: moduleAt("customers.contacts"), description: "An active customer of the company." },
+          { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
+          { id: "quantityKg", label: "Quantity", type: "number", required: true, min: 1, unit: "kg" },
+          { id: "reference", label: "Buyer's reference", type: "text", placeholder: "PO-7781" },
+          { id: "terms", label: "Terms", type: "textarea" },
+        ],
+      },
+      {
+        id: "price-period",
+        title: "Price and period",
+        fields: [
+          { id: "price", label: "Price per tonne", type: "text", required: true, placeholder: "850.00", description: "In the project's currency, from the first day; a later change is Change price." },
+          { id: "validFrom", label: "First day in force", type: "date", required: true },
+          { id: "lastDay", label: "Last day in force", type: "date", description: "Blank runs it on." },
+        ],
+      },
+    ],
+    // Said in the form's words before the API refuses the wire's validTo.
+    validationRules: [{ type: "date-order", startField: "validFrom", endField: "lastDay", allowSame: true, message: "The last day in force is on or after the first" }],
   },
   {
     key: "commercial.service-provider-prices",
@@ -1058,7 +1097,7 @@ export const commercialImproveBusinessFormSchemas = [
             relation: moduleAt("customers.contacts"),
             description: "Optional: the invoice's payer where an invoice is named.",
           },
-          { id: "amount", label: "Amount", type: "number", required: true, min: 0, unit: "DKK" },
+          { id: "amount", label: "Amount", type: "number", required: true, min: 0, decimals: 2, unit: "DKK" },
           { id: "paidOn", label: "Paid on", type: "date", required: true },
           { id: "reference", label: "Payer's reference", type: "text", placeholder: "+71<000000260071881+85123456<" },
           { id: "note", label: "Note", type: "textarea" },
@@ -1075,7 +1114,7 @@ export const commercialImproveBusinessFormSchemas = [
       "Invoices are generated from billing runs and issued documents are immutable. A credit note is a linked correction document, not an editable invoice or a generic record.",
     submitLabel: "Open invoice action",
     disabledReason:
-      "Generic creation is disabled. Create invoices through Billing Runs; select an issued invoice to issue a partial/full credit note, cancel where legally permitted, send, or export.",
+      "Invoices are issued by Billing Runs, never made here by hand. Open an issued invoice to download its PDF or issue a credit note for some or all of its lines.",
     contextFieldIds: ["sourceInvoiceId", "creditType", "creditDate"],
     sections: [
       {

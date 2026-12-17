@@ -14,7 +14,10 @@
 // service holds no transaction across the call (#124 §4), so its guard is
 // `identify`, and it opens short ones of its own: `c.get("transact")` for rows
 // the audit keeps, `c.get("fenced")` for the rest.
-// A public route names its `door` (ADR-0010) and takes no token.
+// A public route names its `door` (ADR-0010) and takes no token. A portal
+// route says `portal: true` (#382): its guard is the portal's door, which
+// takes a portal token and no other, and it asks no grant, since a Portal
+// Account has no role; the Customer's Properties are its whole reach.
 import { Id } from "@waste/contracts/ids"
 import { PageRequest } from "@waste/contracts/pagination"
 import type { Action, ModuleKey } from "@waste/domain/access/modules"
@@ -24,6 +27,7 @@ import { describeRoute, resolver } from "hono-openapi"
 import * as z from "zod"
 
 import { BEARER_SECURITY, type AuthEnv, type IdentifiedEnv, type Principal } from "./auth/principal"
+import type { PortalEnv } from "./auth/portal"
 import type { PublicEnv } from "./auth/public-door"
 import { requireGrant, requireGrantOf } from "./auth/require"
 import { describeProblem, validate } from "./problem"
@@ -84,6 +88,8 @@ export type Operation = {
   transaction?: false
   /** A public route's door (ADR-0010): no token, no grant, read as `wms_public`. */
   door?: MiddlewareHandler<PublicEnv>
+  /** A citizen portal route (#382): the portal's door, a portal token and no other, and no grant. */
+  portal?: true
   /** Run before the guard: a body's bound, a register read before the transaction opens. */
   before?: readonly MiddlewareHandler[]
   /** Run after the grants and before the validators: an allowance, a grant of the caller's choosing. */
@@ -107,17 +113,28 @@ type Sent<S extends Operation> = (S extends { params: infer P extends z.ZodType 
   (S extends { body: infer B extends z.ZodType } ? { json: z.input<B> } : object)
 
 /** What the handler's context carries: the request's transaction, or for `transaction: false` the means to open one, or a public door's project. */
-export type EnvOf<S extends Operation> = S extends { door: MiddlewareHandler<PublicEnv> } ? PublicEnv : S extends { transaction: false } ? IdentifiedEnv : AuthEnv
+export type EnvOf<S extends Operation> = S extends { door: MiddlewareHandler<PublicEnv> }
+  ? PublicEnv
+  : S extends { portal: true }
+    ? PortalEnv
+    : S extends { transaction: false }
+      ? IdentifiedEnv
+      : AuthEnv
 
 export type OperationHandler<Path extends string, S extends Operation> = Handler<EnvOf<S>, Path, { in: Sent<S>; out: Validated<S> }>
 
-/** The two guards an operation is put behind; the app builds each once. */
+/** The guards an operation is put behind; the app builds each once. */
 export type Guards = {
   authenticate: MiddlewareHandler<AuthEnv>
   identify: MiddlewareHandler<IdentifiedEnv>
+  /** The citizen portal's door (#382). */
+  portal: MiddlewareHandler<PortalEnv>
 }
 
 const NO_TOKEN = "No usable token (see WWW-Authenticate)."
+
+/** What the portal's door refuses, as every portal route's 403 says it. */
+const NO_PORTAL_ACCOUNT_HERE = "No active portal account is bound to this login for the customer its token names: an office token, or a Portal Account deactivated or never bound."
 
 /**
  * The 403 a route earns, in the words every route has used: the account; the
@@ -161,6 +178,7 @@ function documented(operation: Operation): Parameters<typeof describeRoute>[0] {
   }
   if (operation.door !== undefined) return { operationId, summary, description, responses }
   responses[401] ??= describeProblem(NO_TOKEN)
+  if (operation.portal === true) responses[403] ??= describeProblem(NO_PORTAL_ACCOUNT_HERE)
   if (responses[403] === undefined) responses[403] = describeProblem(forbiddenSentence(operation))
   return { operationId, summary, description, security: BEARER_SECURITY, responses }
 }
@@ -197,7 +215,10 @@ export class Routes {
     const { module, action, also } = operation
     if ((module === undefined) !== (action === undefined)) throw new Error(`${operation.operationId}: a grant names both its module and its action`)
     if (also !== undefined && module === undefined) throw new Error(`${operation.operationId}: a second grant without a first`)
-    const guard = operation.door ?? (operation.transaction === false ? this.guards.identify : this.guards.authenticate)
+    if (operation.portal === true && (module !== undefined || operation.door !== undefined || operation.transaction === false)) {
+      throw new Error(`${operation.operationId}: a portal route asks no grant, names no other door and keeps its transaction`)
+    }
+    const guard = operation.door ?? (operation.portal === true ? this.guards.portal : operation.transaction === false ? this.guards.identify : this.guards.authenticate)
     const grant = module === undefined || action === undefined ? [] : [typeof module === "function" ? requireGrantOf(module, action) : requireGrant(module, action)]
     if (also !== undefined) grant.push(requireGrant(...also))
     const validators = [

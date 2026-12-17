@@ -20,7 +20,7 @@
 // not tell the two apart (a transaction is structurally a database), so the
 // refusal is at run time. Tests run as the owner and SET LOCAL ROLE to the API
 // role inside `fn`; the API connects as that role to begin with.
-import { is, sql } from "drizzle-orm"
+import { is, sql, type SQL, type SQLWrapper } from "drizzle-orm"
 import { PgTransaction } from "drizzle-orm/pg-core"
 
 import type { Db, Tx } from "./client"
@@ -43,7 +43,18 @@ export async function actAs(tx: Tx, actor: { userAccountId: string; reason: stri
   if (!UUID.test(actor.userAccountId)) {
     throw new Error(`actAs: "${actor.userAccountId}" is not a UUID`)
   }
-  await tx.execute(sql`select set_config(${ACTOR_SETTING}, ${actor.userAccountId}, true), set_config(${REASON_SETTING}, ${actor.reason ?? ""}, true)`)
+  await tx.execute(sql`select ${actorSettings(sql`${actor.userAccountId}`, actor.reason)}`)
+}
+
+/**
+ * The same two settings as one SQL expression over an account id the
+ * statement reads itself, for a statement that names its writer as it finds
+ * them (the API's principal lookup, #707), saving `actAs` its round trip. The
+ * account is a `uuid` column or a value already checked as one; the
+ * expression is text and means nothing but the settings it made.
+ */
+export function actorSettings(userAccountId: SQLWrapper, reason: string | null): SQL<string> {
+  return sql<string>`set_config(${ACTOR_SETTING}, (${userAccountId})::text, true) || set_config(${REASON_SETTING}, ${reason ?? ""}, true)`
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

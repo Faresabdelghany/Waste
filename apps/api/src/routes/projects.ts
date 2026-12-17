@@ -36,6 +36,8 @@ import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem, problem } from "../problem"
+import { forbiddenOrFinance, orFinance, PROJECT_FINANCE_FIELDS, requireFinanceFields, underFinance } from "../auth/finance"
+import { inProjects, requireOwnProject } from "../auth/projects"
 import { scoped } from "../scoped"
 import { requireHolidayList } from "./holiday-lists"
 
@@ -127,18 +129,20 @@ export function projectRoutes(deps: RouteDeps) {
         operationId: "listProjects",
         summary: "The company's projects",
         description:
-          "One page of the company's projects, oldest first (ids are time-ordered). Hand `nextCursor` back as `cursor` for the next page; `nextCursor` is null on the last one.",
-        module: MODULE,
+          "One page of the company's projects, oldest first (ids are time-ordered) — or, under `configure.finance` for a role without `configure.organization`, of the projects the caller works in. Hand `nextCursor` back as `cursor` for the next page; `nextCursor` is null on the last one.",
+        module: orFinance(MODULE, "view"),
         action: "view",
         query: PageRequest,
         responses: {
           200: describeJson("One page of projects.", ProjectPage),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "view")}.`),
         },
       },
       async (c) => {
         const { limit, cursor } = c.req.valid("query")
         const at = pageAt({ cursor, limit })
-        const page = await listProjects(c.get("tx"), c.get("principal"), at)
+        const principal = c.get("principal")
+        const page = await listProjects(c.get("tx"), principal, at, underFinance(principal, MODULE, "view") ? inProjects(project.id, principal) : undefined)
         return c.json(mapPage(page, projectOf))
       },
     )
@@ -180,18 +184,21 @@ export function projectRoutes(deps: RouteDeps) {
       {
         operationId: "getProject",
         summary: "One project",
-        description: "One project of the caller's company. Another company's project is a project that does not exist here.",
-        module: MODULE,
+        description: "One project of the caller's company — under `configure.finance`, for a role without `configure.organization`, one the caller works in. Another company's project is a project that does not exist here.",
+        module: orFinance(MODULE, "view"),
         action: "view",
         params: IdParam,
         responses: {
           200: describeJson("The project.", Project),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "view")}.`),
           404: describeProblem("No project with that id in this company."),
         },
       },
       async (c) => {
         const { id } = c.req.valid("param")
-        const row = await getProject(c.get("tx"), c.get("principal"), id)
+        const principal = c.get("principal")
+        if (underFinance(principal, MODULE, "view")) requireOwnProject(principal, id)
+        const row = await getProject(c.get("tx"), principal, id)
         return c.json(projectOf(row))
       },
     )
@@ -201,8 +208,8 @@ export function projectRoutes(deps: RouteDeps) {
         operationId: "patchProject",
         summary: "Change a project",
         description:
-          "Changes one project of the caller's company; every field is optional and at least one must be given. `weekend` replaces the days the project rests on with the list given, each of the seven named at most once; `holidayList` puts it on another of the company's holiday lists (400 for a name the company holds none under), or as null takes it away, and a project without one rests on its weekend only, whatever collection calendars it has. A change of `weekend` or of `holidayList` releases in the same transaction the hold on each route the office moved by hand (`heldAt`) that the change re-decides — one standing where its scheme put the collection, when the change moves or skips that collection, and one the office moved to a day the change makes a holiday its scheme moves collections off — so the next generation run plans them with their neighbours (#226). `publicSlug` publishes the project on the public door under that name (`GET /public/<slug>`, ADR-0010), unique across every company; null unpublishes it: its public pages answer 404 from the next request, and an answer someone cached before (they may keep one for a minute) runs out within that minute. `paymentTermsDays` and `paymentReferenceScheme` (#291 C4) date and reference the invoices its next run issues — an issued invoice keeps its own — and a FI card's scheme needs the company's creditor number (409, `Set the company's FIK creditor number first: a FI card names it`), under the company's row lock; `weightTolerancePercent` is how far a weighbridge's net may differ from what the stops weighed on board before an unload reads as above tolerance, in whole percent from 1 to 100 (5 when a project is made without one).",
-        module: MODULE,
+          "Changes one project of the caller's company; every field is optional and at least one must be given. `weekend` replaces the days the project rests on with the list given, each of the seven named at most once; `holidayList` puts it on another of the company's holiday lists (400 for a name the company holds none under), or as null takes it away, and a project without one rests on its weekend only, whatever collection calendars it has. A change of `weekend` or of `holidayList` releases in the same transaction the hold on each route the office moved by hand (`heldAt`) that the change re-decides — one standing where its scheme put the collection, when the change moves or skips that collection, and one the office moved to a day the change makes a holiday its scheme moves collections off — so the next generation run plans them with their neighbours (#226). `publicSlug` publishes the project on the public door under that name (`GET /public/<slug>`, ADR-0010), unique across every company; null unpublishes it: its public pages answer 404 from the next request, and an answer someone cached before (they may keep one for a minute) runs out within that minute. `paymentTermsDays` and `paymentReferenceScheme` (#291 C4) date and reference the invoices its next run issues — an issued invoice keeps its own — and a FI card's scheme needs the company's creditor number (409, `Set the company's FIK creditor number first: a FI card names it`), under the company's row lock; `weightTolerancePercent` is how far a weighbridge's net may differ from what the stops weighed on board before an unload reads as above tolerance, in whole percent from 1 to 100 (5 when a project is made without one). A role with `configure.finance` and not `configure.organization` changes the payment terms, the reference scheme and `holdForReview` of a project it works in, and nothing else (403).",
+        module: orFinance(MODULE, "edit"),
         action: "edit",
         params: IdParam,
         body: ProjectPatch,
@@ -210,6 +217,7 @@ export function projectRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The project as it now stands.", Project),
           404: describeProblem("No project with that id in this company."),
+          403: describeProblem(`${forbiddenOrFinance(MODULE, "edit")}, or the patch names a field other than the payment terms under \`configure.finance\`.`),
           409: describeProblem("The company already has another project with that name, another project already publishes itself under that slug, or a FI card's scheme is named while the company has no creditor number."),
         },
       },
@@ -217,7 +225,10 @@ export function projectRoutes(deps: RouteDeps) {
         const { id } = c.req.valid("param")
         const patch = c.req.valid("json")
         const tx = c.get("tx")
-        const companyId = c.get("principal").companyId
+        const principal = c.get("principal")
+        const companyId = principal.companyId
+        requireFinanceFields(principal, MODULE, patch, PROJECT_FINANCE_FIELDS)
+        if (underFinance(principal, MODULE, "edit")) requireOwnProject(principal, id)
         // A new weekend or holiday list re-decides the project's held routes (#226): the calendar is read before and after the patch.
         const changesCalendar = patch.weekend !== undefined || patch.holidayList !== undefined
         if (changesCalendar || (patch.paymentReferenceScheme !== undefined && patch.paymentReferenceScheme !== "none")) {

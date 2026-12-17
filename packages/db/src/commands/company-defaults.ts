@@ -11,6 +11,7 @@
 // has no default type of is given one as its first ticket opens
 // (`defaultTicketTypeOf`, commands/ticket-types.ts), the same row.
 import { normaliseGrants } from "@waste/domain/access/grants"
+import type { Action, ModuleKey } from "@waste/domain/access/modules"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
 import { DEFAULT_TICKET_TYPE_NAMES } from "@waste/domain/resolution/ticket-types"
 import { TICKET_KINDS, type TicketKind } from "@waste/domain/resolution/vocabulary"
@@ -34,22 +35,23 @@ export function systemRoleRows(companyId: string, idOf: (key: SystemRoleKey) => 
   }))
 }
 
-// One row per action a charter allows. `normaliseGrants` is the rule the API
+/** One action a system role's charter allows on one module, the role named by its key. */
+export type SystemGrant = { roleKey: SystemRoleKey; moduleKey: ModuleKey; action: Action }
+
+// One entry per action a charter allows. `normaliseGrants` is the rule the API
 // applies to a grant set it stores (@waste/domain/access/grants); the charters
 // already satisfy it, so it changes nothing today and keeps the rows right if
 // a charter is ever spelled loosely.
+/** The system roles' grants by role key, one per action: what `systemGrantRows` writes for a company, and what a migration gives every company on a module added later (`systemRoleGrantsOf`, src/sql/system-role-grants.ts). */
+export function systemGrants(): SystemGrant[] {
+  return SYSTEM_ROLES.flatMap((systemRole) =>
+    normaliseGrants(systemRole.grants).flatMap((grant) => grant.actions.map((action) => ({ roleKey: systemRole.key, moduleKey: grant.moduleKey, action }))),
+  )
+}
+
 /** The system roles' grants, one row per action, each role under the id `idOf` gives its key. */
 export function systemGrantRows(companyId: string, idOf: (key: SystemRoleKey) => string): (typeof roleGrant.$inferInsert)[] {
-  return SYSTEM_ROLES.flatMap((systemRole) =>
-    normaliseGrants(systemRole.grants).flatMap((grant) =>
-      grant.actions.map((action) => ({
-        companyId,
-        roleId: idOf(systemRole.key),
-        moduleKey: grant.moduleKey,
-        action,
-      })),
-    ),
-  )
+  return systemGrants().map(({ roleKey, moduleKey, action }) => ({ companyId, roleId: idOf(roleKey), moduleKey, action }))
 }
 
 /** The Decommission Reasons a company starts with, active, each under the next id `nextId` gives. */

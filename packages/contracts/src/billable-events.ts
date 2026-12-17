@@ -52,6 +52,8 @@ export const BillableEventLinks = z.object({
   unloadId: Id.nullable(),
   /** On a window line's charge (M16b of #293): the Scale Ticket line it charges. */
   scaleTicketLineId: Id.nullable(),
+  /** On a reminder fee (#291 C17): the payment reminder it charges for. */
+  reminderId: Id.nullable().default(null),
 })
 export type BillableEventLinks = z.infer<typeof BillableEventLinks>
 

@@ -29,22 +29,31 @@ export const ROUTE_ACTIVE_PLAN_KEY = "activePlan"
 // Since O23 of #290 a route's open stops move onto another route of its
 // project, split off onto a new one of its day, or come over from a route
 // merged into it: the other route is one `routesToJoin` offers.
-import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PICKUP_REASONS } from "@waste/domain/execution/vocabulary"
+//
+// Since #678 a route and a stop offer only the commands their status takes,
+// by the domain's two machines (`routeCommandsTaken`, `pickupCommandsTaken`),
+// so nothing is offered that the API can only refuse; Dispatch waits on a
+// planned driver (`dispatchHeldBack`) and asks before it sends, an empty
+// route asked as such (`dispatchQuestion`).
+import { activeAnd, doesNotChange, hasNotRun, orderIsOpen, pickupCorrection, pickupTransition, routeTransition } from "@waste/domain/execution/transitions"
+import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_STATUSES, RAN_ROUTE_STATUSES, ROUTE_STATUSES, type PickupStatus, type RouteStatus } from "@waste/domain/execution/vocabulary"
+import { count } from "@waste/domain/text"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { statusLabel } from "@/lib/records/fields"
+import { NAME_AWAITED, statusLabel } from "@/lib/records/fields"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
-import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "./allocations"
+import { DEPOTS_MODULE } from "./allocations"
 import type { BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { AGREEMENTS_MODULE } from "./agreements"
 import { BULKY_BOOKINGS_MODULE } from "./bulky"
-import { mintedRecord, ORGANISATION_MODULE, WAREHOUSES_MODULE } from "./containers"
+import { mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { MASTER_DATA_MODULE } from "./master-data"
 import { OFFICE_STOP_SERVICE_OPTIONS } from "./pickup-services"
 import { pickupReasonLabel } from "./route-labels"
-import { NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
+import { NO_ONE } from "./properties"
 import { SERVICE_PROVIDERS_MODULE } from "./provider-money"
+import { NO_SERVED_PROPERTY, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, RECEIVING_STATIONS, ROUTE_DRIVERS, ROUTE_VEHICLES, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
 
 export const ROUTES_MODULE = moduleAt("route-studio.routes")
 
@@ -64,6 +73,14 @@ const commandForm = (key: BusinessFormSchema["key"], recordKind: string, title: 
   sections: [{ id: "command", title, fields }],
   execution: { kind: "append-event", completionMessage: `${title} recorded.` },
 })
+
+/**
+ * The box that takes the crew beside another route of the day (O7 of #290),
+ * ending in the words the API's refusal tells the office to do — "…; confirm
+ * the same day to plan WH-24 on both" (`sameDayUnconfirmed`) — so the refusal
+ * points at it.
+ */
+export const SAME_DAY_LABEL = "Plan the crew beside another route of the day: confirm the same day"
 
 const routeForm = (title: string, description: string, submitLabel: string, fields: readonly BusinessFormField[], warning?: string) => commandForm("route-studio.routes", "Route", title, description, submitLabel, fields, warning)
 
@@ -98,15 +115,15 @@ export const CANCEL_REASON_OPTIONS: readonly BusinessFormOption[] = OFFICE_CANCE
 /** Each route command's dialog, its fields the keys its `toBody` reads. */
 export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, BusinessFormSchema>> = {
   assign: routeForm("Assign", "The Planned Assignment: what is expected to run the route. Only what you change is sent; a cleared field is cleared.", "Assign", [
-    { id: "vehicleId", label: "Vehicle", type: "select", relation: VEHICLES_MODULE },
-    { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE, description: "A route is dispatched to its planned driver." },
-    { id: "trailerId", label: "Trailer", type: "select", relation: VEHICLES_MODULE },
+    { id: "vehicleId", label: "Vehicle", type: "select", relation: ROUTE_VEHICLES },
+    { id: "driverId", label: "Driver", type: "select", relation: ROUTE_DRIVERS, description: "A route is dispatched to its planned driver." },
+    { id: "trailerId", label: "Trailer", type: "select", relation: ROUTE_VEHICLES },
     { id: "serviceProviderId", label: "Service provider", type: "select", relation: SERVICE_PROVIDERS_MODULE, description: "The company that runs the route, where it is not your own." },
     { id: "depotId", label: "Depot", type: "select", relation: DEPOTS_MODULE },
-    { id: "unloadingStationId", label: "Unloading station", type: "select", relation: DEPOTS_MODULE },
+    { id: "unloadingStationId", label: "Unloading station", type: "select", relation: RECEIVING_STATIONS },
     {
       id: "acceptSameDay",
-      label: "Plan the crew beside another route of the day",
+      label: SAME_DAY_LABEL,
       type: "checkbox",
       defaultValue: false,
       description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",
@@ -124,7 +141,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
     },
     {
       id: "acceptSameDay",
-      label: "Plan the crew beside another route of the day",
+      label: SAME_DAY_LABEL,
       type: "checkbox",
       defaultValue: false,
       description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",
@@ -133,7 +150,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
   cancel: routeForm("Cancel route", "The route will not run. Its open stops are skipped, an active route's session ends, and the reason becomes its deviation.", "Cancel route", [
     { id: "reasonCode", label: "Why", type: "select", required: true, options: CANCEL_REASON_OPTIONS },
     { id: "reason", label: "Reason", type: "textarea", required: true, description: "What happened, in your words: it becomes the route's note." },
-  ], "The route will not run: its open stops are skipped, and an active route's session ends."),
+  ], "The route will not run: its open stops are skipped, and an active route's session ends. Cancelled on or after its day, each open stop opens a missed-collection ticket, unless the route is a duplicate or merged."),
   "add-stop": routeForm(
     "Add stop",
     "A stop the office adds after the route's last one, on a route that has not started. A container is collected where it is placed on the route's service date, and may be one the route stops at already — an extra emptying, or a repair or a wash beside its collection; an address is collected with the fraction you name, and a bulky booking at its place on the day it was booked for. A delivery, a removal or a swap moves the container in its ledger when the driver completes the stop. Generation never moves or skips it.",
@@ -146,9 +163,9 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
       { id: "subscriptionId", label: "Subscription", type: "select", relation: AGREEMENTS_MODULE, visibleWhen: A_DELIVERY, requiredWhen: A_DELIVERY, description: "The subscription the container serves under once delivered, at the place it is delivered at." },
       { id: "deliveryFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: A_DELIVERY, description: "Blank takes the subscription's product's." },
       { id: "replacementContainerId", label: "Replacement", type: "select", relation: CONTAINERS_MODULE, visibleWhen: A_SWAP, requiredWhen: A_SWAP, description: "The container from stock the driver brings in its place." },
-      { id: "warehouseId", label: "Back to warehouse", type: "select", relation: WAREHOUSES_MODULE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
-      { id: "propertyId", label: "Property", type: "select", relation: PROPERTIES_MODULE, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
-      { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SHARED_POINTS_MODULE, visibleWhen: AT_A_POINT, requiredWhen: AT_A_POINT },
+      { id: "warehouseId", label: "Back to warehouse", type: "select", relation: STOCKING_WAREHOUSES, emptyLabel: NO_STOCKING_WAREHOUSE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
+      { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
+      { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: AT_A_POINT, requiredWhen: AT_A_POINT },
       { id: "wasteFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: AT_AN_ADDRESS, requiredWhen: AT_AN_ADDRESS },
       { id: "note", label: "Note for the driver", type: "textarea" },
     ],
@@ -172,13 +189,13 @@ export const ROUTE_CREATE_FORM: BusinessFormSchema = {
         { id: "projectId", label: "Project", type: "select", required: true, relation: ORGANISATION_MODULE },
         { id: "operatingDate", label: "Operating date", type: "date", required: true, description: "The day it runs, and its service date." },
         { id: "depotId", label: "Depot", type: "select", relation: DEPOTS_MODULE },
-        { id: "unloadingStationId", label: "Unloading station", type: "select", relation: DEPOTS_MODULE },
-        { id: "vehicleId", label: "Vehicle", type: "select", relation: VEHICLES_MODULE },
-        { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE, description: "A route is dispatched to its planned driver." },
+        { id: "unloadingStationId", label: "Unloading station", type: "select", relation: RECEIVING_STATIONS },
+        { id: "vehicleId", label: "Vehicle", type: "select", relation: ROUTE_VEHICLES },
+        { id: "driverId", label: "Driver", type: "select", relation: ROUTE_DRIVERS, description: "A route is dispatched to its planned driver." },
         { id: "note", label: "Note", type: "textarea" },
         {
           id: "acceptSameDay",
-          label: "Plan the crew beside another route of the day",
+          label: SAME_DAY_LABEL,
           type: "checkbox",
           defaultValue: false,
           description: "A driver, vehicle or trailer on another route of the day whose times are not both known — a planned start and a measured Plan — is taken only when you say so. Two routes whose times overlap are refused whatever you say.",
@@ -278,8 +295,8 @@ export const BALANCE_DAY_FORM: BusinessFormSchema = {
  * The routes Dispatch day offers (O5 of #290): the project's routes running
  * on the day that are still planned, by their number — a ready one is
  * dispatched already, and an active or ended one past dispatching. The
- * dialog lists them all, ticked, so the office dispatches the day or the
- * selection it leaves ticked.
+ * dialog lists them all, each ticked as `dispatchDayRow` says, so the office
+ * dispatches the day or the selection it leaves ticked.
  */
 export function dispatchDayRows(records: readonly BusinessRecord[], projectId: string | undefined, day: string): BusinessRecord[] {
   if (projectId === undefined || projectId === "" || day === "") return []
@@ -300,4 +317,106 @@ export function routesToJoin(records: readonly BusinessRecord[], route: Business
   return records
     .filter((record) => record.recordKind === "Route" && record.id !== route.id && (record.projectIds ?? []).includes(projectId) && (record.submittedValues?.status === "planned" || record.submittedValues?.status === "ready"))
     .sort((a, b) => day(a).localeCompare(day(b)) || a.name.localeCompare(b.name, "en", { numeric: true }))
+}
+
+const isRouteStatus = (value: unknown): value is RouteStatus => typeof value === "string" && (ROUTE_STATUSES as readonly string[]).includes(value)
+
+const isPickupStatus = (value: unknown): value is PickupStatus => typeof value === "string" && (PICKUP_STATUSES as readonly string[]).includes(value)
+
+/** What a route's status takes of its commands (#678). */
+export type RouteCommandsTaken = {
+  /** Dispatch: where the machine moves the route, a planned one. A ready route is dispatched already, which the API answers unchanged. */
+  dispatch: boolean
+  /** Cancel route: where the machine moves the route, one that has not ended. */
+  cancel: boolean
+  /** Assign, Reschedule, Add stop, the stops' moves, Reorder stops and Optimise: a route that has not started, the API's `requireNotStarted`. */
+  notStarted: boolean
+}
+
+/**
+ * Which of a route's commands its status takes (#678), by the domain's route
+ * machine (`routeTransition`, `orderIsOpen`) as the API judges each, so a
+ * route offers nothing the API can only refuse: no Dispatch on a ready route,
+ * and nothing at all on a completed or cancelled one. A status not read takes
+ * none.
+ */
+export function routeCommandsTaken(status: unknown): RouteCommandsTaken {
+  if (!isRouteStatus(status)) return { dispatch: false, cancel: false, notStarted: false }
+  // The machine's sentences name the route; only whether it moves is asked here.
+  return { dispatch: routeTransition(status, "dispatch", "").kind === "move", cancel: routeTransition(status, "cancel", "").kind === "move", notStarted: orderIsOpen(status) }
+}
+
+/** Whether a route names a planned driver, which its dispatch demands: the driver door reaches a route through its assignment. */
+export const hasPlannedDriver = (record: Pick<BusinessRecord, "submittedValues">): boolean => typeof record.submittedValues?.driverId === "string" && record.submittedValues.driverId !== ""
+
+/** Why Dispatch waits on a planned route, or undefined where it may go: a route is dispatched to its planned driver, and the API refuses one with none. */
+export function dispatchHeldBack(record: Pick<BusinessRecord, "name" | "submittedValues">): string | undefined {
+  return hasPlannedDriver(record) ? undefined : `${record.name} has no planned driver: assign one, then dispatch it`
+}
+
+/** The open stops a route's read counted (`openStops`, its progress's planned stops), or undefined for a route not read from the API. */
+export function openStopsOf(record: Pick<BusinessRecord, "submittedValues">): number | undefined {
+  const value = record.submittedValues?.openStops
+  return typeof value === "string" && /^\d+$/.test(value) ? Number(value) : undefined
+}
+
+/**
+ * What Dispatch asks before it sends (#678): one click released a route to
+ * its driver. The route goes to the driver's device with its open stops, and
+ * one with none is asked about as such, since the API takes it all the same.
+ */
+export function dispatchQuestion(record: Pick<BusinessRecord, "name" | "facts">, openStops: number): { title: string; description: string; confirm: string } {
+  const driver = record.facts.Driver ?? "its planned driver"
+  if (openStops === 0) return { title: `Dispatch ${record.name}`, description: `${record.name} has no open stop: ${driver} is sent a route with nothing to collect. Dispatch it all the same?`, confirm: "Dispatch with no stops" }
+  return { title: `Dispatch ${record.name}`, description: `${record.name} goes to ${driver}'s device with its ${count(openStops, "open stop")}, and from here no generation run changes it.`, confirm: "Dispatch" }
+}
+
+/**
+ * How Dispatch day lists a planned route of its day (#678): ticked where its
+ * dispatch can go; with no planned driver unticked, and not to be ticked,
+ * since the API refuses it; with no open stop unticked, to be ticked only
+ * knowingly, since the API sends an empty route all the same.
+ */
+export function dispatchDayRow(record: Pick<BusinessRecord, "name" | "facts" | "submittedValues">): { line: string; ticked: boolean; tickable: boolean } {
+  const crewed = hasPlannedDriver(record)
+  const empty = openStopsOf(record) === 0
+  const line = [record.name, crewed ? record.facts.Driver : "No planned driver", record.facts.Vehicle, empty ? "No open stop" : undefined].filter(Boolean).join(" · ")
+  return { line, ticked: crewed && !empty, tickable: crewed }
+}
+
+/**
+ * Whether Dispatch day would list a route by a name still being read (#720):
+ * a planned driver or vehicle the fleet has not answered for yet, "…". The
+ * dialog opens once every route is named, or "—" where the role reads no fleet.
+ */
+export function dispatchDayAwaitsNames(records: readonly Pick<BusinessRecord, "facts">[]): boolean {
+  return records.some((record) => record.facts.Driver === NAME_AWAITED || record.facts.Vehicle === NAME_AWAITED)
+}
+
+/** The consequence the API names for a stop of a route that runs: the driver's to skip, not the office's to remove. */
+const A_STOP_IS_THE_DRIVERS = "a stop is skipped by the driver"
+
+/** What a stop's status and its route's take of the stop's commands (#678); `heldBack` says why where it takes neither. */
+export type PickupCommandsTaken = { remove: boolean; correct: boolean; heldBack?: string }
+
+/**
+ * Which of a stop's commands its status and its route's take (#678), by the
+ * domain's pickup machine as the API judges each: Remove stop on a planned
+ * stop (`pickupTransition` skips it) of a route that has not started, Correct
+ * outcome on a decided stop (`pickupCorrection` moves it) of a route that ran
+ * (`RAN_ROUTE_STATUSES`). Where it takes neither, `heldBack` is the machine's
+ * sentence. A route not read leaves the stop judged by its own status.
+ */
+export function pickupCommandsTaken(stop: { status: unknown; position: number }, route: { status: unknown; label: string } | undefined): PickupCommandsTaken {
+  if (!isPickupStatus(stop.status)) return { remove: false, correct: false }
+  const routeStatus = route !== undefined && isRouteStatus(route.status) ? route.status : undefined
+  const open = pickupTransition(stop.status, "skip", stop.position).kind === "move"
+  // Any outcome moves a decided stop and none a planned one: the outcome asked for is the dialog's, not the offer's.
+  const decided = pickupCorrection(stop.status, "completed", stop.position).kind === "move"
+  const remove = open && (routeStatus === undefined || orderIsOpen(routeStatus))
+  const correct = decided && (routeStatus === undefined || (RAN_ROUTE_STATUSES as readonly RouteStatus[]).includes(routeStatus))
+  if (remove || correct || route === undefined || routeStatus === undefined) return { remove, correct }
+  const heldBack =
+    routeStatus === "cancelled" || routeStatus === "completed" ? doesNotChange(route.label, routeStatus) : open ? activeAnd(route.label, A_STOP_IS_THE_DRIVERS) : hasNotRun(route.label)
+  return { remove, correct, heldBack }
 }

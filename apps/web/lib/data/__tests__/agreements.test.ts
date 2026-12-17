@@ -8,10 +8,11 @@ import { describe, test } from "node:test"
 import { SubscriptionCreate } from "@waste/contracts/agreements"
 import { ONE_PLACE } from "@waste/domain/registry/agreements"
 
-import { agreementFormSchemaOnApi, agreementPriceListOptions, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PROJECT_DEFAULT_LIST, referencedId, SUBSCRIPTION_RECORD_KIND, subscriptionEditSchema, subscriptionFormSchema, subscriptionFormSchemaFor, subscriptionInitialValues, subscriptionProductOptions } from "../agreements"
+import { agreementFills, agreementFormSchemaOnApi, agreementPriceListOptions, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, projectCurrencyOf, PROJECT_DEFAULT_LIST, referencedId, SUBSCRIPTION_RECORD_KIND, subscriptionEditSchema, subscriptionFormSchema, subscriptionFormSchemaFor, subscriptionInitialValues, subscriptionProductOptions } from "../agreements"
 import { getBusinessFormSchema } from "../business-form-schemas"
 import { getModuleDefinition, type BusinessRecord } from "../business-modules"
 import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "../commercial"
+import { A_CURRENCY, formatRefusal } from "../field-formats"
 
 const PRODUCT = "01a0d2a4-a280-700a-8000-000000000001"
 
@@ -67,11 +68,11 @@ describe("the agreements module", () => {
     assert.deepEqual(byId.get("placeKind")?.options?.map((option) => option.value), ["property", "shared-point"])
     assert.equal(byId.get("placeKind")?.defaultValue, "property")
     assert.equal(byId.get("propertyId")?.type, "select")
-    assert.deepEqual(byId.get("propertyId")?.relation, { workspaceId: "customers", moduleId: "properties" }, "a picker over the switched properties (#184)")
+    assert.deepEqual(byId.get("propertyId")?.relation, { workspaceId: "customers", moduleId: "properties", allowedStatuses: ["active"] }, "a picker over the switched properties (#184), an active one alone (#748)")
     assert.deepEqual(byId.get("propertyId")?.visibleWhen, { fieldId: "placeKind", equals: "property" })
     assert.deepEqual(byId.get("propertyId")?.requiredWhen, { fieldId: "placeKind", equals: "property" })
     assert.equal(byId.get("sharedPointId")?.type, "select")
-    assert.deepEqual(byId.get("sharedPointId")?.relation, { workspaceId: "customers", moduleId: "shared" })
+    assert.deepEqual(byId.get("sharedPointId")?.relation, { workspaceId: "customers", moduleId: "shared", allowedStatuses: ["open", "restricted"] })
     assert.deepEqual(byId.get("sharedPointId")?.visibleWhen, { fieldId: "placeKind", equals: "shared-point" })
     assert.equal(byId.get("quantity")?.type, "number")
     assert.equal(byId.get("quantity")?.min, 1)
@@ -175,6 +176,41 @@ describe("the agreements module", () => {
     assert.equal(agreementPriceListOptions(records, { projectId: "project-copenhagen", currency: "DKK", priceListId: "price-list-cph" }).length, 3, "a list offered once")
   })
 
+  test("an agreement's currency is any ISO 4217 code by shape, never a list of three, and opens on none of its own (#747)", () => {
+    const registry = getBusinessFormSchema(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
+    if (!registry) throw new Error("no agreement form")
+    for (const schema of [registry, agreementFormSchemaOnApi(registry)]) {
+      const currency = schema.sections.flatMap((section) => section.fields).find((field) => field.id === "currency")
+      assert.equal(currency?.type, "text")
+      assert.equal(currency?.format, "currency")
+      assert.equal(currency?.required, true)
+      assert.equal(currency?.options, undefined, "no list leaves a project's currency out")
+      assert.equal(currency?.defaultValue, undefined, "no currency presumed: the project's comes with its pick")
+    }
+    assert.equal(formatRefusal("currency", "EGP"), undefined)
+    assert.equal(formatRefusal("currency", "egp"), A_CURRENCY, "uppercase, as the contracts hold it")
+    assert.equal(formatRefusal("currency", "EG"), A_CURRENCY)
+  })
+
+  test("a picked project brings its currency to the agreement form, and a project or a currency changed lets a named list go back to the default (#747)", () => {
+    const project = (id: string, currency?: string) => ({ id, name: id, status: "Active", recordKind: "Project", submittedValues: currency === undefined ? {} : { currency } }) as unknown as BusinessRecord
+    const projects = [project("project-copenhagen", "DKK"), project("project-cairo", "EGP"), project("project-unread")]
+    assert.equal(projectCurrencyOf(projects, "project-cairo"), "EGP")
+    assert.equal(projectCurrencyOf(projects, "project-unread"), undefined, "a project read without its currency says none")
+    assert.equal(projectCurrencyOf(projects, undefined), undefined)
+    assert.deepEqual(agreementFills("projectId", { projectId: "project-cairo", currency: "DKK", priceListId: PROJECT_DEFAULT_LIST }, projects), { currency: "EGP" }, "Cairo Operations bills in EGP, not the DKK typed before")
+    assert.deepEqual(agreementFills("projectId", { projectId: "project-cairo", currency: "DKK", priceListId: "price-list-cph" }, projects), { currency: "EGP", priceListId: PROJECT_DEFAULT_LIST }, "another project's list goes")
+    assert.deepEqual(agreementFills("projectId", { projectId: "project-unread", currency: "DKK" }, projects), {}, "a currency unknown is left as typed")
+    assert.deepEqual(agreementFills("currency", { projectId: "project-cairo", currency: "USD", priceListId: "price-list-cai" }, projects), { priceListId: PROJECT_DEFAULT_LIST }, "a list in the old currency goes; the currency typed stands")
+    assert.deepEqual(agreementFills("currency", { projectId: "project-cairo", currency: "USD", priceListId: PROJECT_DEFAULT_LIST }, projects), {})
+    assert.deepEqual(agreementFills("billingCadence", { projectId: "project-cairo", currency: "DKK", priceListId: "price-list-cph" }, projects), {}, "another field fills nothing")
+    // And the picker then shows the project's lists in its currency: Cairo's EGP list, which DKK hid.
+    const egp = { id: "price-list-cai", name: "Cairo tariff", status: "Active", projectIds: ["project-cairo"], recordKind: "Price list", submittedValues: { currency: "EGP" } } as unknown as BusinessRecord
+    const values = { projectId: "project-cairo", currency: "DKK", priceListId: PROJECT_DEFAULT_LIST }
+    assert.deepEqual(agreementPriceListOptions([egp], values).map((option) => option.value), [PROJECT_DEFAULT_LIST])
+    assert.deepEqual(agreementPriceListOptions([egp], { ...values, ...agreementFills("projectId", values, projects) }).map((option) => option.value), [PROJECT_DEFAULT_LIST, "price-list-cai"])
+  })
+
   test("a subscription's product is one of its agreement's project's, its status beside its name where it is not Active", () => {
     const product = (id: string, name: string, project: string, status = "Active") => ({ id, name, status, projectIds: [project] }) as unknown as BusinessRecord
     const records = [
@@ -188,6 +224,14 @@ describe("the agreements module", () => {
       { value: "product-bulky", label: "Bulky pickup · Draft" },
     ])
     assert.deepEqual(subscriptionProductOptions(records, {}).map((option) => option.value), ["product-res-240", "product-bulky", "product-harbor"], "every project's, where the agreement names none")
+  })
+
+  test("Add subscription's form, which keeps no project of its own, offers the picked agreement's project's products", () => {
+    const product = (id: string, project: string) => ({ id, name: id, status: "Active", projectIds: [project] }) as unknown as BusinessRecord
+    const records = [product("product-cph", "project-copenhagen"), product("product-harbor", "project-harbor")]
+    const agreement = { id: "agreement-1", name: "AGR-1", status: "Active", projectIds: ["project-copenhagen"] } as unknown as BusinessRecord
+    assert.deepEqual(subscriptionProductOptions(records, { agreementId: "agreement-1" }, [agreement]).map((option) => option.value), ["product-cph"])
+    assert.deepEqual(subscriptionProductOptions(records, { agreementId: "agreement-gone" }, [agreement]).map((option) => option.value), ["product-cph", "product-harbor"], "every project's, where the agreement is not held")
   })
 
   test("a role that reads no products gives the product by its id: the picker would offer nothing to pick", () => {

@@ -6,7 +6,7 @@ import { listAll, projectNamed } from "./tester"
 // Resolution on the API (Issue #182, slice 8 of #81; #147's acceptance as
 // far as the office's side goes): Operate's tickets and alerts are the API's
 // rows. The office opens a ticket about a route through New ticket, works it
-// in its details — assigns it to themselves, starts it, notes it internally,
+// in its details — raises its priority, assigns it to themselves, starts it, notes it internally,
 // completes it as recollected on a route picked from Route Studio — and the
 // history shows every step; the list's columns hold what they are headed
 // (#253); a command on a ticket another hand closed is the API's own
@@ -33,8 +33,8 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await page.goto("/tickets")
   expect((await listed).status()).toBe(200)
   await chainLanded(page)
-  // The list opens on the open tickets: a chip the person can take off.
-  await expect(page.getByRole("main").getByText("Open or closed: Open")).toBeVisible()
+  // The list opens on every ticket, the open ones first: no chip to take off.
+  await expect(page.getByRole("main").getByText("Open or closed: Open")).toHaveCount(0)
 
   await page.getByRole("button", { name: "New ticket" }).click()
   const form = page.getByRole("dialog", { name: "New ticket" })
@@ -56,6 +56,13 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(details.getByTestId("ticket-links")).toContainText(about.label)
   const history = details.getByTestId("ticket-history")
   await expect(history).toContainText("Opened")
+
+  // A Details row is the case's patch while it is open, and the edit is a line in the history naming what moved (#767).
+  await details.getByRole("button", { name: "Change Priority" }).click()
+  const [reprioritised] = await Promise.all([answerOf(page, "PATCH", `/tickets/${ticket.id}`), page.getByRole("listbox", { name: "Priority" }).getByRole("option", { name: "Critical" }).click()])
+  expect(reprioritised.status(), await reprioritised.text()).toBe(200)
+  expect(reprioritised.request().postDataJSON()).toEqual({ priority: "critical" })
+  await expect(history).toContainText("Priority: High → Critical")
 
   await details.getByRole("button", { name: "Change Assignee" }).click()
   const assign = page.getByRole("dialog", { name: "Assign" })
@@ -92,20 +99,20 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(history).toContainText("Completed · Recollected")
   // Closed, it takes Reopen alone, and its own fields wait for it to be reopened.
   await expect(commands.getByRole("button")).toHaveText(["Reopen"])
-  await expect(details.getByRole("button", { name: "Change Priority" })).toBeDisabled()
+  // A row a closed ticket cannot change is plain text, never a button that does nothing (#767).
+  await expect(details.getByRole("button", { name: "Change Priority" })).toHaveCount(0)
   await expect(details.getByRole("button", { name: "Edit case" })).toBeDisabled()
 
   // The history as the API holds it, in recording order.
   const read = await api.get(`/tickets/${ticket.id}`)
   const stored = (await read.json()) as ApiTicket & { events: ApiEvent[] }
   expect(stored).toMatchObject({ status: "completed", resolution: "recollected", recollectionRouteId: recollection.id, assigneeUserAccountId: me.user.id })
-  expect(stored.events.map((event) => event.kind)).toEqual(["created", "assigned", "status-changed", "comment", "status-changed"])
+  expect(stored.events.map((event) => event.kind)).toEqual(["created", "edited", "assigned", "status-changed", "comment", "status-changed"])
 
   await details.getByRole("button", { name: "Back to tickets" }).click()
   const search = page.getByRole("main").getByRole("textbox", { name: /^Search .+/ })
   await search.fill(subject)
-  await expect(page.getByRole("main").getByText("No matching records").first()).toBeVisible()
-  await page.getByRole("button", { name: "Remove Open or closed: Open" }).click()
+  // A completed ticket is still listed, below the open ones.
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
@@ -173,9 +180,8 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   await page.goto("/tickets?module=exceptions")
   expect((await listed).status()).toBe(200)
   await chainLanded(page)
-  // The queue opens on what still needs attention.
-  await expect(page.getByRole("main").getByText("Status: New")).toBeVisible()
-  await expect(page.getByRole("main").getByText("Status: Acknowledged")).toBeVisible()
+  // The queue opens on every alert, what still needs attention first: no chip to take off.
+  await expect(page.getByRole("main").getByText("Status: New")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Create alert" }).click()
   const form = page.getByRole("dialog", { name: "Raise alert" })

@@ -39,7 +39,8 @@
 // following, and merges the values it names into the stored ones.
 //
 // `TicketEvent` is a history row — `recorded`, never `updatedAt` — a snapshot
-// of the status and the assignee after the event, and it runs the domain's
+// of the status and the assignee after the event, an edit's row carrying what
+// it moved (`changes`, #767), and it runs the domain's
 // `ticketEventShape` as a refine at `kind`
 // (@waste/domain/resolution/event-shapes, the `ProofOfService` precedent), so
 // a row that disagrees with its kind does not parse on the client either.
@@ -145,6 +146,8 @@ export const ticketFields = {
   /** The outbox event the consumer made it from, or null for a person's. */
   sourceEventId: Id.nullable(),
   links: TicketLinks,
+  /** Where the ticket's case is (M12 of #293): a point, as fly-tipping is found, which a clearance booked for it stands at; null for none, and absent on an event the outbox took before it, read as none. */
+  location: FlatPoint.nullable().default(null),
   /** What a completed ticket ended in; null otherwise. */
   resolution: TicketResolution.nullable(),
   /** The route the re-collection rides on, with `recollected`. */
@@ -184,6 +187,31 @@ export const ticketFields = {
 export const Ticket = z.object(ticketFields).refine(labelMatches, labelIsTheNumber)
 export type Ticket = z.infer<typeof Ticket>
 
+/**
+ * The names of the rows a ticket and its history name, by id (QA of the
+ * Pilot's demo): each person's full name, its team's, its routes' and stops'
+ * labels (`RC-1042`, `Stop 3 · BIN-82014`), its container's label, its
+ * property's, shared point's, customer's and driver's names, its agreement's
+ * number, its product's name and its parent's label. Whoever reads the
+ * ticket reads what it names in words, though the role may read none of those
+ * rows themselves; ids absent here are ids the API found no row for. A
+ * Service Provider's account is told the names of its own provider's people
+ * alone. On the API's answers only, never on an outbox event's ticket, and
+ * read as none where absent.
+ */
+export const TicketNames = z.record(Id, z.string())
+export type TicketNames = z.infer<typeof TicketNames>
+
+/** A ticket as the office's routes answer it: the row, and the names of what it names. */
+export const NamedTicket = z
+  .object({ ...ticketFields, names: TicketNames.default({}) })
+  .refine(labelMatches, labelIsTheNumber)
+export type NamedTicket = z.infer<typeof NamedTicket>
+
+/** What an edit moved (#767): each field by its key, as `[before, after]`. */
+export const TicketChanges = z.record(z.string(), z.tuple([z.unknown(), z.unknown()]))
+export type TicketChanges = z.infer<typeof TicketChanges>
+
 export const TicketEvent = z
   .object({
     ...recorded,
@@ -202,6 +230,13 @@ export const TicketEvent = z
     visibility: TicketVisibility,
     /** An attachment's Storage key, on a comment. */
     objectKey: TicketObjectKey.nullable(),
+    /**
+     * On an `edited` row (#767): each field the patch moved, as `[before, after]` in the wire's spelling — `subject`,
+     * `description`, `kind`, `ticketTypeId`, `priority`, `dueAt`, `teamId`, `location`, a link by its key (`routeId`
+     * … `parentTicketId`) and a custom field's value as `fieldValues.<key>` — null for none. Null on every other kind,
+     * and absent on an event the outbox took before #767, read as none.
+     */
+    changes: TicketChanges.nullable().default(null),
     /** The outbox event a consumer's comment came from. */
     sourceEventId: Id.nullable(),
     /** The caller, or null for the consumer's rows. */
@@ -216,6 +251,8 @@ export type TicketEvent = z.infer<typeof TicketEvent>
 export const TicketDetail = z
   .object({
     ...ticketFields,
+    /** The names of what the ticket and every event below name: the people who recorded them and were assigned in them among them. */
+    names: TicketNames.default({}),
     /** Oldest first. */
     events: z.array(TicketEvent),
     alerts: z.array(Alert),
@@ -276,6 +313,8 @@ const ticketBodies = resourceBodies(
     teamId: Id.nullable().optional(),
     /** What the ticket is about; nothing at all for an internal task. */
     links: TicketLinksSet.optional(),
+    /** Where the case is, as a point (M12 of #293): fly-tipping's, which a clearance stands at; null for none, and on a patch null clears it. */
+    location: FlatPoint.nullable().optional(),
     /** An alert of the project the ticket answers, linked to it in the same transaction. */
     alertId: Id.optional(),
     /**
@@ -299,6 +338,17 @@ export const TicketPatch = ticketBodies.patch.refine((body) => pickupWithItsRout
 export type TicketPatch = z.infer<typeof TicketPatch>
 
 /** `POST /tickets/:id/assign`: who works it, or null for nobody, with a note if any. */
+/** `GET /ticket-assignees`: the project whose tickets are to be assigned. */
+export const TicketAssigneesQuery = z.object({ projectId: Id })
+export type TicketAssigneesQuery = z.infer<typeof TicketAssigneesQuery>
+
+/** An account a ticket may be assigned to, by name alone: what any role that works tickets may read of the company's people. */
+export const TicketAssignee = z.object({ id: Id, fullName: z.string() })
+export type TicketAssignee = z.infer<typeof TicketAssignee>
+
+export const TicketAssignees = z.object({ items: z.array(TicketAssignee) })
+export type TicketAssignees = z.infer<typeof TicketAssignees>
+
 export const TicketAssign = z.strictObject({ assigneeUserAccountId: Id.nullable(), note: Paragraph.optional() })
 export type TicketAssign = z.infer<typeof TicketAssign>
 

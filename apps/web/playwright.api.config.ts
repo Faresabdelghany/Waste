@@ -20,10 +20,13 @@ import { baseURL, browserUse, ci, managedServer, reporters } from "./playwright.
 // to answer.
 //
 // Data. One disposable database per run, the seeded Kystbyen tenant shared by
-// every spec, records uniquely named and never cleaned up. So the suite is
-// serial: one worker, no parallelism inside a file, and a `setup` project
-// that signs in once through /login and hands every other project its
-// storage state (e2e-api/auth.setup.ts says what is and is not captured).
+// every spec, records uniquely named. So the suite is serial: one worker, no
+// parallelism inside a file, and a `setup` project that signs in once
+// through /login and hands every other project its storage state
+// (e2e-api/auth.setup.ts says what is and is not captured). Locally the
+// tenant is the developer's demo one, so the setup's `teardown` project
+// archives the route schemes the run made once every spec is done
+// (e2e-api/tenant.teardown.ts, #702); the other records stay, uniquely named.
 //
 // The variables arrive through turbo's strict env mode because turbo.json
 // declares them on `test:e2e:api`; e2e-api/env.ts reads them.
@@ -56,7 +59,9 @@ export default defineConfig({
   outputDir: "test-results-api",
   use: browserUse,
   projects: [
-    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    { name: "setup", testMatch: /.*\.setup\.ts/, teardown: "teardown" },
+    // After every project depending on the setup: the suite's route schemes put away (#702).
+    { name: "teardown", testMatch: /.*\.teardown\.ts/, use: { browserName: "chromium", storageState: ADMIN_STORAGE_STATE } },
     {
       name: "chromium",
       use: { browserName: "chromium", storageState: ADMIN_STORAGE_STATE },

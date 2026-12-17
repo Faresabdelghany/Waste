@@ -8,7 +8,7 @@ import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { driverCommand, outboxEvent, route as routeTable, session } from "@waste/db/schema/execution"
 import { plan, planStop } from "@waste/db/schema/routing"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { withCompany } from "@waste/db/tenant"
 import { ROUTING_MEASURE_QUEUE } from "@waste/db/commands/plans"
@@ -121,7 +121,7 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
     return RouteDetail.parse(await response.json())
   }
   /** The `Route` inside a detail: what an outbox payload carries. */
-  const routeOf = ({ pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, ...rest }: RouteDetail): Route => rest
+  const routeOf = ({ pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, ...rest }: RouteDetail): Route => rest
   /** The outbox rows about one aggregate, oldest first, read as `wms_api` under the fence. */
   const eventsAbout = async (aggregateId: string, companyId = a.companyId) =>
     await withCompany(pool.db, companyId, async (tx: Tx) =>
@@ -180,6 +180,24 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual((await refused(await olivia("/routes?cursor=nope"), 400)).errors?.map((error) => error.path), ["cursor"])
       assert.match((await refused(await ungranted("/routes"), 403)).detail ?? "", /view on route-studio\.routes/)
       assert.equal((await app.request("/routes")).status, 401)
+    })
+  })
+
+  describe("the names of a route's places (#760)", () => {
+    test("the list and the detail name the depot and the unloading station to a role that reads no places, and null where the route names none", async () => {
+      // The viewer is granted the routes alone, as the Dispatcher is: never `resources.depots`.
+      assert.equal((await viewer("/depots")).status, 403, "the viewer reads no places")
+      const listed = Page(RouteListItem)
+        .parse(await (await viewer("/routes?limit=200")).json())
+        .items.find((row) => row.id === ex.routes.ready.id)
+      assert.deepEqual([listed?.depotName, listed?.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"])
+      const detail = await read(ex.routes.ready.id, viewer)
+      assert.deepEqual([detail.depotName, detail.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"])
+      const bare = await fresh({ depotId: null, unloadingStationId: null })
+      const unnamed = await read(bare.id, viewer)
+      assert.deepEqual([unnamed.depotName, unnamed.unloadingStationName], [null, null])
+      const assigned = await commanded(bare.id, "assign", { depotId: fleet.depots.nordhavn.id, unloadingStationId: fleet.stations.amager.id })
+      assert.deepEqual([assigned.depotName, assigned.unloadingStationName], ["Nordhavn depot", "ARC Amager Bakke"], "a command answers the route with its places named")
     })
   })
 
@@ -366,6 +384,38 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(acceptsNone.errors, [{ path: "unloadingStationId", message: "Glassworks accepts none of this route's waste fractions" }])
       const empty = await fresh({ pickups: [] })
       assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a route with no pickups yet collects nothing a station could refuse")
+      // A station that receives no load is a 409 naming it, after the 400s (#759); one the route already names is not asked again.
+      const setGlassworks = (status: "active" | "seasonal" | "draft" | "closed") =>
+        withCompany(pool.db, a.companyId, (tx: Tx) => tx.update(unloadingStation).set({ status }).where(and(eq(unloadingStation.companyId, a.companyId), eq(unloadingStation.id, glassworks))))
+      const another = await fresh({ pickups: [] })
+      for (const status of ["closed", "draft"] as const) {
+        await setGlassworks(status)
+        const closed = await refused(await command(another.id, "assign", { unloadingStationId: glassworks }), 409)
+        assert.equal(closed.detail, `Glassworks is ${status}; a route empties at a station that is active or seasonal`)
+      }
+      assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "the station a route already names is not a new reference")
+      await setGlassworks("seasonal")
+      assert.equal((await commanded(another.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a seasonal station receives loads")
+      await setGlassworks("active")
+      // A station that names projects serves those alone (#759): named afresh on another project's route it is a 409 naming both, after the 400s; one naming none serves every project.
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx: Tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, glassworks)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: glassworks, projectId })))
+        })
+      try {
+        await serves([a.projects.harbor.id])
+        const third = await fresh({ pickups: [] })
+        const notServed = await refused(await command(third.id, "assign", { unloadingStationId: glassworks }), 409)
+        assert.equal(notServed.detail, `Glassworks doesn't serve ${a.projects.copenhagen.name}; a route empties at a station that serves its project`)
+        const adHoc = await refused(await olivia("/routes", { method: "POST", body: { projectId: a.projects.copenhagen.id, operatingDate: "2026-10-06", unloadingStationId: glassworks } }), 409)
+        assert.equal(adHoc.detail, notServed.detail, "New route holds the same rule")
+        assert.equal((await commanded(empty.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "the station a route already names is not asked again")
+        await serves([a.projects.harbor.id, a.projects.copenhagen.id])
+        assert.equal((await commanded(third.id, "assign", { unloadingStationId: glassworks })).planned.unloadingStationId, glassworks, "a station naming the route's project serves it")
+      } finally {
+        await serves([])
+      }
 
       const noClass = await refused(await command(seeded.id, "assign", { vehicleId: fleet.vehicles.wh24.id, driverId: fleet.drivers.jonas.id }), 400)
       assert.deepEqual(noClass.errors, [{ path: "driverId", message: "Jonas Lind holds no licence class on record" }])
@@ -403,6 +453,30 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
       assert.ok(member.errors?.some((error) => /status/.test(error.message)), "the status moves through dispatch, never a form")
       assert.deepEqual((await read(seeded.id)).planned.vehicleId, fleet.vehicles.wh24.id, "no refused body wrote anything")
       assert.equal((await eventsAbout(seeded.id)).length, 1, "one reassignment went through")
+    })
+
+    test("holds the driver to the combination's class where the route names a trailer (#756): the higher of the vehicle's and the trailer's, at the trailer when it alone moved", async () => {
+      // A C driver and a trailer that needs CE, of this test's own: WH-24 (C) alone is Omar's to drive, with the trailer it is not.
+      const omar = { id: testId(), name: "Omar Farouk" }
+      const heavyTrailer = testId()
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        const [{ vehicleTypeId }] = await tx.select({ vehicleTypeId: vehicle.vehicleTypeId }).from(vehicle).where(eq(vehicle.id, fleet.vehicles.trailer.id))
+        await tx.insert(driver).values({ ...omar, companyId: a.companyId, projectId: a.projects.copenhagen.id, employment: "employee", licenceClass: "c", licenceExpiry: "2030-12-31", status: "active" })
+        await tx.insert(vehicle).values({ id: heavyTrailer, companyId: a.companyId, projectId: a.projects.copenhagen.id, registration: "CN 90 756", callsign: "WH-T56", kind: "trailer", vehicleTypeId, ownership: "company", status: "active", requiredLicenceClass: "ce" })
+      })
+      const seeded = await fresh()
+      await commanded(seeded.id, "assign", { vehicleId: fleet.vehicles.wh24.id, driverId: omar.id })
+      const sentence = "Omar Farouk needs a CE licence for WH-24 with WH-T56"
+      const towed = await refused(await command(seeded.id, "assign", { trailerId: heavyTrailer }), 400)
+      assert.deepEqual(towed.errors, [{ path: "trailerId", message: sentence }], "the trailer raised the class, so the trailer is refused")
+      assert.equal((await read(seeded.id)).planned.trailerId, null, "nothing was written")
+      const withDriver = await refused(await command(seeded.id, "assign", { trailerId: heavyTrailer, driverId: omar.id }), 400)
+      assert.deepEqual(withDriver.errors, [{ path: "driverId", message: sentence }], "a body moving the driver too is refused at the driver")
+      const pair = await commanded(seeded.id, "assign", { trailerId: heavyTrailer, driverId: fleet.drivers.mads.id })
+      assert.equal(pair.planned.trailerId, heavyTrailer, "Mads holds CE, which covers the pair")
+      const back = await refused(await command(seeded.id, "assign", { driverId: omar.id }), 400)
+      assert.deepEqual(back.errors, [{ path: "driverId", message: sentence }], "a driver moving alone is judged against the stored vehicle and trailer")
+      assert.equal((await commanded(seeded.id, "assign", { trailerId: fleet.vehicles.trailer.id, driverId: omar.id })).planned.driverId, omar.id, "a B trailer behind a C truck needs C")
     })
 
     test("moves the planned service provider (O5 of #290): one of the company's, cleared with null, holding the planned route and telling the reassignment", async () => {
@@ -595,8 +669,8 @@ describe("the route endpoints", { skip: database.skip || owner.skip }, () => {
         const [skipped, ...more] = await eventsAbout(stop.id)
         assert.equal(more.length, 0)
         assert.deepEqual([skipped.kind, skipped.aggregateKind, skipped.occurredAt.toISOString()], ["pickup-skipped", "pickup", NOON.toISOString()])
-        // `sequence` is a route read's computation (#170), not the event's: the payload is the stop itself.
-        const { sequence: _sequence, ...asEmitted } = stop
+        // `sequence` is a route read's computation (#170), and its names a read's join (#700), not the event's: the payload is the stop itself.
+        const { sequence: _sequence, containerLabel: _label, wasteFractionName: _fraction, address: _address, ...asEmitted } = stop
         assert.deepEqual(skipped.payload, asEmitted, "the pickup as the cancellation left it")
       }
       const again = await commanded(seeded.id, "cancel", { reasonCode: "other", reason: "Once more" })

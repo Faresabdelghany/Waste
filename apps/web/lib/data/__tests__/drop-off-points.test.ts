@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { getBusinessFormSchema } from "../business-form-schemas"
 import { exceptionsOf, exceptionsText, exceptionsToSave, weeklyHoursOf, weeklyHoursText } from "../drop-off-points"
 
 describe("weeklyHoursOf and weeklyHoursText", () => {
@@ -67,5 +68,13 @@ describe("exceptionsOf, exceptionsText and exceptionsToSave", () => {
       ["2026-10-24", "2026-12-24"],
     )
     assert.deepEqual(exceptionsToSave(set, "2026-10-24", new Set()), { message: "2026-10-23 has gone by: an exception is for today or a day ahead" })
+  })
+})
+
+describe("the drop-off point's create form", () => {
+  // Its submit label is also the module's primary button, which opens a new,
+  // empty form: "Save" there read as saving something already typed.
+  test("is opened and sent as Create drop-off point", () => {
+    assert.equal(getBusinessFormSchema("resources", "drop-off-points")?.submitLabel, "Create drop-off point")
   })
 })

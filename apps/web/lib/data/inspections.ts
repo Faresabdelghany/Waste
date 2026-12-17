@@ -36,6 +36,8 @@ export const INSPECTION_FORM: BusinessFormSchema = {
   description: "An inspector's visit to a container or to a property: what it came to and what was found. Photos are added in its details while it is open.",
   submitLabel: "Record inspection",
   contextFieldIds: ["outcome"],
+  // The API's one subject, asked before the request at the section's first field, as Raise alert asks its own (#652).
+  validationRules: [{ type: "filled", fields: ["containerId", "propertyId"], exactly: true, at: ["containerId"], message: "Pick a container or a property, one of the two." }],
   sections: [
     {
       id: "subject",

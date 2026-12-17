@@ -37,14 +37,14 @@ import { IsoDate, IsoDateTime, IsoTime } from "./dates"
 import { OfficeCancelReasonCode, RouteCancelReasonCode, RouteStatus } from "./execution"
 import { FlatPoint } from "./geojson"
 import { Id } from "./ids"
-import { Pickup } from "./pickups"
+import { NamedPickup } from "./pickups"
 import { ActivePlan } from "./plans"
 import { LiveEta, Position } from "./positions"
 import { dayWindow, ProjectScopedListQuery } from "./queries"
 import { NonNegativeInt, PositiveInt, somethingToChange, stamped } from "./resource"
 import { Session } from "./sessions"
 import { DriverShift } from "./shifts"
-import { Paragraph } from "./text"
+import { Label, Paragraph } from "./text"
 import { Unload } from "./unloads"
 
 const Count = NonNegativeInt
@@ -116,6 +116,20 @@ export const Route = z.object(routeFields).refine(labelMatches, labelIsTheNumber
 export type Route = z.infer<typeof Route>
 
 /**
+ * What the Planned Assignment's places are called (#760): the depot's name
+ * and the unloading station's, each null where the route names none. A read
+ * of a route — the list, the detail, the live board — carries them, so
+ * whoever reads the route reads where it starts and unloads without a read
+ * of the places, which the Dispatcher's role is granted none of. `Route`
+ * itself stays what a command and the outbox carry.
+ */
+export const routePlaceNames = {
+  depotName: Label.nullable(),
+  unloadingStationName: Label.nullable(),
+}
+export type RoutePlaceNames = { depotName: string | null; unloadingStationName: string | null }
+
+/**
  * What a route's stops take and weigh (O10 of #290), read live from its
  * stops, its containers' types and fractions and its planned vehicle: the
  * stop time its Duration adds to the active Plan's drive, and its expected
@@ -168,6 +182,8 @@ export type RouteShift = z.infer<typeof RouteShift>
 export const RouteListItem = z
   .object({
     ...routeFields,
+    /** Its depot's and its unloading station's names (#760). */
+    ...routePlaceNames,
     /** The active Plan's reading, or null while the generated baseline stands unmeasured, drawn dashed (#124). */
     activePlan: ActivePlan.nullable(),
     /** What its stops take and weigh (O10 of #290). */
@@ -181,8 +197,10 @@ export type RouteListItem = z.infer<typeof RouteListItem>
 export const RouteDetail = z
   .object({
     ...routeFields,
-    /** By `sequence`: the active Plan's order where there is one, the baseline's otherwise (#170). */
-    pickups: z.array(Pickup),
+    /** Its depot's and its unloading station's names (#760). */
+    ...routePlaceNames,
+    /** By `sequence`: the active Plan's order where there is one, the baseline's otherwise (#170); each with its names (#700). */
+    pickups: z.array(NamedPickup),
     /** The active Plan's reading, or null while the generated baseline stands unmeasured, drawn dashed (#124). */
     activePlan: ActivePlan.nullable(),
     /** What its stops take and weigh (O10 of #290). */
@@ -392,6 +410,8 @@ export type LiveRouteQuery = z.infer<typeof LiveRouteQuery>
 export const LiveRoute = z
   .object({
     ...routeFields,
+    /** Its depot's and its unloading station's names (#760). */
+    ...routePlaceNames,
     /** The active Plan's reading, or null (#170). */
     activePlan: ActivePlan.nullable(),
     /** The open session, or null for a route due today that has not started. */

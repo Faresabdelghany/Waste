@@ -9,7 +9,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { ContainerType, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
-import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
+import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, SubscriptionMove, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
 import type { Project } from "@waste/contracts/organisation"
 import { Adjust, Decommission, Receive, Return, Transfer, type DecommissionReason, type StockMovement } from "@waste/contracts/stock"
 import { WAREHOUSE_WITH_A_STOCK_PLACE } from "@waste/domain/resources/asset-state"
@@ -17,15 +17,19 @@ import { PROMISED_RATE_KEY, schemeFrequencyPromiseOfRecord } from "@/lib/prototy
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { createExternalStore } from "../../external-store"
-import { problemSentence } from "../problem"
+import { BODY_INVALID, labelled, problemSentence } from "../problem"
+import { containerAddress } from "../../data/containers"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { containerAdapter, containerMovements, containersModule, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
+import { CONTAINER_COMMANDS, containerAdapter, containerMovements, containersModule, endsBeforePlaced, INVENTORY_MODULE, inventoryModule, ledgerRow, stockMovementAdapter } from "../records/containers"
 import { containerTypeAdapter, decommissionReasonAdapter, serviceFrequencyAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked, SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { commandRecord, keptRefusal, loaded, loadModule, readModuleInto, rereadsOf, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
+
+const problem400 = (path: string, message: string) => ({ type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path, message }] })
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -174,10 +178,21 @@ describe("a container", () => {
     assert.equal(record.facts.Project, "Copenhagen Central")
     assert.equal(record.facts["Waste fractions"], "Residual")
     assert.equal(record.facts.Placement, "From 2026-01-01, open")
-    assert.equal(record.facts.Subscription, `subscription-${subscriptionId}`, "an id chip until the subscriptions' module is switched (9a)")
-    assert.equal(stocked.facts.Warehouse, `warehouse-${warehouseId}`, "an id chip until the warehouses' module is switched (5a)")
+    assert.equal(record.facts.Subscription, NAME_AWAITED, "no id chip while the subscriptions are not read (#720)")
+    assert.equal(stocked.facts.Warehouse, NAME_AWAITED, "no id chip while the warehouses are not read (#720)")
     assert.equal(stocked.facts.Placement, "From 2026-01-01 to 2026-08-31", "the last day in, as every period in the web reads")
     assert.equal(stocked.facts.Notes, "Dented lid")
+  })
+
+  test("at no place today, the list's address is where the ledger has it, never its type and project", () => {
+    assert.equal(record.facts.Address, undefined, "the Address fact is a place's alone")
+    assert.equal(containerAddress(record), "No stock record")
+    assert.equal(containerAddress(stocked), `In warehouse · ${NAME_AWAITED}`)
+    const retired = recordFrom(containerAdapter, withPlacements({ ...inStock, assetState: { ...inStock.assetState!, status: "retired", warehouseId: null } }, []), context())
+    assert.equal(containerAddress(retired), "Retired")
+    assert.equal(containerAddress({ ...record, facts: { ...record.facts, "Serves at": "Dock 4 · Harbor Offices, not located yet" } }), "Dock 4 · Harbor Offices, not located yet", "a place not located yet is still where it serves")
+    assert.equal(containerAddress({ ...record, facts: { Address: "Parkvej 18" } }), "Parkvej 18")
+    assert.equal(containerAddress({ ...record, facts: {} }), record.context, "a fixture row without the ledger's facts keeps its own line")
   })
 
   test("carries its values by the Add container form's field ids, relations by web id", () => {
@@ -326,8 +341,21 @@ describe("the container's commands", () => {
 
   const bodyFor = (name: string, input: Record<string, unknown>, row: BusinessRecord = record) => containerAdapter.commands?.[name]?.toBody?.(input, row, context())
 
-  test("the container has the ledger's five commands and the one door into service", () => {
-    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "receive", "return", "transfer"])
+  test("the container has the ledger's five commands, the one door into service and the move to another subscription (#771)", () => {
+    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "moveSubscription", "receive", "return", "transfer"])
+  })
+
+  test("a move to another subscription posts the subscription and the day to the container's path, then reads the row back, and names no ledger: nothing moved (#771)", async () => {
+    const { fetch, calls } = scripted([() => json({ id: "01a0d2a4-a280-7015-8000-000000000009" }, 201), () => json(bin91007), () => pageOf([])])
+    const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "moveSubscription", { from: "2026-12-14", toSubscriptionId: `subscription-${subscriptionId}` }, options)
+    assert.deepEqual(
+      calls.map((call) => `${call.init.method} ${call.url}`),
+      [`POST http://api.test/containers/${bin91007.id}/subscription-move`, `GET http://api.test/containers/${bin91007.id}`, `GET http://api.test/placements?limit=200&containerId=${bin91007.id}`],
+    )
+    assert.deepEqual(bodyOf(calls[0]), { subscriptionId, on: "2026-12-14" })
+    assert.ok(SubscriptionMove.safeParse(bodyOf(calls[0])).success)
+    assert.equal(outcome.kind, "done")
+    assert.equal(containerAdapter.commands?.moveSubscription?.touches, undefined)
   })
 
   test("receive posts the warehouse to the container's command path, then the row is read back with the ledger's reading", async () => {
@@ -345,9 +373,9 @@ describe("the container's commands", () => {
     assert.equal(outcome.record.status, "In warehouse")
   })
 
-  test("every command names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
+  test("every command but the move to another subscription names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
     const ledger = moduleKeyOf(INVENTORY_MODULE.workspaceId, INVENTORY_MODULE.moduleId)
-    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) assert.deepEqual(command.touches, [ledger], name)
+    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) if (name !== "moveSubscription") assert.deepEqual(command.touches, [ledger], name)
     const { fetch } = scripted([() => json(movement, 201), () => json(received), () => pageOf([])])
     const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "receive", { warehouseId: nordhavn.webId }, options)
     assert.equal(outcome.kind, "done")
@@ -392,6 +420,19 @@ describe("the container's commands", () => {
     assert.deepEqual(bodyFor("issue", { wasteFractionId: organicWebId, validFrom: "2026-10-01" }), { path: "subscriptionId", message: "Give the subscription's id" })
     assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction the API holds" })
     assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: organicWebId, validFrom: "1 Oct" }), { path: "validFrom", message: "Give the first day it serves" })
+  })
+
+  test("a return or a decommission whose last day comes before its placement's first is refused at the last day, as the API would by the wire's validTo", () => {
+    const servingSince = recordFrom(containerAdapter, { ...bin91007, placements: [{ ...placed, validFrom: "2026-12-14" }] }, context())
+    assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
+    assert.deepEqual(bodyFor("decommission", { decommissionReasonId: wornOutWebId, lastDay: "2026-12-13" }, servingSince), { path: "lastDay", message: endsBeforePlaced("2026-12-14") })
+    assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId, lastDay: "2026-12-14" }, servingSince), { warehouseId, validTo: "2026-12-15" }, "its first day is a day in service")
+  })
+
+  test("a command's refusal names the field its form asked, the wire's validTo by the last day in service", () => {
+    assert.equal(problemSentence(labelled(problem400("validTo", "Ends after it began"), CONTAINER_COMMANDS.return.labels)), "Last day in service: Ends after it began")
+    assert.equal(problemSentence(labelled(problem400("sharedCollectionPointId", "Not open to the public"), CONTAINER_COMMANDS.issue.labels)), "Shared point: Not open to the public")
+    assert.equal(problemSentence(labelled(problem400("warehouseId", "No such warehouse"), CONTAINER_COMMANDS.receive.labels)), "Warehouse: No such warehouse")
   })
 
   test("the issue opens the placement through the Registry's door, and the row is read back in service", async () => {
@@ -480,8 +521,8 @@ describe("the inventory module", () => {
     const [first, second] = result.records
     assert.equal(first.id, `movement-${receipt.id}`)
     assert.equal(first.status, "Receipt")
-    assert.equal(first.context, `Supplier → warehouse-${warehouseId}`, "the warehouse an id chip until 5a")
-    assert.equal(second.context, `warehouse-${warehouseId} → Maintenance at warehouse-${warehouseId}`)
+    assert.equal(first.context, `Supplier → ${NAME_AWAITED}`, "the warehouse unnamed while it is not read")
+    assert.equal(second.context, `${NAME_AWAITED} → Maintenance at ${NAME_AWAITED}`)
     assert.equal(first.facts.Container, "BIN-99017")
     assert.equal(first.facts.Reference, "DN-4471")
     assert.equal(second.facts.Reason, "Cracked lid")

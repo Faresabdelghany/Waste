@@ -16,7 +16,7 @@ import { expect, freshContext, test } from "./fixtures"
 // here, so the run asks nothing of the internet. A browser that holds a staff
 // theme — Midnight, saved by the staff app — reads the same pages in Ash, the
 // theme they are held to, again with none, and keeps its saved theme (#506).
-// The project goes back unpublished and unbranded whatever happens.
+// The project goes back to the address it had, unbranded, whatever happens.
 
 type Project = { id: string; name: string }
 type Listed<T> = { items: T[] }
@@ -37,6 +37,8 @@ test("a published project's pages carry its colour, logo and accessibility state
   expect(listed.status()).toBe(200)
   const project = ((await listed.json()) as Listed<Project>).items.find((candidate) => candidate.name === "Copenhagen Central")
   if (project === undefined) throw new Error("the seed holds no Copenhagen Central")
+  // The seed publishes Copenhagen Central (#701): its address is put back once the test is done.
+  const before = ((await (await api.get(`/projects/${project.id}`)).json()) as { publicSlug: string | null }).publicSlug
   const slug = `e2e-branding-${Date.now().toString(36)}`
   expect((await api.patch(`/projects/${project.id}`, { data: { publicSlug: slug } })).status()).toBe(200)
 
@@ -101,6 +103,6 @@ test("a published project's pages carry its colour, logo and accessibility state
   } finally {
     await visitor.close()
     await api.put(`/projects/${project.id}/branding`, { data: UNBRANDED })
-    await api.patch(`/projects/${project.id}`, { data: { publicSlug: null } })
+    await api.patch(`/projects/${project.id}`, { data: { publicSlug: before } })
   }
 })

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { useDriverApp, useDriverAppState } from "@/components/waste/driver/driver-app-provider"
 import { NativeSelect } from "@/components/waste/driver/driver-dialogs"
 import { DriverFrame } from "@/components/waste/driver/driver-frame"
+import { DriverInstallHint } from "@/components/waste/driver/driver-install-hint"
 import { DriverLink, KeptNotice, RejectionList, progressLine } from "@/components/waste/driver/driver-parts"
 import { formatShortDay } from "@waste/domain/days"
 import type { DriverMe } from "@waste/contracts/driver-commands"
@@ -42,7 +43,7 @@ function StartContent() {
 
   return (
     <main className="flex flex-col gap-4">
-      <KeptNotice readAt={state.shownFrom.me} />
+      <KeptNotice readAt={state.shownFrom.me} timeZone={me.timezone} />
       {open !== undefined && (
         <section className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4">
           <div>
@@ -56,7 +57,7 @@ function StartContent() {
       )}
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">Your routes</h1>
-        <Button variant="ghost" size="sm" onClick={() => void app.retry()}>
+        <Button variant="ghost" size="sm" className="h-11" onClick={() => void app.retry()}>
           <ArrowClockwise aria-hidden />
           Refresh
         </Button>
@@ -72,6 +73,7 @@ function StartContent() {
           ))}
         </ul>
       )}
+      <DriverInstallHint />
     </main>
   )
 }

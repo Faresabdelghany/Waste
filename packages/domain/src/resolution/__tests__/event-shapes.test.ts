@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { TICKET_EVENT_SHAPES, ticketEventShape, ticketEventShapeIssue, type TicketEventRow } from "../event-shapes"
 import { TICKET_EVENT_KINDS, TICKET_STATUSES, TICKET_VISIBILITIES, type TicketEventKind } from "../vocabulary"
 
-const full: TicketEventRow = { status: "completed", body: "Re-collected on Friday", objectKey: "c/t/e.jpg", visibility: "customer", resolution: "recollected" }
+const full: TicketEventRow = { status: "completed", body: "Re-collected on Friday", objectKey: "c/t/e.jpg", changes: { priority: ["none", "high"] }, visibility: "customer", resolution: "recollected" }
 
 /** The one row of each kind that carries exactly what the kind requires and nothing it forbids, on an open ticket. */
 const exemplar = (kind: TicketEventKind): TicketEventRow => {
@@ -13,26 +13,30 @@ const exemplar = (kind: TicketEventKind): TicketEventRow => {
     status: "in-progress",
     body: shape.body === "none" ? null : full.body,
     objectKey: shape.objectKey === "none" ? null : full.objectKey,
+    changes: shape.changes === "none" ? null : full.changes,
     visibility: "internal",
     resolution: null,
   }
 }
 
 describe("TICKET_EVENT_SHAPES", () => {
-  test("spells the four kinds: what each carries, forbids and who may read it", () => {
+  test("spells the five kinds: what each carries, forbids and who may read it", () => {
     assert.deepEqual(Object.keys(TICKET_EVENT_SHAPES).sort(), [...TICKET_EVENT_KINDS].sort())
     // The first row of every ticket says nothing but its status and assignee.
-    assert.deepEqual(TICKET_EVENT_SHAPES.created, { body: "none", objectKey: "none", visibility: "internal", resolution: "none" })
+    assert.deepEqual(TICKET_EVENT_SHAPES.created, { body: "none", objectKey: "none", changes: "none", visibility: "internal", resolution: "none" })
     // An assignment may carry the command's note.
-    assert.deepEqual(TICKET_EVENT_SHAPES.assigned, { body: "any", objectKey: "none", visibility: "internal", resolution: "none" })
+    assert.deepEqual(TICKET_EVENT_SHAPES.assigned, { body: "any", objectKey: "none", changes: "none", visibility: "internal", resolution: "none" })
     // A status change may carry the note or the reason, and a resolution exactly when it completed the ticket.
-    assert.deepEqual(TICKET_EVENT_SHAPES["status-changed"], { body: "any", objectKey: "none", visibility: "internal", resolution: "with-completed" })
+    assert.deepEqual(TICKET_EVENT_SHAPES["status-changed"], { body: "any", objectKey: "none", changes: "none", visibility: "internal", resolution: "with-completed" })
     // A comment says something, may attach something, may be the customer's to read, and changes nothing of the case.
-    assert.deepEqual(TICKET_EVENT_SHAPES.comment, { body: "required", objectKey: "any", visibility: "any", resolution: "none" })
+    assert.deepEqual(TICKET_EVENT_SHAPES.comment, { body: "required", objectKey: "any", changes: "none", visibility: "any", resolution: "none" })
+    // An edit (#767) says what it moved and nothing else.
+    assert.deepEqual(TICKET_EVENT_SHAPES.edited, { body: "none", objectKey: "none", changes: "required", visibility: "internal", resolution: "none" })
     for (const kind of TICKET_EVENT_KINDS) {
       assert.equal(TICKET_EVENT_SHAPES[kind].objectKey !== "none", kind === "comment", `only a comment carries an attachment: ${kind}`)
       assert.equal(TICKET_EVENT_SHAPES[kind].visibility === "any", kind === "comment", `only a comment may be the customer's: ${kind}`)
       assert.equal(TICKET_EVENT_SHAPES[kind].resolution === "with-completed", kind === "status-changed", `only a status change carries a resolution: ${kind}`)
+      assert.equal(TICKET_EVENT_SHAPES[kind].changes !== "none", kind === "edited", `only an edit carries what it moved: ${kind}`)
     }
   })
 })
@@ -49,12 +53,14 @@ describe("ticketEventShape", () => {
     assert.equal(ticketEventShape("created", exemplar("assigned")), false, "an assignment's note is more than a created row says")
     assert.equal(ticketEventShape("comment", exemplar("created")), false, "a comment says something")
     for (const kind of TICKET_EVENT_KINDS) if (kind !== "comment") assert.equal(ticketEventShape(kind, exemplar("comment")), false, kind)
+    for (const kind of TICKET_EVENT_KINDS) if (kind !== "edited") assert.equal(ticketEventShape(kind, exemplar("edited")), false, `an edit's changes are no ${kind}'s`)
+    assert.equal(ticketEventShape("created", { ...exemplar("created"), changes: undefined }), true, "a row before #767 carries no changes")
   })
 
   test("each column set or unset against its kind's rule, one at a time, over every kind: the sentence names the column", () => {
     for (const kind of TICKET_EVENT_KINDS) {
       const shape = TICKET_EVENT_SHAPES[kind]
-      for (const column of ["body", "objectKey"] as const) {
+      for (const column of ["body", "objectKey", "changes"] as const) {
         const given = { ...exemplar(kind), [column]: full[column] }
         const absent = { ...exemplar(kind), [column]: null }
         assert.equal(ticketEventShape(kind, given), shape[column] !== "none", `${kind} with ${column}`)

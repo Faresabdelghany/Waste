@@ -173,8 +173,8 @@ export const PROVIDER_PRICE_FORM: BusinessFormSchema = {
       fields: [
         assignment,
         { id: "productId", label: "Product", type: "select", required: true, relation: PRODUCTS_MODULE },
-        { id: "bid", label: "Bid", type: "number", required: true, min: 0, description: "Per the product's unit: 11.20." },
-        { id: "fee", label: "Current fee", type: "number", min: 0, description: "The bid when blank." },
+        { id: "bid", label: "Bid", type: "number", required: true, min: 0, decimals: 2, description: "Per the product's unit: 11.20." },
+        { id: "fee", label: "Current fee", type: "number", min: 0, decimals: 2, description: "The bid when blank." },
         { id: "notes", label: "Notes", type: "textarea" },
         { id: "validFrom", label: "Valid from", type: "date", required: true },
         lastDayIn("Valid until", "The last day it holds. Leave blank to end with the assignment."),
@@ -274,7 +274,7 @@ export const UNLOAD_FORM: BusinessFormSchema = {
       title: "Where and when",
       fields: [
         { id: "routeId", label: "Route", type: "select", required: true, relation: ROUTES_MODULE, description: "A route that ran: active or completed." },
-        { id: "unloadingStationId", label: "Unloading station", type: "select", required: true, relation: DEPOTS_MODULE, description: "Any station of the company, not only the route's own; a load it took is of a fraction it takes." },
+        { id: "unloadingStationId", label: "Unloading station", type: "select", required: true, relation: DEPOTS_MODULE, description: "Any station that serves the route's project, not only the route's own; a load it took is of a fraction it takes." },
         { id: "wasteFractionId", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
         { id: "occurredAt", label: "Tipped at", type: "datetime", required: true, description: "On the route's project's clock." },
       ],

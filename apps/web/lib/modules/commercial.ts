@@ -1,4 +1,5 @@
 import { RESOLUTION_RULE } from "@waste/domain/finance/pricing"
+import { BILLING_RUN_STATUSES } from "@waste/domain/finance/vocabulary"
 
 import { workspaceSpec } from "./spec"
 
@@ -16,7 +17,7 @@ export const COMMERCIAL = workspaceSpec("commercial", {
       description:
         "The sellable catalogue as the price list: the default price reads from each product's no-conditions row. Products are added and edited in Settings → Commercial → Products.",
       entityLabel: "Product",
-      contextLabel: "Type · unit",
+      contextLabel: "Type · unit · project",
       valueLabel: "Default price",
       primaryAction: "Add price",
       lifecycle: ["Draft", "Active", "Inactive"],
@@ -71,7 +72,8 @@ export const COMMERCIAL = workspaceSpec("commercial", {
       contextLabel: "Scope · period",
       valueLabel: "Result",
       primaryAction: "Run billing",
-      lifecycle: ["Scheduled", "Running", "Completed", "Failed"],
+      // A run is requested, then completed or failed: the way it ends, a failure is told apart from the way, never after Completed.
+      lifecycle: BILLING_RUN_STATUSES.filter((status) => status !== "failed").map((status) => status[0].toUpperCase() + status.slice(1)),
       rules: [
         "No customer is silently skipped; every exclusion has a result reason.",
         "Run inputs, selection, bundling, counts, errors, and output are retained.",
@@ -143,6 +145,24 @@ export const COMMERCIAL = workspaceSpec("commercial", {
         "Closing freezes a reproducible snapshot of settlement inputs.",
         "Reopening requires permission, reason, and audit history.",
         "Service provider-visible amounts exclude confidential customer prices.",
+      ],
+    },
+    "sales-contracts": {
+      shown: "more",
+      // The Sales Contracts a sorting facility sells its grades under (M25 of #293): on the API only, so no fixture records (lib/api/records/sales-contracts.ts); a contract's price change and cancel are its details' (components/waste/commands/commodity-surfaces.tsx).
+      label: "Sales contracts",
+      title: "Sales Contracts",
+      description: "What the sorting facility sells: a grade to a buyer over a period, so many kilograms at a price per tonne that changes from a day.",
+      entityLabel: "Sales contract",
+      contextLabel: "Buyer · grade",
+      valueLabel: "Price per tonne",
+      primaryAction: "New sales contract",
+      lifecycle: ["Open", "Cancelled"],
+      rules: [
+        "The buyer is an active customer, and the grade an active one.",
+        "A price changes from a day, after the last change; the price in force ends there.",
+        "The last price ends with the contract.",
+        "A contract that should never have been is cancelled saying why.",
       ],
     },
   },

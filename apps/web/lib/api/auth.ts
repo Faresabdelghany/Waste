@@ -243,3 +243,75 @@ export async function signOut(config: AuthConfig, accessToken: string, { fetch: 
     // Best-effort: Auth did not answer, and the session is dropped all the same.
   }
 }
+
+/**
+ * Asks Auth to e-mail a magic link for the citizen portal (#382):
+ * `POST /auth/v1/otp?redirect_to=…` with `create_user: false`, so a link goes
+ * only to a Login that already exists — sign-up stays off (supabase/config.toml)
+ * and a Login is made, and bound to its Portal Account, as every Login is.
+ * The link comes back to `redirectTo` with the session in its fragment
+ * (`sessionOfRedirect`). Auth's own mailer sends it; where the Pilot's Logins
+ * and its mail come from is the owner's decision (#382), not this function's.
+ *
+ * Resolves the same way whether the address has a Login or not: Auth refuses
+ * an unknown one (`create_user: false`, a 4xx), and the person is told the
+ * same either way, so the page does not say who holds an account. Throws
+ * `SignInRefused` only when the request itself failed: Auth did not answer,
+ * asked to slow down (429), or failed (5xx).
+ */
+export async function requestMagicLink(config: AuthConfig, email: string, redirectTo: string, { fetch: doFetch = fetch }: AuthOptions = {}): Promise<void> {
+  let answer: AuthAnswer
+  try {
+    answer = await callAuth(config, `/auth/v1/otp?redirect_to=${encodeURIComponent(redirectTo)}`, { method: "POST", body: { email: email.trim(), create_user: false } }, doFetch)
+  } catch (error) {
+    throw new SignInRefused(0, unreachable(error))
+  }
+  if (answer.ok) return
+  if (answer.status === 429) throw new SignInRefused(429, authSentence(answer.body) ?? "Too many links were asked for; wait a minute and try again")
+  if (answer.status >= 500) throw new SignInRefused(answer.status, refusalMessage(answer.body, answer.status))
+}
+
+/** What a magic link brought back in the address's fragment: a session, Auth's refusal of the link, or nothing of either. */
+export type RedirectOutcome = { session: ApiSession } | { refused: string } | null
+
+/** The claims of an access token's payload, unverified: for the web to tell a session's kind apart, never to trust. Null for anything that is not a JWT. */
+export function claimsOf(accessToken: string): Record<string, unknown> | null {
+  const payload = accessToken.split(".")[1]
+  if (payload === undefined || payload === "") return null
+  try {
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="))
+    const claims: unknown = JSON.parse(decodeURIComponent(Array.from(json, (char) => `%${char.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")))
+    return typeof claims === "object" && claims !== null && !Array.isArray(claims) ? (claims as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The session a magic link brought back (#382): Auth's verify redirects to
+ * `redirect_to` with `#access_token=…&refresh_token=…&expires_in=…` (the
+ * implicit flow; this web holds no PKCE verifier), or with `#error=…` and its
+ * description when the link was spent or ran out. The person's id and
+ * address are read off the token's own claims, since the fragment carries no
+ * user object.
+ */
+export function sessionOfRedirect(hash: string, now = Date.now()): RedirectOutcome {
+  const fields = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash)
+  const error = fields.get("error_description") ?? fields.get("error")
+  if (error !== null && error !== "") return { refused: error }
+  const accessToken = fields.get("access_token")
+  if (accessToken === null) return null
+  const claims = claimsOf(accessToken)
+  const expiresIn = Number(fields.get("expires_in"))
+  const session = sessionOf(
+    {
+      access_token: accessToken,
+      refresh_token: fields.get("refresh_token"),
+      ...(Number.isFinite(expiresIn) && expiresIn > 0 ? { expires_in: expiresIn } : {}),
+      ...(fields.get("expires_at") === null ? {} : { expires_at: Number(fields.get("expires_at")) }),
+      user: { id: claims?.sub, email: claims?.email },
+    },
+    now,
+  )
+  return session === null ? { refused: "The sign-in link came back without a session; ask for a new one" } : { session }
+}

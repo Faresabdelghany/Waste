@@ -12,18 +12,22 @@
 // token, shown as a person reads it.
 import { singleFilterValue, type FilterValueReaders } from "@/lib/prototype/business-filters"
 import { pickupMissed } from "@waste/domain/execution/vocabulary"
+import { DUE_BEFORE_OCCURRED, dueBeforeOccurred } from "@waste/domain/resolution/tickets"
 import { BILLABLE_RESOLUTIONS, OFFICE_TICKET_SOURCES, OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { statusLabel, statusToken } from "@/lib/records/fields"
+import { statusLabel, statusToken, webIdOf } from "@/lib/records/fields"
+import { workspaceHref } from "@/lib/data/workspace-href"
 import { AGREEMENTS_MODULE } from "./agreements"
 import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
+import { formLabels } from "./business-form-records"
 import { PRODUCTS_MODULE } from "./commercial"
 import { CONTAINERS_MODULE, mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "./routes"
+import { TICKET_LOCATION } from "./ticket-location"
 import { TICKET_TEAMS_MODULE } from "./ticket-teams"
 import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 
@@ -31,6 +35,11 @@ import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 export const ACCESS_MODULE = moduleAt("configure.access")
 
 export const TICKETS_MODULE = moduleAt("operate.tickets")
+
+/** Where a ticket listed outside its module opens (a route's Tickets tab): its row in Operate › Tickets, the one address its title and its Open link share. */
+export function ticketHref(ticketId: string): string {
+  return workspaceHref(TICKETS_MODULE, ticketId)
+}
 
 /** The fact a ticket record carries its label under (`T-1001`): never "Ticket", the table's title column's heading (#253). */
 export const TICKET_NUMBER_FACT = "Number"
@@ -63,8 +72,20 @@ const ticketType: BusinessFormField = {
 const kindWithoutType: BusinessFormField = { ...kind, required: false, visibleWhen: UNTYPED, requiredWhen: UNTYPED }
 const priority: BusinessFormField = { id: "priority", label: "Priority", type: "select", defaultValue: "none", options: tokenOptions(TICKET_PRIORITIES) }
 /** Left blank on opening, the API takes the project's SLA for the kind and priority (O4 of #290). */
+/** What a due before the ticket occurred is told (#728), and whether it does: the domain's rule, which the API holds too (#740). */
+export { DUE_BEFORE_OCCURRED, dueBeforeOccurred }
+
 const due: BusinessFormField = { id: "dueAt", label: "Due", type: "datetime", description: "On the project's clock. Left blank, the project's SLA for the kind and priority sets it." }
 const assignee = (description?: string): BusinessFormField => ({ id: "assigneeUserAccountId", label: "Assignee", type: "select", relation: ACCESS_MODULE, description })
+
+/**
+ * The accounts `GET /ticket-assignees` answers for a project, as the Assign picker offers them (QA of the Pilot's demo): a role that works
+ * tickets and reads no users — Customer Service, a Dispatcher — picks among them by name, each under the id chip the record and the
+ * `assign` command name an account it has not loaded by (`user-<uuid>`).
+ */
+export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName: string }>): BusinessFormOption[] {
+  return rows.map((row) => ({ value: webIdOf("user", row.id), label: row.fullName }))
+}
 
 /** What a ticket may be about, field by field, each from its module: the office's nine links — the parent case among them — the stop among its route's, and whether the stop's record may answer the case. */
 export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [
@@ -103,6 +124,7 @@ export const TICKET_FORM: BusinessFormSchema = {
   submitLabel: "Open ticket",
   nameField: "subject",
   execution: { kind: "create-record", completionMessage: "Ticket opened." },
+  validationRules: [{ type: "date-order", startField: "occurredAt", endField: "dueAt", allowSame: true, message: DUE_BEFORE_OCCURRED }],
   sections: [
     { id: "case", title: "Case", fields: [project, subject, description, ticketType, kindWithoutType, priority] },
     {
@@ -116,7 +138,7 @@ export const TICKET_FORM: BusinessFormSchema = {
         { id: "teamId", label: "Team", type: "select", relation: TICKET_TEAMS_MODULE, description: "The team it waits with. Left blank, the project's default team for the kind; None for no team." },
       ],
     },
-    { id: "links", title: "What it is about", fields: TICKET_LINK_FIELDS },
+    { id: "links", title: "What it is about", fields: [TICKET_LOCATION, ...TICKET_LINK_FIELDS] },
   ],
 }
 
@@ -128,17 +150,29 @@ export function ticketFormFor(types: readonly BusinessRecord[]): BusinessFormSch
   return { ...TICKET_FORM, sections: [caseSection, { id: "type-fields", title: "Type fields", description: "What the picked type asks for.", fields }, ...rest] }
 }
 
-/** Edit case: the case's own words; its kind, priority and due change in place in the details. */
+/** The links an open case may be moved to (#767): the office's nine, never whether the stop's record answers it, which is a create's alone. */
+const EDITED_LINK_FIELDS = TICKET_LINK_FIELDS.filter((field) => field.id !== "answerFromRecord")
+
+/** The form fields a ticket's link keys are: the record's submitted value each picker reads and writes. */
+export const TICKET_LINK_KEYS: readonly string[] = EDITED_LINK_FIELDS.map((field) => field.id)
+
+/** Edit case: the case's own words, its point (M12 of #293) and what it is about (#767); its kind, type, priority, due and team change in place in the details. */
 export const TICKET_EDIT_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "action",
   recordKind: "Ticket",
   title: "Edit case",
-  description: "The subject and the description. The status moves by the ticket's commands, never here.",
+  description: "The subject, the description, where the case is and what it is about. The kind, type, priority, due and team change in the details; the status moves by the ticket's commands, never here.",
   submitLabel: "Save",
   execution: { kind: "append-event", completionMessage: "Ticket saved." },
-  sections: [{ id: "case", title: "Case", fields: [subject, description] }],
+  sections: [
+    { id: "case", title: "Case", fields: [subject, description, TICKET_LOCATION] },
+    { id: "links", title: "What it is about", fields: EDITED_LINK_FIELDS },
+  ],
 }
+
+/** The words a refusal of a ticket's body names each field by (#767): the forms' labels, a link under its wire path too (`links.pickupId` is Stop). */
+export const TICKET_LABELS = formLabels(TICKET_FORM, Object.fromEntries(TICKET_LINK_KEYS.map((key) => [`links.${key}`, key])))
 
 /** The commands that say something, each a dialog; `start` is sent as it stands. */
 export type TicketCommandWithForm = "assign" | "wait" | "hold" | "complete" | "reject" | "reopen"

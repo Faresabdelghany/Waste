@@ -43,7 +43,7 @@
 // lends its id.
 import type { BillableEvent, BillableEventCreate } from "@waste/contracts/billable-events"
 import type { BillingRunCreate, BillingRunDetail, BillingRun, BillingRunPreview } from "@waste/contracts/billing"
-import type { Invoice, InvoiceDetail } from "@waste/contracts/invoices"
+import type { Invoice, InvoiceDelivery, InvoiceDeliveryHistory, InvoiceDetail } from "@waste/contracts/invoices"
 import { OVERRIDE_WITH_A_REASON } from "@waste/domain/finance/billable-events"
 import { PERIOD_ENDS_BY_TODAY, PERIOD_ORDERED, periodOrdered } from "@waste/domain/finance/billing-runs"
 import { BILLABLE_EVENT_STATUSES, CREDIT_REASONS, type ExclusionReason } from "@waste/domain/finance/vocabulary"
@@ -59,6 +59,7 @@ import {
   BILLING_RUN_RECORD_KIND,
   BLOCK_REASON_LABELS,
   CANCEL_REASON_LABELS,
+  CREDIT_A_LINE,
   CREDIT_LINE_KEY,
   CREDIT_NOTE_PREFIX,
   CREDIT_NOTE_RECORD_KIND,
@@ -77,6 +78,7 @@ import {
   isProductRecord,
   OFFICE_CANCEL_REASONS,
   PAYMENT_STATUS_LABELS,
+  DELIVERY_STATUS_LABELS,
   PRICE_ROW_PREFIX,
   PRICE_ROWS_MODULE,
   PRODUCT_PREFIX,
@@ -87,7 +89,7 @@ import { NOTHING_RESOLVED, said, type Client, type MappingContext, type Resolver
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { statusLabel, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { shownOn } from "@/lib/format/clock"
-import { referenced, refusal } from "./places"
+import { referenced, refusal, unnamed } from "./places"
 import { nameVia, referencedServerId, webIdVia } from "./references"
 import { customerKindOf } from "./registry"
 import { kilograms } from "@/lib/format/measures"
@@ -107,13 +109,13 @@ export const amountRefusal = (path: string, currency: string) => refusal(path, `
 export const named = (context: MappingContext, prefix: string, serverId: string | null) => {
   if (serverId === null) return undefined
   const row = referenced(context, prefix, serverId)
-  return { id: row.webId, name: row.name ?? row.webId }
+  return { id: row.webId, name: row.label }
 }
 
 export function projectOf(context: MappingContext, projectServerId: string) {
   const project = referenced(context, "project", projectServerId)
   const record = context.resolve.byServerId(projectServerId)
-  return { webId: project.webId, name: project.name ?? project.webId, currency: record === undefined ? undefined : typed(record, "currency"), timezone: record === undefined ? undefined : typed(record, "timezone") }
+  return { webId: project.webId, name: project.label, currency: record === undefined ? undefined : typed(record, "currency"), timezone: record === undefined ? undefined : typed(record, "timezone") }
 }
 
 function originOf(event: BillableEvent, context: MappingContext): string {
@@ -139,6 +141,8 @@ function originOf(event: BillableEvent, context: MappingContext): string {
       return "Reviewed weight charged by the tonne"
     case "scale-ticket":
       return "Load weighed at the scale house, charged by the tonne or the cubic metre"
+    case "reminder-fee":
+      return "Payment reminder fee charged by its project's policy"
   }
 }
 
@@ -243,7 +247,8 @@ export const billableEventAdapter: ResourceAdapter<BillableEvent, BillableEventC
     // The agreement's row, from the module loaded before: its customer and its payer, each by its own name, since an agreement of one party is often billed to another (#256).
     const agreement = event.agreementId === null ? undefined : context.resolve.byServerId(event.agreementId)
     const agreementId = event.agreementId === null ? undefined : (agreement?.id ?? webIdOf("agreement", event.agreementId))
-    const agreementNumber = agreement === undefined ? agreementId : (typed(agreement, "agreementNumber") ?? agreement.name)
+    // An agreement not read — still loading, or not shown to the role — reads "…" or "—", never its id chip (#720).
+    const agreementNumber = agreementId === undefined ? undefined : agreement === undefined ? unnamed(context, "agreement") : (typed(agreement, "agreementNumber") ?? agreement.name)
     const customerName = agreement?.facts.Customer
     const customerId = agreement === undefined ? undefined : typed(agreement, "customerId")
     const payerName = agreement?.facts.Payer
@@ -423,6 +428,24 @@ export function billingRunBody(values: BusinessFormValues, resolve: Resolver = N
   return { projectId, periodFrom, periodTo, ...(note === undefined ? {} : { note }) }
 }
 
+/**
+ * Run billing's Last day judged as the form is checked (#768): a period
+ * ending after the picked project's today, `todayOf` it on the project's own
+ * clock, is the API's refusal told at the field, naming that today and the
+ * project, before Preview sends anything. Nothing while either is unpicked.
+ */
+export function periodEndRefusal(values: BusinessFormValues, resolve: Resolver, todayOf: (projectWebId: string) => string): Record<string, string> {
+  const record = { submittedValues: values } as BusinessRecord
+  const projectWebId = typed(record, "projectId")
+  const periodTo = typed(record, "periodTo")
+  if (projectWebId === undefined || periodTo === undefined) return {}
+  const today = todayOf(projectWebId)
+  if (periodTo <= today) return {}
+  const serverId = resolve.serverIdOf(projectWebId)
+  const project = serverId === undefined ? undefined : resolve.byServerId(serverId)?.name
+  return { periodTo: `${PERIOD_ENDS_BY_TODAY} (${today}${project === undefined ? "" : ` in ${project}`})` }
+}
+
 /** `POST /billing-runs/preview`: what a run over the period would do — the counts, the totals per currency, the payers it would exclude — writing nothing. */
 export function previewBillingRun(client: Client, body: BillingRunCreate): Promise<BillingRunPreview> {
   return command<BillingRunPreview>(client, "/billing-runs/preview", body)
@@ -506,6 +529,25 @@ export function invoiceDetail(client: Client, serverId: string): Promise<Invoice
   return get<InvoiceDetail>(client, `/invoices/${serverId}`)
 }
 
+/** A document's e-mails to its payer (#291 C16), oldest first. */
+export async function invoiceDeliveries(client: Client, serverId: string): Promise<InvoiceDelivery[]> {
+  return (await get<InvoiceDeliveryHistory>(client, `/invoices/${serverId}/deliveries`)).items
+}
+
+/** One delivery as its line reads: when, to whom, how it stands, and why it failed. */
+export function deliveryLine(delivery: InvoiceDelivery): string {
+  const when = (delivery.sentAt ?? delivery.recordedAt).slice(0, 16).replace("T", " ")
+  const how = delivery.trigger === "issued" ? "on issue" : "sent again"
+  const to = delivery.recipient ?? "no address"
+  const why = delivery.status === "failed" && delivery.reason !== null ? ` — ${delivery.reason}` : ""
+  return `${when} · ${how} · ${to} · ${DELIVERY_STATUS_LABELS[delivery.status]}${why}`
+}
+
+/** Sends a document to its payer again (#291 C16): where it goes as it is issued, or to the contact person named. */
+export function resendInvoice(client: Client, serverId: string, contactId?: string): Promise<InvoiceDelivery> {
+  return command<InvoiceDelivery>(client, `/invoices/${serverId}/deliveries`, contactId === undefined ? {} : { contactId })
+}
+
 /** An invoice's or a credit note's PDF (#291 C5), rendered by the API from the rows as issued. */
 export function invoiceDocument(client: Client, serverId: string): Promise<ApiFile> {
   return getFile(client, `/invoices/${serverId}/document`, "application/pdf")
@@ -559,6 +601,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
         Gross: money(document.grossMinor),
         ...(isInvoice ? { "Credit notes": String(standing.count) } : {}),
         ...(document.paymentStatus === null ? {} : { Payment: PAYMENT_STATUS_LABELS[document.paymentStatus], Paid: money(document.paidMinor), Outstanding: money(document.outstandingMinor) }),
+        ...(document.delivery === null ? {} : { "E-mailed": DELIVERY_STATUS_LABELS[document.delivery] }),
         ...(document.issuedBy === null ? {} : { "Issued by": nameVia(context, "user", document.issuedBy) }),
       },
       related: [customer.name, ...(run === undefined ? [] : [run.name]), ...(credits === undefined ? [] : [credits.name])],
@@ -597,7 +640,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
         if (Number.isNaN(quantity)) return refusal(key, QUANTITY_REFUSAL)
         credited.push({ lineId: key.slice(CREDIT_LINE_KEY.length), quantity })
       }
-      if (credited.length === 0) return refusal("lines", "Name a line and the quantity to credit, or credit every line")
+      if (credited.length === 0) return refusal("lines", CREDIT_A_LINE)
       lines = credited
     }
     const write: CreditNoteWrite = { invoiceId, body: { reason, ...(note === undefined ? {} : { note }), lines } }

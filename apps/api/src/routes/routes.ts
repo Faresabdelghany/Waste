@@ -44,8 +44,8 @@
 // (routes/vehicle-allocations.ts): the fields the body moves, and what
 // depends on them, in body order — the vehicle a powered vehicle of the
 // route's project, the trailer a trailer of it, the driver one of its drivers
-// who holds the class the vehicle requires on the operating date (a day
-// already, so nothing is rendered; refused at `driverId` in the licence
+// who holds the class the vehicle requires on the operating date — with a
+// trailer, the higher of the two classes (#756) — (a day already, so nothing is rendered; refused at `driverId` in the licence
 // rule's words), the depot the project's, the station the company's and
 // accepting at least one of the route's waste fractions (a route with no
 // pickups yet names any station) — each a 400 at its field; then, after
@@ -91,8 +91,9 @@ import { NOT_A_STATION, notInService, THE_OPERATING_DATE } from "@waste/domain/e
 import { confirmNonWorkingDay, operatingDayReading, type OperatingDayReading } from "@waste/domain/execution/operating-day"
 import { activeAnd, doesNotChange, hasNotRun, openPickupsClose, orderIsOpen, routeCancellation, routeTransition } from "@waste/domain/execution/transitions"
 import type { OfficeCancelReasonCode, RouteStatus } from "@waste/domain/execution/vocabulary"
-import { licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
-import { ACTIVE_VEHICLE_STATUSES, type VehicleStatus } from "@waste/domain/resources/vocabulary"
+import { combinationOf, licenceRefusal, licenceSentence } from "@waste/domain/resources/licence"
+import { ROUTE_STATION_RULE } from "@waste/domain/resources/places"
+import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, type UnloadingStationStatus, type VehicleStatus } from "@waste/domain/resources/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
 import { count } from "@waste/domain/text"
 import { refuseUnavailableDriver } from "@waste/domain/resources/fleet"
@@ -117,11 +118,11 @@ import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem, refusalOf } from "../problem"
-import { detailOf, getReachedRoute, listReceipts, listRoutes, lockedRoute, noSuchRoute, routeReach, routeScope } from "./execution-shapes"
+import { detailOf, getReachedRoute, listReceipts, listRoutes, lockedRoute, noSuchRoute, placeNamesFor, placeNamesOf, routeReach, routeScope } from "./execution-shapes"
 import { findDriver, findVehicle, type DriverRow, type OwnedBy, type VehicleRow } from "./fleet-lookups"
 import { activePlansByRoute, ensurePlan } from "./plan-shapes"
 import { NO_SHIFT, NO_WORKLOAD, shiftsByRoute, workloadsByRoute } from "./workload"
-import { requireDepot, requireServiceProvider, requireUnloadingStation, type Scope } from "./references"
+import { refuseInactiveServiceProvider, refuseStationNotServing, requireDepot, requireServiceProvider, requireUnloadingStation, type Scope } from "./references"
 import { findScheme, MODULE as SCHEMES_MODULE } from "./scheme-groups"
 import { askGenerationBestEffort } from "./generation"
 import { stamp } from "./shared"
@@ -169,6 +170,20 @@ async function refuseBulkyMoved(tx: Tx, scope: Scope, current: RouteRow): Promis
 
 /** What a body naming a station that takes none of what the route collects is told, at `unloadingStationId`. */
 export const acceptsNone = (station: string): string => `${station} accepts none of this route's waste fractions`
+
+/** What a body naming afresh a station that receives no load is told (#759): a draft is not open yet, a closed one no longer takes loads. */
+export const stationNotReceiving = (station: string, status: UnloadingStationStatus): string => `${station} is ${status}; a route empties at a station that is active or seasonal`
+
+/** A station named afresh receives loads, `active` or `seasonal`, else a 409 naming it and its status, after every 400; a stored one the body did not move is not asked. */
+async function refuseStationNotReceiving(tx: Tx, companyId: string, stationId: string | null): Promise<void> {
+  if (stationId === null) return
+  const [station] = await tx
+    .select({ name: unloadingStation.name, status: unloadingStation.status })
+    .from(unloadingStation)
+    .where(and(eq(unloadingStation.companyId, companyId), eq(unloadingStation.id, stationId)))
+    .limit(1)
+  if (station !== undefined) refuseUnless(station.status, RECEIVING_STATION_STATUSES, (status) => stationNotReceiving(station.name, status))
+}
 
 /**
  * A vehicle or a trailer named afresh is `active`; any other status is a 409
@@ -355,7 +370,7 @@ type Assignment = Pick<RouteRow, "plannedVehicleId" | "plannedDriverId" | "plann
 
 /** A route as a command and the outbox carry it: the detail without what hangs off it. */
 function routeOfDetail(detail: RouteDetail): Route {
-  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, ...answered } = detail
+  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, ...answered } = detail
   return answered
 }
 
@@ -421,24 +436,39 @@ async function operatingDayOf(tx: Tx, scope: Scope, current: RouteRow, day: stri
 }
 
 /**
- * The licence rule over a route's planned pair on a day: a driver who may not
- * take the vehicle on that day is a 400 at `path` in the domain's words, the
- * day being the operating date and so named in the sentence. Nothing is
- * asked when the route names one of the two or neither. The rows are read
- * for their class, label, licence and name — or taken from `read`, where the
- * caller already has them (assign reads what the body named afresh) — and
- * their status is not asked here: what is named afresh is gated by the caller.
+ * The licence rule over a route's planned crew on a day: a driver who may not
+ * take the vehicle — with the trailer where the route names one, the
+ * combination, which needs the higher of the two classes (#756) — on that
+ * day is a 400 at `path` in the domain's words, the day being the operating
+ * date and so named in the sentence; at `trailerPath`, where given, when it
+ * is the trailer that raises the class. Nothing is asked when the route
+ * names no vehicle or no driver. The rows are read for their class, label,
+ * licence and name — or taken from `read`, where the caller already has them
+ * (assign reads what the body named afresh) — and their status is not asked
+ * here: what is named afresh is gated by the caller.
  */
-async function requireLicenceOn(tx: Tx, scope: Scope, pair: { plannedVehicleId: string | null; plannedDriverId: string | null }, day: string, path: string, read: { vehicle?: VehicleRow; driver?: DriverRow } = {}): Promise<void> {
-  if (pair.plannedVehicleId === null || pair.plannedDriverId === null) return
-  const truck = read.vehicle ?? (await findVehicle(tx, scope, pair.plannedVehicleId, "powered-vehicle", "vehicleId"))
-  const who = read.driver ?? (await findDriver(tx, scope, pair.plannedDriverId, "driverId"))
-  const refusal = licenceRefusal(who, truck.requiredLicenceClass, day)
-  if (refusal !== undefined) throw invalidRequest("body", [{ path, message: licenceSentence(refusal, { driver: who.name, vehicle: vehicleLabel(truck) }, THE_OPERATING_DATE) }])
+async function requireLicenceOn(
+  tx: Tx,
+  scope: Scope,
+  crew: { plannedVehicleId: string | null; plannedDriverId: string | null; plannedTrailerId: string | null },
+  day: string,
+  path: string,
+  read: { vehicle?: VehicleRow; driver?: DriverRow; trailer?: VehicleRow; trailerPath?: string } = {},
+): Promise<void> {
+  if (crew.plannedVehicleId === null || crew.plannedDriverId === null) return
+  const truck = read.vehicle ?? (await findVehicle(tx, scope, crew.plannedVehicleId, "powered-vehicle", "vehicleId"))
+  const who = read.driver ?? (await findDriver(tx, scope, crew.plannedDriverId, "driverId"))
+  const towed = crew.plannedTrailerId === null ? null : (read.trailer ?? (await findVehicle(tx, scope, crew.plannedTrailerId, "trailer", "trailerId")))
+  const vehicle = { label: vehicleLabel(truck), requiredLicenceClass: truck.requiredLicenceClass }
+  const combination = combinationOf(vehicle, towed === null ? null : { label: vehicleLabel(towed), requiredLicenceClass: towed.requiredLicenceClass })
+  const refusal = licenceRefusal(who, combination.requiredLicenceClass, day)
+  if (refusal === undefined) return
+  const at = read.trailerPath !== undefined && licenceRefusal(who, vehicle.requiredLicenceClass, day) === undefined ? read.trailerPath : path
+  throw invalidRequest("body", [{ path: at, message: licenceSentence(refusal, { driver: who.name, vehicle: combination.label }, THE_OPERATING_DATE) }])
 }
 
 const ASSIGN_RULES =
-  "The vehicle is a powered vehicle of the route's project, the trailer a trailer of it, the driver one of its drivers, the service provider one of this company's, the depot one of its depots, and the unloading station one of this company's that accepts at least one of the waste fractions the route's pickups carry (a route with no pickups yet names any station) — each refused (400) at its field. Where the route ends up naming both a driver and a vehicle, the driver holds the licence class the vehicle requires on the operating date, refused at `driverId` with the reason. Then, after every such 400, the statuses of what the body named afresh: a vehicle or a trailer that is not active — retired, unavailable or in maintenance, the rule a route's start holds — and an inactive or a suspended driver are refused (409) naming the row and its status, while a stored one the body did not move is not asked."
+  "The vehicle is a powered vehicle of the route's project, the trailer a trailer of it, the driver one of its drivers, the service provider one of this company's, the depot one of its depots, and the unloading station one of this company's that accepts at least one of the waste fractions the route's pickups carry (a route with no pickups yet names any station) — each refused (400) at its field. Where the route ends up naming both a driver and a vehicle, the driver holds the licence class the vehicle requires on the operating date — with a trailer, the combination's, the higher of the vehicle's and the trailer's — refused at `driverId` with the reason, or at `trailerId` where the body moves the trailer and not the driver and it is the trailer that raises the class. Then, after every such 400, the statuses of what the body named afresh: a vehicle or a trailer that is not active — retired, unavailable or in maintenance, the rule a route's start holds — and an inactive or a suspended driver are refused (409) naming the row and its status, and so is an unloading station that receives no load — a draft or a closed one — the body moved the route to (409, `ARC Amager is closed; a route empties at a station that is active or seasonal`), and one that names projects and not the route's (409, `Prøvestenen Transfer Station doesn't serve Cairo Operations; a route empties at a station that serves its project`; a station that names none serves every project, #759), while a stored one the body did not move is not asked."
 
 const commandProblems = (action: "view" | "edit" | "crew") => ({
   404: describeProblem(
@@ -475,11 +505,15 @@ export async function createAdHocRoute(tx: Tx, principal: Principal, scope: Scop
   }
   const vehicle = named.plannedVehicleId === null ? null : await findVehicle(tx, scope, named.plannedVehicleId, "powered-vehicle", "vehicleId")
   const driver = named.plannedDriverId === null ? null : await findDriver(tx, scope, named.plannedDriverId, "driverId")
-  await requireLicenceOn(tx, scope, named, values.operatingDate, "driverId", { vehicle: vehicle ?? undefined, driver: driver ?? undefined })
+  await requireLicenceOn(tx, scope, { ...named, plannedTrailerId: null }, values.operatingDate, "driverId", { vehicle: vehicle ?? undefined, driver: driver ?? undefined })
 
   // The statuses last, 409s after every 400; then whether the crew named is there on the day (O6 of #290).
   if (vehicle !== null) refuseVehicleNotActive(vehicle.status, vehicleLabel(vehicle))
   if (driver !== null) refuseUnavailableDriver(driver.status, driver.name, "a route")
+  if (!endsKnown) {
+    await refuseStationNotReceiving(tx, principal.companyId, named.unloadingStationId)
+    await refuseStationNotServing(tx, principal.companyId, named.unloadingStationId, scope.projectId, ROUTE_STATION_RULE)
+  }
   await refuseCrewAway(tx, scope, { vehicleId: named.plannedVehicleId, driverId: named.plannedDriverId }, oneDay(values.operatingDate), "a route")
   // Then the day's allocations of the crew (O7 of #290); the other routes of the day once the route is there to weigh, below.
   await refuseAllocatedElsewhere(tx, scope, { vehicleId: named.plannedVehicleId, driverId: named.plannedDriverId, trailerId: null }, values.operatingDate)
@@ -602,8 +636,8 @@ export function routeRoutes(deps: RouteDeps) {
           plannedVehicleId === undefined ? undefined : eq(route.plannedVehicleId, plannedVehicleId),
         )
         const [listed, plans, workloads] = await Promise.all([routesOf(tx, principal.companyId, items), activePlansByRoute(tx, principal.companyId, items), workloadsByRoute(tx, principal.companyId, items)])
-        const shifts = await shiftsByRoute(tx, principal.companyId, items, workloads)
-        const page: RouteListItem[] = listed.map((item) => ({ ...item, activePlan: plans.get(item.id) ?? null, workload: workloads.get(item.id) ?? NO_WORKLOAD, shift: shifts.get(item.id) ?? NO_SHIFT }))
+        const [shifts, places] = await Promise.all([shiftsByRoute(tx, principal.companyId, items, workloads), placeNamesOf(tx, principal.companyId, items)])
+        const page: RouteListItem[] = listed.map((item) => ({ ...item, ...placeNamesFor(places, item.id), activePlan: plans.get(item.id) ?? null, workload: workloads.get(item.id) ?? NO_WORKLOAD, shift: shifts.get(item.id) ?? NO_SHIFT }))
         return c.json({ items: page, nextCursor })
       },
     )
@@ -613,14 +647,14 @@ export function routeRoutes(deps: RouteDeps) {
         operationId: "createRoute",
         summary: "Make an ad-hoc route",
         description:
-          "The office's ad-hoc route (#111): a route with no scheme and no group — `routeSchemeId` and `collectionGroupId` null — on one of the caller's projects, running on `operatingDate`, which is its `serviceDate` too, `planned`, numbered from the company's route counter (`RC-1100`), with the depot, the unloading station, the planned vehicle and the planned driver where the body names them and the note it gives. No generation run reads it: it is never refreshed, cancelled or held, its stops are the ones `POST /routes/{id}/pickups` adds, and from here every command of a generated route moves it, `release-hold` excepted. The vehicle is a powered vehicle of the project, the driver one of its drivers, the depot one of its depots and the station one of this company's — each refused (400) at its field — and where the body names both a driver and a vehicle, the driver holds the licence class the vehicle requires on the operating date, refused at `driverId` with the reason; then, after every 400, a vehicle that is not active and an inactive or a suspended driver are refused (409) naming the row and its status, as `assign` refuses them, and then a vehicle out of use or a driver absent on the operating date (O6 of #290), naming the period. Then the day beyond the route (O7 of #290): a live allocation (`planned` or `confirmed`) whose window meets the operating date on the project's clock and reserves one of the route's crew with another of it — the vehicle with another driver, the driver with another vehicle — is refused (409, `WH-24 is allocated Mon 5 Oct 06:00–14:00 with Freja Holm; plan the route with the allocation's crew, or change the allocation first`); and the crew on another of the project's routes of the day that is planned, ready or active is judged by the two routes' spans — a new route has no measured Plan, so its span is not known —, each its start and its work as the route read weighs it (`shift`): a known overlap is refused (409) whatever the body says, spans apart are taken, and a span not known — no start, or no measured Plan — is refused (409, `… confirm the same day to plan WH-24 on both`) until the body says `acceptSameDay: true`, which never takes back a known overlap; the flag alone moves nothing. The `route-reassigned` event is written in the same transaction when the body names a driver or a vehicle, carrying the route as answered here, as `assign` writes it when either moves.",
+          "The office's ad-hoc route (#111): a route with no scheme and no group — `routeSchemeId` and `collectionGroupId` null — on one of the caller's projects, running on `operatingDate`, which is its `serviceDate` too, `planned`, numbered from the company's route counter (`RC-1100`), with the depot, the unloading station, the planned vehicle and the planned driver where the body names them and the note it gives. No generation run reads it: it is never refreshed, cancelled or held, its stops are the ones `POST /routes/{id}/pickups` adds, and from here every command of a generated route moves it, `release-hold` excepted. The vehicle is a powered vehicle of the project, the driver one of its drivers, the depot one of its depots and the station one of this company's — each refused (400) at its field — and where the body names both a driver and a vehicle, the driver holds the licence class the vehicle requires on the operating date, refused at `driverId` with the reason; then, after every 400, a vehicle that is not active, an inactive or a suspended driver and a draft or a closed unloading station are refused (409) naming the row and its status, and so is a station that does not serve the project, as `assign` refuses them, and then a vehicle out of use or a driver absent on the operating date (O6 of #290), naming the period. Then the day beyond the route (O7 of #290): a live allocation (`planned` or `confirmed`) whose window meets the operating date on the project's clock and reserves one of the route's crew with another of it — the vehicle with another driver, the driver with another vehicle — is refused (409, `WH-24 is allocated Mon 5 Oct 06:00–14:00 with Freja Holm; plan the route with the allocation's crew, or change the allocation first`); and the crew on another of the project's routes of the day that is planned, ready or active is judged by the two routes' spans — a new route has no measured Plan, so its span is not known —, each its start and its work as the route read weighs it (`shift`): a known overlap is refused (409) whatever the body says, spans apart are taken, and a span not known — no start, or no measured Plan — is refused (409, `… confirm the same day to plan WH-24 on both`) until the body says `acceptSameDay: true`, which never takes back a known overlap; the flag alone moves nothing. The `route-reassigned` event is written in the same transaction when the body names a driver or a vehicle, carrying the route as answered here, as `assign` writes it when either moves.",
         module: MODULE,
         action: "create",
         body: RouteCreate,
         invalid: ["the body is missing the project or the day, names a member the command does not take, names a project this account does not work in, or names a vehicle, driver, depot or station the rules above refuse — each at the field that is wrong"],
         responses: {
           201: describeCreated("The route, planned, with no stops yet.", RouteDetail),
-          409: describeProblem("A vehicle the body names is not active or is out of use on the day, or a driver it names is inactive, suspended or absent on the day, is allocated that day with another crew, or is on another route of the day at once or without `acceptSameDay`; the detail says which."),
+          409: describeProblem("A vehicle the body names is not active or is out of use on the day, the unloading station it names is a draft or closed or does not serve the project, or a driver it names is inactive, suspended or absent on the day, is allocated that day with another crew, or is on another route of the day at once or without `acceptSameDay`; the detail says which."),
         },
       },
       async (c) => {
@@ -677,7 +711,7 @@ export function routeRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The route as it now stands.", RouteDetail),
           ...commandProblems("crew"),
-          409: describeProblem("The route is active, completed or cancelled, the body clears the driver of a ready route, or a vehicle or trailer named afresh is not active or is out of use on the operating date, or a driver named afresh is inactive, suspended or absent on it, the crew is allocated that day with another, a crew member named afresh is on another route of the day at once or without `acceptSameDay`, or a vehicle named afresh cannot serve the route's open stops; the detail says which."),
+          409: describeProblem("The route is active, completed or cancelled, the body clears the driver of a ready route, or a vehicle or trailer named afresh is not active or is out of use on the operating date, or a station named afresh is a draft or closed or does not serve the route's project, or a driver named afresh is inactive, suspended or absent on it, the crew is allocated that day with another, a crew member named afresh is on another route of the day at once or without `acceptSameDay`, or a vehicle named afresh cannot serve the route's open stops; the detail says which."),
         },
       },
       async (c) => {
@@ -725,7 +759,10 @@ export function routeRoutes(deps: RouteDeps) {
         const vehicle = moved.vehicle && after.plannedVehicleId !== null ? await findVehicle(tx, scope, after.plannedVehicleId, "powered-vehicle", "vehicleId", ownedIf(changes.vehicle)) : null
         const driver = moved.driver && after.plannedDriverId !== null ? await findDriver(tx, scope, after.plannedDriverId, "driverId", ownedIf(changes.driver)) : null
         const trailer = moved.trailer && after.plannedTrailerId !== null ? await findVehicle(tx, scope, after.plannedTrailerId, "trailer", "trailerId", ownedIf(changes.trailer)) : null
-        if (moved.vehicle || moved.driver) await requireLicenceOn(tx, scope, after, current.operatingDate, "driverId", { vehicle: vehicle ?? undefined, driver: driver ?? undefined })
+        // The crew's licence (#756: the trailer's class with the vehicle's), at the trailer where the body moved it and not the driver, and the trailer raises the class.
+        if (moved.vehicle || moved.driver || moved.trailer) {
+          await requireLicenceOn(tx, scope, after, current.operatingDate, "driverId", { vehicle: vehicle ?? undefined, driver: driver ?? undefined, trailer: trailer ?? undefined, trailerPath: moved.trailer && !moved.driver ? "trailerId" : undefined })
+        }
         if (moved.provider && after.plannedServiceProviderId !== null) await requireServiceProvider(tx, principal.companyId, after.plannedServiceProviderId, "serviceProviderId")
         if (moved.depot) await requireDepot(tx, scope, after.depotId)
         if (moved.station && after.unloadingStationId !== null) await requireStationAccepting(tx, principal.companyId, current.id, after.unloadingStationId)
@@ -734,6 +771,12 @@ export function routeRoutes(deps: RouteDeps) {
         if (vehicle !== null) refuseVehicleNotActive(vehicle.status, vehicleLabel(vehicle))
         if (trailer !== null) refuseVehicleNotActive(trailer.status, vehicleLabel(trailer), "trailer")
         if (driver !== null) refuseUnavailableDriver(driver.status, driver.name, "a route")
+        // A provider the route is planned for afresh is one the company still works with (#739).
+        if (changes.provider) await refuseInactiveServiceProvider(tx, principal.companyId, after.plannedServiceProviderId, "a route")
+        if (changes.station) {
+          await refuseStationNotReceiving(tx, principal.companyId, after.unloadingStationId)
+          await refuseStationNotServing(tx, principal.companyId, after.unloadingStationId, current.projectId, ROUTE_STATION_RULE)
+        }
         await refuseCrewAway(tx, scope, { vehicleId: vehicle?.id, trailerId: trailer?.id, driverId: driver?.id }, oneDay(current.operatingDate), "a route")
         // Then the day beyond the route (O7 of #290): an allocation reserving the crew with another, and the crew named afresh on another route at once.
         if (changes.vehicle || changes.driver || changes.trailer) {
@@ -822,7 +865,7 @@ export function routeRoutes(deps: RouteDeps) {
         operationId: "rescheduleRoute",
         summary: "Move the day a route runs, or its start",
         description:
-          "The `reschedule` command: moves `operatingDate`, the day the route runs, or `plannedStartTime`, a time on the project's clock (null clears it); at least one must be given. The `serviceDate` never moves: with the scheme and the group it is the route's identity (ADR-0002). A route that has started is refused (409): the day it runs is fixed; a completed or cancelled one does not change. Where the route names both a planned driver and a planned vehicle, moving the day judges the driver's licence again on the new operating date, refused at `operatingDate` with the reason. A planned vehicle or trailer out of use, or a planned driver absent, on the new day (O6 of #290) is refused (409) naming the period, and the override below never takes that back. Then the new day is judged against the project's calendar (O5 of #290), the rule generation keeps: a holiday on the project's list is a day the route does not run on unless its scheme collects on holidays, and a day of the project's weekend unless its scheme serves that weekday — for the office's ad-hoc route, which has no scheme, every holiday and weekend day. Then the day beyond the route on a new day or start (O7 of #290): a live allocation (`planned` or `confirmed`) whose window meets a new operating date on the project's clock and reserves one of the route's crew with another of it — the vehicle with another driver or trailer, the driver or the trailer with another vehicle — is refused (409, `WH-24 is allocated Mon 5 Oct 06:00–14:00 with Freja Holm; plan the route with the allocation's crew, or change the allocation first`); and the crew on another of the project's routes of the day that is planned, ready or active is judged by the two routes' spans, each its start and its work as the route read weighs it (`shift`): a known overlap is refused (409) whatever the body says, spans apart are taken, and a span not known — no start, or no measured Plan — is refused (409, `… confirm the same day to plan WH-24 on both`) until the body says `acceptSameDay: true`, which never takes back a known overlap; the flag alone moves nothing. A route carrying a planned bulky collection (O11 of #290) does not move off its day, which the customer booked (409, naming how many; take their stops off first). A move onto such a day is refused (409, `Sat 10 Oct is a Saturday of the project's weekend; confirm the move to run route RC-1042 on a non-working day`) until the body says `acceptNonWorkingDay: true`; the flag alone moves nothing, and a move onto a working day ignores it. " +
+          "The `reschedule` command: moves `operatingDate`, the day the route runs, or `plannedStartTime`, a time on the project's clock (null clears it); at least one must be given. The `serviceDate` never moves: with the scheme and the group it is the route's identity (ADR-0002). A route that has started is refused (409): the day it runs is fixed; a completed or cancelled one does not change. Where the route names both a planned driver and a planned vehicle, moving the day judges the driver's licence again on the new operating date — with a planned trailer, for the combination — refused at `operatingDate` with the reason. A planned vehicle or trailer out of use, or a planned driver absent, on the new day (O6 of #290) is refused (409) naming the period, and the override below never takes that back. Then the new day is judged against the project's calendar (O5 of #290), the rule generation keeps: a holiday on the project's list is a day the route does not run on unless its scheme collects on holidays, and a day of the project's weekend unless its scheme serves that weekday — for the office's ad-hoc route, which has no scheme, every holiday and weekend day. Then the day beyond the route on a new day or start (O7 of #290): a live allocation (`planned` or `confirmed`) whose window meets a new operating date on the project's clock and reserves one of the route's crew with another of it — the vehicle with another driver or trailer, the driver or the trailer with another vehicle — is refused (409, `WH-24 is allocated Mon 5 Oct 06:00–14:00 with Freja Holm; plan the route with the allocation's crew, or change the allocation first`); and the crew on another of the project's routes of the day that is planned, ready or active is judged by the two routes' spans, each its start and its work as the route read weighs it (`shift`): a known overlap is refused (409) whatever the body says, spans apart are taken, and a span not known — no start, or no measured Plan — is refused (409, `… confirm the same day to plan WH-24 on both`) until the body says `acceptSameDay: true`, which never takes back a known overlap; the flag alone moves nothing. A route carrying a planned bulky collection (O11 of #290) does not move off its day, which the customer booked (409, naming how many; take their stops off first). A move onto such a day is refused (409, `Sat 10 Oct is a Saturday of the project's weekend; confirm the move to run route RC-1042 on a non-working day`) until the body says `acceptNonWorkingDay: true`; the flag alone moves nothing, and a move onto a working day ignores it. " +
           HOLDS +
           " Under the route's row lock.",
         module: MODULE,

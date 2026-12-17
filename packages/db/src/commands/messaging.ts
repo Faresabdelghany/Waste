@@ -162,7 +162,8 @@ export async function queueStaffMessage(tx: Tx, send: Send, draft: StaffMessageD
   const [user] = await tx
     .select({ email: userAccount.email })
     .from(userAccount)
-    .where(and(eq(userAccount.companyId, draft.companyId), eq(userAccount.id, draft.userAccountId)))
+    // A person's account alone (M8 of #293): an API Client's address is a reserved one no mailbox answers.
+    .where(and(eq(userAccount.companyId, draft.companyId), eq(userAccount.id, draft.userAccountId), eq(userAccount.kind, "person")))
     .limit(1)
   if (user === undefined) throw Refused.invalid("userAccountId", "Pick a user account the company has")
   const written = await tx

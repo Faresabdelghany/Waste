@@ -13,7 +13,7 @@ import { expect, freshContext, test } from "./fixtures"
 // rule may match the bin) or moving one of its routes onto today (the
 // dispatched-route helper) changes the days, rightly. The door's rules are
 // the API's tests'. Unpublished again, the address is not found and nor is its
-// feed; the project goes back unpublished whatever happens.
+// feed; the project goes back to the address it had whatever happens.
 
 type Project = { id: string; name: string }
 type Page<T> = { items: T[] }
@@ -26,6 +26,8 @@ test("a visitor with no account finds an address of a published project, reads i
   const project = ((await listed.json()) as Page<Project>).items.find((candidate) => candidate.name === "Copenhagen Central")
   expect(project, "the seed holds Copenhagen Central").toBeDefined()
   const projectId = project!.id
+  // The seed publishes Copenhagen Central (#701): its address is put back once the test is done.
+  const before = ((await (await api.get(`/projects/${projectId}`)).json()) as { publicSlug: string | null }).publicSlug
   const slug = `e2e-calendar-${Date.now().toString(36)}`
   const published = await api.patch(`/projects/${projectId}`, { data: { publicSlug: slug } })
   expect(published.status()).toBe(200)
@@ -91,6 +93,6 @@ test("a visitor with no account finds an address of a published project, reads i
     expect((await visitor.request.get(feedPath!)).status()).toBe(404)
   } finally {
     await visitor.close()
-    await api.patch(`/projects/${projectId}`, { data: { publicSlug: null } })
+    await api.patch(`/projects/${projectId}`, { data: { publicSlug: before } })
   }
 })

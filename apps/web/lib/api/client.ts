@@ -23,7 +23,11 @@
 //                   `Location` being the address a client stores or follows;
 //   the network   — a failed fetch (no connection, a refused port, the API not
 //                   started) is a problem too: status 0 is not an HTTP status,
-//                   so nothing upstream can mistake it for the API's answer.
+//                   so nothing upstream can mistake it for the API's answer;
+//                   and so is a non-2xx whose body is no problem, which a
+//                   proxy wrote in the API's place (#679). Both say the API
+//                   could not be reached (`unansweredProblem`), never the
+//                   browser's or the proxy's own words.
 //
 // The functions take `fetch` from the environment (a test hands its own), and
 // nothing here knows a resource: the modules under lib/api/records map the
@@ -32,7 +36,7 @@
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import { PAGE_LIMIT_MAX } from "@waste/domain/requests"
 
-import { ApiProblem, genericProblem, problemOf, type Problem } from "./problem"
+import { ApiProblem, problemOf, unansweredProblem, type Problem } from "./problem"
 
 export type ApiClient = {
   /** The API's origin, no trailing slash (`http://127.0.0.1:3001`). */
@@ -77,9 +81,9 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
+/** The problem a refused response carries; one whose body is no problem was not the API's answer (`unansweredProblem`). */
 export async function problemOfResponse(response: Response): Promise<Problem> {
-  const body = await readBody(response)
-  return problemOf(body) ?? genericProblem(response.status, typeof body === "string" && body !== "" ? body : undefined)
+  return problemOf(await readBody(response)) ?? unansweredProblem(response.status)
 }
 
 async function request(client: ApiClient, method: string, path: string, body?: unknown, accept = "application/json"): Promise<Response> {
@@ -98,10 +102,9 @@ async function request(client: ApiClient, method: string, path: string, body?: u
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(client.signal === undefined ? {} : { signal: client.signal }),
     })
-  } catch (cause) {
-    throw new ApiProblem(
-      genericProblem(UNREACHABLE_STATUS, `The API at ${client.baseUrl} did not answer${cause instanceof Error && cause.message ? ` (${cause.message})` : ""}`),
-    )
+  } catch {
+    // The browser's reason ("Failed to fetch") says nothing a person can act on.
+    throw new ApiProblem(unansweredProblem(UNREACHABLE_STATUS))
   }
   if (!response.ok) {
     const problem = await problemOfResponse(response)

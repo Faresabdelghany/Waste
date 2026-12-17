@@ -55,6 +55,16 @@ export type ClientOptions = {
    * that delay and not a backoff later.
    */
   backoffSeconds?: number
+  /**
+   * Named prepared statements (postgres.js `prepare`), off unless asked for.
+   * Off, postgres.js sends every statement that carries a parameter as two
+   * round trips — a Parse and Describe to learn the parameters' types, then
+   * the Bind and Execute — and sends nothing behind it meanwhile; on, a
+   * statement the connection has prepared before is one. Only a session
+   * holds a prepared statement: the direct connection or the session pooler,
+   * never the transaction pooler on 6543 (#707).
+   */
+  prepare?: boolean
 }
 
 /** The pool size when none is asked for: postgres.js's own default, restated so a process can say what it runs at. */
@@ -62,25 +72,71 @@ export const DEFAULT_POOL_MAX = 10
 
 export function createDb(
   url: string,
-  { max = DEFAULT_POOL_MAX, onnotice = () => {}, searchPath, connectTimeoutSeconds, backoffSeconds }: ClientOptions = {},
+  { max = DEFAULT_POOL_MAX, onnotice = () => {}, searchPath, connectTimeoutSeconds, backoffSeconds, prepare = false }: ClientOptions = {},
 ): Database {
-  // prepare: false keeps the API's client valid behind Supabase's transaction
-  // pooler, where named prepared statements are not supported. Migrations are
-  // a different matter (see migrate.ts).
+  // prepare: false unless asked keeps a client valid behind Supabase's
+  // transaction pooler, where named prepared statements are not supported; the
+  // API's request pool asks, on a URL its environment holds to a session
+  // (#707). Migrations are a different matter (see migrate.ts).
   const sql = postgres(url, {
     max,
-    prepare: false,
+    prepare,
     onnotice,
     ...(searchPath === undefined ? {} : { connection: { search_path: searchPath } }),
     ...(connectTimeoutSeconds === undefined ? {} : { connect_timeout: connectTimeoutSeconds }),
     // postgres.js takes a number at run time but types only the function form.
     ...(backoffSeconds === undefined ? {} : { backoff: () => backoffSeconds }),
   })
-  const db = drizzle({ client: sql, schema, casing: CASING })
+  const client = prepare ? preparing(sql, statementBudget(PREPARED_STATEMENTS_MAX)) : sql
+  const db = drizzle({ client, schema, casing: CASING })
   let closing: Promise<void> | undefined
   return {
     db,
-    sql,
+    sql: client,
     close: () => (closing ??= sql.end({ timeout: POOL_END_MS / 1_000 })),
   }
+}
+
+/**
+ * How many distinct statements a preparing pool names, at most: each
+ * connection holds a server-side copy of every one it has run, for its
+ * lifetime, and a statement whose text varies (an `in` list's length) would
+ * otherwise grow that without end. Past the budget a new text runs unnamed,
+ * as an unprepared pool's does; the texts already named stay named.
+ */
+export const PREPARED_STATEMENTS_MAX = 500
+
+/** Whether a statement's text may be named: yes for a text already named, and for a new one while the budget lasts. */
+export function statementBudget(max: number): (text: string) => boolean {
+  const named = new Set<string>()
+  return (text) => {
+    if (named.has(text)) return true
+    if (named.size >= max) return false
+    named.add(text)
+    return true
+  }
+}
+
+/**
+ * The instance Drizzle is handed where the pool prepares (#707). Drizzle sends
+ * every statement through `unsafe`, which postgres.js leaves unprepared unless
+ * the call asks, so the asking is added here, on the pool and on every
+ * transaction and savepoint it opens; everything else is the instance itself.
+ */
+function preparing(sql: Sql, mayName: (text: string) => boolean): Sql {
+  return new Proxy(sql, {
+    get(target, key) {
+      if (key === "unsafe") {
+        return (text: string, args?: unknown[], options?: Record<string, unknown>) => target.unsafe(text, args as never, { prepare: mayName(text), ...options })
+      }
+      if (key === "begin" || key === "savepoint") {
+        const open = Reflect.get(target, key) as (...args: unknown[]) => unknown
+        return (...args: unknown[]) => {
+          const work = args.pop() as (scoped: Sql) => unknown
+          return open(...args, (scoped: Sql) => work(preparing(scoped, mayName)))
+        }
+      }
+      return Reflect.get(target, key)
+    },
+  })
 }

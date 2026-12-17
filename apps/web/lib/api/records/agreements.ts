@@ -57,15 +57,20 @@ import type {
   SubscriptionPaused,
   SubscriptionPausePatch,
 } from "@waste/contracts/agreements"
+import type { SubscriptionMove, SubscriptionMoved } from "@waste/contracts/containers"
 import { ONE_PLACE } from "@waste/domain/registry/agreements"
+import { AGREEMENT_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
 
 import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
+import { formLabels } from "@/lib/data/business-form-records"
+import { A_CURRENCY, currencyRefusal } from "@/lib/data/field-formats"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { CHANGE_SERVICE_FORM, MOVE_CONTAINERS_FORM, PAUSE_FORM, TERMINATE_FORM } from "@/lib/data/subscription-lifecycle"
 import { firstDayOut, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
 
 import { command, create, listAll, patch, post } from "../client"
-import { patchOf, type Client, type CommandInput, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule } from "./adapter"
+import { patchOf, type Client, type CommandInput, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule, transitionLabels } from "./adapter"
 import { isLocalRefusal, statusLabel, statusToken, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { todayIn } from "./clock"
 import type { ActionOutcome, SendAction } from "./server-records"
@@ -79,7 +84,8 @@ const SERVICE_WINDOW_KEYS: WindowKeys = { from: "serviceWindowStart", to: "servi
 /** The wire's agreement statuses, the vocabulary's own tuple: exactly what a patch may say. */
 export const AGREEMENT_STATUSES: readonly AgreementStatus[] = WIRE_AGREEMENT_STATUSES
 
-const TRANSITIONS: Readonly<Record<AgreementStatus, readonly string[]>> = { draft: ["Active", "Cancelled"], active: ["Cancelled"], cancelled: [] }
+/** The transitions an agreement offers, by its wire status, as the domain's lifecycle says (#726): a cancelled agreement offers none. */
+const TRANSITIONS: Readonly<Record<AgreementStatus, readonly string[]>> = transitionLabels(AGREEMENT_LIFECYCLE)
 
 /** What the agreement form's "Initial subscription" is refused with: the API takes a subscription as a row of its own, under a saved agreement. */
 export const INITIAL_SUBSCRIPTION_REFUSAL = "Save the agreement first, then add its subscription from the agreement's actions"
@@ -117,6 +123,7 @@ export const PAUSE = "pause"
 export const MOVE_PAUSE = "move-pause"
 export const CANCEL_PAUSE = "cancel-pause"
 export const TERMINATE = "terminate"
+export const MOVE_CONTAINERS = "move-containers"
 
 /** What a change naming neither a product nor a quantity is refused with, before the API sees it. */
 export const CHANGE_NAMES_NOTHING = "Pick the product or the quantity the new service takes"
@@ -139,20 +146,29 @@ const changeServiceAction: RecordAction<Subscription> = {
   },
   run: (client, serverId, body) => create<Subscription>(client, `/subscriptions/${serverId}/change`, body).then((created) => created.body),
   refused: (record) => `${record.name}'s service was not changed`,
+  labels: formLabels(CHANGE_SERVICE_FORM([]), { on: "from" }),
 }
+
+/** Told where a pause would outlast the subscription it pauses, whose last day in is `lastDay`. */
+export const pauseOutlasts = (lastDay: string) => `The subscription's last day is ${lastDay}: the pause ends on or before it`
 
 /** The pause: its first day as the wire's, its last day in as the form spells every end, blank for a pause until it is resumed. */
 const pauseAction: RecordAction<SubscriptionPaused> = {
-  toBody: (input) => {
+  toBody: (input, record) => {
     const validFrom = dayOf(input.from)
     if (validFrom === undefined) return refusal("from", "Pick the first day paused")
     const last = textOf(input.lastDay)
     const lastDay = last === undefined ? undefined : dayOf(last)
     if (last !== undefined && lastDay === undefined) return refusal("lastDay", "Pick the last day paused, or leave it blank")
+    // The API holds a pause inside its subscription's period, and refuses one that outlasts it by the wire's validTo.
+    const subscriptionLastDay = typed(record, "validTo")
+    if (subscriptionLastDay !== undefined && validFrom > subscriptionLastDay) return refusal("from", pauseOutlasts(subscriptionLastDay))
+    if (subscriptionLastDay !== undefined && (lastDay === undefined || lastDay > subscriptionLastDay)) return refusal("lastDay", pauseOutlasts(subscriptionLastDay))
     return { validFrom, ...(lastDay === undefined ? {} : { validTo: firstDayOut(lastDay) }) } satisfies SubscriptionPauseCreate
   },
   run: (client, serverId, body) => create<SubscriptionPaused>(client, `/subscriptions/${serverId}/pauses`, body).then((created) => created.body),
   refused: (record) => `${record.name} was not paused`,
+  labels: formLabels(PAUSE_FORM, { validFrom: "from", validTo: "lastDay" }),
 }
 
 /** A pause is not a record of the module: an action of its subscription names it by the server's id, as the subscription's pause list read it. */
@@ -190,7 +206,22 @@ const terminateAction: RecordAction<AgreementTerminated> = {
   },
   run: (client, serverId, body) => post<AgreementTerminated>(client, `/agreements/${serverId}/terminate`, body).then((answer) => answer.body),
   refused: (record) => `${record.name} was not terminated`,
+  labels: formLabels(TERMINATE_FORM, { on: "lastDay" }),
 }
+
+/** A bulk move (#771) from a subscription or an agreement, by its path: the first day under the new subscription, and that subscription's server id. */
+const moveContainersAction = (family: "subscriptions" | "agreements"): RecordAction<SubscriptionMoved> => ({
+  toBody: (input, _record, context) => {
+    const on = dayOf(input.from)
+    if (on === undefined) return refusal("from", "Pick the first day under the new subscription")
+    const subscriptionId = chipServerId(textOf(input.toSubscriptionId), SUBSCRIPTION_PREFIX, context)
+    if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription the API holds")
+    return { subscriptionId, on } satisfies SubscriptionMove
+  },
+  run: (client, serverId, body) => post<SubscriptionMoved>(client, `/${family}/${serverId}/move-containers`, body).then((answer) => answer.body),
+  refused: (record) => `${record.name}'s containers were not moved`,
+  labels: formLabels(MOVE_CONTAINERS_FORM("Subscription"), { on: "from", subscriptionId: "toSubscriptionId" }),
+})
 
 /** One of the lifecycle's actions through the store's `sendAction`, its answer typed: the one way a surface asks for one. */
 const lifecycle = <Answer>(sendAction: SendAction, recordId: string, name: string, input: CommandInput): Promise<ActionOutcome<Answer>> =>
@@ -206,6 +237,9 @@ export const resumePause = (sendAction: SendAction, recordId: string, pauseId: s
 export const cancelPause = (sendAction: SendAction, recordId: string, pauseId: string) => lifecycle<SubscriptionPause>(sendAction, recordId, CANCEL_PAUSE, { pauseId })
 /** An agreement's termination; the answer carries the stops left to remove by hand. */
 export const terminateAgreement = (sendAction: SendAction, recordId: string, input: CommandInput) => lifecycle<AgreementTerminated>(sendAction, recordId, TERMINATE, input)
+
+/** Every container of a subscription or an agreement moved to another subscription (#771); the answer is their new placements. */
+export const moveContainers = (sendAction: SendAction, recordId: string, input: CommandInput) => lifecycle<SubscriptionMoved>(sendAction, recordId, MOVE_CONTAINERS, input)
 
 /** A subscription's pauses, oldest first: what its details list, with what each offers. */
 export const subscriptionPauses = (client: Client, serverId: string): Promise<SubscriptionPause[]> => listAll<SubscriptionPause>(client, "/subscription-pauses", { subscriptionId: serverId })
@@ -247,6 +281,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
   auditTable: "agreement",
   owns: isAgreementRecord,
   statuses: AGREEMENT_STATUSES,
+  lifecycle: AGREEMENT_LIFECYCLE,
   list: (client) => listAll<Agreement>(client, "/agreements"),
   toRecord: (agreement, context) => {
     const customer = referenced(context, agreement.customerId, "customer")
@@ -307,7 +342,8 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     if (typed(record, "productId") !== undefined) return refusal("productId", INITIAL_SUBSCRIPTION_REFUSAL)
     if (fields.validFrom === undefined) return refusal("effectiveFrom", "An agreement needs the first day it is in force")
     if (fields.billingCadence === undefined || !(BILLING_CADENCES as readonly string[]).includes(fields.billingCadence)) return refusal("billingCadence", "Pick a billing cadence")
-    if (fields.currency === undefined) return refusal("currency", "Pick a currency")
+    if (fields.currency === undefined) return refusal("currency", "An agreement needs a currency")
+    if (currencyRefusal(fields.currency) !== undefined) return refusal("currency", A_CURRENCY)
     if (fields.priceListId === undefined) return refusal("priceListId", PRICE_LIST_REFUSAL)
     if (isLocalRefusal(fields.serviceWindow)) return fields.serviceWindow
     return {
@@ -333,6 +369,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     const fields = agreementFields(after, context)
     if (typed(after, "customerId") !== undefined && fields.customerId === undefined) return refusal("customerId", "Pick a customer the API holds")
     if (typed(after, "payerId") !== undefined && fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer the API holds")
+    if (fields.currency !== undefined && currencyRefusal(fields.currency) !== undefined) return refusal("currency", A_CURRENCY)
     if (fields.priceListId === undefined) return refusal("priceListId", PRICE_LIST_REFUSAL)
     if (isLocalRefusal(fields.serviceWindow)) return fields.serviceWindow
     return patchOf(before, after, (record) => {
@@ -342,7 +379,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
   },
   create: (client, body) => create<Agreement>(client, "/agreements", body).then((created) => created.body),
   update: (client, serverId, body) => patch<Agreement>(client, `/agreements/${serverId}`, body),
-  actions: { [TERMINATE]: terminateAction },
+  actions: { [TERMINATE]: terminateAction, [MOVE_CONTAINERS]: moveContainersAction("agreements") },
 }
 
 /** What a subscription's create carries: the agreement it is posted under, and the body the contract accepts. */
@@ -471,7 +508,7 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
     return create<Subscription>(client, `/agreements/${write.agreementId}/subscriptions`, write.body).then((created) => created.body)
   },
   update: (client, serverId, body) => patch<Subscription>(client, `/subscriptions/${serverId}`, body),
-  actions: { [CHANGE_SERVICE]: changeServiceAction, [PAUSE]: pauseAction, [MOVE_PAUSE]: movePauseAction, [CANCEL_PAUSE]: cancelPauseAction },
+  actions: { [CHANGE_SERVICE]: changeServiceAction, [PAUSE]: pauseAction, [MOVE_PAUSE]: movePauseAction, [CANCEL_PAUSE]: cancelPauseAction, [MOVE_CONTAINERS]: moveContainersAction("subscriptions") },
 }
 
 /** Customers → Agreements and Subscriptions: the agreements before the subscriptions that name them. */

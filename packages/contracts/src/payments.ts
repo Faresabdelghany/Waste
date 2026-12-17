@@ -8,9 +8,11 @@
 // with how many identical lines came before it, from which the server
 // computes the key that keeps a statement imported twice to one payment per
 // line. ISO 20022's CAMT.053 is the standard a bank's export maps onto later.
-// A customer's statement runs its invoices, credit notes and payments in a
-// currency over a window of days, from an opening balance to a closing one.
-import { ALLOCATION_MOVES_MONEY, BANK_LINE_OUTCOMES, BANK_MATCH_BYS, BANK_REFERENCE_MAX, BANK_TEXT_MAX, INVOICE_PAYMENT_STATUSES, STATEMENT_LINE_KINDS } from "@waste/domain/finance/payments"
+// A customer's statement runs its invoices, credit notes, payments and
+// refunds in a currency over a window of days, from an opening balance to a
+// closing one. A statement's outgoing line pays a refund out (#429,
+// ./refunds.ts): it travels negative, beside the incoming ones.
+import { ALLOCATION_MOVES_MONEY, BANK_LINE_OUTCOMES, BANK_MATCH_BYS, BANK_REFERENCE_MAX, BANK_TEXT_MAX, INVOICE_PAYMENT_STATUSES, LINE_MOVES_MONEY, STATEMENT_LINE_KINDS } from "@waste/domain/finance/payments"
 import { PAYMENT_SOURCES } from "@waste/domain/finance/vocabulary"
 import { IMPORT_BATCH_MAX } from "@waste/domain/imports/vocabulary"
 import * as z from "zod"
@@ -20,7 +22,7 @@ import { IsoDate } from "./dates"
 import { Id } from "./ids"
 import { dayWindow, ProjectScopedListQuery, requiredDayWindow } from "./queries"
 import { QueryFlag } from "./query-strings"
-import { Minor, NonNegativeInt, NonNegativeTotal, PositiveInt, recorded } from "./resource"
+import { Int4, Minor, NonNegativeInt, NonNegativeTotal, PositiveInt, recorded } from "./resource"
 import { Paragraph } from "./text"
 
 export const PaymentSource = z.enum(PAYMENT_SOURCES)
@@ -59,7 +61,9 @@ export const Payment = z.object({
   recordedBy: Id.nullable(),
   /** What its allocations apply, reversals taken off. */
   allocatedMinor: NonNegativeTotal,
-  /** What remains: a credit on the payer's balance. */
+  /** What the refunds drawn on it paid back, reversals taken off (#429). */
+  refundedMinor: NonNegativeTotal,
+  /** What remains, neither allocated nor refunded: a credit on the payer's balance. */
   unallocatedMinor: NonNegativeTotal,
 })
 export type Payment = z.infer<typeof Payment>
@@ -97,11 +101,11 @@ export const PaymentListQuery = dayWindow(
 )
 export type PaymentListQuery = z.infer<typeof PaymentListQuery>
 
-/** One incoming line of a statement as the browser read it: its row, what it says, and how many identical lines the file held before it. */
+/** One line of a statement as the browser read it: its row, what it says — money in positive, money out negative — and how many identical lines the file held before it. */
 export const BankLine = z.strictObject({
   row: PositiveInt,
   bookedOn: IsoDate,
-  amountMinor: PositiveInt,
+  amountMinor: Int4.refine((value) => value !== 0, LINE_MOVES_MONEY),
   currency: Currency,
   reference: z.string().max(BANK_REFERENCE_MAX),
   text: z.string().max(BANK_TEXT_MAX),
@@ -109,7 +113,7 @@ export const BankLine = z.strictObject({
 })
 export type BankLine = z.infer<typeof BankLine>
 
-/** A batch of a statement's lines, matched against the company's open invoices; what matches nothing lands in the project named. A dry run writes nothing. */
+/** A batch of a statement's lines, the incoming matched against the company's open invoices, what matches nothing landing in the project named, and the outgoing against its refunds, what names none skipped. A dry run writes nothing. */
 export const BankLines = z.strictObject({
   projectId: Id,
   dryRun: z.boolean().optional(),
@@ -120,33 +124,35 @@ export type BankLines = z.infer<typeof BankLines>
 export const BankLineOutcome = z.enum(BANK_LINE_OUTCOMES)
 export type BankLineOutcome = z.infer<typeof BankLineOutcome>
 
-/** A line's answer: matched to an invoice and how much of it, unmatched, or a line a statement already brought; the payment it is, or would be. */
+/** A line's answer: an incoming line matched to an invoice and how much of it, unmatched, or a line a statement already brought, with the payment it is or would be; an outgoing one matched to the refund it pays out, a duplicate naming that refund, or skipped. */
 export const BankLineResult = z.object({
   row: PositiveInt,
   outcome: BankLineOutcome,
-  /** The payment written, or the one already written for a duplicate; null on a dry run's new line. */
+  /** The payment an incoming line wrote, or the one already written for a duplicate; null on a dry run's new line and on an outgoing line. */
   paymentId: Id.nullable(),
   invoiceId: Id.nullable(),
   allocatedMinor: NonNegativeTotal,
   by: z.enum(BANK_MATCH_BYS).nullable(),
+  /** The refund an outgoing line pays out, or paid out already for a duplicate; null otherwise. */
+  refundId: Id.nullable(),
 })
 export type BankLineResult = z.infer<typeof BankLineResult>
 
 export const BankLinesResult = z.object({
   dryRun: z.boolean(),
   lines: z.array(BankLineResult),
-  counts: z.object({ matched: NonNegativeInt, unmatched: NonNegativeInt, duplicate: NonNegativeInt }),
+  counts: z.object({ matched: NonNegativeInt, unmatched: NonNegativeInt, duplicate: NonNegativeInt, skipped: NonNegativeInt }),
 })
 export type BankLinesResult = z.infer<typeof BankLinesResult>
 
 export const StatementLineKind = z.enum(STATEMENT_LINE_KINDS)
 
-/** One dated line of a statement: what it is, the document or payment it is, its amount on the balance — an invoice raises it, a credit note and a payment lower it — and the balance after it. */
+/** One dated line of a statement: what it is, the document, payment or refund it is, its amount on the balance — an invoice and a refund raise it, a credit note, a payment and a refund's reversal lower it — and the balance after it. */
 export const StatementLine = z.object({
   on: IsoDate,
   kind: StatementLineKind,
   documentId: Id,
-  /** The document's label, or the payment's reference where it has one. */
+  /** The document's label, the payment's reference where it has one, or the refund's label (a reversal's is the refund's it undoes). */
   label: z.string().nullable(),
   amountMinor: Minor,
   balanceMinor: Minor,
@@ -157,7 +163,7 @@ export const CustomerStatement = z.object({
   currency: Currency,
   from: IsoDate,
   to: IsoDate,
-  /** What the customer owed before \`from\`: invoiced less credited less paid. */
+  /** What the customer owed before \`from\`: invoiced less credited less paid, plus refunded. */
   openingBalanceMinor: Minor,
   lines: z.array(StatementLine),
   closingBalanceMinor: Minor,

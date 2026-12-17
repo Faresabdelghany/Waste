@@ -4,4 +4,4 @@
 import { defineVocabularyTests } from "../../__tests__/vocabulary"
 import * as vocabulary from "../vocabulary"
 
-defineVocabularyTests("Service providers", vocabulary, vocabulary.SERVICE_PROVIDER_VOCABULARIES)
+defineVocabularyTests("Service providers", vocabulary, vocabulary.SERVICE_PROVIDER_VOCABULARIES, { ACTIVE_SERVICE_PROVIDER_STATUSES: "SERVICE_PROVIDER_STATUSES" })

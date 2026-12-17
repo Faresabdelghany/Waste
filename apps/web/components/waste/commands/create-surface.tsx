@@ -25,6 +25,7 @@ export function CreateSurface({
   created,
   pickers: given,
   onCreated,
+  fills,
 }: {
   label: string
   module: ModuleLocation
@@ -37,6 +38,8 @@ export function CreateSurface({
   onCreated?: (record: BusinessRecord, serverId: string) => void
   /** The pickers its relation fields read, where a form names rows the command surfaces' own pickers do not offer (the Price Engine's, #185). */
   pickers?: RelationPickers
+  /** What a field's new value fills in elsewhere in the form. */
+  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
 }) {
   const { upsertRecord } = useBusinessRecordStore()
   const relationPickers = useRelationPickers()
@@ -74,7 +77,7 @@ export function CreateSurface({
         <span className="sm:hidden">Action</span>
       </Button>
       {/* A create opens with nothing to keep: a pick no longer offered — made before the project changed — is flagged, not kept. */}
-      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
+      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} fills={fills} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
     </>
   )
 }

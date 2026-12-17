@@ -18,6 +18,7 @@
 // is a savepoint of the caller's transaction, so a stop the vehicle cannot
 // take, or one a unique index refuses (a container a work order holds), is
 // taken back and the caller's transaction goes on.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { PickupService } from "@waste/domain/execution/vocabulary"
 import { and, eq, max, sql } from "drizzle-orm"
 
@@ -27,13 +28,14 @@ import { pickup, route } from "../schema/execution"
 import { misfitOf, pickupFitStops } from "./fleet-fit"
 
 
-/** The office's stop as its door judged it: the work, where and what it collects, what a work order books, the bulky booking it collects, the stop it was moved from, and the driver's note. */
+/** The office's stop as its door judged it: the work, where and what it collects — an address, or a clearance's point (M12 of #293) — what a work order books, the bulky booking it collects, the stop it was moved from, and the driver's note. */
 export type OfficeStopDraft = {
   id?: string
   service: PickupService
   containerId: string | null
   propertyId: string | null
   sharedCollectionPointId: string | null
+  location?: FlatPoint | null
   wasteFractionId: string
   note: string | null
   subscriptionId?: string | null

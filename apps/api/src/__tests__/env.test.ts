@@ -68,6 +68,14 @@ describe("parseEnv", () => {
     }
   })
 
+  test("refuses the transaction pooler for DATABASE_URL, since the request pool prepares its statements (#707)", () => {
+    const pooled = "postgresql://wms_api.abcdefghijklmnop:secret@aws-1-eu-north-1.pooler.supabase.com:6543/postgres"
+    assert.throws(
+      () => parseEnv({ ...base, DATABASE_URL: pooled }),
+      (error: unknown) => error instanceof Error && /DATABASE_URL/.test(error.message) && /port 6543 is the transaction pooler; the request pool's prepared statements need a session/.test(error.message),
+    )
+  })
+
   test("refuses a DATABASE_URL that is not a Postgres URL with a host, and names the variable", () => {
     for (const value of [
       "mysql://root@127.0.0.1/db",
@@ -152,6 +160,14 @@ describe("parseEnv", () => {
     }
     for (const value of ["-1", "1.5", "one"]) {
       assert.throws(() => parseEnv({ ...base, PUBLIC_TRUSTED_PROXIES: value }), (error: unknown) => error instanceof Error && /PUBLIC_TRUSTED_PROXIES/.test(error.message), value)
+    }
+  })
+
+  test("reads API_KEY_REQUESTS_PER_MINUTE, each API Key's allowance (M8 of #293), as a whole number of at least one, absent — 600 — unless set", () => {
+    assert.deepEqual(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "" }), expected, "empty: not set")
+    assert.equal(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "60" }).API_KEY_REQUESTS_PER_MINUTE, 60)
+    for (const value of ["0", "-1", "2.5", "many"]) {
+      assert.throws(() => parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: value }), (error: unknown) => error instanceof Error && /API_KEY_REQUESTS_PER_MINUTE/.test(error.message), value)
     }
   })
 

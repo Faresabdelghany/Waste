@@ -85,6 +85,19 @@ describe("the store's watcher", () => {
     assert.equal(stores.server.getSnapshot().get(PROPERTIES)?.records[0].facts.Project, "Copenhagen Centre")
   })
 
+  test("reads nothing again when what it read has come right while the read waited (#707)", async (t) => {
+    const { api, stores } = await watching(t)
+    stores.loading.set(true)
+    renamed(stores, "Copenhagen Centre")
+    t.mock.timers.tick(1_000)
+    // The load maps the module again, or the row moves back: the mapping reads as it read.
+    renamed(stores, "Copenhagen Central")
+    stores.loading.set(false)
+    t.mock.timers.tick(5_000)
+    await settled()
+    assert.equal(api.asked, 0)
+  })
+
   test("reads nothing again while the session's load is still reading: a module it has yet to read may answer what a mapping missed", async (t) => {
     const { api, stores } = await watching(t)
     stores.loading.set(true)

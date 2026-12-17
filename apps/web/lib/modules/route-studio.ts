@@ -91,7 +91,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
       title: "Pickups",
       description: "Every stop generated for a dated Route, from planned service through outcome and proof.",
       entityLabel: "Pickup",
-      contextLabel: "Route · stop",
+      contextLabel: "Route · waste fraction",
       valueLabel: "Service",
       primaryAction: "Export pickups",
       lifecycle: ["Planned", "Next", "Attention", "Completed", "Skipped", "Failed", "Rescheduled"],

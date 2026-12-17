@@ -14,6 +14,12 @@ export const isLocalRefusal = (value: unknown): value is LocalRefusal =>
 
 export const webIdOf = (prefix: string, serverId: string) => `${prefix}-${serverId.toLowerCase()}`
 
+/** What a reference reads as while the module its row is read in has not answered yet (#720): never the id chip `webIdOf` makes. */
+export const NAME_AWAITED = "…"
+
+/** What a reference reads as where no name will come: a module the role does not read, or a row the module does not hold (#720). */
+export const NAME_UNKNOWN = "—"
+
 /** The server's id a `webIdOf` id carries, for an address that names a row by the API's id where no resolver is at hand. */
 export const serverIdIn = (prefix: string, webId: string): string => webId.slice(prefix.length + 1)
 

@@ -30,7 +30,7 @@ import { readSentence } from "@/lib/api/read-state"
 
 type Picks = Record<CustomerNoticeEvent, NoticePick>
 
-const NOTICES_HINT = "What a customer is sent, and from which service template. A notice with no template is not sent; a template is offered where its placeholders are the notice's."
+const NOTICES_HINT = "What a customer is sent, and from which template: a service template, or a billing one for an invoice or a credit note, which goes with its PDF. A notice with no template is not sent; a template is offered where its placeholders are the notice's."
 const WHOLE_PROJECT = "No area ticked sends it across the whole project."
 
 export function CustomerNoticesSection({ project, templates, access }: { project: { id: string; name: string }; templates: readonly MessageTemplate[]; access: { view: boolean; edit: boolean } }) {

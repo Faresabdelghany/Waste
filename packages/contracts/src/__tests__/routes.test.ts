@@ -43,6 +43,8 @@ const route = {
   progress,
   ...STAMPS,
 }
+/** A route as a read carries it (#760): with its depot's and its unloading station's names. */
+const read = { ...route, depotName: "Nordhavn Depot", unloadingStationName: "ARC Amager" }
 
 const session = {
   id: THIRD,
@@ -80,6 +82,7 @@ const pickup = {
   subscriptionId: null,
   warehouseId: null,
   replacementContainerId: null,
+  location: null,
   bulkyBookingId: null,
   movedFromPickupId: null,
   fill: null,
@@ -106,7 +109,7 @@ describe("Route", () => {
     assert.equal(labelMatches({ number: 1042, label: "RC-1042" }), true)
     assert.equal(labelMatches({ number: 1042, label: "RC-1043" }), false)
     assert.deepEqual(refusal(Route.safeParse({ ...route, label: "RC-1043" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
-    assert.deepEqual(refusal(RouteDetail.safeParse({ ...route, label: "1042", pickups: [], activePlan: null, workload, shift, session: null, sessions: [], unloads: [] })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
+    assert.deepEqual(refusal(RouteDetail.safeParse({ ...read, label: "1042", pickups: [], activePlan: null, workload, shift, session: null, sessions: [], unloads: [] })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
     // The label moves with the number, so the number's own rule is the one issue.
     assert.deepEqual(refusal(Route.safeParse({ ...route, number: 0, label: "RC-0" })).map((issue) => issue.path), ["number"])
     assert.equal(Route.safeParse({ ...route, plannedStartTime: "06:30:00" }).success, false, "HH:MM, no seconds")
@@ -114,13 +117,15 @@ describe("Route", () => {
   })
 
   test("a detail carries the pickups by position, the open session, every session and the unloads; a live route its open session and its readings", () => {
-    const detail = { ...route, pickups: [pickup], activePlan: null, workload, shift, session, sessions: [session], unloads: [] }
+    const named = { ...pickup, containerLabel: "BIN-91001", wasteFractionName: "Residual", address: "Jagtvej 101, 2200 København N" }
+    const detail = { ...read, pickups: [named], activePlan: null, workload, shift, session, sessions: [session], unloads: [] }
     assert.deepEqual(RouteDetail.parse(detail), detail)
-    const extra = { ...pickup, id: THIRD, containerId: null, origin: "office", position: 2, note: "Re-collection of T-8831" }
-    assert.deepEqual(RouteDetail.parse({ ...detail, pickups: [pickup, extra] }), { ...detail, pickups: [pickup, extra] }, "an address-only stop the office added sits beside the generated ones (#111)")
+    const extra = { ...named, id: THIRD, containerId: null, containerLabel: null, origin: "office", position: 2, note: "Re-collection of T-8831" }
+    assert.deepEqual(RouteDetail.parse({ ...detail, pickups: [named, extra] }), { ...detail, pickups: [named, extra] }, "an address-only stop the office added sits beside the generated ones (#111)")
+    assert.equal(RouteDetail.safeParse({ ...detail, pickups: [pickup] }).success, false, "each stop says what it is called (#700)")
     const lastPosition = { at: "2026-10-05T06:04:00.000Z", location: { type: "Point", coordinates: [12.5951, 55.7089] }, accuracyM: 9, speedKmh: null, headingDeg: null }
     const eta = { nextPickupId: THIRD, nextAt: "2026-10-05T06:20:00.000Z", finishAt: "2026-10-05T10:00:00.000Z" }
-    const live = { ...route, activePlan: null, session, lastLocation: { type: "Point", coordinates: [12.5951, 55.7089] }, lastPosition, eta, lastSeenAt: "2026-10-05T06:05:00.000Z", paused: false }
+    const live = { ...read, activePlan: null, session, lastLocation: { type: "Point", coordinates: [12.5951, 55.7089] }, lastPosition, eta, lastSeenAt: "2026-10-05T06:05:00.000Z", paused: false }
     assert.deepEqual(LiveRoute.parse(live), live)
     assert.equal(LiveRoute.safeParse({ ...live, eta: undefined }).success, false, "the estimates are there, null or not (O8 of #290)")
     const due = { ...live, status: "ready", session: null, lastLocation: null, lastPosition: null, eta: null, lastSeenAt: null, startedAt: null, actual: { vehicleId: null, driverId: null, trailerId: null } }
@@ -131,14 +136,21 @@ describe("Route", () => {
 
   test("a listed route carries its active Plan's reading, or null, and holds the label to the number like the rest (#173)", () => {
     const activePlan = { id: OTHER, solver: "manual", status: "calculating", trip: "full", distanceMetres: null, durationSeconds: null, stale: false, deferredUntil: "2026-10-05T09:00:30.000Z", stopWarnings: [], unloads: [] }
-    assert.deepEqual(RouteListItem.parse({ ...route, activePlan, workload, shift }), { ...route, activePlan, workload, shift })
-    assert.deepEqual(RouteListItem.parse({ ...route, activePlan: null, workload, shift }), { ...route, activePlan: null, workload, shift })
-    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, workload, shift })).map((issue) => issue.path), ["activePlan"], "the reading is there, null or not")
-    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, label: "RC-1043", activePlan: null, workload, shift })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
+    assert.deepEqual(RouteListItem.parse({ ...read, activePlan, workload, shift }), { ...read, activePlan, workload, shift })
+    assert.deepEqual(RouteListItem.parse({ ...read, activePlan: null, workload, shift }), { ...read, activePlan: null, workload, shift })
+    assert.deepEqual(refusal(RouteListItem.safeParse({ ...read, workload, shift })).map((issue) => issue.path), ["activePlan"], "the reading is there, null or not")
+    assert.deepEqual(refusal(RouteListItem.safeParse({ ...read, label: "RC-1043", activePlan: null, workload, shift })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
+  })
+
+  test("a read names its depot and its unloading station, null where the route names none, always there (#760)", () => {
+    const listed = { ...read, activePlan: null, workload, shift }
+    assert.deepEqual(RouteListItem.parse({ ...listed, depotName: null, unloadingStationName: null }), { ...listed, depotName: null, unloadingStationName: null })
+    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, activePlan: null, workload, shift })).map((issue) => issue.path), ["depotName", "unloadingStationName"], "the names are there, null or not")
+    assert.equal(Route.safeParse(read).success, true, "a command's `Route` carries no names, and a read's still parses as one")
   })
 
   test("a listed or detailed route carries its workload (O10 of #290): the stop time and the expected load against a payload, unknowns null", () => {
-    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, activePlan: null, shift })).map((issue) => issue.path), ["workload"], "the workload is always there")
+    assert.deepEqual(refusal(RouteListItem.safeParse({ ...read, activePlan: null, shift })).map((issue) => issue.path), ["workload"], "the workload is always there")
     const over = { stopSeconds: 5_400, expectedKg: 14_200, unexpectedStops: 2, capacityKg: 12_000, overCapacityKg: 2_200 }
     assert.deepEqual(RouteWorkload.parse(over), over)
     assert.deepEqual(refusal(RouteWorkload.safeParse({ ...over, capacityKg: 0 })).map((issue) => issue.path), ["capacityKg"], "no payload is null, never zero")

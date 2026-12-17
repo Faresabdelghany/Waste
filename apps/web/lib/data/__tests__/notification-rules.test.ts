@@ -21,6 +21,12 @@ describe("Settings › Message templates' customer notices (O16 of #290, part b;
     assert.deepEqual(noticeTemplateOptions(templates, "ticket-completed").map((row) => row.id), ["a"], "a completion has no reply's words")
   })
 
+  test("offers a billing notice the active billing templates alone (C16 of #291): a credit note has no due day", () => {
+    const templates = [template("a", "service", "active"), template("b", "billing", "active", "{{invoiceNumber}} due {{dueDate}}"), template("c", "billing", "inactive"), template("d", "billing", "active", "{{invoiceNumber}}: {{invoiceAmount}}")]
+    assert.deepEqual(noticeTemplateOptions(templates, "invoice-issued").map((row) => row.id), ["b", "d"])
+    assert.deepEqual(noticeTemplateOptions(templates, "credit-note-issued").map((row) => row.id), ["d"])
+  })
+
   test("reads the picks off the rules and sends back only the notices with a template, a broadcast with its areas, a body the API takes", () => {
     const id = "01a0d3a5-e5e0-7000-8000-000000000001"
     const area = "01a0d3a5-e5e0-7000-8000-000000000002"

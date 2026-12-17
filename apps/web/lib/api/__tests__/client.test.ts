@@ -10,7 +10,7 @@ import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import { PAGE_LIMIT_MAX, PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 
 import { command, create, fileNameOf, get, getFile, listAll, listPage, patch, put, UNREACHABLE_STATUS, withQuery, type ApiClient } from "../client"
-import { ApiProblem, genericProblem, isApiProblem, problemOf, problemSentence } from "../problem"
+import { ApiProblem, BODY_INVALID, genericProblem, isApiProblem, isUnanswered, labelled, pathWords, problemOf, problemSentence, UNANSWERED_DETAIL } from "../problem"
 
 type Call = { url: string; init: RequestInit }
 
@@ -146,21 +146,39 @@ describe("the client", () => {
         assert.equal(error.status, 400)
         assert.equal(error.problem.detail, "The request body is invalid")
         assert.deepEqual(error.fields, { name: "Give something other than whitespace" })
-        assert.equal(error.message, "The request body is invalid — name: Give something other than whitespace")
+        assert.equal(error.message, "Name: Give something other than whitespace")
         return true
       },
     )
   })
 
-  test("a refusal whose body is not a problem is the status alone", async () => {
-    const { fetch } = scripted([() => new Response("gateway timeout", { status: 504 })])
+  // #679: the API writes a problem for every refusal, so a body that is none is a proxy's, answering in its place.
+  test("a refusal whose body is not a problem is the API not answering: its status, and a sentence a person can read in place of the proxy's text", async () => {
+    const envoy = "upstream connect error or disconnect/reset before headers. reset reason: remote connection failure, transport failure reason: delayed connect error: Connection refused"
+    const { fetch } = scripted([() => new Response("gateway timeout", { status: 504 }), () => new Response(envoy, { status: 503, headers: { "content-type": "text/plain" } })])
+    for (const status of [504, 503]) {
+      await assert.rejects(
+        () => get(clientOver(fetch), "/company"),
+        (error: unknown) => {
+          if (!isApiProblem(error)) throw error
+          assert.equal(error.status, status, "the status stays, so a 5xx is still asked again")
+          assert.equal(error.problem.detail, UNANSWERED_DETAIL)
+          assert.ok(isUnanswered(error.problem))
+          assert.equal(error.message, "The API could not be reached")
+          return true
+        },
+      )
+    }
+  })
+
+  test("a refusal the API wrote is never taken for the API not answering, a 503 of its own included", async () => {
+    const { fetch } = scripted([() => problem(503, "Proof storage is not configured on this deployment")])
     await assert.rejects(
       () => get(clientOver(fetch), "/company"),
       (error: unknown) => {
         if (!isApiProblem(error)) throw error
-        assert.equal(error.status, 504)
-        assert.equal(error.problem.title, "HTTP 504")
-        assert.equal(error.problem.detail, "gateway timeout")
+        assert.equal(error.problem.detail, "Proof storage is not configured on this deployment")
+        assert.equal(isUnanswered(error.problem), false)
         return true
       },
     )
@@ -175,7 +193,8 @@ describe("the client", () => {
       (error: unknown) => {
         if (!isApiProblem(error)) throw error
         assert.equal(error.status, UNREACHABLE_STATUS)
-        assert.match(error.problem.detail ?? "", /did not answer \(Failed to fetch\)/)
+        assert.equal(error.problem.detail, UNANSWERED_DETAIL, "never the browser's own reason")
+        assert.ok(isUnanswered(error.problem))
         return true
       },
     )
@@ -183,6 +202,15 @@ describe("the client", () => {
 })
 
 describe("the problem reader", () => {
+  test("a body refused for its fields is told by them alone, each by the form's label where the problem carries one and in words otherwise", () => {
+    const refused = { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: "on", message: "After the agreement's first day" }, { path: "parties.2.customerId", message: "Not a customer of this company" }] }
+    assert.equal(problemSentence(refused), "On: After the agreement's first day; Parties 3 customer: Not a customer of this company")
+    assert.equal(problemSentence(labelled(refused, { on: "Last day of service" })), "Last day of service: After the agreement's first day; Parties 3 customer: Not a customer of this company")
+    assert.equal(labelled(genericProblem(409, "Taken"), { on: "Last day of service" }).labels, undefined, "a problem naming no field carries no labels")
+    assert.equal(problemSentence({ ...refused, status: 409, detail: "Conflict over the period" }), "Conflict over the period — On: After the agreement's first day; Parties 3 customer: Not a customer of this company", "another detail still leads")
+    assert.deepEqual(["validTo", "containerIds", "boundary.boundary", "lines.0.quantity", "email"].map(pathWords), ["Valid to", "Containers", "Boundary", "Lines 1 quantity", "Email"])
+  })
+
   test("reads a problem body and drops malformed field errors", () => {
     assert.deepEqual(problemOf({ type: "about:blank", title: "Conflict", status: 409, detail: "taken", errors: [{ path: "name", message: "m" }, { nope: true }] }), {
       type: "about:blank",
@@ -199,9 +227,9 @@ describe("the problem reader", () => {
     assert.equal(problemOf({ type: "about:blank", title: "OK", status: 200 }), null)
   })
 
-  test("a generic problem carries the reason phrase and the sentence names the body's root as body", () => {
+  test("a generic problem carries the reason phrase and a refusal of the body as a whole is its message alone", () => {
     assert.equal(genericProblem(403).title, "Forbidden")
-    assert.equal(problemSentence({ type: "about:blank", title: "Bad Request", status: 400, errors: [{ path: "", message: "Give at least one field to change" }] }), "Bad Request — body: Give at least one field to change")
+    assert.equal(problemSentence({ type: "about:blank", title: "Bad Request", status: 400, errors: [{ path: "", message: "Give at least one field to change" }] }), "Bad Request — Give at least one field to change")
     assert.equal(new ApiProblem(genericProblem(404, "No project x")).message, "No project x")
   })
 })

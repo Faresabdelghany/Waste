@@ -12,6 +12,7 @@ import { ReportNotice } from "@/components/insight/report-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useApiConfigured } from "@/components/platform/api-session-store"
+import { useGrants } from "@/components/platform/use-grants"
 import { CONTENT_FRAME } from "@/components/page-layout"
 import { keptOnApi } from "@/lib/api/records/server-records"
 import { settingsAddressHref, settingsAddressShown, settingsNav, settingsPane, settingsPaneDrawnWithoutApi, type SettingsAddress, type SettingsPaneId, type SettingsParams } from "@/lib/modules/settings-panes"
@@ -38,7 +39,9 @@ export function SettingsWorkspace({ pane, params, returnTo }: SettingsWorkspaceP
     setShown(addressed)
   }
   const [search, setSearch] = useState("")
-  const nav = settingsNav(search, fixtureSettingsTerms)
+  // On the Pilot the nav lists the panes the role views anything of; fixture mode lists every one.
+  const grants = useGrants()
+  const nav = settingsNav(search, fixtureSettingsTerms, configured ? grants : null)
 
   const go = (next: SettingsAddress, how: "push" | "replace" = "replace") => {
     setShown(next)

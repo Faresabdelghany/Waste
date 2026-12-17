@@ -19,6 +19,7 @@ import { useBusinessRecordStore, whenSaved } from "@/components/platform/busines
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { PickupExceptionsSection } from "@/components/waste/commands/pickup-exceptions-section"
+import { PlaceServicesSection } from "@/components/waste/commands/place-services-section"
 import { MovePropertySection } from "@/components/waste/commands/move-surface"
 import { PropertyZonesSection } from "@/components/waste/commands/property-zones-section"
 import { TanksSection } from "@/components/waste/commands/tank-section"
@@ -37,6 +38,7 @@ import {
   PROPERTY_GROUP_EDIT_FORM,
   PROPERTY_GROUP_FORM,
   PROPERTY_GROUPS_MODULE,
+  propertyRegisteredSentence,
   SHARED_POINT_EDIT_FORM,
   SHARED_POINT_FORM,
   SHARED_POINTS_MODULE,
@@ -51,7 +53,7 @@ export function AddPropertySurface({ label }: PrimarySurfaceProps) {
       module={PROPERTIES_MODULE}
       schema={PROPERTY_FORM}
       make={(values, now) => createPropertyRecord(values, { now })}
-      created={(record) => ({ title: "Property registered", description: `${record.name} is registered with its parties.` })}
+      created={(record) => ({ title: "Property registered", description: propertyRegisteredSentence(record) })}
     />
   )
 }
@@ -128,11 +130,12 @@ function EditSurface({ record, module, schema, noun }: RowSurfaceProps & { modul
   )
 }
 
-/** A property's details: its Edit, its parties replaced whole, its zones (O29 of #290), its move (#374), its tanks (M11 of #293) and its Pickup Exceptions (M5 of #293). */
+/** A property's details: its Edit, its parties replaced whole, its subscriptions and containers (#753), its zones (O29 of #290), its move (#374), its tanks (M11 of #293) and its Pickup Exceptions (M5 of #293). */
 export function PropertyCommandsSurface({ record }: RowSurfaceProps) {
   return (
     <>
       <EditSurface record={record} module={PROPERTIES_MODULE} schema={PROPERTY_EDIT_FORM} noun="Property" />
+      <PlaceServicesSection record={record} noun="property" />
       <PropertyZonesSection record={record} module={PROPERTIES_MODULE} />
       <MovePropertySection record={record} />
       <TanksSection record={record} module={PROPERTIES_MODULE} />
@@ -146,11 +149,12 @@ export function PropertyGroupCommandsSurface({ record }: RowSurfaceProps) {
   return <EditSurface record={record} module={PROPERTY_GROUPS_MODULE} schema={PROPERTY_GROUP_EDIT_FORM} noun="Property group" />
 }
 
-/** A shared point's details: its Edit, its members replaced whole, and its Pickup Exceptions (M5 of #293). */
+/** A shared point's details: its Edit, its members replaced whole, its subscriptions and containers (#753), and its Pickup Exceptions (M5 of #293). */
 export function SharedPointCommandsSurface({ record }: RowSurfaceProps) {
   return (
     <>
       <EditSurface record={record} module={SHARED_POINTS_MODULE} schema={SHARED_POINT_EDIT_FORM} noun="Shared point" />
+      <PlaceServicesSection record={record} noun="shared collection point" />
       <PickupExceptionsSection record={record} module={SHARED_POINTS_MODULE} place="shared-point" />
     </>
   )

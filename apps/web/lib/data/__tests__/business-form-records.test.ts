@@ -8,7 +8,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { clearedFactKeys, deriveFormRecord, filledRuleBreaks } from "../business-form-records"
+import { clearedFactKeys, deriveFormRecord, filledRuleBreaks, firstFieldInError } from "../business-form-records"
 import { getBusinessFormSchema } from "../business-form-schemas"
 import type { BusinessFormSchema, BusinessFormValidationRule, BusinessFormValues } from "../business-form-types"
 
@@ -118,5 +118,21 @@ describe("a filled rule", () => {
     assert.deepEqual(filledRuleBreaks(rule, { allocationAction: "change", routeId: "route-1", schemeId: "scheme-1" }), ["routeId", "schemeId"])
     assert.deepEqual(filledRuleBreaks(rule, { allocationAction: "allocate", schemeId: "scheme-1" }), [])
     assert.deepEqual(filledRuleBreaks(rule, { allocationAction: "release" }), [], "a release names neither")
+  })
+})
+
+describe("a refused submit", () => {
+  const schema = {
+    sections: [
+      { id: "identity", title: "Identity", fields: [{ id: "name", label: "Name", type: "text" }, { id: "kind", label: "Kind", type: "select" }] },
+      { id: "billing", title: "Billing", fields: [{ id: "payer", label: "Payer", type: "select" }] },
+    ],
+  } as const satisfies Pick<BusinessFormSchema, "sections">
+
+  test("is shown at the first field in error in the form's order, whatever order the errors were found in", () => {
+    assert.equal(firstFieldInError(schema, { payer: "Billing responsibility is required.", kind: "Kind is required." }), "kind")
+    assert.equal(firstFieldInError(schema, { payer: "Billing responsibility is required." }), "payer", "one below the fold")
+    assert.equal(firstFieldInError(schema, {}), undefined)
+    assert.equal(firstFieldInError(schema, { elsewhere: "Not a field of the form" }), undefined)
   })
 })

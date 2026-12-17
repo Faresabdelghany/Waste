@@ -21,7 +21,11 @@
 //   (`withCreated`), since the address bar, the selection and its links
 //   already carry it, across every read again of its module (`mapModule`,
 //   #240), as every row keeps the id it was first read under; the adapter's
-//   id is the next session's.
+//   id is the next session's. That one is its lasting id (`lastingIds`,
+//   #674), and an address names the row by it (`addressIdOf`): the minted id
+//   means nothing to another session, and an address is what a person
+//   copies to a colleague. Either id finds the row this session
+//   (`heldIdOf`).
 //
 //   A write is optimistic and reconciled: the record the workspace handed
 //   over replaces the row at once, so a form closes on a list that already
@@ -79,10 +83,13 @@ import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 import { UNREACHABLE_STATUS, type ApiClient } from "../client"
-import { ApiProblem, genericProblem, isAccountRefusal, problemOfError, type Problem } from "../problem"
+import { ApiProblem, BODY_INVALID, genericProblem, isAccountRefusal, isGrantRefusal, labelled, problemOfError, type Problem } from "../problem"
 import { PartialWrite, recordFrom, type CommandInput, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { isLocalRefusal, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { MODULES_OF_PREFIX } from "./reference-kinds"
+import { WORKSPACES, moduleSpecOfKey } from "@/lib/modules/manifest"
+import { isLocalRefusal, statusLabel, statusToken, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { movesFrom } from "@waste/domain/lifecycle"
 import { dayIn } from "@/lib/format/clock"
 
 export type ModuleStatus = "idle" | "not-granted" | "loading" | "ready" | "failed" | "kept-on-api"
@@ -97,6 +104,12 @@ export type ModuleState = {
   loadedAt: number | null
   /** What the last read's mapping read beside the module's own rows; absent until a read has landed. */
   reads?: MappingReads
+  /**
+   * The id a session holding none of the module's rows reads a row under, by
+   * the web id this one holds it under, for each row where the two differ —
+   * one made this session, under its minted id (#674); absent where none does.
+   */
+  lastingIds?: ReadonlyMap<string, string>
 }
 
 /**
@@ -109,8 +122,14 @@ export type MappingReads = {
   rows: ReadonlyMap<string, ReadonlyMap<string, RowRead>>
   /** Each other module a mapping scanned whole (`find`, `filter`). */
   scanned: ReadonlySet<string>
-  /** The server ids and web ids a lookup found in no other module: a module that comes to hold one holds a row the mapping missed. */
-  missed: { serverIds: ReadonlySet<string>; webIds: ReadonlySet<string> }
+  /**
+   * The server ids and web ids a lookup found in no other module: a module
+   * that comes to hold one holds a row the mapping missed. Beside them, the
+   * web prefixes of the kinds those lookups named, where they named one: the
+   * modules holding those kinds are what the mapping waits on, which the
+   * session's load reads next (`readFirst`, #707).
+   */
+  missed: { serverIds: ReadonlySet<string>; webIds: ReadonlySet<string>; prefixes: ReadonlySet<string> }
   /** Every other module's rows as the read began, null where one was not ready: a module holding these rows still has nothing new. */
   seen: ReadonlyMap<string, readonly BusinessRecord[] | null>
   /** The project's day the mapping read, by the clock it read it on, `""` the browser's. */
@@ -144,7 +163,14 @@ export const KEPT_ON_API: ModuleState = { ...IDLE, status: "kept-on-api", proble
  * place of rows — a 403 in the API's shape, which ends no session.
  */
 export function notGranted(moduleKey: string): ModuleState {
-  return { ...IDLE, status: "not-granted", problem: genericProblem(403, `Your role does not allow view on ${moduleKey}`) }
+  return { ...IDLE, status: "not-granted", problem: genericProblem(403, notGrantedSentence(moduleKey)) }
+}
+
+/** The sentence beneath: the module as the role matrix names it — its workspace and its label — never its key. */
+export function notGrantedSentence(moduleKey: string): string {
+  const label = moduleSpecOfKey(moduleKey)?.label
+  const workspace = (WORKSPACES as Readonly<Record<string, { label: string } | undefined>>)[moduleKey.split(".")[0] ?? ""]?.label
+  return label === undefined || workspace === undefined ? "Your role is not allowed to view these records." : `Your role is not allowed to view ${workspace} › ${label}.`
 }
 
 export function withNotGranted(state: ServerRecordsState, modules: readonly ServerModule[]): ServerRecordsState {
@@ -194,10 +220,11 @@ type Noted = {
   scanned: Set<string>
   missedServerIds: Set<string>
   missedWebIds: Set<string>
+  missedPrefixes: Set<string>
   days: Map<string, string>
 }
 
-const noting = (): Noted => ({ rows: new Map(), views: new WeakMap(), scanned: new Set(), missedServerIds: new Set(), missedWebIds: new Set(), days: new Map() })
+const noting = (): Noted => ({ rows: new Map(), views: new WeakMap(), scanned: new Set(), missedServerIds: new Set(), missedWebIds: new Set(), missedPrefixes: new Set(), days: new Map() })
 
 function fieldsOf(noted: Noted, key: string, webId: string): FieldsNoted {
   const byId = noted.rows.get(key) ?? new Map<string, FieldsNoted>()
@@ -312,12 +339,13 @@ export function resolverOver(state: ServerRecordsState, extra?: MappingRows, not
     return [...(loaded?.status === "ready" ? [loaded.records] : []), ...(extra !== undefined && moduleKey === own ? [extra.records] : [])]
   }
   return {
-    byServerId: (serverId) => {
+    byServerId: (serverId, prefix) => {
       const mapping = extra?.byServerId.get(serverId)
       if (mapping !== undefined) return mapping
       const loaded = indexOfLoaded().get(serverId)
       if (loaded?.record === undefined) {
         noted?.missedServerIds.add(serverId)
+        if (prefix !== undefined) noted?.missedPrefixes.add(prefix)
         return undefined
       }
       return answered(loaded.key, loaded.record)
@@ -339,6 +367,18 @@ export function resolverOver(state: ServerRecordsState, extra?: MappingRows, not
         if (found !== undefined) return found
       }
       return undefined
+    },
+    awaits: (prefix) => {
+      // The module being mapped answers for its own rows: a row it lists that it has not mapped yet is not awaited.
+      const keys = (MODULES_OF_PREFIX[prefix] ?? []).filter((key) => key !== own)
+      if (keys.length === 0 || keys.some((key) => state.get(key)?.status === "ready")) return false
+      const awaited = keys.filter((key) => {
+        const status = state.get(key)?.status ?? "idle"
+        return status === "idle" || status === "loading"
+      })
+      // Noted as scanned, so the mapping is read again once that module lands, whatever rows it holds.
+      for (const key of awaited) noted?.scanned.add(key)
+      return awaited.length > 0
     },
     filter: (moduleKey, predicate) => {
       // A module read again while ready is both in the state and the extra: each record once, the loaded first, as `find` prefers it.
@@ -367,7 +407,7 @@ function rowsById(records: readonly BusinessRecord[]): ReadonlyMap<string, Busin
   return index
 }
 
-export type LoadResult = { records: BusinessRecord[]; serverIds: Map<string, string>; reads?: MappingReads }
+export type LoadResult = { records: BusinessRecord[]; serverIds: Map<string, string>; reads?: MappingReads; lastingIds?: Map<string, string> }
 
 export type LoadOptions = {
   state: ServerRecordsState
@@ -420,6 +460,9 @@ export function mapModule(module: ServerModule, lists: ModuleLists, { state, now
   const held = state.get(key)
   const heldIds = heldIdsOf(held, lists)
   const claimed = new Set(heldIds.values())
+  // The ids a session holding none of these rows reads them under, as far as the read has come, and where a row's is not the id held here (#674).
+  const firstReadIds = new Set<string>()
+  const lastingIds = new Map<string, string>()
   const noted = noting()
   const today = (timezone: string | undefined) => {
     const day = dayIn(now ?? new Date(), timezone)
@@ -437,13 +480,22 @@ export function mapModule(module: ServerModule, lists: ModuleLists, { state, now
       // write or a command looks the server id up by it and would reach the
       // wrong row.
       const id = heldIds.get(resource.id) ?? (serverIds.has(mapped.id) || claimed.has(mapped.id) ? webIdOf(adapter.prefix, resource.id) : mapped.id)
+      // The same rule in a session that holds nothing yet, where only the rows listed before it hold an id.
+      const lasting = firstReadIds.has(mapped.id) ? webIdOf(adapter.prefix, resource.id) : mapped.id
+      firstReadIds.add(lasting)
+      if (lasting !== id) lastingIds.set(id, lasting)
       const record = id === mapped.id ? mapped : { ...mapped, id }
       records.push(record)
       serverIds.set(record.id, resource.id)
       byServerId.set(resource.id, record)
     }
   }
-  return { records: keptWhereSame(held?.status === "ready" ? held.records : [], records), serverIds, reads: readsOf(noted, began, key) }
+  return {
+    records: keptWhereSame(held?.status === "ready" ? held.records : [], records),
+    serverIds,
+    reads: readsOf(noted, began, key),
+    ...(lastingIds.size === 0 ? {} : { lastingIds }),
+  }
 }
 
 export async function loadModule(client: ApiClient, module: ServerModule, options: LoadOptions): Promise<LoadResult> {
@@ -493,7 +545,7 @@ function readsOf(noted: Noted, began: ServerRecordsState, key: string): MappingR
     }),
   )
   const seen = new Map([...began].filter(([source]) => source !== key).map(([source, module]) => [source, readyRowsOf(module)] as const))
-  return { rows, scanned: noted.scanned, missed: { serverIds: noted.missedServerIds, webIds: noted.missedWebIds }, seen, days: noted.days }
+  return { rows, scanned: noted.scanned, missed: { serverIds: noted.missedServerIds, webIds: noted.missedWebIds, prefixes: noted.missedPrefixes }, seen, days: noted.days }
 }
 
 export function loading(module: ModuleState): ModuleState {
@@ -501,7 +553,15 @@ export function loading(module: ModuleState): ModuleState {
 }
 
 export function loaded(result: LoadResult, now: number): ModuleState {
-  return { status: "ready", records: result.records, serverIds: result.serverIds, problem: null, loadedAt: now, ...(result.reads === undefined ? {} : { reads: result.reads }) }
+  return {
+    status: "ready",
+    records: result.records,
+    serverIds: result.serverIds,
+    problem: null,
+    loadedAt: now,
+    ...(result.reads === undefined ? {} : { reads: result.reads }),
+    ...(result.lastingIds === undefined ? {} : { lastingIds: result.lastingIds }),
+  }
 }
 
 /** Whether a row reads now as it did to the mapping that named it: there still, or not there still, and the same in every field it read. */
@@ -671,6 +731,37 @@ export type ReadOptions = {
    * rows of those ahead of it (#649).
    */
   turn?: Promise<unknown>
+  /**
+   * The person's grants are not known — `/me` could not be read — so the
+   * module was asked for blind (`MODULES_WITHOUT_ME`): the API refusing the
+   * role's view of it is then the answer `viewableModules` would have given,
+   * and the module is not granted, never failed (#679).
+   */
+  grantsUnknown?: boolean
+  /** Handed the lists the read mapped, and the module as that mapping left it, once it has landed: the session's load maps them again where the module went out ahead of a module before it (`remapModule`, #707). */
+  landedWith?: (lists: ModuleLists, mapped: ModuleState) => void
+}
+
+/**
+ * A module mapped again from the lists its read landed with (#707), as a
+ * module its mapping read lands and once the modules a page's module went out
+ * ahead of have landed: as if it had been read after them, with no second
+ * request. Only while the store still holds the module exactly as `mapped`
+ * — that read's mapping, or the last of these — left it: a write, a command
+ * or a read again since has rows these lists do not, and the store's own
+ * rules read it again instead. The module as it left it, or undefined where
+ * it left the store alone.
+ */
+export function remapModule(store: ServerStore, module: ServerModule, lists: ModuleLists, mapped: ModuleState, now: number = Date.now()): ModuleState | undefined {
+  const key = moduleKeyOf(module.workspaceId, module.moduleId)
+  if (store.getSnapshot().get(key) !== mapped) return undefined
+  let remapped: ModuleState | undefined
+  store.set((current) => {
+    if (current.get(key) !== mapped) return current
+    remapped = loaded(mapModule(module, lists, { state: current }), now)
+    return new Map(current).set(key, remapped)
+  })
+  return remapped
 }
 
 /**
@@ -686,11 +777,15 @@ export const READ_RETRY_DELAYS_MS: readonly number[] = [300, 1_000]
 
 const failedOnTheWay = (error: unknown): boolean => error instanceof ApiProblem && (error.problem.status === UNREACHABLE_STATUS || error.problem.status >= 500)
 
-/** The module's lists, asked again after each delay while the failure is on the way; undefined once the session ended during a wait. */
-async function listModuleAgain(client: ApiClient, module: ServerModule, alive: () => boolean, delays: readonly number[]): Promise<ModuleLists | undefined> {
+/**
+ * `ask`, asked again after each delay while its failure is on the way
+ * (`READ_RETRY_DELAYS_MS`): a module's lists, and the session's `/me` (#679);
+ * undefined once the session ended during a wait.
+ */
+export async function askedAgain<T>(ask: () => Promise<T>, alive: () => boolean, delays: readonly number[]): Promise<T | undefined> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await listModule(client, module)
+      return await ask()
     } catch (error) {
       const delay = delays[attempt]
       if (delay === undefined || !failedOnTheWay(error)) throw error
@@ -709,15 +804,17 @@ async function listModuleAgain(client: ApiClient, module: ServerModule, alive: (
  * `alive` says the session is over nothing is written, not even the
  * `loading` mark, which would land in the next session's store. The account's
  * own refusal is written nowhere either, since it has ended the session and
- * /login says why. The problem comes back for the caller to report.
+ * /login says why. The problem comes back for the caller to report, but for
+ * a module asked for blind (`grantsUnknown`) whose view the API refuses the
+ * role: not granted, as `/me` would have said, and nothing to report.
  */
-export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn }: ReadOptions): Promise<Problem | null> {
+export async function readModuleInto(store: ServerStore, client: ApiClient, module: ServerModule, { alive, now = Date.now, retryDelaysMs = READ_RETRY_DELAYS_MS, fetchSlot = (fetch) => fetch(), turn, grantsUnknown = false, landedWith }: ReadOptions): Promise<Problem | null> {
   if (!alive()) return null
   const key = moduleKeyOf(module.workspaceId, module.moduleId)
   store.set((state) => new Map(state).set(key, loading(state.get(key) ?? IDLE)))
   try {
     const started = store.getSnapshot()
-    const lists = await fetchSlot(() => listModuleAgain(client, module, alive, retryDelaysMs))
+    const lists = await fetchSlot(() => askedAgain(() => listModule(client, module), alive, retryDelaysMs))
     if (lists === undefined || !alive()) return null
     await turn
     if (!alive()) return null
@@ -730,9 +827,15 @@ export async function readModuleInto(store: ServerStore, client: ApiClient, modu
     const state = store.getSnapshot()
     const result = mapModule(module, lists, { state, began: turn === undefined ? started : stampedAt(started, state) })
     store.set((state) => new Map(state).set(key, loaded(result, now())))
+    const mapped = store.getSnapshot().get(key)
+    if (landedWith !== undefined && mapped !== undefined) landedWith(lists, mapped)
     return null
   } catch (error) {
     const problem = problemOfError(error)
+    if (grantsUnknown && isGrantRefusal(problem)) {
+      if (alive()) store.set((state) => new Map(state).set(key, notGranted(key)))
+      return null
+    }
     if (alive() && !isAccountRefusal(problem)) store.set((state) => new Map(state).set(key, loadFailed(state.get(key) ?? IDLE, problem)))
     return problem
   }
@@ -766,7 +869,18 @@ export function withRecord(module: ModuleState, record: BusinessRecord, serverId
 export function withoutRecord(module: ModuleState, recordId: string): ModuleState {
   const serverIds = new Map(module.serverIds)
   serverIds.delete(recordId)
-  return { ...module, records: module.records.filter((candidate) => candidate.id !== recordId), serverIds }
+  return { ...withLastingId(module, recordId, undefined), records: module.records.filter((candidate) => candidate.id !== recordId), serverIds }
+}
+
+/** The module with the lasting id of the row held under `webId` noted, or dropped where it is undefined. */
+function withLastingId(module: ModuleState, webId: string, lasting: string | undefined): ModuleState {
+  if (module.lastingIds?.get(webId) === lasting) return module
+  const lastingIds = new Map(module.lastingIds)
+  if (lasting === undefined) lastingIds.delete(webId)
+  else lastingIds.set(webId, lasting)
+  const next: ModuleState = { ...module, lastingIds }
+  if (lastingIds.size === 0) delete next.lastingIds
+  return next
 }
 
 /**
@@ -776,14 +890,42 @@ export function withoutRecord(module: ModuleState, recordId: string): ModuleStat
  * in the address bar, selected it and may have linked to it, and the
  * prototype treats a minted id as canonical — across every read again of the
  * module in the session (`mapModule`, #240); the adapter's own id
- * (`<prefix>-<uuid>`) is the next session's. The server id is
+ * (`<prefix>-<uuid>`) is the next session's, noted as the row's lasting id
+ * for its address (#674). The server id is
  * what the row is written under either way. A read that landed before the
  * answer holds the row already, under the adapter's id: the minted one takes
  * its place, so one server row is one row here.
  */
 export function withCreated(module: ModuleState, optimisticId: string, written: BusinessRecord, serverId: string): ModuleState {
   const readFirst = [...module.serverIds].filter(([webId, id]) => id === serverId && webId !== optimisticId).map(([webId]) => webId)
-  return withRecord(readFirst.reduce(withoutRecord, module), { ...written, id: optimisticId }, serverId)
+  const created = withRecord(readFirst.reduce(withoutRecord, module), { ...written, id: optimisticId }, serverId)
+  // A row written as typed (a create whose answer could not be mapped) has no adapter's id yet: the module's read again brings it.
+  return withLastingId(created, optimisticId, written.id === optimisticId ? undefined : written.id)
+}
+
+/**
+ * The id an address names a row by (#674): the one every session reads it
+ * under. A row made this session is held under the id the workspace minted
+ * for it, which no other session knows, so its address is its lasting id —
+ * the adapter's, as the create's answer or a read again mapped it — unless
+ * another row is held under that id here, which an address naming it would
+ * open instead. Every other row's is the id it is held under.
+ */
+export function addressIdOf(module: ModuleState, webId: string): string {
+  const lasting = module.lastingIds?.get(webId)
+  return lasting === undefined || rowsById(module.records).has(lasting) ? webId : lasting
+}
+
+/**
+ * The web id the store holds the row an address names under (#674): the
+ * address's own where a row is held under it, else the row it is the lasting
+ * id of — one made this session, named as another session names it — else
+ * the address's own, which no row holds.
+ */
+export function heldIdOf(module: ModuleState, addressId: string): string {
+  if (rowsById(module.records).has(addressId)) return addressId
+  for (const [webId, lasting] of module.lastingIds ?? []) if (lasting === addressId) return webId
+  return addressId
 }
 
 export type WriteOutcome =
@@ -822,7 +964,7 @@ export function keptRefusal(adapter: Pick<ResourceAdapter<Resource>, "prefix" | 
 
 /** The 400 a local refusal stands for, in the API's own shape, so a caller reads one. */
 export function refusalProblem(refusal: { path: string; message: string }): Problem {
-  return { type: "about:blank", title: "Bad Request", status: 400, detail: "The request body is invalid", errors: [{ path: refusal.path, message: refusal.message }] }
+  return { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: refusal.path, message: refusal.message }] }
 }
 
 /**
@@ -834,6 +976,17 @@ export function refusalProblem(refusal: { path: string; message: string }): Prob
 export function spellsStatus(module: ServerModule, record: BusinessRecord, status: string): boolean {
   const adapter = adapterFor(module, record)
   return adapter?.statuses?.includes(statusToken(status)) ?? false
+}
+
+/**
+ * The statuses the record may be moved to, as labels (`Unavailable` →
+ * `Active`, `Maintenance`, `Retired`): its adapter's domain lifecycle read
+ * from the status it has (#726). Undefined for a record no adapter owns or a
+ * kind with no lifecycle, which keeps whatever its record says.
+ */
+export function lifecycleTransitions(module: ServerModule, record: BusinessRecord): string[] | undefined {
+  const lifecycle = adapterFor(module, record)?.lifecycle
+  return lifecycle === undefined ? undefined : movesFrom(lifecycle, statusToken(record.status)).map(statusLabel)
 }
 
 function statusRefusal(adapter: ResourceAdapter<Resource>, status: string): Problem {
@@ -883,6 +1036,12 @@ function trackingClient(client: ApiClient): { client: ApiClient; landed: () => b
  * was, which the server no longer holds.
  */
 export async function writeRecord(client: ApiClient, module: ServerModule, current: ModuleState, record: BusinessRecord, options: LoadOptions): Promise<WriteOutcome> {
+  const outcome = await writeThroughAdapter(client, module, current, record, options)
+  // A refusal is told by the form's labels where the adapter knows them (`problemSentence`).
+  return outcome.kind === "refused" ? { ...outcome, problem: labelled(outcome.problem, adapterFor(module, record)?.labels) } : outcome
+}
+
+async function writeThroughAdapter(client: ApiClient, module: ServerModule, current: ModuleState, record: BusinessRecord, options: LoadOptions): Promise<WriteOutcome> {
   const adapter = adapterFor(module, record)
   if (adapter === undefined) {
     return { kind: "refused", recordId: record.id, problem: genericProblem(400, `${module.workspaceId}.${module.moduleId} has no server resource for ${record.id}`) }
@@ -1014,12 +1173,12 @@ export async function commandRecord(client: ApiClient, module: ServerModule, cur
   const adapter = adapterFor(module, record)
   const command = adapter?.commands?.[name]
   const what = command?.refused(record) ?? `${record.name} was not changed`
-  const refused = (problem: Problem, touches: readonly string[] = []): CommandOutcome => ({ kind: "refused", what, problem, recordId: record.id, touches })
+  const refused = (problem: Problem, touches: readonly string[] = []): CommandOutcome => ({ kind: "refused", what, problem: labelled(problem, command?.labels), recordId: record.id, touches })
   if (adapter === undefined) return refused(genericProblem(400, `${moduleKeyOf(module.workspaceId, module.moduleId)} has no server resource for ${record.id}`))
   if (command === undefined) return refused(genericProblem(400, `The API has no "${name}" for a ${adapter.prefix}`))
   const serverId = current.serverIds.get(record.id)
   if (serverId === undefined) return refused(genericProblem(400, `${record.name} is not on the API yet: wait for it to be saved, then try again`))
-  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now }
+  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now, replacing: record }
   const touches = command.touches ?? []
   const requests = trackingClient(client)
   let sent = false
@@ -1067,7 +1226,7 @@ export async function actOnRecord<Answer = unknown>(client: ApiClient, module: S
   const adapter = adapterFor(module, record)
   const action = adapter?.actions?.[name]
   const what = action?.refused(record) ?? `Nothing was done to ${record.name}`
-  const refused = (problem: Problem): ActionOutcome<Answer> => ({ kind: "refused", what, problem, recordId: record.id })
+  const refused = (problem: Problem): ActionOutcome<Answer> => ({ kind: "refused", what, problem: labelled(problem, action?.labels), recordId: record.id })
   if (adapter === undefined) return refused(genericProblem(400, `${moduleKeyOf(module.workspaceId, module.moduleId)} has no server resource for ${record.id}`))
   if (action === undefined) return refused(genericProblem(400, `The API has no "${name}" for a ${adapter.prefix}`))
   const serverId = current.serverIds.get(record.id)
@@ -1100,7 +1259,7 @@ export async function rereadRecord(client: ApiClient, module: ServerModule, curr
   if (adapter.read === undefined) return refused(genericProblem(400, `A ${adapter.prefix} is not read back on its own`))
   const serverId = current.serverIds.get(record.id)
   if (serverId === undefined) return refused(genericProblem(400, `${record.name} is not on the API yet`))
-  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now }
+  const context: MappingContext = { resolve: resolverOver(options.state), now: options.now, replacing: record }
   try {
     const resource = await adapter.read(client, serverId)
     return { kind: "done", record: { ...recordFrom(adapter, resource, context), id: record.id }, serverId: resource.id }

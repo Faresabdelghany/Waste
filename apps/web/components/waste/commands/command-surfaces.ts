@@ -13,7 +13,7 @@
 // the module's records are its rows and how they are filtered: the shape a
 // module of two shapes lists (#185: the price rows, never their lists), the
 // toolbar's categories read off a row for the person looking, and the filters
-// the module opens with (#147: tickets open on the open ones) — and only
+// the module opens with (#147: tickets list the open ones first) — and only
 // while the adapter is configured and the
 // module is switched (`commandSurfaceFor`): fixture mode never reaches it,
 // and the fixture forms and filters stand exactly as before. A later slice
@@ -33,7 +33,7 @@ import { applicationCorrectable } from "@/lib/data/applications"
 import { inspectionOpen } from "@/lib/data/inspections"
 import { isTeamMember } from "@/lib/data/provider-workspace"
 import { TICKET_LIST_INITIAL, ticketListReaders } from "@/lib/data/tickets"
-import { emptyBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
+import { emptyBusinessFilters, matchesBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
 
 import { AgreementCommandsSurface } from "./agreement-surfaces"
 import { ActivityCommandsSurface, LogActivitySurface } from "./activity-surfaces"
@@ -54,11 +54,13 @@ import { PROVIDER_PRICES_LIST, SCALE_HOUSE_LIST, SERVICE_AREAS_LIST, SETTLEMENTS
 import { CreateServiceAreaSurface, OpenSettlementSurface, ProviderPriceCommandsSurface, ProviderPricesPrimarySurface, RecordUnloadSurface, ServiceAreaCommandsSurface, ServiceAreasRead, SettlementSurface, WeightReviewSurface } from "./provider-money-surfaces"
 import { InspectionSurface } from "./inspection-surfaces"
 import { ProposeRightSizingSurface, RightSizingSurface } from "./right-sizing-surfaces"
+import { SalesPrimarySurface, SalesRowSurface } from "./sales-surfaces"
 import { ScaleHousePrimarySurface, ScaleHouseRowSurface } from "./scale-house-surfaces"
 import { SensorPairingSurface } from "./sensor-surfaces"
 import { InviteTeamMemberSurface, TeamMemberCommandsSurface } from "./team-surfaces"
 import { LiveBoardRefresh, LiveRouteSurface, PickupCommandsSurface, ROUTES_PRIMARY_ACTIONS, RouteCommandsSurface, RoutesPrimarySurface } from "./route-surfaces"
 import { WarehouseStockSurface } from "./stock-surfaces"
+import { BaleSurface, SalesContractSurface } from "./commodity-surfaces"
 import { TransferStationSurface } from "./haul-out-surfaces"
 import { WeighbridgeTicketSurface } from "./weighbridge-surfaces"
 
@@ -110,12 +112,24 @@ export type ListViewer = { accountId: string | null }
  * lists — the price rows, never the price lists they are filed under (#185)
  * — before any filter, so the count, the filter values and the column
  * options are that shape's alone; one column set over two shapes reads
- * neither.
+ * neither. `first` names, through the same readers, the rows a work queue
+ * lists ahead of the rest in its default order — what still waits for the
+ * office — so the queue opens on every row with the waiting ones on top
+ * rather than filtered to them.
  */
 export type ModuleList = {
   readers: (viewer: ListViewer) => FilterValueReaders
   initial: Partial<BusinessFilters>
   shows?: (record: BusinessRecord) => boolean
+  first?: Partial<BusinessFilters>
+}
+
+/** The rows in their default order with the ones `first` names ahead, each side in the order it came: as they came where the list names none. */
+export function waitingFirst(rows: BusinessRecord[], list: ModuleList | undefined, readers: FilterValueReaders | undefined): BusinessRecord[] {
+  if (list?.first === undefined || readers === undefined) return rows
+  const filters = { ...emptyBusinessFilters, ...list.first }
+  const waiting = rows.filter((record) => matchesBusinessFilters(record, filters, readers))
+  return waiting.length === 0 || waiting.length === rows.length ? rows : [...waiting, ...rows.filter((record) => !waiting.includes(record))]
 }
 
 /** Whether a record is one of a module's rows on the Pilot: every record, unless its list says which (`shows`); the workspace scopes the module by it before any filter. */
@@ -126,6 +140,17 @@ export function listShows(list: ModuleList | undefined, record: BusinessRecord):
 export function genericEditOffered(surface: CommandSurface | undefined, record: BusinessRecord | null | undefined): boolean {
   if (surface?.genericEdit === true) return true
   return typeof surface?.genericEdit === "function" && record != null && surface.genericEdit(record)
+}
+
+/**
+ * Whether a module keeps the generic Edit for some of its rows, offered in a
+ * row's details where the surface's rule reads the row (M7 of #293): with a
+ * form that writes and the edit grant, whatever its list draws. A module with
+ * no rich table has no row menu, yet its details edit the rows the rule keeps
+ * (an open inspection, an undecided application).
+ */
+export function someRowsEditable(surface: CommandSurface | undefined, formWrites: boolean, granted: boolean): boolean {
+  return formWrites && granted && typeof surface?.genericEdit === "function"
 }
 
 export function primaryGranted(surface: CommandSurface | undefined, module: ModuleLocation, grants: Grants | null): boolean {
@@ -140,6 +165,14 @@ export function primaryOf(surface: CommandSurface | undefined, granted: boolean,
 
 export function initialFiltersOf(surface: CommandSurface | undefined): BusinessFilters {
   return { ...emptyBusinessFilters, ...surface?.list?.initial }
+}
+
+const fact = (key: string) => (record: BusinessRecord) => singleFilterValue(record.facts[key])
+
+/** The leads and the quotations in one list: filtered by their kind, their status, and a lead's source. */
+const SALES_LIST: ModuleList = {
+  readers: (): FilterValueReaders => ({ kinds: fact("Kind"), statuses: (record) => [record.status], sources: fact("Source") }),
+  initial: {},
 }
 
 const TEAM_LIST: ModuleList = {
@@ -164,6 +197,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "resources.sensors": { primary: "form", rowActions: SensorPairingSurface, genericEdit: true },
   // A transfer station's stock and loads (M17 of #293); a depot and any other station show none.
   "resources.depots": { primary: "form", rowActions: TransferStationSurface, genericEdit: true },
+  // M25 of #293: a bale pressed by its own form, re-weighed and moved by Edit while it stands, voided in its details.
+  "resources.bales": { primary: "form", rowActions: BaleSurface, genericEdit: (record) => record.submittedValues?.status === "in-stock" },
   "fleet.vehicle-planning": { primary: AllocateSurface, rowActions: AllocationCommandsSurface },
   // O6 of #290: a driver's absences and a vehicle's periods out of use, in the row's details; the row itself by its own form as before.
   "fleet.drivers": { primary: "form", rowActions: DriverAbsenceSurface, genericEdit: true },
@@ -197,12 +232,14 @@ export const COMMAND_SURFACES = surfacesOf({
   "operate.inspections": { primary: "form", rowActions: InspectionSurface, genericEdit: inspectionOpen },
   // M23b of #293: proposals the run makes, Propose now the primary; approved or dismissed in their details.
   "customers.right-sizing": { primary: ProposeRightSizingSurface, rowActions: RightSizingSurface },
+  // M9 of #293: a lead and a quotation each by its own dialog — New lead the primary, New quotation beside it — and moved, corrected and quoted in their details; the list filters the two kinds by their Kind.
+  "customers.sales": { primary: SalesPrimarySurface, rowActions: SalesRowSurface, list: SALES_LIST },
   // Slice 8 (#182, #147): a ticket opened by the office's own form and worked
   // in its own details (LiveTicketDetailsDialog), the list opening on the open
   // ones; an alert raised by hand and moved by its commands, the queue
   // opening on what still needs attention.
-  "operate.tickets": { primary: NewTicketSurface, list: { readers: ({ accountId }) => ticketListReaders(accountId), initial: TICKET_LIST_INITIAL } },
-  "operate.exceptions": { primary: RaiseAlertSurface, rowActions: AlertCommandsSurface, list: { readers: alertListReaders, initial: ALERT_LIST_INITIAL } },
+  "operate.tickets": { primary: NewTicketSurface, list: { readers: ({ accountId }) => ticketListReaders(accountId), initial: {}, first: TICKET_LIST_INITIAL } },
+  "operate.exceptions": { primary: RaiseAlertSurface, rowActions: AlertCommandsSurface, list: { readers: alertListReaders, initial: {}, first: ALERT_LIST_INITIAL } },
   // Slice 10 (#185): a product is made in Settings, so both pricing modules'
   // primary is Add price, the price rows' with Explain price beside it; an
   // event moves by its two commands; a run is previewed before it runs; an
@@ -229,6 +266,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "commercial.settlements": { primary: OpenSettlementSurface, rowActions: SettlementSurface, list: SETTLEMENTS_LIST, whileShown: ServiceAreasRead },
   "route-studio.weights": { primary: RecordUnloadSurface, rowActions: WeightReviewSurface, list: WEIGHTS_LIST },
   // A weighbridge's tickets (O27 of #290): sent by the weighbridge, never made by the office; an unmatched one matched or dismissed in its details, the queue first.
+  // M25 of #293: a contract by its own form, its kilograms, terms and end by Edit while open, its price change and cancel in its details.
+  "commercial.sales-contracts": { primary: "form", rowActions: SalesContractSurface, genericEdit: (record) => record.submittedValues?.status === "open" },
   "route-studio.weighbridge": { primary: null, rowActions: WeighbridgeTicketSurface, list: WEIGHBRIDGE_LIST },
   // The scale house (M16a of #293): Weigh in and Register tare at the window; a ticket weighed out or voided, a tare re-weighed or retired, in its details.
   "operate.scale-house": { primary: ScaleHousePrimarySurface, rowActions: ScaleHouseRowSurface, list: SCALE_HOUSE_LIST },

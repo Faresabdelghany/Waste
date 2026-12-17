@@ -1,6 +1,6 @@
-// Master data on the adapter (#176, slice 2 of #81): the six catalogue
+// Master data on the adapter (#176, slice 2 of #81): the seven catalogue
 // resources — waste fractions, container types, service frequencies, vehicle
-// types, contaminant codes and decommission reasons — become the records of
+// types, contaminant codes, decommission reasons and grades — become the records of
 // one module, `configure.master`, which the Settings › Master data pane reads
 // and writes and the fixture pickers point at; the records the pane writes become the bodies the API's contracts
 // accept, held here against the contracts' own zod schemas; and the writes
@@ -23,12 +23,12 @@ import {
 } from "@waste/contracts/catalogue"
 import type { Project } from "@waste/contracts/organisation"
 import type { ContaminantCode } from "@waste/contracts/pickup-exceptions"
+import type { CommodityGrade } from "@waste/contracts/commodities"
 import type { DecommissionReason } from "@waste/contracts/stock"
 import { VehicleTypeContainerTypesSet, VehicleTypeCreate, VehicleTypePatch, type VehicleType } from "@waste/contracts/vehicle-types"
-import { ONE_CADENCE } from "@waste/domain/registry/catalogue"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { createMasterDataRecord, KEY_REFUSAL, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
+import { CADENCE_REFUSAL, createMasterDataRecord, KEY_REFUSAL, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal, webIdOf } from "@/lib/records/fields"
@@ -59,6 +59,7 @@ const foodInGlass: ContaminantCode = { id: "01a0d2a4-a280-702a-8000-000000000001
 const hazardous: ContaminantCode = { ...foodInGlass, id: "01a0d2a4-a280-702a-8000-000000000002", code: "hazardous", name: "Hazardous waste", status: "inactive", wasteFractionIds: [] }
 const wornOut: DecommissionReason = { id: "01a0d2a4-a280-702e-8000-000000000001", createdAt: foodInGlass.createdAt, updatedAt: foodInGlass.updatedAt, code: "worn-out", name: "Worn out", status: "active" }
 const stolen: DecommissionReason = { ...wornOut, id: "01a0d2a4-a280-702e-8000-000000000002", code: "stolen", name: "Stolen", status: "inactive" }
+const glassClear: CommodityGrade = { id: "01a0d2a4-a280-7090-8000-000000000001", createdAt: wornOut.createdAt, updatedAt: wornOut.updatedAt, code: "glass-clear", name: "Clear glass cullet", wasteFractionId: glass.id, status: "active" }
 const glassCrane: VehicleType = { ...rearLoader, id: "01a0d2a4-a280-7008-8000-000000000004", key: "glass-crane", name: "Glass crane", description: "Crane over the igloo", containerTypeIds: [igloo.id] }
 const trailer: VehicleType = { ...rearLoader, id: "01a0d2a4-a280-7008-8000-000000000006", key: "closed-trailer", name: "Closed trailer", description: null, containerTypeIds: [] }
 const COPENHAGEN = webIdOf("project", copenhagen.id)
@@ -70,9 +71,9 @@ const resolve = resolverOver(state)
 
 const pageOf = (items: unknown[]) => json({ items, nextCursor: null })
 
-/** The module loaded over the six seeded lists, in the module's own order. */
+/** The module loaded over the seven seeded lists, in the module's own order. */
 async function loadedMaster() {
-  const { fetch, calls } = scripted([() => pageOf([residual, glass]), () => pageOf([bin240, igloo, unmeasured]), () => pageOf([weekly, monthly, onDemand, twiceWeekly]), () => pageOf([rearLoader, glassCrane, trailer]), () => pageOf([foodInGlass, hazardous]), () => pageOf([wornOut, stolen])])
+  const { fetch, calls } = scripted([() => pageOf([residual, glass]), () => pageOf([bin240, igloo, unmeasured]), () => pageOf([weekly, monthly, onDemand, twiceWeekly]), () => pageOf([rearLoader, glassCrane, trailer]), () => pageOf([foodInGlass, hazardous]), () => pageOf([wornOut, stolen]), () => pageOf([glassClear])])
   const result = await loadModule(clientOver(fetch), masterDataModule, { state, now: NOW })
   return { result, calls }
 }
@@ -82,11 +83,11 @@ describe("the master data module", () => {
     assert.ok(isServerBacked("configure", "master"))
   })
 
-  test("loads the six lists in one order — container types before the vehicle types that name them, the fractions before the contaminant codes, the decommission reasons last — and files every row under its own prefix", async () => {
+  test("loads the seven lists in one order — container types before the vehicle types that name them, the fractions before the contaminant codes and the grades sorted from them, the grades last — and files every row under its own prefix", async () => {
     const { result, calls } = await loadedMaster()
     assert.deepEqual(
       calls.map((call) => call.url),
-      ["http://api.test/waste-fractions?limit=200", "http://api.test/container-types?limit=200", "http://api.test/service-frequencies?limit=200", "http://api.test/vehicle-types?limit=200", "http://api.test/contaminant-codes?limit=200", "http://api.test/decommission-reasons?limit=200"],
+      ["http://api.test/waste-fractions?limit=200", "http://api.test/container-types?limit=200", "http://api.test/service-frequencies?limit=200", "http://api.test/vehicle-types?limit=200", "http://api.test/contaminant-codes?limit=200", "http://api.test/decommission-reasons?limit=200", "http://api.test/commodity-grades?limit=200"],
     )
     assert.deepEqual(result.records.map((record) => masterDataKindOf(record)), [
       "waste-fraction",
@@ -105,8 +106,9 @@ describe("the master data module", () => {
       "contaminant-code",
       "decommission-reason",
       "decommission-reason",
+      "commodity-grade",
     ])
-    assert.equal(result.records.length, 16)
+    assert.equal(result.records.length, 17)
     assert.equal(result.serverIds.get(`fraction-${residual.id}`), residual.id)
     const crane = result.records.find((record) => record.name === "Glass crane")
     assert.equal(crane?.facts["Container types"], "Igloo · 2,500 L", "a vehicle type names its container types by the rows loaded before it")
@@ -117,6 +119,9 @@ describe("the master data module", () => {
     // A decommission reason (O30 of #290): its code and whether it is still offered.
     const scrap = result.records.find((record) => record.name === "Stolen")
     assert.deepEqual([scrap?.id, scrap?.facts.Code, scrap?.facts.Status], [`decommission-reason-${stolen.id}`, "stolen", "Retired"])
+    // A grade (M25 of #293): its code and the fraction it is sorted from, named by the rows loaded before it.
+    const cullet = result.records.find((record) => record.name === "Clear glass cullet")
+    assert.deepEqual([cullet?.id, cullet?.facts.Code, cullet?.facts["Sorted from"]], [`commodity-grade-${glassClear.id}`, "glass-clear", "Glass"])
   })
 })
 
@@ -393,8 +398,8 @@ describe("a service frequency", () => {
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: "project-nowhere" }), context(resolve)), { path: "projectId", message: "Pick a project" })
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "", projectId: COPENHAGEN }), context(resolve)), { path: "name", message: "A service frequency needs a name" })
     assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "1.5" }), context(resolve)), { path: "weeksBetween", message: "Weeks between is a whole number, 1 or more" })
-    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "2" }), context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "an interval needs a rate")
-    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, collectionsPerWeek: "1", weeksBetween: "2", daysBetween: "3" }), context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "two intervals are two ways of saying the same thing")
+    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, weeksBetween: "2" }), context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "an interval needs a rate")
+    assert.deepEqual(serviceFrequencyAdapter.toCreateBody?.(made({ name: "Weekly", projectId: COPENHAGEN, collectionsPerWeek: "1", weeksBetween: "2", daysBetween: "3" }), context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "two intervals are two ways of saying the same thing")
   })
 
   test("a patch carries what moved, a cleared number as null, and holds the merged cadence to the rule; the project does not move", () => {
@@ -404,7 +409,7 @@ describe("a service frequency", () => {
     assert.deepEqual(body, { name: "Every 2 weeks", description: null, weeksBetween: 2 })
     assert.ok(ServiceFrequencyPatch.safeParse(body).success)
     const rateless: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, collectionsPerWeek: "" } }
-    assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, rateless, context(resolve)), { path: "collectionsPerWeek", message: ONE_CADENCE }, "dropping the rate strands the interval")
+    assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, rateless, context(resolve)), { path: "collectionsPerWeek", message: CADENCE_REFUSAL }, "dropping the rate strands the interval")
     const moved: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, projectId: "project-harbor" } }
     assert.deepEqual(serviceFrequencyAdapter.toPatchBody?.(record, moved, context(resolve)), { path: "projectId", message: "A service frequency stays in its project" })
     assert.equal(serviceFrequencyAdapter.toPatchBody?.(record, record, context(resolve)), null)

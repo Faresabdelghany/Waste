@@ -24,6 +24,37 @@ import type {
 } from "./business-form-types"
 import type { BusinessRecord, ModuleLocation } from "./business-modules"
 
+/** The field a refused submit is shown at: the first in error in the form's own order, so one below the fold is scrolled to rather than left unseen. */
+export function firstFieldInError(schema: Pick<BusinessFormSchema, "sections">, errors: Readonly<Record<string, string>>): string | undefined {
+  return schema.sections.flatMap((section) => section.fields).find((field) => errors[field.id] !== undefined)?.id
+}
+
+/**
+ * The label a refusal of a form's body names each field by: every field's
+ * label under its id, as a local refusal names it, and under each wire path
+ * `wire` maps to a field, as the API's refusal names it (`validTo` for the
+ * field the form spells as its last day). What an adapter gives as `labels`.
+ */
+export function formLabels(schema: Pick<BusinessFormSchema, "sections">, wire: Readonly<Record<string, string>> = {}): Readonly<Record<string, string>> {
+  const byId = Object.fromEntries(schema.sections.flatMap((section) => section.fields).map((field) => [field.id, field.label]))
+  const byWire = Object.entries(wire).flatMap(([path, fieldId]) => (byId[fieldId] === undefined ? [] : [[path, byId[fieldId]] as const]))
+  return { ...byId, ...Object.fromEntries(byWire) }
+}
+
+/** A create form's field as its edit shows it: the status a row starts in ("Initial status", "Initial state") is, once it exists, the status it has (#728). */
+export function asEditField(field: BusinessFormField): BusinessFormField {
+  return /^Initial (status|state)$/i.test(field.label) ? { ...field, label: "Status" } : field
+}
+
+/** Whether a date-order rule is broken: both ends given, the end before the start — or on it, unless `allowSame`. */
+export function dateOrderBreaks(rule: Extract<BusinessFormValidationRule, { type: "date-order" }>, values: BusinessFormValues): boolean {
+  const start = values[rule.startField]
+  const end = values[rule.endField]
+  if (typeof start !== "string" || typeof end !== "string" || !start || !end) return false
+  const [from, to] = [new Date(start).getTime(), new Date(end).getTime()]
+  return rule.allowSame ? to < from : to <= from
+}
+
 export function filledRuleBreaks(rule: Extract<BusinessFormValidationRule, { type: "filled" }>, shown: BusinessFormValues): readonly string[] {
   if (rule.when !== undefined) {
     const condition = shown[rule.when.fieldId]
@@ -159,3 +190,6 @@ export function deriveFormRecord(
 
   return { facts, relationRefs, contextValues, nameValue }
 }
+/** A created row's name where its form named none: the schema's pending name, else the kind and the minute it was made. */
+export const unnamedRecordName = (schema: Pick<BusinessFormSchema, "recordKind" | "pendingName">, now: number): string => schema.pendingName ?? `${schema.recordKind} · ${now}`
+

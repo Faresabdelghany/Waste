@@ -20,6 +20,7 @@ import { projectAdapter } from "../records/organisation"
 import { commandRecord, loaded, loadModule, rereadRecord, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { TICKET_NUMBER_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
@@ -136,7 +137,16 @@ describe("an alert", () => {
     assert.equal(done.facts["Resolution note"], "Modem restarted")
     assert.equal(done.submittedValues?.ticketId, t1001.id)
     const unloaded = recordFrom(alertAdapter, { ...stale, ticketId }, context(NOTHING_RESOLVED))
-    assert.equal(unloaded.facts.Ticket, `ticket-${ticketId}`, "an id chip until the tickets load")
+    assert.equal(unloaded.facts.Ticket, NAME_UNKNOWN, "no name, and never its id chip, where the tickets are not read (#720)")
+  })
+
+  test("leaves a subject the store does not hold out of the line under its title, its fact unnamed rather than an id chip (#720)", () => {
+    const routeId = "01a1859a-a61b-7656-afee-a7281010ac1a"
+    const old = recordFrom(alertAdapter, { ...stale, title: "RC-1000 has not started", routeId }, context())
+    assert.equal(old.context, "WH-24", "the vehicle it loaded, never `route-<uuid>` for a route older than the routes' window")
+    assert.equal(old.facts.Route, NAME_AWAITED)
+    const nothing = recordFrom(alertAdapter, { ...stale, routeId }, context(NOTHING_RESOLVED))
+    assert.equal(nothing.context, "", "nothing loaded: no id chips under the title")
   })
 
   test("is never edited: nothing but its commands changes it", async () => {

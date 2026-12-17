@@ -152,7 +152,7 @@ export const serviceAreaAdapter: ResourceAdapter<ServiceAreaResource, unknown, A
       description: area.boundaryText,
       facts: {
         Code: area.code,
-        Project: project.name ?? project.webId,
+        ...(project.name === undefined ? {} : { Project: project.name }),
         ...(holder === undefined ? {} : { "Service provider": holder.name }),
         "Planning areas": zones.map((zone) => zone.name).join(" · "),
         ...(fractionNames === "" ? {} : { "Waste fractions": fractionNames }),
@@ -263,7 +263,7 @@ export const assignmentAdapter: ResourceAdapter<ServiceAreaAssignment, Assignmen
     const areaWebId = area?.id ?? webIdOf(SERVICE_AREA_PREFIX, assignment.serviceAreaId)
     const code = area === undefined ? areaWebId : (typed(area, "areaCode") ?? area.name)
     const provider = referenced(context, PROVIDER_PREFIX, assignment.serviceProviderId)
-    const providerName = provider.name ?? provider.webId
+    const providerName = provider.label
     const project = referenced(context, "project", assignment.projectId)
     const lastDay = assignment.validTo === null ? undefined : lastDayIn(assignment.validTo)
     return {

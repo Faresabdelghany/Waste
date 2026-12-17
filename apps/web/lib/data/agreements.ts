@@ -25,11 +25,14 @@
 // chip — `product-<uuid>`, or the bare id — and `referencedId` is the one
 // reading of a chip.
 import { moduleAt } from "@/lib/modules/keys"
-import { ofKind } from "@/lib/records/fields"
+import { agreementTakesChanges } from "@waste/domain/registry/lifecycles"
+import { AGREEMENT_STATUSES } from "@waste/domain/registry/vocabulary"
+import { ofKind, statusToken } from "@/lib/records/fields"
 
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormSection, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { isPriceListRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "./commercial"
+import { NO_SERVED_PROPERTY, NO_SERVING_POINT, SERVED_PROPERTIES, SERVING_POINTS } from "./referable"
 
 /** Where the agreements live — the one seam callers resolve the module through. */
 export const AGREEMENTS_MODULE = moduleAt("customers.agreements")
@@ -51,6 +54,19 @@ export const PRICE_LIST_PREFIX = "price-list"
 export const isSubscriptionRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(SUBSCRIPTION_PREFIX, [SUBSCRIPTION_RECORD_KIND])
 
 export const isAgreementRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(AGREEMENT_PREFIX, [AGREEMENT_RECORD_KIND])
+
+/**
+ * Whether a row still takes the agreement's changes — its edit, its
+ * termination and a new subscription under it (#726): every row but an
+ * agreement whose status the domain says takes none, a cancelled one. A
+ * fixture's period readings (Expired, Terminated) are not the wire's
+ * statuses, and keep what they offered.
+ */
+export function takesAgreementChanges(record: Pick<BusinessRecord, "id" | "recordKind" | "status">): boolean {
+  if (!isAgreementRecord(record)) return true
+  const token = statusToken(record.status)
+  return !(AGREEMENT_STATUSES as readonly string[]).includes(token) || agreementTakesChanges(token)
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -142,8 +158,45 @@ export function agreementPriceListOptions(records: readonly BusinessRecord[], va
   return current === undefined || options.some((option) => option.value === current) ? options : [...options, { value: current, label: current }]
 }
 
-export function subscriptionProductOptions(records: readonly BusinessRecord[], values: BusinessFormValues): BusinessFormOption[] {
-  const project = valueOf(values, "projectId")
+/** The currency a project prices in, as the organisation's record carries it; undefined for a project the store does not hold or one read without it. */
+export function projectCurrencyOf(projects: readonly BusinessRecord[], projectId: string | undefined): string | undefined {
+  if (projectId === undefined) return undefined
+  const currency = projects.find((project) => project.id === projectId)?.submittedValues?.currency
+  return typeof currency === "string" && currency.trim() !== "" ? currency.trim() : undefined
+}
+
+/**
+ * What a change on the agreement form fills in elsewhere (#747): a project
+ * picked brings its own currency — an agreement is billed in its project's
+ * unless the person says otherwise — and a project or a currency changed
+ * lets a named price list go back to the project's default, since a list is
+ * one of the project's in the agreement's currency and the old one is
+ * neither.
+ */
+export function agreementFills(fieldId: string, values: BusinessFormValues, projects: readonly BusinessRecord[]): BusinessFormValues {
+  if (fieldId !== "projectId" && fieldId !== "currency") return {}
+  const currency = fieldId === "projectId" ? projectCurrencyOf(projects, valueOf(values, "projectId")) : undefined
+  const list = valueOf(values, "priceListId")
+  return {
+    ...(currency === undefined ? {} : { currency }),
+    ...(list !== undefined && list !== PROJECT_DEFAULT_LIST ? { priceListId: PROJECT_DEFAULT_LIST } : {}),
+  }
+}
+
+/**
+ * The project a subscription form's pickers offer rows of: the subscription
+ * form has no project field, so the dialog keeps none of the values it was
+ * opened with but its fields, and the project is the picked agreement's, as
+ * the API holds it — its product, its property and its point are refused
+ * from any other (#748).
+ */
+export function subscriptionProjectOf(values: BusinessFormValues, agreements: readonly BusinessRecord[]): string | undefined {
+  const agreementId = valueOf(values, "agreementId")
+  return valueOf(values, "projectId") ?? (agreementId === undefined ? undefined : agreements.find((record) => record.id === agreementId)?.projectIds?.[0])
+}
+
+export function subscriptionProductOptions(records: readonly BusinessRecord[], values: BusinessFormValues, agreements: readonly BusinessRecord[] = []): BusinessFormOption[] {
+  const project = subscriptionProjectOf(values, agreements)
   return records.filter((record) => project === undefined || !record.projectIds?.length || record.projectIds.includes(project)).map(optionOf)
 }
 
@@ -165,6 +218,8 @@ export const subscriptionFormSchema: BusinessFormSchema = {
   description: "One product delivered at one place under the agreement, for a period inside the agreement's.",
   submitLabel: "Add subscription",
   contextFieldIds: ["agreementId"],
+  // A refused create is told by this name, never by the minute it was made (#748).
+  pendingName: "The new subscription",
   sections: [
     {
       id: "subscription",
@@ -174,9 +229,9 @@ export const subscriptionFormSchema: BusinessFormSchema = {
         { id: "productId", label: "Product", type: "select", required: true, relation: PRODUCTS_MODULE, description: "Only an active product can be subscribed to." },
         // One place, its kind chosen first: the other kind's picker is hidden, and a hidden field is not submitted, so a pick is taken back by choosing the other kind.
         { id: "placeKind", label: "Delivered at", type: "select", required: true, defaultValue: "property", options: PLACE_KINDS, description: "A subscription is delivered at one place: a property or a shared collection point." },
-        // The places' modules by location: lib/data/properties.ts spells them, and imports this module.
-        { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties"), visibleWhen: { fieldId: "placeKind", equals: "property" }, requiredWhen: { fieldId: "placeKind", equals: "property" } },
-        { id: "sharedPointId", label: "Shared collection point", type: "select", relation: moduleAt("customers.shared"), visibleWhen: { fieldId: "placeKind", equals: "shared-point" }, requiredWhen: { fieldId: "placeKind", equals: "shared-point" } },
+        // The places of the agreement's project the API takes a new subscription at (#748): an active property, an open or restricted point.
+        { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: { fieldId: "placeKind", equals: "property" }, requiredWhen: { fieldId: "placeKind", equals: "property" } },
+        { id: "sharedPointId", label: "Shared collection point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: { fieldId: "placeKind", equals: "shared-point" }, requiredWhen: { fieldId: "placeKind", equals: "shared-point" } },
         { id: "quantity", label: "Quantity", type: "number", min: 1, defaultValue: "1" },
         { id: "validFrom", label: "Valid from", type: "date", required: true },
         { id: "validTo", label: "Valid to", type: "date", description: "The last day in force; blank while it runs. Inside the agreement's period." },

@@ -22,11 +22,21 @@
 // already done answers 200 without a write. A Service Provider's manager
 // reads its own settlements and their lines through the list, bounded by the
 // route.
+//
+// A closed settlement's statement (#291 C25) is `SettlementStatement`: the
+// document the provider is told, issued once per close by the worker's
+// consumer of `settlement-closed` under the company's self-billing series
+// (`SB-3`), with the settlement's lines and both parties frozen on it, since
+// a recalculation after a reopening replaces the lines and either party may
+// be renamed. A reopened settlement's statement stays, `superseded`; the next
+// close issues the next one.
+import { LABEL_IS_THE_NUMBER } from "@waste/domain/finance/invoices"
+import { settlementStatementLabel } from "@waste/domain/numbering"
 import { A_PERIOD_ENDS, PRICED_TOGETHER, pricedWhole } from "@waste/domain/finance/settlements"
 import { validityOrdered } from "@waste/domain/periods"
 import * as z from "zod"
 
-import { Currency } from "./codes"
+import { Country, Currency } from "./codes"
 import { IsoDate, IsoDateTime } from "./dates"
 import { SettlementEventKind, SettlementStatus } from "./finance"
 import { Id } from "./ids"
@@ -134,3 +144,59 @@ export const SettlementEventListQuery = PageRequest.extend({
   kind: SettlementEventKind.optional(),
 })
 export type SettlementEventListQuery = z.infer<typeof SettlementEventListQuery>
+
+/** One settled event as its statement froze it: the product's invoice name, its day, and the amounts the settlement priced it at. */
+export const SettlementStatementLine = z.object({
+  billableEventId: Id,
+  description: z.string(),
+  serviceDate: IsoDate,
+  quantity: PositiveInt,
+  unitPriceMinor: NonNegativeMinor,
+  /** Negative on a reversal's line. */
+  netMinor: Minor,
+  /** A reversal gives back an earlier event's amount. */
+  reversal: z.boolean(),
+  /** A weight charge's kilograms; null for any other event. */
+  weightKg: PositiveInt.nullable(),
+})
+export type SettlementStatementLine = z.infer<typeof SettlementStatementLine>
+
+/** The parties as they stood when the statement was issued: the provider who supplied the work, the company that issued the statement on its behalf, and the award. */
+export const SettlementStatementParties = z.object({
+  provider: z.object({ legalName: z.string(), registrationNumber: z.string(), country: Country }),
+  company: z.object({ legalName: z.string(), registrationNumber: z.string(), vatNumber: z.string().nullable(), postalAddress: z.string().nullable() }),
+  serviceArea: z.object({ code: z.string(), name: z.string() }),
+})
+export type SettlementStatementParties = z.infer<typeof SettlementStatementParties>
+
+const statementLabelIsTheNumber = { message: LABEL_IS_THE_NUMBER, path: ["label"] }
+
+/** A closed settlement's statement, as issued and never changed. */
+export const SettlementStatement = z
+  .object({
+    ...recorded,
+    projectId: Id,
+    settlementId: Id,
+    /** The company's self-billing series, unbroken. */
+    number: PositiveInt,
+    /** `SB-3`: the number under the series' prefix. */
+    label: z.string(),
+    /** The day the settlement was closed, on its project's clock. */
+    issuedOn: IsoDate,
+    /** The period's first and last day, both inside it. */
+    periodFrom: IsoDate,
+    periodTo: IsoDate,
+    currency: Currency,
+    lineCount: NonNegativeInt,
+    netMinor: Minor,
+    /** Who closed the settlement. */
+    closedBy: Id,
+    /** The `settlement-closed` event it was issued from. */
+    sourceEventId: Id,
+    /** The settlement was reopened after this close: a later statement, or none yet, is the one that stands. */
+    superseded: z.boolean(),
+    parties: SettlementStatementParties,
+    lines: z.array(SettlementStatementLine),
+  })
+  .refine((statement) => statement.label === settlementStatementLabel(statement.number), statementLabelIsTheNumber)
+export type SettlementStatement = z.infer<typeof SettlementStatement>

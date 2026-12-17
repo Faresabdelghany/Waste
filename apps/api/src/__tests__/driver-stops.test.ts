@@ -10,7 +10,7 @@ import { Route } from "@waste/contracts/routes"
 import { Unload } from "@waste/contracts/unloads"
 import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { unloadingStationFraction } from "@waste/db/schema/places"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { ticket as ticketTable } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
 import {
@@ -22,10 +22,12 @@ import {
   OCCURRED_AT_SKEW_MS,
   RECORDED_AFTER_IT_HAPPENED,
   recordedTooLate,
+  stationNotReceiving,
 } from "@waste/domain/execution/commands"
 import { alreadyDecided, notActive } from "@waste/domain/execution/transitions"
 import { NET_IS_GROSS_LESS_TARE } from "@waste/domain/execution/unloads"
 import type { DriverCommandKind } from "@waste/domain/execution/vocabulary"
+import type { UnloadingStationStatus } from "@waste/domain/resources/vocabulary"
 import { objectKeyOf, PROOF_KEY_SHAPE } from "@waste/domain/storage-objects"
 import { and, asc, eq, inArray } from "drizzle-orm"
 
@@ -215,6 +217,47 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(theirFraction.errors, [{ path: "body.wasteFractionId", message: NOT_A_FRACTION }])
       const weights = await rejected(envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 60, grossKg: 100, tareKg: 50 }, { occurredAt: at("11:01") }), 400, "The request body is invalid")
       assert.deepEqual(weights.errors, [{ path: "body.netKg", message: NET_IS_GROSS_LESS_TARE }])
+    })
+
+    test("record-unload refuses a station that receives no load, a draft or a closed one, after its 400s (#759)", async () => {
+      const route = await minted()
+      await started(route)
+      const setStation = (status: UnloadingStationStatus) =>
+        withCompany(pool.db, a.companyId, (tx) => tx.update(unloadingStation).set({ status }).where(and(eq(unloadingStation.companyId, a.companyId), eq(unloadingStation.id, fleet.stations.amager.id))))
+      const tip = (minute: string, extra: Record<string, unknown> = {}) =>
+        envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 100, ...extra }, { occurredAt: at(`11:${minute}`) })
+      try {
+        for (const [minute, status] of [["01", "closed"], ["02", "draft"]] as const) {
+          await setStation(status)
+          await rejected(tip(minute), 409, stationNotReceiving("ARC Amager Bakke", status))
+        }
+        await rejected(tip("03", { wasteFractionId: theirFixtures.residual.id }), 400, NOT_A_FRACTION)
+        await setStation("seasonal")
+        valueOf(await applied(tip("04")), "unload", Unload)
+      } finally {
+        await setStation("active")
+      }
+    })
+
+    test("record-unload refuses a station that serves another project, after its 400s and its status; one naming none serves every project (#759)", async () => {
+      const route = await minted()
+      await started(route)
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, fleet.stations.amager.id)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: fleet.stations.amager.id, projectId })))
+        })
+      const tip = (minute: string, extra: Record<string, unknown> = {}) =>
+        envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 100, ...extra }, { occurredAt: at(`12:${minute}`) })
+      try {
+        await serves([a.projects.harbor.id])
+        await rejected(tip("01"), 409, `ARC Amager Bakke doesn't serve ${a.projects.copenhagen.name}; an unload is recorded at a station that serves the route's project`)
+        await rejected(tip("02", { wasteFractionId: theirFixtures.residual.id }), 400, NOT_A_FRACTION)
+        await serves([a.projects.harbor.id, a.projects.copenhagen.id])
+        valueOf(await applied(tip("03")), "unload", Unload)
+      } finally {
+        await serves([])
+      }
     })
 
     test("a load the station does not take is recorded all the same, and the office is told in an internal task in the station's sentence; a refused load and a taken one tell nothing (O9 of #290)", async () => {

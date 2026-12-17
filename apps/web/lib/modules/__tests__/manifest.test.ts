@@ -4,6 +4,7 @@ import { describe, test } from "node:test"
 import { MODULE_KEYS, WORKSPACE_KEYS } from "@waste/domain/access/modules"
 
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
+import { statusLabel } from "@/lib/records/fields"
 
 import { CONTROL_CENTER, MODULES, WORKSPACES, moduleAt, moduleSpecOf, moduleSpecOfKey, pageModuleIds } from "../manifest"
 import { PROVIDER_PAGES, PROVIDER_WORKSPACE_PATH } from "../provider-pages"
@@ -55,7 +56,7 @@ describe("the module manifest", () => {
 describe("a workspace's page", () => {
   test("shows its tabs and its More, in the manifest's order, and nothing shown elsewhere", () => {
     assert.deepEqual(pageModuleIds("operate"), ["tickets", "bulky-bookings", "exceptions", "site-visits", "scale-house", "inspections"])
-    assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "shared", "contacts", "agreements", "applications", "site-access", "right-sizing"])
+    assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "shared", "contacts", "agreements", "applications", "site-access", "right-sizing", "sales"])
     assert.deepEqual(pageModuleIds("service-providers"), ["service-providers", "service-areas", "activities"])
     assert.deepEqual(pageModuleIds("route-studio"), Object.keys(WORKSPACES["route-studio"].modules), "every Route Studio module is on its page")
   })
@@ -126,5 +127,14 @@ describe("a module's own rules", () => {
       "service-providers.service-provider-workspace",
       "service-providers.service-providers",
     ])
+  })
+})
+
+describe("a billing run's lifecycle", () => {
+  test("is the way a run is read, Requested then Completed, with Failed off it and so never shown after Completed", () => {
+    const lifecycle = moduleSpecOfKey("commercial.billing")?.lifecycle
+    assert.deepEqual(lifecycle, ["Requested", "Completed"])
+    assert.deepEqual(lifecycle, ["requested", "completed"].map(statusLabel), "the labels the adapter reads a run's status as")
+    assert.ok(!lifecycle?.includes(statusLabel("failed")))
   })
 })

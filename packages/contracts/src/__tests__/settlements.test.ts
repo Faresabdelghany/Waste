@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import { LABEL_IS_THE_NUMBER } from "@waste/domain/finance/invoices"
 import { A_PERIOD_ENDS, PRICED_TOGETHER, pricedWhole } from "@waste/domain/finance/settlements"
 import { ENDS_AFTER_IT_STARTS } from "@waste/domain/periods"
 
-import { Settlement, SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementLine, SettlementListQuery, SettlementReopen } from "../settlements"
+import { Settlement, SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementLine, SettlementListQuery, SettlementReopen, SettlementStatement } from "../settlements"
 import { refusal, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -127,5 +128,43 @@ describe("the list queries", () => {
     assert.deepEqual(SettlementEventListQuery.parse({}), { limit: 50 })
     assert.deepEqual(SettlementEventListQuery.parse({ kind: "reopened", limit: "5" }), { limit: 5, kind: "reopened" })
     assert.equal("projectId" in SettlementEventListQuery.shape, false)
+  })
+})
+
+describe("SettlementStatement (#291 C25)", () => {
+  const statement = {
+    id: THIRD,
+    recordedAt: WHEN,
+    projectId: OTHER,
+    settlementId: ID,
+    number: 3,
+    label: "SB-3",
+    issuedOn: "2026-11-02",
+    periodFrom: "2026-10-01",
+    periodTo: "2026-10-31",
+    currency: "DKK",
+    lineCount: 2,
+    netMinor: 0,
+    closedBy: OTHER,
+    sourceEventId: ID,
+    superseded: false,
+    parties: {
+      provider: { legalName: "NordRen ApS", registrationNumber: "31415926", country: "DK" },
+      company: { legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, postalAddress: null },
+      serviceArea: { code: "CA-Ø-2", name: "Østerbro" },
+    },
+    lines: [
+      { billableEventId: THIRD, description: "Restaffald 240 L", serviceDate: "2026-10-05", quantity: 1, unitPriceMinor: 5_000, netMinor: 5_000, reversal: false, weightKg: null },
+      { billableEventId: OTHER, description: "Restaffald 240 L", serviceDate: "2026-10-05", quantity: 1, unitPriceMinor: 5_000, netMinor: -5_000, reversal: true, weightKg: null },
+    ],
+  }
+
+  test("is the statement as issued: its number under the self-billing prefix, the close's day, the period's two days inside it, the totals and what was frozen", () => {
+    assert.deepEqual(SettlementStatement.parse(statement), statement)
+  })
+
+  test("holds the label to the number, as an invoice's is", () => {
+    assert.deepEqual(refusal(SettlementStatement.safeParse({ ...statement, label: "SB-4" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
+    assert.deepEqual(refusal(SettlementStatement.safeParse({ ...statement, label: "INV-3" })).map((issue) => issue.path), ["label"])
   })
 })

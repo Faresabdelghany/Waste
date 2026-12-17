@@ -4,15 +4,16 @@
 // reads it open, partially paid, paid or — past its due day with anything
 // owed — overdue; credited in full, or of no net to pay, it owes nothing.
 // Money paid beyond what an invoice owes stays unallocated, a credit on the
-// customer's balance (refunds are not here).
+// customer's balance, which a refund pays back (./refunds.ts, #429).
 //
 // A bank statement comes as our own CSV — `booked_on`, `amount`, `currency`,
 // `reference`, `text` — a day, a decimal amount with a comma or a point
 // before its decimals, the currency's code, the reference the payer gave and
-// the bank's text. Its incoming lines become payments and its outgoing ones
-// are skipped. Each line carries a key of what it says and how many identical
-// lines came before it in the file, so a file imported twice adds nothing
-// while two equal transfers on one day stay two. ISO 20022's CAMT.053 is the
+// the bank's text. Its incoming lines become payments; its outgoing ones,
+// negative, are read too, since one may pay a refund out (#429), and a line
+// of nothing is refused. Each line carries a key of what it says and how many
+// identical lines came before it in the file, so a file imported twice adds
+// nothing while two equal transfers on one day stay two. ISO 20022's CAMT.053 is the
 // standard a bank's own export maps onto later.
 //
 // A line is matched to an invoice by the invoice's frozen FIK reference (#291
@@ -78,18 +79,25 @@ export const BANK_TEXT_MAX = 500
 /** What an allocation of nothing is told: an allocation moves money, and one is undone by its reversal. */
 export const ALLOCATION_MOVES_MONEY = "an allocation moves money: undo one by its reversal"
 
-/** What became of a bank line: matched to an invoice, unmatched, or one a statement already brought. A reading, never a column. */
-export const BANK_LINE_OUTCOMES = ["matched", "unmatched", "duplicate"] as const
+/**
+ * What became of a bank line, a reading, never a column: matched — an
+ * incoming line to an invoice, an outgoing one to the refund it pays out —
+ * unmatched, an incoming line landing as a payment nobody's matched yet, a
+ * line a statement already brought, or skipped, an outgoing line naming no
+ * refund, which is the company's own business and written nowhere (#429).
+ */
+export const BANK_LINE_OUTCOMES = ["matched", "unmatched", "duplicate", "skipped"] as const
 export type BankLineOutcome = (typeof BANK_LINE_OUTCOMES)[number]
 
-/** What a line of a customer's statement is: a document that raises the balance or lowers it, or a payment. A reading, never a column. */
-export const STATEMENT_LINE_KINDS = ["invoice", "credit-note", "payment"] as const
+/** What a line of a customer's statement is: a document that raises the balance or lowers it, a payment, or a refund that pays a credit back (#429). A reading, never a column. */
+export const STATEMENT_LINE_KINDS = ["invoice", "credit-note", "payment", "refund"] as const
 export type StatementLineKind = (typeof STATEMENT_LINE_KINDS)[number]
 
 export type BankLine = {
   /** The file's row the line was read from, the header row 1. */
   row: number
   bookedOn: string
+  /** Positive for money in, negative for money out. */
   amountMinor: number
   currency: string
   reference: string
@@ -101,11 +109,13 @@ export type BankLine = {
 }
 
 export type BankFile = {
+  /** Every line read, incoming and outgoing, in the file's order. */
   lines: BankLine[]
-  /** A line that is no incoming payment, by its row: an outgoing one. */
-  skipped: { row: number; reason: "outgoing" }[]
   refusals: { row: number; message: string }[]
 }
+
+/** What a line of nothing is told: a statement's line moves money in or out. */
+export const LINE_MOVES_MONEY = "amount is not zero: a line moves money in or out"
 
 /** The longest text a line's key keeps: enough to tell lines apart, short enough to index. */
 const KEY_TEXT_MAX = 200
@@ -122,10 +132,10 @@ const isDay = (text: string): boolean => {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
-/** A bank statement file read: its incoming lines, its outgoing ones skipped, and every line it cannot read refused by its row. */
+/** A bank statement file read: its lines, money in and money out, and every line it cannot read refused by its row. */
 export function bankFileOf(text: string): BankFile {
   const [header, ...records] = csvRecords(text)
-  const file: BankFile = { lines: [], skipped: [], refusals: [] }
+  const file: BankFile = { lines: [], refusals: [] }
   const named = header?.fields.map((field) => field.trim().toLowerCase()) ?? []
   if (named.join(",") !== BANK_FILE_COLUMNS.join(",")) {
     file.refusals.push({ row: header?.row ?? 1, message: `The header is ${BANK_FILE_COLUMNS.join(", ")}` })
@@ -147,8 +157,8 @@ export function bankFileOf(text: string): BankFile {
       file.refusals.push({ row, message: "amount is a number with a comma or a point before the decimals, as 1234,50" })
       continue
     }
-    if (amountMinor <= 0) {
-      file.skipped.push({ row, reason: "outgoing" })
+    if (amountMinor === 0) {
+      file.refusals.push({ row, message: LINE_MOVES_MONEY })
       continue
     }
     const said = { bookedOn, amountMinor, currency, reference, text: lineText }
@@ -183,8 +193,9 @@ const DOCUMENT_LABELS = new RegExp(`\\b(?:${NUMBER_PREFIXES.invoice}|${NUMBER_PR
 /** The document labels a bank's text names, each once: `INV-26007188`, `CN-26007189`. */
 export const bankLineLabels = (text: string): string[] => [...new Set(text.match(DOCUMENT_LABELS) ?? [])]
 
-/** The invoice a line pays and how much of it, or null where none is certain: by reference first, then by the one label its text names. */
+/** The invoice an incoming line pays and how much of it, or null where none is certain: by reference first, then by the one label its text names. */
 export function matchBankLine(line: Pick<BankLine, "amountMinor" | "currency" | "reference" | "text">, invoices: readonly OpenInvoice[]): BankMatch | null {
+  if (line.amountMinor <= 0) return null
   const payable = invoices.filter((invoice) => invoice.currency === line.currency)
   const allocate = (invoice: OpenInvoice, by: BankMatch["by"]): BankMatch | null =>
     invoice.outstandingMinor > 0 ? { invoiceId: invoice.id, amountMinor: Math.min(line.amountMinor, invoice.outstandingMinor), by } : null

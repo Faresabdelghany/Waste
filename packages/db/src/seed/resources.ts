@@ -28,7 +28,15 @@
 //   the fractions of its Fractions fact, Residual and mixed, onto the seeded
 //   `residual` and `mixed`; its "Closes 17:00" is half of the both-or-neither
 //   pair and is left out, as is its facility contract FAC-2026-12, which has
-//   no column.
+//   no column. Prøvestenen Transfer Station is no fixture's: it is the demo's
+//   one Transfer Station (M17 of #293), the company's own, weighing what is
+//   tipped and holding the recyclables a bale is pressed from — paper,
+//   cardboard, plastic and metal — so the office has a station to press
+//   Bales at (M25); seed-only content, as WH-T12's plate is. The projects a
+//   station serves (#759) are no fixture's either: ARC Amager names none and
+//   so serves every project, Cairo's included, as it did before the link;
+//   Prøvestenen, a Copenhagen yard, serves Copenhagen Central and Harbor
+//   Commercial, so a Cairo route is never offered it.
 //
 //   Vehicles. A fixture's name is its callsign and its plate (`WH-24 · CN 42
 //   018`), its context its type, tonnage and base (`Rear loader 18 t ·
@@ -42,8 +50,8 @@
 //   every vehicle is `active`. The required licence class is the typed one,
 //   and the fuel its Fuel fact. The trailer's fixture names its callsign and
 //   its body (`WH-T12 · Closed trailer`) and no plate, and a registration is
-//   required: `TR 12 012` is invented here, seed-only content and the one
-//   invented value of this file. One compartment per powered vehicle, at
+//   required: `TR 12 012` is invented here, seed-only content and, with the
+//   transfer station above, the one invented value of this file. One compartment per powered vehicle, at
 //   position 1 with no name, carrying the fractions of its Fractions fact on
 //   the seeded fractions (`Residual · mixed` is `residual` and `mixed`); no
 //   fixture says what a compartment holds, so its capacities are null. The
@@ -81,7 +89,7 @@ import { CONTAINER_VEHICLE_COMPATIBILITY, STOP_MATCH_VEHICLE_TYPES } from "@wast
 import type { Tx } from "../client"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "../schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
-import { depot, unloadingStation, unloadingStationFraction, warehouse } from "../schema/places"
+import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "../schema/places"
 import { DEMO_COMPANY_ID, DEMO_PROJECT_IDS, DEMO_SERVICE_PROVIDER_IDS, DEMO_USER_IDS, keyed, required } from "./ids"
 import { CONTAINER_TYPE_KEYS, REGISTRY_IDS } from "./registry"
 import { replaceSets, upsertOwned } from "./upsert"
@@ -128,9 +136,11 @@ const WAREHOUSES: readonly WarehouseSpec[] = [
   { key: "warehouse-harbor", project: "harbor", name: "Harbor Satellite Warehouse", address: "Dock 2, Harbor Commercial", depot: null },
 ]
 
-type StationSpec = { key: string; name: string; address: string; location: Point; ownership: UnloadingStationOwnership; weighbridge: boolean; fractions: readonly string[] }
+type StationSpec = { key: string; name: string; address: string; location: Point; ownership: UnloadingStationOwnership; weighbridge: boolean; transfer: boolean; fractions: readonly string[]; projects: readonly (keyof typeof DEMO_PROJECT_IDS)[] }
 const STATIONS: readonly StationSpec[] = [
-  { key: "station-arc", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", weighbridge: true, fractions: ["residual", "mixed"] },
+  { key: "station-arc", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", weighbridge: true, transfer: false, fractions: ["residual", "mixed"], projects: [] },
+  // Invented: the demo's transfer station, where bales are pressed.
+  { key: "station-provestenen", name: "Prøvestenen Transfer Station", address: "Prøvestensbroen 1, 2300 København S", location: at(12.6233, 55.6873), ownership: "company", weighbridge: true, transfer: true, fractions: ["paper", "cardboard", "plastic", "metal"], projects: ["copenhagen", "harbor"] },
 ]
 
 type VehicleSpec = {
@@ -188,6 +198,8 @@ export type ResourcesIds = {
   unloadingStations: Readonly<Record<string, string>>
   /** `<station>:<waste fraction key>` */
   unloadingStationFractions: Readonly<Record<string, string>>
+  /** `<station>:<project key>` */
+  unloadingStationProjects: Readonly<Record<string, string>>
   vehicles: Readonly<Record<string, string>>
   /** `<vehicle>:<position>` */
   vehicleCompartments: Readonly<Record<string, string>>
@@ -203,6 +215,7 @@ type ResourcesRows = {
   warehouses: (typeof warehouse.$inferInsert)[]
   unloadingStations: (typeof unloadingStation.$inferInsert)[]
   unloadingStationFractions: (typeof unloadingStationFraction.$inferInsert)[]
+  unloadingStationProjects: (typeof unloadingStationProject.$inferInsert)[]
   vehicles: (typeof vehicle.$inferInsert)[]
   vehicleCompartments: (typeof vehicleCompartment.$inferInsert)[]
   vehicleCompartmentFractions: (typeof vehicleCompartmentFraction.$inferInsert)[]
@@ -227,6 +240,9 @@ function build(): { ids: ResourcesIds; rows: ResourcesRows } {
   const stationFractions = STATIONS.flatMap((spec) => spec.fractions.map((fraction) => ({ station: spec.key, fraction })))
   const stationFractionKey = (entry: (typeof stationFractions)[number]): string => `${entry.station}:${entry.fraction}`
   const stationFractionIds = keyed(stationFractions, stationFractionKey, "unloadingStationFraction")
+  const stationProjects = STATIONS.flatMap((spec) => spec.projects.map((project) => ({ station: spec.key, project })))
+  const stationProjectKey = (entry: (typeof stationProjects)[number]): string => `${entry.station}:${entry.project}`
+  const stationProjectIds = keyed(stationProjects, stationProjectKey, "unloadingStationProject")
   const depotId = (key: string) => required(depotIds, key, "depot")
   const wasteFractionId = (key: string) => required(REGISTRY_IDS.wasteFractions, key, "waste fraction")
   const vehicleIds = keyed(VEHICLES, (spec) => spec.key, "vehicle")
@@ -248,6 +264,7 @@ function build(): { ids: ResourcesIds; rows: ResourcesRows } {
       warehouses: warehouseIds,
       unloadingStations: stationIds,
       unloadingStationFractions: stationFractionIds,
+      unloadingStationProjects: stationProjectIds,
       vehicles: vehicleIds,
       vehicleCompartments: compartmentIds,
       vehicleCompartmentFractions: compartmentFractionIds,
@@ -301,6 +318,7 @@ function build(): { ids: ResourcesIds; rows: ResourcesRows } {
         opensAt: null,
         closesAt: null,
         weighbridge: spec.weighbridge,
+        transfer: spec.transfer,
         status: "active",
         notes: null,
       })),
@@ -309,6 +327,12 @@ function build(): { ids: ResourcesIds; rows: ResourcesRows } {
         companyId: COMPANY_ID,
         unloadingStationId: required(stationIds, entry.station, "unloading station"),
         wasteFractionId: wasteFractionId(entry.fraction),
+      })),
+      unloadingStationProjects: stationProjects.map((entry) => ({
+        id: required(stationProjectIds, stationProjectKey(entry), "station project"),
+        companyId: COMPANY_ID,
+        unloadingStationId: required(stationIds, entry.station, "unloading station"),
+        projectId: DEMO_PROJECT_IDS[entry.project],
       })),
       vehicles: VEHICLES.map((spec) => ({
         id: vehicleId(spec.key),
@@ -410,6 +434,7 @@ export async function applyResources(tx: Tx): Promise<number> {
     unloadingStation.opensAt,
     unloadingStation.closesAt,
     unloadingStation.weighbridge,
+    unloadingStation.transfer,
     unloadingStation.status,
     unloadingStation.notes,
   ])
@@ -419,6 +444,14 @@ export async function applyResources(tx: Tx): Promise<number> {
     parents: Object.values(RESOURCES_IDS.unloadingStations),
     rows: rows.unloadingStationFractions,
     compared: [unloadingStationFraction.wasteFractionId],
+  })
+  // The projects a station serves, a set the API replaces whole; a station with none serves every project.
+  changed += await replaceSets(tx, {
+    table: unloadingStationProject,
+    of: unloadingStationProject.unloadingStationId,
+    parents: Object.values(RESOURCES_IDS.unloadingStations),
+    rows: rows.unloadingStationProjects,
+    compared: [unloadingStationProject.projectId],
   })
   changed += await upsertOwned(tx, vehicle, rows.vehicles, [
     vehicle.registration,

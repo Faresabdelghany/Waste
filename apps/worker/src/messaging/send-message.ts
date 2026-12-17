@@ -22,6 +22,9 @@
 // log-only sender makes that harmless today. A provider with an idempotency
 // key takes the message's id as it (`OutgoingMessage.id`).
 //
+// A message an invoice delivery queued carries the document as a PDF
+// (#291 C16, attachments.ts), rendered only if the provider asks for it.
+//
 // Every write is `wms_api`'s under `withCompany`, fenced like a request's.
 import type { Tx } from "@waste/db/client"
 import { SEND_MESSAGE_QUEUE, type SendMessageData } from "@waste/db/commands/messaging"
@@ -33,6 +36,7 @@ import { needsConsent } from "@waste/domain/messaging/template"
 import { and, eq, sql } from "drizzle-orm"
 
 import { defineJob, type JobContext } from "../runtime/definition"
+import { attachmentsOf } from "./attachments"
 import type { MessagingDoor } from "./provider"
 
 /** The tries a message gets: the first and pg-boss's two retries. */
@@ -70,13 +74,14 @@ export async function sendMessage(data: SendMessageData, context: Pick<JobContex
       return { kind: "withheld" as const }
     }
     const [counted] = await tx.update(message).set({ attempts: sql`${message.attempts} + 1` }).where(fence()).returning({ attempts: message.attempts })
-    return { kind: "attempt" as const, row, attempts: counted.attempts }
+    const attachments = await attachmentsOf(tx, context.api.db, data.companyId, data.messageId)
+    return { kind: "attempt" as const, row, attempts: counted.attempts, attachments }
   })
   if (begun.kind !== "attempt") return begun.kind
 
-  const { row, attempts } = begun
+  const { row, attempts, attachments } = begun
   try {
-    const receipt = await provider.send({ id: data.messageId, channel: row.channel, to: row.recipient, subject: row.subject, body: row.body })
+    const receipt = await provider.send({ id: data.messageId, channel: row.channel, to: row.recipient, subject: row.subject, body: row.body, attachments })
     await withCompany(context.api.db, data.companyId, (tx) =>
       tx.update(message).set({ status: "sent", provider: provider.name, providerMessageId: receipt.providerMessageId, sentAt: context.now(), reason: null }).where(fence()),
     )

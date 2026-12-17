@@ -13,15 +13,18 @@ import { StopEvidence, Ticket, TicketAssign, TicketComment, TicketComplete, Tick
 import { getModuleDefinition, type BusinessRecord } from "../../data/business-modules"
 import { defaultFactColumns } from "../../data/business-view-kinds"
 import { NO_ONE } from "../../data/properties"
-import { replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
+import { A_POINT } from "../../data/ticket-location"
+import { DUE_BEFORE_OCCURRED, replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
-import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
+import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
 import { ASSIGNEE_ACCOUNT_KEY, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
+import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
@@ -45,7 +48,7 @@ const rc1042 = row(`route-${routeId}`, "RC-1042", "Route")
 const rc1040 = row(`route-${endedRouteId}`, "RC-1040", "Route")
 const bin = row(`asset-${containerId}`, "BIN-82014", "Container")
 // An organisation is `company-<uuid>`, as the registry's adapter makes it.
-const housing = row(`company-${customerId}`, "Østerbro Housing", "Contact or Customer Organization")
+const housing = row(`company-${customerId}`, "Østerbro Housing", "Customer")
 const strandboulevarden = row(`property-${propertyId}`, "Strandboulevarden 52", "Property")
 const serverIdsOf = (records: readonly BusinessRecord[], ids: readonly string[]) => new Map(records.map((record, index) => [record.id, ids[index]]))
 const state: ServerRecordsState = new Map([
@@ -91,7 +94,7 @@ const missed: Ticket = {
   chargeProductId: null,
   closedAt: null,
   bookedRouteId: null,
-  bookedPickupId: null, countedBy: null,
+  bookedPickupId: null, location: null, countedBy: null,
 }
 
 const record = recordFrom(ticketAdapter, missed, context())
@@ -132,6 +135,16 @@ describe("a ticket", () => {
     assert.equal(sla({ dueAt: null }), "No due date")
   })
 
+  test("names what a role reads no module of by the names the API answered it with, and a row the store holds by its own (QA of the Pilot's demo)", () => {
+    const answered = { ...missed, assigneeUserAccountId: oliviaId, links: { ...missed.links, routeId, containerId }, names: { [oliviaId]: "Olivia L.", [routeId]: "RC-1042", [containerId]: "BIN-82014" } }
+    const asCustomerService = recordFrom(ticketAdapter, answered, context(NOTHING_RESOLVED))
+    assert.equal(asCustomerService.owner, "Olivia L.", "Customer Service reads no users: the API's name, never `user-…`")
+    assert.equal(asCustomerService.facts.Container, "BIN-82014", "nor containers: the API's label, never `asset-…`")
+    assert.equal(asCustomerService.facts.Route, "RC-1042")
+    assert.equal(recordFrom(ticketAdapter, answered, context()).owner, "Olivia Larsen", "a row the store holds is named as the store holds it")
+    assert.equal(recordFrom(ticketAdapter, { ...missed, assigneeUserAccountId: oliviaId }, context(NOTHING_RESOLVED)).owner, NAME_UNKNOWN, "an outbox event's ticket names nothing, and no id chip either (#720)")
+  })
+
   test("is the record the list and the details read: its subject the name, its label the number fact, the wire's facts alone", () => {
     assert.equal(record.id, `ticket-${missed.id}`)
     assert.equal(record.name, "Missed collection at Adelgade 12")
@@ -154,7 +167,7 @@ describe("a ticket", () => {
       SLA: "On track",
       Project: "Copenhagen Central",
       Route: "RC-1042",
-      Pickup: `pickup-${pickupId}`,
+      Pickup: NAME_AWAITED,
       Container: "BIN-82014",
     })
     assert.ok(!("Type" in record.facts), "a ticket the outbox took before the types (#545 of #544) names none")
@@ -170,6 +183,7 @@ describe("a ticket", () => {
       priority: "high",
       source: "driver-app",
       status: "open",
+      location: "",
       occurredAt: "2026-10-01T07:31",
       dueAt: "2026-10-01T14:00",
       assigneeUserAccountId: "",
@@ -200,7 +214,7 @@ describe("a ticket", () => {
     const named = recordFrom(ticketAdapter, { ...missed, source: "office", links: { ...NO_LINKS, customerId, propertyId } }, context())
     assert.equal(named.context, "Østerbro Housing · Strandboulevarden 52")
     const unloaded = recordFrom(ticketAdapter, { ...missed, links: { ...NO_LINKS, customerId, propertyId } }, context(NOTHING_RESOLVED))
-    assert.equal(unloaded.context, `customer-${customerId} · property-${propertyId}`, "by id chip until their modules load")
+    assert.equal(unloaded.context, `${NAME_UNKNOWN} · ${NAME_UNKNOWN}`, "unnamed, never by id chip, until their modules load (#720)")
   })
 
   test("carries no fact headed as the table's title column, so one column is headed Ticket (#253)", () => {
@@ -213,11 +227,11 @@ describe("a ticket", () => {
     assert.ok(!seeded.includes(entityLabel))
   })
 
-  test("names its links and its assignee by id chip until their modules load", () => {
+  test("keeps its links and its assignee by id until their modules load, and names none of them by it (#720)", () => {
     const assigned = recordFrom(ticketAdapter, { ...missed, assigneeUserAccountId: oliviaId }, context(NOTHING_RESOLVED))
-    assert.equal(assigned.facts.Route, `route-${routeId}`)
-    assert.equal(assigned.facts.Container, `asset-${containerId}`)
-    assert.equal(assigned.owner, `user-${oliviaId}`)
+    assert.equal(assigned.facts.Route, NAME_UNKNOWN)
+    assert.equal(assigned.facts.Container, NAME_UNKNOWN)
+    assert.equal(assigned.owner, NAME_UNKNOWN)
     assert.equal(assigned.submittedValues?.routeId, `route-${routeId}`)
     assert.equal(assigned.submittedValues?.assigneeUserAccountId, `user-${oliviaId}`)
     assert.equal(assigned.submittedValues?.[ASSIGNEE_ACCOUNT_KEY], oliviaId, "the server id \"Mine\" compares with")
@@ -231,23 +245,31 @@ describe("a ticket", () => {
     assert.equal(completed.facts["Re-collection route"], "RC-1042")
     assert.equal(completed.facts.Closed, "2026-10-01 11:00")
     assert.equal(completed.submittedValues?.recollectionRouteId, rc1042.id)
-    // The stop the office added for it, where the completion named one (#111): by its id chip until the stops load.
+    // The stop the office added for it, where the completion named one (#111): "…" until the stops load, never its id chip.
     const onItsStop = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "recollected", recollectionRouteId: routeId, recollectionPickupId: pickupId, closedAt: "2026-10-01T09:00:00.000Z" }, context())
-    assert.equal(onItsStop.facts["Re-collection stop"], `pickup-${pickupId}`)
+    assert.equal(onItsStop.facts["Re-collection stop"], NAME_AWAITED)
     assert.equal(onItsStop.submittedValues?.recollectionPickupId, `pickup-${pickupId}`)
     assert.equal(completed.facts["Re-collection stop"], undefined)
+  })
+
+  test("says the product its completion charged its work at, — until the products are read, never its id chip; none where the type's or kind's charge applies", () => {
+    const productId = "01a0d2a4-a280-700a-8000-000000000006"
+    const charged = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", chargeProductId: productId, closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(charged.facts["Charged at"], NAME_UNKNOWN)
+    const atItsKind = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
+    assert.equal(atItsKind.facts["Charged at"], undefined)
   })
 
   test("is read back one ticket at a time, as its details read it: a stop booked from it names the stop on the row (O3c of #290)", async () => {
     const { fetch, calls } = scripted([() => json({ ...missed, kind: "overflow", bookedRouteId: routeId, bookedPickupId: pickupId, events: [] })])
     const read = await ticketAdapter.read?.(clientOver(fetch), missed.id)
     assert.equal(calls[0].url, `http://api.test/tickets/${missed.id}`)
-    assert.equal(recordFrom(ticketAdapter, read as typeof missed, context()).facts["Booked stop"], `pickup-${pickupId}`)
+    assert.equal(recordFrom(ticketAdapter, read as typeof missed, context()).facts["Booked stop"], NAME_AWAITED)
   })
 
-  test("says which stop the office booked to answer it, its route by name and the stop by its id chip until the stops load (O3c of #290)", () => {
+  test("says which stop the office booked to answer it, its route by name and the stop … until the stops load (O3c of #290)", () => {
     const booked = recordFrom(ticketAdapter, { ...missed, kind: "overflow", bookedRouteId: routeId, bookedPickupId: pickupId }, context())
-    assert.deepEqual([booked.facts["Booked route"], booked.facts["Booked stop"]], ["RC-1042", `pickup-${pickupId}`])
+    assert.deepEqual([booked.facts["Booked route"], booked.facts["Booked stop"]], ["RC-1042", NAME_AWAITED])
     assert.deepEqual([booked.submittedValues?.bookedRouteId, booked.submittedValues?.bookedPickupId], [rc1042.id, `pickup-${pickupId}`])
     assert.equal(record.facts["Booked stop"], undefined, "a ticket no stop answers says nothing of one")
   })
@@ -283,6 +305,13 @@ describe("the office's create", () => {
       links: { routeId, containerId, customerId },
     })
     assert.ok(TicketCreate.safeParse(body).success)
+  })
+
+  test("carries the point a fly-tipping case lies at, longitude first on the wire, and none where the form left it blank (M12 of #293)", () => {
+    const body = ticketAdapter.toCreateBody?.(minted({ subject: "Mattress by the bus stop", description: "Dumped overnight", kind: "fly-tipping", location: "55.6761, 12.5683" }), context())
+    assert.deepEqual(body, { projectId: copenhagen.id, subject: "Mattress by the bus stop", description: "Dumped overnight", kind: "fly-tipping", location: { type: "Point", coordinates: [12.5683, 55.6761] } })
+    assert.ok(TicketCreate.safeParse(body).success)
+    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "fly-tipping", location: "by the school" }), context()), { path: "location", message: A_POINT })
   })
 
   test("carries the alert it answers, and leaves out what the form left blank", () => {
@@ -326,6 +355,11 @@ describe("the office's create", () => {
     assert.deepEqual(create?.(minted({ ...typedValues, routeId: bin.id }), context()), { path: "routeId", message: "Pick a route the API holds" }, "a container's row is no route")
     assert.deepEqual(create?.(minted({ ...typedValues, assigneeUserAccountId: "user-somebody" }), context()), { path: "assigneeUserAccountId", message: "Pick an account the API holds" })
     assert.deepEqual(create?.(minted({ ...typedValues, dueAt: "tomorrow" }), context()), { path: "dueAt", message: "Give the time as a date and a time" })
+    // #728: a due before the case occurred, as the form's field says it.
+    assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T08:00" }), context()), { path: "dueAt", message: DUE_BEFORE_OCCURRED })
+    // #767: a case is recorded once it has happened, in the API's words; the device skew of minutes is allowed, as the API allows it.
+    assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T13:00", dueAt: "2026-10-01T16:00" }), context()), { path: "occurredAt", message: OCCURRED_NOT_AHEAD })
+    assert.ok(!("path" in (create?.(minted({ ...typedValues, occurredAt: "2026-10-01T12:04", dueAt: "2026-10-01T16:00" }), context()) as object)), "four minutes ahead is the clock's skew")
   })
 
   test("posts to /tickets and the ticket the API answers replaces the minted row", async () => {
@@ -358,8 +392,30 @@ describe("the patch of a case's own fields", () => {
     assert.equal(ticketAdapter.toPatchBody?.(record, edited({}), context()), null, "nothing moved, nothing sent")
   })
 
-  test("never carries the status, the assignee, the source or the links", () => {
-    assert.equal(ticketAdapter.toPatchBody?.(record, edited({ source: "email", routeId: "", assigneeUserAccountId: olivia.id, status: "completed" }), context()), null)
+  test("sends a location set, moved or cleared as the wire's point, and refuses one that is no point before the API sees it (M12 of #293)", () => {
+    const point = { type: "Point", coordinates: [12.5683, 55.6761] }
+    const set = ticketAdapter.toPatchBody?.(record, edited({ location: "55.6761, 12.5683" }), context())
+    assert.deepEqual(set, { location: point })
+    assert.ok(TicketPatch.safeParse(set).success)
+    const located: BusinessRecord = edited({ location: "55.67610, 12.56830" })
+    assert.equal(ticketAdapter.toPatchBody?.(located, { ...located, submittedValues: { ...located.submittedValues, location: "55.6761 12.5683" } }, context()), null, "the same point spelled otherwise has not moved")
+    assert.deepEqual(ticketAdapter.toPatchBody?.(located, { ...located, submittedValues: { ...located.submittedValues, location: "" } }, context()), { location: null }, "a cleared location is cleared")
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ location: "behind the school" }), context()), { path: "location", message: A_POINT })
+  })
+
+  test("never carries the status, the assignee or the source", () => {
+    assert.equal(ticketAdapter.toPatchBody?.(record, edited({ source: "email", assigneeUserAccountId: olivia.id, status: "completed" }), context()), null)
+  })
+
+  test("sends the links an edit moved, by server id, a cleared one as null, and leaves the others unresolved (#767)", () => {
+    const moved = ticketAdapter.toPatchBody?.(record, edited({ containerId: NO_ONE, customerId: housing.id, propertyId: strandboulevarden.id }), context())
+    assert.deepEqual(moved, { links: { containerId: null, propertyId, customerId } })
+    assert.ok(TicketPatch.safeParse(moved).success)
+    // A link the store cannot name, left as it was, is not resolved: the patch never waits on a module the role reads none of.
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ priority: "low" }), context(NOTHING_RESOLVED)), { priority: "low" })
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ customerId: "company-somebody" }), context()), { path: "customerId", message: "Pick a customer the API holds" })
+    // The route cleared under the stop the ticket names: the stop goes with its route, as the API would refuse it.
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ routeId: NO_ONE, pickupId: NO_ONE }), context()), { links: { routeId: null, pickupId: null } })
   })
 
   test("a status move is refused before the API sees it: the status moves by command", async () => {
@@ -505,7 +561,7 @@ describe("the ticket's commands", () => {
 })
 
 describe("the comment and the detail read", () => {
-  const event: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000001", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the caretaker", visibility: "internal", objectKey: null, sourceEventId: null, recordedBy: oliviaId }
+  const event: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000001", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the caretaker", visibility: "internal", objectKey: null, changes: null, sourceEventId: null, recordedBy: oliviaId }
 
   test("a comment is appended, internal unless said, as the contracts' TicketComment; the row stays as it is", async () => {
     const comment = ticketAdapter.actions?.[COMMENT_ON_TICKET]
@@ -534,7 +590,7 @@ describe("the comment and the detail read", () => {
   })
 
   test("the ticket's own read gives its history in recording order and the alerts naming it", async () => {
-    const detail: TicketDetail = { ...missed, events: [{ ...event, kind: "created", body: null }, event], alerts: [] }
+    const detail: TicketDetail = { ...missed, names: {}, events: [{ ...event, kind: "created", body: null }, event], alerts: [] }
     assert.ok(TicketDetail.safeParse(detail).success)
     const { fetch, calls } = scripted([() => json(detail)])
     assert.deepEqual(await ticketDetail(clientOver(fetch), missed.id), detail)
@@ -600,13 +656,22 @@ describe("the stop's evidence (M6 of #293)", () => {
     assert.equal(evidencePlace(null), "Not recorded")
   })
 
+  test("a problem's photos are the stop's photo proofs that name an object, in recording order, never its signature or a bare event (#781)", () => {
+    const proof = (id: string, kind: StopEvidence["proofs"][number]["kind"], objectKey: string | null) => ({ id, kind, source: "driver-app" as const, occurredAt: "2026-12-13T08:27:32.000Z", reason: null, outcome: null, objectKey })
+    const photo = proof("01a26e83-aa30-7091-8c27-feaa437862e1", "photo", `${routeId}/${routeId}/01a26e83-aa30-7091-8c27-feaa437862e1.jpg`)
+    const reported = { ...evidence, proofs: [photo, proof("01a26e83-aa37-728b-8286-c93451e968d0", "problem", null), proof("01a26e84-403e-7633-8ab7-c9c1ee96bebc", "signature", `${routeId}/${routeId}/01a26e84-403e-7633-8ab7-c9c1ee96bebc.png`), proof("01a26e84-403e-7633-8ab7-c9c1ee96bebd", "photo", null)] }
+    assert.ok(StopEvidence.safeParse(reported).success)
+    assert.deepEqual(stopPhotos(reported), [photo])
+    assert.deepEqual(stopPhotos(evidence), [], "a failure recorded with no photo shows none")
+  })
+
   test("the reply is a command: its note where said and whether it completes, and the ticket the API answers replaces the row", async () => {
     const reply = ticketAdapter.commands?.[REPLY_WITH_EVIDENCE]
     assert.deepEqual(reply?.toBody?.({}, record, context()), { complete: false })
     const said = reply?.toBody?.({ note: "Sorry for the trouble", complete: true }, record, context())
     assert.deepEqual(said, { note: "Sorry for the trouble", complete: true })
     assert.ok(TicketReplyWithEvidence.safeParse(said).success)
-    const answered: TicketDetail = { ...missed, status: "completed", resolution: "answered", closedAt: "2026-10-05T10:00:00.000Z", events: [], alerts: [] }
+    const answered: TicketDetail = { ...missed, names: {}, status: "completed", resolution: "answered", closedAt: "2026-10-05T10:00:00.000Z", events: [], alerts: [] }
     const { fetch, calls } = scripted([() => json(answered, 201)])
     const outcome = await commandRecord(clientOver(fetch), ticketsModule, current, record, REPLY_WITH_EVIDENCE, { complete: true }, options)
     assert.equal(calls[0].url, `http://api.test/tickets/${missed.id}/reply-with-evidence`)
@@ -619,5 +684,39 @@ describe("the stop's evidence (M6 of #293)", () => {
     const fieldsOf = (open: boolean) => replyWithEvidenceForm(open).sections.flatMap((section) => section.fields.map((field) => field.id))
     assert.deepEqual(fieldsOf(true), ["note", "complete"])
     assert.deepEqual(fieldsOf(false), ["note"])
+  })
+})
+
+describe("an edit's line in the history (#767)", () => {
+  const reading = { nameOf: (id: string) => ({ [routeId]: "RC-1042", [customerId]: "Østerbro Housing" })[id], at: (iso: string) => `${iso.slice(0, 10)} on the project's clock`, fieldLabel: (key: string) => (key === "requestedOn" ? "Requested date" : undefined) }
+
+  test("says each field it moved, from what to what, in words: a token, a row by name, the due on the project's clock, none as None", () => {
+    const changes: Record<string, [unknown, unknown]> = {
+      priority: ["none", "high"],
+      dueAt: [null, "2026-10-02T07:00:00.000Z"],
+      customerId: [null, customerId],
+      routeId: [routeId, null],
+      containerId: [containerId, null],
+      subject: ["Bin lids", "Bin lids left open"],
+      description: ["a", "b"],
+      location: [null, { type: "Point", coordinates: [12.5683, 55.6761] }],
+      "fieldValues.requestedOn": [null, "2026-10-05"],
+      "fieldValues.gone": ["x", null],
+    }
+    const edited: TicketEvent = { id: "01a0d2a4-a280-7042-8000-000000000009", recordedAt: "2026-10-01T09:00:00.000Z", projectId: copenhagen.id, ticketId: missed.id, kind: "edited", status: "open", assigneeUserAccountId: null, resolution: null, body: null, visibility: "internal", objectKey: null, changes, sourceEventId: null, recordedBy: oliviaId }
+    assert.ok(TicketEvent.safeParse(edited).success, "an edit's row is the contracts' shape")
+    assert.deepEqual(editedLines(edited.changes, reading), [
+      "Priority: None → High",
+      "Due: None → 2026-10-02 on the project's clock",
+      "Customer: None → Østerbro Housing",
+      "Route: RC-1042 → None",
+      "Container: — → None",
+      "Subject: Bin lids → Bin lids left open",
+      "Description changed",
+      "Location: None → 55.67610, 12.56830",
+      "Requested date: None → 2026-10-05",
+      "gone: x → None",
+    ])
+    assert.deepEqual(editedLines(null, reading), [])
   })
 })

@@ -47,7 +47,7 @@ Only the account holder can do these (tracking issue #191 lists them). The value
    | `ROUTING_PREVIEW_CALLS_PER_MINUTE` | unset, the API's 10; with the worker's `ROUTING_CALLS_PER_MINUTE` (unset, 30) the Standard plan's 40 a minute, so a change to one is a change to the other (#173) |
    | `PUBLIC_TRUSTED_PROXIES` | `1` once Suga's proxy is known to append exactly one `X-Forwarded-For` entry (ADR-0010); until then unset, and every public reader counts as Suga's proxy, one allowance for all |
    | `SUPABASE_SERVICE_ROLE_KEY` | the project's service-role key, from the dashboard's API settings, into the password manager; the API signs proof photos' and signatures' uploads and reads with it and the worker's purge removes old ones (O1 of #290). Server-side only, never the web's; unset, the photo routes answer 503 and nothing is purged |
-   | `PROOF_RETENTION_DAYS` | `90`: a photo or a signature older than this leaves Storage at the nightly purge, unless an open ticket names its stop |
+   | `PROOF_RETENTION_DAYS` | `90`: a photo or a signature older than this leaves Storage at the nightly purge, unless an open ticket names its stop; so does a Field Inspection's photo, once its inspection is closed (#523) |
 
    `HOST`, `WORKER_HOST`, `WORKER_PORT` and `NODE_EXTRA_CA_CERTS` are the image's own. The three secrets are the `pilot` environment's `PILOT_DATABASE_URL`, `PILOT_WORKER_DATABASE_URL` and the project's origin, and go nowhere else (`supabase/README.md`).
 4. **The repository variable** `PILOT_API_URL`: the service's `https://<name>.suga.run`, which the release's proof reads.

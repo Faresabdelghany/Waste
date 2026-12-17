@@ -15,9 +15,11 @@ const fieldIds = (schema: typeof PAUSE_FORM) => schema.sections.flatMap((section
 describe("a pause on the project's day", () => {
   const pause = { validFrom: "2026-11-02", validTo: "2026-11-16" }
 
-  test("offers its cancel before it begins, its resume while it runs, and nothing once it has ended", () => {
+  test("offers its cancel before it begins and on its first day, its resume while it runs after that, and nothing once it has ended", () => {
     assert.equal(pauseOffers(pause, "2026-11-01"), "cancel")
-    assert.equal(pauseOffers(pause, "2026-11-02"), "resume", "its first day: it has begun")
+    assert.equal(pauseOffers(pause, "2026-11-02"), "cancel", "its first day: a resume that day would leave it no day")
+    assert.equal(pauseLine(pause, "2026-11-02"), "Paused 2026-11-02 – 2026-11-15 · running")
+    assert.equal(pauseOffers(pause, "2026-11-03"), "resume")
     assert.equal(pauseOffers(pause, "2026-11-15"), "resume")
     assert.equal(pauseOffers(pause, "2026-11-16"), null, "collections resume that day")
     assert.equal(pauseOffers({ ...pause, validTo: null }, "2027-06-01"), "resume", "open: until it is resumed")
@@ -52,5 +54,13 @@ describe("the dialogs", () => {
     for (const schema of [CHANGE_SERVICE_FORM([]), PAUSE_FORM, TERMINATE_FORM]) assert.equal(schema.execution?.kind, "append-event", `${schema.title}: the form dialog renders nothing without an execution`)
     const products = [{ value: "product-1", label: "Residual 240 L" }]
     assert.deepEqual(CHANGE_SERVICE_FORM(products).sections[0].fields.find((field) => field.id === "productId")?.options, products, "the product picker offers what it is handed")
+  })
+
+  test("a pause's last day before its first is told at the field, not left to the API's refusal of validTo", () => {
+    assert.deepEqual(
+      PAUSE_FORM.validationRules?.map((rule) => rule.type === "date-order" && [rule.startField, rule.endField, rule.allowSame]),
+      [["from", "lastDay", true]],
+      "a one-day pause is a pause",
+    )
   })
 })

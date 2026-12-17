@@ -15,7 +15,7 @@ import { projectNamed, TESTER_PROJECT } from "./tester"
 // in the API's sentence; an unloading station's accepted fractions are picked
 // from the master module by id and land on the wire as the set.
 type Warehouse = { id: string; projectId: string; code: string; name: string; address: string; depotId: string | null; status: string }
-type UnloadingStation = { id: string; code: string; name: string; ownership: string; weighbridge: boolean; wasteFractionIds: string[] }
+type UnloadingStation = { id: string; code: string; name: string; ownership: string; weighbridge: boolean; wasteFractionIds: string[]; projectIds: string[] }
 type WasteFraction = { id: string; key: string; name: string }
 
 const answerOf = (page: Page, method: string, path: string) =>
@@ -56,7 +56,7 @@ test("Fleet: the seeded vehicles and drivers are the API's rows, spelled as the 
   await openLoaded(page, "/fleet?module=drivers", "/drivers")
   await (await rowNamed(page, "Lars Møller")).click()
   const lars = page.getByRole("dialog")
-  await expect(lars.getByText("C · valid to 2026-09-05")).toBeVisible()
+  await expect(lars.getByText("C · Expired · valid to 2026-09-05")).toBeVisible()
   await expect(lars.getByText("NordRen ApS").first()).toBeVisible()
   await page.keyboard.press("Escape")
   await (await rowNamed(page, "Jonas Lind")).click()
@@ -135,10 +135,38 @@ test("Warehouses: created in the browser with Location, read back, and a code ta
   const refused = await createWarehouse(page, { name: otherName, code: taken, address: "Elsewhere 2" })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherName} was not saved`)).toBeVisible()
-  await expect(page.getByText(`This project already has a warehouse coded "${taken}"`)).toBeVisible()
+  // Told in the toast and in the dialog itself, which stays open on what was typed (#727).
+  const kept = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create warehouse" }) })
+  await expect(kept.getByRole("alert")).toHaveText(`This project already has a warehouse coded "${taken}"`)
+  await expect(kept.getByLabel("Warehouse name")).toHaveValue(otherName)
   await openLoaded(page, "/resources?module=warehouses", "/warehouses")
   await expect(await rowNamed(page, name)).toBeVisible()
   await expect(await rowNamed(page, otherName)).toHaveCount(0)
+})
+
+// #727: a save the server fails — a proxy's 503 in plain text, as the Pilot
+// answered — is told in the dialog, which keeps what was typed for another try.
+test("Warehouses: a save the server fails is told in the dialog, which keeps what was typed, and the next try lands", async ({ page }) => {
+  const name = uniqueName("E2E Unreached Warehouse")
+  const code = uniqueCode("WH")
+  await openLoaded(page, "/resources?module=warehouses", "/warehouses")
+  await page.route("**/waste-api/warehouses", async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    await route.fulfill({ status: 503, contentType: "text/plain", body: "upstream connect error or disconnect/reset before headers. reset reason: connection termination" })
+  })
+  const failed = await createWarehouse(page, { name, code, address: "Logistikvej 14, Valby" })
+  expect(failed.status()).toBe(503)
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create warehouse" }) })
+  await expect(dialog.getByRole("alert")).toHaveText("The server could not be reached; try again")
+  await expect(page.getByText(`${name} was not saved`)).toBeVisible()
+  await expect(page.getByText("upstream connect error", { exact: false })).toHaveCount(0)
+  await expect(dialog.getByLabel("Warehouse name")).toHaveValue(name)
+  await expect(dialog.getByLabel("Warehouse code")).toHaveValue(code)
+
+  await page.unroute("**/waste-api/warehouses")
+  const [landed] = await Promise.all([answerOf(page, "POST", "/warehouses"), dialog.getByRole("button", { name: "Create warehouse" }).click()])
+  expect(landed.status()).toBe(201)
+  await expect(dialog).toBeHidden()
 })
 
 test("Depots & Unloading: an unloading station's accepted fractions are picked from the master module and land on the wire as the set", async ({ page, api }) => {
@@ -158,7 +186,7 @@ test("Depots & Unloading: an unloading station's accepted fractions are picked f
   await page.getByRole("button", { name: "Create draft location" }).click()
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create depot or unloading station" }) })
   await expect(dialog).toBeVisible()
-  await pick(dialog, page, "Operating project", TESTER_PROJECT)
+  // A station is the company's: on the API its form asks no project (#725).
   await dialog.getByRole("combobox", { name: /^Location type/ }).click()
   await page.getByRole("option", { name: "Unloading or disposal station" }).click()
   await dialog.getByLabel("Location name").fill(name)
@@ -181,4 +209,93 @@ test("Depots & Unloading: an unloading station's accepted fractions are picked f
   const read = await api.get(`/unloading-stations/${station.id}`)
   expect(read.status()).toBe(200)
   expect(((await read.json()) as UnloadingStation).wasteFractionIds.length).toBe(2)
+})
+
+// #784 (the form half of #759): an unloading station's form asks the projects
+// it serves, empty being every one; what is picked is the create's
+// `projectIds`, is kept across a reload, an edit replaces it whole through
+// `PUT …/projects`, and New route of a project it does not serve leaves it out.
+test("Depots & Unloading: a station's Serves projects is set on its form, kept after a reload, replaced from its edit, and another project's New route leaves the station out", async ({ page, api }) => {
+  test.setTimeout(120_000)
+  const [copenhagen, harbor] = await Promise.all([projectNamed(api, TESTER_PROJECT), projectNamed(api, "Harbor Commercial")])
+  await openLoaded(page, "/resources?module=depots", "/unloading-stations")
+
+  const name = uniqueName("E2E Served station")
+  const code = uniqueCode("SV")
+  await page.getByRole("button", { name: "Create draft location" }).click()
+  const create = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Create depot or unloading station" }) })
+  await create.getByRole("combobox", { name: /^Location type/ }).click()
+  await page.getByRole("option", { name: "Unloading or disposal station" }).click()
+  // A station asks no operating project, only the projects it serves, and never requires them.
+  await expect(create.getByRole("heading", { name: "Project" })).toBeVisible()
+  await expect(create.getByRole("combobox", { name: /^Operating project/ })).toHaveCount(0)
+  const servesOnCreate = create.getByRole("combobox", { name: /^Serves projects/ })
+  await expect(servesOnCreate).toBeVisible()
+  await expect(servesOnCreate).not.toHaveAccessibleName(/\*/)
+  await servesOnCreate.click()
+  await page.getByRole("option", { name: harbor.name, exact: true }).click()
+  await page.keyboard.press("Escape")
+  await create.getByLabel("Location name").fill(name)
+  await create.getByLabel("Location code").fill(code)
+  await create.getByLabel("Address").fill("Kalkbrænderiløbskaj 6")
+  await create.getByLabel("Latitude").fill("55.7102")
+  await create.getByLabel("Longitude").fill("12.6011")
+  await create.getByRole("combobox", { name: /^Ownership/ }).click()
+  await page.getByRole("option", { name: "External facility" }).click()
+  const [created] = await Promise.all([answerOf(page, "POST", "/unloading-stations"), create.getByRole("button", { name: "Create draft location" }).click()])
+  expect(created.status(), await created.text()).toBe(201)
+  expect(created.request().postDataJSON()).toMatchObject({ code, projectIds: [harbor.id] })
+  const station = (await created.json()) as UnloadingStation
+  expect(station.projectIds).toEqual([harbor.id])
+  await expect(create).toBeHidden()
+  // The form makes a draft, and a route is offered an active or seasonal station alone: the station is put into service, so the project is all that keeps it from a picker.
+  const activated = await api.patch(`/unloading-stations/${station.id}`, { data: { status: "active" } })
+  expect(activated.status(), await activated.text()).toBe(200)
+
+  // Kept after a reload: the station's edit opens on the project it serves.
+  await openLoaded(page, "/resources?module=depots", "/unloading-stations")
+  await (await rowNamed(page, name)).click()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByRole("button", { name: /Actions/ }).click()
+  await page.getByRole("menuitem", { name: "Edit location" }).click()
+  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit location" }) })
+  const servesOnEdit = edit.getByRole("combobox", { name: /^Serves projects/ })
+  await expect(servesOnEdit).toContainText(harbor.name)
+  await expect(servesOnEdit).not.toContainText(copenhagen.name)
+  await page.keyboard.press("Escape")
+  await expect(edit).toBeHidden()
+
+  // New route of a project the station does not serve leaves it out; of the one it serves, offers it.
+  await openLoaded(page, "/route-studio?module=routes", "/routes")
+  const newRoute = page.getByRole("button", { name: "New route" })
+  await expect(newRoute).toBeEnabled({ timeout: 30_000 })
+  await newRoute.click()
+  const form = page.getByRole("dialog", { name: "New route" })
+  await pick(form, page, "Project", copenhagen.name)
+  await form.getByRole("combobox", { name: /^Unloading station/ }).click()
+  await expect(page.getByRole("option", { name: /^ARC Amager/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await pick(form, page, "Project", harbor.name)
+  await form.getByRole("combobox", { name: /^Unloading station/ }).click()
+  await expect(page.getByRole("option", { name: new RegExp(`^${name}`) })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(form).toBeHidden()
+
+  // Its edit replaces the set whole: Copenhagen Central added beside Harbor Commercial.
+  await openLoaded(page, "/resources?module=depots", "/unloading-stations")
+  await (await rowNamed(page, name)).click()
+  await page.getByRole("dialog").getByRole("button", { name: /Actions/ }).click()
+  await page.getByRole("menuitem", { name: "Edit location" }).click()
+  await edit.getByRole("combobox", { name: /^Serves projects/ }).click()
+  await page.getByRole("option", { name: copenhagen.name, exact: true }).click()
+  await page.keyboard.press("Escape")
+  const [replaced] = await Promise.all([answerOf(page, "PUT", `/unloading-stations/${station.id}/projects`), edit.getByRole("button", { name: "Save changes" }).click()])
+  expect(replaced.status(), await replaced.text()).toBe(200)
+  expect([...(replaced.request().postDataJSON() as { projectIds: string[] }).projectIds].sort()).toEqual([copenhagen.id, harbor.id].sort())
+  await expect(edit).toBeHidden()
+  const read = await api.get(`/unloading-stations/${station.id}`)
+  expect(read.status()).toBe(200)
+  expect([...((await read.json()) as UnloadingStation).projectIds].sort()).toEqual([copenhagen.id, harbor.id].sort())
 })

@@ -19,14 +19,21 @@
 // the project's charge for the ticket's type, else its kind, to stand in.
 // The stop a ticket is about (M6 of #293) is one of its route's, of any
 // outcome: a missed one is what a complaint is about.
-import { useModuleRecords } from "@/components/platform/business-record-store"
+import { useEffect, useState } from "react"
+
+import type { TicketAssignees } from "@waste/contracts/tickets"
+
+import { useApiClient } from "@/components/platform/api-session-store"
+import { useMeProjects, useModuleRecords } from "@/components/platform/business-record-store"
+import { get, type ApiClient } from "@/lib/api/client"
+import { serverIdIn } from "@/lib/records/fields"
 import { useRelationPickers, type RelationPickers } from "@/components/platform/use-command-support"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { CONTAINERS_MODULE } from "@/lib/data/containers"
+import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord } from "@/lib/api/records/ticket-types"
-import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketFormFor, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
+import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketAssigneeOptions, ticketFormFor, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
 import { AGREEMENTS_MODULE, isAgreementRecord } from "@/lib/data/agreements"
 import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -59,9 +66,54 @@ export function useTicketForm(): BusinessFormSchema {
   return ticketFormFor(types.records.filter((record) => isTicketTypeRecord(record) && record.status === "Active"))
 }
 
+/** One read of a project's assignees per signed-in client, however many pickers ask: the accounts change seldom, and a new sign-in reads them again. */
+const ASSIGNEES_READ = new WeakMap<ApiClient, Map<string, Promise<readonly BusinessFormOption[]>>>()
+
+function assigneesOf(client: ApiClient, projectId: string): Promise<readonly BusinessFormOption[]> {
+  const reads = ASSIGNEES_READ.get(client) ?? new Map<string, Promise<readonly BusinessFormOption[]>>()
+  ASSIGNEES_READ.set(client, reads)
+  const held = reads.get(projectId)
+  if (held !== undefined) return held
+  const read = get<TicketAssignees>(client, `/ticket-assignees?projectId=${projectId}`).then((answer) => ticketAssigneeOptions(answer.items))
+  // A read that failed is asked again by the next picker.
+  read.catch(() => reads.delete(projectId))
+  reads.set(projectId, read)
+  return read
+}
+
+/**
+ * Who a ticket of each of the person's projects may be assigned to, by name, for a role that reads no users (QA of the Pilot's demo):
+ * `GET /ticket-assignees` per `/me` project, under the tickets' own grant, so Customer Service's Assign picker offers more than None.
+ * Null until every project has answered, and while the role reads the users module itself, whose rows the picker offers instead.
+ */
+function useTicketAssignees(wanted: boolean): ReadonlyMap<string, readonly BusinessFormOption[]> | null {
+  const client = useApiClient()
+  // The person's projects as the project picker offers them: `/me`'s for a role that does not view the organisation, else the organisation's.
+  const meProjects = useMeProjects()
+  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
+  const projects = organisation.notGranted ? meProjects : organisation.records.filter((record) => record.id.startsWith("project-"))
+  const key = projects.map((project) => project.id).join(",")
+  const [read, setRead] = useState<{ key: string; byProject: ReadonlyMap<string, readonly BusinessFormOption[]> } | null>(null)
+  useEffect(() => {
+    if (!wanted || client === null || key === "") return
+    let current = true
+    const webIds = key.split(",")
+    // Each project on its own: a project the role reads but works in none of is the API's 400, and offers nobody.
+    void Promise.allSettled(webIds.map((webId) => assigneesOf(client, serverIdIn("project", webId)))).then((answers) => {
+      if (!current) return
+      setRead({ key, byProject: new Map(answers.flatMap((answer, index) => (answer.status === "fulfilled" ? [[webIds[index], answer.value] as const] : []))) })
+    })
+    return () => {
+      current = false
+    }
+  }, [client, key, wanted])
+  return wanted && read?.key === key ? read.byProject : null
+}
+
 export function useResolutionPickers(): RelationPickers {
   const base = useRelationPickers()
   const users = useModuleRecords(ACCESS_MODULE.workspaceId, ACCESS_MODULE.moduleId)
+  const assignees = useTicketAssignees(users.notGranted)
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
   const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
@@ -84,11 +136,22 @@ export function useResolutionPickers(): RelationPickers {
     [keyOf(TICKET_TEAMS_MODULE), teams],
   ])
 
+  /** The project's assignees, or every project's once each where the form names none. */
+  const assigneesIn = (projectId: string | undefined): readonly BusinessFormOption[] => {
+    if (assignees === null) return []
+    if (projectId !== undefined) return assignees.get(projectId) ?? []
+    const seen = new Map<string, BusinessFormOption>()
+    for (const options of assignees.values()) for (const option of options) seen.set(option.value, option)
+    return [...seen.values()].sort((x, y) => x.label.localeCompare(y.label))
+  }
+
   const rowsFor = (field: BusinessFormField, projectId: string | undefined, values: BusinessFormValues): readonly BusinessFormOption[] | undefined => {
     const optional = (options: readonly BusinessFormOption[]) => (field.required ? options : [{ value: NO_ONE, label: "None" }, ...options])
     switch (field.id) {
       // An account of the company working in the project: one with every project, or this one among its own; a provider's account works through its provider.
       case "assigneeUserAccountId":
+        // A role that reads no users picks among the accounts the tickets' own read names (`useTicketAssignees`).
+        if (users.notGranted) return optional(assigneesIn(projectId))
         return optional(
           inProject(users.records, projectId)
             .filter((record) => record.recordKind === "User" && record.serviceProviderId === undefined)
@@ -147,7 +210,9 @@ export function useResolutionPickers(): RelationPickers {
     schema.sections.every((section) =>
       section.fields.every((field) => {
         const state = field.relation === undefined ? undefined : own.get(keyOf(field.relation))
-        return state === undefined || state.ready || state.notGranted
+        if (state === undefined || state.ready) return true
+        // The users a role does not view are no wait, but for the assignees the tickets' own read names in their place.
+        return state.notGranted && (state !== users || assignees !== null)
       }),
     )
 

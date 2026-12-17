@@ -1,7 +1,7 @@
 import { dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
 import { E2E, uniqueName } from "./env"
 import { expect, freshContext, signIn, test } from "./fixtures"
-import { answerOf, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
+import { answerOf, dispatchFromPage, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
 import { ensureTester, listAll, roleNamed } from "./tester"
 
 // Route Studio's routes, stops and Live board on the API (Issue #179, slice
@@ -58,7 +58,18 @@ test("a generated route is the API's row: listed under its label, opened under t
   await expect(routePage(page, route)).toBeVisible()
 })
 
-test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign names the driver and the vehicle, reschedule moves the start, dispatch makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
+test("an address naming a route that is not there says so over the routes, rather than showing them as if it named none (#674)", async ({ page }) => {
+  const listed = answerOf(page, "GET", "/routes")
+  await page.goto("/route-studio?module=routes&record=routes-route-1795096955801")
+  expect((await listed).status()).toBe(200)
+  const missing = page.getByRole("alert").filter({ hasText: "Route not found" })
+  await expect(missing).toContainText("No route shown here is routes-route-1795096955801, the one this address names.")
+  await missing.getByRole("button", { name: "Show the list" }).click()
+  await expect(page).not.toHaveURL(/record=/)
+  await expect(missing).toHaveCount(0)
+})
+
+test("the dispatcher's commands: Dispatch waits on a planned driver, assign names the driver and the vehicle, reschedule moves the start, dispatch asks and makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
   // WH-24 is a rear loader: the scheme's rule asks for one, so its routes hold no container WH-24 cannot lift (O7 of #290).
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatch"), 14, { vehicleType: "Rear loader" })
   const driver = await driverNamed(api, SEEDED_DRIVER.name)
@@ -67,10 +78,9 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   const details = await openRoute(page, route)
   const commands = details.getByTestId("route-commands")
 
-  const [refused] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
-  expect(refused.status()).toBe(409)
-  await expect(toasts(page)).toContainText(`${route.label} was not dispatched`)
-  await expect(toasts(page)).toContainText(`Route ${route.label} has no planned driver; assign one first`)
+  // A route goes to its planned driver: with none, Dispatch waits and says so, rather than meeting the API's 409 (#678).
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toBeDisabled()
+  await expect(commands.getByTestId("route-dispatch-held-back")).toHaveText(`${route.label} has no planned driver: assign one, then dispatch it.`)
 
   await (await routeCommand(page, details, "Assign")).click()
   const assign = page.getByRole("dialog", { name: "Assign" })
@@ -93,10 +103,13 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   expect(moved.request().postDataJSON()).toEqual({ plannedStartTime: "07:15" })
   await expect(details).toContainText("07:15")
 
-  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
+  await expect(commands.getByTestId("route-dispatch-held-back")).toHaveCount(0)
+  const dispatched = await dispatchFromPage(page, details, route)
   expect(dispatched.status()).toBe(200)
   await expect(toasts(page)).toContainText(`${route.label} dispatched`)
   await expect(details).toContainText("Dispatched at")
+  // A ready route is dispatched already: Dispatch is not offered again.
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toHaveCount(0)
 
   await (await routeCommand(page, details, "Cancel route")).click()
   const cancel = page.getByRole("dialog", { name: "Cancel route" })
@@ -110,6 +123,9 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   // The code beside the free reason (O5 of #290).
   await expect(details).toContainText("Cancel reasonRoad closure")
   for (const cell of ["Skipped", "Route cancelled"]) await expect(stopRows(details).first()).toContainText(cell)
+  // A cancelled route does not change: no command is offered on it (#678).
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toHaveCount(0)
+  await expect(routeMenu(details)).toHaveCount(0)
 
   const read = await routeRead(api, route.id)
   expect({ status: read.status, note: read.note, plannedStartTime: read.plannedStartTime, driverId: read.planned.driverId, vehicleId: read.planned.vehicleId }).toEqual({
@@ -176,7 +192,7 @@ test("reorder stops: the open stops are PUT whole in their new order, which the 
   expect(after.pickups.map((pickup) => pickup.id)).toEqual(reordered)
 })
 
-test("a stop's details: a correction on a route that has not run is the API's 409, and remove takes the stop off, skipped by the dispatcher", async ({ api, page }) => {
+test("a stop's details: no correction before its route has run, and remove takes the stop off, skipped by the dispatcher, after which it takes neither", async ({ api, page }) => {
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Stops"))
   const [route] = routes
   const { pickups } = await routeRead(api, route.id)
@@ -188,18 +204,8 @@ test("a stop's details: a correction on a route that has not run is the API's 40
   const stopDetails = page.getByRole("dialog", { name: /^Stop 1 · / })
   const commands = stopDetails.getByTestId("pickup-commands")
   await expect(commands.getByRole("button", { name: "Remove stop" })).toBeEnabled({ timeout: 30_000 })
-
-  await commands.getByRole("button", { name: "Correct outcome" }).click()
-  const correct = page.getByRole("dialog", { name: "Correct outcome" })
-  await pick(correct, page, "Outcome", "Failed")
-  await pick(correct, page, "Reason", "Inaccessible")
-  await correct.getByRole("textbox", { name: /^Why it is corrected/ }).fill("Gate locked")
-  const [refused] = await Promise.all([answerOf(page, "POST", `/pickups/${stop.id}/correct-outcome`), correct.getByRole("button", { name: "Correct outcome" }).click()])
-  expect(refused.status()).toBe(409)
-  expect(refused.request().postDataJSON()).toEqual({ outcome: "failed", reason: "inaccessible", note: "Gate locked" })
-  await expect(toasts(page)).toContainText(`Route ${route.label} has not run`)
-  await expect(correct).toBeVisible()
-  await correct.getByRole("button", { name: "Cancel" }).click()
+  // A planned stop has no outcome to correct, and the route has not run (#678).
+  await expect(commands.getByRole("button", { name: "Correct outcome" })).toHaveCount(0)
 
   await commands.getByRole("button", { name: "Remove stop" }).click()
   const remove = page.getByRole("dialog", { name: "Remove stop" })
@@ -210,6 +216,10 @@ test("a stop's details: a correction on a route that has not run is the API's 40
   expect(removed.request().postDataJSON()).toEqual({ reason })
   await expect(stopDetails).toContainText("Removed by dispatcher")
   await expect(stopDetails).toContainText(reason)
+  // A decided stop is not removed again, and a route that has not run corrects no outcome: the stop says why (#678).
+  await expect(commands.getByRole("button", { name: "Remove stop" })).toHaveCount(0)
+  await expect(commands.getByRole("button", { name: "Correct outcome" })).toHaveCount(0)
+  await expect(commands.getByTestId("pickup-held-back")).toHaveText(`Route ${route.label} has not run.`)
   const read = (await (await api.get(`/pickups/${stop.id}`)).json()) as Pickup
   expect({ status: read.status, reason: read.reason, note: read.note }).toEqual({ status: "skipped", reason: "removed-by-dispatcher", note: reason })
 })

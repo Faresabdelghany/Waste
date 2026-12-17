@@ -15,6 +15,8 @@
 // On the Pilot a list's row offers Apply index (#291 C8): the dialog previews
 // what each of its rows becomes from a day and applies it, and the rows and
 // the products' default prices are read again once it lands.
+import { useGrants } from "@/components/platform/use-grants"
+import { writesOn } from "@/lib/modules/grants"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -43,8 +45,8 @@ import { dayIn } from "@/lib/format/clock"
 
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { isPriceListRecord, isPriceRowRecord, PRICE_ROWS_MODULE, PRODUCT_PREFIX, PRODUCTS_MODULE } from "@/lib/data/commercial"
-import { createPriceListRecord, createProductRecord, formValuesOf, PRICE_LIST_FORM, priceListEditForm, PRODUCT_FORM, productEditForm, productFormValues, updatePriceListRecord, updateProductRecord } from "@/lib/data/commercial-forms"
+import { isPriceListRecord, isPriceRowRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
+import { createPriceListRecord, createProductRecord, formValuesOf, PRICE_LIST_FORM, priceListEditForm, priceListFills, PRODUCT_FORM, productEditForm, productFormValues, updatePriceListRecord, updateProductRecord } from "@/lib/data/commercial-forms"
 import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 
 function emptyMessageOf(answer: ReturnType<typeof useModuleRecords>, noun: string, filtered: boolean): { message: string; hint?: string } {
@@ -62,6 +64,8 @@ export function ProductsPane() {
   const { upsertRecord } = useBusinessRecordStore()
   const pickers = useCommercialPickers()
   const answer = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
+  // The products are `commercial.products`: an Operations Manager or a Customer Service reads them and writes none.
+  const writes = writesOn(useGrants(), "commercial.products")
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
   const [view, setView] = useState<BusinessViewOptions>(() => listView("updated"))
@@ -128,10 +132,12 @@ export function ProductsPane() {
                 <ArrowSquareOut className="h-3.5 w-3.5" />
               </Link>
             </Button>
-            <Button size="sm" disabled={!answer.ready || saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => setEditing({ schema: PRODUCT_FORM, values: {}, record: null })}>
-              <Plus className="h-4 w-4" weight="bold" />
-              New product
-            </Button>
+            {writes.create && (
+              <Button size="sm" disabled={!answer.ready || saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => setEditing({ schema: PRODUCT_FORM, values: {}, record: null })}>
+                <Plus className="h-4 w-4" weight="bold" />
+                New product
+              </Button>
+            )}
           </>
         }
       >
@@ -174,9 +180,11 @@ export function ProductsPane() {
                       </StatusBadge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => setEditing({ schema: productEditForm(product), values: productFormValues(product), record: product })} aria-label={`Edit ${product.name}`}>
-                        <PencilSimple className="h-4 w-4" />
-                      </Button>
+                      {writes.edit && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => setEditing({ schema: productEditForm(product), values: productFormValues(product), record: product })} aria-label={`Edit ${product.name}`}>
+                          <PencilSimple className="h-4 w-4" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -201,7 +209,7 @@ function ApplyListIndex({ list, onClose }: { list: BusinessRecord; onClose: () =
   const { refreshModule } = useBusinessRecordStore()
   const state = useServerModuleState(PRICE_ROWS_MODULE.workspaceId, PRICE_ROWS_MODULE.moduleId)
   const rowOf = useRecordsByServerId(PRICE_ROWS_MODULE)
-  const productName = useServerNames(PRODUCTS_MODULE, PRODUCT_PREFIX)
+  const productName = useServerNames(PRODUCTS_MODULE)
   const projectOf = useProjectRecords()
   const project = projectOf(list.projectIds?.[0])
   const serverId = state?.serverIds.get(list.id)
@@ -233,12 +241,15 @@ export function PriceListsPane() {
   const { upsertRecord } = useBusinessRecordStore()
   const pickers = useCommercialPickers()
   const answer = useModuleRecords(PRICE_ROWS_MODULE.workspaceId, PRICE_ROWS_MODULE.moduleId)
+  // The lists and their rows are `commercial.price-rows`: a role reading them makes, edits and indexes none.
+  const writes = writesOn(useGrants(), "commercial.price-rows")
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
   const [view, setView] = useState<BusinessViewOptions>(() => listView("updated"))
   const [editing, setEditing] = useState<Editing | null>(null)
   const [indexing, setIndexing] = useState<BusinessRecord | null>(null)
   const [saving, setSaving] = useState(false)
+  const projectOf = useProjectRecords()
   // The statuses are the adapter's, read on each project's day.
   const day = dayIn(new Date(), undefined)
 
@@ -305,10 +316,12 @@ export function PriceListsPane() {
         total={lists.length}
         answered={moduleAnswered(answer)}
         actions={
-          <Button size="sm" disabled={!answer.ready || saving || !pickers.readyFor(PRICE_LIST_FORM)} onClick={() => setEditing({ schema: PRICE_LIST_FORM, values: {}, record: null })}>
-            <Plus className="h-4 w-4" weight="bold" />
-            New price list
-          </Button>
+          writes.create && (
+            <Button size="sm" disabled={!answer.ready || saving || !pickers.readyFor(PRICE_LIST_FORM)} onClick={() => setEditing({ schema: PRICE_LIST_FORM, values: {}, record: null })}>
+              <Plus className="h-4 w-4" weight="bold" />
+              New price list
+            </Button>
+          )
         }
       >
         <div className="overflow-x-auto">
@@ -349,14 +362,16 @@ export function PriceListsPane() {
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right">
                         {/* An ended list has no price to index: the bulk index is offered while it runs or before it starts, as a price's own is (#281). */}
-                        {list.status !== "Expired" && (
+                        {writes.create && list.status !== "Expired" && (
                           <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving || !answer.ready} onClick={() => setIndexing(list)} aria-label={`Apply index to ${list.name}`} title="Apply index">
                             <Percent className="h-4 w-4" />
                           </Button>
                         )}
-                        <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving} onClick={() => setEditing({ schema: priceListEditForm(list), values: formValuesOf(PRICE_LIST_FORM, list), record: list })} aria-label={`Edit ${list.name}`}>
-                          <PencilSimple className="h-4 w-4" />
-                        </Button>
+                        {writes.edit && (
+                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving} onClick={() => setEditing({ schema: priceListEditForm(list), values: formValuesOf(PRICE_LIST_FORM, list), record: list })} aria-label={`Edit ${list.name}`}>
+                            <PencilSimple className="h-4 w-4" />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   )
@@ -368,7 +383,15 @@ export function PriceListsPane() {
         <TablePagination page={page} pageCount={pageCount} totalCount={totalCount} onPageChange={setPage} answered={moduleAnswered(answer)} />
       </RecordsSection>
       {editing !== null && (
-        <BusinessRecordFormDialog schema={editing.schema} open onOpenChange={(isOpen) => !isOpen && setEditing(null)} onSubmit={save} relationOptions={(field, values) => pickers.options(field, values, undefined, editing.values)} initialValueOverrides={editing.values} />
+        <BusinessRecordFormDialog
+          schema={editing.schema}
+          open
+          onOpenChange={(isOpen) => !isOpen && setEditing(null)}
+          onSubmit={save}
+          relationOptions={(field, values) => pickers.options(field, values, undefined, editing.values)}
+          initialValueOverrides={editing.values}
+          fills={editing.record === null ? (fieldId, values) => priceListFills(fieldId, values, (projectId) => { const picked = projectOf(projectId); return picked === undefined ? undefined : typed(picked, "currency") }) : undefined}
+        />
       )}
       {indexing !== null && <ApplyListIndex list={indexing} onClose={() => setIndexing(null)} />}
     </AssetPanelShell>

@@ -72,7 +72,7 @@ import { pageAt } from "../pagination"
 import { describeProblem } from "../problem"
 import { scoped } from "../scoped"
 import { requireProviderShape } from "./provider-shape"
-import { requireDepot, requireProviderAccount, requireServiceProvider, requireUserAccount, type Scope } from "./references"
+import { refuseInactiveServiceProvider, requireDepot, requireProviderAccount, requireServiceProvider, requireUserAccount, type Scope } from "./references"
 import { groupsInForceNaming } from "./scheme-groups"
 import { shiftValues } from "./time-windows"
 import { liveAllocationsNaming } from "./vehicle-allocations"
@@ -168,6 +168,8 @@ export async function createDriver(tx: Tx, principal: Principal, body: DriverCre
   await requireServiceProvider(tx, principal.companyId, values.serviceProviderId)
   await requireDepot(tx, within, values.homeDepotId, "homeDepotId")
   await requireLogin(tx, principal, values.userAccountId)
+  // Then the 409s: the employing provider is one the company still works with (#739).
+  await refuseInactiveServiceProvider(tx, principal.companyId, values.serviceProviderId, "a driver")
 
   const [row] = await refuseDuplicate(collisions(values), () =>
     tx
@@ -206,6 +208,8 @@ export async function patchDriver(tx: Tx, principal: Principal, id: string, body
   await requireServiceProvider(tx, principal.companyId, patch.serviceProviderId)
   await requireDepot(tx, within, patch.homeDepotId, "homeDepotId")
   await requireLogin(tx, principal, patch.userAccountId)
+  // A provider named afresh is active (#739); restating the one the driver has names nothing new.
+  if (patch.serviceProviderId !== current.serviceProviderId) await refuseInactiveServiceProvider(tx, principal.companyId, patch.serviceProviderId, "a driver")
   if (patch.status !== undefined && OUT_OF_SERVICE.includes(patch.status) && !OUT_OF_SERVICE.includes(current.status)) {
     await refuseStranded(tx, vehicleAllocation, liveAllocations(principal.companyId, id, now()), liveAllocationsNameThis)
     await refuseStranded(tx, collectionGroup, groupsInForceNaming(tx, collectionGroup.driverId, principal.companyId, id, now()), groupsNameThis)

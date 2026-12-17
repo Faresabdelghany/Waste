@@ -482,7 +482,7 @@ export type RunBillingInput = BillingPeriod & {
   requestedBy: string | null
   /** Mints the run's, the invoices', the lines' and the exclusions' ids. */
   newId: IdMinter
-  /** The caller's clock: today on the project's clock, the run's `completedAt`, and every `invoice-issued`'s `occurredAt`. */
+  /** The caller's clock: today on the project's clock, the run's `createdAt` and `completedAt`, and every `invoice-issued`'s `occurredAt`. */
   now: () => Date
   /** The most ready events one batch takes; `BILLING_RUN_MAX_EVENTS` unless a test says. */
   batchMax?: number
@@ -567,7 +567,8 @@ async function startRun(tx: Tx, input: RunBillingInput, scope: Scope, at: Date):
   }
   const [run] = await tx
     .insert(billingRun)
-    .values({ id: input.newId(), companyId, projectId, periodFrom: input.periodFrom, periodTo: input.periodTo, status: "requested", requestedBy: input.requestedBy, note: input.note })
+    // Created on the caller's clock, the one its completion is stamped on, rather than the database's (#722).
+    .values({ id: input.newId(), companyId, projectId, periodFrom: input.periodFrom, periodTo: input.periodTo, status: "requested", requestedBy: input.requestedBy, note: input.note, createdAt: at })
     .returning({ id: billingRun.id })
   return run.id
 }
@@ -623,6 +624,15 @@ async function touch(tx: Tx, scope: Scope, runId: string, completedAt?: Date): P
     .where(and(eq(billingRun.companyId, scope.companyId), eq(billingRun.id, runId)))
     .returning(runColumns)
   return run
+}
+
+/**
+ * When a run completes (#722): the caller's clock read at the finish, and
+ * never before the run was created — a resumed run's row was created by an
+ * earlier caller, whose clock may have run ahead of this one's.
+ */
+export function completionOf(createdAt: Date, now: Date): Date {
+  return now.getTime() < createdAt.getTime() ? createdAt : now
 }
 
 /** The run's row, read under the project's lock; undefined when it is no longer `requested` (another caller finished it). */
@@ -703,7 +713,7 @@ async function issueGroups(tx: Tx, input: RunBillingInput, scope: Scope, runId: 
  * and the row `completed` with its counts and totals read off its invoices.
  * A run another caller finished meanwhile is answered as it stands.
  */
-async function finishRun(tx: Tx, scope: Scope, period: BillingPeriod, runId: string, newId: IdMinter, at: Date): Promise<{ run: RunRow; exclusions: ExclusionRow[]; invoiceIds: string[] }> {
+async function finishRun(tx: Tx, scope: Scope, period: BillingPeriod, runId: string, newId: IdMinter, now: () => Date): Promise<{ run: RunRow; exclusions: ExclusionRow[]; invoiceIds: string[] }> {
   const open = await stillRequested(tx, scope, runId)
   let run: RunRow
   if (open === undefined) {
@@ -719,7 +729,7 @@ async function finishRun(tx: Tx, scope: Scope, period: BillingPeriod, runId: str
     if (excluded.length > 0) {
       await tx.insert(billingRunExclusion).values(excluded.map((payer) => ({ id: newId(), companyId: scope.companyId, projectId: scope.projectId, billingRunId: runId, customerId: payer.customerId, reason: payer.reason, eventCount: payer.eventCount })))
     }
-    run = await touch(tx, scope, runId, at)
+    run = await touch(tx, scope, runId, completionOf(open.createdAt, now()))
   }
   const exclusions = await tx
     .select(exclusionColumns)
@@ -749,5 +759,5 @@ export async function runBilling(transact: Transact, input: RunBillingInput): Pr
   const runId = await transact((tx) => startRun(tx, input, scope, at))
   while (await transact((tx) => runBatch(tx, input, scope, runId, at))) {
   }
-  return await transact((tx) => finishRun(tx, scope, input, runId, input.newId, at))
+  return await transact((tx) => finishRun(tx, scope, input, runId, input.newId, input.now))
 }

@@ -10,17 +10,19 @@ import { describe, test } from "node:test"
 
 import { FieldInspectionCreate, FieldInspectionPatch, type FieldInspection } from "@waste/contracts/field-inspections"
 
-import { COMMAND_SURFACES, genericEditOffered } from "@/components/waste/commands/command-surfaces"
+import { COMMAND_SURFACES, genericEditOffered, someRowsEditable } from "@/components/waste/commands/command-surfaces"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { mintedRecord } from "../../data/containers"
 import { FILL_LABELS } from "../../data/fill-levels"
-import { INSPECTION_RECORD_KIND, INSPECTIONS_MODULE } from "../../data/inspections"
+import { filledRuleBreaks } from "../../data/business-form-records"
+import { INSPECTION_FORM, INSPECTION_RECORD_KIND, INSPECTIONS_MODULE } from "../../data/inspections"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { addInspectionPhoto, CLOSE_INSPECTION, inspectionAdapter, toInspectionCreateBody, toInspectionPatchBody } from "../records/inspections"
 import { isServerBacked } from "../records/modules"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2027-03-04T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-04T09:00:00.000Z", updatedAt: "2027-03-04T09:30:00.000Z" }
@@ -55,12 +57,12 @@ describe("a field inspection as a record", () => {
     assert.ok(isServerBacked(INSPECTIONS_MODULE.workspaceId, INSPECTIONS_MODULE.moduleId))
     const record = recordFrom(inspectionAdapter, atTheBin, context)
     assert.equal(record.id, `field-inspection-${atTheBin.id}`)
-    assert.deepEqual([record.name, record.context, record.status, record.value], [`asset-${id(3)} · 2027-03-04`, "Major finding", "Open", "Contamination · Overfilled"])
-    assert.deepEqual([record.facts.Container, record.facts.Photos, record.facts.Inspected], [`asset-${id(3)}`, "1", "2027-03-04 10:00"])
+    assert.deepEqual([record.name, record.context, record.status, record.value], [`${NAME_UNKNOWN} · 2027-03-04`, "Major finding", "Open", "Contamination · Overfilled"])
+    assert.deepEqual([record.facts.Container, record.facts.Photos, record.facts.Inspected], [NAME_UNKNOWN, "1", "2027-03-04 10:00"])
     assert.deepEqual(record.submittedValues, { containerId: `asset-${id(3)}`, propertyId: "", outcome: "major", findings: "contamination, overfilled", note: "", status: "open" })
     assert.ok(inspectionAdapter.owns(record))
     const atTheHouse = recordFrom(inspectionAdapter, { ...atTheBin, containerId: null, propertyId: id(6), outcome: "compliant", findings: [], status: "closed", closedAt: "2027-03-04T11:00:00.000Z" }, context)
-    assert.deepEqual([atTheHouse.facts.Property, atTheHouse.value, atTheHouse.status, atTheHouse.facts.Closed], [`property-${id(6)}`, "Nothing found", "Closed", "2027-03-04 12:00"])
+    assert.deepEqual([atTheHouse.facts.Property, atTheHouse.value, atTheHouse.status, atTheHouse.facts.Closed], [NAME_UNKNOWN, "Nothing found", "Closed", "2027-03-04 12:00"])
   })
 
   test("is recorded by its form, photographed and closed in its details, and corrected by the generic Edit only while open", () => {
@@ -70,6 +72,14 @@ describe("a field inspection as a record", () => {
     assert.equal(genericEditOffered(surface, recordFrom(inspectionAdapter, atTheBin, context)), true)
     assert.equal(genericEditOffered(surface, recordFrom(inspectionAdapter, { ...atTheBin, status: "closed", closedAt: NOW.toISOString() }, context)), false)
     assert.ok(inspectionAdapter.commands?.[CLOSE_INSPECTION] !== undefined)
+  })
+
+  test("its details offer Edit to a role that edits inspections, though its list draws no row menu", () => {
+    const surface = COMMAND_SURFACES["operate.inspections"]
+    assert.equal(someRowsEditable(surface, true, true), true)
+    assert.equal(someRowsEditable(surface, true, false), false, "not without the edit grant")
+    assert.equal(someRowsEditable(surface, false, true), false, "not without a form that writes")
+    assert.equal(someRowsEditable(COMMAND_SURFACES["resources.sensors"], true, true), false, "a surface whose every row edits is the table's own Edit")
   })
 })
 
@@ -88,6 +98,17 @@ describe("the form's row as the wire's", () => {
     }
     const off = toInspectionCreateBody(row({ containerId: `asset-${id(3)}`, findings: "melted" }), context)
     assert.ok(isLocalRefusal(off) && off.path === "findings")
+  })
+
+  test("the form asks for one subject before it is sent, at the container, in the form's words — never the API's refusal under a minted name", () => {
+    const rule = INSPECTION_FORM.validationRules?.find((candidate) => candidate.type === "filled")
+    assert.ok(rule && rule.type === "filled" && rule.exactly, "an exactly-one rule over the two subjects")
+    assert.deepEqual([...rule.fields], ["containerId", "propertyId"])
+    assert.equal(rule.message, "Pick a container or a property, one of the two.")
+    assert.deepEqual(filledRuleBreaks(rule, { outcome: "compliant" }), ["containerId"])
+    assert.deepEqual(filledRuleBreaks(rule, { containerId: `asset-${id(3)}`, propertyId: `property-${id(6)}` }), ["containerId"])
+    assert.deepEqual(filledRuleBreaks(rule, { containerId: `asset-${id(3)}` }), [])
+    assert.deepEqual(filledRuleBreaks(rule, { propertyId: `property-${id(6)}` }), [])
   })
 
   test("a patch moves the verdict, the findings and the note, never the subject", () => {

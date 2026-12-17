@@ -6,7 +6,7 @@ import { describe, test } from "node:test"
 
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
 
-import { accountGrants, allows, mayOn, viewedModules, type Grants } from "../grants"
+import { accountGrants, allows, charterOf, mayOn, viewedModules, writesOn, type Grants } from "../grants"
 
 const charter = (key: SystemRoleKey): Grants => {
   const role = SYSTEM_ROLES.find((candidate) => candidate.key === key)
@@ -62,5 +62,15 @@ describe("the account signed in", () => {
   test("on the Pilot, before /me answers, nothing is held back: the API refuses what the role does not allow", () => {
     assert.equal(accountGrants({ apiConfigured: true, me: null }), null)
     assert.equal(accountGrants({ apiConfigured: true, me: null, fixtureRole: "service-provider-manager" }), null)
+  })
+})
+
+describe("what a pane offers a role to write", () => {
+  test("follows create and edit apart: the Operations Manager edits master data and makes none, Customer Service writes no product or price list", () => {
+    assert.deepEqual(writesOn(charterOf("operations-manager"), "configure.master"), { create: false, edit: true })
+    assert.deepEqual(writesOn(charterOf("customer-service"), "configure.master"), { create: false, edit: false })
+    assert.deepEqual(writesOn(charterOf("customer-service"), "commercial.products"), { create: false, edit: false })
+    assert.deepEqual(writesOn(charterOf("finance-specialist"), "commercial.price-rows"), { create: true, edit: true })
+    assert.deepEqual(writesOn(null, "configure.master"), { create: true, edit: true }, "fixture mode")
   })
 })
