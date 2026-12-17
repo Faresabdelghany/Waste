@@ -57,6 +57,7 @@ The Next.js App Router prototype (TypeScript, Tailwind CSS v4, shadcn/ui). Recor
 ## Next.js
 
 - React Compiler is on; a `react-hooks/*` lint warning marks code the compiler skips.
+- Open the dev server at `http://localhost:3000`, as the Playwright configs do, never `127.0.0.1`: `allowedDevOrigins` is unset, so `next dev` refuses its dev resources to any other origin, the page does not hydrate and the sign-in form stays dead.
 - Cache Components is on: every server `page.tsx` and the root layout export `instant = false` (`/performance`, the one client page, exports none), and a component that reads `useSearchParams` sits under `<Suspense>`. Routes stay mounted across client navigations, so component state survives going back.
 
 ## UI and tests

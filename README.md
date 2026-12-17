@@ -36,7 +36,7 @@ The office works in role- and domain-oriented workspaces, each rendered through 
 | `/plan` | Map Planning — the container and property registry on the map, selected and handed to Route Scheme creation |
 | `/route-studio` | Route Studio — live operations, route schemes, routes, pickups, weight control |
 | `/fleet` | Fleet — vehicles, drivers, vehicle planning |
-| `/customers` | Customers — properties, contacts and companies, agreements, applications |
+| `/customers` | Customers — properties, customers, agreements, applications |
 | `/resources` | Assets & Inventory — containers, inventory, warehouses, depots and unloading, drop-off points |
 | `/service-providers` | Service providers — provider companies, awarded service areas, activities |
 | `/commercial` | Price Engine — products, prices, billable events, billing runs, invoices, settlements |
