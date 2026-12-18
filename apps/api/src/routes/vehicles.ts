@@ -76,18 +76,20 @@ import type { Tx } from "@waste/db/client"
 import { vehicleAllocation } from "@waste/db/schema/allocations"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
+import { vehicleType } from "@waste/db/schema/fleet-types"
+import { depot } from "@waste/db/schema/places"
 import { collectionGroup } from "@waste/db/schema/route-schemes"
 import { liveAllocationsName } from "@waste/domain/resources/allocations"
 import { A_POWERED_VEHICLE_HAS_A_COMPARTMENT, groupsName, poweredVehicleHasACompartment } from "@waste/domain/resources/fleet"
 import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
-import { and, asc, eq, inArray, or } from "drizzle-orm"
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
 import { refuseStranded } from "@waste/db/commands/periods"
 
 import type { Principal } from "../auth/principal"
-import { reachesFleet, requireOwnFleet, requireReachedProject } from "../auth/provider"
+import { reachesFleet, requireOwnFleet, requireProviderDepot, requireReachedProject } from "../auth/provider"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { pageAt } from "../pagination"
@@ -102,7 +104,7 @@ import { liveAllocationsNaming } from "./vehicle-allocations"
 const MODULE = "fleet.vehicles"
 const VehiclePage = Page(Vehicle)
 
-const columns = {
+const ownColumns = {
   id: vehicle.id,
   projectId: vehicle.projectId,
   registration: vehicle.registration,
@@ -122,7 +124,15 @@ const columns = {
   updatedAt: vehicle.updatedAt,
 }
 
-type Row = Pick<typeof vehicle.$inferSelect, keyof typeof columns>
+/** The type's and the home depot's names beside their ids, read in the same statement (scalar subqueries, which RETURNING takes too), for an account that reads neither (a Service Provider's). */
+const named = {
+  vehicleTypeName: sql<string>`(select ${vehicleType.name} from ${vehicleType} where ${vehicleType.companyId} = ${vehicle.companyId} and ${vehicleType.id} = ${vehicle.vehicleTypeId})`,
+  homeDepotName: sql<string | null>`(select ${depot.name} from ${depot} where ${depot.companyId} = ${vehicle.companyId} and ${depot.id} = ${vehicle.homeDepotId})`,
+}
+
+const columns = { ...ownColumns, ...named }
+
+type Row = Pick<typeof vehicle.$inferSelect, keyof typeof ownColumns> & { vehicleTypeName: string; homeDepotName: string | null }
 
 /** The row on the wire, with the compartments read for it. The coded fields are text with a CHECK in the database and an enum here; the vocabulary holds the two in lockstep. */
 function vehicleOf(row: Row, compartments: VehicleCompartment[]): Vehicle {
@@ -133,12 +143,14 @@ function vehicleOf(row: Row, compartments: VehicleCompartment[]): Vehicle {
     callsign: row.callsign,
     kind: row.kind,
     vehicleTypeId: row.vehicleTypeId,
+    vehicleTypeName: row.vehicleTypeName,
     ownership: row.ownership,
     serviceProviderId: row.serviceProviderId,
     status: row.status,
     capacityKg: row.capacityKg,
     requiredLicenceClass: row.requiredLicenceClass,
     homeDepotId: row.homeDepotId,
+    homeDepotName: row.homeDepotName,
     fuel: row.fuel,
     telematicsDeviceId: row.telematicsDeviceId,
     notes: row.notes,
@@ -340,6 +352,7 @@ export async function createVehicle(tx: Tx, principal: Principal, body: VehicleC
   await requireVehicleType(tx, principal.companyId, values.vehicleTypeId)
   await requireServiceProvider(tx, principal.companyId, values.serviceProviderId)
   await requireDepot(tx, within, values.homeDepotId, "homeDepotId")
+  await requireProviderDepot(tx, principal, values.projectId, values.homeDepotId, now)
   await requireCompartmentFractions(tx, principal.companyId, compartments)
   // Then the 409s: the provider named is one the company still works with (#739).
   await refuseInactiveServiceProvider(tx, principal.companyId, values.serviceProviderId, "a vehicle")
@@ -379,6 +392,8 @@ export async function patchVehicle(tx: Tx, principal: Principal, id: string, pat
   await requireVehicleType(tx, principal.companyId, patch.vehicleTypeId)
   await requireServiceProvider(tx, principal.companyId, patch.serviceProviderId)
   await requireDepot(tx, within, patch.homeDepotId, "homeDepotId")
+  // A depot restated names nothing new; one named afresh is held to the provider's reach.
+  if (patch.homeDepotId !== current.homeDepotId) await requireProviderDepot(tx, principal, current.projectId, patch.homeDepotId, now)
   // A provider named afresh is active (#739); restating the one the vehicle has names nothing new.
   if (patch.serviceProviderId !== current.serviceProviderId) await refuseInactiveServiceProvider(tx, principal.companyId, patch.serviceProviderId, "a vehicle")
   if (patch.status === "retired" && current.status !== "retired") {

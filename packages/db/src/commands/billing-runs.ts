@@ -110,8 +110,22 @@
 // the next run, and the preview lists the lines it catches up and counts those
 // it leaves. The blocked and the held of earlier periods are no payer's
 // exclusion here: an exclusion is about the run's own period.
+//
+// A run issues no invoice without its two addresses (`invoiceAddressIssue`,
+// @waste/domain/finance/invoice-addresses): the seller's postal address, the
+// company's, and the buyer's billing address, the payer's. A payer it cannot
+// invoice for want of either is not a failed run: its selected events are
+// held, with no person and the domain's sentence as the reason
+// (`holdForAddress`), so the payer is excluded as held and the office reads
+// on each event what to fill in and where. The run's start releases the holds
+// it wrote whose address is there now (`releaseAddressHolds`), and the run
+// selects them as ready again — its own period's, or caught up from an
+// earlier one a completed run reached. The preview folds the same rule in: a
+// payer it would hold is excluded as held, and named with the sentence in
+// `addressHolds`.
 import type { BillingRunPreview } from "@waste/contracts/billing"
 import { PERIOD_ENDS_BY_TODAY } from "@waste/domain/finance/billing-runs"
+import { ADDRESS_HOLD_REASONS, COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS, hasAddress, invoiceAddressIssue } from "@waste/domain/finance/invoice-addresses"
 import { dueOn, termsOf } from "@waste/domain/finance/payment"
 import { catchUpFrom } from "@waste/domain/finance/periods"
 import type { BillableEventKind, ExclusionReason } from "@waste/domain/finance/vocabulary"
@@ -128,7 +142,7 @@ import { product } from "../schema/catalogue"
 import { customer, property } from "../schema/customers"
 import { dropOffPoint } from "../schema/drop-off-points"
 import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine } from "../schema/finance"
-import { project } from "../schema/organisation"
+import { company, project } from "../schema/organisation"
 import { siteVisit } from "../schema/site-visits"
 import { issueInvoice, type LineDraft } from "./invoice-writes"
 import { projectToday, type Scope } from "../query/project-clock"
@@ -403,7 +417,9 @@ export async function previewBilling(tx: Tx, scope: Scope, period: BillingPeriod
   // The charges the run would mint, each as the run would write it: blocked without a price, held for review where the project holds its hires (M14 of #293), else ready.
   const holds = await holdsForReview(tx, scope)
   const planned = [...(await planRecurringCharges(tx, scope, period)).map((charge) => ({ ...charge, held: false })), ...(await planHireCharges(tx, scope, period, today)).map((hire) => ({ ...hire, held: heldWhenCharged(holds, "hire", hire.blockReason) }))]
-  const priced = planned.flatMap((charge) => (charge.price === null || charge.held ? [] : [{ payerCustomerId: charge.payerCustomerId, ...charge.price }]))
+  // The events held for want of an address that is there now: the run's start releases them, so they are ready here.
+  const released = await releasableInPeriod(tx, scope, period)
+  const priced = [...planned.flatMap((charge) => (charge.price === null || charge.held ? [] : [{ payerCustomerId: charge.payerCustomerId, ...charge.price }])), ...released]
   // The whole period at once, since the preview holds nothing and writes nothing; the run takes it a batch of payers at a time (#329).
   const selection = await selectBilling(tx, scope, period, { reserved: priced.length, max: Number.POSITIVE_INFINITY })
   // A payer whose own ready events alone are more than a batch takes is excluded by the run, `too-many-events`, and so here (#329).
@@ -411,8 +427,10 @@ export async function previewBilling(tx: Tx, scope: Scope, period: BillingPeriod
   for (const event of selection.events) if (!event.catchUp) own.set(event.payerCustomerId, (own.get(event.payerCustomerId) ?? 0) + 1)
   for (const charge of priced) own.set(charge.payerCustomerId, (own.get(charge.payerCustomerId) ?? 0) + 1)
   const tooMany = new Map([...own].filter(([, events]) => events > batchMax))
-  const groups = selection.groups.filter((group) => !tooMany.has(group.payerCustomerId))
-  const pricedRun = priced.filter((charge) => !tooMany.has(charge.payerCustomerId))
+  // A payer the run would hold for want of an address is held, not invoiced: its own events and charges counted as held, its catch-up neither listed nor counted.
+  const addressHolds = await addressIssuesOf(tx, scope, [...selection.groups.map((group) => group.payerCustomerId), ...priced.map((charge) => charge.payerCustomerId)].filter((payer) => !tooMany.has(payer)))
+  const groups = selection.groups.filter((group) => !tooMany.has(group.payerCustomerId) && !addressHolds.has(group.payerCustomerId))
+  const pricedRun = priced.filter((charge) => !tooMany.has(charge.payerCustomerId) && !addressHolds.has(charge.payerCustomerId))
   const readyCount = groups.reduce((sum, group) => sum + group.events.length, 0) + pricedRun.length
   const invoices = new Set(groups.map((group) => `${group.payerCustomerId}/${group.currency}`))
   const totals = new Map<string, { currency: string; netMinor: number; vatMinor: number }>()
@@ -426,6 +444,10 @@ export async function previewBilling(tx: Tx, scope: Scope, period: BillingPeriod
   const invoiced = new Set([...groups, ...pricedRun, ...[...tooMany.keys()].map((payerCustomerId) => ({ payerCustomerId }))].map((group) => group.payerCustomerId))
   const passedOver = new Map([...selection.passedOver].map(([customerId, counts]) => [customerId, { ...counts }]))
   for (const charge of planned) if (charge.price === null || charge.held) passOver(passedOver, charge.payerCustomerId, charge.price === null ? "blocked" : "held")
+  // Released by the run's start, so no longer held.
+  for (const event of released) passOver(passedOver, event.payerCustomerId, "held", -1)
+  for (const event of selection.events) if (!event.catchUp && addressHolds.has(event.payerCustomerId)) passOver(passedOver, event.payerCustomerId, "held")
+  for (const charge of priced) if (addressHolds.has(charge.payerCustomerId)) passOver(passedOver, charge.payerCustomerId, "held")
   const held = [...passedOver.values()].reduce((sum, counts) => sum + counts.held, 0)
   const caughtUp = new Map(selection.events.filter((event) => event.catchUp).map((event) => [event.id, event]))
   return {
@@ -437,11 +459,82 @@ export async function previewBilling(tx: Tx, scope: Scope, period: BillingPeriod
     // In the selection's oldest-first order; an id the locked reading dropped is neither listed nor counted.
     catchUp: selection.catchUpIds.flatMap((id) => {
       const event = caughtUp.get(id)
-      if (event === undefined || tooMany.has(event.payerCustomerId) || event.currency === null || event.netMinor === null || event.vatMinor === null) return []
+      if (event === undefined || tooMany.has(event.payerCustomerId) || addressHolds.has(event.payerCustomerId) || event.currency === null || event.netMinor === null || event.vatMinor === null) return []
       return [{ billableEventId: id, kind: event.kind, customerId: event.payerCustomerId, description: descriptionOf(event), serviceDate: event.serviceDate, currency: event.currency, netMinor: event.netMinor, vatMinor: event.vatMinor }]
     }),
     catchUpDeferredCount: selection.catchUpDeferredCount,
+    addressHolds: [...addressHolds].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([customerId, reason]) => ({ customerId, reason })),
   }
+}
+
+/**
+ * The payers among these an invoice would not be issued to for want of an
+ * address, each with the domain's sentence (`invoiceAddressIssue`): every one
+ * while the company has no postal address, else those with no billing address.
+ */
+async function addressIssuesOf(tx: Tx, scope: Scope, payers: readonly string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(payers)]
+  if (unique.length === 0) return new Map()
+  const [seller] = await tx.select({ postalAddress: company.postalAddress }).from(company).where(eq(company.id, scope.companyId))
+  const buyers = await tx.select({ id: customer.id, billingAddress: customer.billingAddress }).from(customer).where(and(eq(customer.companyId, scope.companyId), inArray(customer.id, unique)))
+  const addressOf = new Map(buyers.map((row) => [row.id, row.billingAddress]))
+  const issues = new Map<string, string>()
+  for (const payer of unique) {
+    const issue = invoiceAddressIssue({ seller: { postalAddress: seller?.postalAddress ?? null }, buyer: { billingAddress: addressOf.get(payer) ?? null } })
+    if (issue !== undefined) issues.set(payer, issue)
+  }
+  return issues
+}
+
+/** Holds a payer's selected events for want of an address: the database's clock, no person, the domain's sentence, as the project's own hold for review is written. */
+async function holdForAddress(tx: Tx, scope: Scope, eventIds: readonly string[], reason: string): Promise<void> {
+  if (eventIds.length === 0) return
+  await tx
+    .update(billableEvent)
+    .set({ heldAt: sql`now()`, heldBy: null, holdReason: reason })
+    .where(and(eq(billableEvent.companyId, scope.companyId), eq(billableEvent.projectId, scope.projectId), inArray(billableEvent.id, [...eventIds]), isNull(billableEvent.heldAt)))
+}
+
+/**
+ * Releases the holds a run wrote for want of an address (no person, one of
+ * the domain's sentences) whose address is there now: the company's postal
+ * address for the seller's, the payer's billing address for the customer's.
+ * A hold a person wrote, or the project's own for review, is not touched.
+ */
+async function releaseAddressHolds(tx: Tx, scope: Scope): Promise<void> {
+  await tx
+    .update(billableEvent)
+    .set({ heldAt: null, heldBy: null, holdReason: null })
+    .where(and(eq(billableEvent.companyId, scope.companyId), eq(billableEvent.projectId, scope.projectId), await addressHoldReleasable(tx, scope)))
+}
+
+/** The `where` of a hold the run wrote for want of an address (no person, one of the domain's sentences) whose address is there now: what `releaseAddressHolds` releases and the preview counts as ready. */
+async function addressHoldReleasable(tx: Tx, scope: Scope, on: EventColumns & { heldBy: PgColumn; holdReason: PgColumn } = billableEvent): Promise<SQL | undefined> {
+  const [seller] = await tx.select({ postalAddress: company.postalAddress }).from(company).where(eq(company.id, scope.companyId))
+  const payerAddressed = inArray(
+    on.agreementId,
+    tx
+      .select({ id: agreement.id })
+      .from(agreement)
+      .innerJoin(customer, and(eq(customer.companyId, agreement.companyId), eq(customer.id, agreement.payerCustomerId)))
+      .where(and(eq(agreement.companyId, scope.companyId), isNotNull(customer.billingAddress), sql`btrim(${customer.billingAddress}) <> ''`)),
+  )
+  return and(
+    isNotNull(on.heldAt),
+    isNull(on.heldBy),
+    inArray(on.holdReason, [...ADDRESS_HOLD_REASONS]),
+    or(hasAddress(seller?.postalAddress) ? eq(on.holdReason, COMPANY_WITHOUT_POSTAL_ADDRESS) : undefined, and(eq(on.holdReason, CUSTOMER_WITHOUT_BILLING_ADDRESS), payerAddressed)),
+  )
+}
+
+/** The events of the period held for want of an address that is there now, priced: the run's start releases them and selects them, so the preview counts them as ready, by payer and currency. */
+async function releasableInPeriod(tx: Tx, scope: Scope, period: BillingPeriod): Promise<{ payerCustomerId: string; currency: string; netMinor: number; vatMinor: number }[]> {
+  const rows = await tx
+    .select({ payerCustomerId: agreement.payerCustomerId, currency: billableEvent.currency, netMinor: billableEvent.netMinor, vatMinor: billableEvent.vatMinor })
+    .from(billableEvent)
+    .innerJoin(agreement, and(eq(agreement.companyId, billableEvent.companyId), eq(agreement.id, billableEvent.agreementId)))
+    .where(and(ready(tx, scope, period, billableEvent, { held: true }), await addressHoldReleasable(tx, scope)))
+  return rows.flatMap((row) => (row.currency === null || row.netMinor === null || row.vatMinor === null ? [] : [{ payerCustomerId: row.payerCustomerId, currency: row.currency, netMinor: row.netMinor, vatMinor: row.vatMinor }]))
 }
 
 /** Whole kilograms as an invoice reads them: 8,240 kg. */
@@ -557,6 +650,8 @@ async function startRun(tx: Tx, input: RunBillingInput, scope: Scope, at: Date):
     // A run whose process died over another period: what it issued stands, and the row says it never finished.
     await tx.update(billingRun).set({ status: "failed" }).where(and(eq(billingRun.companyId, companyId), eq(billingRun.id, run.id)))
   }
+  // What an earlier run held for want of an address that is there now is ready again, for this run to select.
+  await releaseAddressHolds(tx, scope)
   // A period and the next charged before the selection, so the run invoices them, and the months of hire due by today (M14 of #293); the second of two runs, or a resumed one, finds them charged.
   const holds = await holdsForReview(tx, scope)
   await mintRecurringCharges(tx, scope, input, input.newId)
@@ -661,25 +756,35 @@ async function runBatch(tx: Tx, input: RunBillingInput, scope: Scope, runId: str
   if (plan.tooMany.length > 0) {
     await tx.insert(billingRunExclusion).values(plan.tooMany.map((payer) => ({ id: input.newId(), companyId: scope.companyId, projectId: scope.projectId, billingRunId: runId, customerId: payer.customerId, reason: "too-many-events" as const, eventCount: payer.eventCount })))
   }
-  let issued = 0
+  let done = 0
   if (plan.payers.length > 0) {
     const issuedOn = await projectToday(tx, scope, () => at)()
     const selection = await selectBilling(tx, scope, input, { lock: true, payers: plan.payers, max })
-    issued = (await issueGroups(tx, input, scope, runId, issuedOn, selection.groups, at)).length
+    const { invoiceIds, held } = await issueGroups(tx, input, scope, runId, issuedOn, selection.groups, at)
+    // A payer held for want of an address is done too: its events are no longer ready, so the next batch moves past it.
+    done = invoiceIds.length + held
   }
   await touch(tx, scope, runId)
-  return issued > 0 || plan.tooMany.length > 0
+  return done > 0 || plan.tooMany.length > 0
 }
 
-/** One invoice per group, in numbering order, under the run: the project's terms and scheme, each payer's own terms (#291 C4). Answers the invoices' ids. */
-async function issueGroups(tx: Tx, input: RunBillingInput, scope: Scope, runId: string, issuedOn: string, groups: readonly Group[], at: Date): Promise<string[]> {
-  if (groups.length === 0) return []
+/** One invoice per group, in numbering order, under the run: the project's terms and scheme, each payer's own terms (#291 C4); a group whose payer an invoice would not be issued to for want of an address held instead (`holdForAddress`). Answers the invoices' ids and how many groups were held. */
+async function issueGroups(tx: Tx, input: RunBillingInput, scope: Scope, runId: string, issuedOn: string, groups: readonly Group[], at: Date): Promise<{ invoiceIds: string[]; held: number }> {
+  if (groups.length === 0) return { invoiceIds: [], held: 0 }
   const [settings] = await tx.select({ terms: project.paymentTermsDays, scheme: project.paymentReferenceScheme }).from(project).where(and(eq(project.companyId, scope.companyId), eq(project.id, scope.projectId)))
   if (settings === undefined) throw new Error(`runBilling: project ${scope.projectId} is not in company ${scope.companyId}`)
   const payers = [...new Set(groups.map((group) => group.payerCustomerId))]
   const payerTerms = new Map((await tx.select({ id: customer.id, terms: customer.paymentTermsDays }).from(customer).where(and(eq(customer.companyId, scope.companyId), inArray(customer.id, payers)))).map((row) => [row.id, row.terms]))
+  const addressIssues = await addressIssuesOf(tx, scope, payers)
   const invoiceIds: string[] = []
+  let held = 0
   for (const group of groups) {
+    const addressIssue = addressIssues.get(group.payerCustomerId)
+    if (addressIssue !== undefined) {
+      await holdForAddress(tx, scope, group.events.map((event) => event.id), addressIssue)
+      held += 1
+      continue
+    }
     const issued = await issueInvoice(tx, {
       companyId: scope.companyId,
       draft: {
@@ -704,7 +809,7 @@ async function issueGroups(tx: Tx, input: RunBillingInput, scope: Scope, runId: 
     })
     invoiceIds.push(issued.id)
   }
-  return invoiceIds
+  return { invoiceIds, held }
 }
 
 /**

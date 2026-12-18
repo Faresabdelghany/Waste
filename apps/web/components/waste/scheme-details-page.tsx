@@ -81,7 +81,7 @@ import {
   withRouteWasteFractions,
   withStopServiceDate,
 } from "@/lib/prototype/route-schemes/scheme-tabs"
-import { recurrenceSentence, todayIso } from "@waste/domain/planning/recurrence"
+import { recurrenceSentence } from "@waste/domain/planning/recurrence"
 import { formatShortDay, SERVICE_DAY_SHORT_LABELS } from "@waste/domain/days"
 import { stringValue } from "@/lib/prototype/route-schemes/validation"
 import { recordCountLabel } from "@/lib/table-copy"
@@ -228,7 +228,8 @@ export function SchemeDetailsPage({
   const vehicles = useModuleRecords("fleet", "vehicles").records
   const drivers = useModuleRecords("fleet", "drivers").records
 
-  const today = todayIso()
+  // The scheme's day is its project's (`dayIn`), never the browser's, which runs ahead of or behind it.
+  const today = dayIn(new Date(), schemeTimezone)
   const values = record.submittedValues ?? {}
   const isDraft = record.status === "Draft"
 
@@ -454,6 +455,7 @@ export function SchemeDetailsPage({
             holidayPolicy={holidayPolicy}
             planAheadOn={planAheadOn}
             storedRecord={schemes.find((candidate) => candidate.id === record.id) ?? record}
+            version={schemeVersionOf(record, schemes)}
             blockingIssues={blockingIssues}
             draftPendingResave={draftPendingResave}
             onEdit={onEdit}
@@ -483,7 +485,7 @@ export function SchemeDetailsPage({
         </TabsContent>
       </Tabs>
       {generateOpen && (
-        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} />
+        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} timezone={schemeTimezone} />
       )}
     </div>
   )
@@ -500,6 +502,7 @@ function SchemeDetailsTab({
   holidayPolicy,
   planAheadOn,
   storedRecord,
+  version,
   blockingIssues,
   draftPendingResave,
   onEdit,
@@ -516,6 +519,8 @@ function SchemeDetailsTab({
   planAheadOn: boolean
   /** The record as the store holds it, which a write starts from: the display record carries render-time readings. */
   storedRecord: BusinessRecord
+  /** Its place among the versions of its name (`schemeVersionOf`). */
+  version: string
   blockingIssues: readonly string[]
   draftPendingResave: boolean
   onEdit?: () => void
@@ -634,7 +639,7 @@ function SchemeDetailsTab({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <DetailCard title="Scheme & scope">
           <StatRow label="Scheme" value={record.name} />
-          <StatRow label="Version" value={schemeVersionOf(record)} />
+          <StatRow label="Version" value={version} />
           {facts.Project && <StatRow label="Project" value={facts.Project} />}
           <StatRow label="Planning area" value={areaName ?? "—"} />
           <StatRow

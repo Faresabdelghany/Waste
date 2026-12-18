@@ -6,7 +6,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, type ComponentType } from "react"
+import { useEffect, useState, type ComponentType, type ReactNode } from "react"
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
@@ -30,7 +30,7 @@ import { SEARCH_MIN_LENGTH, searchPages, searchRecords, type SearchPage, type Se
 import type { ModuleLocation } from "@/lib/modules/manifest"
 
 /** The brand, and under it what the sidebar works in: the office's project, a provider's name. */
-export function SidebarBrand({ scope }: { scope: string }) {
+export function SidebarBrand({ scope }: { scope: ReactNode }) {
   return (
     <SidebarHeader className="px-3 pb-2 pt-3">
       <div className="flex items-center">
@@ -38,9 +38,9 @@ export function SidebarBrand({ scope }: { scope: string }) {
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
             <Image src="/logo-wrapper.png" alt="Waste" width={16} height={16} />
           </div>
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <span className="text-sm font-semibold">Waste</span>
-            <span className="text-xs text-sidebar-foreground/60">{scope}</span>
+            {typeof scope === "string" ? <span className="text-xs text-sidebar-foreground/60">{scope}</span> : scope}
           </div>
         </div>
       </div>

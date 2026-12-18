@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { PillLink } from "@/components/pill-link"
+import { SiteMenu } from "@/components/site-menu"
 import { Wordmark } from "@/components/wordmark"
 import { features } from "@/lib/features"
 
@@ -36,17 +37,26 @@ export function SiteHeader() {
             Book a walkthrough
           </PillLink>
         </div>
-        <details className="site-menu">
-          <summary>Menu</summary>
-          <nav aria-label="Main, small screens">
-            <ul>
-              <FeatureLinks />
-              <li>
-                <Link href="/contact">Book a walkthrough</Link>
-              </li>
-            </ul>
-          </nav>
-        </details>
+        <SiteMenu>
+          <ul>
+            <li>
+              <Link href="/">Home</Link>
+            </li>
+            <li>
+              <Link href="/#about">About</Link>
+            </li>
+            <FeatureLinks />
+            <li>
+              <Link href="/#lifecycle">How it works</Link>
+            </li>
+            <li>
+              <Link href="/#people">Who it&rsquo;s for</Link>
+            </li>
+            <li>
+              <Link href="/contact">Book a walkthrough</Link>
+            </li>
+          </ul>
+        </SiteMenu>
       </div>
     </header>
   )

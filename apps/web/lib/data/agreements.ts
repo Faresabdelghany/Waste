@@ -205,6 +205,9 @@ const PLACE_KINDS = [
   { value: "shared-point", label: "A shared collection point" },
 ] as const
 
+/** What a subscription whose last day in force comes before its first is refused with, at the field. */
+export const SUBSCRIPTION_ENDS_BEFORE_IT_STARTS = "Valid to comes on or after Valid from."
+
 /**
  * The create form, opened from an agreement's "Add subscription": the
  * agreement read-only, since it is the row the person chose, and the product
@@ -238,6 +241,8 @@ export const subscriptionFormSchema: BusinessFormSchema = {
       ],
     },
   ],
+  // Told at the field in the form's own days: "Valid to" is the last day in force, so it may be the first day itself.
+  validationRules: [{ type: "date-order", startField: "validFrom", endField: "validTo", allowSame: true, message: SUBSCRIPTION_ENDS_BEFORE_IT_STARTS }],
   execution: { kind: "create-record", initialStatus: "Active", completionMessage: "Subscription added." },
 }
 

@@ -115,7 +115,7 @@ test("Service Providers: while a new provider's request is out, the form says no
   await expect(dialog.getByLabel("Legal company name")).toHaveValue(legalName)
   // Long enough for the store's optimistic row to have reached the form's check.
   await page.waitForTimeout(500)
-  await expect(dialog.getByText("already exists in this module")).toHaveCount(0)
+  await expect(dialog.getByText("is already used in this")).toHaveCount(0)
 
   release()
   expect((await created).status()).toBe(201)

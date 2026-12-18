@@ -239,7 +239,8 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                 <TableHead>Working days</TableHead>
                 <TableHead>Validity</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-16" />
+                {/* The row actions stay in view while the wide table scrolls sideways under a narrow window. */}
+                <TableHead className="sticky right-0 w-16 bg-muted" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -268,7 +269,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                         {row.record.status}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
+                    <TableCell className="sticky right-0 whitespace-nowrap bg-background text-right">
                       <Button
                         variant="ghost"
                         size="icon"

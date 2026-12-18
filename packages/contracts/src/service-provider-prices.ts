@@ -13,9 +13,11 @@
 // project's and not on the create. Whether a price's period lies inside its
 // assignment's is the route's question. A Service Provider's manager reads
 // the prices of its own assignments through the list, bounded by the route.
+import { PERIOD_STANDINGS } from "@waste/domain/periods"
 import { PROVIDER_OR_AWARD } from "@waste/domain/service-providers/service-areas"
 import * as z from "zod"
 
+import { ProductUnit } from "./catalogue"
 import { Currency } from "./codes"
 import { IsoDate } from "./dates"
 import { IndexBase, indexBody } from "./finance"
@@ -93,6 +95,38 @@ export const ServiceProviderPriceListQuery = ProjectScopedListQuery.extend({
   validOn: IsoDate.optional(),
 })
 export type ServiceProviderPriceListQuery = z.infer<typeof ServiceProviderPriceListQuery>
+
+/**
+ * `GET /service-provider-prices/standings`: a price as the provider it pays
+ * reads it in its own workspace. A provider's account reads no product and
+ * no project, so the answer names the product (its name and the unit the fee
+ * is per, nothing else of it: a product's customer price is the office's)
+ * and says where the period stands on its project's day, the day it was read
+ * on. The price's notes are the office's and are left out.
+ */
+export const ServiceProviderPriceStanding = z.object({
+  id: Id,
+  /** The award priced: provider and area at once. */
+  serviceAreaAssignmentId: Id,
+  productId: Id,
+  productName: Label,
+  productUnit: ProductUnit,
+  bidMinor: NonNegativeMinor,
+  unitPriceMinor: NonNegativeMinor,
+  currency: Currency,
+  indexedFromId: Id.nullable(),
+  indexLabel: Label.nullable(),
+  indexBasisPoints: z.int().nullable(),
+  indexBase: IndexBase.nullable(),
+  validFrom: IsoDate,
+  /** The first day out of force; null is open ended. */
+  validTo: IsoDate.nullable(),
+  /** Where the period stands on `readOn`: not begun, in force, or ended. */
+  standing: z.enum(PERIOD_STANDINGS),
+  /** The project's day the standing was read on. */
+  readOn: IsoDate,
+})
+export type ServiceProviderPriceStanding = z.infer<typeof ServiceProviderPriceStanding>
 
 /**
  * `POST /service-provider-prices/index`: an Apply index over many prices

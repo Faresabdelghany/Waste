@@ -89,8 +89,8 @@ describe("the demo tenant's record id: company-wastehero-dk → company-kystbyen
 
 describe("an address naming a module that moved", () => {
   test("leads where the module is now, its record along where it still has records", () => {
-    assert.equal(migrateLegacyHref("/operate?module=live&record=route-1"), "/route-studio?module=live&record=route-1")
-    assert.equal(migrateLegacyHref("/?module=live"), "/route-studio?module=live")
+    assert.equal(migrateLegacyHref("/operate?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
+    assert.equal(migrateLegacyHref("/?module=live"), "/route-studio?module=routes")
     assert.equal(migrateLegacyHref("/operate?module=driver-app&record=route-1"), "/driver")
     assert.equal(migrateLegacyHref("/?module=driver-app"), "/driver")
     assert.equal(migrateLegacyHref("/route-studio?module=history&record=pickup-1"), "/route-studio?module=pickups")
@@ -98,7 +98,16 @@ describe("an address naming a module that moved", () => {
     assert.equal(migrateLegacyHref("/plan?module=areas&record=area-1"), "/settings?pane=areas&record=area-1")
   })
 
+  test("a removed page leads to its workspace's nearest: Live Operations to Routes with its route, Site visits to the Tickets list", () => {
+    assert.equal(migrateLegacyHref("/route-studio?module=live"), "/route-studio?module=routes")
+    assert.equal(migrateLegacyHref("/route-studio?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
+    assert.equal(migrateLegacyHref("/routes?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
+    assert.equal(migrateLegacyHref("/tickets?module=site-visits"), "/tickets")
+    assert.equal(migrateLegacyHref("/tickets?module=site-visits&record=site-visit-1"), "/tickets")
+    assert.equal(migrateLegacyHref("/operate?module=site-visits"), "/tickets")
+  })
+
   test("is left alone where its module is where it names it", () => {
-    for (const href of ["/route-studio?module=live", "/operate?module=tickets", "/customers?module=contacts", "/route-studio?module=pickups", "/plan", "/operate"]) assert.equal(migrateLegacyHref(href), href)
+    for (const href of ["/route-studio?module=routes", "/tickets", "/tickets?module=scale-house", "/operate?module=tickets", "/customers?module=contacts", "/route-studio?module=pickups", "/plan", "/operate"]) assert.equal(migrateLegacyHref(href), href)
   })
 })

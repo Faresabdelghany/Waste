@@ -28,6 +28,8 @@ export function workspaceHref(location: ModuleLocation, recordId?: string, { pag
   const spec = moduleSpecOf(location)
   // An app of its own opens itself, reading no `?module=` (the Driver App, Issue #145); a module shown elsewhere keeps its workspace's address.
   if (spec?.shown === "app" && spec.deepLink !== undefined) return spec.deepLink
+  // A module that is a page of its own opens it (Improve's Performance and Imports), which names no record.
+  if (spec?.page !== undefined) return spec.page
   const shown = spec?.shown
   if (typeof shown === "object") {
     const opened = recordId === undefined ? undefined : shown.opens?.(recordId)

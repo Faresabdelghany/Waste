@@ -22,7 +22,7 @@ import { leadLabel, quotationLabel } from "@waste/domain/numbering"
 import { firstDayOut } from "@waste/domain/periods"
 import { BILLING_CADENCES, CUSTOMER_KINDS } from "@waste/domain/registry/vocabulary"
 import { quotationReading } from "@waste/domain/sales/quotations"
-import { LEAD_SOURCES } from "@waste/domain/sales/vocabulary"
+import { LEAD_SOURCES, LEAD_STATUSES, QUOTATION_STATUSES } from "@waste/domain/sales/vocabulary"
 
 import { formatMinor } from "@/lib/commercial/money"
 import { PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "@/lib/data/agreements"
@@ -93,7 +93,8 @@ export function toLeadRecord(lead: Lead, context: MappingContext): RecordFields 
     name: `${label} · ${lead.name}`,
     context: sourceLabel(lead.source),
     status: statusLabel(lead.status),
-    value: customer ?? "",
+    // The module's value is a gross total, which only a quotation has; the customer a lead names is its facts'.
+    value: "",
     description: lead.notes ?? "",
     facts,
     projectIds: [projectWebId],
@@ -200,6 +201,7 @@ export const leadAdapter: ResourceAdapter<Lead, LeadCreate, LeadPatch> = {
   // A row the workspace has just made is `sales-lead-<clock>` until the server answers: owned by its recordKind.
   owns: isLeadRecord,
   statuses: undefined,
+  states: LEAD_STATUSES,
   list: (client) => listAll<Lead>(client, "/leads"),
   toRecord: toLeadRecord,
   toCreateBody: toLeadCreateBody,
@@ -424,6 +426,7 @@ export const quotationAdapter: ResourceAdapter<Quotation, QuotationCreate, Quota
   // A row the workspace has just made is `sales-quotation-<clock>` until the server answers: owned by its recordKind.
   owns: ofKind(QUOTATION_PREFIX, [QUOTATION_RECORD_KIND]),
   statuses: undefined,
+  states: QUOTATION_STATUSES,
   list: (client) => listAll<Quotation>(client, "/quotations"),
   toRecord: toQuotationRecord,
   toCreateBody: toQuotationCreateBody,

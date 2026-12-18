@@ -233,6 +233,30 @@ export const allocationAdapter: ResourceAdapter<VehicleAllocation> = {
   } satisfies Record<string, RecordCommand<VehicleAllocation>>,
 }
 
+/** A row command an allocation's details may offer. */
+export type AllocationCommand = "change" | typeof CONFIRM_ALLOCATION | typeof RELEASE_ALLOCATION
+
+/**
+ * The commands an allocation in this status takes: a planned one all three, a
+ * confirmed one no Confirm (the API answers it as it stands), a released one
+ * none, since a released allocation does not change.
+ */
+export function allocationCommandsOffered(status: string | undefined): readonly AllocationCommand[] {
+  if (status === "released") return []
+  if (status === "confirmed") return ["change", RELEASE_ALLOCATION]
+  return ["change", CONFIRM_ALLOCATION, RELEASE_ALLOCATION]
+}
+
+/** What each history action reads as. */
+const ACTION_WORDS: Readonly<Record<VehicleAllocationEvent["action"], string>> = { allocate: "Allocated", change: "Changed", confirm: "Confirmed", release: "Released" }
+
+/** "Changed → Confirmed · the reason": one history event's action, the status it left where that is not the action's own word ("Released"), and its reason, in the UI's words. */
+export function allocationEventWords(event: Pick<VehicleAllocationEvent, "action" | "status" | "reason">): string {
+  const action = ACTION_WORDS[event.action] ?? statusLabel(event.action)
+  const status = statusLabel(event.status)
+  return `${action}${status === action ? "" : ` → ${status}`}${event.reason ? ` · ${event.reason}` : ""}`
+}
+
 /** One allocation's history, oldest first: every action, the status after it, the snapshot it left and the reason. */
 export function allocationEvents(client: Client, serverId: string): Promise<VehicleAllocationEvent[]> {
   return listAll<VehicleAllocationEvent>(client, `/vehicle-allocations/${serverId}/events`)

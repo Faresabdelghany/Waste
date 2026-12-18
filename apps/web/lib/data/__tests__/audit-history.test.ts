@@ -59,20 +59,20 @@ describe("a row's history", () => {
           what: "Changed",
           changes: [
             { label: "Status", before: "Draft", after: "Active" },
-            { label: "Billing cadence", before: "monthly", after: "quarterly" },
+            { label: "Billing cadence", before: "Monthly", after: "Quarterly" },
           ],
         },
       ],
     })
   })
 
-  test("a reference is named by the row it points at, an unknown one by its id, and a cleared value is null", () => {
+  test("a reference is named by the row it points at, an unknown one as unnamed — never its id —, and a cleared value is null", () => {
     const [entry] = read([
       event({ changed: { payer_customer_id: [CUSTOMER, OTHER_CUSTOMER], price_list_id: ["0199a000-0000-7000-8000-0000000000ff", null], valid_to: ["2027-01-01", null] } }),
     ])
     assert.deepEqual(entry.lines[0].changes, [
       { label: "Payer customer", before: "Østerbro Boligselskab", after: "Nordhavn Ejendomme" },
-      { label: "Price list", before: "0199a000-0000-7000-8000-0000000000ff", after: null },
+      { label: "Price list", before: "Unnamed", after: null },
       { label: "Valid to", before: "2026-12-31", after: null },
     ])
   })
@@ -152,14 +152,66 @@ describe("a row's history", () => {
   })
 })
 
+describe("no value in the wire's spelling", () => {
+  test("an amount in minor units reads as money in the event's currency, labelled without the unit; two digits where the currency is not known", () => {
+    const priceRow = { table: "price_list_row", rowId: AGREEMENT } as const
+    const changed: AuditEvent["changed"] = { unit_price_minor: [12345, 13000], quantity: [1, 2] }
+    const [inDkk] = historyEntriesOf([event({ table: "price_list_row", changed })], priceRow, { nameOf: () => undefined, when: (at) => at, currencyOf: () => "DKK" })
+    assert.deepEqual(inDkk.lines[0].changes, [
+      { label: "Unit price", before: "DKK 123.45", after: "DKK 130.00" },
+      { label: "Quantity", before: "1", after: "2" },
+    ])
+    const [unknown] = historyEntriesOf([event({ table: "price_list_row", changed })], priceRow, { nameOf: () => undefined, when: (at) => at })
+    assert.deepEqual(unknown.lines[0].changes[0], { label: "Unit price", before: "123.45", after: "130.00" })
+  })
+
+  test("a set row's vocabulary token reads in words: a property party's role", () => {
+    const [entry] = read([event({ table: "property_party", rowId: SUBSCRIPTION, parentTable: "agreement", parentId: AGREEMENT, action: "insert", changed: { role: [null, "tenant"], customer_id: [null, CUSTOMER] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Role", before: null, after: "Tenant" },
+      { label: "Customer", before: null, after: "Østerbro Boligselskab" },
+    ])
+  })
+
+  test("a drop-off point's hours: the weekday in words and a time of day to the minute; free text and a code stay as typed", () => {
+    const [entry] = read([event({ table: "drop_off_point_hours", rowId: SUBSCRIPTION, parentTable: "agreement", parentId: AGREEMENT, action: "insert", changed: { weekday: [null, "friday"], opens_at: [null, "09:00:00"], closes_at: [null, "17:30:00"], note: [null, "back gate"], code: [null, "pl-cph-2027"] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Weekday", before: null, after: "Friday" },
+      { label: "Opens at", before: null, after: "09:00" },
+      { label: "Closes at", before: null, after: "17:30" },
+      { label: "Note", before: null, after: "back gate" },
+      { label: "Code", before: null, after: "pl-cph-2027" },
+    ])
+  })
+
+  test("a licence class reads as people write it; free text or a code equal to some list's token stays exactly as typed", () => {
+    const [entry] = read([event({ table: "driver", changed: { licence_class: ["c", "ce"], name: ["monthly", "tenant"], note: [null, "b"], code: [null, "friday"] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Licence class", before: "C", after: "CE" },
+      { label: "Name", before: "monthly", after: "tenant" },
+      { label: "Note", before: null, after: "b" },
+      { label: "Code", before: null, after: "friday" },
+    ])
+  })
+
+  test("an account a column names (`closed_by`) is the change's author by their name, another the store holds by its name, else unnamed — never the uuid", () => {
+    const OTHER_USER = "0199a000-0000-7000-8000-0000000000bb"
+    const [entry] = read([event({ changed: { closed_by: [null, TESTER.id], reviewed_by: [OTHER_USER, CUSTOMER] } })])
+    assert.deepEqual(entry.lines[0].changes, [
+      { label: "Closed by", before: null, after: "Mette Holm" },
+      { label: "Reviewed by", before: "Unnamed", after: "Østerbro Boligselskab" },
+    ])
+  })
+})
+
 describe("a column its form names otherwise (QA of #705)", () => {
   test("reads as the form asks it: an inspection's outcome is its Verdict, in the option's words; a column no field names keeps the database's", () => {
     const inspection = { table: "field_inspection", rowId: AGREEMENT } as const
     const fieldOf = historyFieldsOf(INSPECTION_FORM.sections.flatMap((section) => section.fields))
-    const [entry] = historyEntriesOf([event({ table: "field_inspection", changed: { outcome: ["compliant", "major"], legacy_note: ["a", "b"] } })], inspection, { nameOf: () => undefined, when: (at) => at, fieldOf })
+    const [entry] = historyEntriesOf([event({ table: "field_inspection", changed: { outcome: ["compliant", "major"], legacy_note: ["Gate on the left", "Gate on the right"] } })], inspection, { nameOf: () => undefined, when: (at) => at, fieldOf })
     assert.deepEqual(entry.lines[0].changes, [
       { label: "Verdict", before: "Compliant", after: "Major finding" },
-      { label: "Legacy note", before: "a", after: "b" },
+      { label: "Legacy note", before: "Gate on the left", after: "Gate on the right" },
     ])
     assert.equal(fieldIdOf("shared_collection_point_id"), "sharedCollectionPointId")
   })

@@ -224,10 +224,9 @@ test("a stop's details: no correction before its route has run, and remove takes
   expect({ status: read.status, reason: read.reason, note: read.note }).toEqual({ status: "skipped", reason: "removed-by-dispatcher", note: reason })
 })
 
-test("the Live board reads what the driver's device reports, and the office's cancel ends the driver's session", async ({ api, browser, page }) => {
+test("a route's page reads what the driver's device reports, the old Live Operations address leads there, and the office's cancel ends the driver's session", async ({ api, browser, page }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
-  const stops = [...route.pickups].sort((a, b) => (a.sequence ?? a.position) - (b.sequence ?? b.position))
 
   const phone = await freshContext(browser, { viewport: { width: 390, height: 844 }, geolocation: POSITION, permissions: ["geolocation"] })
   try {
@@ -245,29 +244,28 @@ test("the Live board reads what the driver's device reports, and the office's ca
     await phone.close()
   }
 
-  // What the device did, as the API stamped it: the session's start on the project's clock is what the board shows.
+  // What the device did, as the API stamped it: the session's start on the project's clock is what the route's page shows.
+  // Live Operations is gone from Route Studio: its old address, a route named, opens that route's page in Routes.
   const started = onCopenhagenClock((await routeRead(api, route.id)).session?.startedAt ?? "")
-  const read = page.waitForResponse((response) => new URL(response.url()).pathname === "/waste-api/routes/live")
-  await page.goto("/route-studio?module=live")
-  expect((await read).status()).toBe(200)
-  const row = page.getByRole("main").getByRole("button", { name: `Open ${route.label}` })
-  await expect(row).toContainText("Active")
-  await expect(row).toContainText(`1/${stops.length} stops`)
-  await expect(row).toContainText("Mads Jensen · WH-24")
-  await row.click()
-  const live = page.getByRole("dialog", { name: route.label })
-  await expect(live).toContainText(`${POSITION.latitude.toFixed(5)}, ${POSITION.longitude.toFixed(5)}`)
-  await expect(live).toContainText(started)
-  await expect(live.getByTestId("live-sessions").locator("li")).toHaveCount(1)
-  await expect(live.getByTestId("live-sessions")).toContainText(`${started} → open · Mads Jensen · WH-24`)
-
-  // The live row is its route: the office reads the device's log there, and its cancel ends the session.
-  await live.getByRole("button", { name: "Open route" }).click()
+  await page.goto(`/route-studio?module=live&record=route-${route.id}`)
   await expect(page).toHaveURL(new RegExp(`module=routes&record=route-${route.id}`))
   const details = routePage(page, route)
+  await expect(details.getByText(/^\d+ stops? · \d+ open$/)).toBeVisible({ timeout: 30_000 })
+  await details.getByRole("tab", { name: /^Sessions/ }).click()
+  await expect(details.getByTestId("route-sessions").locator("li")).toHaveCount(1)
+  await expect(details.getByTestId("route-sessions")).toContainText(`${started} → open · Mads Jensen · WH-24`)
+  // The track and the estimates the Live board's details read are the route page's, under the same grant.
+  await expect(details.getByTestId("route-live")).toBeVisible()
+  await expect(details.getByText("Reading the route's track…")).toHaveCount(0, { timeout: 30_000 })
+  await expect(details.getByText("Reading the route's estimates…")).toHaveCount(0, { timeout: 30_000 })
+
+  // The office reads the device's log on the route's page, and its cancel ends the session.
+  await details.getByRole("tab", { name: /^Activity/ }).click()
   const log = details.getByTestId("route-command-log")
   await expect(log).toContainText("Start route · Applied")
   await expect(log).toContainText("Complete pickup · Applied")
+  // The route's commands head its stops, on Overview.
+  await details.getByRole("tab", { name: "Overview", exact: true }).click()
   await (await routeCommand(page, details, "Cancel route")).click()
   const cancel = page.getByRole("dialog", { name: "Cancel route" })
   await pick(cancel, page, "Why", "Vehicle breakdown")
@@ -282,16 +280,25 @@ test("the Live board reads what the driver's device reports, and the office's ca
   expect((await listAll<LiveRoute>(api, "/routes/live", { projectId: route.projectId })).some((candidate) => candidate.id === route.id)).toBe(false)
 })
 
-test("the Live board is read again every 30 s while it is shown (#213's re-read, through the store's refreshModule)", async ({ page }) => {
-  test.setTimeout(90_000)
-  const live = (response: { url: () => string; request: () => { method: () => string } }) => response.request().method() === "GET" && new URL(response.url()).pathname === "/waste-api/routes/live"
-  const first = page.waitForResponse(live)
+test("Route Studio offers no Live Operations, and a route's page reads the route's live readings again every 30 s while it is shown (#213's re-read)", async ({ api, page }) => {
+  test.setTimeout(120_000)
+  // Its old address opens Routes, and no tab of the workspace is Live Operations.
   await page.goto("/route-studio?module=live")
+  await expect(page).toHaveURL(/module=routes(?:&|$)/)
+  await expect(page.getByRole("tab", { name: "Routes", exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Live Operations" })).toHaveCount(0)
+  await expect(page.getByText("Module not found")).toHaveCount(0)
+
+  // A route not done is read again on one interval while its page is open: its track with it. A route of
+  // the test's own scheme: the seeded scheme's routes are counted out, one to each spec that runs one.
+  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Live readings"))
+  const route = routes[0]
+  const track = (response: { url: () => string; request: () => { method: () => string } }) => response.request().method() === "GET" && new URL(response.url()).pathname === `/waste-api/routes/${route.id}/positions`
+  const first = page.waitForResponse(track)
+  await openRoute(page, route)
   expect((await first).status()).toBe(200)
-  // One interval, mounted with the board: the second read lands within the next 30 s, the board's rows staying in place meanwhile.
-  const again = await page.waitForResponse(live, { timeout: 45_000 })
+  const again = await page.waitForResponse(track, { timeout: 45_000 })
   expect(again.status()).toBe(200)
-  await expect(page.getByRole("main").getByRole("heading", { name: "Live Operations" })).toBeVisible()
 })
 
 test("a Dispatcher, who views neither the organisation nor the depots, sees the routes of their project and assigns one (#217)", async ({ api, browser }) => {

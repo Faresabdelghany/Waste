@@ -14,10 +14,15 @@
 // proposed again only on evidence newer than its last proposal's, so a
 // dismissal holds until the drivers say something new. One open proposal per
 // subscription is the table's own key; a run that meets one already made
-// leaves it.
+// leaves it — unless the subscription was written since that proposal read
+// it, which approve refuses as stale evidence: then the run judges the
+// subscription again on the estimates it has, newer or not, and the open
+// proposal is made afresh in place, approvable again (agreements-5 of the
+// QA round). Where the estimates now call for no change, it is left as it
+// stands, for the office to dismiss.
 import { directionOf, fillReadingOf, nextSize, RIGHT_SIZING_WINDOW } from "@waste/domain/inspections/right-sizing"
 import type { FillLevel } from "@waste/domain/execution/vocabulary"
-import { sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { todayOnClock, utcInstantText } from "../query/project-clock"
@@ -36,6 +41,8 @@ type Candidate = {
   fills: FillLevel[]
   fill_ats: string[]
   last_evidence: string | null
+  /** An open proposal made before the subscription's last write: approve refuses it as stale, so the run makes it afresh. */
+  stale_proposal_id: string | null
 }
 
 export type RightSizingRunResult = { proposed: string[] }
@@ -56,7 +63,8 @@ export async function proposeRightSizing(tx: Tx, companyId: string, at: Date, pr
     select s.id as subscription_id, s.project_id, s.product_id, ${utcInstantText(sql`s.updated_at`)} as updated_at,
            pr.kind, pr.waste_fraction_id, pr.service_frequency_id, ct.volume_litres,
            f.fills, f.fill_ats,
-           (select ${utcInstantText(sql`max(r.evidence_through)`)} from wms.right_sizing_proposal r where r.company_id = s.company_id and r.subscription_id = s.id) as last_evidence
+           (select ${utcInstantText(sql`max(r.evidence_through)`)} from wms.right_sizing_proposal r where r.company_id = s.company_id and r.subscription_id = s.id) as last_evidence,
+           (select o.id from wms.right_sizing_proposal o where o.company_id = s.company_id and o.subscription_id = s.id and o.status = 'open') as stale_proposal_id
       from wms.subscription s
       join wms.project p on p.company_id = s.company_id and p.id = s.project_id
       join wms.product pr on pr.company_id = s.company_id and pr.id = s.product_id
@@ -81,17 +89,36 @@ export async function proposeRightSizing(tx: Tx, companyId: string, at: Date, pr
        and s.valid_from <= ${today}
        and (s.valid_to is null or s.valid_to > ${today})
        and f.fills is not null
-       and not exists (select 1 from wms.right_sizing_proposal o where o.company_id = s.company_id and o.subscription_id = s.id and o.status = 'open')
+       -- An open proposal stands in the way while it still reads the subscription as it is: the instant kept to the millisecond, as approve compares it.
+       and not exists (select 1 from wms.right_sizing_proposal o where o.company_id = s.company_id and o.subscription_id = s.id and o.status = 'open'
+                          and o.subscription_updated_at = date_trunc('milliseconds', s.updated_at))
      order by s.id
   `)
   const proposed: string[] = []
   for (const candidate of candidates) {
     const newest = candidate.fill_ats[0]
-    // New evidence only: a subscription already proposed on these estimates waits for the next.
-    if (candidate.last_evidence !== null && Date.parse(newest) <= Date.parse(candidate.last_evidence)) continue
+    const stale = candidate.stale_proposal_id
+    // New evidence only: a subscription already proposed on these estimates waits for the next — but one whose open proposal went stale is judged again on them.
+    if (stale === null && candidate.last_evidence !== null && Date.parse(newest) <= Date.parse(candidate.last_evidence)) continue
     const reading = fillReadingOf(candidate.fills)
     if (reading.need === "none") continue
     const sized = candidate.volume_litres === null ? undefined : nextSize(candidate.volume_litres, await sizesBeside(tx, companyId, candidate), reading.need)
+    if (stale !== null) {
+      const [afresh] = await tx
+        .update(rightSizingProposal)
+        .set({
+          productId: candidate.product_id,
+          direction: directionOf(reading.need, sized !== undefined),
+          suggestedProductId: sized?.id ?? null,
+          evidence: candidate.fills.slice(0, RIGHT_SIZING_WINDOW),
+          evidenceThrough: new Date(newest),
+          subscriptionUpdatedAt: new Date(candidate.updated_at),
+        })
+        .where(and(eq(rightSizingProposal.companyId, companyId), eq(rightSizingProposal.id, stale), eq(rightSizingProposal.status, "open")))
+        .returning({ id: rightSizingProposal.id })
+      if (afresh !== undefined) proposed.push(afresh.id)
+      continue
+    }
     const [made] = await tx
       .insert(rightSizingProposal)
       .values({

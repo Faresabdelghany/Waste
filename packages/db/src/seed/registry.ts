@@ -361,8 +361,11 @@ function placedAt(address: string, seed: string): Point | null {
 
 // The explicit customers of `customers.contacts`. A CVR the fixture spells
 // with its country ("DK-38112009") is stored as the number. The organisations
-// the property fixtures name only as Owner or Payer follow, with nothing but
-// a name; "Municipal payer" is Københavns Kommune.
+// the property fixtures name only as Owner or Payer follow, with a name and a
+// billing address; "Municipal payer" is Københavns Kommune. Every customer has
+// a billing address, since an invoice is not issued without the buyer's
+// (@waste/domain/finance/invoice-addresses): a demo tenant whose payers had
+// none would bill nothing.
 type CustomerSpec = {
   key: string
   kind: CustomerKind
@@ -373,16 +376,16 @@ type CustomerSpec = {
   billingAddress?: string
 }
 const EXPLICIT_CUSTOMERS: readonly CustomerSpec[] = [
-  { key: "contact-mikkel", kind: "person", name: "Mikkel Sørensen", email: "mikkel.sorensen@example.dk", phone: "+45 20 11 88 04" },
-  { key: "company-osterbro-housing", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: "service@osterbro-housing.example" },
+  { key: "contact-mikkel", kind: "person", name: "Mikkel Sørensen", email: "mikkel.sorensen@example.dk", phone: "+45 20 11 88 04", billingAddress: "Ryesgade 14, 2. th.\n2200 København N" },
+  { key: "company-osterbro-housing", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: "service@osterbro-housing.example", billingAddress: "Østerbrogade 102\n2100 København Ø" },
   { key: "company-harbor", kind: "organisation", name: "Harbor Offices ApS", registrationNumber: "43881209", billingAddress: "Dock 1, Nordhavn" },
-  { key: "customer-kab-bolig", kind: "organisation", name: "KAB Bolig" },
-  { key: "customer-jeudan", kind: "organisation", name: "Jeudan A/S" },
-  { key: "customer-deas", kind: "organisation", name: "DEAS Ejendomme" },
-  { key: "customer-by-og-havn", kind: "organisation", name: "By & Havn" },
-  { key: "customer-harbor-properties", kind: "organisation", name: "Harbor Properties" },
-  { key: "customer-amager-district", kind: "organisation", name: "Amager District" },
-  { key: "customer-municipality", kind: "organisation", name: "Københavns Kommune" },
+  { key: "customer-kab-bolig", kind: "organisation", name: "KAB Bolig", billingAddress: "Studiestræde 38\n1455 København K" },
+  { key: "customer-jeudan", kind: "organisation", name: "Jeudan A/S", billingAddress: "Bredgade 30\n1260 København K" },
+  { key: "customer-deas", kind: "organisation", name: "DEAS Ejendomme", billingAddress: "Dirch Passers Allé 76\n2000 Frederiksberg" },
+  { key: "customer-by-og-havn", kind: "organisation", name: "By & Havn", billingAddress: "Nordre Toldbod 7\n1259 København K" },
+  { key: "customer-harbor-properties", kind: "organisation", name: "Harbor Properties", billingAddress: "Dock 2, Nordhavn" },
+  { key: "customer-amager-district", kind: "organisation", name: "Amager District", billingAddress: "Amagerbrogade 150\n2300 København S" },
+  { key: "customer-municipality", kind: "organisation", name: "Københavns Kommune", billingAddress: "Københavns Rådhus, Rådhuspladsen 1\n1599 København V" },
 ]
 
 /** The Owner and Payer labels the property fixtures use, on the customers above. `Private` is resolved per property. */
@@ -515,7 +518,8 @@ function customerKeyOf(label: string, of: PropertySpec): string {
 const CUSTOMERS: readonly CustomerSpec[] = [
   ...EXPLICIT_CUSTOMERS,
   ...PROPERTIES.filter((spec) => spec.owner === PRIVATE).map(
-    (spec): CustomerSpec => ({ key: privateOwnerKey(spec), kind: "person", name: `Private owner · ${spec.name}` }),
+    // A household is billed at the home it owns: the property's address is its billing address.
+    (spec): CustomerSpec => ({ key: privateOwnerKey(spec), kind: "person", name: `Private owner · ${spec.name}`, billingAddress: spec.address }),
   ),
 ]
 

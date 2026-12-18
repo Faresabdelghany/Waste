@@ -182,11 +182,14 @@ export const OPERATE = workspaceSpec("operate", {
       ],
     },
     "site-visits": {
-      shown: "more",
-      // Recycling-centre visits (M4 of #293): on the API only, so no fixture records; the ledger with its Likely trades and Void, and the attendant's phone-first /check-in (components/waste/commands/site-visit-surfaces.tsx, components/waste/check-in/).
-      label: "Site visits",
-      title: "Recycling-centre visits",
-      description: "Every arrival at a recycling centre: who it was for, the fractions brought, admitted or turned away, and what the project's Visit Rule charges for it.",
+      // No page of its own since the Site visits tab was removed: its key is
+      // the grant on the attendant's phone-first /check-in
+      // (components/waste/check-in/) and the API's visit reads.
+      shown: "grant",
+      form: false,
+      label: "Recycling-centre check-in",
+      title: "Recycling-centre check-in",
+      description: "The attendant's check-in at a recycling centre: who a visit was for, the fractions brought, admitted or turned away, and what the project's Visit Rule charges for it.",
       entityLabel: "Site visit",
       contextLabel: "Site · identifier",
       valueLabel: "Charge",

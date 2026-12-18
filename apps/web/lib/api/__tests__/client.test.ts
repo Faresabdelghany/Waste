@@ -208,6 +208,9 @@ describe("the problem reader", () => {
     assert.equal(problemSentence(labelled(refused, { on: "Last day of service" })), "Last day of service: After the agreement's first day; Parties 3 customer: Not a customer of this company")
     assert.equal(labelled(genericProblem(409, "Taken"), { on: "Last day of service" }).labels, undefined, "a problem naming no field carries no labels")
     assert.equal(problemSentence({ ...refused, status: 409, detail: "Conflict over the period" }), "Conflict over the period — On: After the agreement's first day; Parties 3 customer: Not a customer of this company", "another detail still leads")
+    const atEntry = "Planning area OP-CEN-01 is already in service area CA-Ø-2 over part of that period"
+    assert.equal(problemSentence({ type: "about:blank", title: "Conflict", status: 409, detail: atEntry, errors: [{ path: "planningAreaIds.0", message: atEntry }] }), atEntry, "a field error repeating the detail is said once")
+    assert.equal(problemSentence({ type: "about:blank", title: "Conflict", status: 409, detail: atEntry, errors: [{ path: "planningAreaIds.0", message: atEntry }, { path: "code", message: "Taken" }] }), `${atEntry} — Code: Taken`, "the other fields are still told")
     assert.deepEqual(["validTo", "containerIds", "boundary.boundary", "lines.0.quantity", "email"].map(pathWords), ["Valid to", "Containers", "Boundary", "Lines 1 quantity", "Email"])
   })
 

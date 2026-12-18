@@ -11,7 +11,7 @@ import { Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
+import { BusinessRecordFormDialog, type FieldNotice } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore, whenSaved } from "@/components/platform/business-record-store"
 import { useModuleReady, useOpenRecord, useRelationPickers, type RelationPickers } from "@/components/platform/use-command-support"
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -26,6 +26,7 @@ export function CreateSurface({
   pickers: given,
   onCreated,
   fills,
+  fieldNotices,
 }: {
   label: string
   module: ModuleLocation
@@ -40,6 +41,8 @@ export function CreateSurface({
   pickers?: RelationPickers
   /** What a field's new value fills in elsewhere in the form. */
   fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
+  /** What a field's value is worth a word about without refusing it (a vehicle in maintenance). */
+  fieldNotices?: (values: BusinessFormValues) => Readonly<Record<string, FieldNotice>>
 }) {
   const { upsertRecord } = useBusinessRecordStore()
   const relationPickers = useRelationPickers()
@@ -77,7 +80,7 @@ export function CreateSurface({
         <span className="sm:hidden">Action</span>
       </Button>
       {/* A create opens with nothing to keep: a pick no longer offered — made before the project changed — is flagged, not kept. */}
-      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} fills={fills} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
+      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} submitting={saving} fills={fills} fieldNotices={fieldNotices} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
     </>
   )
 }

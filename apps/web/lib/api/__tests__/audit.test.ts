@@ -34,7 +34,6 @@ describe("which kinds keep a history", () => {
         "operate.exceptions alert",
         "operate.tickets ticket",
         "resources.inventory movement",
-        "route-studio.live route",
         "route-studio.pickups pickup",
         "route-studio.routes route",
         "route-studio.weights unload",

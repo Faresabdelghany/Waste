@@ -136,3 +136,31 @@ describe("a refused submit", () => {
     assert.equal(firstFieldInError(schema, { elsewhere: "Not a field of the form" }), undefined)
   })
 })
+
+describe("the rules the registry gives every form", () => {
+  const dateOrder = (workspace: Parameters<typeof getBusinessFormSchema>[0], moduleId: string, endField: string) =>
+    getBusinessFormSchema(workspace, moduleId)?.validationRules?.find((rule) => rule.type === "date-order" && rule.endField === endField)
+
+  test("a pair of dates ends on its last day in force, so a one-day period may end on the day it starts", () => {
+    assert.deepEqual(dateOrder("customers", "agreements", "effectiveTo"), {
+      type: "date-order",
+      startField: "effectiveFrom",
+      endField: "effectiveTo",
+      allowSame: true,
+      message: "Effective to must be on or after Effective from.",
+    })
+  })
+
+  test("a pair of date-times is two instants: the end must come after the start", () => {
+    const rule = dateOrder("fleet", "vehicle-planning", "plannedEnd")
+    assert.ok(rule && rule.type === "date-order")
+    assert.equal(rule.allowSame, undefined)
+  })
+
+  test("a form keeps its own completion sentence and starting status; one with none names the row made (#728)", () => {
+    const inspection = getBusinessFormSchema("operate", "inspections")?.execution
+    assert.equal(inspection?.completionMessage, "Inspection recorded.")
+    assert.equal(inspection?.initialStatus, "Open")
+    assert.equal(getBusinessFormSchema("resources", "warehouses")?.execution?.completionMessage, "")
+  })
+})

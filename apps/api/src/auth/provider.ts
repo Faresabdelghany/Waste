@@ -57,6 +57,7 @@ import { validOn } from "@waste/db/query/valid-on"
 import { route } from "@waste/db/schema/execution"
 import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea } from "@waste/db/schema/finance"
 import { project } from "@waste/db/schema/organisation"
+import { depot } from "@waste/db/schema/places"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import type { ModuleKey } from "@waste/domain/access/modules"
 import { and, eq, exists, sql, type SQL } from "drizzle-orm"
@@ -275,6 +276,51 @@ export async function requireReachedProject(tx: Tx, principal: Principal, projec
     )
     .limit(1)
   if (held === undefined) throw invalidRequest(target, [{ path, message: notAHeldProject(providerNameOf(principal)) }])
+}
+
+/**
+ * The projects, with their names, a provider's account may name where it
+ * registers its fleet: `requireReachedProject`'s sentence asked as a list —
+ * a project in which its provider holds a Service Area Assignment in force on
+ * the project's today, its Service Area in force too. Empty for an account
+ * without a provider. Names only: the caller learns no more of a project
+ * than what a create of its own would be told it may name.
+ */
+export async function projectsHeldToday(tx: Tx, principal: Principal, now: () => Date): Promise<{ id: string; name: string }[]> {
+  const providerId = providerIdOf(principal)
+  if (providerId === null) return []
+  const today = todayOnClock(now(), project.timezone)
+  return await tx
+    .selectDistinct({ id: project.id, name: project.name })
+    .from(serviceAreaAssignment)
+    .innerJoin(project, and(eq(project.companyId, serviceAreaAssignment.companyId), eq(project.id, serviceAreaAssignment.projectId)))
+    .innerJoin(serviceArea, and(eq(serviceArea.companyId, serviceAreaAssignment.companyId), eq(serviceArea.id, serviceAreaAssignment.serviceAreaId)))
+    .where(and(eq(serviceAreaAssignment.companyId, principal.companyId), eq(serviceAreaAssignment.serviceProviderId, providerId), validOn(serviceAreaAssignment, today), validOn(serviceArea, today)))
+    .orderBy(project.name)
+}
+
+/** What a provider's account naming a home depot outside its reach is told, at `homeDepotId`. */
+export const notAHeldDepot = (provider: string): string => `Not an active depot of a project ${provider} holds today`
+
+/**
+ * A home depot a provider's account names on its own vehicle or driver: an
+ * active depot of the row's project, which its provider holds a Service Area
+ * in today — the depots `GET /fleet/options` lists to it. The office's rule
+ * (`requireDepot`, a depot of the row's project) is asked first and stays
+ * the office's alone; this adds the provider's reach and the status. A null
+ * clears the depot and is no reference. Nothing for an office account.
+ */
+export async function requireProviderDepot(tx: Tx, principal: Principal, projectId: string, depotId: string | null | undefined, now: () => Date): Promise<void> {
+  if (depotId == null || providerIdOf(principal) === null) return
+  const held = await projectsHeldToday(tx, principal, now)
+  const [found] = held.some((row) => row.id === projectId)
+    ? await tx
+        .select({ one: sql`1` })
+        .from(depot)
+        .where(and(eq(depot.companyId, principal.companyId), eq(depot.projectId, projectId), eq(depot.id, depotId), eq(depot.status, "active")))
+        .limit(1)
+    : []
+  if (found === undefined) throw invalidRequest("body", [{ path: "homeDepotId", message: notAHeldDepot(providerNameOf(principal)) }])
 }
 
 /** What a provider's account naming a fleet row of anyone else's is told: its own fleet, named. */

@@ -152,6 +152,8 @@ const COMPANY: typeof company.$inferInsert = {
   name: "Kystbyen Renovation",
   legalName: "Kystbyen Renovation A/S",
   registrationNumber: "12345678",
+  // The seller's address an invoice prints, without which none is issued (@waste/domain/finance/invoice-addresses): the seed's, so the demo tenant bills from its first run; Settings › Finance & invoicing edits it, and a seed run puts it back.
+  postalAddress: "Kystvej 1\n2300 København S",
   country: "DK",
   status: "active",
 }
@@ -345,7 +347,7 @@ const COUNTS: DemoSeedCounts = {
   ...MESSAGE_TEMPLATES_COUNTS,
 }
 
-const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
+const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.postalAddress, company.country, company.status]
 const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList, project.publicSlug]
 // Not `status` (#739): a provider is written active and the API's deactivate
 // and reactivate move it after, so a seed run never takes back a relationship

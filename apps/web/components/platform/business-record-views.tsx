@@ -67,7 +67,8 @@ export function recordStatusTone(status: string): StatusTone {
     normalized.includes("conflict") ||
     normalized.includes("out of stock") ||
     normalized.includes("expired") ||
-    /\bissues?\b/.test(normalized)
+    // A fault named an issue ("Validation issue", "Issues found"); the bare word is a stock movement's kind, an issue into service.
+    /\bissues\b|\w \bissue\b/.test(normalized)
   ) {
     return "destructive"
   }

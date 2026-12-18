@@ -1,9 +1,16 @@
 // The company's roles and what each one allows. `GET /roles` lists them a
 // page at a time with their whole matrix, `POST /roles` adds a custom one,
 // `GET /roles/:id` reads one, `PATCH /roles/:id` changes its copy and
-// `PUT /roles/:id/grants` replaces the matrix. There is no delete: accounts
-// hold roles, and a role nobody holds is a product question (which account
-// takes its holders?) rather than a row disappearing.
+// `PUT /roles/:id/grants` replaces the matrix, and `DELETE /roles/:id`
+// removes a custom role nothing stands on. Accounts hold roles, and which
+// role takes a holder over is the company's decision, never the delete's: a
+// role an account holds (a person, an invitation not yet taken up, a
+// deactivated account, an API client) or a ticket type's permissions name is
+// refused (409) in one sentence saying which and what to do first
+// (`roleDeletionRefusal`, @waste/domain/access/role-deletion), and a system
+// role is never deleted, since every seed puts it back under its key. The
+// role's grants go with it; its history stays in the audit trail, which
+// names the row by id and holds no key to it.
 //
 // A company is seeded with the twelve system roles of
 // @waste/domain/access/system-roles, which keep their `key` and `system =
@@ -35,11 +42,13 @@ import { Role, RoleCreate, RoleGrants, RolePatch } from "@waste/contracts/access
 import { Page, PageRequest } from "@waste/contracts/pagination"
 import type { Grant } from "@waste/contracts/permissions"
 import type { Tx } from "@waste/db/client"
-import { role, roleGrant } from "@waste/db/schema/access"
-import { PROVIDER_ROLE_SCOPE, systemRoleKept, systemRoleScopeKept } from "@waste/domain/access/system-roles"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { role, roleGrant, userAccount } from "@waste/db/schema/access"
+import { ticketTypePermission } from "@waste/db/schema/resolution"
+import { roleDeletionRefusal, type RoleHolders } from "@waste/domain/access/role-deletion"
+import { PROVIDER_ROLE_SCOPE, systemRoleKept, systemRoleScopeKept, TEAM_DRIVER_ROLE_KEY } from "@waste/domain/access/system-roles"
+import { and, eq, inArray, or, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
-import { refuseDuplicate } from "@waste/db/commands/shared"
+import { lockRow, refuseDuplicate } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
 
 import { grantsOfRows, normalisedGrants } from "../access-shape"
@@ -100,6 +109,23 @@ async function roleWithGrants(tx: Tx, companyId: string, row: Row): Promise<Role
   return roleOf(row, byRole.get(row.id) ?? [])
 }
 
+/** What stands on a role, counted under its row lock: the accounts by kind, and the ticket types whose permissions name it. */
+async function holdersOf(tx: Tx, companyId: string, roleId: string): Promise<RoleHolders> {
+  const [accounts] = await tx
+    .select({
+      people: sql<number>`count(*) filter (where ${userAccount.kind} = 'person' and ${userAccount.authUserId} is not null)::int`,
+      invitations: sql<number>`count(*) filter (where ${userAccount.kind} = 'person' and ${userAccount.authUserId} is null)::int`,
+      apiClients: sql<number>`count(*) filter (where ${userAccount.kind} <> 'person')::int`,
+    })
+    .from(userAccount)
+    .where(and(eq(userAccount.companyId, companyId), eq(userAccount.roleId, roleId)))
+  const [types] = await tx
+    .select({ ticketTypes: sql<number>`count(distinct ${ticketTypePermission.ticketTypeId})::int` })
+    .from(ticketTypePermission)
+    .where(and(eq(ticketTypePermission.companyId, companyId), eq(ticketTypePermission.roleId, roleId)))
+  return { people: accounts?.people ?? 0, invitations: accounts?.invitations ?? 0, apiClients: accounts?.apiClients ?? 0, ticketTypes: types?.ticketTypes ?? 0 }
+}
+
 const grantRowsOf = (companyId: string, roleId: string, grants: readonly Grant[]) =>
   grants.flatMap((grant) => grant.actions.map((action) => ({ id: newId(), companyId, roleId, moduleKey: grant.moduleKey, action })))
 
@@ -110,8 +136,9 @@ const nameTaken = (name: string) => `This company already has a role called ${JS
 /**
  * The roles of this company the caller reads: every one for the office, and
  * for a Service Provider's account the roles of a provider's team
- * (`PROVIDER_ROLE_SCOPE`), the ones its team door may give (#291 slice 23b,
- * routes/users.ts holds the rest of that rule when one is given). A command
+ * (`PROVIDER_ROLE_SCOPE`) and the seeded Driver (`teamMayHold`), the ones its
+ * team door may give (#291 slice 23b, providers-5; routes/users.ts holds the
+ * rest of that rule when one is given). A command
  * reads the company's, every one (`findRole`).
  */
 const {
@@ -122,7 +149,8 @@ const {
 } = scoped(role, {
   noun: "role",
   reach: "company",
-  reads: (_tx, principal) => and(eq(role.companyId, principal.companyId), providerIdOf(principal) === null ? undefined : eq(role.scope, PROVIDER_ROLE_SCOPE)),
+  reads: (_tx, principal) =>
+    and(eq(role.companyId, principal.companyId), providerIdOf(principal) === null ? undefined : or(eq(role.scope, PROVIDER_ROLE_SCOPE), and(eq(role.system, true), eq(role.key, TEAM_DRIVER_ROLE_KEY)))),
   columns,
 })
 
@@ -134,7 +162,7 @@ export function roleRoutes(deps: RouteDeps) {
         operationId: "listRoles",
         summary: "The company's roles",
         description:
-          "One page of the company's roles, oldest first (ids are time-ordered), each with its whole matrix — or, for a Service Provider's account, under `service-providers.service-provider-workspace`, the roles of a provider's team (scope `Own service provider`), the ones it may give its own accounts where they allow no more than its own. Hand `nextCursor` back as `cursor` for the next page; `nextCursor` is null on the last one.",
+          "One page of the company's roles, oldest first (ids are time-ordered), each with its whole matrix — or, for a Service Provider's account, under `service-providers.service-provider-workspace`, the roles of a provider's team (scope `Own service provider`) and the seeded Driver, the ones it may give its own accounts where they allow no more than its own. Hand `nextCursor` back as `cursor` for the next page; `nextCursor` is null on the last one.",
         module: accessModuleOf,
         action: "view",
         query: PageRequest,
@@ -193,7 +221,7 @@ export function roleRoutes(deps: RouteDeps) {
       {
         operationId: "getRole",
         summary: "One role",
-        description: "One role of the caller's company, with its whole matrix — for a Service Provider's account, a role of a provider's team. Another company's role, or for a provider's account any other, is a role that does not exist here.",
+        description: "One role of the caller's company, with its whole matrix — for a Service Provider's account, a role of a provider's team or the seeded Driver. Another company's role, or for a provider's account any other, is a role that does not exist here.",
         module: accessModuleOf,
         action: "view",
         params: IdParam,
@@ -292,6 +320,39 @@ export function roleRoutes(deps: RouteDeps) {
         await tx.delete(roleGrant).where(and(eq(roleGrant.companyId, companyId), eq(roleGrant.roleId, id)))
         if (grants.length > 0) await tx.insert(roleGrant).values(grantRowsOf(companyId, id, grants))
         return c.json(roleOf(row, grants))
+      },
+    )
+    .delete(
+      "/roles/:id",
+      {
+        operationId: "deleteRole",
+        summary: "Delete a role",
+        description:
+          "Deletes a custom role that nothing stands on, with its matrix. A system role is never deleted (409): every seed puts it back under its key. A role an account holds — a person, an invitation nobody has taken up, a deactivated account or an API client — or a ticket type's permissions name is refused (409) in a sentence that says which and what to do first: give the accounts another role, or take the role out of the ticket types' permissions. The role's history stays in the audit trail.",
+        module: MODULE,
+        action: "edit",
+        params: IdParam,
+        responses: {
+          204: { description: "The role and its matrix are gone." },
+          404: describeProblem("No role with that id in this company."),
+          409: describeProblem("The role is a system role, or an account holds it, or a ticket type's permissions name it."),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const { companyId } = principal
+        // The row lock first: an account or a permission naming the role takes
+        // a key share on it, so one written meanwhile waits for this, or this for it.
+        await lockRow(tx, role, { companyId, id }, "update")
+        const current = await findRole(tx, principal, id)
+        if (current === undefined) throw noSuchRole(id)
+        const refusal = roleDeletionRefusal(current, await holdersOf(tx, companyId, id))
+        if (refusal !== null) throw problem(409, { detail: refusal })
+        await tx.delete(roleGrant).where(and(eq(roleGrant.companyId, companyId), eq(roleGrant.roleId, id)))
+        await tx.delete(role).where(and(eq(role.companyId, companyId), eq(role.id, id)))
+        return c.body(null, 204)
       },
     )
 }

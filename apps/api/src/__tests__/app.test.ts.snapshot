@@ -161,6 +161,7 @@ POST /field-inspections/{id}/close closeFieldInspection bearer 200 400 401 403 4
 GET /field-inspections/{id}/photo-objects getFieldInspectionPhotoObjects bearer 200 400 401 403 404 502 503
 POST /field-inspections/{id}/photos appendFieldInspectionPhoto bearer 201 400 401 403 404 409
 POST /field-inspections/{id}/uploads signFieldInspectionUpload bearer 200 400 401 403 404 409 502 503
+GET /fleet/options getFleetOptions bearer 200 401 403
 GET /generation-runs/{id} getGenerationRun bearer 200 400 401 403 404
 GET /healthz getHealth open 200
 GET /holiday-lists listHolidayLists bearer 200 400 401 403
@@ -326,6 +327,7 @@ GET /roles listRoles bearer 200 400 401 403
 POST /roles createRole bearer 201+Location 400 401 403 409
 GET /roles/{id} getRole bearer 200 400 401 403 404
 PATCH /roles/{id} patchRole bearer 200 400 401 403 404 409
+DELETE /roles/{id} deleteRole bearer 204 400 401 403 404 409
 PUT /roles/{id}/grants putRoleGrants bearer 200 400 401 403 404 409
 GET /route-schemes listRouteSchemes bearer 200 400 401 403
 POST /route-schemes createRouteScheme bearer 201+Location 400 401 403 409
@@ -415,6 +417,7 @@ POST /service-provider-activities/{id}/withdraw withdrawServiceProviderActivity 
 GET /service-provider-prices listServiceProviderPrices bearer 200 400 401 403
 POST /service-provider-prices createServiceProviderPrice bearer 201+Location 400 401 403 409
 POST /service-provider-prices/index indexServiceProviderPrices bearer 200 201 400 401 403 409
+GET /service-provider-prices/standings listServiceProviderPriceStandings bearer 200 400 401 403
 GET /service-provider-prices/{id} getServiceProviderPrice bearer 200 400 401 403 404
 PATCH /service-provider-prices/{id} patchServiceProviderPrice bearer 200 400 401 403 404 409
 POST /service-provider-prices/{id}/index indexServiceProviderPrice bearer 201+Location 400 401 403 404 409
@@ -435,6 +438,7 @@ POST /settlements/{id}/close closeSettlement bearer 200 400 401 403 404 409
 GET /settlements/{id}/events listSettlementEvents bearer 200 400 401 403 404
 POST /settlements/{id}/reopen reopenSettlement bearer 200 400 401 403 404
 GET /settlements/{id}/statements listSettlementStatements bearer 200 400 401 403 404
+GET /settlements/{id}/work getSettlementWork bearer 200 400 401 403 404
 GET /shared-collection-points listSharedCollectionPoints bearer 200 400 401 403
 POST /shared-collection-points createSharedCollectionPoint bearer 201+Location 400 401 403 409
 GET /shared-collection-points/{id} getSharedCollectionPoint bearer 200 400 401 403 404

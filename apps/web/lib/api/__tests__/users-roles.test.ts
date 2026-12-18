@@ -34,8 +34,8 @@ import {
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
-import { accessModule, companyAdapter, projectAdapter, REPLACE_ROLE_GRANTS, roleAdapter, roleWebIdOf, SERVICE_PROVIDER_ACCESS, serviceProviderAdapter, userAdapter } from "../records/organisation"
-import { commandRecord, IDLE, loaded, loadFailed, loading, notGranted, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
+import { accessModule, companyAdapter, projectAdapter, REMOVE_ROLE, REPLACE_ROLE_GRANTS, roleAdapter, roleWebIdOf, SERVICE_PROVIDER_ACCESS, serviceProviderAdapter, userAdapter } from "../records/organisation"
+import { actOnRecord, commandRecord, IDLE, loaded, loadFailed, loading, notGranted, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
 const NOW = new Date("2026-09-25T12:00:00Z")
@@ -379,6 +379,22 @@ describe("a role's permissions on the Pilot (#291)", () => {
     const outcome = await commandRecord(clientOver(fetch), accessModule, current, ticketDeskRecord, REPLACE_ROLE_GRANTS, { access: {} }, options)
     assert.equal(outcome.kind, "refused")
     if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Your role does not allow edit on configure.access")
+  })
+
+  test("Delete role sends one DELETE of the role, and the API's refusal comes back in its sentence", async () => {
+    const { fetch, calls } = scripted([() => new Response(null, { status: 204 })])
+    const done = await actOnRecord(clientOver(fetch), accessModule, current, ticketDeskRecord, REMOVE_ROLE, undefined, options)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].init.method, "DELETE")
+    assert.equal(calls[0].url, `http://api.test/roles/${ticketDesk.id}`)
+    assert.deepEqual(done, { kind: "done", answer: null })
+
+    const held = "1 person holds Night Dispatch: give them another role first"
+    const refused = await actOnRecord(clientOver(scripted([() => problem(409, held)]).fetch), accessModule, current, ticketDeskRecord, REMOVE_ROLE, undefined, options)
+    assert.equal(refused.kind, "refused")
+    if (refused.kind !== "refused") return
+    assert.equal(refused.what, "Night Dispatch was not deleted")
+    assert.equal(problemSentence(refused.problem), held)
   })
 })
 

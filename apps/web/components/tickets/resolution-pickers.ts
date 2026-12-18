@@ -33,7 +33,7 @@ import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord } from "@/lib/api/records/ticket-types"
-import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketAssigneeOptions, ticketFormFor, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
+import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketAssigneeOptions, ticketFormFor, ticketKindLabel, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
 import { AGREEMENTS_MODULE, isAgreementRecord } from "@/lib/data/agreements"
 import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -48,6 +48,13 @@ const keyOf = (location: ModuleLocation) => moduleKeyOf(location.workspaceId, lo
 
 /** A route has ended once it is completed or cancelled: no re-collection rides on it. */
 const ENDED = new Set(["Completed", "Cancelled"])
+
+/** A type's kind beside its name, under the kind's label; nothing where the name already says it ("Missed collection"). */
+const typeKindSaid = (record: BusinessRecord): string | undefined => {
+  const token = record.submittedValues?.kind
+  const kind = typeof token === "string" && token !== "" ? ticketKindLabel(token) : record.facts.Kind
+  return kind === undefined || kind.toLowerCase() === record.name.trim().toLowerCase() ? undefined : kind
+}
 
 const optionOf = (record: BusinessRecord, ...said: Array<string | undefined>): BusinessFormOption => ({
   value: record.id,
@@ -188,7 +195,7 @@ export function useResolutionPickers(): RelationPickers {
         return [{ value: NO_ONE, label: "None: no team" }, ...teams.records.filter((record) => isTicketTeamRecord(record) && record.status === "Active").map((record) => optionOf(record))]
       // The company's type of case a new ticket is of (#545 of #544), an active one, the teams' module keeping both; or None, to pick a kind for its default type.
       case "ticketTypeId":
-        return [{ value: NO_ONE, label: "None: pick a kind" }, ...teams.records.filter((record) => isTicketTypeRecord(record) && record.status === "Active").map((record) => optionOf(record, record.facts.Kind))]
+        return [{ value: NO_ONE, label: "None: pick a kind" }, ...teams.records.filter((record) => isTicketTypeRecord(record) && record.status === "Active").map((record) => optionOf(record, typeKindSaid(record)))]
       default:
         return undefined
     }
@@ -201,7 +208,8 @@ export function useResolutionPickers(): RelationPickers {
     const shared = base.options(field, values, projectId, opened)
     // An optional pick of the shared pickers — a property, a driver, a vehicle — takes None first as well.
     const optionalPick = field.type === "select" && !field.required && field.relation !== undefined && shared[0]?.value !== NO_ONE
-    return optionalPick ? [{ value: NO_ONE, label: "None" }, ...shared] : shared
+    // A form opening on None has the shared picker keep it among its rows, by its bare value: None is offered once, first.
+    return optionalPick ? [{ value: NO_ONE, label: "None" }, ...shared.filter((option) => option.value !== NO_ONE)] : shared
   }
 
   // A module the role does not view is nothing to wait for: its picker offers what the person has (Issue #217).

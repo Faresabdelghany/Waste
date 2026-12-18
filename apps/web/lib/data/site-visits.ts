@@ -1,20 +1,20 @@
 // Recycling-centre visits on the web (#393, M4 of #293): the words and the
 // bodies the office's surfaces and the attendant's check-in speak.
 // Customers › Site access is the register of plates and cards
-// (`/access-credentials`); Operate › Site visits the ledger, with Void and the
-// Likely trades (`/site-visits`); `/check-in` the attendant's phone-first
-// page (`POST /site-visits`, and the sites and the addresses it picks from);
+// (`/access-credentials`); `/check-in` the attendant's phone-first page
+// (`POST /site-visits`, and the sites and the addresses it picks from), the
+// office having no page of the visits since Tickets' Site visits was removed;
 // Settings › Commercial › Recycling-centre charges the project's Visit Rules
 // (`/visit-rules`). The pure half lives here, so a test spells it; the
-// adapters are lib/api/records/site-access.ts and site-visits.ts, the
+// adapter is lib/api/records/site-access.ts, the
 // surfaces components/waste/commands/site-visit-surfaces.tsx, the page
 // components/waste/check-in/, the pane
 // components/settings/visit-rules-settings.tsx.
-import type { AccessCredential, SiteVisit, SiteVisitCheckIn, SiteVisitCheckInAnswer, VisitChargeReading } from "@waste/contracts/site-visits"
+import type { AccessCredential, SiteVisitCheckIn, SiteVisitCheckInAnswer, VisitChargeReading } from "@waste/contracts/site-visits"
 import type { VisitRule, VisitRuleCreate, VisitRulePatch } from "@waste/contracts/visit-rules"
 import type { BlockReason } from "@waste/domain/finance/vocabulary"
 import { FREE_VISITS, normaliseCredentialValue, TRADE_THRESHOLD, TRADE_WINDOW_DAYS } from "@waste/domain/visits/charges"
-import type { AccessCredentialKind, SiteVisitIdentification, SiteVisitOutcome, SiteVisitRefusalReason, SiteVisitSource, VisitChargeBasis } from "@waste/domain/visits/vocabulary"
+import type { AccessCredentialKind, SiteVisitRefusalReason, VisitChargeBasis } from "@waste/domain/visits/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type Grants, mayOn } from "@/lib/modules/grants"
@@ -26,8 +26,6 @@ import { statusLabel } from "@/lib/records/fields"
 
 export const SITE_ACCESS_MODULE = moduleAt("customers.site-access") satisfies ModuleLocation
 
-export const SITE_VISITS_MODULE = moduleAt("operate.site-visits") satisfies ModuleLocation
-
 /** The attendant's phone-first page, where a Site attendant lands. */
 export const CHECK_IN_PATH = "/check-in"
 
@@ -35,12 +33,8 @@ export const CHECK_IN_PATH = "/check-in"
 export const CREDENTIAL_KIND_KEY = "kind"
 export const CREDENTIAL_VALUE_KEY = "value"
 export const CREDENTIAL_BLOCKED_KEY = "blocked"
-export const VISIT_VOIDED_KEY = "voided"
 
 export const CREDENTIAL_KIND_LABELS: Readonly<Record<AccessCredentialKind, string>> = { plate: "Plate", card: "Card" }
-export const IDENTIFICATION_LABELS: Readonly<Record<SiteVisitIdentification, string>> = { plate: "Plate", card: "Card", property: "Address" }
-export const SOURCE_LABELS: Readonly<Record<SiteVisitSource, string>> = { staff: "Attendant", gate: "Gate" }
-export const OUTCOME_LABELS: Readonly<Record<SiteVisitOutcome, string>> = { admitted: "Admitted", refused: "Refused" }
 export const REFUSAL_LABELS: Readonly<Record<SiteVisitRefusalReason, string>> = {
   "unknown-identifier": "Not registered",
   "not-fee-paying": "Not a fee-paying household",
@@ -52,9 +46,6 @@ export const REFUSAL_SENTENCES: Readonly<Record<SiteVisitRefusalReason, string>>
   "not-fee-paying": "The household pays for no collection at this address, so its visits are not covered.",
   "credential-blocked": "This plate or card is blocked. The office can say why.",
 }
-
-/** A visit's status as the ledger lists it: voided first, since a voided visit stays on the record. */
-export const visitStatusOf = (visit: Pick<SiteVisit, "outcome" | "voidedAt">): string => (visit.voidedAt !== null ? "Voided" : OUTCOME_LABELS[visit.outcome])
 
 export function credentialStatusOf(credential: Pick<AccessCredential, "blockedAt" | "validFrom" | "validTo">, today: string): string {
   if (credential.blockedAt !== null) return "Blocked"
@@ -85,7 +76,10 @@ export function chargeBasisSentence(basis: VisitChargeBasis, n: number | null): 
   }
 }
 
-const blockedTail = (blockReason: BlockReason | null, labels: Readonly<Record<BlockReason, string>>) => (blockReason === null ? "price not set yet" : `price not set yet (${labels[blockReason].toLowerCase()})`)
+// Mid-sentence the label loses its capital alone, so an acronym in it ("No VAT rate") keeps its case.
+const midSentence = (label: string): string => label.charAt(0).toLowerCase() + label.slice(1)
+
+const blockedTail = (blockReason: BlockReason | null, labels: Readonly<Record<BlockReason, string>>) => (blockReason === null ? "price not set yet" : `price not set yet (${midSentence(labels[blockReason])})`)
 
 /** The answer card's line for an admitted visit — "3rd visit this year: 70,00 kr" — the price where its product has one under the visit's Agreement on its day. */
 export function chargeSentence(charge: VisitChargeReading, blockLabels: Readonly<Record<BlockReason, string>>): string {

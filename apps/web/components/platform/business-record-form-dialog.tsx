@@ -58,6 +58,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { AddressLookupField } from "@/components/platform/address-lookup-field"
 import { recurrenceFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
+// A field the form shows but does not let change: read-only (still focusable, still submitted) and drawn as a disabled one is.
+const LOCKED_FIELD = "cursor-not-allowed opacity-50 focus-visible:ring-0"
+
 type ReviewItem = {
   label: string
   value: string
@@ -95,7 +98,17 @@ type BusinessRecordFormDialogProps = {
    * submit while the dialog stays open on what was typed, for another try.
    */
   failedBecause?: string
+  /**
+   * What a field's value is worth a word about without refusing it (the
+   * feature round's warnings): a name another record already carries, a
+   * vehicle in maintenance. Shown under the field while it is not in error;
+   * Save still goes. A link opens in a new tab, so what was typed stays.
+   */
+  fieldNotices?: (values: BusinessFormValues) => Readonly<Record<string, FieldNotice>>
 }
+
+/** A field's non-blocking notice: its sentence, and where it links to (the record it names), if anywhere. */
+export type FieldNotice = { text: string; href?: string; linkLabel?: string }
 
 function initialValues(
   schema: BusinessFormSchema,
@@ -118,6 +131,22 @@ function initialValues(
     Object.entries(overrides).filter(([fieldId]) => fieldIds.has(fieldId)),
   )
   return { ...defaults, ...permittedOverrides }
+}
+
+function FieldNoticeLine({ fieldId, notice }: { fieldId: string; notice: FieldNotice }) {
+  return (
+    <p role="status" data-testid={`business-form-${fieldId}-notice`} className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-xs text-warning-foreground">
+      {notice.text}
+      {notice.href !== undefined && (
+        <>
+          {" "}
+          <a href={notice.href} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+            {notice.linkLabel ?? "Open it"}
+          </a>
+        </>
+      )}
+    </p>
+  )
 }
 
 function hasValue(value: BusinessFormValue | undefined) {
@@ -447,6 +476,7 @@ export function BusinessRecordFormDialog({
   heldBecause,
   failedBecause,
   recurrenceCalendar,
+  fieldNotices,
 }: BusinessRecordFormDialogProps) {
   const held = submitting || heldBecause !== undefined
   const [values, setValues] = useState<BusinessFormValues>(() =>
@@ -641,6 +671,8 @@ export function BusinessRecordFormDialog({
     : []
   const calculatedReviewItems =
     step === "review" ? reviewSummary?.(submittedValues) ?? [] : []
+  // Asked only while the dialog is open: closing after a save animates out with the store already holding the row just made, which is no namesake of itself.
+  const notices = open && step === "form" && !submitting ? fieldNotices?.(submittedValues) ?? {} : {}
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -744,6 +776,7 @@ export function BusinessRecordFormDialog({
                           </Label>
 
                           {field.type === "select" ? (
+                            <>
                             <Select
                               value={typeof value === "string" ? value : ""}
                               disabled={field.readOnly}
@@ -776,6 +809,11 @@ export function BusinessRecordFormDialog({
                                 ))}
                               </SelectContent>
                             </Select>
+                            {/* The select box cuts a long sentence short: why nothing is offered, and what to do, is said in full beneath it, unless the field's error already says it. */}
+                            {options.length === 0 && field.emptyLabel && error !== field.emptyLabel && (
+                              <p className="text-xs text-muted-foreground">{field.emptyLabel}</p>
+                            )}
+                            </>
                           ) : field.type === "multiselect" ? (
                             <MultiSelectField
                               field={field}
@@ -812,7 +850,7 @@ export function BusinessRecordFormDialog({
                               }
                               placeholder={field.placeholder}
                               aria-invalid={Boolean(error)}
-                              className="min-h-24 resize-none"
+                              className={cn("min-h-24 resize-none", field.readOnly && LOCKED_FIELD)}
                             />
                           ) : (
                             <div className="relative">
@@ -832,7 +870,7 @@ export function BusinessRecordFormDialog({
                                 min={field.min}
                                 max={field.max}
                                 aria-invalid={Boolean(error)}
-                                className={field.unit ? "pr-14" : undefined}
+                                className={cn(field.unit && "pr-14", field.readOnly && LOCKED_FIELD)}
                               />
                               {field.unit && (
                                 <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
@@ -844,6 +882,9 @@ export function BusinessRecordFormDialog({
 
                           {error && (
                             <p className="text-xs text-destructive">{error}</p>
+                          )}
+                          {!error && notices[field.id] && (
+                            <FieldNoticeLine fieldId={field.id} notice={notices[field.id]} />
                           )}
                         </div>
                       )
@@ -947,7 +988,8 @@ export function BusinessRecordFormDialog({
           ) : (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {/* Beside a command that itself cancels (Cancel route), the way out says Back, never a second Cancel. */}
+                {/^Cancel\b/.test(schema.submitLabel) ? "Back" : "Cancel"}
               </Button>
               <Button onClick={advance} disabled={held}>
                 {schema.submitLabel}

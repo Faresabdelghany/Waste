@@ -146,13 +146,14 @@ export function ImportsOnApi() {
 
   const preview = async () => {
     if (client === null || kind === undefined || chosen === null || !claim()) return
-    const results: ImportRowResult[] = []
+    // A new array for each batch, never one grown in place: the screen is memoised on the array it is handed (React Compiler).
+    let results: ImportRowResult[] = []
     const batches = batchesOf(rows)
     setPhase({ step: "previewing", done: 0 })
     try {
       for (const batch of batches) {
         const answer = await previewImport(clientNow(), { kind, projectId, fileName: chosen.name, rows: batch })
-        results.push(...answer.rows)
+        results = [...results, ...answer.rows]
         setPhase({ step: "previewing", done: results.length })
       }
       setPhase({ step: "previewed", results })
@@ -167,7 +168,8 @@ export function ImportsOnApi() {
     if (client === null || kind === undefined || chosen === null || !claim()) return
     const batches = batchesOf(rows)
     let run = from.run
-    const results = [...from.results]
+    // A new array for each batch, never one grown in place: the table is memoised on the array it is handed (React Compiler), so a grown array would keep showing the rows of its first render.
+    let results = from.results
     let next = from.next
     const reason = importReason(chosen.name, reasonTyped)
     // Busy from the click, before the run is made, so nothing on the screen moves under it.
@@ -177,9 +179,9 @@ export function ImportsOnApi() {
       setPhase({ step: "committing", run, results, next })
       for (; next < batches.length; next += 1) {
         const answer = await sendImportBatch(clientNow(), run, batches[next] ?? [], reason)
-        results.push(...answer.rows)
+        results = [...results, ...answer.rows]
         run = answer.run
-        setPhase({ step: "committing", run, results: [...results], next: next + 1 })
+        setPhase({ step: "committing", run, results, next: next + 1 })
       }
       setPhase({ step: "committed", run, results })
     } catch (error) {
@@ -207,7 +209,7 @@ export function ImportsOnApi() {
         </PageTopBar>
       </header>
 
-      <main className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-4">
         {kinds.length === 0 || option === undefined || kind === undefined ? (
           <ReportCard title="New import">
             <ReportNotice empty="Your role may read the imports run here, but writes none of what an import writes." />
@@ -388,7 +390,7 @@ export function ImportsOnApi() {
         )}
 
         <ImportRuns version={runsVersion} projects={projects} />
-      </main>
+      </div>
     </div>
   )
 }

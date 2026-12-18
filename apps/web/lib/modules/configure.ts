@@ -446,7 +446,7 @@ export const CONFIGURE = workspaceSpec("configure", {
       rules: [
         "The project's holiday list and the validity period decide whether a planned date is valid; the working week is a project attribute.",
         "Each scheme's holiday policy decides whether a collection on a holiday shifts to a working day, skips, or goes ahead.",
-        "Time zone is display information; generation is day-granular.",
+        "A calendar keeps its project's clock; generation is day-granular.",
       ],
     },
   },

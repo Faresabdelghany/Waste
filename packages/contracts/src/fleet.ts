@@ -90,6 +90,8 @@ export const Vehicle = z.object({
   callsign: Label.nullable(),
   kind: VehicleKind,
   vehicleTypeId: Id,
+  /** The type's name, read with it: a Service Provider's account reads no master data, so its own fleet is named without a read of the types. */
+  vehicleTypeName: Label,
   ownership: VehicleOwnership,
   /** The owning provider, given exactly with service-provider ownership. */
   serviceProviderId: Id.nullable(),
@@ -99,6 +101,8 @@ export const Vehicle = z.object({
   /** The class a driver needs to take it out; never unknown. */
   requiredLicenceClass: LicenceClass,
   homeDepotId: Id.nullable(),
+  /** The home depot's name, read with it, for an account that reads no depots (a Service Provider's); null with no depot. */
+  homeDepotName: Label.nullable(),
   fuel: FuelType.nullable(),
   telematicsDeviceId: Label.nullable(),
   notes: Paragraph.nullable(),
@@ -151,6 +155,8 @@ export const Driver = z.object({
   /** The employing provider, given exactly with service-provider employment. */
   serviceProviderId: Id.nullable(),
   homeDepotId: Id.nullable(),
+  /** The home depot's name, read with it, for an account that reads no depots (a Service Provider's); null with no depot. */
+  homeDepotName: Label.nullable(),
   /** The highest class held; null is not on record, which is eligible for nothing. */
   licenceClass: LicenceClass.nullable(),
   licenceNumber: Label.nullable(),
@@ -205,3 +211,30 @@ export const DriverListQuery = ProjectScopedListQuery.extend({
   homeDepotId: Id.optional(),
 })
 export type DriverListQuery = z.infer<typeof DriverListQuery>
+
+/** One row a fleet form names, by its name alone. */
+export const FleetOptionName = z.object({ id: Id, name: Label })
+export type FleetOptionName = z.infer<typeof FleetOptionName>
+
+/**
+ * What a vehicle's and a driver's forms pick from (`GET /fleet/options`):
+ * names only, never the rows — so a Service Provider's account, whose role
+ * reads neither projects nor master data, registers its own fleet correctly
+ * without being granted either. `projects` are the ones the caller may
+ * register fleet in — an office account's own, a provider's account those
+ * its provider holds a Service Area in today, the ones a create accepts;
+ * `vehicleTypes` and `wasteFractions` the company's, which a vehicle and its
+ * compartments name; `depots` the active depots of those projects, each
+ * with its project, since a vehicle's or a driver's home depot is one of its
+ * own project's. Each list by name.
+ */
+export const FleetOptionDepot = z.object({ id: Id, name: Label, projectId: Id })
+export type FleetOptionDepot = z.infer<typeof FleetOptionDepot>
+
+export const FleetOptions = z.object({
+  projects: z.array(FleetOptionName),
+  vehicleTypes: z.array(FleetOptionName),
+  wasteFractions: z.array(FleetOptionName),
+  depots: z.array(FleetOptionDepot),
+})
+export type FleetOptions = z.infer<typeof FleetOptions>

@@ -132,8 +132,8 @@ type BusinessRecordStoreValue = {
   /**
    * Reads a switched module again whole, as the store does after a command
    * that touches it (#213's re-read, the one read path), for a module whose
-   * rows the server moves on its own account while a person watches it — the
-   * Live board every 30 s. Only while the module is ready, and a failed read
+   * rows the server moves on its own account while a person watches it, or
+   * after a command of another surface moved them (Dispatch day's routes). Only while the module is ready, and a failed read
    * leaves its rows as they were; nothing to do on any other module.
    */
   refreshModule: (workspaceId: WorkspaceId, moduleId: string) => Promise<void>

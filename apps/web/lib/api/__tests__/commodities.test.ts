@@ -301,9 +301,10 @@ describe("a bale or a contract not yet numbered", () => {
     const bale = getBusinessFormSchema("resources", "bales")
     const contract = getBusinessFormSchema("commercial", "sales-contracts")
     assert.ok(bale && contract)
-    assert.equal(unnamedRecordName(bale, 1797024102470), "The new bale")
-    assert.equal(unnamedRecordName(contract, 1797024102470), "The new sales contract")
-    assert.equal(unnamedRecordName({ recordKind: "Ticket" }, 1797024102470), "Ticket · 1797024102470", "a form without one keeps the kind and the minute")
+    assert.equal(unnamedRecordName(bale), "The new bale")
+    assert.equal(unnamedRecordName(contract), "The new sales contract")
+    assert.equal(unnamedRecordName({ recordKind: "Field inspection" }), "The new field inspection", "a form without one is the new one of its kind, never a clock")
+    assert.equal(unnamedRecordName({ recordKind: "SLA policy" }), "The new SLA policy", "an initialism keeps its capitals")
   })
 })
 

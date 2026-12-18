@@ -3,25 +3,27 @@ import { workspaceSpec } from "./spec"
 export const ROUTE_STUDIO = workspaceSpec("route-studio", {
   label: "Route Studio",
   description:
-    "Monitor live service, design recurring routes, manage route days and their generated Pickups, and control route weights.",
+    "Design recurring routes, manage route days and their generated Pickups, and control route weights.",
   path: "/route-studio",
   alsoAt: ["/routes"],
   modules: {
     live: {
-      shown: "tab",
-      label: "Live Operations",
-      title: "Live Operations",
-      description:
-        "Monitor active routes, vehicle freshness, current stops, exceptions, and dispatcher actions alongside Route Studio master data.",
+      // No page of its own since the Live Operations tab was removed: its key
+      // is the grant on a route's live readings, the track and the estimates
+      // its page shows (`GET /routes/live`, `/routes/:id/positions`, `/eta`).
+      shown: "grant",
+      form: false,
+      label: "Live route tracking",
+      title: "Live route tracking",
+      description: "A running route's track and the times its stops are expected at, read from the driver's device on the route's page.",
       entityLabel: "Active route",
       contextLabel: "Actual assignment",
       valueLabel: "Progress",
-      primaryAction: "Dispatch action",
+      primaryAction: "Open route",
       lifecycle: ["Planned", "Ready", "Active", "Paused", "Completed", "Cancelled"],
       rules: [
         "Stale vehicle positions never appear as live.",
         "Planned and actual assignments remain distinct.",
-        "Reassignment shows compatibility, service impact, and an audit outcome.",
       ],
     },
     schemes: {

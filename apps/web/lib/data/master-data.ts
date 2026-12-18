@@ -69,6 +69,8 @@ type SubmittedValues = NonNullable<BusinessRecord["submittedValues"]>
 export const MASTER_DATA_MODULE = moduleAt("configure.master")
 
 export const KEY_REFUSAL = "A key is a lowercase slug of letters, digits and single hyphens, such as hard-plastic"
+/** The same rule where the form labels the key "Code": a contaminant code, a decommission reason and a commodity grade. */
+export const CODE_REFUSAL = "A code is a lowercase slug of letters, digits and single hyphens, such as plastic-in-organic"
 /** A key as the wire takes it (`@waste/domain/text`): a lowercase slug of at most `KEY_MAX` characters. */
 export const isKey = (value: string | undefined): value is string => value !== undefined && value.length <= KEY_MAX && new RegExp(SLUG_PATTERN).test(value)
 
@@ -261,7 +263,8 @@ export function masterDataFieldErrors(kind: MasterDataKind, values: BusinessForm
   const fields = masterDataFieldsOf(kind, values)
   const errors: Record<string, string> = {}
   if (!fields.name) errors.name = nameRefusal(kind)
-  if ((kind === "waste-fraction" || kind === "vehicle-type" || kind === "contaminant-code" || kind === "decommission-reason" || kind === "commodity-grade") && !isKey(fields.key)) errors.key = KEY_REFUSAL
+  if ((kind === "waste-fraction" || kind === "vehicle-type") && !isKey(fields.key)) errors.key = KEY_REFUSAL
+  if ((kind === "contaminant-code" || kind === "decommission-reason" || kind === "commodity-grade") && !isKey(fields.key)) errors.key = CODE_REFUSAL
   if (kind === "commodity-grade" && !fields.wasteFractionId) errors.wasteFractionId = GRADE_FRACTION_REFUSAL
   if (kind === "waste-fraction" && fields.wasteCode != null && !isWasteCode(fields.wasteCode)) errors.wasteCode = WASTE_CODE_REFUSAL
   if (kind === "waste-fraction" && !within(fields.densityKgPerCubicMetre, DENSITY_KG_PER_CUBIC_METRE)) errors.densityKgPerCubicMetre = DENSITY_REFUSAL

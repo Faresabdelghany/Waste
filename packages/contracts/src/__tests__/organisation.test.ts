@@ -211,6 +211,19 @@ describe("ProjectCreate", () => {
     assert.match(refusal(ProjectCreate.safeParse({ ...body, createdAt: STAMPS.createdAt }))[0].message, /createdAt/)
   })
 
+  test("takes a timezone Intl knows and refuses one of the shape that names no zone; a read keeps what is stored", () => {
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, publicSlug: _publicSlug, branding: _branding, ...body } = project
+    for (const timezone of ["Europe/Copenhagen", "Africa/Cairo", "Europe/Oslo", "Pacific/Auckland", "America/New_York", "Asia/Kolkata", "Etc/GMT+2", "UTC"]) {
+      assert.equal(ProjectCreate.parse({ ...body, timezone }).timezone, timezone, timezone)
+    }
+    assert.match(refusal(ProjectCreate.safeParse({ ...body, timezone: "Mars/Olympus" }))[0].message, /an IANA timezone that exists/)
+    assert.match(refusal(ProjectPatch.safeParse({ timezone: "Mars/Olympus" }))[0].message, /an IANA timezone that exists/)
+    assert.equal(Project.parse({ ...project, timezone: "Mars/Olympus" }).timezone, "Mars/Olympus")
+    // One issue a field: a name off the shape is told the shape alone, one of the shape that names no zone the zone alone.
+    assert.deepEqual(refusal(ProjectPatch.safeParse({ timezone: "Copenhagen" })).map((issue) => [issue.path, issue.message]), [["timezone", "an IANA timezone name, such as Europe/Copenhagen"]])
+    assert.deepEqual(refusal(ProjectPatch.safeParse({ timezone: "Mars/Olympus" })).map((issue) => [issue.path, issue.message]), [["timezone", "an IANA timezone that exists, such as Europe/Copenhagen"]])
+  })
+
   test("defaults the status to onboarding, and says so in the schema", () => {
     const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, publicSlug: _publicSlug, branding: _branding, status: _status, ...body } = project
     assert.equal(ProjectCreate.parse(body).status, "onboarding")

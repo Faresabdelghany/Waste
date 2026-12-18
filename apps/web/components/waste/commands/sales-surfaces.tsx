@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
+import { BusinessRecordFormDialog, type FieldNotice } from "@/components/platform/business-record-form-dialog"
 import { savedRow, useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady, useOpenRecord, useProjectRecords, useProjectTimezone, useRelationPickers, useRowHistory } from "@/components/platform/use-command-support"
@@ -36,11 +36,14 @@ import { activeTemplates } from "@/lib/api/records/messages"
 import { acceptQuotation, DECLINE_QUOTATION, leadActivities, LOSE_LEAD, recordLeadActivity, SEND_QUOTATION, SET_LINES, WITHDRAW_QUOTATION } from "@/lib/api/records/sales"
 import { formatMinor } from "@/lib/commercial/money"
 import { AGREEMENTS_MODULE, subscriptionProductOptions } from "@/lib/data/agreements"
-import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { isPriceListRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { recordsForProject } from "@/lib/data/project-scope"
+import { duplicateNameNotice } from "@/lib/data/duplicate-names"
+import { workspaceHref } from "@/lib/data/workspace-href"
+import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { CONTACTS_MODULE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
 import {
   ACCEPT_FORM,
@@ -152,9 +155,26 @@ function NewQuotation({ label, lead }: { label: string; lead?: BusinessRecord })
   )
 }
 
+/**
+ * A lead's name another lead of the project already carries (the feature
+ * round's duplicate-name notice): said under the name with a link to that
+ * lead, never refused. `except` is the lead being edited, `projectId` its
+ * project where the form asks none.
+ */
+function useLeadNameNotices(schema: BusinessFormSchema, { except, projectId }: { except?: string; projectId?: string } = {}): (values: BusinessFormValues) => Record<string, FieldNotice> {
+  const sales = useModuleRecords(workspaceId, moduleId)
+  const { addressIdOf } = useBusinessRecordStore()
+  return (values) => {
+    const namesake = duplicateNameNotice(schema, values, sales.records, { except: [except], hidden: isSoftDeleted, onApi: true, projectId })
+    if (namesake === undefined) return {}
+    return { [namesake.fieldId]: { text: namesake.text, href: workspaceHref(SALES_MODULE, addressIdOf(workspaceId, moduleId, namesake.recordId)), linkLabel: "Open it in a new tab" } }
+  }
+}
+
 /** The module's primary: New lead, and New quotation for a lead still worked. */
 export function SalesPrimarySurface({ label }: PrimarySurfaceProps) {
   const grants = useGrants()
+  const leadNameNotices = useLeadNameNotices(LEAD_FORM)
   return (
     <div className="flex items-center gap-2">
       {mayOn(grants, "customers.sales", "create") && <NewQuotation label="New quotation" />}
@@ -162,6 +182,7 @@ export function SalesPrimarySurface({ label }: PrimarySurfaceProps) {
         label={label}
         module={SALES_MODULE}
         schema={LEAD_FORM}
+        fieldNotices={leadNameNotices}
         make={createLeadRecord}
         created={(record) => ({ title: "Lead recorded", description: `${record.name} is open: qualify it, record what is said, and quote it.` })}
       />
@@ -193,6 +214,7 @@ function LeadSurface({ record }: RowSurfaceProps) {
   const [acting, setActing] = useState(false)
   const [open, setOpen] = useState<"lose" | "edit" | "activity" | null>(null)
   const timezone = useProjectTimezone(projectOf(record))
+  const leadNameNotices = useLeadNameNotices(LEAD_EDIT_FORM, { except: record.id, projectId: projectOf(record) })
   const activities = useRowHistory(workspaceId, moduleId, record, `${version}|${recorded}`, leadActivities)
   const quotations = sales.records.filter((row) => isQuotationRecord(row) && row.submittedValues?.leadId === record.id)
   const offers = edits ? leadCommandsOffered(record) : []
@@ -281,6 +303,7 @@ function LeadSurface({ record }: RowSurfaceProps) {
           relationOptions={(field, values) => pickers.options(field, values, projectOf(record), leadEditValues(record))}
           initialValueOverrides={leadEditValues(record)}
           submitting={busy}
+          fieldNotices={leadNameNotices}
         />
       )}
       {open === "activity" && <BusinessRecordFormDialog schema={ACTIVITY_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={recordActivity} relationOptions={() => []} submitting={acting} />}

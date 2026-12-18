@@ -27,13 +27,11 @@ import { salesModule } from "./sales"
 import { salesContractsModule } from "./sales-contracts"
 import { sensorsModule } from "./sensors"
 import { siteAccessModule } from "./site-access"
-import { siteVisitsModule } from "./site-visits"
 import { alertsModule } from "./alerts"
 import { vehiclePlanningModule } from "./allocations"
 import { billingModule, eventsModule, invoicesModule } from "./billing"
 import { containersModule, inventoryModule } from "./containers"
 import { fleetDriversModule, fleetVehiclesModule } from "./fleet"
-import { liveModule } from "./live"
 import { masterDataModule } from "./master-data"
 import { accessModule, organisationModule, serviceProvidersModule, teamModule } from "./organisation"
 import { paymentsModule } from "./payments"
@@ -101,12 +99,10 @@ const ADAPTERS = {
   "commercial.service-provider-prices": providerPricesModule,
   "commercial.sales-contracts": salesContractsModule,
   "route-studio.schemes": routeSchemesModule,
-  "route-studio.live": liveModule,
   "route-studio.routes": routesModule,
   "service-providers.activities": providerActivitiesModule,
   "route-studio.pickups": pickupsModule,
   "operate.bulky-bookings": bulkyBookingsModule,
-  "operate.site-visits": siteVisitsModule,
   "operate.tickets": ticketsModule,
   "operate.exceptions": alertsModule,
   "commercial.events": eventsModule,

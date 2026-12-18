@@ -115,7 +115,7 @@ export async function seedFinanceTenant(pool: Database): Promise<FinanceTenant> 
   const roleId = testId()
 
   await withCompany(pool.db, companyId, async (tx: Tx) => {
-    await tx.insert(company).values({ id: companyId, companyId, name: `Worker Test ${slug}`, legalName: `Worker Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), country: "DK", status: "active" })
+    await tx.insert(company).values({ id: companyId, companyId, name: `Worker Test ${slug}`, legalName: `Worker Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), postalAddress: "Havnegade 4\n2100 København Ø", country: "DK", status: "active" })
     await tx.insert(project).values([
       { id: copenhagen, companyId, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: tenant.projects.copenhagen.timezone, status: "active" },
       { id: tenant.projects.onboarding.id, companyId, name: "Harbor Commercial", kind: "Business unit", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "onboarding" },
@@ -124,9 +124,9 @@ export async function seedFinanceTenant(pool: Database): Promise<FinanceTenant> 
     await tx.insert(userAccount).values({ id: tenant.users.olivia.id, companyId, authUserId: randomUUID(), email: `olivia.larsen@${slug}.example`, fullName: "Olivia Larsen", roleId, allProjects: true, primaryAdministrator: true })
     await tx.insert(roleGrant).values(grants(companyId, roleId))
     await tx.insert(customer).values([
-      { id: tenant.customers.housing.id, companyId, kind: "organisation", name: "Østerbro Housing Association", status: "active" },
-      { id: tenant.customers.anna.id, companyId, kind: "person", name: "Anna Andersen", status: "active" },
-      { id: tenant.customers.bo.id, companyId, kind: "person", name: "Bo Berg", status: "active" },
+      { id: tenant.customers.housing.id, companyId, kind: "organisation", name: "Østerbro Housing Association", billingAddress: "Østerbrogade 102\n2100 København Ø", status: "active" },
+      { id: tenant.customers.anna.id, companyId, kind: "person", name: "Anna Andersen", billingAddress: "Parkvej 18\n2100 København Ø", status: "active" },
+      { id: tenant.customers.bo.id, companyId, kind: "person", name: "Bo Berg", billingAddress: "Sundbyvej 91\n2300 København S", status: "active" },
     ])
     await tx.insert(wasteFraction).values([
       { id: tenant.fractions.residual.id, companyId, key: "residual", name: "Residual waste" },

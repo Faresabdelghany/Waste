@@ -1009,7 +1009,7 @@ function CollectionGroupsEditorDialogBody({
         ...scheme,
         submittedValues: {
           ...scheme.submittedValues,
-          ...collectionGroupsToValues(groups, serviceDays),
+          ...collectionGroupsToValues(groups, serviceDays, scheme.name),
         },
       },
       { schemes, allocations, containers, vehicles },

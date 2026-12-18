@@ -123,7 +123,7 @@ const made = async <T>(api: import("@playwright/test").APIRequestContext, path: 
   return (await response.json()) as T
 }
 
-test("the office sets a Visit Rule in Settings and registers a business's plate in Site access; the attendant's check-in admits it and turns an unknown plate away; the ledger voids the visit and reads the likely trades", async ({ api, page }) => {
+test("the office sets a Visit Rule in Settings and registers a business's plate in Site access; the attendant's check-in admits it and turns an unknown plate away; Tickets offers no Site visits and its old address opens the Tickets list", async ({ api, page }) => {
   test.setTimeout(150_000)
   const project = await projectNamed(api, TESTER_PROJECT)
   const today = new Date().toISOString().slice(0, 10)
@@ -216,27 +216,17 @@ test("the office sets a Visit Rule in Settings and registers a business's plate 
   await page.reload()
   await expect(page.getByLabel("Recycling centre")).toHaveValue(centre.id, { timeout: 30_000 })
 
-  const ledger = answerOf(page, "GET", "/site-visits")
-  await page.goto(`/operate?module=site-visits&record=site-visit-${visit.id}`)
-  expect((await ledger).status()).toBe(200)
-  const commands = page.getByTestId("site-visit-commands")
-  await expect(commands.getByRole("button", { name: "Void visit" })).toBeEnabled({ timeout: 30_000 })
-  await commands.getByRole("button", { name: "Void visit" }).click()
-  const voiding = page.getByRole("dialog", { name: "Void visit" })
-  await voiding.getByLabel("Why").fill("Checked in twice")
-  const [voided] = await Promise.all([answerOf(page, "POST", `/site-visits/${visit.id}/void`), voiding.getByRole("button", { name: "Void visit" }).click()])
-  expect(voided.status(), await voided.text()).toBe(200)
-  expect(voided.request().postDataJSON()).toEqual({ reason: "Checked in twice" })
-  await expect(commands).toContainText("Voided")
-
-  await page.goto("/operate?module=site-visits")
-  await chainLanded(page)
-  const [opened] = await Promise.all([answerOf(page, "GET", "/site-visits/frequent"), page.getByRole("button", { name: "Likely trades" }).click()])
-  expect(opened.status(), await opened.text()).toBe(200)
-  const trades = page.getByRole("dialog", { name: "Likely trades" })
-  if (!(await trades.getByRole("combobox", { name: "Project" }).textContent())?.includes(project.name)) {
-    const [frequent] = await Promise.all([answerOf(page, "GET", "/site-visits/frequent"), pick(trades, page, "Project", project.name)])
-    expect(frequent.status(), await frequent.text()).toBe(200)
+  // The office has no page of the visits since Tickets' Site visits was removed: a visit is voided through the API, as the first test does, and the
+  // ledger's old addresses open the Tickets list, whose tabs and More offer no Site visits.
+  expect(visit.outcome).toBe("admitted")
+  for (const address of [`/operate?module=site-visits&record=site-visit-${visit.id}`, "/tickets?module=site-visits"]) {
+    await page.goto(address)
+    await expect(page).toHaveURL(/\/tickets$/)
+    await expect(page.getByRole("tab", { name: "Tickets", exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText("Module not found")).toHaveCount(0)
   }
-  await expect(trades).toContainText(/No Visit Rule is in force|flags no likely trade|Flagged at/)
+  await expect(page.getByRole("tab", { name: /Site visits|check-in/i })).toHaveCount(0)
+  await page.getByRole("button", { name: "More" }).click()
+  await expect(page.getByRole("menuitem", { name: "Scale house" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /Site visits|check-in/i })).toHaveCount(0)
 })

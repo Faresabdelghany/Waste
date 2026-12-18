@@ -47,7 +47,8 @@ test("a visitor with no account finds the drop-off points that take a fraction, 
     const reader = await visitor.newPage()
     await reader.goto(`/p/${slug}/drop-off?fraction=glass`)
     await expect(reader.getByRole("heading", { level: 1, name: "Drop-off points" })).toBeVisible()
-    await expect(reader.getByText(`Points that take ${glass!.name}`)).toBeVisible()
+    // By its role: for an instant after the page streams in, React's hidden container still holds a second copy of the line.
+    await expect(reader.getByRole("status").getByText(`Points that take ${glass!.name}`)).toBeVisible()
     const cards = reader.getByRole("listitem")
     await expect(cards).toHaveCount(2)
     const centre = cards.filter({ has: reader.getByRole("heading", { name: "Genbrugsstation E2E" }) })
@@ -67,12 +68,12 @@ test("a visitor with no account finds the drop-off points that take a fraction, 
     await expect(reader.getByRole("listitem")).toHaveCount(1)
 
     await reader.goto(`/p/${slug}/drop-off?fraction=no-such-fraction`)
-    await expect(reader.getByText("names no fraction this project knows. Here is every point.")).toBeVisible()
+    await expect(reader.getByRole("status").getByText("names no fraction this project knows. Here is every point.")).toBeVisible()
     await expect(reader.getByRole("listitem")).toHaveCount(2)
 
     expect((await api.patch(`/projects/${project.id}`, { data: { publicSlug: null } })).status()).toBe(200)
     await reader.goto(`/p/${slug}/drop-off`)
-    await expect(reader.getByText("This page could not be found.")).toBeVisible()
+    await expect(reader.getByRole("main").getByText("This page could not be found.")).toBeVisible()
   } finally {
     await visitor.close()
     await api.patch(`/projects/${project.id}`, { data: { publicSlug: null } })

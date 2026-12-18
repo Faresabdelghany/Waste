@@ -7,7 +7,7 @@ import { describe, test } from "node:test"
 
 import { COMPARTMENT_DRAFTS_KEY } from "../records/fleet"
 import type { BusinessRecord } from "../../data/business-modules"
-import { groupDriverOptions, groupVehicleOptions } from "../records/collection-group-crew"
+import { fractionFitOptions, groupDriverOptions, groupVehicleOptions } from "../records/collection-group-crew"
 
 const CAIRO = "project-cairo"
 const COPENHAGEN = "project-copenhagen"
@@ -64,5 +64,23 @@ describe("a collection group's driver", () => {
   test("offers the scheme's project's active drivers, and keeps the one the group holds", () => {
     assert.deepEqual(groupDriverOptions([omar, suspended, henrik], CAIRO, undefined).map((option) => option.value), [omar.id])
     assert.deepEqual(groupDriverOptions([omar, suspended, henrik], CAIRO, suspended.id).map((option) => option.label), ["Omar Farouk", "Sami Adel · Suspended"])
+  })
+})
+
+describe("the scheme quick form's planned vehicle", () => {
+  const options = [truck, paperTruck, anyTruck].map((vehicle) => ({ value: vehicle.id, label: vehicle.name }))
+
+  test("a vehicle with no compartment for the form's waste fraction is listed disabled, saying so; the one the scheme holds stays pickable", () => {
+    assert.deepEqual(fractionFitOptions(options, fleet, "Residual", fractionRecords), [
+      { value: truck.id, label: truck.name },
+      { value: paperTruck.id, label: `${paperTruck.name} — CAI-PC1 has no compartment for Residual`, disabled: true },
+      { value: anyTruck.id, label: anyTruck.name },
+    ])
+    assert.deepEqual(fractionFitOptions(options, fleet, "Residual", fractionRecords, paperTruck.id), options, "the value it opened with is no new reference")
+  })
+
+  test("judges nothing before a waste fraction is picked", () => {
+    assert.deepEqual(fractionFitOptions(options, fleet, "", fractionRecords), options)
+    assert.deepEqual(fractionFitOptions(options, fleet, undefined, fractionRecords), options)
   })
 })

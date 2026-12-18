@@ -512,6 +512,18 @@ function placeOf(kind: StockMovement["fromKind"], warehouseId: string | null, co
   return statusLabel(kind)
 }
 
+/**
+ * A movement's placement as a person reads it: the property or shared point
+ * it serves at where its container's record shows that placement, else the
+ * placement of its container by the container's name ("…" while it loads).
+ */
+function placementLabel(containerId: string, placementId: string, context: MappingContext): string {
+  const container = context.resolve.byServerId(containerId, CONTAINER_PREFIX)
+  if (container === undefined) return nameVia(context, CONTAINER_PREFIX, containerId)
+  const place = typed(container, "placementId") === placementId ? (container.facts?.Property ?? container.facts?.["Shared collection point"]) : undefined
+  return place ?? `Placement of ${container.name}`
+}
+
 /** A ledger row as the store holds a resource: it is never updated, so both its stamps are the instant it was appended. */
 export type LedgerRow = StockMovement & { createdAt: string; updatedAt: string }
 export const ledgerRow = (movement: StockMovement): LedgerRow => ({ ...movement, createdAt: movement.recordedAt, updatedAt: movement.recordedAt })
@@ -540,7 +552,7 @@ export const stockMovementAdapter: ResourceAdapter<LedgerRow> = {
     }
     if (movement.reason !== null) facts.Reason = movement.reason
     if (movement.reference !== null) facts.Reference = movement.reference
-    if (movement.placementId !== null) facts.Placement = movement.placementId
+    if (movement.placementId !== null) facts.Placement = placementLabel(movement.containerId, movement.placementId, context)
     if (movement.correctsMovementId !== null) facts.Corrects = webIdOf(MOVEMENT_PREFIX, movement.correctsMovementId)
     return {
       name: `${kind} · ${container}`,

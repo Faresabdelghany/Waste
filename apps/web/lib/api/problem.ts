@@ -163,12 +163,13 @@ export function pathWords(path: string): string {
  * form's label where the problem carries one (`labelled`) and in words
  * otherwise (`pathWords`), the request as a whole (`path` "") by its message
  * alone. A body refused for its fields (`BODY_INVALID`) is told by those
- * alone: the lead adds nothing a person acts on. This is the text the store's
- * toast shows and the message of the thrown error.
+ * alone: the lead adds nothing a person acts on. A field error saying what
+ * the lead already says (a 409 told at its entry) is not said again. This is
+ * the text the store's toast shows and the message of the thrown error.
  */
 export function problemSentence(problem: LabelledProblem): string {
   const lead = problem.detail ?? problem.title
-  const errors = (problem.errors ?? []).map((error) => (error.path === "" ? error.message : `${problem.labels?.[error.path] ?? pathWords(error.path)}: ${error.message}`))
+  const errors = (problem.errors ?? []).filter((error) => error.message !== lead).map((error) => (error.path === "" ? error.message : `${problem.labels?.[error.path] ?? pathWords(error.path)}: ${error.message}`))
   if (errors.length === 0) return lead
   return lead === BODY_INVALID ? errors.join("; ") : `${lead} — ${errors.join("; ")}`
 }

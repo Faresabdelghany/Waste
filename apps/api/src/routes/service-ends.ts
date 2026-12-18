@@ -166,3 +166,19 @@ export async function askRuns(tx: Tx, principal: Principal, jobs: JobSender, sco
     if ((await askGenerationBestEffort(tx, principal, jobs.send, scheme, { from, to })) === undefined) return
   }
 }
+
+/**
+ * The planned routes from `from` at containers whose service changed on that
+ * day, run again: those that stop at them, and those whose schemes served them
+ * lately. A move to another subscription (#771) asks it, and so do the two
+ * commands a move between places is made of (#771's rule: a container that
+ * changes place is returned and issued again): the return or decommission of
+ * a container in service from its placement's end, and the issue from its
+ * first day, so the stops follow the bin to its new place without a
+ * Generate by hand.
+ */
+export async function rerunFrom(tx: Tx, principal: Principal, jobs: JobSender, scope: Scope, containerIds: readonly string[], from: string, now: () => Date): Promise<void> {
+  const window = { from, to: null }
+  const { runs } = await stopsLeft(tx, scope, containerIds, window)
+  await askRuns(tx, principal, jobs, scope, mergedRuns(runs, await runsBringingBack(tx, scope, containerIds, window)), now)
+}

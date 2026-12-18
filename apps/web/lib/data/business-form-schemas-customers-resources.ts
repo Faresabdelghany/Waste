@@ -706,6 +706,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     description: "A customer's written request to change how they are served or billed, as it reached the office. The office reviews and decides it; a decision is appended and never rewritten.",
     submitLabel: "Record application",
     // No nameField: the generic form holds a name unique in its module, and two customers may well ask in the same words; the server numbers the Application and names it.
+    // Until it answers, the row is told by this name, never by the minute it was made (#748).
+    pendingName: "The new application",
     contextFieldIds: ["kind", "customerId"],
     sections: [
       {
@@ -1647,7 +1649,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
   {
     key: "resources.depots",
     mode: "create",
-    recordKind: "Operational Location",
+    recordKind: "Depot or Unloading Station",
     title: "Create depot or unloading station",
     description:
       "Create an effective operational location. The current mixed tab is transitional: Depot belongs to Fleet planning, while Unloading Station belongs to route master data.",

@@ -160,9 +160,14 @@ export function useSchemeEditCommit({
       // With the API's containers not placed the zero-match sentence is no evidence, so it keeps no Draft a Draft (#207).
       const validation = own === null ? null : validationWhenUnplaced(own, containersPlaced)
       const scheme: BusinessRecord = { ...after, status: schemeEditStatusOnApi(before.status, validation?.issues ?? null) }
-      whenSaved(upsertRecord("route-studio", "schemes", scheme), () => {
+      whenSaved(upsertRecord("route-studio", "schemes", scheme), (saved) => {
         setSelectedRecord((current) => (current?.id === scheme.id ? scheme : current))
         onSaved(scheme)
+        // An edit the API was sent nothing for says so, rather than that the scheme was updated.
+        if (saved?.kind === "unchanged") {
+          toast.info("Nothing to change", { description: `${scheme.name} is as the API holds it.` })
+          return
+        }
         // The office's holds the save handed back are reported with it (#780), after what the next generation brings.
         const said = [decided.following === 0 ? null : `The next generation of its routes brings ${count(decided.following, "planned route")} to it.`, decided.releases ?? null].filter((line) => line !== null)
         toast.success(`${scheme.name} updated`, said.length === 0 ? undefined : { description: said.join(" ") })

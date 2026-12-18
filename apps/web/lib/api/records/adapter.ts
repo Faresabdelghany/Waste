@@ -201,6 +201,13 @@ export type ResourceAdapter<R extends Resource, Create = unknown, Patch = unknow
    */
   statuses?: readonly string[]
   /**
+   * Every status a row of the kind is ever in, as the wire's tokens in their
+   * order: what its details' Lifecycle strip walks. Defaults to `statuses`;
+   * given for a kind whose status moves by command alone. A kind with
+   * neither draws no strip, only the status it has.
+   */
+  states?: readonly string[]
+  /**
    * The domain's lifecycle over `statuses` (#726): which status a row may be
    * moved to from the one it has. The workspace offers exactly these moves
    * (`lifecycleTransitions` in server-records.ts), never the fixture

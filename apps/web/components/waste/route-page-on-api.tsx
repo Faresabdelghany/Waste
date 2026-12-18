@@ -13,10 +13,15 @@ import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
 import { useModuleRecords } from "@/components/platform/business-record-store"
+import { useIsProviderAccount } from "@/components/platform/provider-account"
 import { RouteSurfacePage } from "@/components/waste/commands/route-surfaces"
 import { ticketHref, TICKETS_MODULE } from "@/lib/data/tickets"
 import type { BusinessRecord, ModuleDefinition } from "@/lib/data/business-modules"
-import { cn } from "@/lib/utils"
+import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
+import { SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
+import { ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
+import { workspaceHref } from "@/lib/data/workspace-href"
+import type { ModuleLocation } from "@/lib/modules/manifest"
 
 /**
  * A route's own page: its name and status in the top bar, the stops headed by
@@ -69,17 +74,17 @@ export function RouteDetailsOnApi({
   )
 }
 
-/** The facts of the route's crew and places, under Assignment; the named ones read as links do. */
-const ASSIGNMENT: ReadonlyArray<readonly [fact: string, label: string, named: boolean]> = [
-  ["Vehicle", "Vehicle", true],
-  ["Driver", "Driver", true],
-  ["Trailer", "Trailer", true],
-  ["Actual assignment", "Actual assignment", false],
-  ["Service provider", "Service provider", true],
-  ["Depot", "Depot", true],
-  ["Unloading", "Unloading station", true],
-  ["Route scheme", "Route scheme", true],
-  ["Origin", "Origin", false],
+/** The facts of the route's crew and places, under Assignment; a named one links to its record, by the route's field naming it and the module holding it. */
+const ASSIGNMENT: ReadonlyArray<readonly [fact: string, label: string, named?: readonly [field: string, module: ModuleLocation]]> = [
+  ["Vehicle", "Vehicle", ["vehicleId", VEHICLES_MODULE]],
+  ["Driver", "Driver", ["driverId", DRIVERS_MODULE]],
+  ["Trailer", "Trailer", ["trailerId", VEHICLES_MODULE]],
+  ["Actual assignment", "Actual assignment"],
+  ["Service provider", "Service provider", ["serviceProviderId", SERVICE_PROVIDERS_MODULE]],
+  ["Depot", "Depot", ["depotId", DEPOTS_MODULE]],
+  ["Unloading", "Unloading station", ["unloadingStationId", DEPOTS_MODULE]],
+  ["Route scheme", "Route scheme", ["schemeId", ROUTE_SCHEMES_MODULE]],
+  ["Origin", "Origin"],
 ]
 
 const SCHEDULE: ReadonlyArray<readonly [fact: string, label: string]> = [
@@ -104,11 +109,26 @@ const SHOWN_ABOVE = new Set(["Operating date", "Project", "Area"])
  */
 function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
   const facts = record.facts
+  // A named fact links where this account reads the row it names in the office's workspace: a provider's account, whose pages are its own, is linked to none.
+  const provider = useIsProviderAccount()
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId).records
+  const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId).records
+  const providers = useModuleRecords(SERVICE_PROVIDERS_MODULE.workspaceId, SERVICE_PROVIDERS_MODULE.moduleId).records
+  const places = useModuleRecords(DEPOTS_MODULE.workspaceId, DEPOTS_MODULE.moduleId).records
+  const schemes = useModuleRecords(ROUTE_SCHEMES_MODULE.workspaceId, ROUTE_SCHEMES_MODULE.moduleId).records
+  const rowsOf = (module: ModuleLocation) => (module === VEHICLES_MODULE ? vehicles : module === DRIVERS_MODULE ? drivers : module === SERVICE_PROVIDERS_MODULE ? providers : module === DEPOTS_MODULE ? places : schemes)
+  const hrefOf = (named: readonly [string, ModuleLocation] | undefined): string | undefined => {
+    if (named === undefined || provider) return undefined
+    const [field, module] = named
+    const webId = record.submittedValues?.[field]
+    if (typeof webId !== "string" || webId === "") return undefined
+    return rowsOf(module).some((row) => row.id === webId) ? workspaceHref(module, webId) : undefined
+  }
   const grouped = new Set([...SHOWN_ABOVE, ...ASSIGNMENT.map(([fact]) => fact), ...SCHEDULE.map(([fact]) => fact)])
-  const sections: { title: string; rows: { label: string; value: string; named: boolean }[] }[] = [
-    { title: "Assignment", rows: ASSIGNMENT.flatMap(([fact, label, named]) => (facts[fact] === undefined ? [] : [{ label, value: facts[fact], named }])) },
-    { title: "Schedule", rows: SCHEDULE.flatMap(([fact, label]) => (facts[fact] === undefined ? [] : [{ label, value: facts[fact], named: false }])) },
-    { title: "Details", rows: Object.entries(facts).flatMap(([label, value]) => (grouped.has(label) ? [] : [{ label, value, named: false }])) },
+  const sections: { title: string; rows: { label: string; value: string; href?: string }[] }[] = [
+    { title: "Assignment", rows: ASSIGNMENT.flatMap(([fact, label, named]) => (facts[fact] === undefined ? [] : [{ label, value: facts[fact], href: hrefOf(named) }])) },
+    { title: "Schedule", rows: SCHEDULE.flatMap(([fact, label]) => (facts[fact] === undefined ? [] : [{ label, value: facts[fact] }])) },
+    { title: "Details", rows: Object.entries(facts).flatMap(([label, value]) => (grouped.has(label) ? [] : [{ label, value }])) },
   ]
 
   return (
@@ -134,7 +154,19 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{section.title}</h3>
               <div className="space-y-3.5">
                 {section.rows.map((row) => (
-                  <StatRow key={row.label} label={row.label} value={<span className={cn("block min-w-0 break-words", row.named && "text-primary")}>{row.value}</span>} />
+                  <StatRow
+                    key={row.label}
+                    label={row.label}
+                    value={
+                      row.href === undefined ? (
+                        <span className="block min-w-0 break-words">{row.value}</span>
+                      ) : (
+                        <Link href={row.href} className="block min-w-0 break-words text-primary underline-offset-4 hover:underline">
+                          {row.value}
+                        </Link>
+                      )
+                    }
+                  />
                 ))}
               </div>
             </section>
