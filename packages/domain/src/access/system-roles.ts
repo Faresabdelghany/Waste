@@ -290,6 +290,9 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("fleet", VIEW_EDIT),
       workspace("route-studio", VIEW),
       workspace("operate", VIEW, OFFICE_OPERATE),
+      // What its provider is paid, read on its own Prices & settlements page as the manager reads it: never set, calculated or closed from a provider's account.
+      only("commercial.service-provider-prices", VIEW),
+      only("commercial.settlements", VIEW),
     ),
   },
   {

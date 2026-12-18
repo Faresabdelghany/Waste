@@ -14,6 +14,7 @@ import { systemRoleKept } from "@waste/domain/access/system-roles"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { projectRecordsOf } from "@/lib/data/project-scope"
 import type { RoleAccessMap } from "@/lib/data/role-permissions"
+import { offersGrant } from "@/lib/modules/manifest"
 import { typed, typedFlag } from "@/lib/records/fields"
 
 import { accessMapOf, ALL_PROJECTS_ACCESS, GRANTS_KEY, grantsOfRecord, NO_PROJECT_ACCESS, roleAdapter, roleWebIdOf, SERVICE_PROVIDER_ACCESS, serviceProviderAdapter, userAdapter } from "./records/organisation"
@@ -312,7 +313,8 @@ export type NewRole = {
 export function newRoleRecord(role: NewRole, id: string): BusinessRecord {
   const name = role.name.trim()
   const description = role.description.trim()
-  const grants = role.startFrom === undefined ? [] : (grantsOfRecord(role.startFrom) ?? [])
+  // What a person is offered to grant (`offersGrant`): a new role starts with none on a module not available yet, whatever the role it copies keeps.
+  const grants = role.startFrom === undefined ? [] : (grantsOfRecord(role.startFrom) ?? []).filter((grant) => offersGrant(grant.moduleKey))
   return {
     id,
     name,

@@ -69,6 +69,20 @@ export function moduleSpecOfKey(key: string): ModuleSpec | undefined {
   return dot < 0 ? undefined : moduleSpecOf({ workspaceId: key.slice(0, dot) as WorkspaceId, moduleId: key.slice(dot + 1) })
 }
 
+/**
+ * Whether a person is offered the module to grant: a module of the manifest
+ * that an API read backs. One marked `onApi: false` (Improve's Intelligence
+ * and Autopilot) says "not available yet" on the Pilot, so the roles matrix,
+ * a role's permission count and anything else listing grantable modules leave
+ * it out — the next unavailable module needs only its own mark. A role that
+ * already holds such a grant keeps it: it is not shown, and a save of the
+ * matrix carries it through untouched (lib/data/role-permissions.ts).
+ */
+export function offersGrant(key: string): boolean {
+  const spec = moduleSpecOfKey(key)
+  return spec !== undefined && spec.onApi !== false
+}
+
 export function pageModuleIds(workspaceId: WorkspaceId): string[] {
   return Object.entries(WORKSPACES[workspaceId].modules).flatMap(([moduleId, spec]) => (spec.shown === "tab" || spec.shown === "more" ? [moduleId] : []))
 }

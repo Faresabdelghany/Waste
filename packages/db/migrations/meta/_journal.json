@@ -918,6 +918,13 @@
       "when": 1797423431856,
       "tag": "0130_pgboss_row_security",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797617458130,
+      "tag": "0131_foreman_reads_provider_money",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ import { useMemo, useState } from "react"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
 import { useLinkedRecord } from "@/components/settings/use-linked-record"
@@ -94,6 +95,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
   // The pane's own module and the projects it names: on the Pilot, the API's
   // rows once they are here and nothing before (Issue #175).
   const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const narrowing = useProjectNarrowing()
   // The module holds the company's Holiday Lists too (holiday-lists-settings.tsx); this pane lists the per-year calendars alone.
   const calendarRecords = calendars.records.filter((record) => !isSoftDeleted(record) && !isHolidayListRecord(record))
   const organisation = useModuleRecords("configure", "organization")
@@ -137,7 +139,9 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     return "—"
   }
 
-  const rows = calendarRecords.map((record) => {
+  // The calendars listed: the sidebar switcher's project's and the company-wide ones once it has chosen one (insight-4); a linked calendar opens whatever its project.
+  const listedCalendars = narrowing.narrow(calendarRecords)
+  const rows = listedCalendars.map((record) => {
     const projectId = record.projectIds?.length === 1 ? record.projectIds[0] : undefined
     const workingWeek = resolveProjectCalendar(projectId, {
       projects: calendarProjects,
@@ -192,7 +196,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     })
   }
 
-  const narrowed = calendarRecords.length > 0
+  const narrowed = listedCalendars.length > 0
   const unread = moduleReadSentence(calendars, "collection calendars")
   const emptyMessage = unread ?? (narrowed ? "No collection calendars match this search." : "No collection calendars yet.")
   // Nothing was read for a role that does not view the module: the store's sentence says why, beneath.
@@ -205,7 +209,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
           placeholder="Search collection calendars"
           query={query}
           onQueryChange={setQuery}
-          records={calendarRecords}
+          records={listedCalendars}
           readers={readers}
           filters={filters}
           onFiltersChange={setFilters}
@@ -221,8 +225,9 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     >
       <RecordsSection
         shown={filtered.length}
-        total={calendarRecords.length}
+        total={listedCalendars.length}
         answered={unread === null}
+        scope={narrowing.label}
         actions={
           <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!calendars.ready || !organisation.ready}>
             <Plus className="h-4 w-4" weight="bold" />
@@ -301,6 +306,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
         onOpenChange={setIsCreateOpen}
         onSubmit={handleCreate}
         relationOptions={relationOptions}
+        initialValueOverrides={narrowing.projectId === undefined ? undefined : { projectId: narrowing.projectId }}
       />
       {editingCalendar && (
         <BusinessRecordFormDialog

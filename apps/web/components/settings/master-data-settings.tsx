@@ -14,6 +14,7 @@ import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import {
@@ -108,6 +109,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
   // The module and the projects its frequencies name: on the Pilot, the API's
   // rows once they are here and nothing before.
   const master = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
+  const narrowing = useProjectNarrowing()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const rows = master.records.filter((record) => !isSoftDeleted(record))
   const projectRecords = organisation.records.filter(
@@ -144,7 +146,8 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
     setEditing(record)
   })
 
-  const ofKind = rows.filter((record) => masterDataKindOf(record) === kind)
+  // A service frequency is its project's: the sidebar switcher's project's are listed once it has chosen one (insight-4); the company's kinds carry no project and stay.
+  const ofKind = narrowing.narrow(rows.filter((record) => masterDataKindOf(record) === kind))
   const shown = ofKind.map((record) => ({
     record,
     detail: detailOf(record, kind),
@@ -247,6 +250,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
         shown={filtered.length}
         total={ofKind.length}
         answered={unread === null}
+        scope={kind === "service-frequency" ? narrowing.label : undefined}
         actions={
           writes.create && (
             <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!canCreate}>
@@ -324,6 +328,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
         onSubmit={handleCreate}
         relationOptions={relationOptions}
         validateValues={(values) => masterDataFieldErrors(kind, values)}
+        initialValueOverrides={kind === "service-frequency" && narrowing.projectId !== undefined ? { projectId: narrowing.projectId } : undefined}
       />
       {editing && editSchema && (
         <BusinessRecordFormDialog

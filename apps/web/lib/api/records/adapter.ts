@@ -258,6 +258,13 @@ export type ServerModule = {
    * without keeping them (#545 of #544). A write is still its own grant's.
    */
   alsoViewedUnder?: readonly ModuleKey[]
+  /**
+   * The other modules, by key, a landed write of this one changes on the
+   * server too, read again after it as this one is: a customer's billing
+   * address and the company's postal address release the billing run's
+   * address holds on the billable events in the save's own transaction.
+   */
+  alsoRereads?: readonly ModuleKey[]
 }
 
 export function recordFrom<R extends Resource>(adapter: Pick<ResourceAdapter<R>, "prefix" | "toRecord">, resource: R, context: MappingContext): BusinessRecord {

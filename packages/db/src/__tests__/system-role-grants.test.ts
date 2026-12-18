@@ -40,6 +40,10 @@ const BACKFILLED: readonly ModuleKey[] = [
   "commercial.sales-contracts",
 ]
 
+/** The foreman's read of its provider's Prices & settlements page, which 0131 grants to every company's foreman. */
+const FOREMAN = "0131_foreman_reads_provider_money"
+const FOREMAN_MODULES: readonly ModuleKey[] = ["commercial.service-provider-prices", "commercial.settlements"]
+
 /** The statement's `VALUES` rows, read back off its text: role key, module, action. */
 const valuesOf = (statement: string): string[][] => [...statement.matchAll(/^ {2}\('([^']+)', '([^']+)', '([^']+)'\),?$/gm)].map((match) => match.slice(1))
 
@@ -61,6 +65,21 @@ describe("systemRoleGrantsOf", () => {
 
   test("refuses a list no charter names, which would grant nothing", () => {
     assert.throws(() => systemRoleGrantsOf([]), /nothing to grant/)
+    assert.throws(() => systemRoleGrantsOf(["commercial.settlements"], ["driver"]), /nothing to grant/)
+  })
+
+  test("narrowed to roles, grants those roles' rows on the modules and no other role's", () => {
+    assert.deepEqual(valuesOf(systemRoleGrantsOf(FOREMAN_MODULES, ["service-provider-foreman"])), [
+      ["service-provider-foreman", "commercial.service-provider-prices", "view"],
+      ["service-provider-foreman", "commercial.settlements", "view"],
+    ])
+  })
+
+  // A rendering test (migrations/README.md): it lives until 0131 merges, and
+  // the pull request after that deletes it.
+  test(`${FOREMAN} is systemRoleGrantsOf of the two modules for the foreman, verbatim`, () => {
+    const file = readFileSync(path.join(MIGRATIONS_FOLDER, `${FOREMAN}.sql`), "utf8")
+    assert.equal(file.replace(/^--.*\n/gm, ""), `${systemRoleGrantsOf(FOREMAN_MODULES, ["service-provider-foreman"])}\n`)
   })
 
   // A rendering test (migrations/README.md): it lives until 0126 merges, and
@@ -199,6 +218,84 @@ describe(`${BACKFILL}, through the migrator`, { skip: database.skip }, () => {
 
   test("run again, the statement writes nothing", async () => {
     const result = await owner.sql.unsafe(systemRoleGrantsOf(BACKFILLED))
+    assert.equal(result.count, 0)
+  })
+})
+
+describe(`${FOREMAN}, through the migrator`, { skip: database.skip }, () => {
+  let fresh: FreshDatabase
+  let owner: Database
+  let folder: string
+  let beforeRows: GrantRow[]
+  let applied: string[]
+  const company = idOf("a", 2)
+  const roleOf = (key: SystemRoleKey): string => idOf("a", 0x300 + SYSTEM_ROLE_KEYS.indexOf(key))
+  const custom = idOf("a", 0x400)
+  const foremanRead = (row: { roleId: string; moduleKey: string }) => row.roleId === roleOf("service-provider-foreman") && (FOREMAN_MODULES as readonly string[]).includes(row.moduleKey)
+
+  const grantRows = async (): Promise<GrantRow[]> =>
+    owner.sql<GrantRow[]>`select id::text, company_id::text, role_id::text, module_key, action from wms.role_grant order by company_id, role_id, module_key, action`
+
+  before(async () => {
+    fresh = await freshDatabase(database.adminUrl, "waste_foreman_grants")
+    // The migrations folder as it stood before 0131, the same bytes, its journal cut short there.
+    folder = mkdtempSync(path.join(tmpdir(), "waste-foreman-grants-"))
+    const journal = JSON.parse(readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8")) as { entries: { tag: string }[] }
+    const cut = journal.entries.findIndex((entry) => entry.tag === FOREMAN)
+    assert.ok(cut > 0, `${FOREMAN} is in the journal`)
+    const earlier = journal.entries.slice(0, cut)
+    mkdirSync(path.join(folder, "meta"))
+    writeFileSync(path.join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: earlier }))
+    for (const entry of earlier) copyFileSync(path.join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), path.join(folder, `${entry.tag}.sql`))
+    const migrator = createDb(fresh.url, { max: 1, searchPath: MIGRATION_SEARCH_PATH })
+    try {
+      await migrate(migrator.db, { migrationsFolder: folder, migrationsSchema: MIGRATIONS_SCHEMA, migrationsTable: MIGRATIONS_TABLE })
+    } finally {
+      await migrator.close()
+    }
+
+    // A company seeded before the foreman's charter named the two modules, and a custom role that reads the settlements.
+    owner = createDb(fresh.url, { max: 1 })
+    await owner.sql`insert into wms.company (id, company_id, name, legal_name, registration_number, country, status)
+      values (${company}, ${company}, 'Company c', 'Company c A/S', '33333333', 'DK', 'active')`
+    const roles = systemRoleRows(company, roleOf).map((row) => ({ id: row.id, company_id: row.companyId, key: row.key, name: row.name, scope: row.scope, description: row.description, system: row.system }))
+    await owner.sql`insert into wms.role ${owner.sql(roles, "id", "company_id", "key", "name", "scope", "description", "system")}`
+    const grants = systemGrantRows(company, roleOf)
+      .filter((row) => !foremanRead(row))
+      .map((row) => ({ company_id: row.companyId, role_id: row.roleId, module_key: row.moduleKey, action: row.action }))
+    await owner.sql`insert into wms.role_grant ${owner.sql(grants, "company_id", "role_id", "module_key", "action")}`
+    await owner.sql`insert into wms.role (id, company_id, key, name, scope, description, system)
+      values (${custom}, ${company}, null, 'Settlement reader', 'Company', 'Reads the settlements', false)`
+    await owner.sql`insert into wms.role_grant (company_id, role_id, module_key, action) values (${company}, ${custom}, 'commercial.settlements', 'view')`
+    beforeRows = await grantRows()
+    await owner.close()
+    ;({ applied } = await migrateDatabase(fresh.url))
+    owner = createDb(fresh.url, { max: 1 })
+  })
+  after(async () => {
+    await owner?.close()
+    await fresh?.drop()
+    if (folder !== undefined) rmSync(folder, { recursive: true, force: true })
+  })
+
+  test("the head's migration applies it", () => {
+    assert.equal(applied[0], FOREMAN)
+  })
+
+  test("gives the foreman view on the two modules and nothing else to anyone: every other row is the same row", async () => {
+    const afterRows = await grantRows()
+    const added = afterRows.filter((row) => !beforeRows.some((each) => each.id === row.id))
+    assert.deepEqual(
+      added.map((row) => `${row.role_id} ${row.module_key} ${row.action}`).sort(),
+      [`${roleOf("service-provider-foreman")} commercial.service-provider-prices view`, `${roleOf("service-provider-foreman")} commercial.settlements view`],
+    )
+    for (const row of beforeRows) assert.ok(afterRows.some((each) => each.id === row.id), "nothing removed")
+    const held = afterRows.filter((row) => row.role_id !== custom).map((row) => `${row.role_id} ${row.module_key} ${row.action}`).sort()
+    assert.deepEqual(held, systemGrantRows(company, roleOf).map((row) => `${row.roleId} ${row.moduleKey} ${row.action}`).sort(), "each system role holds exactly its charter")
+  })
+
+  test("run again, the statement writes nothing", async () => {
+    const result = await owner.sql.unsafe(systemRoleGrantsOf(FOREMAN_MODULES, ["service-provider-foreman"]))
     assert.equal(result.count, 0)
   })
 })

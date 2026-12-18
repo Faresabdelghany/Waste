@@ -28,7 +28,7 @@ import { ORGANISATION_MODULE, WAREHOUSES_MODULE } from "../containers"
 import { MASTER_DATA_MODULE } from "../master-data"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "../properties"
 import { SERVICE_PROVIDERS_MODULE } from "../provider-money"
-import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandValues, routesToJoin, SAME_DAY_LABEL } from "../routes"
+import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, moveTargets, routeCommandValues, routesToJoin, SAME_DAY_LABEL } from "../routes"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -275,6 +275,15 @@ describe("the routes a route's stops may join (O23 of #290)", () => {
       "never itself, one that runs or ended, or another project's",
     )
     assert.deepEqual(routesToJoin(rows, { ...record, projectIds: undefined }), [])
+    assert.deepEqual(
+      moveTargets(rows, record, "2026-10-02").map((row) => row.name),
+      ["RC-1002"],
+      "a stop is moved onto a route of the project's today or later alone: a day that is over runs no more",
+    )
+    assert.deepEqual(
+      moveTargets(rows, record, "2026-10-01").map((row) => row.name),
+      ["RC-1003", "RC-1010", "RC-1002"],
+    )
   })
 })
 

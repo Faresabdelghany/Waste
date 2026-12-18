@@ -22,7 +22,8 @@
 import { eachOnceSentence } from "../requests"
 import { count } from "../text"
 import { empties } from "./services"
-import type { PickupService, PickupStatus } from "./vocabulary"
+import { orderIsOpen } from "./transitions"
+import type { PickupService, PickupStatus, RouteStatus } from "./vocabulary"
 
 /** A stop as a move reads it: on the route it leaves, or on the route it joins. */
 export type MovingStop = { id: string; position: number; status: PickupStatus; containerId: string | null; service: PickupService }
@@ -47,6 +48,15 @@ export const notOpenStopsOf = (strangers: number, route: string): string => `${c
 
 /** What a split naming every open stop of the route is told, at `pickupIds`: the route would be left with none. */
 export const splitLeavesNone = (route: string): string => `A split leaves route ${route} some of its open stops; move them all to another route instead`
+
+/** Whether a route's operating date is before the project's today: a day that is over, which no stop is moved onto. */
+export const dayIsOver = (operatingDate: string, today: string): boolean => operatingDate < today
+
+/** Whether a route takes stops moved onto it on the project's `today`: one that has not started, on today or later — the routes Move stops offers, and the API holds a move to. */
+export const takesMovedStops = (route: { status: RouteStatus; operatingDate: string }, today: string): boolean => orderIsOpen(route.status) && !dayIsOver(route.operatingDate, today)
+
+/** What a move onto a route whose day is over is told. */
+export const dayIsOverFor = (route: string, day: string): string => `Route ${route} runs on ${day}, a day that is over; move the stops onto a route of today or later`
 
 /** What an emptying moved onto a route that empties its container already is told. */
 export const emptiedThereAlready = (container: string, route: string): string => `Route ${route} empties container ${container} already; take one of the two stops off instead`
