@@ -135,8 +135,6 @@ function originOf(event: BillableEvent, context: MappingContext): string {
       return "Completed work order"
     case "pickup-exception":
       return "Pickup exception charged by its project's rules"
-    case "visit":
-      return "Recycling-centre visit charged by its project's Visit Rule"
     case "weight":
       return "Reviewed weight charged by the tonne"
     case "scale-ticket":

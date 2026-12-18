@@ -78,7 +78,7 @@ describe("finance.dunning against Postgres", { skip: roles.skip }, () => {
         quantity: 1,
         price: { priceListRowId: null, unitPriceMinor, netMinor: unitPriceMinor, vatPercent: 25, vatMinor: unitPriceMinor / 4, currency: "DKK" },
         blockReason: null,
-        links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
+        links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
       }
       await inCompany((tx) => recordBillableEvent(tx, { ...scope, draft, overrideReason: "Agreed by phone", note: null, createdBy: tenant.users.olivia.id, sourceEventId: null, newId }))
     }

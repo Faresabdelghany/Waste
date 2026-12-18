@@ -104,7 +104,6 @@ describe("the Settings nav", () => {
   test("a pane is headed by its section, or by its own label where its tabs or records title themselves", () => {
     const heading = (id: string) => settingsPaneHeading(settingsPaneOf(id)!)
     assert.equal(heading("operations-bulky-schedules"), "Operations")
-    assert.equal(heading("commercial-visit-rules"), "Commercial")
     assert.equal(heading("notifications-on-api"), "Personal")
     assert.equal(heading("tickets"), "Tickets")
     assert.equal(heading("access"), "Users & roles")
@@ -159,7 +158,7 @@ describe("the nav a role is listed", () => {
   })
 
   test("lists a Finance Specialist its finance, products and price lists, and the Integration Writer its integrations", () => {
-    assert.deepEqual(ids("finance-specialist"), ["account", "notifications-on-api", "tickets", "finance-invoicing", "commercial-products", "commercial-price-lists", "commercial-visit-rules", "pickup-exception-charges"])
+    assert.deepEqual(ids("finance-specialist"), ["account", "notifications-on-api", "tickets", "finance-invoicing", "commercial-products", "commercial-price-lists", "pickup-exception-charges"])
     assert.deepEqual(ids("integration-writer"), ["account", "notifications-on-api", "integrations-on-api"])
   })
 

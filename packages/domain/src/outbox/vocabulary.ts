@@ -1,7 +1,7 @@
 // The outbox's vocabulary (#104 §6, F2 of #574): every kind of news one
 // context writes for the others, and the aggregate each is about. The table is
 // Execution's, but its kinds are every context's — Resolution's, Finance's,
-// the Registry's, the visits', the notices', the scale house's — so they live
+// the Registry's, the notices', the scale house's — so they live
 // here, below all of them, and each context's own subset (`NOTIFICATION_EVENTS`,
 // Finance's and Resolution's event kinds, the customer notices' kinds) is
 // declared against `OutboxKind`, where a kind misspelt or removed fails the
@@ -34,8 +34,6 @@ export const OUTBOX_EVENTS = {
   "invoice-issued": "invoice",
   "settlement-closed": "settlement",
   "application-decided": "application",
-  "site-visit-recorded": "site-visit",
-  "site-visit-voided": "site-visit",
   "alert-raised": "alert",
   "ticket-assigned": "ticket",
   "bulky-booking-booked": "bulky-booking",

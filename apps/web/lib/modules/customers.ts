@@ -196,22 +196,6 @@ export const CUSTOMERS = workspaceSpec("customers", {
         ),
       ],
     },
-    "site-access": {
-      shown: "more",
-      // The register of plates and cards (M4 of #293): on the API only, so no fixture records; registered, edited and blocked through components/waste/commands/site-visit-surfaces.tsx.
-      label: "Site access",
-      title: "Recycling-centre access",
-      description: "The vehicle plates and access cards a project's recycling centres admit by: a business's under its customer and the agreement its visits are charged to, a household's under its property.",
-      entityLabel: "Access credential",
-      contextLabel: "Kind · holder",
-      valueLabel: "In force",
-      primaryAction: "Register a plate or card",
-      lifecycle: ["In force", "Blocked", "Ended"],
-      rules: [
-        "One credential of a plate or card number is in force at a time.",
-        "A credential is ended or blocked, never deleted.",
-      ],
-    },
     "right-sizing": {
       shown: "more",
       // Right-sizing (M23b of #293): on the API only, so no fixture records; proposals from the drivers' fill estimates, approved or dismissed in their details (components/waste/commands/right-sizing-surfaces.tsx).

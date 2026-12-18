@@ -925,6 +925,13 @@
       "when": 1797617458130,
       "tag": "0131_foreman_reads_provider_money",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797635336023,
+      "tag": "0132_site_visits_removed",
+      "breakpoints": true
     }
   ]
 }

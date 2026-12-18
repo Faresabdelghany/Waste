@@ -85,18 +85,6 @@
 // charged at now, if any: the ladder is judged once, at each stop's own
 // event, and a correction of one stop never re-steps another's.
 //
-// A Site Visit's two events (#393, M4 of #293) are Finance's too: a
-// `site-visit-recorded` of an admitted visit standing unvoided, with no live
-// event, is a `visit` event of quantity one at the product its Visit Rule
-// charged at check-in (visits/charges.ts judges the step; the visit stores
-// it, the price the attendant quoted, and the worker prices that product
-// through `priceDraft` under the visit's Agreement on its day and hands the
-// outcome here), nothing where the rule charged nothing; a
-// `site-visit-voided` cancels the visit's live event with `visit-voided`, or
-// reverses it once a line names it, as a corrected pickup's is. A later
-// visit's step is never re-tiered by a void or a backdated check-in: each
-// visit keeps the product it was quoted at.
-//
 // An Unload's weight review (O28 of #290, C32 of #291) is Finance's since
 // `weight-reviewed`: a stop under a product sold by the tonne records nothing
 // at its completion, and is charged when the Unload that carried it reads
@@ -129,7 +117,7 @@ import type { OutboxKind } from "../outbox/vocabulary"
 import type { AgreementStatus, CustomerKind, ProductStatus, ProductUnit } from "../registry/vocabulary"
 import { isBillableResolution, type TicketResolution } from "../resolution/vocabulary"
 import { HIRE_UNIT } from "./hire"
-import { priceOccurrence, type PriceLabels, type PricedAmounts, type PricedList, type PriceRow, type PricingOutcome } from "./pricing"
+import { priceOccurrence, type PriceLabels, type PricedAmounts, type PricedList, type PriceRow } from "./pricing"
 import { RECURRING_UNIT } from "./recurring"
 import { chargedByWeight, weighedLoad } from "./tonnage"
 import { quantityOf, soldAtTheWindow, thousandthsOf, windowLoad } from "./window"
@@ -139,10 +127,6 @@ import type { BillableEventKind, BlockReason, CancelReason } from "./vocabulary"
 export const PICKUP_EVENT_KINDS = ["pickup-completed", "pickup-corrected", "pickup-failed", "pickup-skipped"] as const satisfies readonly OutboxKind[]
 export type PickupEventKind = (typeof PICKUP_EVENT_KINDS)[number]
 
-/** The events about a Site Visit that Finance reads (#393, M4 of #293). */
-export const VISIT_EVENT_KINDS = ["site-visit-recorded", "site-visit-voided"] as const satisfies readonly OutboxKind[]
-export type VisitEventKind = (typeof VISIT_EVENT_KINDS)[number]
-
 /** The event about an Unload's weight review that Finance reads (O28 of #290). */
 export const WEIGHT_EVENT_KINDS = ["weight-reviewed"] as const satisfies readonly OutboxKind[]
 export type WeightEventKind = (typeof WEIGHT_EVENT_KINDS)[number]
@@ -151,8 +135,8 @@ export type WeightEventKind = (typeof WEIGHT_EVENT_KINDS)[number]
 export const SCALE_TICKET_EVENT_KINDS = ["scale-ticket-completed", "scale-ticket-voided"] as const satisfies readonly OutboxKind[]
 export type ScaleTicketEventKind = (typeof SCALE_TICKET_EVENT_KINDS)[number]
 
-/** The kinds Finance reads, the queues its consumer works (§3's table, the visits' two, the weight review and the scale house's two): `unload-recorded` is not one, since only a reviewed weight is billable. */
-export const FINANCE_EVENT_KINDS = [...PICKUP_EVENT_KINDS, "ticket-completed", ...VISIT_EVENT_KINDS, ...WEIGHT_EVENT_KINDS, ...SCALE_TICKET_EVENT_KINDS] as const satisfies readonly OutboxKind[]
+/** The kinds Finance reads, the queues its consumer works (§3's table, the weight review and the scale house's two): `unload-recorded` is not one, since only a reviewed weight is billable. */
+export const FINANCE_EVENT_KINDS = [...PICKUP_EVENT_KINDS, "ticket-completed", ...WEIGHT_EVENT_KINDS, ...SCALE_TICKET_EVENT_KINDS] as const satisfies readonly OutboxKind[]
 export type FinanceEventKind = (typeof FINANCE_EVENT_KINDS)[number]
 
 /** The placement valid on the service date, with what it reaches: the subscription, the agreement it runs under, and the product it delivers. */
@@ -260,25 +244,6 @@ export type TicketCompletedFacts<Row extends PriceRow = PriceRow> = {
   charge: TicketChargeFacts<Row> | null
 }
 
-/** A Site Visit's event as the worker reads it (#393): the visit as it stands now, what its rule charges, that charge priced, and its live event. */
-export type VisitEventFacts = {
-  kind: VisitEventKind
-  visitId: string
-  /** The visit's day on its project's clock, which it is priced and billed on. */
-  serviceDate: string
-  /** Whether the visit was let in; a refused one is never charged. */
-  admitted: boolean
-  /** Whether it stands voided now: a recording delivered after the void is stale news. */
-  voided: boolean
-  /** The Agreement the visit is charged to: a household's fee-paying one, a business's credential's; null where none. */
-  agreementId: string | null
-  /** The product the visit was charged at when it was checked in — its Visit Rule's step, stored on the visit; null where it was charged nothing or refused. */
-  productId: string | null
-  /** The charge's product priced under the Agreement on the day (`priceDraft`); null where nothing is charged or no Agreement is named. */
-  priced: Pick<PricingOutcome, "price" | "blockReason"> | null
-  liveEvent: LiveEventFacts | null
-}
-
 /** A stop an Unload carried, as the worker read it (O28 of #290): its share of the reviewed net, the conditions it is priced on, and the placement of its container on the service date. */
 export type WeighedStopFacts<Row extends PriceRow = PriceRow> = {
   pickupId: string
@@ -332,10 +297,10 @@ export type ScaleTicketEventFacts<Row extends PriceRow = PriceRow> = {
 }
 
 /** Every other event, which this module reads the kind of and nothing else. */
-export type OtherEventFacts = { kind: Exclude<OutboxKind, PickupEventKind | VisitEventKind | WeightEventKind | ScaleTicketEventKind | "ticket-completed"> }
+export type OtherEventFacts = { kind: Exclude<OutboxKind, PickupEventKind | WeightEventKind | ScaleTicketEventKind | "ticket-completed"> }
 
 /** An outbox event as the worker hands it here: the kind, and the plain facts that kind's payload and the reads beside it give. */
-export type EventFacts<Row extends PriceRow = PriceRow> = PickupEventFacts<Row> | TicketCompletedFacts<Row> | VisitEventFacts | WeightReviewedFacts<Row> | ScaleTicketEventFacts<Row> | OtherEventFacts
+export type EventFacts<Row extends PriceRow = PriceRow> = PickupEventFacts<Row> | TicketCompletedFacts<Row> | WeightReviewedFacts<Row> | ScaleTicketEventFacts<Row> | OtherEventFacts
 
 /** What a billable event links to: the ids the event named, each null where it named none. */
 export type BillableEventLinks = {
@@ -345,8 +310,6 @@ export type BillableEventLinks = {
   reversesEventId: string | null
   /** The proof a Pickup Exception's charge is evidenced by (#293 M5); null on every other kind. */
   proofId: string | null
-  /** The Site Visit a `visit` event charges for (#393); null on every other kind. */
-  visitId: string | null
   /** The Unload whose reviewed weight a `weight` event charges a share of (O28 of #290); null on every other kind. */
   unloadId: string | null
   /** The Scale Ticket line a `scale-ticket` event charges for (M16b of #293); null on every other kind. */
@@ -388,7 +351,7 @@ const chargedOtherwise = (unit: ProductUnit): boolean => chargedByPeriod(unit) |
 /** Whether a ticket's work may be charged at the product (#291 C3): never one sold by the month or the day, which a billing run charges by its period; the completion's as the person named it; the kind's only while it is offered, a retired one being the office's to replace. */
 export const chargesTicketWork = (charge: TicketChargeFacts): boolean => !chargedOtherwise(charge.product.unit) && (charge.source === "completion" || charge.product.status === "active")
 
-const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
+const NO_LINKS: BillableEventLinks = { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
 
 /** Whether a bulky collection may be charged at its booking's product (O11 of #290): one sold by the job or by the item (#449), while it is offered — a retired one is the office's to replace, never a silent charge. */
 export const chargesJob = (job: JobChargeFacts): boolean => isBulkyProductUnit(job.product.unit) && job.product.status === "active"
@@ -521,7 +484,7 @@ export function weightActionsFor<Row extends PriceRow>(event: WeightReviewedFact
   })
 }
 
-/** What a corrected pickup or a voided visit does to its live event: nothing without one; a cancellation with the consumer's reason when no line names it; a reversal when one does. */
+/** What a corrected pickup does to its live event: nothing without one; a cancellation with the consumer's reason when no line names it; a reversal when one does. */
 function correctionOf(live: LiveEventFacts | null, reason: CancelReason = "pickup-corrected"): BillableAction | undefined {
   if (live === null) return undefined
   if (!live.invoiced) return { action: "cancel", eventId: live.id, reason }
@@ -653,17 +616,6 @@ export function billableFor<Row extends PriceRow>(event: EventFacts<Row>, labels
       )
       return { action: "record", draft: { ...base, productId: charge.product.id, price: outcome.price, blockReason: outcome.blockReason } }
     }
-    case "site-visit-recorded": {
-      // Stale news, a refusal, or charged already: the void's own event decides, a refused visit is never charged, and a visit is charged once.
-      if (!event.admitted || event.voided || event.liveEvent !== null) return undefined
-      const { productId } = event
-      if (productId === null) return undefined
-      const base = { kind: "visit" as const, serviceDate: event.serviceDate, subscriptionId: null, productId, quantity: 1, links: { ...NO_LINKS, visitId: event.visitId } }
-      if (event.agreementId === null || event.priced === null) return { action: "record", draft: { ...base, agreementId: null, price: null, blockReason: "no-subscription" } }
-      return { action: "record", draft: { ...base, agreementId: event.agreementId, price: event.priced.price, blockReason: event.priced.blockReason } }
-    }
-    case "site-visit-voided":
-      return correctionOf(event.liveEvent, "visit-voided")
     case "weight-reviewed":
       // An Unload's review may charge several stops: `billableActionsFor` answers them all, and this its first.
       return weightActionsFor(event, labels)[0]

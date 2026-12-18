@@ -58,7 +58,7 @@ describe("finance.dunning's fees across a payer's invoices against Postgres", { 
       quantity: 1,
       price: { priceListRowId: null, unitPriceMinor: 8_000, netMinor: 8_000, vatPercent: 25, vatMinor: 2_000, currency: "DKK" },
       blockReason: null,
-      links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
+      links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
     }
     await inCompany((tx) => recordBillableEvent(tx, { ...scope(), draft, overrideReason: "Agreed by phone", note: null, createdBy: tenant.users.olivia.id, sourceEventId: null, newId }))
   }

@@ -72,6 +72,6 @@ describe("a weighed load's price", () => {
   })
 
   test("only a tonne product is charged by weight", () => {
-    assert.deepEqual(["pickup", "month", "job", "day", "visit", "tonne"].filter((unit) => chargedByWeight(unit as never)), ["tonne"])
+    assert.deepEqual(["pickup", "month", "job", "day", "tonne"].filter((unit) => chargedByWeight(unit as never)), ["tonne"])
   })
 })

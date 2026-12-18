@@ -21,9 +21,9 @@ import type { ModuleIdOf, ModuleLocation, WorkspaceId } from "./keys"
  * `deepLink`), or a Settings pane. A pane's module whose records are kept
  * on other panes by their kind names where a record opens (`opens`). A
  * `grant` module is shown nowhere: its key is a grant alone, governing what
- * other surfaces read (a route's track and estimates on the route's page, the
- * attendant's `/check-in`), and an address naming it is redirected
- * (`MOVED_MODULES` in lib/data/legacy-ids.ts).
+ * other surfaces read (a route's track and estimates on the route's page),
+ * and an address naming it is redirected (`MOVED_MODULES` in
+ * lib/data/legacy-ids.ts).
  */
 export type ModulePlacement =
   | "tab"

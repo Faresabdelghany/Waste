@@ -22,7 +22,6 @@ import {
   Package,
   PaintBrush,
   Receipt,
-  Recycle,
   SlidersHorizontal,
   SquaresFour,
   Tag,
@@ -49,7 +48,6 @@ export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, ComponentType<{ class
   package: Package,
   "paint-brush": PaintBrush,
   receipt: Receipt,
-  recycle: Recycle,
   "sliders-horizontal": SlidersHorizontal,
   "squares-four": SquaresFour,
   tag: Tag,
@@ -76,6 +74,5 @@ export const SETTINGS_PANE_VIEWS: Record<SettingsPaneId, ComponentType<SettingsP
   "portals-on-api": dynamic(() => import("./portals-settings-on-api").then((module) => module.PortalsSettingsOnApi)),
   "commercial-products": dynamic(() => import("./commercial-catalogue-panes").then((module) => module.ProductsPane)),
   "commercial-price-lists": dynamic(() => import("./commercial-catalogue-panes").then((module) => module.PriceListsPane)),
-  "commercial-visit-rules": dynamic(() => import("./visit-rules-settings").then((module) => module.VisitRulesSettings)),
   "pickup-exception-charges": dynamic(() => import("./pickup-exception-charges-settings").then((module) => module.PickupExceptionChargesSettings)),
 }
