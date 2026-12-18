@@ -10,7 +10,7 @@
 // hold — is the API's to say.
 import { A_WORKING_DAY, WEEKEND_MAX } from "@waste/domain/access/projects"
 import { PROJECT_STATUSES, type ProjectStatus } from "@waste/domain/access/vocabulary"
-import { CURRENCY_PATTERN, CURRENCY_SHAPE, LANGUAGE_PATTERN, LANGUAGE_SHAPE, TIMEZONE_PATTERN, TIMEZONE_SHAPE } from "@waste/domain/codes"
+import { CURRENCY_PATTERN, CURRENCY_SHAPE, LANGUAGE_PATTERN, LANGUAGE_SHAPE, TIMEZONE_PATTERN, TIMEZONE_SHAPE, TIMEZONE_UNKNOWN, isKnownTimezone } from "@waste/domain/codes"
 import { SERVICE_DAYS, type ServiceDay } from "@waste/domain/days"
 import { DEFAULT_WEIGHT_TOLERANCE_PERCENT, WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
 import { PAYMENT_REFERENCE_SCHEMES, type PaymentReferenceScheme } from "@waste/domain/finance/vocabulary"
@@ -114,7 +114,8 @@ export function projectDraftRefusals(draft: ProjectDraft): Partial<Record<Projec
     kind: labelRefusal(draft.kind, "kind"),
     language: shapeRefusal(draft.language, "language", LANGUAGE_PATTERN, LANGUAGE_SHAPE),
     currency: shapeRefusal(draft.currency, "currency", CURRENCY_PATTERN, CURRENCY_SHAPE),
-    timezone: shapeRefusal(draft.timezone, "timezone", TIMEZONE_PATTERN, TIMEZONE_SHAPE),
+    // A name of the shape is held to a zone Intl knows too, as the contract's KnownTimezone holds it.
+    timezone: shapeRefusal(draft.timezone, "timezone", TIMEZONE_PATTERN, TIMEZONE_SHAPE) ?? (isKnownTimezone(draft.timezone.trim()) ? null : `A timezone is ${TIMEZONE_UNKNOWN}`),
     weekend: draft.weekend.length > WEEKEND_MAX ? A_WORKING_DAY : null,
     paymentTermsDays: paymentTermsRefusalOf(draft.paymentTermsDays),
     weightTolerancePercent: toleranceRefusal(draft.weightTolerancePercent),

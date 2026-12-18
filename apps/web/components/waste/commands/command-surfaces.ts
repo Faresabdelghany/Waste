@@ -9,7 +9,7 @@
 // The workspace consults this registry in four places — the primary action,
 // the details' actions, `whileShown`, mounted beside the module's table
 // while the module is shown on the Pilot, for what a module does on its own
-// while a person watches it (the Live board's re-read), and `list`, which of
+// while a person watches it (the service areas' read), and `list`, which of
 // the module's records are its rows and how they are filtered: the shape a
 // module of two shapes lists (#185: the price rows, never their lists), the
 // toolbar's categories read off a row for the person looking, and the filters
@@ -39,7 +39,7 @@ import { AgreementCommandsSurface } from "./agreement-surfaces"
 import { ActivityCommandsSurface, LogActivitySurface } from "./activity-surfaces"
 import { ApplicationCommandsSurface } from "./application-surfaces"
 import { BookBulkySurface, BulkyBookingCommandsSurface } from "./bulky-surfaces"
-import { CredentialCommandsSurface, RegisterCredentialSurface, SITE_VISITS_PRIMARY_ACTIONS, SiteVisitCommandsSurface, SiteVisitsPrimarySurface } from "./site-visit-surfaces"
+import { CredentialCommandsSurface, RegisterCredentialSurface } from "./site-visit-surfaces"
 import { AllocateSurface, AllocationCommandsSurface } from "./allocation-surfaces"
 import { DriverAbsenceSurface } from "./availability-surfaces"
 import { VehicleRowSurface } from "./compartment-surfaces"
@@ -58,7 +58,7 @@ import { SalesPrimarySurface, SalesRowSurface } from "./sales-surfaces"
 import { ScaleHousePrimarySurface, ScaleHouseRowSurface } from "./scale-house-surfaces"
 import { SensorPairingSurface } from "./sensor-surfaces"
 import { InviteTeamMemberSurface, TeamMemberCommandsSurface } from "./team-surfaces"
-import { LiveBoardRefresh, LiveRouteSurface, PickupCommandsSurface, ROUTES_PRIMARY_ACTIONS, RouteCommandsSurface, RoutesPrimarySurface } from "./route-surfaces"
+import { PickupCommandsSurface, ROUTES_PRIMARY_ACTIONS, RouteCommandsSurface, RoutesPrimarySurface } from "./route-surfaces"
 import { WarehouseStockSurface } from "./stock-surfaces"
 import { BaleSurface, SalesContractSurface } from "./commodity-surfaces"
 import { TransferStationSurface } from "./haul-out-surfaces"
@@ -92,7 +92,7 @@ export type CommandSurface = {
    * while undecided, `genericEditOffered`).
    */
   genericEdit?: true | ((record: BusinessRecord) => boolean)
-  /** Mounted beside the module's table while the module is shown, rendering nothing itself: the Live board's re-read. */
+  /** Mounted beside the module's table while the module is shown, rendering nothing itself: the service areas' read. */
   whileShown?: ComponentType
   /** Which of the module's records are its rows on the Pilot, and how they are filtered, in place of the workspace's own per-module matching. */
   list?: ModuleList
@@ -214,18 +214,16 @@ export const COMMAND_SURFACES = surfacesOf({
   // #474: an Activity opened by its side's own form, closed by its commands and corrected by its own form while open; the registry's form stays disabled.
   "service-providers.activities": { primary: LogActivitySurface, rowActions: ActivityCommandsSurface },
   // Slice 6 (#179): generation writes routes and their stops; a route and a
-  // stop move by their commands, and the Live board only reads. A route's
+  // stop move by their commands. A route's
   // details are these, not the fixture route page. #111: New route makes the
   // office's ad-hoc route, and a route's Add stop the office's stop, so the
   // stops still have no create of their own. O5 of #290: Dispatch day stands
   // beside New route, a project's day of routes dispatched in one request.
   "route-studio.routes": { primary: RoutesPrimarySurface, primaryActions: Object.values(ROUTES_PRIMARY_ACTIONS), rowActions: RouteCommandsSurface },
   "route-studio.pickups": { primary: null, rowActions: PickupCommandsSurface },
-  "route-studio.live": { primary: null, rowActions: LiveRouteSurface, whileShown: LiveBoardRefresh },
   // O11 of #290: a bulky collection booked by its own dialog, its days read from the place's schedule; a booked one routed onto a route of its day or cancelled.
   "operate.bulky-bookings": { primary: BookBulkySurface, rowActions: BulkyBookingCommandsSurface },
   // #393: the attendant's check-in is its own page, with the likely trades beside it; a visit is voided with why, never edited.
-  "operate.site-visits": { primary: SiteVisitsPrimarySurface, primaryActions: Object.values(SITE_VISITS_PRIMARY_ACTIONS), rowActions: SiteVisitCommandsSurface },
   // #393: a plate or a card registered by its own dialog under its holder; its label and end edited, and blocked or unblocked, in its details.
   "customers.site-access": { primary: RegisterCredentialSurface, rowActions: CredentialCommandsSurface },
   // M23 of #293: an inspection recorded by the module's form, its photos added and Close in its details; corrected by the generic Edit while open.

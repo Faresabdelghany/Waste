@@ -19,6 +19,8 @@ export default defineConfig([
     "**/test-results/**",
     "**/test-results-api/**",
     "apps/web/next-env.d.ts",
+    "apps/site/next-env.d.ts",
+    "apps/site/out/**",
     // MapLibre's tile worker, copied from the package before every build (#788).
     "apps/web/public/maplibre/**",
   ]),
@@ -37,10 +39,22 @@ export default defineConfig([
       // False positive here: `module` is a domain word (a workspace Module
       // record), not the CommonJS binding this rule protects.
       "@next/next/no-assign-module-variable": "off",
-      // This repository does not enable the React Compiler, so whether the
-      // compiler could preserve a manual useMemo is not a defect in our code.
-      "react-hooks/preserve-manual-memoization": "off",
+      // The React Compiler is on (apps/web/next.config.mjs, #51), and it skips
+      // a component whose manual useMemo it cannot preserve: the component
+      // still works, it is only left unoptimised. Measured 2026-12-17: 2
+      // occurrences, both in
+      // components/settings/organization-access-management.tsx. A warning
+      // marks code the compiler skips, as the other react-hooks rules do;
+      // raise to "error" once those two are reworked.
+      "react-hooks/preserve-manual-memoization": "warn",
     },
+  },
+
+  // The marketing site: Next's rule sets with nothing relaxed. It is static
+  // pages and a stylesheet, so it carries none of the prototype's stores.
+  {
+    files: ["apps/site/**/*.{js,jsx,mjs,ts,tsx}"],
+    extends: [nextCoreWebVitals, nextTypescript],
   },
 
   // ADR-0001: the web app never talks to the database. @waste/db and the
@@ -48,7 +62,7 @@ export default defineConfig([
   // so a database client or a connection string can never reach the browser
   // bundle by accident.
   {
-    files: ["apps/web/**/*.{js,jsx,mjs,ts,tsx}"],
+    files: ["apps/web/**/*.{js,jsx,mjs,ts,tsx}", "apps/site/**/*.{js,jsx,mjs,ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

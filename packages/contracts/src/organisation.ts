@@ -42,7 +42,7 @@ import { changesSomething } from "@waste/domain/requests"
 import { SLUG_PATTERN } from "@waste/domain/text"
 import * as z from "zod"
 
-import { Country, Currency, Language, Timezone } from "./codes"
+import { Country, Currency, KnownTimezone, Language, Timezone } from "./codes"
 import { Bic, DEFAULT_PAYMENT_TERMS_DAYS, FikCreditorNumber, Iban, PaymentReferenceScheme, PaymentTermsDays, VatNumber } from "./finance"
 import { ServiceDays } from "./planning"
 import { PageRequest } from "./pagination"
@@ -178,7 +178,7 @@ const projectBodies = resourceBodies(
     kind: Label,
     language: Language,
     currency: Currency,
-    timezone: Timezone,
+    timezone: KnownTimezone,
     status: ProjectStatus.default("onboarding").describe("Defaults to onboarding when absent: a project is onboarding until it runs."),
     weekend: Weekend.default([...DEFAULT_WEEKEND]).describe("Defaults to Saturday and Sunday when absent: the days the project rests on, each named once, at most six."),
     holidayList: Label.nullable().optional().describe("Null or absent is no holiday list: the project then rests on its weekend only, whatever calendars it has."),

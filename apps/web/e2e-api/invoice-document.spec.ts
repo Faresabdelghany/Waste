@@ -2,8 +2,8 @@
 // sets the postal address the documents print, and an invoice's details save
 // its PDF — the API's file, byte for byte, under the invoice's label. The
 // invoice is a run's over a day of this run's own, so its one event is this
-// test's; the address is cleared again afterwards, since a developer's stack
-// is shared across runs.
+// test's; the seed's address is put back afterwards, since a developer's
+// stack is shared across runs and no invoice is issued without it.
 import { readFile } from "node:fs/promises"
 
 import type { APIRequestContext, Page } from "@playwright/test"
@@ -36,6 +36,9 @@ function dayOfItsOwn(): string {
   return new Date(Date.UTC(2026, 4, 1) + offset * 86_400_000).toISOString().slice(0, 10)
 }
 
+/** The demo company's postal address as the seed writes it (packages/db/src/seed/demo.ts). */
+const SEEDED_POSTAL_ADDRESS = "Kystvej 1\n2300 København S"
+
 /** Østerbro Housing invoiced for one job on a day of this run's own: the run's document that carries the job's event. */
 async function invoiced(api: APIRequestContext): Promise<InvoiceDetail> {
   const project = (await itemsOf<Project>(api, "/projects?limit=200")).find((candidate) => candidate.name === "Copenhagen Central") ?? fail("the seed has no Copenhagen Central")
@@ -58,9 +61,10 @@ async function invoiced(api: APIRequestContext): Promise<InvoiceDetail> {
 }
 
 test.describe("an invoice's document (#291 C5)", () => {
+  // The seed's address put back, not cleared: no invoice is issued without the seller's, and the specs after this one bill the seeded tenant.
   test.afterEach(async ({ api }) => {
-    const cleared = await api.patch("/company", { data: { postalAddress: null } })
-    expect(cleared.status(), await cleared.text()).toBe(200)
+    const restored = await api.patch("/company", { data: { postalAddress: SEEDED_POSTAL_ADDRESS } })
+    expect(restored.status(), await restored.text()).toBe(200)
   })
 
   test("the postal address is set in Settings › Finance & invoicing, and an invoice's details save its PDF, the API's file under its label", async ({ api, page }) => {

@@ -18,6 +18,8 @@ import { COMMAND_SURFACES, genericEditOffered } from "@/components/waste/command
 
 import { applicationCommandsOffered, decideBodyOf, decisionLetterHref, decisionLetterOf, LAST_DAY_SENTENCE, letterOffered, NOT_A_DAY, recordedDecisionOf } from "../../data/applications"
 import { type BusinessRecord } from "../../data/business-modules"
+import { unnamedRecordName } from "../../data/business-form-records"
+import { getBusinessFormSchema } from "../../data/business-form-schemas"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { applicationAdapter, toApplicationCreateBody, toApplicationPatchBody } from "../records/applications"
@@ -73,6 +75,12 @@ const context: MappingContext = { resolve: resolverOver(state), now: NOW }
 const withValues = (record: BusinessRecord, values: Record<string, string>): BusinessRecord => ({ ...record, submittedValues: { ...record.submittedValues, ...values } })
 
 describe("an Application as a record", () => {
+  test("its form names a refused or pending row by what it is, never by the minute it was made", () => {
+    const schema = getBusinessFormSchema("customers", "applications")
+    assert.equal(schema?.pendingName, "The new application")
+    assert.equal(unnamedRecordName(schema ?? { recordKind: "Application" }), "The new application")
+  })
+
   test("is the module's on the API, `application-<uuid>`, named by its number and kind", () => {
     assert.ok(isServerBacked("customers", "applications"))
     const record = recordFrom(applicationAdapter, received, context)

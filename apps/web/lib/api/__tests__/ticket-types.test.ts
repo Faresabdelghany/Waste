@@ -88,6 +88,12 @@ describe("a ticket type", () => {
     assert.deepEqual(typePermissionsOf(bulkyRecord), [{ command: "complete", roleIds: [handler.id] }])
   })
 
+  test("names its kind with the kind's hyphen kept, as the list and its default line read it", () => {
+    const flyTipping = recordFrom(ticketTypeAdapter, { ...bulky, kind: "fly-tipping", isDefault: true }, context)
+    assert.equal(flyTipping.facts.Kind, "Fly-tipping")
+    assert.equal(flyTipping.context, "Fly-tipping · default")
+  })
+
   test("a move is offered to a role the type lets make it: a command ticked for roles is theirs alone, an unticked one everyone's", () => {
     const otherRole = "01a0d2a4-a280-7004-8000-000000000002"
     assert.equal(typeLetsRole(bulkyRecord, "complete", handlerId, context.resolve), true)

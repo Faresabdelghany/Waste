@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { IDLE, KEPT_ON_API, loaded, loading, notGranted } from "../../api/records/server-records"
-import { addressedQuery, recordNotFound, rowsAllIn } from "../record-address"
+import { addressedQuery, moduleNotFound, recordNotFound, rowsAllIn } from "../record-address"
 
 describe("the address of an opened record", () => {
   test("names a record made this session by its lasting id, every other param kept in its place", () => {
@@ -42,5 +42,12 @@ test("a record the address names that is not there is said by its kind and the i
   assert.deepEqual(recordNotFound("Route", "routes-route-1795096955801"), {
     title: "Route not found",
     description: "No route shown here is routes-route-1795096955801, the one this address names. It may have been removed, or not be shown to your role.",
+  })
+})
+
+test("an address naming a module the workspace does not offer says so over the module shown instead", () => {
+  assert.deepEqual(moduleNotFound("Customers", "no-such-module", "Properties"), {
+    title: "Module not found",
+    description: "Customers has no module no-such-module shown to your role, the one this address names. Properties is shown instead.",
   })
 })

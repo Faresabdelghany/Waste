@@ -9,6 +9,8 @@ import { customer } from "@waste/db/schema/customers"
 import { withCompany } from "@waste/db/tenant"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import { PERIOD_ENDS_BY_TODAY } from "@waste/domain/finance/billing-runs"
+import { COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS } from "@waste/domain/finance/invoice-addresses"
+import { invoice } from "@waste/db/schema/finance"
 import { and, eq } from "drizzle-orm"
 
 import { pickupEvent, reversalEvent, type BillingFixtures } from "./billing-fixtures"
@@ -65,6 +67,91 @@ describe("the billing run endpoints", { skip: database.skip || owner.skip }, () 
         done.exclusions.map(({ customerId, reason, eventCount }) => ({ customerId, reason, eventCount })),
         expected,
       )
+    })
+  })
+
+  describe("no invoice without its two addresses", () => {
+    const SELLER_ADDRESS = "Havnegade 4\n2100 København Ø"
+    const ANNA_ADDRESS = "Parkvej 18\n2100 København Ø"
+    const patchCompany = async (postalAddress: string | null) => assert.equal((await olivia("/company", { method: "PATCH", body: { postalAddress } })).status, 200)
+    const patchCustomer = async (id: string, billingAddress: string | null) => {
+      const response = await olivia(`/customers/${id}`, { method: "PATCH", body: { billingAddress } })
+      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+    }
+    const partiesOf = (id: string) => withCompany(pool.db, a.companyId, async (tx: Tx) => (await tx.select({ parties: invoice.parties }).from(invoice).where(and(eq(invoice.companyId, a.companyId), eq(invoice.id, id))))[0]?.parties)
+
+    test("a payer with no billing address is held, not invoiced, and not a failed run: the preview names it with the Customer's sentence, the run holds its events with it and invoices the rest, and once the address is filled in the next run releases and invoices them", async () => {
+      const day = "2026-11-25"
+      await patchCustomer(fx.customers.anna.id, null)
+      try {
+        const annas = await entered(manual({ agreementId: fx.agreements.anna.id, serviceDate: day }))
+        const housings = await entered(manual({ serviceDate: day }))
+        const previewed = await preview(period(day))
+        assert.deepEqual(previewed.addressHolds, [{ customerId: fx.customers.anna.id, reason: CUSTOMER_WITHOUT_BILLING_ADDRESS }])
+        assert.deepEqual([previewed.invoiceCount, previewed.eventCount, previewed.heldEventCount, previewed.exclusions], [1, 1, 1, [{ customerId: fx.customers.anna.id, reason: "all-events-held", eventCount: 1 }]])
+
+        const done = await run(period(day))
+        assert.equal(done.status, "completed", "the run completes")
+        assert.deepEqual([done.invoiceCount, done.exclusions.map(({ customerId, reason, eventCount }) => ({ customerId, reason, eventCount }))], [1, [{ customerId: fx.customers.anna.id, reason: "all-events-held", eventCount: 1 }]])
+        const held = await readEvent(annas.id)
+        assert.deepEqual([held.status, held.hold?.reason, held.hold?.by], ["held", CUSTOMER_WITHOUT_BILLING_ADDRESS, null], "held by the run, with no person, in the domain's sentence")
+        assert.equal((await readEvent(housings.id)).status, "invoiced", "the other payer is invoiced as ever")
+
+        await patchCustomer(fx.customers.anna.id, ANNA_ADDRESS)
+        const released = await preview(period(day))
+        assert.deepEqual([released.invoiceCount, released.eventCount, released.heldEventCount, released.addressHolds, released.exclusions], [1, 1, 0, [], []], "the preview counts what the run's start will release as ready")
+        const again = await run(period(day))
+        assert.equal(again.invoiceCount, 1, "the next run releases the hold and invoices the event")
+        const invoiced = await readEvent(annas.id)
+        assert.deepEqual([invoiced.status, invoiced.hold], ["invoiced", null])
+        const parties = await partiesOf(again.invoiceIds[0])
+        assert.equal(parties?.buyer.billingAddress, ANNA_ADDRESS, "the invoice carries the address it was issued with")
+        assert.equal(parties?.seller.postalAddress, SELLER_ADDRESS)
+      } finally {
+        await patchCustomer(fx.customers.anna.id, ANNA_ADDRESS)
+      }
+    })
+
+    test("a company with no postal address holds every payer with the Company's sentence, and a hold a person wrote is not released with the run's", async () => {
+      const day = "2026-11-26"
+      await patchCompany(null)
+      let event: BillableEvent | undefined
+      let personal: BillableEvent | undefined
+      try {
+        event = await entered(manual({ serviceDate: day }))
+        personal = await entered(manual({ agreementId: fx.agreements.anna.id, serviceDate: day }))
+        assert.equal((await olivia(`/billable-events/${personal.id}/hold`, { method: "POST", body: { reason: COMPANY_WITHOUT_POSTAL_ADDRESS } })).status, 200)
+        const previewed = await preview(period(day))
+        assert.deepEqual([previewed.invoiceCount, previewed.addressHolds], [0, [{ customerId: fx.customers.housing.id, reason: COMPANY_WITHOUT_POSTAL_ADDRESS }]])
+        const done = await run(period(day))
+        assert.deepEqual([done.status, done.invoiceCount], ["completed", 0])
+        assert.deepEqual([(await readEvent(event.id)).status, (await readEvent(event.id)).hold?.reason], ["held", COMPANY_WITHOUT_POSTAL_ADDRESS])
+      } finally {
+        await patchCompany(SELLER_ADDRESS)
+      }
+      const released = await preview(period(day))
+      assert.deepEqual([released.invoiceCount, released.heldEventCount], [1, 1], "the run's hold counted ready, the person's still held")
+      const again = await run(period(day))
+      assert.equal(again.invoiceCount, 1)
+      assert.equal((await readEvent(event.id)).status, "invoiced", "released by the next run once the address is there")
+      const still = await readEvent(personal.id)
+      assert.deepEqual([still.status, still.hold?.by], ["held", a.users.olivia.id], "a person's hold waits for a person's release, whatever its words")
+    })
+
+    test("a credit note is not refused for an address cleared since its invoice: it prints the address the invoice was issued with", async () => {
+      const day = "2026-11-27"
+      await entered(manual({ agreementId: fx.agreements.anna.id, serviceDate: day }))
+      const done = await run(period(day))
+      assert.equal(done.invoiceCount, 1)
+      await patchCustomer(fx.customers.anna.id, null)
+      try {
+        const response = await olivia(`/invoices/${done.invoiceIds[0]}/credit-notes`, { method: "POST", body: { reason: "duplicate", lines: "all" } })
+        assert.equal(response.status, 201, JSON.stringify(await response.clone().json()))
+        const note = InvoiceDetail.parse(await response.json())
+        assert.equal((await partiesOf(note.id))?.buyer.billingAddress, ANNA_ADDRESS)
+      } finally {
+        await patchCustomer(fx.customers.anna.id, ANNA_ADDRESS)
+      }
     })
   })
 
@@ -131,6 +218,7 @@ describe("the billing run endpoints", { skip: database.skip || owner.skip }, () 
         heldEventCount: 0,
         catchUp: [],
         catchUpDeferredCount: 0,
+        addressHolds: [],
       })
       assert.deepEqual(await written(), before, "no run, no invoice, no event, no number taken")
       await refused(await lars("/billing-runs/preview", { method: "POST", body: period("2026-10-01", "2026-10-10") }), 400)

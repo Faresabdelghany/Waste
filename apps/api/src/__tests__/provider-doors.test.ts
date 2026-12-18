@@ -13,22 +13,24 @@ import { after, before, describe, test } from "node:test"
 
 import { Role, User } from "@waste/contracts/access"
 import { WasteFraction } from "@waste/contracts/catalogue"
-import { Driver, Vehicle } from "@waste/contracts/fleet"
+import { DriverMe } from "@waste/contracts/driver-commands"
+import { Driver, FleetOptions, Vehicle } from "@waste/contracts/fleet"
 import { Page } from "@waste/contracts/pagination"
 import { RouteDetail } from "@waste/contracts/routes"
 import { Ticket, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
 import { serviceArea } from "@waste/db/schema/finance"
+import { depot } from "@waste/db/schema/places"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import { withCompany } from "@waste/db/tenant"
 import { normaliseGrants, type Grant } from "@waste/domain/access/grants"
-import { PROVIDER_ROLE_SCOPE, SYSTEM_ROLES } from "@waste/domain/access/system-roles"
+import { PROVIDER_ROLE_SCOPE, SYSTEM_ROLES, TEAM_DRIVER_ROLE_KEY } from "@waste/domain/access/system-roles"
 import { and, eq } from "drizzle-orm"
 
 import { createApp } from "../app"
-import { notAHeldProject, notOwnFleet, ownFleetKind, ownFleetProvider } from "../auth/provider"
-import { notAnAccountOf } from "../routes/references"
+import { notAHeldDepot, notAHeldProject, notOwnFleet, ownFleetKind, ownFleetProvider } from "../auth/provider"
+import { NOT_A_DEPOT, notAnAccountOf } from "../routes/references"
 import { noPlannedVehicle, notYourCrew, officeSetsIt, plansForItself } from "../routes/routes"
 import { fromItsWorkspace, namesARouteItRuns, notARouteItRuns, notTheRoutesProject, OFFICE_ASSIGNS, OFFICE_LINKS_ALERTS, OFFICE_SPEAKS_TO_CUSTOMERS } from "../routes/tickets"
 import { notATeamRole, TEAM_SELF_DEACTIVATE, TEAM_SELF_ROLE, teamReachesItsProvider, widerThanYours } from "../routes/users"
@@ -82,7 +84,7 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
   let tove: Call
   let otherLars: Call
   const accounts = {} as Record<"mikkel" | "frida" | "tove", Account>
-  const roles = {} as Record<"foreman" | "wide" | "ticketEditor", string>
+  const roles = {} as Record<"foreman" | "wide" | "ticketEditor" | "driver" | "driverLookalike", string>
   let truck: Vehicle
   let crew: Driver
   /** Routes by what they prove: one NordRen runs to crew; one crewed by the office; one with NordRen's driver and the office's truck; one at the office's depot with its truck; one with NordRen's driver and no truck; one in Harbor, nobody's. */
@@ -93,6 +95,15 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
     await tx.insert(role).values({ id, companyId: a.companyId, key: null, name, scope: PROVIDER_ROLE_SCOPE, description: name, system: false })
     const rows = normaliseGrants(grants).flatMap((grant) => grant.actions.map((action) => ({ companyId: a.companyId, roleId: id, moduleKey: grant.moduleKey, action })))
     if (rows.length > 0) await tx.insert(roleGrant).values(rows)
+    return id
+  }
+  /** The seeded Driver, as every company holds it: the system role with the Driver's key and charter. */
+  const driverRoleRow = async (tx: Tx): Promise<string> => {
+    const charter = SYSTEM_ROLES.find((systemRole) => systemRole.key === TEAM_DRIVER_ROLE_KEY)
+    if (charter === undefined) throw new Error("no Driver charter")
+    const id = testId()
+    await tx.insert(role).values({ id, companyId: a.companyId, key: charter.key, name: charter.name, scope: charter.scope, description: charter.description, system: true })
+    await tx.insert(roleGrant).values(normaliseGrants(charter.grants).flatMap((grant) => grant.actions.map((action) => ({ companyId: a.companyId, roleId: id, moduleKey: grant.moduleKey, action }))))
     return id
   }
   const providerAccount = async (tx: Tx, roleId: string, serviceProviderId: string, localPart: string): Promise<Account> => {
@@ -118,6 +129,12 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       roles.foreman = await roleRow(tx, "Foreman", charterOf("service-provider-foreman"))
       roles.wide = await roleRow(tx, "Provider administrator", [...charterOf("service-provider-manager"), { moduleKey: "configure.access", actions: ["view", "edit"] }])
       roles.ticketEditor = await roleRow(tx, "Provider ticket editor", [{ moduleKey: "operate.tickets", actions: ["view", "create", "edit"] }])
+      roles.driver = await driverRoleRow(tx)
+      // A custom role that copies the Driver's name and charter but is no system role: still not a team's.
+      const lookalike = testId()
+      await tx.insert(role).values({ id: lookalike, companyId: a.companyId, key: null, name: "Driver (custom)", scope: "Assigned routes", description: "A copy", system: false })
+      await tx.insert(roleGrant).values([{ companyId: a.companyId, roleId: lookalike, moduleKey: "operate.driver-app", action: "view" }, { companyId: a.companyId, roleId: lookalike, moduleKey: "operate.driver-app", action: "edit" }])
+      roles.driverLookalike = lookalike
       accounts.mikkel = await providerAccount(tx, a.roles.providerManager.id, a.serviceProviders.cityhaul.id, "mikkel.andersen")
       accounts.frida = await providerAccount(tx, roles.foreman, a.serviceProviders.nordren.id, "frida.foreman")
       accounts.tove = await providerAccount(tx, roles.ticketEditor, a.serviceProviders.nordren.id, "tove.tickets")
@@ -231,6 +248,84 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       assert.deepEqual(await fieldErrors(await post(mikkel, "/vehicles", truckBody({ serviceProviderId: a.serviceProviders.cityhaul.id }))), [["projectId", notAHeldProject("CityHaul A/S")]])
     })
 
+    test("the forms' options name what a create accepts from Lars, by name alone, and he still reads no project, area or master data", async () => {
+      const options = FleetOptions.parse(await ok(await lars("/fleet/options")))
+      assert.deepEqual(options.projects, [{ id: a.projects.copenhagen.id, name: a.projects.copenhagen.name }], "the project NordRen holds an award in today, and no other")
+      assert.ok(options.vehicleTypes.some((type) => type.id === planning.vehicleTypes.rearLoader.id && type.name === "Rear loader"))
+      assert.ok(options.wasteFractions.some((fraction) => fraction.id === ex.fractions.residual.id))
+      for (const row of [...options.projects, ...options.vehicleTypes, ...options.wasteFractions]) assert.deepEqual(Object.keys(row).sort(), ["id", "name"], "names only")
+      for (const path of ["/projects", "/planning-areas", "/vehicle-types", "/waste-fractions", "/depots"]) assert.equal((await lars(path)).status, 403, `${path} stays closed to Lars`)
+      // A vehicle and a driver made from the options alone are NordRen's, read back by Lars and by the office.
+      const made = Vehicle.parse(await createdBy(lars, "/vehicles", truckBody({ projectId: options.projects[0].id, vehicleTypeId: options.vehicleTypes[0].id, compartments: [{ wasteFractionIds: [options.wasteFractions[0].id] }] })))
+      const hired = Driver.parse(await createdBy(lars, "/drivers", driverBody({ projectId: options.projects[0].id })))
+      for (const call of [lars, olivia]) {
+        const vehicle = Vehicle.parse(await ok(await call(`/vehicles/${made.id}`)))
+        const driver = Driver.parse(await ok(await call(`/drivers/${hired.id}`)))
+        assert.deepEqual([vehicle.ownership, vehicle.serviceProviderId, driver.employment, driver.serviceProviderId], ["service-provider", a.serviceProviders.nordren.id, "service-provider", a.serviceProviders.nordren.id])
+      }
+      // The office is offered its own projects; CityHaul, which holds no award, none; another company's Lars nothing of this one's.
+      const office = FleetOptions.parse(await ok(await olivia("/fleet/options")))
+      assert.ok(office.projects.some((project) => project.id === a.projects.harbor.id))
+      assert.deepEqual(FleetOptions.parse(await ok(await mikkel("/fleet/options"))).projects, [])
+      const theirs = FleetOptions.parse(await ok(await otherLars("/fleet/options")))
+      assert.ok(!theirs.vehicleTypes.some((type) => type.id === planning.vehicleTypes.rearLoader.id))
+      assert.ok(!theirs.projects.some((project) => project.id === a.projects.copenhagen.id))
+      // A role reading neither the vehicles nor the drivers is refused.
+      assert.equal((await tove("/fleet/options")).status, 403)
+    })
+
+    test("Lars sets a home depot on his own vehicle and driver from the options' depots, an active one of a project NordRen holds, and the reads name it; any other depot is refused at homeDepotId", async () => {
+      const copenhagen = a.projects.copenhagen.id
+      // A closed depot of the held project, and a depot of another company's: neither is his to name.
+      const closed = { id: testId(), name: "Gammel depot" }
+      const theirs = { id: testId() }
+      const place = { address: "Kongens Nytorv 1, 1050 København K", location: { type: "Point" as const, coordinates: [12.585, 55.68] as [number, number] }, ownership: "company" as const }
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        await tx.insert(depot).values({ ...place, id: closed.id, companyId: a.companyId, projectId: copenhagen, code: "DEP-OLD", name: closed.name, status: "closed" })
+      })
+      await withCompany(pool.db, b.companyId, async (tx: Tx) => {
+        await tx.insert(depot).values({ ...place, id: theirs.id, companyId: b.companyId, projectId: b.projects.copenhagen.id, code: "DEP-B", name: "Their depot", status: "active" })
+      })
+      const options = FleetOptions.parse(await ok(await lars("/fleet/options")))
+      assert.deepEqual(options.depots, [{ id: fleet.depots.nordhavn.id, name: "Nordhavn depot", projectId: copenhagen }], "the held project's active depots, and no more")
+      for (const row of options.depots) assert.deepEqual(Object.keys(row).sort(), ["id", "name", "projectId"], "an id, a name and its project: no address, position or hours")
+      assert.equal((await lars("/depots")).status, 403, "the depots stay the office's")
+      // On a create and on an edit, and cleared again; Lars and the office read its name.
+      const made = Vehicle.parse(await createdBy(lars, "/vehicles", truckBody({ homeDepotId: fleet.depots.nordhavn.id })))
+      assert.deepEqual([made.homeDepotId, made.homeDepotName], [fleet.depots.nordhavn.id, "Nordhavn depot"])
+      assert.equal(made.vehicleTypeName, "Rear loader", "its type named too, for a role that reads no master data")
+      const hired = Driver.parse(await createdBy(lars, "/drivers", driverBody()))
+      const based = Driver.parse(await ok(await patch(lars, `/drivers/${hired.id}`, { homeDepotId: fleet.depots.nordhavn.id })))
+      assert.deepEqual([based.homeDepotId, based.homeDepotName], [fleet.depots.nordhavn.id, "Nordhavn depot"])
+      for (const call of [lars, olivia]) assert.equal(Vehicle.parse(await ok(await call(`/vehicles/${made.id}`))).homeDepotName, "Nordhavn depot")
+      const cleared = Vehicle.parse(await ok(await patch(lars, `/vehicles/${made.id}`, { homeDepotId: null })))
+      assert.deepEqual([cleared.homeDepotId, cleared.homeDepotName], [null, null])
+      // Refused by name: another project's depot and a made-up id by the office's own rule, a closed one and another company's by the provider's reach or the project's.
+      assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ homeDepotId: fleet.depots.harbor.id }))), [["homeDepotId", NOT_A_DEPOT]])
+      assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ homeDepotId: testId() }))), [["homeDepotId", NOT_A_DEPOT]])
+      assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ homeDepotId: theirs.id }))), [["homeDepotId", NOT_A_DEPOT]])
+      assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody({ homeDepotId: closed.id }))), [["homeDepotId", notAHeldDepot(NORDREN)]])
+      assert.deepEqual(await fieldErrors(await patch(lars, `/vehicles/${made.id}`, { homeDepotId: closed.id })), [["homeDepotId", notAHeldDepot(NORDREN)]])
+      assert.deepEqual(await fieldErrors(await patch(lars, `/drivers/${hired.id}`, { homeDepotId: fleet.depots.harbor.id })), [["homeDepotId", NOT_A_DEPOT]])
+      assert.deepEqual(await fieldErrors(await post(lars, "/drivers", driverBody({ homeDepotId: closed.id }))), [["homeDepotId", notAHeldDepot(NORDREN)]])
+      // A project NordRen no longer holds: his own vehicle there keeps its depot, but names none afresh.
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        await tx.update(serviceArea).set({ validTo: "2026-10-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, finance.nordren.id)))
+      })
+      try {
+        assert.deepEqual(await fieldErrors(await patch(lars, `/vehicles/${made.id}`, { homeDepotId: fleet.depots.nordhavn.id })), [["homeDepotId", notAHeldDepot(NORDREN)]])
+        assert.equal(Driver.parse(await ok(await patch(lars, `/drivers/${hired.id}`, { homeDepotId: fleet.depots.nordhavn.id, notes: "Restated" }))).notes, "Restated", "restating the depot it has names nothing new")
+      } finally {
+        await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+          await tx.update(serviceArea).set({ validTo: "2027-01-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, finance.nordren.id)))
+        })
+      }
+      // The office's rule is unchanged: a closed depot of its project it may still name.
+      const office = Vehicle.parse(await ok(await patch(olivia, `/vehicles/${made.id}`, { homeDepotId: closed.id })))
+      assert.deepEqual([office.homeDepotId, office.homeDepotName], [closed.id, closed.name])
+      assert.ok(FleetOptions.parse(await ok(await olivia("/fleet/options"))).depots.some((row) => row.id === fleet.depots.harbor.id), "the office is offered its own projects' depots")
+    })
+
     test("an award is in force when its area is too, as servesRoute judges it: an area ended before today holds no project, whatever its assignment says", async () => {
       const setAreaEnd = (validTo: string) =>
         withCompany(pool.db, a.companyId, async (tx: Tx) => {
@@ -239,6 +334,7 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       await setAreaEnd("2026-10-01")
       try {
         assert.deepEqual(await fieldErrors(await post(lars, "/vehicles", truckBody())), [["projectId", notAHeldProject(NORDREN)]])
+        assert.deepEqual(FleetOptions.parse(await ok(await lars("/fleet/options"))).projects, [], "nor is it offered")
       } finally {
         await setAreaEnd("2027-01-01")
       }
@@ -453,12 +549,60 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
     test("Lars reads the roles of a provider's team alone, the ones his team door may give", async () => {
       const listed = RolePage.parse(await ok(await lars("/roles?limit=200"))).items
       assert.ok(listed.length > 0)
-      assert.ok(listed.every((given) => given.scope === PROVIDER_ROLE_SCOPE))
+      assert.ok(listed.every((given) => given.scope === PROVIDER_ROLE_SCOPE || given.id === roles.driver), "a provider's roles and the seeded Driver alone")
+      assert.ok(listed.some((given) => given.id === roles.driver), "the Driver, which his team door gives (providers-5)")
+      assert.equal(listed.some((given) => given.id === roles.driverLookalike), false)
       assert.ok(listed.some((given) => given.id === roles.foreman))
       await refused(await lars(`/roles/${a.roles.administrator.id}`), 404)
       assert.equal(Role.parse(await ok(await lars(`/roles/${roles.foreman}`))).id, roles.foreman)
       // The office reads them all, as before.
       assert.ok(RolePage.parse(await ok(await olivia("/roles?limit=200"))).items.some((given) => given.id === a.roles.administrator.id))
+    })
+
+    describe("setting up NordRen's own driver (providers-5)", () => {
+      test("Lars gives the seeded Driver to a member of his team, binds him to a NordRen driver, and the login opens the driver door on that driver's routes alone", async () => {
+        // Through the team door alone: invite on the Driver role, as a later change of role, both his.
+        const invited = User.parse(await createdBy(lars, "/users", inviteBody({ roleId: roles.driver })))
+        assert.deepEqual({ provider: invited.serviceProviderId, role: invited.roleId }, { provider: a.serviceProviders.nordren.id, role: roles.driver })
+        // A member who signed in, moved to Driver by Lars, then bound to a driver of NordRen's.
+        const member = await withCompany(pool.db, a.companyId, (tx: Tx) => providerAccount(tx, roles.foreman, a.serviceProviders.nordren.id, `driver.${testId().slice(-6)}`))
+        assert.equal(User.parse(await ok(await patch(lars, `/users/${member.id}`, { roleId: roles.driver }))).roleId, roles.driver)
+        const profile = Driver.parse(await createdBy(lars, "/drivers", driverBody({ userAccountId: member.id })))
+        const asDriver = callingAs(createApp({ probe: pool, pool, verifier: keys.verifier, now: () => MORNING }), keys, member, a.companyId)
+        const me = DriverMe.parse(await ok(await asDriver("/driver/me")))
+        assert.equal(me.driver.id, profile.id)
+        assert.deepEqual(me.routes, [], "no route is assigned to him yet: he reaches none")
+        // The Driver opens the driver door and nothing of the office's or the provider's workspace.
+        assert.match((await refused(await asDriver("/routes"), 403)).detail ?? "", /view on route-studio\.routes/)
+        await refused(await asDriver("/users"), 403)
+        // The office reads what Lars set up.
+        assert.equal(User.parse(await ok(await olivia(`/users/${member.id}`))).roleId, roles.driver)
+      })
+
+      test("the Driver goes to no one outside NordRen, a lookalike or an office role to no one, and CityHaul's manager touches none of NordRen's", async () => {
+        const member = User.parse(await createdBy(lars, "/users", inviteBody()))
+        await refused(await patch(lars, `/users/${a.users.olivia.id}`, { roleId: roles.driver }), 404)
+        await refused(await patch(lars, `/users/${accounts.mikkel.id}`, { roleId: roles.driver }), 404)
+        assert.deepEqual(await fieldErrors(await post(lars, "/users", inviteBody({ roleId: roles.driver, serviceProviderId: undefined, allProjects: true }))), [["allProjects", teamReachesItsProvider(NORDREN)]])
+        assert.deepEqual(await fieldErrors(await post(lars, "/users", inviteBody({ roleId: roles.driver, serviceProviderId: a.serviceProviders.cityhaul.id }))), [["serviceProviderId", teamReachesItsProvider(NORDREN)]])
+        assert.deepEqual(await fieldErrors(await patch(lars, `/users/${member.id}`, { roleId: roles.driverLookalike })), [["roleId", notATeamRole("Driver (custom)")]])
+        assert.deepEqual(await fieldErrors(await patch(lars, `/users/${member.id}`, { roleId: a.roles.administrator.id })), [["roleId", notATeamRole("Company Administrator")]])
+        // His own account keeps his manager's role: the self-rule holds for the Driver too.
+        assert.equal((await refused(await patch(lars, `/users/${a.users.lars.id}`, { roleId: roles.driver }), 409)).detail, TEAM_SELF_ROLE)
+        // CityHaul's manager finds no NordRen member to move, to the Driver or anything else.
+        await refused(await patch(mikkel, `/users/${member.id}`, { roleId: roles.driver }), 404)
+        await refused(await patch(mikkel, `/users/${member.id}`, { roleId: roles.foreman }), 404)
+        assert.equal(User.parse(await ok(await olivia(`/users/${member.id}`))).roleId, roles.foreman, "nothing moved")
+      })
+
+      test("the office gives roles as before: the Driver, an office role or the lookalike to any account", async () => {
+        const member = User.parse(await createdBy(lars, "/users", inviteBody()))
+        assert.equal(User.parse(await ok(await patch(olivia, `/users/${member.id}`, { roleId: roles.driverLookalike }))).roleId, roles.driverLookalike)
+        assert.equal(User.parse(await ok(await patch(olivia, `/users/${member.id}`, { roleId: roles.driver }))).roleId, roles.driver)
+        const office = User.parse(await createdBy(olivia, "/users", { email: `office.${testId().slice(-6)}@example.com`, fullName: "Office Driver", roleId: roles.driver, allProjects: true }))
+        assert.equal(office.roleId, roles.driver)
+        assert.equal(User.parse(await ok(await patch(olivia, `/users/${office.id}`, { roleId: a.roles.administrator.id }))).roleId, a.roles.administrator.id)
+      })
     })
   })
 })

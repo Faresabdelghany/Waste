@@ -10,7 +10,7 @@ import { refusal } from "./expect"
 
 // The wording is pinned here and not read off the schema: zod moves a
 // refinement's `message` into its own `error` when it takes the parameters.
-const BACKWARDS = "validTo is the first day out of force, so it comes after validFrom"
+const BACKWARDS = "A period ends after it starts: it is in force for one day at the least"
 
 describe("effectiveDated", () => {
   const Period = effectiveDated(z.object({}))

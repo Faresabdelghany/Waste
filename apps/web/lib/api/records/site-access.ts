@@ -20,6 +20,7 @@ import { CREDENTIAL_BLOCKED_KEY, CREDENTIAL_KIND_KEY, CREDENTIAL_KIND_LABELS, CR
 import { firstDayOut, lastDayIn } from "@waste/domain/periods"
 
 import { command, create, get, listAll, patch, type ApiClient } from "../client"
+import type { FieldLabels } from "../problem"
 import { type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, ofKind, typed, type LocalRefusal } from "@/lib/records/fields"
 import { projectTimezoneOf, todayIn } from "./clock"
@@ -35,6 +36,21 @@ const CUSTOMER_PREFIX = "customer"
 export const CREDENTIAL_LAST_DAY_KEY = "lastDay"
 
 const kept = "A credential's kind, number and holder are what it is: end it and register another"
+
+/** The dialogs' labels of each path a refusal may name, the wire's and the record's: the end is the last day in force, never the wire's `validTo`. */
+export const CREDENTIAL_LABELS: FieldLabels = {
+  projectId: "Project",
+  [CREDENTIAL_KIND_KEY]: "Kind",
+  [CREDENTIAL_VALUE_KEY]: "Plate or card number",
+  label: "Label",
+  propertyId: "Property",
+  customerId: "Customer",
+  agreementId: "Agreement",
+  validFrom: "First day in force",
+  validTo: "Last day in force",
+  [CREDENTIAL_LAST_DAY_KEY]: "Last day in force",
+  reason: "Why",
+}
 
 const todayOf = (projectWebId: string, context: MappingContext): string =>
   todayIn(context, projectTimezoneOf({ projectIds: [projectWebId] }, context))
@@ -144,6 +160,7 @@ export const ACCESS_CREDENTIAL_COMMANDS: Readonly<Record<string, RecordCommand<A
     },
     run: (client, serverId, body) => command<AccessCredential>(client, `/access-credentials/${serverId}/block`, body),
     refused: (record) => `${record.name} was not blocked`,
+    labels: CREDENTIAL_LABELS,
   },
   [UNBLOCK_CREDENTIAL]: {
     run: (client, serverId) => command<AccessCredential>(client, `/access-credentials/${serverId}/unblock`),
@@ -156,6 +173,7 @@ export const accessCredentialAdapter: ResourceAdapter<AccessCredential, AccessCr
   auditTable: "access_credential",
   // A row the dialog has just made is `site-access-credential-<clock>` until the server answers: owned by its recordKind.
   owns: ofKind(CREDENTIAL_PREFIX, [CREDENTIAL_RECORD_KIND]),
+  labels: CREDENTIAL_LABELS,
   statuses: undefined,
   list: (client: ApiClient) => listAll<AccessCredential>(client, "/access-credentials"),
   toRecord: toAccessCredentialRecord,

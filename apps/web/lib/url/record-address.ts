@@ -39,3 +39,11 @@ export function recordNotFound(entityLabel: string, recordId: string): { title: 
     description: `No ${entityLabel.toLowerCase()} shown here is ${recordId}, the one this address names. It may have been removed, or not be shown to your role.`,
   }
 }
+
+/** What a workspace says over the module it shows instead when its address names a module the workspace does not offer. */
+export function moduleNotFound(workspaceLabel: string, moduleId: string, shownLabel: string): { title: string; description: string } {
+  return {
+    title: "Module not found",
+    description: `${workspaceLabel} has no module ${moduleId} shown to your role, the one this address names. ${shownLabel} is shown instead.`,
+  }
+}

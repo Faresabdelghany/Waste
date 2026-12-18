@@ -31,14 +31,14 @@ import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { PLAN_AHEAD_DAYS_KEY, schemeValuesOfDraft } from "../../data/route-schemes"
-import { problemSentence } from "../problem"
+import { BODY_INVALID, labelled, problemSentence } from "../problem"
 import { recordFrom, type MappingContext } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
 import { containerTypeAdapter, vehicleTypeAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter, serviceProviderAdapter } from "../records/organisation"
 import { planningAreaAdapter } from "../records/planning"
-import { ARCHIVE_SCHEME, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY, SUCCEED_SCHEME } from "../records/route-schemes"
+import { ARCHIVE_SCHEME, defaultGenerationWindow, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY, SUCCEED_SCHEME } from "../records/route-schemes"
 import { loaded, loadModule, resolverOver, writeRecord, type ModuleState, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted, type Call } from "./scripted-fetch"
 import { SCHEME_SEASONS_KEY, seasonsValue, storedSeasonsFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
@@ -169,7 +169,7 @@ const withValues = (values: Record<string, string | boolean>) => (record: Busine
 const withGroups = (groups: (current: SchemeGroup[]) => SchemeGroup[], serviceDays?: string[]) => (record: BusinessRecord): BusinessRecord => {
   const current = collectionGroupsOfRecord(record).map((group) => Object.fromEntries(Object.entries(group).filter(([key]) => key !== "implicit")) as SchemeGroup)
   const days = (serviceDays ?? String(record.submittedValues?.serviceDays).split(", ")) as SchemeGroup["days"]
-  return withValues({ ...(serviceDays ? { serviceDays: serviceDays.join(", ") } : {}), ...collectionGroupsToValues(groups(current), days) })(record)
+  return withValues({ ...(serviceDays ? { serviceDays: serviceDays.join(", ") } : {}), ...collectionGroupsToValues(groups(current), days, record.name) })(record)
 }
 
 const request = (call: Call) => `${call.init.method ?? "GET"} ${call.url.replace("http://api.test", "")}`
@@ -481,15 +481,45 @@ describe("a scheme the guided setup makes (#178)", () => {
     })
   })
 
-  test("one group running every service day is the legacy shape, and goes out as the scheme's one group", () => {
+  test("one group running every service day goes out as the scheme's one group, under the name it was given", () => {
     const one: GuidedSchemeData = { ...draft, groups: [{ ...draft.groups[0], name: "Everyone", days: ["monday", "thursday"] }] }
     const record = { ...wizardRecord(), submittedValues: schemeValuesOfDraft(one, draftGroups(one)) }
     const body = routeSchemeAdapter.toCreateBody?.(record, context()) as { collectionGroups: Array<{ name: string; days: string[] }> }
     assert.ok(RouteSchemeCreate.safeParse(body).success, JSON.stringify(RouteSchemeCreate.safeParse(body).error?.issues))
     assert.deepEqual(
       body.collectionGroups.map((group) => [group.name, group.days]),
-      [["Guided · Residual North and South", ["monday", "thursday"]]],
+      [["Everyone", ["monday", "thursday"]]],
     )
+  })
+
+  test("one group named as the scheme is the legacy shape, and goes out under the scheme's name", () => {
+    const one: GuidedSchemeData = { ...draft, groups: [{ ...draft.groups[0], name: draft.schemeName, days: ["monday", "thursday"] }] }
+    const values = schemeValuesOfDraft(one, draftGroups(one))
+    assert.equal(values.stopSelection, "rule")
+    const body = routeSchemeAdapter.toCreateBody?.({ ...wizardRecord(), submittedValues: values }, context()) as { collectionGroups: Array<{ name: string }> }
+    assert.deepEqual(body.collectionGroups.map((group) => group.name), [draft.schemeName])
+  })
+})
+
+describe("the generate dialog's first window", () => {
+  test("starts tomorrow on the project's clock, whatever the browser's: after midnight in Helsinki it is still yesterday in Copenhagen", () => {
+    const zone = process.env.TZ
+    process.env.TZ = "Europe/Helsinki"
+    try {
+      const now = new Date("2026-12-18T22:30:00Z")
+      assert.deepEqual(defaultGenerationWindow(now, "Europe/Copenhagen"), { from: "2026-12-19", to: "2026-12-25" })
+      assert.deepEqual(defaultGenerationWindow(now, undefined), { from: "2026-12-20", to: "2026-12-26" }, "a project not read yet: the browser's day")
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+})
+
+describe("a refused scheme write", () => {
+  test("names the form's field, never the wire's path: the quick form's one group by its own labels, another group by its number", () => {
+    const problem = { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: "collectionGroups.0.vehicleId", message: "WH-31 has no compartment for Residual" }, { path: "collectionGroups.1.driverId", message: "Jonas Lind holds no licence class on record" }] }
+    assert.equal(problemSentence(labelled(problem, routeSchemeAdapter.labels)), "Planned vehicle: WH-31 has no compartment for Residual; Collection group 2 · Planned driver: Jonas Lind holds no licence class on record")
   })
 })
 
@@ -632,6 +662,16 @@ describe("an edit of a scheme", () => {
     assert.deepEqual(one(start.calls), { plannedStartTime: "07:00" })
     const types = await edited(central, withValues({ matchContainerTypes: "Two-wheel bin · 240 L" }), [schemeAnswer()], renamed)
     assert.deepEqual(one(types.calls), { collectionGroups: [entryOf(centralGroup, { rule: { wasteFractionIds: [residual.id], containerTypeIds: [bin240.id], vehicleTypeId: rearLoader.id } })] })
+  })
+
+  test("the one group running every day, renamed, is the scheme's one PATCH with the new name, and reads back under it", async () => {
+    const renamed = await edited(central, withGroups((current) => [{ ...current[0], name: "Indre By crew" }]), [schemeAnswer({ collectionGroups: [{ ...centralGroup, name: "Indre By crew" }] })])
+    const groups = (one(renamed.calls) as { collectionGroups: Array<{ id?: string; name: string }> }).collectionGroups
+    assert.deepEqual(groups.map((group) => [group.id, group.name]), [[CENTRAL_GROUP_ID, "Indre By crew"]], "the rename is sent, not dropped as the scheme's name")
+    const read = recordOf({ ...central, collectionGroups: [{ ...centralGroup, name: "Indre By crew" }] })
+    assert.deepEqual(collectionGroupsOfRecord(read).map((group) => group.name), ["Indre By crew"], "a group named otherwise than its scheme reads under its own name")
+    const same = await edited(central, withGroups((current) => current), [schemeAnswer()])
+    assert.equal(same.calls.length, 0, "the groups as they stand send nothing")
   })
 
   test("the legacy shape's one group split in two keeps the name the server holds, unless the edit renames it", async () => {

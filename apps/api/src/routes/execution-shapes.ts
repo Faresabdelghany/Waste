@@ -22,6 +22,9 @@ import { wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
 import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { depot, unloadingStation } from "@waste/db/schema/places"
+import { project } from "@waste/db/schema/organisation"
+import { planningArea } from "@waste/db/schema/planning-areas"
+import { routeScheme } from "@waste/db/schema/route-schemes"
 import { pickupColumns, pickupOf, pickupsOfRoute, type PickupRow } from "@waste/db/shapes/pickups"
 import { routeColumns, routeWithProgress, type RouteRow } from "@waste/db/shapes/routes"
 import { instantOf, stampsOf } from "@waste/db/shapes/times"
@@ -226,26 +229,44 @@ export function named<Stop extends { id: string }>(stop: Stop, names: ReadonlyMa
 /**
  * What the routes a read answers call their places (#760), by route id: the
  * depot's name and the unloading station's, each null where the route names
- * none. Two statements over the ids of the routes already fenced by the read
+ * none, and where the route is — its project's name, and its scheme's
+ * planning area's, null on the office's ad-hoc route and on a scheme naming
+ * no area. Statements over the ids of the routes already fenced by the read
  * that loaded them, so a reader learns the names of the places its routes
  * name and of no other — the Dispatcher's role, which reads no places, the
- * depot it starts at and the station it unloads at.
+ * depot it starts at and the station it unloads at; a Service Provider's
+ * account, which reads neither projects nor planning areas, the project and
+ * the area of each route it runs, and nothing else of either.
  */
-export async function placeNamesOf(tx: Tx, companyId: string, rows: readonly Pick<RouteRow, "id" | "depotId" | "unloadingStationId">[]): Promise<Map<string, RoutePlaceNames>> {
+export async function placeNamesOf(tx: Tx, companyId: string, rows: readonly Pick<RouteRow, "id" | "projectId" | "routeSchemeId" | "depotId" | "unloadingStationId">[]): Promise<Map<string, RoutePlaceNames>> {
   const depotIds = [...new Set(rows.flatMap((row) => (row.depotId === null ? [] : [row.depotId])))]
   const stationIds = [...new Set(rows.flatMap((row) => (row.unloadingStationId === null ? [] : [row.unloadingStationId])))]
-  const [depots, stations] = await Promise.all([
+  const projectIds = [...new Set(rows.map((row) => row.projectId))]
+  const schemeIds = [...new Set(rows.flatMap((row) => (row.routeSchemeId === null ? [] : [row.routeSchemeId])))]
+  const [depots, stations, projects, areas] = await Promise.all([
     depotIds.length === 0 ? [] : tx.select({ id: depot.id, name: depot.name }).from(depot).where(and(eq(depot.companyId, companyId), inArray(depot.id, depotIds))),
     stationIds.length === 0 ? [] : tx.select({ id: unloadingStation.id, name: unloadingStation.name }).from(unloadingStation).where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.id, stationIds))),
+    projectIds.length === 0 ? [] : tx.select({ id: project.id, name: project.name }).from(project).where(and(eq(project.companyId, companyId), inArray(project.id, projectIds))),
+    schemeIds.length === 0
+      ? []
+      : tx
+          .select({ id: routeScheme.id, name: planningArea.name })
+          .from(routeScheme)
+          .innerJoin(planningArea, and(eq(planningArea.companyId, routeScheme.companyId), eq(planningArea.id, routeScheme.planningAreaId)))
+          .where(and(eq(routeScheme.companyId, companyId), inArray(routeScheme.id, schemeIds))),
   ])
   const depotNames = new Map(depots.map(({ id, name }) => [id, name]))
   const stationNames = new Map(stations.map(({ id, name }) => [id, name]))
+  const projectNames = new Map(projects.map(({ id, name }) => [id, name]))
+  const areaNames = new Map(areas.map(({ id, name }) => [id, name]))
   return new Map(
     rows.map((row) => [
       row.id,
       {
         depotName: row.depotId === null ? null : (depotNames.get(row.depotId) ?? null),
         unloadingStationName: row.unloadingStationId === null ? null : (stationNames.get(row.unloadingStationId) ?? null),
+        projectName: projectNames.get(row.projectId) ?? null,
+        planningAreaName: row.routeSchemeId === null ? null : (areaNames.get(row.routeSchemeId) ?? null),
       },
     ]),
   )
@@ -253,7 +274,7 @@ export async function placeNamesOf(tx: Tx, companyId: string, rows: readonly Pic
 
 /** The names a route's places are called by (#760), which `placeNamesOf` read for it. */
 export function placeNamesFor(names: ReadonlyMap<string, RoutePlaceNames>, routeId: string): RoutePlaceNames {
-  return names.get(routeId) ?? { depotName: null, unloadingStationName: null }
+  return names.get(routeId) ?? { depotName: null, unloadingStationName: null, projectName: null, planningAreaName: null }
 }
 
 /**

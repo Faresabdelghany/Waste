@@ -33,9 +33,20 @@ export const stringValueOf = (
   key: string,
 ): string | undefined => stringValue(record.submittedValues ?? {}, key)
 
-export function schemeVersionOf(scheme: BusinessRecord): string {
+/**
+ * The scheme's version: the record's Version fact where it carries one (the
+ * prototype's), else its place among the versions of its name — the schemes
+ * of the same name and project, a new version being a new scheme of the
+ * name that takes over on a later day (O21 of #290) — counted by their first
+ * days, archived ones included, since they are its history.
+ */
+export function schemeVersionOf(scheme: BusinessRecord, schemes: readonly BusinessRecord[] = []): string {
   const version = scheme.facts?.Version?.trim().split(/\s+/)[0]
-  return version || "v1"
+  if (version) return version
+  const project = stringValueOf(scheme, "projectId")
+  const from = stringValueOf(scheme, "effectiveFrom") ?? ""
+  const earlier = schemes.filter((other) => other.id !== scheme.id && other.name === scheme.name && stringValueOf(other, "projectId") === project && (stringValueOf(other, "effectiveFrom") ?? "") < from)
+  return `v${earlier.length + 1}`
 }
 
 /**

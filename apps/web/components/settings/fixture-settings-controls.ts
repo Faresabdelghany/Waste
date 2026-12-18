@@ -79,9 +79,8 @@ const ACCOUNT: SettingsGroup[] = [
         description: "Choose the first view used in Operate.",
         scope: "Personal",
         type: "select",
-        value: "live",
+        value: "routes",
         options: [
-          { value: "live", label: "Live Operations" },
           { value: "routes", label: "Routes" },
           { value: "tickets", label: "Tickets" },
         ],

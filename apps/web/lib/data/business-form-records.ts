@@ -190,6 +190,11 @@ export function deriveFormRecord(
 
   return { facts, relationRefs, contextValues, nameValue }
 }
-/** A created row's name where its form named none: the schema's pending name, else the kind and the minute it was made. */
-export const unnamedRecordName = (schema: Pick<BusinessFormSchema, "recordKind" | "pendingName">, now: number): string => schema.pendingName ?? `${schema.recordKind} · ${now}`
+/**
+ * A created row's name where its form named none: the schema's pending name,
+ * else "The new <kind>" — words a person reads in the toast and the list,
+ * never the clock the row was made at.
+ */
+export const unnamedRecordName = (schema: Pick<BusinessFormSchema, "recordKind" | "pendingName">): string =>
+  schema.pendingName ?? `The new ${/^[A-Z][a-z]/.test(schema.recordKind) ? schema.recordKind[0]!.toLowerCase() + schema.recordKind.slice(1) : schema.recordKind}`
 

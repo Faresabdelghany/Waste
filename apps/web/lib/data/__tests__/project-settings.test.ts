@@ -110,6 +110,8 @@ describe("Settings › Company & projects (#744)", () => {
     assert.equal(refusals.name, "A project needs a name")
     assert.equal(refusals.currency, "A currency is a three-letter uppercase ISO 4217 currency code, such as DKK")
     assert.equal(refusals.timezone, "A timezone is an IANA timezone name, such as Europe/Copenhagen")
+    assert.equal(projectDraftRefusals({ ...newProjectDraft(), timezone: "Mars/Olympus" }).timezone, "A timezone is an IANA timezone that exists, such as Europe/Copenhagen")
+    assert.equal(projectDraftRefusals({ ...newProjectDraft(), timezone: "Europe/Oslo" }).timezone, undefined)
     assert.equal(refusals.weekend, A_WORKING_DAY)
     assert.equal(refusals.paymentTermsDays, PAYMENT_TERMS_REFUSAL)
     assert.equal(refusals.weightTolerancePercent, WEIGHT_TOLERANCE_REFUSAL)

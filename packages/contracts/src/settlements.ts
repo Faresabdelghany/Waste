@@ -108,6 +108,39 @@ export type SettlementEvent = z.infer<typeof SettlementEvent>
 export const SettlementDetail = Settlement.safeExtend({ lines: z.array(SettlementLine) })
 export type SettlementDetail = z.infer<typeof SettlementDetail>
 
+/**
+ * One line of a settlement as the work it pays for (`GET
+ * /settlements/:id/work`): the event's day, the route it was served on and
+ * the product's name, beside the line's own figures. A provider's account
+ * reads no billable event, route list or product, so the line names them;
+ * nothing of the event's customer, its customer price or its invoice is here.
+ */
+export const SettlementWorkLine = z.object({
+  id: Id,
+  billableEventId: Id,
+  serviceDate: IsoDate,
+  /** The route the event was served on, a reversal's through the event it undoes; null for none. */
+  routeId: Id.nullable(),
+  /** `RC-1012`. */
+  routeLabel: z.string().nullable(),
+  /** The product's name; a reversal's through the event it undoes. */
+  productName: z.string().nullable(),
+  quantity: PositiveInt,
+  /** A weight charge's kilograms; null for any other event. */
+  weightKg: PositiveInt.nullable(),
+  serviceProviderPriceId: Id.nullable(),
+  unitPriceMinor: NonNegativeMinor.nullable(),
+  /** Negative on a reversal's line. */
+  netMinor: Minor.nullable(),
+  /** A reversal gives back an earlier event's amount. */
+  reversal: z.boolean(),
+})
+export type SettlementWorkLine = z.infer<typeof SettlementWorkLine>
+
+/** `GET /settlements/:id/work`: the settlement's lines as the work they pay for, in the order the detail lists them. */
+export const SettlementWork = z.object({ settlementId: Id, lines: z.array(SettlementWorkLine) })
+export type SettlementWork = z.infer<typeof SettlementWork>
+
 /** `POST /settlements`: the assignment and the period, both days given; the project is the assignment's and the currency the project's. */
 export const SettlementCreate = z
   .strictObject({

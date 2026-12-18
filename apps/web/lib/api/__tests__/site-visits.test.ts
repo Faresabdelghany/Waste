@@ -3,9 +3,9 @@
 // label, its holder's, its status read on its project's day — and the row
 // the register's dialog makes becomes the body the API's contracts accept,
 // held here against their zod schemas; a patch moves the label and the end
-// alone. A visit becomes a record of `operate.site-visits`, read over its
-// window, its charge and its fractions in words; the ledger takes no patch,
-// and Void says why. The check-in's calls go through the client.
+// alone. The visits have no office page since Tickets' Site visits was
+// removed: no module reads the ledger, and the check-in's calls go through
+// the client.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
@@ -15,17 +15,17 @@ import { COMMAND_SURFACES } from "@/components/waste/commands/command-surfaces"
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { mintedRecord } from "../../data/containers"
-import { CREDENTIAL_KIND_KEY, CREDENTIAL_VALUE_KEY, SITE_ACCESS_MODULE, SITE_VISITS_MODULE } from "../../data/site-visits"
+import { CREDENTIAL_KIND_KEY, CREDENTIAL_VALUE_KEY, SITE_ACCESS_MODULE } from "../../data/site-visits"
+import { moduleAt } from "@/lib/modules/keys"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { isServerBacked } from "../records/modules"
 import { ACCESS_CREDENTIAL_COMMANDS, accessCredentialAdapter, BLOCK_CREDENTIAL, CREDENTIAL_LAST_DAY_KEY, CREDENTIAL_RECORD_KIND, toAccessCredentialCreateBody, toAccessCredentialPatchBody } from "../records/site-access"
-import { LEDGER_KEPT, SITE_VISIT_COMMANDS, siteVisitAdapter, siteVisitsWindowFrom, VOID_VISIT } from "../records/site-visits"
-import { checkInVisit, readFrequentVisitors, readVisitSites, searchVisitAddresses } from "../site-visits"
+import { checkInVisit, readVisitSites, searchVisitAddresses } from "../site-visits"
 import { clientOver, json, scripted } from "./scripted-fetch"
-import { keptRefusal } from "../records/server-records"
 import { NAME_UNKNOWN } from "@/lib/records/fields"
 
+const SITE_VISITS_KEY = moduleAt("operate.site-visits")
 const NOW = new Date("2027-03-04T12:00:00Z")
 const STAMPS = { createdAt: "2027-03-01T09:00:00.000Z", updatedAt: "2027-03-01T09:30:00.000Z" }
 const id = (n: number) => `01a0d2a4-a280-7060-8000-0000000000${String(n).padStart(2, "0")}`
@@ -57,6 +57,16 @@ const householdCard: AccessCredential = {
 const businessPlate: AccessCredential = { ...householdCard, id: id(4), kind: "plate", value: "VAN2", label: null, propertyId: null, customerId: id(5), agreementId: id(6), validTo: null }
 
 describe("an access credential as a record", () => {
+  test("a refusal names the dialogs' fields: the end as the last day in force, never the wire's validTo", () => {
+    for (const labels of [accessCredentialAdapter.labels, ACCESS_CREDENTIAL_COMMANDS[BLOCK_CREDENTIAL]?.labels]) {
+      assert.equal(labels?.validTo, "Last day in force")
+      assert.equal(labels?.[CREDENTIAL_LAST_DAY_KEY], "Last day in force")
+      assert.equal(labels?.validFrom, "First day in force")
+      assert.equal(labels?.agreementId, "Agreement")
+      assert.equal(labels?.reason, "Why")
+    }
+  })
+
   test("is the register's on the API, `credential-<uuid>`, by its number and label, its status on its project's day", () => {
     assert.ok(isServerBacked(SITE_ACCESS_MODULE.workspaceId, SITE_ACCESS_MODULE.moduleId))
     const record = recordFrom(accessCredentialAdapter, householdCard, context)
@@ -143,58 +153,20 @@ const admitted: SiteVisit = {
   voidReason: null,
 }
 
-describe("a site visit as a record", () => {
-  test("is read over its window, newest first, and is the ledger's on the API", async () => {
-    assert.ok(isServerBacked(SITE_VISITS_MODULE.workspaceId, SITE_VISITS_MODULE.moduleId))
-    const { fetch, calls } = scripted([() => json({ items: [], nextCursor: null })])
-    await siteVisitAdapter.list?.(clientOver(fetch))
-    assert.deepEqual(
-      calls.map((call) => call.url),
-      [`http://api.test/site-visits?limit=200&from=${siteVisitsWindowFrom()}`],
-    )
-  })
-
-  test("names its site, its visitor, its fractions and what it was charged at; a refused one is charged nothing, a voided one says so", () => {
-    const record = recordFrom(siteVisitAdapter, admitted, context)
-    assert.equal(record.id, `site-visit-${admitted.id}`)
-    assert.equal(record.status, "Admitted")
-    assert.equal(record.value, `3rd visit this year: ${NAME_UNKNOWN}`)
-    assert.equal(record.facts?.Brought, `${NAME_UNKNOWN}, ${NAME_UNKNOWN}`)
-    assert.equal(record.facts?.Plate, "AB12345")
-    assert.equal(record.facts?.Site, NAME_UNKNOWN)
-    assert.equal(record.context, `${NAME_UNKNOWN} · AB12345`)
-
-    const refused = recordFrom(siteVisitAdapter, { ...admitted, outcome: "refused", refusalReason: "credential-blocked", charge: null, wasteFractionIds: [] }, context)
-    assert.deepEqual([refused.status, refused.value, refused.facts?.["Refused because"], refused.facts?.Brought], ["Refused", "Not charged", "Blocked", "Nothing recorded"])
-    const voided = recordFrom(siteVisitAdapter, { ...admitted, voidedAt: "2027-03-04T11:00:00.000Z", voidedBy: id(14), voidReason: "Wrong plate" }, context)
-    assert.deepEqual([voided.status, voided.facts?.["Voided because"]], ["Voided", "Wrong plate"])
-    const byAddress = recordFrom(siteVisitAdapter, { ...admitted, identification: "property", identifierValue: null, credentialId: null }, context)
-    assert.equal(byAddress.context, `${NAME_UNKNOWN} · ${NAME_UNKNOWN}`)
-  })
-
-  test("takes no patch, and Void says why", async () => {
-    const record = recordFrom(siteVisitAdapter, admitted, context)
-    const patch = keptRefusal(siteVisitAdapter, record, { ...record, name: "Another" })
-    assert.ok(isLocalRefusal(patch) && patch.message === LEDGER_KEPT)
-    assert.equal(siteVisitAdapter.toCreateBody, undefined, "the check-in writes the ledger, never a form")
-    const voidVisit = SITE_VISIT_COMMANDS[VOID_VISIT]
-    assert.ok(isLocalRefusal(voidVisit.toBody?.({}, record, context)))
-    const { fetch, calls } = scripted([() => json({ ...admitted, voidedAt: NOW.toISOString(), voidReason: "Wrong plate" })])
-    await voidVisit.run(clientOver(fetch), admitted.id, { reason: "Wrong plate" })
-    assert.deepEqual([calls[0].init.method, calls[0].url], ["POST", `http://api.test/site-visits/${admitted.id}/void`])
-    const surface = COMMAND_SURFACES["operate.site-visits"]
-    assert.ok(typeof surface.primary === "function" && surface.rowActions !== undefined, "the check-in and the Likely trades, and Void in its details")
+describe("the visits' ledger", () => {
+  test("has no office page and no module reads it: the visits are recorded at /check-in, and \`operate.site-visits\` is the grant alone", () => {
+    assert.equal(isServerBacked(SITE_VISITS_KEY.workspaceId, SITE_VISITS_KEY.moduleId), false)
+    assert.equal(Object.hasOwn(COMMAND_SURFACES, "operate.site-visits"), false)
   })
 })
 
 describe("the check-in's calls", () => {
-  test("read the sites and the addresses by project, check a visitor in, and read the likely trades", async () => {
+  test("read the sites and the addresses by project, and check a visitor in", async () => {
     const site = { id: id(11), projectId: PROJECT, code: "NRC", name: "Nordhavn Recycling Centre", wasteFractions: [{ id: id(15), name: "Garden waste" }] }
     const { fetch, calls } = scripted([
       () => json({ items: [site] }),
       () => json({ items: [{ propertyId: id(3), projectId: PROJECT, name: "Parkvej 1", address: "Parkvej 1, 2100" }] }),
       () => json({ visit: admitted, charge: null }, 201),
-      () => json({ projectId: PROJECT, on: "2027-03-04", ruleId: null, threshold: null, windowDays: null, items: [] }),
     ])
     const client = clientOver(fetch)
     assert.deepEqual(await readVisitSites(client, PROJECT), [site])
@@ -202,14 +174,12 @@ describe("the check-in's calls", () => {
     const body = { siteId: id(11), identifier: { kind: "plate" as const, value: "AB12345" }, wasteFractionIds: [id(15)] }
     assert.ok(SiteVisitCheckIn.safeParse(body).success)
     assert.equal((await checkInVisit(client, body)).visit.id, admitted.id)
-    assert.equal((await readFrequentVisitors(client, PROJECT)).items.length, 0)
     assert.deepEqual(
       calls.map((call) => `${call.init.method ?? "GET"} ${call.url}`),
       [
         `GET http://api.test/site-visits/sites?projectId=${PROJECT}`,
         `GET http://api.test/site-visits/addresses?projectId=${PROJECT}&q=park+vej`,
         "POST http://api.test/site-visits",
-        `GET http://api.test/site-visits/frequent?projectId=${PROJECT}`,
       ],
     )
   })

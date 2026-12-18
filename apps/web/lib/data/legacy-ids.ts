@@ -276,13 +276,17 @@ function migratePlanModuleHref(href: string): string {
  * Modules that left the page an old address names, by path and `?module=`:
  * the Live board moved from Operate (and the bare home) to Route Studio,
  * keeping its records; the Driver App became a surface of its own (Issue
- * #145); Route Studio's History became its stops; and the customers' Inbox
- * is gone, its address landing on the workspace.
+ * #145); Route Studio's History became its stops; the customers' Inbox
+ * is gone, its address landing on the workspace; the Live board is gone from
+ * Route Studio, a route it named opening in Routes; and Tickets' Site visits
+ * is gone, its address landing on the Tickets list.
  */
 const MOVED_MODULES: Readonly<Record<string, Readonly<Record<string, { to: string; keepsRecord?: true }>>>> = {
-  "/": { "driver-app": { to: "/driver" }, live: { to: "/route-studio?module=live", keepsRecord: true } },
-  "/operate": { "driver-app": { to: "/driver" }, live: { to: "/route-studio?module=live", keepsRecord: true } },
-  "/route-studio": { history: { to: "/route-studio?module=pickups" } },
+  "/": { "driver-app": { to: "/driver" }, live: { to: "/route-studio?module=routes", keepsRecord: true }, "site-visits": { to: "/tickets" } },
+  "/operate": { "driver-app": { to: "/driver" }, live: { to: "/route-studio?module=routes", keepsRecord: true }, "site-visits": { to: "/tickets" } },
+  "/tickets": { "site-visits": { to: "/tickets" } },
+  "/route-studio": { history: { to: "/route-studio?module=pickups" }, live: { to: "/route-studio?module=routes", keepsRecord: true } },
+  "/routes": { live: { to: "/route-studio?module=routes", keepsRecord: true } },
   "/customers": { inbox: { to: "/customers" } },
 }
 

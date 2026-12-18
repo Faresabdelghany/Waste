@@ -53,6 +53,7 @@ import { PillTab, PillTabsList } from "@/components/page-layout"
 import {
   DEACTIVATE_USER,
   REACTIVATE_USER,
+  removeRole,
   roleAdapter,
 } from "@/lib/api/records/organisation"
 import { IDLE, type PaneAnswer } from "@/lib/api/records/server-records"
@@ -379,7 +380,7 @@ type UsersRolesTab = SettingsTabOf<"access">
 export function OrganizationAccessManagement({ params, onParamsChange }: SettingsPaneProps) {
   // The pane reads and writes the access module through the record store and nothing else (Issue #163).
   const { me } = useApiSession()
-  const { getRecords, upsertRecord, sendCommand } = useBusinessRecordStore()
+  const { getRecords, upsertRecord, sendCommand, sendAction, refreshModule } = useBusinessRecordStore()
   const accessRead = useServerModuleState("configure", "access")
   const accessModuleState = accessRead ?? IDLE
   const activeTab = (params.tab as UsersRolesTab | undefined) ?? "users"
@@ -720,6 +721,19 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
         <PilotRolePermissionsPanel
           record={pilotRoleRecords.find((record) => record.id === selectedRoleId)}
           onBack={() => setSelectedRoleId(null)}
+          scopes={roleScopeOptions}
+          // Edit role says a refusal itself, so the store's toast is off; a record only goes out while the module is ready.
+          save={
+            editsUsers
+              ? (record) => (accessModuleState.status === "ready" ? upsertRecord("configure", "access", record, { report: false }) : undefined)
+              : undefined
+          }
+          // Delete role, a custom role's alone, to whoever edits roles; the API's refusal stays in its dialog, and the list is read again after.
+          remove={editsUsers ? (record) => removeRole(sendAction, record.id) : undefined}
+          onRemoved={() => {
+            setSelectedRoleId(null)
+            void refreshModule("configure", "access")
+          }}
         />
       ) : (
         <AssetPanelShell

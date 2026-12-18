@@ -209,9 +209,9 @@ describe("a lead as a record", () => {
     assert.deepEqual(quotableLeads([at("open"), at("lost"), at("won")]).map((record) => record.status), ["Open"])
   })
 
-  test("names the customer it is through the store", () => {
+  test("names the customer it is through the store, in its facts and never as its gross total", () => {
     const won = leadRecordOf({ ...lead, status: "won", customerId: CUSTOMER }, bare)
-    assert.deepEqual([won.facts.Customer, won.submittedValues?.customerId], ["Østerbro Housing", `company-${CUSTOMER}`])
+    assert.deepEqual([won.facts.Customer, won.submittedValues?.customerId, won.value], ["Østerbro Housing", `company-${CUSTOMER}`, ""])
   })
 })
 

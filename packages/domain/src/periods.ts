@@ -8,7 +8,8 @@ import { addDays } from "./days"
 export type Period = { validFrom: string; validTo: string | null }
 
 /** Where a period stands on a day: not yet begun, in force, or ended. */
-export type PeriodStanding = "upcoming" | "in-force" | "ended"
+export const PERIOD_STANDINGS = ["upcoming", "in-force", "ended"] as const
+export type PeriodStanding = (typeof PERIOD_STANDINGS)[number]
 
 export function periodOn(period: Period, day: string): PeriodStanding {
   if (period.validFrom > day) return "upcoming"
@@ -37,4 +38,4 @@ export function validityOrdered(value: { validFrom?: string | null; validTo?: st
  * both bounds at the boundary, and a patch that holds one against the stored
  * row the other, in the route that has the row.
  */
-export const ENDS_AFTER_IT_STARTS = "validTo is the first day out of force, so it comes after validFrom"
+export const ENDS_AFTER_IT_STARTS = "A period ends after it starts: it is in force for one day at the least"

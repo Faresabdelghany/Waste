@@ -74,6 +74,13 @@ describe("the Drop-off Points module", () => {
 })
 
 describe("a drop-off point", () => {
+  test("is owned by its prefix when read, and by its kind when the form made it under whatever id the workspace minted", () => {
+    const row = (id: string, recordKind?: string) => ({ id, ...(recordKind === undefined ? {} : { recordKind }) }) as unknown as BusinessRecord
+    assert.ok(dropOffPointAdapter.owns(row("drop-off-01a0d2a4-a280-7099-8000-000000000001")))
+    assert.ok(dropOffPointAdapter.owns(row("resources-1765000000000", "Drop-off Point")), "a row the form made, its id not the prefix's")
+    assert.ok(!dropOffPointAdapter.owns(row("resources-1765000000001", "Warehouse")))
+  })
+
   test("is a record in its project, its fractions by the master module's web ids and its hours and exceptions as the form types them", () => {
     const record = recordOf(amager)
     assert.equal(record.id, `drop-off-${amager.id}`)

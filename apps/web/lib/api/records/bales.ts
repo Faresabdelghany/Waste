@@ -86,6 +86,8 @@ export const baleAdapter: ResourceAdapter<Bale> = {
   auditTable: "bale",
   // The generic create mints `<module>-<kind>-<now>`: the row is ours by its kind until the server answers.
   owns: ofKind(BALE_PREFIX, [BALE_RECORD_KIND]),
+  // The Press bale form's labels, by its field ids and the wire's paths, so a refusal names the field the person filled in.
+  labels: { projectId: "Project", [BALE_STATION_FIELD]: "Transfer station", unloadingStationId: "Transfer station", gradeId: "Grade", netKg: "Net", baledAt: "Pressed", location: "Where it stands", note: "Note" },
   // A bale's status moves by its void alone.
   statuses: undefined,
   list: (client) => listAll<Bale>(client, "/bales"),

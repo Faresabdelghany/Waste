@@ -16,7 +16,7 @@ import { allocationConflictSourceFromValues } from "@/lib/prototype/route-scheme
 import { type BusinessRecord } from "../../data/business-modules"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
-import { allocationAdapter, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, vehiclePlanningModule } from "../records/allocations"
+import { allocationAdapter, allocationCommandsOffered, allocationEventWords, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, vehiclePlanningModule } from "../records/allocations"
 import { wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
@@ -247,5 +247,20 @@ describe("the allocation's commands", () => {
     const { fetch, calls } = scripted([() => pageOf([event])])
     assert.deepEqual(await allocationEvents(clientOver(fetch), planned.id), [event])
     assert.equal(calls[0].url, `http://api.test/vehicle-allocations/${planned.id}/events?limit=200`)
+  })
+})
+
+describe("an allocation's details", () => {
+  test("offer only the commands its status takes: all on a planned one, no Confirm on a confirmed one, none on a released one", () => {
+    assert.deepEqual(allocationCommandsOffered("planned"), ["change", CONFIRM_ALLOCATION, RELEASE_ALLOCATION])
+    assert.deepEqual(allocationCommandsOffered("confirmed"), ["change", RELEASE_ALLOCATION])
+    assert.deepEqual(allocationCommandsOffered("released"), [])
+  })
+
+  test("say each history event in the UI's words", () => {
+    assert.equal(allocationEventWords({ action: "allocate", status: "planned", reason: null }), "Allocated → Planned")
+    assert.equal(allocationEventWords({ action: "change", status: "confirmed", reason: "Longer shift" }), "Changed → Confirmed · Longer shift")
+    assert.equal(allocationEventWords({ action: "release", status: "released", reason: "Work cancelled" }), "Released · Work cancelled")
+    assert.equal(allocationEventWords({ action: "confirm", status: "confirmed", reason: null }), "Confirmed")
   })
 })

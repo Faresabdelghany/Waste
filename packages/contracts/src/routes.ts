@@ -120,14 +120,20 @@ export type Route = z.infer<typeof Route>
  * and the unloading station's, each null where the route names none. A read
  * of a route — the list, the detail, the live board — carries them, so
  * whoever reads the route reads where it starts and unloads without a read
- * of the places, which the Dispatcher's role is granted none of. `Route`
+ * of the places, which the Dispatcher's role is granted none of. Beside them
+ * where the route is: its project's name, and its scheme's planning area's,
+ * null on the office's ad-hoc route and on a scheme naming no area — what a
+ * Service Provider's account, which reads neither projects nor planning
+ * areas, files the routes it runs under. Names only, never the rows. `Route`
  * itself stays what a command and the outbox carry.
  */
 export const routePlaceNames = {
   depotName: Label.nullable(),
   unloadingStationName: Label.nullable(),
+  projectName: Label.nullable(),
+  planningAreaName: Label.nullable(),
 }
-export type RoutePlaceNames = { depotName: string | null; unloadingStationName: string | null }
+export type RoutePlaceNames = { depotName: string | null; unloadingStationName: string | null; projectName: string | null; planningAreaName: string | null }
 
 /**
  * What a route's stops take and weigh (O10 of #290), read live from its
@@ -182,7 +188,7 @@ export type RouteShift = z.infer<typeof RouteShift>
 export const RouteListItem = z
   .object({
     ...routeFields,
-    /** Its depot's and its unloading station's names (#760). */
+    /** Its depot's and its unloading station's names (#760), and its project's and planning area's. */
     ...routePlaceNames,
     /** The active Plan's reading, or null while the generated baseline stands unmeasured, drawn dashed (#124). */
     activePlan: ActivePlan.nullable(),
@@ -197,7 +203,7 @@ export type RouteListItem = z.infer<typeof RouteListItem>
 export const RouteDetail = z
   .object({
     ...routeFields,
-    /** Its depot's and its unloading station's names (#760). */
+    /** Its depot's and its unloading station's names (#760), and its project's and planning area's. */
     ...routePlaceNames,
     /** By `sequence`: the active Plan's order where there is one, the baseline's otherwise (#170); each with its names (#700). */
     pickups: z.array(NamedPickup),
@@ -410,7 +416,7 @@ export type LiveRouteQuery = z.infer<typeof LiveRouteQuery>
 export const LiveRoute = z
   .object({
     ...routeFields,
-    /** Its depot's and its unloading station's names (#760). */
+    /** Its depot's and its unloading station's names (#760), and its project's and planning area's. */
     ...routePlaceNames,
     /** The active Plan's reading, or null (#170). */
     activePlan: ActivePlan.nullable(),

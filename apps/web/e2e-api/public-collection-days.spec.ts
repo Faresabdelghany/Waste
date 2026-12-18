@@ -37,11 +37,12 @@ test("a visitor with no account finds an address of a published project, reads i
     const reader = await visitor.newPage()
     await reader.goto(`/p/${slug}/calendar`)
     await expect(reader.getByRole("heading", { level: 1, name: "Collection days" })).toBeVisible()
-    await expect(reader.getByText("Copenhagen Central")).toBeVisible()
-    await expect(reader.getByText("Copenhagen Central")).toHaveAttribute("lang", "da")
+    // Within main: for an instant after the page streams in, React's hidden container still holds a second copy of the page.
+    await expect(reader.getByRole("main").getByText("Copenhagen Central")).toBeVisible()
+    await expect(reader.getByRole("main").getByText("Copenhagen Central")).toHaveAttribute("lang", "da")
 
     await reader.goto(`/p/${slug}/calendar?q=St`)
-    await expect(reader.getByText("Type at least 3 letters of your address.")).toBeVisible()
+    await expect(reader.getByRole("main").getByText("Type at least 3 letters of your address.")).toBeVisible()
 
     const search = reader.getByRole("searchbox", { name: "Your address" })
     await search.fill("Strandboulevarden 52")
@@ -89,7 +90,7 @@ test("a visitor with no account finds an address of a published project, reads i
     const unpublished = await api.patch(`/projects/${projectId}`, { data: { publicSlug: null } })
     expect(unpublished.status()).toBe(200)
     await reader.goto(addressPath)
-    await expect(reader.getByText("This page could not be found.")).toBeVisible()
+    await expect(reader.getByRole("main").getByText("This page could not be found.")).toBeVisible()
     expect((await visitor.request.get(feedPath!)).status()).toBe(404)
   } finally {
     await visitor.close()

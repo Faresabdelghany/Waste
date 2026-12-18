@@ -71,9 +71,11 @@ import type {
   RouteSchemeSuccessorCreate,
   StopMatchingRule,
 } from "@waste/contracts/route-schemes"
+import { dayIn } from "@/lib/format/clock"
 import { LAST_GENERATION_MATCHES_KEY, PREVIOUS_GENERATION_MATCHES_KEY, serializeGenerationMatches, type GenerationMatches } from "@/lib/prototype/route-schemes/container-drift"
 import { collectionGroupsOfRecord, collectionGroupsToValues, hasExplicitCollectionGroups, IMPLICIT_GROUP_ID, sharedServiceProvider, type CollectionGroup as SchemeGroup, type ResolvedCollectionGroup } from "@/lib/prototype/route-schemes/groups"
 import { SCHEME_API_WARNINGS_KEY } from "@/lib/prototype/route-schemes/lifecycle"
+import { addDays } from "@waste/domain/days"
 import { sortServiceDays } from "@waste/domain/planning/recurrence"
 import { firstDayOut, lastDayIn } from "@waste/domain/periods"
 import { PLAN_AHEAD_DAYS_DEFAULT, PLAN_AHEAD_DAYS_MAX, planAheadDaysAllowed } from "@waste/domain/planning/lifecycle"
@@ -436,6 +438,12 @@ export type GenerationAnswer = { run: GenerationRun; started: boolean }
 /** The days a generate plans, both inclusive, as the generate dialog says them. */
 export type GenerationWindow = { from: string; to: string }
 
+/** The generate dialog's first window: the seven days from tomorrow on the project's clock (`dayIn`), today's routes being under way — never the browser's day, which runs ahead of or behind the project's. */
+export function defaultGenerationWindow(now: Date, timezone: string | undefined): GenerationWindow {
+  const today = dayIn(now, timezone)
+  return { from: addDays(today, 1), to: addDays(today, 7) }
+}
+
 const dayOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
 
 const generateRoutes: RecordAction<GenerationAnswer> = {
@@ -479,8 +487,40 @@ const succeedScheme_: RecordAction<RouteSchemeSuccession> = {
   refused: (record) => `No new version of ${record.name} was written`,
 }
 
+/** A collection group's paths by the form's labels: the first group's as the quick form names its one assignment, any other's with the group's number before them. */
+const GROUP_FIELD_LABELS: Readonly<Record<string, string>> = {
+  name: "Group name",
+  days: "Service days",
+  vehicleId: "Planned vehicle",
+  driverId: "Planned driver",
+  serviceProviderId: "Responsible service provider",
+  containerIds: "Containers",
+  "rule.wasteFractionIds": "Waste fraction",
+  "rule.containerTypeIds": "Container types to match",
+  "rule.vehicleTypeId": "Vehicle type",
+  "rule.planningAreaId": "Planning area",
+}
+
+/** The words a refused scheme write's paths are told by, so a refusal names the field the person filled in, never `Collection groups 1 vehicle`. */
+export const ROUTE_SCHEME_LABELS: Readonly<Record<string, string>> = {
+  name: "Scheme name",
+  projectId: "Project",
+  planningAreaId: "Planning area",
+  serviceDays: "Service days",
+  validFrom: "Effective from",
+  validTo: "Effective to",
+  plannedStartTime: "Planned start time",
+  depotId: "Departure depot",
+  unloadingStationId: "Unloading station",
+  editPolicy: "Changes to a running scheme",
+  ...Object.fromEntries(
+    Array.from({ length: 32 }, (_, at) => Object.entries(GROUP_FIELD_LABELS).map(([path, label]) => [`collectionGroups.${at}.${path}`, at === 0 ? label : `Collection group ${at + 1} · ${label}`])).flat(),
+  ),
+}
+
 export const routeSchemeAdapter: ResourceAdapter<RouteScheme> = {
   prefix: SCHEME_PREFIX,
+  labels: ROUTE_SCHEME_LABELS,
   auditTable: "route_scheme",
   owns: ofKind(SCHEME_PREFIX, ["Route Scheme"]),
   statuses: ROUTE_SCHEME_STATUSES,
@@ -492,7 +532,7 @@ export const routeSchemeAdapter: ResourceAdapter<RouteScheme> = {
     const serviceDays = sortServiceDays(scheme.serviceDays)
     const running = scheme.collectionGroups.filter((group) => group.days.length > 0)
     const groups = running.map((group) => schemeGroupOf(group, context))
-    const groupValues = collectionGroupsToValues(groups, serviceDays)
+    const groupValues = collectionGroupsToValues(groups, serviceDays, scheme.name)
     // The legacy shape names its one group `default`; the explicit one keeps the ids above.
     const explicit = hasExplicitCollectionGroups(groupValues)
     const webGroupIdOf = new Map(running.map((group) => [group.id, explicit ? webIdOf(GROUP_PREFIX, group.id) : IMPLICIT_GROUP_ID]))

@@ -26,10 +26,12 @@
 // refusal here is its backstop — a `Refused` conflict the API's error handler
 // answers as such.
 import type { InvoiceDetail } from "@waste/contracts/invoices"
+import { creditNoteParties, invoiceAddressIssue } from "@waste/domain/finance/invoice-addresses"
 import type { InvoiceParties } from "@waste/domain/finance/invoice-document"
 import { vatOf } from "@waste/domain/finance/money"
 import { paymentReference } from "@waste/domain/finance/payment"
 import type { CreditReason, InvoiceKind, PaymentReferenceScheme } from "@waste/domain/finance/vocabulary"
+import { Refused } from "@waste/domain/refusal"
 import { and, eq } from "drizzle-orm"
 
 import type { Tx } from "../client"
@@ -122,6 +124,15 @@ export type IssueInvoiceInput = {
  * read answers it — in the caller's transaction, so a refusal anywhere leaves
  * nothing behind, the counter's step included. Answers that detail, which is
  * what the route answers too.
+ *
+ * An invoice is not issued without the seller's postal address and the
+ * buyer's billing address (`invoiceAddressIssue`, the domain's): refused, a
+ * `Refused` conflict in the domain's sentence, before its number is taken. A
+ * billing run holds such a payer's events rather than reach this
+ * (billing-runs.ts), so the refusal is the backstop for every other door. A
+ * credit note is never refused for it: the invoice it credits was issued with
+ * both, and an address cleared since is printed as that invoice printed it
+ * (`creditNoteParties`).
  */
 export async function issueInvoice(tx: Tx, input: IssueInvoiceInput): Promise<InvoiceDetail> {
   const { companyId, draft, lines } = input
@@ -132,9 +143,13 @@ export async function issueInvoice(tx: Tx, input: IssueInvoiceInput): Promise<In
   }
   const netMinor = lines.reduce((sum, line) => sum + line.netMinor, 0)
   const vatMinor = lines.reduce((sum, line) => sum + line.vatMinor, 0)
+  const parties = await documentParties(tx, companyId, draft)
+  if (draft.kind === "invoice") {
+    const issue = invoiceAddressIssue(parties)
+    if (issue !== undefined) throw Refused.conflict(issue)
+  }
   const number = await nextNumber(tx, companyId, "nextInvoiceNumber")
   const { paymentReferenceScheme, ...columns } = draft
-  const parties = await partiesAt(tx, companyId, draft.customerId)
   const [row] = await tx
     .insert(invoice)
     .values({ id: input.newId(), companyId, ...columns, number, netMinor, vatMinor, grossMinor: netMinor + vatMinor, paymentReference: draft.kind === "invoice" ? paymentReference(paymentReferenceScheme, number) : null, parties })
@@ -149,6 +164,17 @@ export async function issueInvoice(tx: Tx, input: IssueInvoiceInput): Promise<In
   const detail: InvoiceDetail = { ...invoiceOf(row), lines: written.sort((a, b) => a.position - b.position).map(lineOf), creditNotes: [] }
   await emit(tx, { companyId }, { aggregateId: row.id, kind: "invoice-issued", payload: detail, projectId: draft.projectId, occurredAt: input.now() })
   return detail
+}
+
+/** The parties a document freezes: as they stand, and on a credit note each address cleared since its invoice was issued taken from that invoice. */
+async function documentParties(tx: Tx, companyId: string, draft: InvoiceDraft): Promise<InvoiceParties> {
+  const parties = await partiesAt(tx, companyId, draft.customerId)
+  if (draft.kind !== "credit-note" || draft.creditsInvoiceId === null) return parties
+  const [credited] = await tx
+    .select({ parties: invoice.parties })
+    .from(invoice)
+    .where(and(eq(invoice.companyId, companyId), eq(invoice.id, draft.creditsInvoiceId)))
+  return credited === undefined ? parties : creditNoteParties(parties, credited.parties)
 }
 
 /**

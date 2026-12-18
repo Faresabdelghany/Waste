@@ -8,45 +8,34 @@
 // details offer Edit, its label and its last day in force, and Block, with
 // why, or Unblock.
 //
-// Operate › Site visits: the module's primary is the attendant's check-in,
-// `/check-in`, with Likely trades beside it, the project's Properties at or
-// past its Visit Rule's threshold, read from the API (a reading, never
-// stored); a visit's details offer Void, with why, while it stands. The API's
-// refusal is the store's toast in its own words. The words are
-// lib/data/site-visits.ts', the adapters lib/api/records/site-access.ts and
-// site-visits.ts.
-import Link from "next/link"
+// The visits themselves have no office page since Tickets' Site visits was
+// removed: the attendant records them at `/check-in`
+// (components/waste/check-in/). The API's refusal is the store's toast in its
+// own words. The words are lib/data/site-visits.ts', the adapter
+// lib/api/records/site-access.ts.
 import { useState, type FormEvent } from "react"
-import { Plus, Storefront } from "@phosphor-icons/react/dist/ssr"
+import { Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
-import type { FrequentVisitors } from "@waste/contracts/site-visits"
 import type { AccessCredentialKind } from "@waste/domain/visits/vocabulary"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { useGrants } from "@/components/platform/use-grants"
-import { useApiClient } from "@/components/platform/api-session-store"
 import { moduleAt } from "@/lib/modules/keys"
-import { mayTake, type ModuleAction } from "@/lib/modules/grants"
-import { useBusinessRecordStore, useModuleRecords, useServerResolver, whenSaved } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
-import { useCommandRunner, useModuleReady, useOpenRecord, useRelationPickers, useServerNames } from "@/components/platform/use-command-support"
-import { problemOfError, problemSentence } from "@/lib/api/problem"
+import { useCommandRunner, useModuleReady, useOpenRecord, useRelationPickers } from "@/components/platform/use-command-support"
 import { dayIn } from "@/lib/format/clock"
 import { BLOCK_CREDENTIAL, CREDENTIAL_LAST_DAY_KEY, CREDENTIAL_RECORD_KIND, UNBLOCK_CREDENTIAL } from "@/lib/api/records/site-access"
-import { VOID_VISIT } from "@/lib/api/records/site-visits"
-import { readFrequentVisitors } from "@/lib/api/site-visits"
 import { AGREEMENTS_MODULE, isAgreementRecord } from "@/lib/data/agreements"
 import { agreementsOfCustomer } from "@/lib/data/bulky"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { mintedRecord } from "@/lib/data/containers"
 import { PROPERTIES_MODULE } from "@/lib/data/properties"
-import { CHECK_IN_PATH, CREDENTIAL_BLOCKED_KEY, CREDENTIAL_KIND_KEY, CREDENTIAL_KIND_LABELS, CREDENTIAL_VALUE_KEY, SITE_ACCESS_MODULE, SITE_VISITS_MODULE, tradeSentence, VISIT_VOIDED_KEY } from "@/lib/data/site-visits"
+import { CREDENTIAL_BLOCKED_KEY, CREDENTIAL_KIND_KEY, CREDENTIAL_KIND_LABELS, CREDENTIAL_VALUE_KEY, SITE_ACCESS_MODULE } from "@/lib/data/site-visits"
 import { waitingSentence } from "@/lib/api/read-state"
 
 const field = (id: string, label: string, relation?: ModuleLocation) => ({ id, label, type: "select" as const, required: true, ...(relation === undefined ? {} : { relation }) })
@@ -377,193 +366,6 @@ export function CredentialCommandsSurface({ record }: RowSurfaceProps) {
               </Button>
               <Button type="submit" disabled={busy || reason.trim() === ""}>
                 Block
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </section>
-  )
-}
-
-/** Site visits' primary actions, each under the grant its API route checks: Likely trades' `GET /site-visits/frequent`, the check-in's create. */
-export const SITE_VISITS_PRIMARY_ACTIONS = {
-  likelyTrades: { module: SITE_VISITS_MODULE, action: "view" },
-  checkIn: { module: SITE_VISITS_MODULE, action: "create" },
-} as const satisfies Record<string, ModuleAction>
-
-export function SiteVisitsPrimarySurface({ label }: PrimarySurfaceProps) {
-  const grants = useGrants()
-  return (
-    <div className="flex flex-wrap gap-2">
-      {mayTake(grants, SITE_VISITS_PRIMARY_ACTIONS.likelyTrades) && <LikelyTradesSurface />}
-      {mayTake(grants, SITE_VISITS_PRIMARY_ACTIONS.checkIn) && (
-        <Button size="sm" asChild>
-          <Link href={CHECK_IN_PATH}>
-            <Storefront className="h-4 w-4" weight="bold" />
-            {label}
-          </Link>
-        </Button>
-      )}
-    </div>
-  )
-}
-
-type TradesRead = { status: "idle" } | { status: "reading" } | { status: "read"; answer: FrequentVisitors } | { status: "refused"; sentence: string }
-
-/** Likely trades: the project's Properties whose counted visits reach its Visit Rule's threshold, most visits first. */
-function LikelyTradesSurface() {
-  const client = useApiClient()
-  const resolver = useServerResolver()
-  const pickers = useRelationPickers()
-  const propertyName = useServerNames(PROPERTIES_MODULE)
-  const openProperty = useOpenRecord(PROPERTIES_MODULE.moduleId)
-  const projects = pickers.options(field("projectId", "Project"), {})
-  const [open, setOpen] = useState(false)
-  const [projectId, setProjectId] = useState("")
-  const [read, setRead] = useState<TradesRead>({ status: "idle" })
-
-  const ask = (webId: string) => {
-    setProjectId(webId)
-    const serverId = resolver.serverIdOf(webId)
-    if (client === null || serverId === undefined) {
-      setRead({ status: "refused", sentence: "The project is not one the API holds yet." })
-      return
-    }
-    setRead({ status: "reading" })
-    readFrequentVisitors(client, serverId).then(
-      (answer) => setRead({ status: "read", answer }),
-      (error: unknown) => setRead({ status: "refused", sentence: problemSentence(problemOfError(error)) }),
-    )
-  }
-  const openDialog = () => {
-    setOpen(true)
-    if (projectId === "" && projects.length > 0) ask(projects[0].value)
-  }
-
-  const answer = read.status === "read" ? read.answer : null
-  return (
-    <>
-      <Button size="sm" variant="outline" onClick={openDialog}>
-        Likely trades
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl" aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>Likely trades</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="likely-trades-project">Project</Label>
-            <Select value={projectId} onValueChange={ask}>
-              <SelectTrigger id="likely-trades-project">
-                <SelectValue placeholder="Pick a project" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {read.status === "reading" && <p className="text-sm text-muted-foreground">Reading the ledger…</p>}
-          {read.status === "refused" && <p className="text-sm text-destructive">{read.sentence}</p>}
-          {answer !== null &&
-            (answer.ruleId === null ? (
-              <p className="text-sm text-muted-foreground">No Visit Rule is in force on {answer.on}: set one in Settings › Commercial › Recycling-centre charges.</p>
-            ) : answer.threshold === null ? (
-              <p className="text-sm text-muted-foreground">The Visit Rule in force flags no likely trade: it names no threshold.</p>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Flagged at {tradeSentence({ tradeThreshold: answer.threshold, tradeWindowDays: answer.windowDays })}, up to {answer.on}.</p>
-                <Table data-testid="likely-trades">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Property</TableHead>
-                      <TableHead className="text-right">Counted visits</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {answer.items.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={2} className="text-sm text-muted-foreground">
-                          No household reaches the threshold.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      answer.items.map((item) => {
-                        const webId = resolver.byServerId(item.propertyId)?.id
-                        return (
-                          <TableRow key={item.propertyId}>
-                            <TableCell>
-                              {webId === undefined ? (
-                                propertyName(item.propertyId)
-                              ) : (
-                                <Button type="button" variant="unstyled" className="text-left underline-offset-2 hover:underline" onClick={() => openProperty(webId)}>
-                                  {propertyName(item.propertyId)}
-                                </Button>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">{item.visits}</TableCell>
-                          </TableRow>
-                        )
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            ))}
-        </DialogContent>
-      </Dialog>
-    </>
-  )
-}
-
-export function SiteVisitCommandsSurface({ record }: RowSurfaceProps) {
-  const moduleReady = useModuleReady(SITE_VISITS_MODULE)
-  const { busy, run } = useCommandRunner(SITE_VISITS_MODULE, record.id)
-  const voided = record.submittedValues?.[VISIT_VOIDED_KEY] === true
-  const [voiding, setVoiding] = useState(false)
-  const [reason, setReason] = useState("")
-
-  const voidVisit = (event: FormEvent) => {
-    event.preventDefault()
-    run(VOID_VISIT, { reason }, (outcome) => {
-      setVoiding(false)
-      setReason("")
-      toast.success("Visit voided", { description: outcome.record.name })
-    })
-  }
-
-  return (
-    <section className="space-y-3" data-testid="site-visit-commands">
-      <h3 className="text-sm font-semibold">Site visit</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("ledger", "its commands follow", { is: true })}</p>}
-      {voided ? (
-        <p className="text-sm text-muted-foreground">Voided: the visit stays on the ledger with why, and its charge is cancelled, or reversed once invoiced.</p>
-      ) : (
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setVoiding(true)}>
-          Void visit
-        </Button>
-      )}
-      <Dialog open={voiding} onOpenChange={(next) => !busy && setVoiding(next)}>
-        <DialogContent className="sm:max-w-md">
-          <form onSubmit={voidVisit} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Void visit</DialogTitle>
-              <DialogDescription>A mistake is voided, never deleted: the visit stays on the ledger with why. Its charge is cancelled, or reversed once a line names it; a later visit keeps the step it was charged at.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-1.5">
-              <Label htmlFor="visit-void-reason">Why</Label>
-              <Textarea id="visit-void-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setVoiding(false)}>
-                Keep the visit
-              </Button>
-              <Button type="submit" disabled={busy || reason.trim() === ""}>
-                Void visit
               </Button>
             </DialogFooter>
           </form>

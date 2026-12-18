@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { SignInRefused } from "@/lib/api/auth"
 import { afterSignIn, carriesNext, SIGN_IN_PATH } from "@/lib/api/landing"
 import { isAccountRefusal, isApiProblem, problemSentence } from "@/lib/api/problem"
+import { whoOf } from "@/lib/api/session"
 import { DEMO_ACCOUNTS } from "@/lib/data/demo-accounts"
 
 /**
@@ -31,11 +32,21 @@ const FIXTURE_SIGNED_IN_HOME = DEMO_ACCOUNTS[0].homePath
 // password and every module reads its fixtures, and a password form beside
 // it signs a real account in when a Supabase project is configured
 // (lib/api/config.ts; Issue #81).
+//
+// Nobody is asked to continue. A person who has just signed in keeps the form,
+// its button saying so, until their page opens; a person who comes to /login
+// with a session already is taken to their landing at once, behind one quiet
+// line. The signed-in card, with its Try again and its Sign out, is only what
+// is left when `/me` could not be read: the one case in which there is
+// something to decide.
 export function LoginView() {
   const router = useRouter()
   const { session, hydrated, ended, apiConfigured, passwordSignInAvailable, signIn, signOut, loadMe } = useApiSession()
   const [landing, setLanding] = useState(false)
   const [landingError, setLandingError] = useState("")
+  // True from the form's submit until its landing has failed: the form stays on screen meanwhile.
+  const [submitting, setSubmitting] = useState(false)
+  const who = session === null ? null : whoOf(session)
 
   // A session that ends here — refused right after sign-in, or signed out on
   // the card — carries no `next` (lib/api/landing.ts): the next person to
@@ -45,26 +56,51 @@ export function LoginView() {
     if (new URLSearchParams(window.location.search).has("next")) router.replace(SIGN_IN_PATH)
   }, [session, ended, router])
 
-  const land = async () => {
+  /** Goes where `/me` lands the person; false when it could not, which the card then says. */
+  const land = async (): Promise<boolean> => {
     if (!apiConfigured) {
       router.push(FIXTURE_SIGNED_IN_HOME)
-      return
+      return true
     }
     setLanding(true)
     setLandingError("")
     try {
       const me = await loadMe()
       router.replace(afterSignIn(me, new URLSearchParams(window.location.search).get("next")))
+      return true
     } catch (caught) {
       // An account refusal has ended the session, and `ended` says why below;
-      // anything else is said on the card, and Continue asks again.
-      if (!(isApiProblem(caught) && isAccountRefusal(caught.problem))) {
-        setLandingError(isApiProblem(caught) ? problemSentence(caught.problem) : "Waste could not read your account")
-      }
+      // anything else is said on the card, and Try again asks again.
+      setLandingError(landingFailure(caught))
+      setSubmitting(false)
+      return false
     } finally {
       setLanding(false)
     }
   }
+
+  // A session that is already here when /login opens lands by itself. The
+  // form's own sign-in lands through `land`, and a landing that failed waits
+  // for the person on the card.
+  useEffect(() => {
+    if (!apiConfigured || !hydrated || who === null || submitting || landingError !== "") return
+    let current = true
+    loadMe().then(
+      (me) => {
+        if (current) router.replace(afterSignIn(me, new URLSearchParams(window.location.search).get("next")))
+      },
+      (caught: unknown) => {
+        if (current) setLandingError(landingFailure(caught))
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [apiConfigured, hydrated, who, submitting, landingError, loadMe, router])
+
+  const signedIn = hydrated && session !== null
+  // On the Pilot a session with nothing wrong is on its way to its landing: no card, no choice.
+  const opening = signedIn && !submitting && apiConfigured && landingError === ""
 
   const refusal = session === null && ended?.reason === "refused" ? ended.detail : null
   // The API's account refusal only: Auth refuses a refresh for many reasons — a token revoked by a sign-out elsewhere — and says why itself.
@@ -103,10 +139,33 @@ export function LoginView() {
 
           {passwordSignInAvailable && (
             <div className="mt-6">
-              {hydrated && session !== null ? (
-                <SignedIn email={session.email} busy={landing} error={landingError} onContinue={() => void land()} onSignOut={() => void signOut()} />
+              {opening ? (
+                <Opening />
+              ) : signedIn && !submitting ? (
+                <SignedIn
+                  email={session.email}
+                  busy={landing}
+                  retry={apiConfigured}
+                  error={landingError}
+                  onContinue={() => void land()}
+                  onSignOut={() => {
+                    setLandingError("")
+                    void signOut()
+                  }}
+                />
               ) : (
-                <PasswordSignIn onSignIn={signIn} onSignedIn={land} />
+                <PasswordSignIn
+                  onSignIn={async (email, password) => {
+                    setSubmitting(true)
+                    try {
+                      await signIn(email, password)
+                    } catch (caught) {
+                      setSubmitting(false)
+                      throw caught
+                    }
+                  }}
+                  onSignedIn={land}
+                />
               )}
             </div>
           )}
@@ -154,6 +213,12 @@ export function LoginView() {
   )
 }
 
+/** What the card says when `/me` could not be read; nothing for an account refusal, which ends the session and is said above the form. */
+function landingFailure(caught: unknown): string {
+  if (isApiProblem(caught)) return isAccountRefusal(caught.problem) ? "" : problemSentence(caught.problem)
+  return "Waste could not read your account"
+}
+
 const noSubscription = () => () => {}
 
 /** False in the server's HTML and while it hydrates, true once the page's scripts answer it. */
@@ -168,7 +233,7 @@ const useHydrated = () =>
 // person or a password manager typed before the page hydrated is in the DOM
 // alone (#659). Until then the button is disabled, so the browser never sends
 // the form itself, which would reload /login empty.
-function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, password: string) => Promise<unknown>; onSignedIn: () => Promise<void> }) {
+function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, password: string) => Promise<unknown>; onSignedIn: () => Promise<boolean> }) {
   const hydrated = useHydrated()
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -188,7 +253,8 @@ function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, pa
       setBusy(false)
       return
     }
-    await onSignedIn()
+    // On its way to the person's page the button keeps saying so; a landing that failed gives the form back.
+    if (!(await onSignedIn())) setBusy(false)
   }
 
   return (
@@ -225,7 +291,19 @@ function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, pa
   )
 }
 
-function SignedIn({ email, busy, error, onContinue, onSignOut }: { email: string | null; busy: boolean; error: string; onContinue: () => void; onSignOut: () => void }) {
+/** One quiet line while a session that is already here is taken to its landing. */
+function Opening() {
+  return (
+    <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+      Opening Waste…
+    </p>
+  )
+}
+
+// What is left when the landing could not be read (or, in fixture mode with a
+// real session, where there is no `/me` to land by): the person tries again or
+// signs out.
+function SignedIn({ email, busy, retry, error, onContinue, onSignOut }: { email: string | null; busy: boolean; retry: boolean; error: string; onContinue: () => void; onSignOut: () => void }) {
   return (
     <div className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
       <p className="text-sm">Signed in{email ? ` as ${email}` : ""}.</p>
@@ -236,7 +314,7 @@ function SignedIn({ email, busy, error, onContinue, onSignOut }: { email: string
       )}
       <div className="flex gap-2">
         <Button type="button" className="flex-1" onClick={onContinue} disabled={busy}>
-          {busy ? "Opening Waste…" : "Continue"}
+          {busy ? "Opening Waste…" : retry ? "Try again" : "Continue"}
         </Button>
         <Button type="button" variant="outline" onClick={onSignOut}>
           Sign out

@@ -29,10 +29,12 @@
 // there before the API sees it and the workspace offers neither.
 import type { Customer } from "@waste/contracts/customers"
 import { CUSTOMER_LIFECYCLE } from "@waste/domain/registry/lifecycles"
-import { CUSTOMER_STATUSES } from "@waste/domain/registry/vocabulary"
+import { CUSTOMER_STATUSES, PROPERTY_PARTY_ROLES, type PropertyPartyRole } from "@waste/domain/registry/vocabulary"
 
-import { moduleAt } from "@/lib/modules/keys"
+import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { isPropertyRecord, PARTY_FIELDS, PROPERTIES_MODULE } from "@/lib/data/properties"
+import { splitList } from "@/lib/prototype/record-values"
 import { CUSTOMER_LABELS } from "@/lib/data/customer-form"
 import { paymentTermsLabel } from "@/lib/data/finance-settings"
 
@@ -46,6 +48,37 @@ import { daysOrNoneOf, typedPaymentTerms } from "./organisation"
 const refusal = (path: string, message: string): LocalRefusal => ({ path, message })
 
 export const CUSTOMER_PREFIXES = { person: "contact", organisation: "company" } as const
+
+/** A customer's role at a property, one holder's word for it. */
+export const PARTY_ROLE_WORDS: Readonly<Record<PropertyPartyRole, string>> = { owner: "Owner", payer: "Payer", tenant: "Tenant", administrator: "Administrator", "service-contact": "Service contact" }
+
+/** A property a customer is a party to, and the roles it holds there in the wire's role order. */
+export type CustomerProperty = { property: BusinessRecord; roles: PropertyPartyRole[] }
+
+/**
+ * The properties a customer is a party to, as the properties module holds
+ * them: each property naming the customer — `isCustomer` of a party's web id —
+ * in any role, in the module's order. A property's record names the parties
+ * in force on its project's today, so a move booked ahead counts from its day.
+ */
+export function propertiesOfCustomer(properties: readonly BusinessRecord[], isCustomer: (partyWebId: string) => boolean): CustomerProperty[] {
+  return properties.flatMap((property) => {
+    if (!isPropertyRecord(property)) return []
+    const roles = PROPERTY_PARTY_ROLES.filter((role) => splitList(typed(property, PARTY_FIELDS[role])).some(isCustomer))
+    return roles.length === 0 ? [] : [{ property, roles }]
+  })
+}
+
+/** The list's "Role · properties" of a customer: its kind, then the roles it holds and at how many properties; its kind alone where it is party to none. */
+export function customerContext(kind: Customer["kind"], held: readonly CustomerProperty[]): string {
+  const noun = kind === "person" ? "Person" : "Organisation"
+  if (held.length === 0) return noun
+  const roles = PROPERTY_PARTY_ROLES.filter((role) => held.some((entry) => entry.roles.includes(role))).map((role) => PARTY_ROLE_WORDS[role])
+  return `${noun} · ${roles.join(", ")} · ${held.length === 1 ? "1 property" : `${held.length} properties`}`
+}
+
+/** The properties module, which a customer's mapping scans for the properties naming it: the customers are read again once its rows move. */
+const PROPERTIES_KEY = moduleKeyOf(PROPERTIES_MODULE.workspaceId, PROPERTIES_MODULE.moduleId)
 
 const PARTY_TYPE_OF_KIND = { person: "person", organisation: "company" } as const
 const KIND_OF_PARTY_TYPE: Readonly<Record<string, Customer["kind"]>> = { person: "person", company: "organisation", organisation: "organisation" }
@@ -90,8 +123,9 @@ export const customerAdapter: ResourceAdapter<Customer> = {
   statuses: CUSTOMER_STATUSES,
   lifecycle: CUSTOMER_LIFECYCLE,
   list: (client) => listAll<Customer>(client, "/customers"),
-  toRecord: (customer) => {
+  toRecord: (customer, context) => {
     const prefix = CUSTOMER_PREFIXES[customer.kind]
+    const held = propertiesOfCustomer(context.resolve.filter(PROPERTIES_KEY, isPropertyRecord), (webId) => context.resolve.serverIdOf(webId) === customer.id)
     const facts: Record<string, string> = { Kind: customer.kind === "person" ? "Person" : "Organisation" }
     const fact = (label: string, value: string | null) => {
       if (value === null) delete facts[label]
@@ -106,7 +140,7 @@ export const customerAdapter: ResourceAdapter<Customer> = {
     return {
       id: webIdOf(prefix, customer.id),
       name: customer.name,
-      context: customer.kind === "person" ? "Person · customer" : "Customer organisation",
+      context: customerContext(customer.kind, held),
       status: statusLabel(customer.status),
       facts,
       // A Customer is the company's (Issue #78), so it carries no project and shows in every scope.

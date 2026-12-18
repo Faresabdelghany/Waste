@@ -55,7 +55,7 @@ import {
   type StopMatchResult,
 } from "@/lib/prototype/route-schemes/matching"
 import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-create"
-import { allowedContainerTypes } from "@/lib/prototype/route-schemes/scope"
+import { containerTypeAllowed } from "@/lib/prototype/route-schemes/scope"
 import { sortServiceDays } from "@waste/domain/planning/recurrence"
 import { SERVICE_DAY_LABELS, SERVICE_DAY_SHORT_LABELS, type ServiceDay } from "@waste/domain/days"
 import { licenceDayOf, timezoneOfProject } from "@/lib/data/route-schemes"
@@ -80,7 +80,8 @@ export function newWizardGroup(): CollectionGroup {
 }
 
 /**
- * The container types a rule may name, limited to the scheme's service type:
+ * The container types a rule may name, limited to the scheme's service type
+ * (`containerTypeAllowed`, which leaves a company's own names unrestricted):
  * those the container records actually carry, or on the Pilot the master
  * data's (#178), which the rule names by name and the API matches at
  * generation — the API's containers name their type by id, which the
@@ -88,12 +89,11 @@ export function newWizardGroup(): CollectionGroup {
  */
 function useContainerVocabulary(records: WizardRecords, serviceType: string) {
   return useMemo(() => {
-    const allowed = allowedContainerTypes(serviceType)
     const types = new Set<string>()
     const carried = records.containerTypeNames ?? records.containers.map((record) => containerMatchProfile(record).containerType)
     for (const containerType of carried) {
       if (!containerType) continue
-      if (allowed && !allowed.includes(containerType)) continue
+      if (!containerTypeAllowed(containerType, serviceType)) continue
       types.add(containerType)
     }
     const order = (type: string) => {
@@ -246,6 +246,9 @@ export function GroupEditor({
                   <SelectValue placeholder="Select vehicle" />
                 </SelectTrigger>
                 <SelectContent>
+                  {records.vehicleProfiles.length === 0 && (
+                    <p className="px-2 py-1.5 text-sm text-muted-foreground">No vehicle yet: add one in Fleet › Vehicles.</p>
+                  )}
                   {records.vehicleProfiles.map((profile) => (
                     <SelectItem key={profile.id} value={profile.id}>
                       {vehicleOptionLabel(profile)}

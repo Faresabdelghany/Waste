@@ -94,12 +94,13 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
 
-    // The fleet is NordRen's own, read from the API; its forms name master data a provider does not read, so it offers no create.
+    // The fleet is NordRen's own, read from the API; it creates its own, its forms' pickers read from GET /fleet/options.
     const fleetRead = answerOf(page, "GET", "/vehicles")
     await page.goto("/service-provider-workspace/fleet")
     expect((await fleetRead).status()).toBe(200)
     await expect(page.getByRole("main").getByText(/^NR-08/).first()).toBeVisible()
     await expect(page.getByRole("main").getByText(/^WH-24/)).toHaveCount(0)
+    await expect(page.getByRole("main").getByRole("button", { name: "Create fleet resource" })).toBeVisible()
     // Its compartments' fractions by name, from the vehicle's read, never by an id chip (#700).
     await expect(page.getByRole("main").getByRole("cell", { name: "Organic", exact: true }).first()).toBeVisible()
     await expect(page.getByRole("main").getByText(/\bfraction-[0-9a-f]{8}-/)).toHaveCount(0)

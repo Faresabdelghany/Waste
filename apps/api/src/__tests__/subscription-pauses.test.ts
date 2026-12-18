@@ -363,5 +363,28 @@ describe("a subscription's pause (#291, slice 10)", { skip: database.skip || own
       const asked = (await runsOf(mondays.id)).filter((run) => !before.some((earlier) => earlier.id === run.id))
       assert.deepEqual(asked.map((run) => [run.windowFrom, run.windowTo]), [[MONDAYS[1], MONDAYS[2]]], "the scheme that stopped there today, over the days given back")
     })
+
+    // The same mechanism a pause uses, for the two commands a move between places is made of (#771: returned and issued again).
+    test("a bin returned at one property and issued at another asks a run from each day, so its stops follow it without a Generate by hand", async () => {
+      const mondays = await scheme("Move Mondays")
+      const from = await served("AGR-8032", {}, "BIN-8032")
+      const to = await served("AGR-8033")
+      const at = { containerId: from.containerId, propertyId: from.property.id }
+      await routeAt(mondays, MONDAYS[0], at)
+      await routeAt(mondays, MONDAYS[1], at)
+
+      const returning = callerWith(async () => testId())
+      const before = await runsOf(mondays.id)
+      const returned = await returning.call(`/containers/${from.containerId}/return`, { method: "POST", body: { warehouseId: warehouse, validTo: MONDAYS[0] } })
+      assert.equal(returned.status, 201, JSON.stringify(await returned.clone().json()))
+      assert.deepEqual(returning.sent, [{ name: GENERATE_ROUTES_QUEUE, singletonKey: mondays.id }])
+      const asked = (await runsOf(mondays.id)).filter((run) => !before.some((earlier) => earlier.id === run.id))
+      assert.deepEqual(asked.map((run) => [run.windowFrom, run.windowTo]), [[MONDAYS[0], MONDAYS[1]]], "from the first day it no longer serves there through the last planned route that stops at it")
+
+      const issuing = callerWith(async () => testId())
+      const issued = await issuing.call(`/containers/${from.containerId}/placements`, { method: "POST", body: { subscriptionId: to.subscription.id, wasteFractionId: residual.id, validFrom: MONDAYS[0] } })
+      assert.equal(issued.status, 201, JSON.stringify(await issued.clone().json()))
+      assert.deepEqual(issuing.sent, [{ name: GENERATE_ROUTES_QUEUE, singletonKey: mondays.id }], "the planned routes from its first day at the new place are run again")
+    })
   })
 })

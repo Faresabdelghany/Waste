@@ -1,5 +1,6 @@
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { moduleAt } from "@/lib/modules/keys"
+import { moduleSpecOf } from "@/lib/modules/manifest"
 import {
   businessWorkspaces,
   type BusinessRecord,
@@ -54,7 +55,7 @@ const fallbackModules: Array<ModuleLocation & { terms: string[] }> = [
   { ...moduleAt("commercial.settlements"), terms: ["settlement", "settlements"] },
   { ...moduleAt("route-studio.weights"), terms: ["weight record", "weight records", "weighbridge"] },
   { ...moduleAt("route-studio.pickups"), terms: ["pickup", "pickups", "stop", "stops", "proof bundle", "proof bundles"] },
-  { ...moduleAt("improve.imports"), terms: ["import", "imports", "export", "exports"] },
+  { ...moduleAt("improve.imports"), terms: ["import", "imports"] },
 ]
 
 const ignoredTokens = new Set([
@@ -171,7 +172,19 @@ function matchScore(relation: string, rawRelation: string, indexed: IndexedRecor
   return score
 }
 
-export function resolveBusinessRelation(value: string): ResolvedBusinessLink | null {
+/**
+ * The link a record's related item opens, where it names a record or a
+ * module. On the Pilot (`onApi`) never one into a module no API read backs
+ * yet (`onApi: false` in the manifest: Intelligence, Autopilot), whose page
+ * there only says it is not available.
+ */
+export function resolveBusinessRelation(value: string, { onApi = false }: { onApi?: boolean } = {}): ResolvedBusinessLink | null {
+  const resolved = resolveRelation(value)
+  if (resolved && onApi && moduleSpecOf(resolved)?.onApi === false) return null
+  return resolved
+}
+
+function resolveRelation(value: string): ResolvedBusinessLink | null {
   const relation = normalize(value)
   if (!relation) return null
 

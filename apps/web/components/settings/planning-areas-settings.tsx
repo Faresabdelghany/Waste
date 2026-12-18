@@ -238,7 +238,8 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                 <TableHead>Effective</TableHead>
                 <TableHead>Coverage</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-24" />
+                {/* The row actions stay in view while the wide table scrolls sideways under a narrow window. */}
+                <TableHead className="sticky right-0 w-24 bg-muted" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -275,7 +276,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                         {row.status}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
+                    <TableCell className="sticky right-0 whitespace-nowrap bg-background text-right">
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setVersionsOf(record)} aria-label={`Boundary versions of ${record.name}`}>
                         <ListBullets className="h-4 w-4" />
                       </Button>

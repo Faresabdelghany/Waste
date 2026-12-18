@@ -21,7 +21,7 @@ import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
-import { ASSIGNEE_ACCOUNT_KEY, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
+import { ASSIGNEE_ACCOUNT_KEY, ticketKindLabel, ticketKindOptions, TICKET_FORM, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
@@ -124,6 +124,17 @@ describe("the tickets module", () => {
 describe("a ticket", () => {
   test("the wire fixtures are the contracts' shapes", () => {
     assert.ok(Ticket.safeParse(missed).success)
+  })
+
+  test("its kind keeps its hyphen wherever it is labelled: the Kind fact and the Kind options", () => {
+    assert.equal(ticketKindLabel("fly-tipping"), "Fly-tipping")
+    assert.equal(ticketKindLabel("proof-follow-up"), "Proof follow-up")
+    assert.equal(ticketKindLabel("missed-collection"), "Missed collection")
+    const flyTipping = recordFrom(ticketAdapter, { ...missed, kind: "fly-tipping" }, context(NOTHING_RESOLVED))
+    assert.equal(flyTipping.facts.Kind, "Fly-tipping")
+    assert.deepEqual(ticketKindOptions().find((option) => option.value === "fly-tipping"), { value: "fly-tipping", label: "Fly-tipping" })
+    const kindField = TICKET_FORM.sections.flatMap((section) => section.fields).find((field) => field.id === "kind")
+    assert.deepEqual(kindField?.options, ticketKindOptions())
   })
 
   test("its SLA is what its due date reads as at the list's clock: overdue, on track, met, breached or none (O4 of #290)", () => {

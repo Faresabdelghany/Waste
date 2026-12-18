@@ -44,7 +44,6 @@ import { said, type Client, type MappingContext, type RecordCommand, type Record
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { NAME_UNKNOWN, ofKind, statusLabel, typed, webIdOf } from "@/lib/records/fields"
 import { shownOn, wallClockIn } from "@/lib/format/clock"
-import { LIVE_MODULE } from "./live"
 import { PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 
 import { referenced, refusal } from "./places"
@@ -199,12 +198,12 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   }
 }
 
-/** A command posted to its path on the stop, which answers the stop with its proofs. A stop removed or corrected moves its route's progress, on the Routes table and the Live board, and a bulky booking's stop where the booking stands (O11 of #290). */
+/** A command posted to its path on the stop, which answers the stop with its proofs. A stop removed or corrected moves its route's progress on the Routes table, and a bulky booking's stop where the booking stands (O11 of #290). */
 const onPickup = (path: string, verb: string, toBody: NonNullable<RecordCommand<Pickup>["toBody"]>): RecordCommand<Pickup> => ({
   toBody,
   run: (client, serverId, body) => command<PickupDetail>(client, `/pickups/${serverId}/${path}`, body),
   refused: (record) => `${record.name} was not ${verb}`,
-  touches: [moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId), moduleKeyOf(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId), moduleKeyOf("operate", "bulky-bookings")],
+  touches: [moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId), moduleKeyOf("operate", "bulky-bookings")],
 })
 
 const isOneOf = <T extends string>(words: readonly T[], value: string): value is T => (words as readonly string[]).includes(value)

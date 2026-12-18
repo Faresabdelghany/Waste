@@ -1,4 +1,8 @@
-// The Dashboard's modules: its page is /performance, where /improve leads.
+// The Dashboard's modules: its page is /performance, where a bare /improve
+// leads. Performance and Imports are pages of their own (`page`); Intelligence
+// and Autopilot are the prototype's alone (`onApi: false`): no API read backs
+// them, so on the Pilot `/improve?module=<id>` says they are not available
+// yet, and fixture mode shows their records on Improve's page (app/improve).
 import { record } from "./fixture-records"
 import { workspaceSpec } from "./spec"
 
@@ -9,6 +13,7 @@ export const IMPROVE = workspaceSpec("improve", {
   modules: {
     intelligence: {
       shown: "tab",
+      onApi: false,
       label: "Intelligence",
       title: "Intelligence: Ask, Monitor, Report, Trust",
       description: "Governed questions, operational monitoring, scheduled reporting, and metric trust.",
@@ -72,6 +77,7 @@ export const IMPROVE = workspaceSpec("improve", {
     },
     autopilot: {
       shown: "tab",
+      onApi: false,
       label: "Autopilot",
       title: "Autopilot and Workflow Automation",
       description: "Patterns, governed suggestions, versioned flows, shadow simulation, approvals, activity, and impact.",
@@ -119,7 +125,7 @@ export const IMPROVE = workspaceSpec("improve", {
         record(
           "suggestion-881",
           "Move 8 stops from RC-1048 to RC-1060",
-          "Live Operations · load balance",
+          "Routes · load balance",
           "Pending approval",
           "Dispatch Team",
           "Forecast +18 min SLA margin",
@@ -135,18 +141,18 @@ export const IMPROVE = workspaceSpec("improve", {
     },
     imports: {
       shown: "more",
-      label: "Imports & Exports",
-      title: "Imports, Exports, and Background Jobs",
-      description: "Validated mapping, partial success, row-level errors, scheduled delivery, and complete request audit.",
-      entityLabel: "Job",
-      contextLabel: "Dataset · direction",
-      valueLabel: "Result",
+      page: "/improve/imports",
+      label: "Imports",
+      title: "Imports",
+      description: "A CSV file of customers, properties, containers, agreements or the catalogue, previewed row by row, then imported, with the recent imports and their refused rows.",
+      entityLabel: "Import",
+      contextLabel: "Kind · project",
+      valueLabel: "Rows",
       primaryAction: "New import",
-      lifecycle: ["Uploaded", "Mapping", "Validating", "Queued", "Running", "Partial", "Completed", "Failed"],
+      lifecycle: ["Importing", "Complete"],
       rules: [
-        "Import errors identify the source row and actionable problem.",
-        "Partial success states exactly what was and was not applied.",
-        "Download and delivery access is audited separately from view access.",
+        "A refused row names its row number and the reason, and is fixed in the file and imported again.",
+        "An import says exactly how many rows are new, changed, unchanged and refused.",
       ],
       records: [
         record(
@@ -163,21 +169,6 @@ export const IMPROVE = workspaceSpec("improve", {
           "Manual upload",
           "3 hours",
           ["Retry errors", "Download result"],
-        ),
-        record(
-          "export-8801",
-          "June accounting export",
-          "Invoices · outbound",
-          "Completed",
-          "Billing Team",
-          "1,204 documents",
-          "1 Jul",
-          "Accounting rows and invoice references delivered to Navision.",
-          { Format: "CSV + documents", Rows: "8,418", Delivered: "1 Jul 04:22", Destination: "Navision SFTP" },
-          ["Billing run BR-2026-06", "Delivery receipt", "Download audit"],
-          "Scheduled export",
-          "1 Jul",
-          ["Download result", "Run again"],
         ),
         record(
           "import-779",
@@ -198,6 +189,7 @@ export const IMPROVE = workspaceSpec("improve", {
     },
     performance: {
       shown: "tab",
+      page: "/performance",
       label: "Performance",
       title: "Performance",
       description: "Operational SLA, service provider, driver, fleet, service, and GPS governance.",

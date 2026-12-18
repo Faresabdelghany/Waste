@@ -46,8 +46,15 @@ export function hoursRefusal(text: string): string | undefined {
   const count = timesIn(trimmed).length
   if (count === 1) return BOTH_HOURS_OR_NEITHER
   if (count !== 2) return TWO_TIMES_OR_NOTHING
-  return trimmed.replace(TIME, "").replace(/[\s\-–—]/g, "") === "" ? undefined : HOURS_EVERY_DAY
+  if (trimmed.replace(TIME, "").replace(/[\s\-–—]/g, "") !== "") return HOURS_EVERY_DAY
+  // A closing time before the opening one is an overnight window, which the API keeps; a time past 23:59 is none.
+  return timesIn(trimmed).every(isTimeOfDay) ? undefined : TIMES_OF_DAY
 }
+
+/** What operating hours with a time no clock shows (25:00, 12:75) are told. */
+export const TIMES_OF_DAY = "Each time is a time of day, from 00:00 to 23:59, such as 05:00–22:00"
+
+const isTimeOfDay = (time: string): boolean => Number(time.slice(0, 2)) <= 23 && Number(time.slice(3, 5)) <= 59
 
 /** Why a field's text breaks its format, or undefined where it holds; a blank holds every format, which `required` judges. */
 export function formatRefusal(format: FieldFormat, text: string): string | undefined {

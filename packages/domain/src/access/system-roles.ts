@@ -52,6 +52,31 @@ export const systemRoleScopeKept = (name: string): string => `${name} is a syste
  */
 export const PROVIDER_ROLE_SCOPE = "Own service provider"
 
+/**
+ * The one office charter a provider's team door also gives: the Driver's, so
+ * a provider's manager sets up his own driver end to end (providers-5 of the
+ * QA run). It is safe to give where the provider's roles' "no wider than
+ * yours" rule would refuse it, for three reasons the code holds: its grants
+ * are the platform's (a system role's matrix is refused a change, and every
+ * seed restores it), and they reach the driver door alone
+ * (`operate.driver-app`); that door is fenced by the assignment, not the
+ * grants — a login reaches the routes planned for or started by the driver
+ * profile bound to it (apps/api/src/auth/driver.ts) — and a provider's
+ * manager binds only his own team to his own drivers and crews only the
+ * routes his provider runs; and the account it is given stays his
+ * provider's, since the team door gives no other access.
+ */
+export const TEAM_DRIVER_ROLE_KEY: SystemRoleKey = "driver"
+
+/** A role as the team door reads it: what decides whether a provider's manager may give it. */
+export type TeamRoleFacts = { key: string | null; system: boolean; scope: string }
+
+/** Whether it is the seeded Driver: a system role with the Driver's key, never a custom role that only shares its name or scope. */
+export const isTeamDriverRole = (role: Pick<TeamRoleFacts, "key" | "system">): boolean => role.system && role.key === TEAM_DRIVER_ROLE_KEY
+
+/** Whether a provider's team door gives the role at all: a provider's (`PROVIDER_ROLE_SCOPE`), or the seeded Driver. */
+export const teamMayHold = (role: TeamRoleFacts): boolean => role.scope === PROVIDER_ROLE_SCOPE || isTeamDriverRole(role)
+
 /** A seeded role: its key, the copy Settings shows, and the grants it starts with. */
 export type SystemRole = {
   key: SystemRoleKey

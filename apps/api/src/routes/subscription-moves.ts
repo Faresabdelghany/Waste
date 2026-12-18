@@ -32,7 +32,7 @@ import { describeProblem } from "../problem"
 import { noSuchAgreement, noSuchSubscription, readAgreement, readSubscription } from "./agreements"
 import { getContainer } from "./container-writes"
 import { getPlacement, placementOf } from "./containers"
-import { askRuns, mergedRuns, runsBringingBack, stopsLeft } from "./service-ends"
+import { rerunFrom } from "./service-ends"
 
 const MODULE = "resources.containers"
 
@@ -53,10 +53,7 @@ async function containersOf(tx: Tx, companyId: string, placementIds: readonly st
 /** The planned routes from `on` at the moved containers, run again: those that stop at them, and those whose schemes served them lately. */
 async function rerun(tx: Tx, principal: Principal, jobs: JobSender, projectId: string, placementIds: readonly string[], on: string, now: () => Date): Promise<void> {
   const within = { companyId: principal.companyId, projectId }
-  const containerIds = await containersOf(tx, principal.companyId, placementIds)
-  const window = { from: on, to: null }
-  const { runs } = await stopsLeft(tx, within, containerIds, window)
-  await askRuns(tx, principal, jobs, within, mergedRuns(runs, await runsBringingBack(tx, within, containerIds, window)), now)
+  await rerunFrom(tx, principal, jobs, within, await containersOf(tx, principal.companyId, placementIds), on, now)
 }
 
 async function answered(tx: Tx, principal: Principal, placementIds: readonly string[]): Promise<SubscriptionMoved> {

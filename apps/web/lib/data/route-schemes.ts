@@ -106,7 +106,7 @@ export function schemeValuesOfDraft(data: GuidedSchemeData, groups: readonly Col
     // One group covering every service day stores as the legacy
     // single-assignment shape; anything else stores the groups explicitly
     // (D36) — never both, the group list is the single source of truth.
-    ...collectionGroupsToValues(groups, data.serviceDays),
+    ...collectionGroupsToValues(groups, data.serviceDays, data.schemeName),
   }
 }
 

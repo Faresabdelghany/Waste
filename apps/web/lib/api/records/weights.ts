@@ -31,7 +31,9 @@ import type { UnloadRefusalReason } from "@waste/domain/execution/vocabulary"
 import { weightReviewTransition } from "@waste/domain/finance/transitions"
 import { WEIGHT_REVIEW_STATUSES, type WeightReviewDecision } from "@waste/domain/finance/vocabulary"
 
+import { formLabels } from "@/lib/data/business-form-records"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
+import { UNLOAD_FORM, WEIGHT_REVIEW_FORMS } from "@/lib/data/provider-money-forms"
 import { isUnloadRecord, REVIEW_LABELS, UNLOAD_PREFIX, UNLOAD_RECORD_KIND, WEIGHT_REVIEW_COMMANDS, type WeightReviewCommand, WEIGHTS_MODULE } from "@/lib/data/provider-money"
 import { REFUSAL_LABELS } from "@/lib/data/unload-refusals"
 
@@ -100,6 +102,8 @@ const reviewThenRead = (verb: "approve" | "reject" | "correct") => (client: Clie
 
 export const unloadAdapter: ResourceAdapter<UnloadResource> = {
   prefix: UNLOAD_PREFIX,
+  // A refused capture names the field by Record unload's label.
+  labels: formLabels(UNLOAD_FORM),
   owns: isUnloadRecord,
   // The review status is a reading, moved by the reviews alone.
   statuses: undefined,
@@ -139,7 +143,8 @@ export const unloadAdapter: ResourceAdapter<UnloadResource> = {
         Occurred: shownOn(unload.occurredAt, timezone),
         Source: unload.source === "driver-app" ? "Driver App" : unload.source === "dispatch" ? "The office" : "The weighbridge",
         ...(unload.note === null ? {} : { Note: unload.note }),
-        ...(correction === null ? {} : { "Corrected by": webIdOf(UNLOAD_PREFIX, correction) }),
+        // The correction by its name, as the desk lists it, never its id.
+        ...(correction === null ? {} : { "Corrected by": nameVia(context, UNLOAD_PREFIX, correction) }),
         // The weighbridge's Unload and the driver's of the same load (O27 of #290): both stand until the desk rejects one.
         ...(unload.possibleDuplicates.length === 0 ? {} : { "Possible duplicate of": unload.possibleDuplicates.map((id) => context.resolve.byServerId(id)?.name ?? webIdOf(UNLOAD_PREFIX, id)).join(", ") }),
       },
@@ -233,6 +238,7 @@ export const unloadAdapter: ResourceAdapter<UnloadResource> = {
       },
       run: reviewThenRead("correct"),
       refused: (record) => `${record.name} was not corrected`,
+      labels: formLabels(WEIGHT_REVIEW_FORMS.correct),
       // The correction is a new unload: the module is read again for it.
       touches: [`${WEIGHTS_MODULE.workspaceId}.${WEIGHTS_MODULE.moduleId}`],
     },

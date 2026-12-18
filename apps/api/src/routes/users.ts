@@ -58,7 +58,9 @@
 // access is its provider's alone (a 400 at the field naming anything else);
 // the role is a provider's (`PROVIDER_ROLE_SCOPE`) and allows nothing the
 // manager's own does not (a 400 at `roleId` naming the first action beyond
-// it), so a manager never makes an account above itself; and its own
+// it), so a manager never makes an account above itself — or it is the
+// seeded Driver, which opens only the driver door and its assigned routes
+// (`requireTeamRole`, providers-5); and its own
 // account is not its to move to another role or to switch off (409), which
 // another manager or the office does. The primary administrator's command
 // stays the office's.
@@ -67,7 +69,7 @@ import { Page, PageRequest } from "@waste/contracts/pagination"
 import type { Tx } from "@waste/db/client"
 import { projectAccess, role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
 import { company, project, serviceProvider } from "@waste/db/schema/organisation"
-import { PROVIDER_ROLE_SCOPE } from "@waste/domain/access/system-roles"
+import { isTeamDriverRole, PROVIDER_ROLE_SCOPE, teamMayHold } from "@waste/domain/access/system-roles"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { lockRow, refuseDuplicate } from "@waste/db/commands/shared"
@@ -161,7 +163,7 @@ const { noSuch: noSuchUser, get: getUser, list: listUsers } = scoped(userAccount
 /** What a provider's manager is told when an access names anything but its own provider. */
 export const teamReachesItsProvider = (provider: string): string => `${provider}'s team reaches ${provider} alone`
 /** What a provider's manager giving a role outside a provider's team is told. */
-export const notATeamRole = (name: string): string => `${name} is not a role for a service provider's team: give one whose scope is ${PROVIDER_ROLE_SCOPE}`
+export const notATeamRole = (name: string): string => `${name} is not a role for a service provider's team: give one whose scope is ${PROVIDER_ROLE_SCOPE}, or the Driver role`
 /** What a provider's manager giving a role wider than its own is told, naming the first action beyond it. */
 export const widerThanYours = (name: string, action: string, moduleKey: string): string => `${name} allows ${action} on ${moduleKey}, which this account does not: a role given here allows no more than the account giving it`
 export const TEAM_SELF_ROLE = "A service provider's manager cannot move their own account to another role; another manager or the office can"
@@ -186,10 +188,21 @@ function requireTeamAccess(principal: Principal, shape: AccessShape | undefined)
  * do not, so a manager never makes an account above itself. A 400 at
  * `roleId` otherwise; nothing for the office. `given` is the role as
  * `requireRole` read it, this company's.
+ *
+ * The seeded Driver is the one exception (`isTeamDriverRole`, providers-5):
+ * a provider's manager gives it to his own team so his driver can start the
+ * routes he crews, without asking the office. Its grants reach the driver
+ * door alone and are the platform's, which no company changes, and that door
+ * reaches only the routes assigned to the driver profile bound to the login
+ * — a provider's own drivers, bound to its own team (routes/drivers.ts) and
+ * crewed onto routes it runs (routes/routes.ts) — so it widens no one past
+ * the provider. The access stays the provider's (`requireTeamAccess`). A
+ * custom role that only shares the Driver's name or scope is still refused.
  */
-async function requireTeamRole(tx: Tx, principal: Principal, given: { id: string; name: string; scope: string }): Promise<void> {
+async function requireTeamRole(tx: Tx, principal: Principal, given: { id: string; key: string | null; system: boolean; name: string; scope: string }): Promise<void> {
   if (providerIdOf(principal) === null) return
-  if (given.scope !== PROVIDER_ROLE_SCOPE) throw unknownReference([{ path: "roleId", message: notATeamRole(given.name) }])
+  if (!teamMayHold(given)) throw unknownReference([{ path: "roleId", message: notATeamRole(given.name) }])
+  if (isTeamDriverRole(given)) return
   const grants = grantsOfRows(
     await tx
       .select({ moduleKey: roleGrant.moduleKey, action: roleGrant.action })
@@ -221,9 +234,9 @@ const TARGET_NARROW = "The primary administrator reaches every project: give the
 /** A 400 in the shape the validator's would have, for what only the database could tell us. */
 const unknownReference = (errors: { path: string; message: string }[]) => problem(400, { detail: "The request body is invalid", errors })
 
-async function requireRole(tx: Tx, companyId: string, roleId: string): Promise<{ id: string; name: string; scope: string }> {
+async function requireRole(tx: Tx, companyId: string, roleId: string): Promise<{ id: string; key: string | null; system: boolean; name: string; scope: string }> {
   const [found] = await tx
-    .select({ id: role.id, name: role.name, scope: role.scope })
+    .select({ id: role.id, key: role.key, system: role.system, name: role.name, scope: role.scope })
     .from(role)
     .where(and(eq(role.companyId, companyId), eq(role.id, roleId)))
     .limit(1)
@@ -320,7 +333,7 @@ export function userRoutes(deps: RouteDeps) {
         operationId: "inviteUser",
         summary: "Invite a user",
         description:
-          "Creates an account in the caller's company with no login bound, so its status is `invited` until the person first signs in. No e-mail is sent: the login is created separately, with the same address, and the access token hook binds it to this account on its first sign-in. The body names exactly one of `allProjects: true`, `projectIds` or `serviceProviderId`: a company user takes Project Access and no provider, a provider user the reverse. The e-mail is stored lowercase. A Service Provider's account invites under `service-providers.service-provider-workspace` and into its own team alone: the access names its own provider (400 at the field otherwise), and the role is a provider's — scope `Own service provider` — allowing nothing the inviter's own role does not (400 at `roleId`, naming the first action beyond it). The server mints the id; a body that carries one is refused.",
+          "Creates an account in the caller's company with no login bound, so its status is `invited` until the person first signs in. No e-mail is sent: the login is created separately, with the same address, and the access token hook binds it to this account on its first sign-in. The body names exactly one of `allProjects: true`, `projectIds` or `serviceProviderId`: a company user takes Project Access and no provider, a provider user the reverse. The e-mail is stored lowercase. A Service Provider's account invites under `service-providers.service-provider-workspace` and into its own team alone: the access names its own provider (400 at the field otherwise), and the role is a provider's — scope `Own service provider` — allowing nothing the inviter's own role does not (400 at `roleId`, naming the first action beyond it), or the seeded Driver, whose driver door reaches only the routes assigned to the driver profile bound to the login. The server mints the id; a body that carries one is refused.",
         module: accessModuleOf,
         action: "create",
         body: UserInvite,
@@ -392,7 +405,7 @@ export function userRoutes(deps: RouteDeps) {
         operationId: "patchUser",
         summary: "Change a user",
         description:
-          "Changes the account's name, its role, or what it reaches; every field is optional and at least one must be given. An access change names exactly one of `allProjects: true`, `projectIds` or `serviceProviderId` and replaces the whole shape: the old Project Access or Service Provider Access rows go and the new ones arrive in the same transaction. A patch that names none of the three leaves the access alone. The e-mail is the invitation's and the status is derived, so neither can be patched. The primary administrator cannot be moved to another role or narrowed (409). A Service Provider's account changes its own provider's accounts alone, under `service-providers.service-provider-workspace`: an access names its own provider and a role is a provider's allowing no more than its own (400 at the field), and its own account it does not move to another role (409).",
+          "Changes the account's name, its role, or what it reaches; every field is optional and at least one must be given. An access change names exactly one of `allProjects: true`, `projectIds` or `serviceProviderId` and replaces the whole shape: the old Project Access or Service Provider Access rows go and the new ones arrive in the same transaction. A patch that names none of the three leaves the access alone. The e-mail is the invitation's and the status is derived, so neither can be patched. The primary administrator cannot be moved to another role or narrowed (409). A Service Provider's account changes its own provider's accounts alone, under `service-providers.service-provider-workspace`: an access names its own provider and a role is a provider's allowing no more than its own, or the seeded Driver (400 at the field), and its own account it does not move to another role (409).",
         module: accessModuleOf,
         action: "edit",
         params: IdParam,

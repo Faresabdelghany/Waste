@@ -78,7 +78,7 @@ import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CO
 import { command, create, get, listAll, put } from "../client"
 import { said, type Client, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { hasPrefix, isLocalRefusal, NAME_AWAITED, NAME_UNKNOWN, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
+import { isLocalRefusal, NAME_AWAITED, NAME_UNKNOWN, ofKind, statusLabel, typed, typedFlag, webIdOf } from "@/lib/records/fields"
 import { FLEET_AND_DEPOT_PICKS } from "./allocations"
 import { shownOn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
@@ -103,8 +103,7 @@ export function routesWindowFrom(now = new Date()): string {
   return from.toISOString().slice(0, 10)
 }
 
-// The modules a route's command changes the rows of too, spelled here: their own constants sit in files built on this one (live.ts, pickups.ts).
-const LIVE_KEY = moduleKeyOf(ROUTES_MODULE.workspaceId, "live")
+// The modules a route's command changes the rows of too, spelled here: their own constants sit in files built on this one (pickups.ts).
 /** The routes themselves: a move, a split or a merge changes another route than the one it is sent on, or makes one. */
 const ROUTES_KEY = moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
 const PICKUPS_KEY = moduleKeyOf(ROUTES_MODULE.workspaceId, "pickups")
@@ -138,7 +137,22 @@ const GROUP_PREFIX = "group"
 const PICKUP_PREFIX = "pickup"
 
 /** A route as a read may carry it: the list's and the detail's with the active Plan and the workload (O10 of #290), the live read's with the Plan alone; every read's with its places' names (#760), a command's `Route` without them. */
-type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift } & Partial<RoutePlaceNames>
+type RouteRead = Route & { activePlan?: RouteDetail["activePlan"]; workload?: RouteWorkload; shift?: RouteShift; optimiseFallback?: OptimiseAnswer["fallback"] } & Partial<RoutePlaceNames>
+
+/** Where a route Optimise answered keeps why its Plan is a measured baseline and not the optimiser's order (`OptimiseAnswer.fallback`): set by that answer alone, absent on every read. */
+export const ROUTE_OPTIMISE_FALLBACK_KEY = "optimiseFallback"
+
+/** What Optimise did, in the office's words: why the route was not optimised where the API fell back to its order as it stands, nothing where the optimiser took it. */
+export function optimiseFallbackSays(record: Pick<BusinessRecord, "submittedValues">): string | undefined {
+  switch (record.submittedValues?.[ROUTE_OPTIMISE_FALLBACK_KEY]) {
+    case "no-depot":
+      return "The route has no depot to order its stops from, so its open stops keep their order and are measured as they stand. Assign it a depot, then optimise it again."
+    case "too-many-stops":
+      return "The route has more open stops than one optimisation takes, so they keep their order and are measured as they stand. Split the route, then optimise each part."
+    default:
+      return undefined
+  }
+}
 
 /**
  * A planned place as the route names it (#760): the places module's row
@@ -234,6 +248,36 @@ export function assignTrailerOptions(options: readonly BusinessFormOption[], fle
   })
 }
 
+/**
+ * The drivers judged by the licence rule the API holds an assign to
+ * (`requireLicenceOn`): where the route ends up naming a vehicle — the one
+ * the form picks, else the planned one — a driver who may not take it, with
+ * the trailer where one is named, on the operating date is listed, disabled
+ * with the API's sentence, never offered for the API to refuse. Nothing is
+ * judged without a vehicle, a class on it or an operating date.
+ */
+export function licensedDriverOptions(options: readonly BusinessFormOption[], fleet: { vehicles: readonly BusinessRecord[]; drivers: readonly BusinessRecord[] }, route: Pick<BusinessRecord, "submittedValues">, values: BusinessFormValues): BusinessFormOption[] {
+  const chosen = (key: string) => (typeof values[key] === "string" && values[key] !== "" ? (values[key] as string) : typed(route, key))
+  const vehicle = fleet.vehicles.find((record) => record.id === chosen("vehicleId"))
+  const trailer = fleet.vehicles.find((record) => record.id === chosen("trailerId"))
+  const day = typed(route, "operatingDate")
+  const vehicleClass = vehicle === undefined ? undefined : licenceClassOfRecord(vehicle, "requiredLicenceClass")
+  if (vehicle === undefined || vehicleClass === undefined || day === undefined || !isIsoDate(day)) return [...options]
+  const trailerClass = trailer === undefined ? undefined : licenceClassOfRecord(trailer, "requiredLicenceClass")
+  const truck = { label: callsignOf(vehicle.name), requiredLicenceClass: vehicleClass }
+  const combination = combinationOf(truck, trailer === undefined || trailerClass === undefined ? null : { label: callsignOf(trailer.name), requiredLicenceClass: trailerClass })
+  const byId = new Map(fleet.drivers.map((record) => [record.id, record]))
+  return options.map((option) => {
+    const driver = byId.get(option.value)
+    if (driver === undefined) return option
+    const expiry = typed(driver, "licenceExpiry")
+    const licence = { licenceClass: licenceClassOfRecord(driver, "licenceClass") ?? null, licenceExpiry: expiry !== undefined && isIsoDate(expiry) ? expiry : null }
+    const refusal = licenceRefusal(licence, combination.requiredLicenceClass, day)
+    if (refusal === undefined) return option
+    return { ...option, label: `${option.label} — ${licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE)}`, disabled: true }
+  })
+}
+
 /** "3 stops", "1 stop", "2/3 stops" once any stop is decided: the map counts a route's stops off the first. */
 function stopsValue({ planned, total }: Route["progress"]): string {
   if (planned === total) return `${count(total, "stop")}`
@@ -273,12 +317,15 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const trailer = route.planned.trailerId === null ? undefined : callsignOf(nameVia(context, "vehicle", route.planned.trailerId))
   // The office's ad-hoc route (#111) names no scheme and no group.
   const scheme = route.routeSchemeId === null ? undefined : (context.resolve.byServerId(route.routeSchemeId, SCHEME_PREFIX) ?? schemeAsNamed(route.routeSchemeId, context.replacing))
-  // The route carries no area on the wire: it is filed under its scheme's, once the schemes are loaded (#177).
-  const area = scheme?.facts["Planning area"]
-  // The project and the scheme are named once the store holds them, and said nowhere before: a Service Provider's account reads
-  // neither (it works in no project and reads no scheme), and an id chip in its Routes table is no name.
+  // The route is filed under its scheme's area once the schemes are loaded (#177), else under the area's name its read carried:
+  // a Service Provider's account reads no scheme and no planning area, and its read names both its project and its area.
+  // A command's `Route` carries no names: the row it replaces keeps saying what it said.
+  const kept = (fact: string) => (route.projectName === undefined ? context.replacing?.facts[fact] : undefined)
+  const area = scheme?.facts["Planning area"] ?? route.planningAreaName ?? kept("Area")
+  // The project likewise: the store's row, else the read's name; an id chip in a provider's Routes table is no name.
+  const projectName = project.name ?? route.projectName ?? kept("Project")
   const facts: Record<string, string> = {
-    ...(project.name === undefined ? {} : { Project: project.name }),
+    ...(projectName === undefined ? {} : { Project: projectName }),
     ...(area === undefined ? {} : { Area: area }),
     // An ad-hoc route says whose it is where a generated one names its scheme.
     ...(route.routeSchemeId === null ? { Origin: MADE_BY_THE_OFFICE } : scheme === undefined ? {} : { "Route scheme": scheme.name }),
@@ -326,7 +373,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
   const reference = (prefix: string, serverId: string | null) => (serverId === null ? "" : webIdVia(context, prefix, serverId))
   return {
     name: route.label,
-    context: [project.name, area].filter(Boolean).join(" · "),
+    context: [projectName, area].filter(Boolean).join(" · "),
     status: statusLabel(route.status),
     owner: driver ?? "Unassigned",
     value: stopsValue(route.progress),
@@ -357,6 +404,7 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
       cancelReasonCode: route.cancelReasonCode ?? "",
       heldAt: route.heldAt ?? "",
       ...("activePlan" in route ? { [ROUTE_ACTIVE_PLAN_KEY]: JSON.stringify(route.activePlan ?? null) } : {}),
+      ...(route.optimiseFallback == null ? {} : { [ROUTE_OPTIMISE_FALLBACK_KEY]: route.optimiseFallback }),
     },
   }
 }
@@ -382,16 +430,16 @@ const NOTHING_TO_RESCHEDULE = "Nothing to reschedule: move the day it runs or it
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
-/** A command posted to its path on the route. The Live board reads the routes' rows, so every one touches it; a cancel closes the route's open stops too. */
-const onRoute = (path: string, verb: string, toBody?: RecordCommand<Route>["toBody"], touches: readonly string[] = [LIVE_KEY]): RecordCommand<Route> => ({
+/** A command posted to its path on the route, which answers the route; a cancel closes the route's open stops too. */
+const onRoute = (path: string, verb: string, toBody?: RecordCommand<Route>["toBody"], touches?: readonly string[]): RecordCommand<Route> => ({
   ...(toBody === undefined ? {} : { toBody }),
   run: (client, serverId, body) => command<RouteDetail>(client, `/routes/${serverId}/${path}`, body),
   refused: (record) => `${record.name} was not ${verb}`,
-  touches,
+  ...(touches === undefined ? {} : { touches }),
 })
 
-/** What a move, a split or a merge changes beside the route it is sent on: the other route, or the new one, the stops on both, the Live board, and a bulky booking whose stop moved. */
-const STOPS_MOVED = [ROUTES_KEY, PICKUPS_KEY, LIVE_KEY, BULKY_KEY]
+/** What a move, a split or a merge changes beside the route it is sent on: the other route, or the new one, the stops on both, and a bulky booking whose stop moved. */
+const STOPS_MOVED = [ROUTES_KEY, PICKUPS_KEY, BULKY_KEY]
 
 export const ROUTE_COMMANDS = {
   [ASSIGN_ROUTE]: onRoute("assign", "assigned", (input, record, context) => {
@@ -446,7 +494,7 @@ export const ROUTE_COMMANDS = {
       return reason === undefined ? refusal("reason", "Say why the route is cancelled") : { reasonCode, reason }
     },
     // A cancel skips the open stops, a bulky booking's among them, which books it again.
-    [PICKUPS_KEY, LIVE_KEY, BULKY_KEY],
+    [PICKUPS_KEY, BULKY_KEY],
   ),
   // A stop of the office's own (#111): a container, or an address with the fraction collected there. The API answers the stop; the route is read back for the row, its stops and its progress.
   [ADD_STOP]: {
@@ -456,32 +504,33 @@ export const ROUTE_COMMANDS = {
       return routeDetail(client, serverId)
     },
     refused: (record) => `No stop was added to ${record.name}`,
-    touches: [PICKUPS_KEY, LIVE_KEY, BULKY_KEY],
+    touches: [PICKUPS_KEY, BULKY_KEY],
   },
-  // A Plan over the route's open stops (O5 of #290): the API answers the Plan, calculating or re-activated, so the route is read back for its active Plan.
+  // A Plan over the route's open stops (O5 of #290): the API answers the Plan, calculating or re-activated, so the route is read back for its active Plan, with why the Plan is a baseline where the answer says.
   [OPTIMISE_ROUTE]: {
     run: async (client, serverId) => {
-      await command<OptimiseAnswer>(client, `/routes/${serverId}/optimise`)
-      return routeDetail(client, serverId)
+      const answer = await command<OptimiseAnswer>(client, `/routes/${serverId}/optimise`)
+      const read: RouteRead = { ...(await routeDetail(client, serverId)), optimiseFallback: answer.fallback }
+      return read
     },
     refused: (record) => `${record.name} was not optimised`,
-    touches: [PICKUPS_KEY, LIVE_KEY],
+    touches: [PICKUPS_KEY],
   },
   // Every open stop once, in the order they will be visited: the API makes it a manual Plan.
   [REORDER_ROUTE]: {
     toBody: (input, _record, context) => {
       const ids = Array.isArray(input.pickupIds) ? input.pickupIds.filter((id): id is string => typeof id === "string") : []
       if (ids.length === 0) return refusal("pickupIds", "Order the route's open stops")
-      const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: hasPrefix(PICKUP_PREFIX) }))
+      const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: ofKind(PICKUP_PREFIX, ["Pickup"]) }))
       if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Order the stops the API holds for this route")
       return { pickupIds: serverIds }
     },
     run: (client, serverId, body) => put<RouteDetail>(client, `/routes/${serverId}/pickup-order`, body),
     refused: (record) => `The stops of ${record.name} were not reordered`,
     // The stops list each one's sequence (#219), which the new order moves.
-    touches: [PICKUPS_KEY, LIVE_KEY],
+    touches: [PICKUPS_KEY],
   },
-  // Open stops onto another route (O23 of #290): the API answers this route, the stops gone; the other route, the stops and the Live board are read again.
+  // Open stops onto another route (O23 of #290): the API answers this route, the stops gone; the other route and the stops are read again.
   [MOVE_STOPS]: {
     toBody: (input, _record, context) => {
       const stops = movedStops(input, context)
@@ -523,7 +572,7 @@ export const ROUTE_COMMANDS = {
 function movedStops(input: Record<string, unknown>, context: MappingContext): { pickupIds: string[] } | ReturnType<typeof refusal> {
   const ids = Array.isArray(input.pickupIds) ? input.pickupIds.filter((id): id is string => typeof id === "string") : []
   if (ids.length === 0) return refusal("pickupIds", "Pick the stops to move")
-  const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: hasPrefix(PICKUP_PREFIX) }))
+  const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: ofKind(PICKUP_PREFIX, ["Pickup"]) }))
   if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Pick stops the API holds for this route")
   return { pickupIds: serverIds as string[] }
 }
@@ -531,7 +580,7 @@ function movedStops(input: Record<string, unknown>, context: MappingContext): { 
 function otherRouteOf(input: Record<string, unknown>, field: "toRouteId" | "routeId", context: MappingContext): string | ReturnType<typeof refusal> {
   const picked = said(input, field)
   if (picked === undefined) return refusal(field, "Pick the other route")
-  return referencedServerId(picked, ROUTE_PREFIX, context, { owns: hasPrefix(ROUTE_PREFIX) }) ?? refusal(field, "Pick a route the API holds")
+  return referencedServerId(picked, ROUTE_PREFIX, context, { owns: ofKind(ROUTE_PREFIX, ["Route"]) }) ?? refusal(field, "Pick a route the API holds")
 }
 
 const isOfficeStopService = (value: string): value is OfficeStopService => (OFFICE_STOP_SERVICES as readonly string[]).includes(value)
@@ -580,7 +629,7 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   // A bulky booking's collection (O11 of #290): the booking says the place, the fraction and, unless the form gives one, the note.
   if (at === STOP_AT_BULKY_BOOKING) {
     const picked = said(input, "bulkyBookingId")
-    const bulkyBookingId = picked === undefined ? undefined : referencedServerId(picked, "bulky-booking", context, { owns: hasPrefix("bulky-booking") })
+    const bulkyBookingId = picked === undefined ? undefined : referencedServerId(picked, "bulky-booking", context, { owns: ofKind("bulky-booking", ["Bulky booking"]) })
     if (bulkyBookingId === undefined) return refusal("bulkyBookingId", "Pick a bulky booking of the route's day")
     return { service: "bulky", bulkyBookingId, ...(note === undefined ? {} : { note }) }
   }
@@ -592,7 +641,7 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   if (service !== "empty" && at !== STOP_AT_CONTAINER) return refusal("stopAt", A_WORK_ORDER_OF_A_CONTAINER)
   // The ticket the stop is booked to answer (O3c of #290), where Book a stop names one.
   const ticketWebId = said(input, "ticketId")
-  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: hasPrefix("ticket") })
+  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: ofKind("ticket", ["Ticket"]) })
   if (ticketWebId !== undefined && ticketId === undefined) return refusal("ticketId", "Pick a ticket the API holds")
   const withNote = (body: Record<string, string>) => ({ ...(service === "empty" ? {} : { service }), ...body, ...(note === undefined ? {} : { note }), ...(ticketId === undefined ? {} : { ticketId }) })
   if (at === STOP_AT_CONTAINER) {
@@ -620,7 +669,7 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
 /** A clearance's body (M12 of #293): its ticket and the fraction it collects, each by server id, and the note; no place, which the ticket's point gives. */
 function clearanceBody(input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
   const ticketWebId = said(input, "ticketId")
-  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: hasPrefix("ticket") })
+  const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: ofKind("ticket", ["Ticket"]) })
   if (ticketId === undefined) return refusal("ticketId", "Book a clearance from its fly-tipping ticket")
   const fraction = said(input, "wasteFractionId")
   if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction the clearance collects")
@@ -724,14 +773,15 @@ function shiftMissWords(fit: ShiftFit): string {
  * read measured less its driver's break, plus the picked driver's. Nothing
  * is judged without a measured Plan, nor for a driver without a shift.
  */
-export function assignDriverOptions(options: readonly BusinessFormOption[], drivers: readonly BusinessRecord[], route: Pick<BusinessRecord, "submittedValues">, day: RouteShift | undefined): BusinessFormOption[] {
-  if (day === undefined || day.workSeconds === null) return [...options]
+export function assignDriverOptions(options: readonly BusinessFormOption[], drivers: readonly BusinessRecord[], route: Pick<BusinessRecord, "submittedValues">, day: RouteShift | undefined, crew?: { vehicles: readonly BusinessRecord[]; values: BusinessFormValues }): BusinessFormOption[] {
+  const licensed = crew === undefined ? [...options] : licensedDriverOptions(options, { vehicles: crew.vehicles, drivers }, route, crew.values)
+  if (day === undefined || day.workSeconds === null) return licensed
   const work = day.workSeconds - (day.shift?.breakMinutes ?? 0) * 60
   const plannedStart = typed(route, "plannedStartTime") ?? null
   const byId = new Map(drivers.map((driver) => [driver.id, driver]))
-  return options.map((option) => {
+  return licensed.map((option) => {
     const driver = byId.get(option.value)
-    const shift = driver === undefined ? null : shiftOf(driver)
+    const shift = driver === undefined || option.disabled === true ? null : shiftOf(driver)
     if (shift === null || isLocalRefusal(shift)) return option
     const startsAt = departureOf(plannedStart, shift) ?? shift.from
     const fit = shiftFit(shift, startsAt, work + (shift.breakMinutes ?? 0) * 60)

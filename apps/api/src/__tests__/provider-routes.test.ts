@@ -204,6 +204,22 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
       )
     })
 
+    test("each route Lars runs names its project and its planning area, names only: he still reads neither projects nor planning areas", async () => {
+      const his = await routePage(lars)
+      assert.ok(his.items.length > 0)
+      for (const item of his.items) assert.deepEqual([item.projectName, item.planningAreaName], [a.projects.copenhagen.name, "Centrum"], item.label)
+      const detail = RouteDetail.parse(await ok(await lars(`/routes/${ex.routes.ready.id}`)))
+      assert.deepEqual([detail.projectName, detail.planningAreaName], [a.projects.copenhagen.name, "Centrum"])
+      // The office reads the same names; its ad-hoc route, with no scheme, names no area, and the Harbor scheme names none either.
+      const office = await routePage(olivia)
+      assert.deepEqual(
+        [routes.adHoc.id, routes.harbor.id].map((id) => office.items.find((item) => item.id === id)?.planningAreaName),
+        [null, null],
+      )
+      assert.equal(office.items.find((item) => item.id === routes.harbor.id)?.projectName, a.projects.harbor.name)
+      for (const path of ["/projects", "/planning-areas"]) assert.equal((await lars(path)).status, 403, `${path} stays closed to a provider's account`)
+    })
+
     test("the list pages and filters inside the reach, and a project named from a provider's account is refused", async () => {
       const walked: string[] = []
       let cursor: string | null = null

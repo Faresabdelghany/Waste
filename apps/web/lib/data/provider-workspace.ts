@@ -10,8 +10,8 @@
 // tickets, raised about a route it runs, in that route's project. Fixture
 // mode keeps NordRen ApS, its fixture role and its fixture forms untouched.
 // The commands its account sends are lib/api/provider-commands.ts'.
-import { PROVIDER_ROLE_SCOPE } from "@waste/domain/access/system-roles"
-import { TICKET_KINDS, TICKET_PRIORITIES } from "@waste/domain/resolution/vocabulary"
+import { PROVIDER_ROLE_SCOPE, TEAM_DRIVER_ROLE_KEY } from "@waste/domain/access/system-roles"
+import { TICKET_PRIORITIES } from "@waste/domain/resolution/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 
@@ -19,7 +19,7 @@ import type { BusinessFormOption, BusinessFormSchema, BusinessFormValues } from 
 import type { BusinessRecord } from "./business-modules"
 import { mintedRecord } from "./containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "./routes"
-import { createTicketRecord, tokenOptions } from "./tickets"
+import { createTicketRecord, ticketKindOptions, tokenOptions } from "./tickets"
 
 /** Service Providers › Service Provider Workspace: a provider's own team, read and invited through `/users` (#291 C24). */
 export const TEAM_MODULE = moduleAt("service-providers.service-provider-workspace")
@@ -51,9 +51,18 @@ export const NOT_A_PROVIDER_ACCOUNT = "This workspace is a service provider's. Y
 export const isTeamMember = (record: Pick<BusinessRecord, "id" | "recordKind">): boolean =>
   record.recordKind === "User" || record.recordKind === "Service provider user" || record.id.startsWith("user-")
 
-/** A role a team may be given: a provider's (`PROVIDER_ROLE_SCOPE`), the only scope the API's team door gives. */
-export const isTeamRole = (record: Pick<BusinessRecord, "recordKind" | "submittedValues">): boolean =>
-  record.recordKind === "Role" && record.submittedValues?.scope === PROVIDER_ROLE_SCOPE
+/** The seeded Driver's web id (`roleWebIdOf` spells a system role by its key). */
+const TEAM_DRIVER_ROLE_ID = `role-${TEAM_DRIVER_ROLE_KEY}`
+
+/**
+ * A role a team may be given, as the API's team door gives it (`teamMayHold`):
+ * a provider's (`PROVIDER_ROLE_SCOPE`), or the seeded Driver, so a provider
+ * makes one of its own people a driver (providers-5) — never a custom role
+ * that only shares the Driver's name or scope.
+ */
+export const isTeamRole = (record: Pick<BusinessRecord, "id" | "recordKind" | "submittedValues">): boolean =>
+  record.recordKind === "Role" &&
+  (record.submittedValues?.scope === PROVIDER_ROLE_SCOPE || (record.id === TEAM_DRIVER_ROLE_ID && record.submittedValues?.system === true))
 
 export const teamRoleOptions = (records: readonly BusinessRecord[]): BusinessFormOption[] =>
   records.filter(isTeamRole).map((record) => ({ value: record.id, label: record.name }))
@@ -81,7 +90,7 @@ export function teamInviteForm(roles: readonly BusinessFormOption[]): BusinessFo
         fields: [
           { id: "fullName", label: "Full name", type: "text", required: true },
           { id: "email", label: "Email", type: "email", required: true, description: "The address the person signs in with. No e-mail is sent: the login is made with the same address." },
-          { id: "roleId", label: "Role", type: "select", required: true, options: [...roles], description: "A service provider's role, allowing nothing your own does not." },
+          { id: "roleId", label: "Role", type: "select", required: true, options: [...roles], description: "A service provider's role, allowing nothing your own does not, or Driver for a person who drives your routes in the Driver App." },
         ],
       },
     ],
@@ -123,7 +132,7 @@ export const PROVIDER_TICKET_FORM: BusinessFormSchema = {
       fields: [
         { id: "subject", label: "Subject", type: "text", required: true },
         { id: "description", label: "Description", type: "textarea", required: true, description: "What happened, or what is asked." },
-        { id: "kind", label: "Kind", type: "select", required: true, options: tokenOptions(TICKET_KINDS) },
+        { id: "kind", label: "Kind", type: "select", required: true, options: ticketKindOptions() },
         { id: "priority", label: "Priority", type: "select", defaultValue: "none", options: tokenOptions(TICKET_PRIORITIES) },
       ],
     },

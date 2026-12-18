@@ -27,11 +27,13 @@
 // A credit note is not credited, so it offers none. An invoice's details say
 // what its payments make of it — open, partially paid, paid or overdue — and
 // list the payments allocated to it (#291 C6).
+import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 import type { BillingRunCreate, BillingRunDetail, BillingRunPreview } from "@waste/contracts/billing"
 import type { Invoice, InvoiceDelivery, InvoiceDetail } from "@waste/contracts/invoices"
 import type { Payment } from "@waste/contracts/payments"
+import { COMPANY_WITHOUT_POSTAL_ADDRESS } from "@waste/domain/finance/invoice-addresses"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -44,7 +46,7 @@ import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ExplainPrice } from "@/components/waste/commands/pricing-surfaces"
 import { ReadRows } from "@/components/waste/commands/read-rows"
-import { useCommandRunner, useModuleReady, useOpenRecord, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { useCommandRunner, useModuleReady, useOpenRecord, useRecordsByServerId, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { moduleKeyOf } from "@/lib/modules/keys"
@@ -76,6 +78,8 @@ import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { dayIn } from "@/lib/format/clock"
 import { ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
 import { waitingSentence } from "@/lib/api/read-state"
+import { workspaceHref } from "@/lib/data/workspace-href"
+import { settingsHref } from "@/lib/modules/settings-panes"
 
 /** Add manual event: the office's entry, priced by the agreement's list or at a price of the person's own. */
 export function AddManualEventSurface({ label }: PrimarySurfaceProps) {
@@ -279,6 +283,8 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
                 )}
               </div>
             )}
+            {/* Held for a missing address: no invoice is issued without the seller's postal address and the payer's billing address; the run holds these payers' events, and the next run releases them once the address is filled in. */}
+            {preview.answer.addressHolds.length > 0 && <AddressHolds holds={preview.answer.addressHolds} customerName={customerName} />}
             <div className="space-y-1">
               <h4 className="text-xs font-medium text-muted-foreground">Excluded customers</h4>
               {preview.answer.exclusions.length === 0 ? (
@@ -305,6 +311,51 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
         </Dialog>
       )}
     </>
+  )
+}
+
+/**
+ * The payers a run would hold for want of an address, each with the API's
+ * sentence — which address, whose, and where it is filled in — and a link
+ * there: Settings › Finance & invoicing for the company's postal address,
+ * shown once whoever it holds, else the customer's own record.
+ */
+function AddressHolds({ holds, customerName }: { holds: BillingRunPreview["addressHolds"]; customerName: (serverId: string) => string }) {
+  const customerOf = useRecordsByServerId(CONTACTS_MODULE)
+  const sellers = holds.filter((hold) => hold.reason === COMPANY_WITHOUT_POSTAL_ADDRESS)
+  const buyers = holds.filter((hold) => hold.reason !== COMPANY_WITHOUT_POSTAL_ADDRESS)
+  return (
+    <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950" data-testid="preview-address-holds">
+      <h4 className="text-xs font-medium text-muted-foreground">Held for a missing address</h4>
+      {sellers.length > 0 && (
+        <p>
+          {sellers[0].reason}{" "}
+          <Link className="underline underline-offset-2" href={settingsHref("finance-invoicing")}>
+            Open Finance &amp; invoicing
+          </Link>{" "}
+          ({sellers.length} customer{sellers.length === 1 ? "" : "s"} held)
+        </p>
+      )}
+      {buyers.length > 0 && (
+        <ul className="space-y-1">
+          {buyers.map((hold) => {
+            const customer = customerOf(hold.customerId)
+            return (
+              <li key={hold.customerId}>
+                {customer === undefined ? (
+                  customerName(hold.customerId)
+                ) : (
+                  <Link className="underline underline-offset-2" href={workspaceHref(CONTACTS_MODULE, customer.id)}>
+                    {customer.name}
+                  </Link>
+                )}{" "}
+                · {hold.reason}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -413,6 +464,8 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
     }
   }
 
+  // A document never e-mailed — no delivery yet, as when its project mapped no template on issue — is sent, not sent again.
+  const neverSent = detail !== undefined && detail.delivery === null
   /** Sends the document to its payer again; the API refuses while the last one is still being sent, or where the project e-mails no such document. */
   const sendAgain = async () => {
     const serverId = detail?.id
@@ -422,7 +475,7 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
       const delivery = await resendInvoice(client, serverId)
       setVersion((current) => current + 1)
       void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
-      toast.success("Sending again", { description: `${record.name} is queued to ${delivery.recipient ?? "the payer"}.` })
+      toast.success(neverSent ? "Sending" : "Sending again", { description: `${record.name} is queued to ${delivery.recipient ?? "the payer"}.` })
     } catch (error) {
       toast.error(`${record.name} was not sent`, { description: problemSentence(problemOfError(error)) })
     } finally {
@@ -455,7 +508,7 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
           Download PDF
         </Button>
         <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || detail.delivery === "sending"} onClick={() => void sendAgain()}>
-          Send again
+          {neverSent ? "Send" : "Send again"}
         </Button>
         {isInvoice && (
           <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || record.status === "Credited"} onClick={() => void openCredit()}>

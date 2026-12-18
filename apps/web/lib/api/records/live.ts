@@ -1,109 +1,27 @@
-// The Live board on the prototype's records (Issue #179, slice 6 of #81):
-// the routes running or due today, as the rows of `route-studio.live`. The
-// wire shape is the contracts' `LiveRoute` (`@waste/contracts/routes`) — a
-// route with its open session and three readings of it: the latest point a
-// proof carried, when the device was last seen, whether it is paused — read
-// from `GET /routes/live` (every active route, whatever its day, and every
-// ready one due today on its project's clock); a route's sessions are read
-// from `GET /sessions` (apps/api/src/routes/live.ts).
-//
-// Read-only. The driver's device moves a live route, and what the office may
-// do to one — reassign it, cancel it — is the route's own command, in the
-// Routes module: a live row is its route under the route's own web id, so a
-// link from the board lands on the route's details. The row is the route's
-// record (routes.ts) with the board's readings on top: the actual assignment
-// the session went out with, or the planned one before a session, the
-// progress as a percentage the table's circle reads, and the position as a
-// person reads it. Since O8 of #290 the position is the open session's newest
-// one the Driver App recorded, a proof's point only where there is none yet;
-// the row tells the next stop's estimate and the trip's expected end; and a
-// route's details read its track and its estimates per stop
-// (`routeTrack`, `routeEtas`, `GET /routes/:id/positions` and `/eta`).
+// A route's live readings (O8 of #290), as its page shows them under the
+// grant `route-studio.live`: the track its open session's Driver App
+// recorded and the times its stops are expected at, read from the route
+// itself (`GET /routes/:id/positions` and `/eta`, apps/api/src/routes/
+// positions.ts), and the cadence a route not yet done is read again on while
+// its page is watched. The Live Operations board that once listed the
+// running routes is gone from Route Studio; a route's page is where they are
+// watched.
 import type { RouteEta, RouteTrack } from "@waste/contracts/positions"
-import type { LiveRoute } from "@waste/contracts/routes"
-import type { Session } from "@waste/contracts/sessions"
 
-import { moduleAt } from "@/lib/modules/keys"
+import { get } from "../client"
+import type { Client } from "./adapter"
 
-import { get, listAll } from "../client"
-import { type Client, type MappingContext, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
-import { ofKind, typed } from "@/lib/records/fields"
-import { shownOn, timeOn } from "@/lib/format/clock"
-import { assignmentOf, toRouteRecord } from "./routes"
-
-export const LIVE_MODULE = moduleAt("route-studio.live")
-
-export const LIVE_BOARD_REFRESH_MS = 30_000
+export const LIVE_REFRESH_MS = 30_000
 
 /**
- * Reads the board again every 30 s while it is watched — the store's
- * `refreshModule`, #213's re-read exposed — on one interval; the stop it
- * answers clears it when the board is left. The load that showed the board
- * is its first read.
+ * Reads again every 30 s while a route is watched — the store's
+ * `refreshRecord` and the page's own reads, #213's re-read exposed — on one
+ * interval; the stop it answers clears it when the page is left. The load
+ * that showed the page is its first read.
  */
-export function whileWatched(read: () => void, every = LIVE_BOARD_REFRESH_MS): () => void {
+export function whileWatched(read: () => void, every = LIVE_REFRESH_MS): () => void {
   const timer = setInterval(read, every)
   return () => clearInterval(timer)
-}
-
-const ROUTE_PREFIX = "route"
-
-function freshnessOf(instant: string, now: Date): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(instant).getTime()) / 60_000))
-  if (minutes < 1) return "Just now"
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`
-  const hours = Math.floor(minutes / 60)
-  return `${hours} hour${hours === 1 ? "" : "s"} ago`
-}
-
-export function toLiveRecord(live: LiveRoute, context: MappingContext): RecordFields {
-  const route = toRouteRecord(live, context)
-  const project = context.resolve.byServerId(live.projectId)
-  const timezone = project === undefined ? undefined : typed(project, "timezone")
-  const planned = assignmentOf(context, live.planned)
-  const actual = live.session === null ? undefined : assignmentOf(context, live.session)
-  const { total, planned: open } = live.progress
-  const point = live.lastPosition?.location ?? live.lastLocation
-  const now = context.now ?? new Date()
-  const facts: Record<string, string> = {
-    ...route.facts,
-    "Planned assignment": planned ?? "Unassigned",
-    "Actual assignment": actual ?? "Not started",
-    // A point is [longitude, latitude] on the wire; a person reads latitude first.
-    "Last position": point === null ? "No position yet" : `${point.coordinates[1].toFixed(5)}, ${point.coordinates[0].toFixed(5)}`,
-    "Position freshness": live.lastPosition !== null ? freshnessOf(live.lastPosition.at, now) : live.lastSeenAt === null ? "No session" : freshnessOf(live.lastSeenAt, now),
-  }
-  if (live.lastPosition !== null) facts["Position recorded"] = shownOn(live.lastPosition.at, timezone)
-  if (live.eta !== null) {
-    facts["Next stop expected"] = live.eta.nextAt === null ? "No stop to come" : timeOn(live.eta.nextAt, timezone)
-    if (live.eta.finishAt !== null) facts["Expected finish"] = timeOn(live.eta.finishAt, timezone)
-  }
-  if (live.lastSeenAt !== null) facts["Last seen"] = shownOn(live.lastSeenAt, timezone)
-  if (live.session !== null) {
-    facts["Session started"] = shownOn(live.session.startedAt, timezone)
-    facts.Device = live.session.deviceId
-  }
-  return {
-    ...route,
-    context: actual ?? planned ?? "Unassigned",
-    status: live.paused ? "Paused" : route.status,
-    value: `${Math.round(live.progress.fraction * 100)}% · ${total - open}/${total} stops`,
-    facts,
-    recordKind: "Active route",
-    submittedValues: {
-      ...route.submittedValues,
-      sessionId: live.session?.id ?? "",
-      latitude: point === null ? "" : String(point.coordinates[1]),
-      longitude: point === null ? "" : String(point.coordinates[0]),
-      lastSeenAt: live.lastSeenAt ?? "",
-      paused: live.paused ? "true" : "false",
-    },
-  }
-}
-
-/** A route's sessions, oldest first: every time a driver started it, and how it went. */
-export function routeSessions(client: Client, routeServerId: string): Promise<Session[]> {
-  return listAll<Session>(client, "/sessions", { routeId: routeServerId })
 }
 
 /** A route's track: its open session's positions in order, else its latest session's, as one row for the details' read. */
@@ -137,22 +55,3 @@ export function trackPath(points: readonly { location: { coordinates: readonly [
     })
     .join(" ")
 }
-
-const READ_ONLY = "The Live board reads what the driver's device reports; a route is moved by its commands in Routes"
-
-export const liveRouteAdapter: ResourceAdapter<LiveRoute> = {
-  prefix: ROUTE_PREFIX,
-  owns: ofKind(ROUTE_PREFIX, ["Active route"]),
-  statuses: undefined,
-  list: (client) => listAll<LiveRoute>(client, "/routes/live"),
-  toRecord: toLiveRecord,
-  kept: { path: "", message: READ_ONLY },
-}
-
-/** Route Studio › Live Operations: the routes running or due today. */
-export const liveModule = {
-  ...LIVE_MODULE,
-  resources: [liveRouteAdapter],
-} satisfies ServerModule
-
-export type { Client }

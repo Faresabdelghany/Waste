@@ -257,7 +257,7 @@ describe("a pickup", () => {
   })
 
   test("says its container's type and its route's planned driver, which the scheme's Stops tab reads (#676)", () => {
-    const mads: Driver = { id: "01a0d2a4-a280-7015-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
+    const mads: Driver = { id: "01a0d2a4-a280-7015-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, homeDepotName: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
     const madsRecord = recordFrom(driverAdapter, mads, noResolve(resolverOver(before)))
     const withDrivers: ServerRecordsState = new Map([...before, ["fleet.drivers", loaded({ records: [madsRecord], serverIds: serverIdsOf([madsRecord], [mads.id]) }, 1)]])
     const driven = recordFrom(routeAdapter, { ...route, planned: { ...route.planned, driverId: mads.id } }, noResolve(resolverOver(withDrivers)))
@@ -341,7 +341,7 @@ describe("the pickup's commands", () => {
   const detail = (pickup: Pickup, proofs: ProofOfService[] = []): PickupDetail => ({ ...pickup, proofs })
 
   test("each names the route's modules too (`touches`): a stop removed or corrected moves its route's progress, on the Routes table and the Live board, and where a bulky booking stands (O11 of #290)", () => {
-    for (const [name, command] of Object.entries(pickupAdapter.commands ?? {})) assert.deepEqual(command.touches, ["route-studio.routes", "route-studio.live", "operate.bulky-bookings"], name)
+    for (const [name, command] of Object.entries(pickupAdapter.commands ?? {})) assert.deepEqual(command.touches, ["route-studio.routes", "operate.bulky-bookings"], name)
   })
 
   test("remove carries its reason; without one it is refused here", async () => {

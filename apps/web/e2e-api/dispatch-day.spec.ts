@@ -37,6 +37,15 @@ function saturdayAfter(day: string): string {
   return next
 }
 
+/** The first Saturday after the day that is no holiday on the project's calendar (`/me`'s project, its holiday list): a holiday Saturday is refused as the holiday, which the domain names before the weekend. */
+async function weekendSaturdayAfter(api: APIRequestContext, route: Pick<ApiRoute, "projectId" | "operatingDate">): Promise<string> {
+  const me = (await (await api.get("/me")).json()) as { projects: { id: string; holidayList: { holidays: { day: string }[] } | null }[] }
+  const holidays = new Set(me.projects.find((project) => project.id === route.projectId)?.holidayList?.holidays.map((holiday) => holiday.day) ?? [])
+  let saturday = saturdayAfter(route.operatingDate)
+  while (holidays.has(saturday)) saturday = saturdayAfter(saturday)
+  return saturday
+}
+
 async function routeOfDay(api: APIRequestContext, name: string, day: string): Promise<ApiRoute> {
   const scheme = await createScheme(api, name, { serviceDays: [weekdayOf(day)], validFrom: day })
   await generate(api, scheme.id, { from: day, to: day })
@@ -137,7 +146,7 @@ test("a reschedule onto the project's weekend is refused in the domain's sentenc
   test.setTimeout(150_000)
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Calendar"), 7)
   const [route] = routes
-  const saturday = saturdayAfter(route.operatingDate)
+  const saturday = await weekendSaturdayAfter(api, route)
   const provider = (await listAll<{ id: string; legalName: string }>(api, "/service-providers")).find((row) => row.legalName === "NordRen ApS")
   expect(provider, "the seed holds NordRen ApS").toBeTruthy()
   const details = await openRoute(page, route)

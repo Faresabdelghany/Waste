@@ -10,7 +10,6 @@ import { RecordUnloadSurface } from "@/components/waste/commands/provider-money-
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { PRICE_ROWS_MODULE } from "@/lib/data/commercial"
 import { SETTLEMENTS_MODULE } from "@/lib/data/provider-money"
-import { SITE_VISITS_MODULE } from "@/lib/data/site-visits"
 import type { Action } from "@waste/domain/access/modules"
 import { emptyBusinessFilters } from "@/lib/prototype/business-filters"
 
@@ -115,7 +114,6 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.equal(primaryGranted(routes, ROUTES_MODULE, [view("route-studio.routes"), edit("route-studio.pickups")]), true, "Balance day: /routes/balance, the stops' edit")
     assert.equal(primaryGranted(routes, ROUTES_MODULE, [view("route-studio.routes"), view("route-studio.pickups")]), false)
     assert.equal(primaryGranted(COMMAND_SURFACES["commercial.price-rows"], PRICE_ROWS_MODULE, [view("commercial.price-rows")]), true, "Explain price: GET /price-lists/:id/resolve, the price rows' view")
-    assert.equal(primaryGranted(COMMAND_SURFACES["operate.site-visits"], SITE_VISITS_MODULE, [view("operate.site-visits")]), true, "Likely trades: GET /site-visits/frequent, the visits' view")
     assert.equal(primaryGranted(COMMAND_SURFACES["commercial.settlements"], SETTLEMENTS_MODULE, [edit("commercial.settlements")]), false, "a surface naming no actions stands on the create grant")
     assert.equal(primaryGranted(undefined, ROUTES_MODULE, null), true, "nothing holds the account back")
     const actions = (surface: CommandSurface) => surface.primaryActions?.map(({ module, action }) => `${moduleKeyOf(module.workspaceId, module.moduleId)}:${action}`)

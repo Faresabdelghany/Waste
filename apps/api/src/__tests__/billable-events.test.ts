@@ -11,6 +11,7 @@ import { withCompany } from "@waste/db/tenant"
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
 import { OVERRIDE_WITH_A_REASON } from "@waste/domain/finance/billable-events"
 import type { BillableEventStatus } from "@waste/domain/finance/vocabulary"
+import { unbillableProduct } from "@waste/domain/registry/catalogue"
 import { and, eq } from "drizzle-orm"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 
@@ -196,7 +197,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
       assert.deepEqual(owned.errors?.map((error) => error.path), ["status"])
 
       const unoffered = await refused(await olivia("/billable-events", { method: "POST", body: manual({ productId: fx.products.inactive.id }) }), 409)
-      assert.equal(unoffered.detail, "The product is inactive; only an active product can be subscribed to")
+      assert.equal(unoffered.detail, unbillableProduct("inactive"))
 
       await refused(await ungranted("/billable-events", { method: "POST", body: manual() }), 403)
     })
@@ -250,7 +251,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
       const foreign = await refused(await command(ticket.id, "reprice", { productId: fx.products.harborBulky.id }), 400)
       assert.deepEqual(foreign.errors, [{ path: "productId", message: "Not a product of this project" }])
       const unoffered = await refused(await command(ticket.id, "reprice", { productId: fx.products.inactive.id }), 409)
-      assert.equal(unoffered.detail, "The product is inactive; only an active product can be subscribed to")
+      assert.equal(unoffered.detail, unbillableProduct("inactive"))
 
       const priced = await commanded(ticket.id, "reprice", { productId: fx.products.residual.id })
       assert.deepEqual([priced.status, priced.productId, priced.unitPriceMinor, priced.netMinor, priced.vatMinor, priced.priceListRowId, priced.kind], ["ready", fx.products.residual.id, 10_000, 10_000, 2_500, fx.rows.residualHousing.id, "ticket"])

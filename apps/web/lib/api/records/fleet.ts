@@ -70,6 +70,7 @@ import {
   depotServerIdOf,
   fractionServerIdsOf,
   patchStatusOf,
+  namedBy,
   namesOf,
   projectMoved,
   projectServerIdOf,
@@ -80,6 +81,7 @@ import {
   requiredText,
   sameSet,
   tokenOf,
+  unheldServerId,
   withStatus,
 } from "./places"
 
@@ -90,6 +92,25 @@ const A_LICENCE_CLASS = `A licence class is ${LICENCE_CLASSES.map(displayLicence
 
 /** The typed key the vehicle record keeps its compartments under as the editor's drafts, each one's fractions by web id. */
 export const COMPARTMENT_DRAFTS_KEY = "compartmentDrafts"
+
+/**
+ * The typed key a vehicle record keeps its fractions' names under, by web id,
+ * as the read names them (#700): a Service Provider's account reads no master
+ * data, so its surfaces name a fraction from here, never by its web id.
+ */
+export const COMPARTMENT_FRACTION_NAMES_KEY = "compartmentFractionNames"
+
+/** The names a vehicle record carries for its fractions, by web id; none for a record that carries none. */
+export function compartmentFractionNamesOf(record: Pick<BusinessRecord, "submittedValues">): Readonly<Record<string, string>> {
+  const raw = typed(record, COMPARTMENT_FRACTION_NAMES_KEY)
+  if (raw === undefined) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
 
 /** The command that puts a vehicle's compartments whole (O7 of #290). */
 export const SET_COMPARTMENTS = "set-compartments"
@@ -196,6 +217,9 @@ function litresOf(record: BusinessRecord): number | undefined | LocalRefusal {
 function vehicleTypeServerIdOf(record: BusinessRecord, context: MappingContext): string | LocalRefusal {
   const webId = typed(record, "vehicleType")
   const serverId = webId === undefined ? undefined : context.resolve.serverIdOf(webId)
+  // A type the store does not hold, picked by name from the fleet options (a provider's form, which reads no master data), is its id.
+  const unheld = webId !== undefined && serverId === undefined ? unheldServerId(webId, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix) : undefined
+  if (unheld !== undefined) return unheld
   const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
   if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "vehicle-type") return refusal("vehicleType", "Pick a vehicle type the API holds")
   return serverId
@@ -205,6 +229,76 @@ function vehicleTypeServerIdOf(record: BusinessRecord, context: MappingContext):
 const telematicsOf = (record: BusinessRecord) => typed(record, "gpsDeviceId")
 
 const FRACTIONS_KEY = "wasteFractionIds"
+
+/** The most compartments a refusal is labelled for; a path past it is told in words. */
+const LABELLED_COMPARTMENTS = 32
+
+/** "Compartment 3 payload (kg)": each compartment's paths, wire and editor alike, by the compartments editor's own words. */
+const COMPARTMENT_LABELS: Readonly<Record<string, string>> = {
+  compartments: "Compartments",
+  ...Object.fromEntries(
+    Array.from({ length: LABELLED_COMPARTMENTS }, (_, index) =>
+      Object.entries({ name: "name", capacityKg: "payload (kg)", volumeLitres: "volume (L)", wasteFractionIds: "waste fractions" }).map(([field, words]) => [`compartments.${index}.${field}`, `Compartment ${index + 1} ${words}`]),
+    ).flat(),
+  ),
+}
+
+/** A vehicle's paths a refusal may name, the form's field ids and the wire's members, by the vehicle form's labels. */
+const VEHICLE_LABELS: Readonly<Record<string, string>> = {
+  registrationNumber: "Registration or fleet number",
+  registration: "Registration or fleet number",
+  assetReference: "Asset reference",
+  callsign: "Asset reference",
+  resourceKind: "Resource kind",
+  kind: "Resource kind",
+  vehicleType: "Vehicle or trailer type",
+  vehicleTypeId: "Vehicle or trailer type",
+  ownershipType: "Ownership",
+  ownership: "Ownership",
+  serviceProviderId: "Owning service provider",
+  status: "Status",
+  capacity: "Rated capacity",
+  capacityKg: "Rated capacity",
+  requiredLicenceClass: "Required licence class",
+  volumeCapacity: "Volume capacity",
+  [FRACTIONS_KEY]: "Compatible waste fractions",
+  projectId: "Project access",
+  homeDepotId: "Home depot",
+  gpsDeviceId: "Telematics device reference",
+  telematicsDeviceId: "Telematics device reference",
+  fuelOrEnergyType: "Fuel or energy type",
+  fuel: "Fuel or energy type",
+  ...COMPARTMENT_LABELS,
+}
+
+/** A driver's paths a refusal may name, the form's field ids and the wire's members, by the driver form's labels. */
+const DRIVER_LABELS: Readonly<Record<string, string>> = {
+  driverName: "Driver name",
+  name: "Driver name",
+  workforceReference: "Workforce reference",
+  employmentType: "Employment type",
+  employment: "Employment type",
+  serviceProviderId: "Owning service provider",
+  projectId: "Project access",
+  homeDepotId: "Home depot",
+  licenceNumber: "Driving licence reference",
+  licenceClass: "Licence class",
+  licenceExpiry: "Licence expiry",
+  linkedUserId: "Linked user account",
+  userAccountId: "Linked user account",
+  status: "Status",
+  shiftStart: "Shift starts",
+  "shift.from": "Shift starts",
+  shiftEnd: "Shift ends",
+  "shift.to": "Shift ends",
+  breakMinutes: "Break (minutes)",
+  "shift.breakMinutes": "Break (minutes)",
+  breakWindowStart: "Break from",
+  "shift.breakWindow.from": "Break from",
+  breakWindowEnd: "Break until",
+  "shift.breakWindow.to": "Break until",
+  "shift.breakWindow": "Break from",
+}
 
 /**
  * The compartments an edit puts, or nothing when neither the fractions nor
@@ -238,6 +332,7 @@ type VehicleWrite = {
 
 export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
   prefix: "vehicle",
+  labels: VEHICLE_LABELS,
   auditTable: "vehicle",
   // A fixture trailer's id carries `trailer-`; a server row is `vehicle-<uuid>` whatever its kind, its kind on the typed `resourceKind`.
   owns: (record) => ofKind("vehicle", ["Vehicle or trailer"])(record) || hasPrefix("trailer")(record),
@@ -247,17 +342,15 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
   toRecord: (vehicle, context) => {
     const project = referenced(context, "project", vehicle.projectId)
     const provider = vehicle.serviceProviderId === null ? undefined : referenced(context, "service-provider", vehicle.serviceProviderId)
-    const type = referenced(context, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix, vehicle.vehicleTypeId)
-    const depot = vehicle.homeDepotId === null ? undefined : referenced(context, "depot", vehicle.homeDepotId)
+    // The type's and the depot's names ride on the read for an account that reads neither (a Service Provider's).
+    const type = namedBy(referenced(context, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix, vehicle.vehicleTypeId), vehicle.vehicleTypeName)
+    const depot = vehicle.homeDepotId === null ? undefined : namedBy(referenced(context, "depot", vehicle.homeDepotId), vehicle.homeDepotName)
     const fractionIds = [...new Set(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds))]
     // The read names each fraction beside its id (#700): what the store does not hold — a Service Provider's account reads no master data — is named by it, never by an id chip.
     const wireNames = new Map(vehicle.compartments.flatMap((compartment) => compartment.wasteFractionIds.map((id, index) => [id, compartment.wasteFractionNames?.[index]] as const)))
-    const fractions = fractionIds.map((id) => {
-      const found = referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id)
-      return { ...found, name: found.name ?? wireNames.get(id) }
-    })
+    const fractions = fractionIds.map((id) => namedBy(referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id), wireNames.get(id)))
     const fractionNames = new Map(fractionIds.map((id, index) => [id, fractions[index].label]))
-    const fractionName = (id: string) => fractionNames.get(id) ?? id
+    const fractionName = (id: string) => fractionNames.get(id) ?? "—"
     const fractionList = namesOf(fractions)
     const capacity = vehicle.capacityKg === null ? undefined : tonnes(vehicle.capacityKg)
     const typeName = type.name ?? "Vehicle"
@@ -305,6 +398,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
         gpsDeviceId: vehicle.telematicsDeviceId ?? "",
         fuelOrEnergyType: vehicle.fuel ?? "",
         [COMPARTMENTS_KEY]: JSON.stringify(vehicle.compartments.map(kept)),
+        [COMPARTMENT_FRACTION_NAMES_KEY]: JSON.stringify(Object.fromEntries(fractions.flatMap((fraction) => (fraction.name === undefined ? [] : [[fraction.webId, fraction.name]])))),
         [COMPARTMENT_DRAFTS_KEY]: JSON.stringify(
           vehicle.compartments.map(
             (compartment): CompartmentDraft => ({
@@ -434,6 +528,7 @@ export const vehicleAdapter: ResourceAdapter<Vehicle, unknown, VehicleWrite> = {
       toBody: compartmentsSetBody,
       run: (client, serverId, body) => put<Vehicle>(client, `/vehicles/${serverId}/compartments`, body),
       refused: (record) => `The compartments of ${record.name} were not saved`,
+      labels: COMPARTMENT_LABELS,
     },
   },
   // When it is out of use (O6 of #290): periods of its own, recorded and removed from its details; and its maintenance plans and orders (O20 of #290).
@@ -482,6 +577,7 @@ function expiryOf(record: BusinessRecord): string | null | LocalRefusal {
 
 export const driverAdapter: ResourceAdapter<Driver> = {
   prefix: "driver",
+  labels: DRIVER_LABELS,
   auditTable: "driver",
   owns: ofKind("driver", ["Driver workforce profile"]),
   statuses: DRIVER_STATUSES,
@@ -490,7 +586,7 @@ export const driverAdapter: ResourceAdapter<Driver> = {
   toRecord: (driver, context) => {
     const project = referenced(context, "project", driver.projectId)
     const provider = driver.serviceProviderId === null ? undefined : referenced(context, "service-provider", driver.serviceProviderId)
-    const depot = driver.homeDepotId === null ? undefined : referenced(context, "depot", driver.homeDepotId)
+    const depot = driver.homeDepotId === null ? undefined : namedBy(referenced(context, "depot", driver.homeDepotId), driver.homeDepotName)
     const account = driver.userAccountId === null ? undefined : referenced(context, "user", driver.userAccountId)
     const employer = provider?.name ?? "Company"
     const facts: Record<string, string> = {

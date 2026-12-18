@@ -65,7 +65,7 @@ import type { PricedAmounts } from "@waste/domain/finance/pricing"
 import type { BillableEventStatus, BlockReason } from "@waste/domain/finance/vocabulary"
 import type { ProductStatus } from "@waste/domain/registry/vocabulary"
 import { fitsInt4, INT4_MAX } from "@waste/domain/requests"
-import { refuseUnofferedProduct, unofferedProduct } from "@waste/domain/registry/catalogue"
+import { refuseUnbillableProduct, unbillableProduct } from "@waste/domain/registry/catalogue"
 import { and, eq, exists, gte, lte, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { priceWindowLine, windowLinesOf } from "@waste/db/commands/window-prices"
@@ -135,7 +135,7 @@ export const AMOUNT_TOO_LARGE = `The amount comes to more than ${INT4_MAX} minor
 /**
  * A product a job is charged at, as a reprice's body names it (M14 of #293):
  * a product of the project (400) sold by the job (400). Answers its status,
- * which the caller gates with `refuseUnofferedProduct` once every 400 is asked.
+ * which the caller gates with `refuseUnbillableProduct` once every 400 is asked.
  */
 async function requireJobProduct(tx: Tx, scope: Scope, id: string): Promise<ProductStatus> {
   const [found] = await tx
@@ -267,7 +267,7 @@ export function billableEventRoutes(deps: RouteDeps) {
         summary: "Enter a billable event by hand",
         description:
           "The office's manual event, in a project the caller works in (400 at `projectId` otherwise): a `manual` event under an agreement of the project (400 at `agreementId`, `Not an agreement of this project`) for a product of the project (400 at `productId`, `Not a product of this project`) that is offered — a draft or inactive product is refused (409, `" +
-          unofferedProduct("inactive") +
+          unbillableProduct("inactive") +
           "`) — with a `quantity` in the product's unit, the `serviceDate` it is priced and billed on, and a `note`. Priced by the resolver unless the body prices it: the list the agreement is priced under and in force on the day (its own, else the project's default), the row that wins under the agreement's customer's kind and the negotiated rows for that customer, the product's VAT rate — or blocked with the reason that stood in the way (`agreement-draft`, `no-price-list`, `no-price-row`, `no-vat-rate`), a fact to keep and reprice once mended. With `unitPriceMinor` and `overrideReason` — the pair, neither without the other (400 at `overrideReason`) — the person's price stands with no row, in the agreement's currency at the product's rate; a draft agreement (409, `The agreement is a draft; an event priced by hand needs a signed agreement`) or a product with no VAT rate (409, `The product has no VAT rate; an event priced by hand needs the product's rate — set it first`) refuses it, since a blocked row carries no price and the person's word would be lost. The status, the links, the origin and the stamps are the server's. Nothing is published.",
         module: MODULE,
         action: "create",
@@ -289,7 +289,7 @@ export function billableEventRoutes(deps: RouteDeps) {
         const productStatus = await requireProduct(tx, scope, body.productId)
         // A hand price's amount is the body's alone: its 400 comes before every 409.
         if (body.unitPriceMinor !== undefined && !fitsInt4(body.unitPriceMinor * body.quantity)) throw invalidRequest("body", [{ path: "quantity", message: AMOUNT_TOO_LARGE }])
-        refuseUnofferedProduct(productStatus)
+        refuseUnbillableProduct(productStatus)
         let price: PricedAmounts | null
         let blockReason: BlockReason | null
         if (body.unitPriceMinor !== undefined) {
@@ -373,7 +373,7 @@ export function billableEventRoutes(deps: RouteDeps) {
         if (body.productId !== undefined && current.kind !== "ticket" && current.kind !== "job") throw invalidRequest("body", [{ path: "productId", message: ONLY_A_TICKET_OR_A_JOB_TAKES_A_PRODUCT }])
         const scope: Scope = { companyId: principal.companyId, projectId: current.projectId }
         // A product the body names is a new reference: held to the project (400), then to being offered (409). The stored one is no new reference.
-        if (body.productId !== undefined) refuseUnofferedProduct(current.kind === "job" ? await requireJobProduct(tx, scope, body.productId) : await requireTicketWorkProduct(tx, scope, body.productId))
+        if (body.productId !== undefined) refuseUnbillableProduct(current.kind === "job" ? await requireJobProduct(tx, scope, body.productId) : await requireTicketWorkProduct(tx, scope, body.productId))
         const productId = body.productId ?? current.productId
         // Nothing to price under, or nothing to price: the block stands as it is.
         if (current.agreementId === null) return c.json(eventOf(current))

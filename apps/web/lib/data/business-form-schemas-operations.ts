@@ -6,9 +6,11 @@ import {
 import { moduleAt } from "@/lib/modules/keys"
 import { LICENCE_CLASSES } from "@/lib/prototype/route-schemes/fleet-profiles"
 import { CONTAINER_TYPE_VOCABULARY } from "@/lib/prototype/route-schemes/matching"
-import { SCHEME_SERVICE_TYPES, allowedContainerTypes } from "@/lib/prototype/route-schemes/scope"
+import { SCHEME_SERVICE_TYPES, allowedContainerTypes, containerTypeAllowed } from "@/lib/prototype/route-schemes/scope"
 
-import type { BusinessFormOption, BusinessFormSchema } from "@/lib/data/business-form-types"
+import type { BusinessRecord } from "@/lib/data/business-modules"
+import type { BusinessFormField, BusinessFormOption, BusinessFormSchema } from "@/lib/data/business-form-types"
+import { masterDataKindOf, type MasterDataKind } from "@/lib/data/master-data-kinds"
 import { INSPECTION_FORM } from "@/lib/data/inspections"
 import { RIGHT_SIZING_SCHEMA } from "@/lib/data/right-sizing"
 import { FUEL_TYPE_OPTIONS, VEHICLE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
@@ -64,6 +66,38 @@ const CONTAINER_TYPES_BY_SERVICE_TYPE: Readonly<Record<string, readonly Business
   )
 
 /**
+ * The quick scheme form on the API: its waste fraction, container types and
+ * vehicle type offered from the company's master data by name, the names a
+ * rule is written in (lib/api/records/route-schemes.ts resolves them), in
+ * place of the demo's lists. The container types still follow the service
+ * type through containerTypeAllowed, which restricts only the demo's names.
+ */
+export function quickSchemeFormOnApi(schema: BusinessFormSchema, master: readonly BusinessRecord[]): BusinessFormSchema {
+  const namesOf = (kind: MasterDataKind) => master.filter((record) => masterDataKindOf(record) === kind).map((record) => labelOption(record.name))
+  const containerTypes = namesOf("container-type")
+  const overrides: Readonly<Record<string, Partial<BusinessFormField>>> = {
+    wasteFraction: { options: namesOf("waste-fraction") },
+    matchContainerTypes: {
+      options: containerTypes,
+      optionsBy: {
+        fieldId: "serviceType",
+        options: Object.fromEntries(
+          SCHEME_SERVICE_TYPES.map((serviceType) => [serviceType, containerTypes.filter((option) => containerTypeAllowed(option.value, serviceType))]),
+        ),
+      },
+    },
+    matchVehicleType: { options: namesOf("vehicle-type") },
+  }
+  return {
+    ...schema,
+    sections: schema.sections.map((section) => ({
+      ...section,
+      fields: section.fields.map((field) => (overrides[field.id] ? { ...field, ...overrides[field.id] } : field)),
+    })),
+  }
+}
+
+/**
  * Operate, Plan, and Fleet form contracts.
  *
  * These schemas deliberately separate entity creation from domain actions:
@@ -72,16 +106,6 @@ const CONTAINER_TYPES_BY_SERVICE_TYPE: Readonly<Record<string, readonly Business
  * corrections append evidence instead of rewriting operational history.
  */
 export const operationsBusinessFormSchemas = [
-  {
-    key: "route-studio.live",
-    mode: "disabled",
-    recordKind: "Dispatch action",
-    title: "Live Operations is a monitoring view",
-    description:
-      "Active routes, vehicle freshness, current stops, and exceptions are monitored here. Route state changes are applied on the live Route record itself.",
-    submitLabel: "Open live route",
-    sections: [],
-  },
   {
     key: "route-studio.routes",
     mode: "create",
@@ -904,32 +928,6 @@ export const operationsBusinessFormSchemas = [
   },
   // The scale house (M16a of #293): the module's form is Weigh in; Register tare, Weigh out and Void are the surfaces' own.
   WEIGH_IN_FORM,
-  {
-    // Recycling-centre visits (#393): on the Pilot a visit is checked in on
-    // the attendant's own page, /check-in (components/waste/check-in/), and the
-    // ledger takes no form; this schema names the record's fields.
-    key: "operate.site-visits",
-    mode: "create",
-    recordKind: "Site visit",
-    title: "Check in a visitor",
-    description: "One arrival at a recycling centre: the site, how the visitor was identified, the fractions brought and a note. The visit is admitted or turned away, and charged by the project's Visit Rule.",
-    submitLabel: "Check in",
-    contextFieldIds: ["siteId", "identifierValue"],
-    sections: [
-      {
-        id: "visit",
-        title: "Visit",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
-          { id: "siteId", label: "Recycling centre", type: "select", required: true, relation: moduleAt("resources.drop-off-points") },
-          { id: "identifierValue", label: "Plate or card", type: "text" },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties") },
-          { id: "note", label: "Note", type: "textarea" },
-        ],
-      },
-    ],
-    execution: { kind: "create-record", initialStatus: "Admitted", completionMessage: "Visitor checked in." },
-  },
   // Field inspections (M23 of #293): the form is the module's own, beside its words.
   INSPECTION_FORM,
   RIGHT_SIZING_SCHEMA,
@@ -1411,17 +1409,6 @@ export const operationsBusinessFormSchemas = [
             relation: moduleAt("configure.organization"),
           },
           {
-            id: "weekStart",
-            label: "Week start",
-            type: "select",
-            required: true,
-            defaultValue: "monday",
-            options: [
-              { value: "monday", label: "Monday" },
-              { value: "sunday", label: "Sunday" },
-            ],
-          },
-          {
             id: "validFrom",
             label: "Valid from",
             type: "date",
@@ -1432,13 +1419,6 @@ export const operationsBusinessFormSchemas = [
             label: "Valid to",
             type: "date",
             description: "Must follow Valid from; blank means open-ended.",
-          },
-          {
-            id: "timezone",
-            label: "Time zone",
-            type: "text",
-            defaultValue: "Europe/Copenhagen",
-            description: "Display information — generation is day-granular.",
           },
         ],
       },
