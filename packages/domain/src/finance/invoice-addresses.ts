@@ -10,22 +10,34 @@
 // Where it is refused: `issueInvoice` (@waste/db/commands/invoice-writes)
 // refuses an invoice without either, and a billing run, the office's or the
 // worker's, holds the payer's events with the sentence instead of issuing —
-// the run completes, the payer is excluded as held, and the next run releases
-// what it held once the address is filled in. A credit note is not refused:
+// the run completes and the payer is excluded as held. Saving the address
+// releases what was held for it at once, in the save's transaction, and the
+// next run invoices it; a run's start releases too, for an address written
+// another way (`releaseAddressHolds` in @waste/db/commands/billing-runs). A credit note is not refused:
 // the invoice it credits stood with its addresses, and where one has since
 // been cleared it prints the credited invoice's (`creditNoteParties`).
 import type { InvoiceParties } from "./invoice-document"
 
 /** What an invoice is held or refused with while its seller, the Company, has no postal address: what is missing, whose, and where it is filled in. */
 export const COMPANY_WITHOUT_POSTAL_ADDRESS =
-  "The Company has no postal address, and an invoice is not issued without the seller's address. Fill it in under Settings › Finance & invoicing; the next billing run releases what was held for it."
+  "The Company has no postal address, and an invoice is not issued without the seller's address. Fill it in under Settings › Finance & invoicing: saving it releases what was held for it, and the next billing run invoices it."
 
 /** What an invoice is held or refused with while its buyer, the paying Customer, has no billing address: what is missing, whose, and where it is filled in. */
 export const CUSTOMER_WITHOUT_BILLING_ADDRESS =
-  "The Customer has no billing address, and an invoice is not issued without the buyer's address. Fill it in on the Customer under Customers; the next billing run releases what was held for it."
+  "The Customer has no billing address, and an invoice is not issued without the buyer's address. Fill it in on the Customer under Customers: saving it releases what was held for it, and the next billing run invoices it."
 
-/** The reasons a billing run holds events with for a missing address: the ones it releases itself once the address is there. */
-export const ADDRESS_HOLD_REASONS = [COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS] as const
+/**
+ * The sentences the first release of the rule held with (#801), still on the
+ * holds it wrote then: the marker reads them as its own, and a release judging
+ * one again writes it in today's words.
+ */
+const EARLIER_ADDRESS_HOLD_REASONS = [
+  "The Company has no postal address, and an invoice is not issued without the seller's address. Fill it in under Settings › Finance & invoicing; the next billing run releases what was held for it.",
+  "The Customer has no billing address, and an invoice is not issued without the buyer's address. Fill it in on the Customer under Customers; the next billing run releases what was held for it.",
+] as const
+
+/** The reasons a billing run holds events with for a missing address: the marker, with no person, of the holds it releases itself once the address is there. */
+export const ADDRESS_HOLD_REASONS = [COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS, ...EARLIER_ADDRESS_HOLD_REASONS] as const
 
 /** Whether an address is there: some line of it that is not blank. */
 export const hasAddress = (address: string | null | undefined): boolean => address !== null && address !== undefined && address.trim() !== ""

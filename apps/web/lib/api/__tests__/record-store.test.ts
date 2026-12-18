@@ -104,6 +104,47 @@ describe("the record store's controller", () => {
   })
 })
 
+// A save's own answer says nothing of what it changed in another module: a
+// customer's billing address saved releases the billing run's holds on the
+// billable events (`alsoRereads`), which are read again after a plain save.
+describe("a write that changes another module on the server", () => {
+  const EVENTS = "commercial.events"
+  const reads = (calls: Call[], pathname: string) => calls.filter((call) => path(call) === `GET ${pathname}`).length
+
+  async function sessionOver(grants: Me["role"]["grants"], answer: (call: Call) => Response | Promise<Response>) {
+    const { calls, client } = apiAnswering(answer)
+    const store = createRecordStore(QUIET)
+    store.client.set(client)
+    store.startSession(true, async () => me(grants))
+    while (store.loading.getSnapshot()) await new Promise((resolve) => setImmediate(resolve))
+    return { store, calls }
+  }
+  const answer = (call: Call) => {
+    if ((call.init.method ?? "GET") !== "GET") return json({ ...osterbro, billingAddress: "Østerbrogade 1, 2100 København Ø" })
+    return json({ items: new URL(call.url).pathname === "/customers" ? [osterbro] : [], nextCursor: null })
+  }
+  const saved = (store: RecordStore) => {
+    const held = store.server.getSnapshot().get(CUSTOMERS)?.records[0] as BusinessRecord
+    return store.write("customers", "contacts", { ...held, submittedValues: { ...held.submittedValues, billingAddress: "Østerbrogade 1, 2100 København Ø" } }, { apiConfigured: true, label: "Customers" })
+  }
+
+  test("a customer's plain save reads the billable events again", async () => {
+    const { store, calls } = await sessionOver([{ moduleKey: CUSTOMERS, actions: ["view", "edit"] }, { moduleKey: EVENTS, actions: ["view"] }], answer)
+    assert.equal(store.server.getSnapshot().get(EVENTS)?.status, "ready")
+    assert.equal(reads(calls, "/billable-events"), 1)
+    assert.equal((await saved(store))?.kind, "updated")
+    while (reads(calls, "/billable-events") < 2) await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(reads(calls, "/customers"), 1, "the customers themselves are not read again: the save's answer is the row")
+  })
+
+  test("a session that does not view the billable events reads nothing more", async () => {
+    const { store, calls } = await sessionOver([{ moduleKey: CUSTOMERS, actions: ["view", "edit"] }], answer)
+    assert.equal((await saved(store))?.kind, "updated")
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(reads(calls, "/billable-events"), 0)
+  })
+})
+
 // #649: the session's reads were sent one after the other, so a page waited
 // for every module ahead of its own. They now go out a few at a time and land
 // in SERVER_MODULES' order, so a module still maps against those before it.

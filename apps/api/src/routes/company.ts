@@ -15,10 +15,17 @@
 // Projects: `view` to read, `edit` to change. A role with `configure.finance`
 // and not it reads the company and changes its invoice identity alone
 // (auth/finance.ts), which is Settings › Finance & invoicing.
+//
+// A patch that gives the company its postal address releases, in the same
+// transaction, the holds a billing run wrote for want of it, each judged
+// again (`releaseAddressHolds`, the run's own release): a payer without its
+// own billing address stays held. Nothing is invoiced here.
 import { Company, CompanyPatch } from "@waste/contracts/organisation"
 import { company, project } from "@waste/db/schema/organisation"
 import { and, asc, eq, ne } from "drizzle-orm"
 import { lockRow, refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
+import { releaseAddressHolds } from "@waste/db/commands/billing-runs"
+import { hasAddress } from "@waste/domain/finance/invoice-addresses"
 import { stampsOf } from "@waste/db/shapes/times"
 import { COMPANY_FINANCE_FIELDS, forbiddenOrFinance, orFinance, requireFinanceFields } from "../auth/finance"
 import type { RouteDeps } from "../deps"
@@ -103,7 +110,7 @@ export function companyRoutes(deps: RouteDeps) {
         operationId: "patchCompany",
         summary: "Change the caller's company",
         description:
-          "Changes the names, the registration number or the country of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5). Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. The status is not here: onboarding to active is an operator's act. A role with `configure.finance` and not `configure.organization` changes the invoice identity and the postal address alone (403 for any other field).",
+          "Changes the names, the registration number or the country of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5); a postal address given releases, in the same transaction, the holds a billing run wrote for want of an address, each judged again: the events read `ready` and go to the next run, a payer still without its own billing address stays held, and nothing is invoiced. Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. The status is not here: onboarding to active is an operator's act. A role with `configure.finance` and not `configure.organization` changes the invoice identity and the postal address alone (403 for any other field).",
         module: orFinance(MODULE, "edit"),
         action: "edit",
         body: CompanyPatch,
@@ -134,6 +141,8 @@ export function companyRoutes(deps: RouteDeps) {
           tx.update(company).set(patch).where(eq(company.id, companyId)).returning(columns),
         )
         if (row === undefined) throw problem(404, { detail: GONE })
+        // The postal address given: every hold a billing run wrote for want of an address is judged again and released where the payer has its own too (idempotent).
+        if (patch.postalAddress !== undefined && hasAddress(row.postalAddress)) await releaseAddressHolds(tx, { companyId })
         return c.json(companyOf(row))
       },
     )

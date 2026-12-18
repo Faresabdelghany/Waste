@@ -37,6 +37,7 @@ export const ROUTE_ACTIVE_PLAN_KEY = "activePlan"
 // route asked as such (`dispatchQuestion`).
 import { activeAnd, doesNotChange, hasNotRun, orderIsOpen, pickupCorrection, pickupTransition, routeTransition } from "@waste/domain/execution/transitions"
 import { MISSED_PICKUP_STATUSES, OFFICE_CANCEL_REASON_CODES, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_STATUSES, RAN_ROUTE_STATUSES, ROUTE_STATUSES, type PickupStatus, type RouteStatus } from "@waste/domain/execution/vocabulary"
+import { takesMovedStops } from "@waste/domain/execution/stop-moves"
 import { count } from "@waste/domain/text"
 
 import { moduleAt } from "@/lib/modules/keys"
@@ -317,6 +318,15 @@ export function routesToJoin(records: readonly BusinessRecord[], route: Business
   return records
     .filter((record) => record.recordKind === "Route" && record.id !== route.id && (record.projectIds ?? []).includes(projectId) && (record.submittedValues?.status === "planned" || record.submittedValues?.status === "ready"))
     .sort((a, b) => day(a).localeCompare(day(b)) || a.name.localeCompare(b.name, "en", { numeric: true }))
+}
+
+/**
+ * The routes a route's stops may be moved onto: of `routesToJoin`, the ones
+ * the domain's `takesMovedStops` takes on the project's `today` — a route
+ * whose day is over runs no more, and the API refuses a move onto it.
+ */
+export function moveTargets(records: readonly BusinessRecord[], route: BusinessRecord, today: string): BusinessRecord[] {
+  return routesToJoin(records, route).filter((record) => isRouteStatus(record.submittedValues?.status) && takesMovedStops({ status: record.submittedValues.status, operatingDate: String(record.submittedValues?.operatingDate ?? "") }, today))
 }
 
 const isRouteStatus = (value: unknown): value is RouteStatus => typeof value === "string" && (ROUTE_STATUSES as readonly string[]).includes(value)

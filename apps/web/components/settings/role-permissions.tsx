@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  changedAccess,
   ROLE_PERMISSION_ACTION_LABELS,
   rolePermissionCellCount,
   rolePermissionSections,
@@ -33,36 +34,8 @@ import {
 } from "@/lib/data/role-permissions"
 import { cn } from "@/lib/utils"
 
-type AccessDraft = Map<string, Set<Action>>
-
 function sectionDomId(sectionId: string) {
   return `role-permission-section-${sectionId}`
-}
-
-function grantInDraft(
-  draft: AccessDraft,
-  key: string,
-  action: Action,
-) {
-  const actions = draft.get(key) ?? new Set<Action>()
-  actions.add(action)
-  // Editing, creating, or deleting a record implies seeing it.
-  if (action !== "view") actions.add("view")
-  draft.set(key, actions)
-}
-
-function revokeInDraft(
-  draft: AccessDraft,
-  key: string,
-  action: Action,
-) {
-  const actions = draft.get(key)
-  if (!actions) return
-  if (action === "view") {
-    actions.clear()
-  } else {
-    actions.delete(action)
-  }
 }
 
 function ProgressRing({ value }: { value: number }) {
@@ -346,56 +319,27 @@ export function RolePermissionsMatrix({
   const hasAction = (key: string, action: Action) =>
     access[key]?.includes(action) ?? false
 
-  const applyAccess = (mutate: (draft: AccessDraft) => void) => {
+  // Only the rows named change: a grant the matrix does not show is carried through untouched (`changedAccess`).
+  const applyAccess = (keys: readonly string[], actions: readonly Action[], granted: boolean) => {
     if (onAccessChange === undefined) return
-    const draft: AccessDraft = new Map(
-      Object.entries(access).map(([key, actions]) => [key, new Set(actions)]),
-    )
-    mutate(draft)
-    const next: RoleAccessMap = {}
-    for (const [key, actions] of draft) {
-      if (actions.size > 0) {
-        next[key] = ACTIONS.filter((action) =>
-          actions.has(action),
-        )
-      }
-    }
-    onAccessChange(next)
+    onAccessChange(changedAccess(access, keys, actions, granted))
   }
 
   const toggleCell = (
     key: string,
     action: Action,
     granted: boolean,
-  ) =>
-    applyAccess((draft) =>
-      granted ? grantInDraft(draft, key, action) : revokeInDraft(draft, key, action),
-    )
+  ) => applyAccess([key], [action], granted)
 
   const toggleColumn = (
     section: RolePermissionSection,
     action: Action,
     granted: boolean,
-  ) =>
-    applyAccess((draft) => {
-      for (const item of section.items) {
-        if (granted) grantInDraft(draft, item.key, action)
-        else revokeInDraft(draft, item.key, action)
-      }
-    })
+  ) => applyAccess(section.items.map((item) => item.key), [action], granted)
 
+  // Revoking view revokes the row, so a section switched off is every action revoked.
   const toggleSection = (section: RolePermissionSection, granted: boolean) =>
-    applyAccess((draft) => {
-      for (const item of section.items) {
-        if (granted) {
-          for (const action of ACTIONS) {
-            grantInDraft(draft, item.key, action)
-          }
-        } else {
-          draft.delete(item.key)
-        }
-      }
-    })
+    applyAccess(section.items.map((item) => item.key), granted ? ACTIONS : ["view"], granted)
 
   const grantedTotal = rolePermissionSections.reduce(
     (sum, section) =>

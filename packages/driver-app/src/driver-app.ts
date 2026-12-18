@@ -34,7 +34,9 @@
 // reason to drain that arrives meanwhile runs another after it. The answer:
 //
 //   200         — every command answered leaves the queue. `applied` and
-//                 `replayed` are silent; `rejected` shows its sentence on the
+//                 `replayed` are silent, but a replay carrying its first
+//                 rejection's problem, which is told as that rejection;
+//                 `rejected` shows its sentence on the
 //                 stop or the route it names, dismissible, until the next
 //                 successful read after the one that follows the batch (the
 //                 server holds its receipt and Resolution hears of it). Then
@@ -622,8 +624,9 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     const done = batch.filter((entry) => answered.has(entry.command.id))
     const rejections: Rejection[] = done.flatMap((entry) => {
       const row = answered.get(entry.command.id)
-      // A position refused is no action of the driver's to mend: the server keeps its receipt.
-      if (row?.outcome !== "rejected" || entry.command.kind === "record-positions") return []
+      // A position refused is no action of the driver's to mend: the server keeps its receipt. A replay answers the first outcome again (ADR-0004): one that carries its rejection's problem — the first answer lost on the way — is that rejection, told.
+      const refused = row?.outcome === "rejected" || (row?.outcome === "replayed" && row.problem !== undefined)
+      if (row === undefined || !refused || entry.command.kind === "record-positions") return []
       const { id, kind, routeId } = entry.command
       return [{ commandId: id, kind, routeId, pickupId: pickupIdOf(entry.command), sentence: row.problem === undefined ? "The server rejected this action" : problemSentence(row.problem) }]
     })

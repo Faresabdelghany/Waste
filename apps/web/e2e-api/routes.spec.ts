@@ -153,6 +153,7 @@ test("Release hold hands a route the office moved back to its scheme, and the ge
   const [moved] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/reschedule`), reschedule.getByRole("button", { name: "Reschedule" }).click()])
   expect(moved.status()).toBe(200)
   await expect(details).toContainText("Held by the office since")
+  await expect(details.getByText("07:45", { exact: true }).filter({ visible: true })).toBeVisible()
 
   const releaseHold = await routeCommand(page, details, "Release hold")
   const [released] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/release-hold`), releaseHold.click()])
@@ -165,8 +166,13 @@ test("Release hold hands a route the office moved back to its scheme, and the ge
   await expect(page.getByRole("menuitem", { name: "Release hold" })).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  // The run the hand-back asked over the route's service date brings back the start the scheme gave it.
+  // The answer says the hold is gone, and the page shows it at once, from the answer.
+  await expect(details).not.toContainText("Held by the office since")
+  // The run the hand-back asked over the route's service date brings back the start the scheme gave it, and the page, which watches that run, shows it once the run has finished: well inside the 30 s re-read, with no reload.
   await expect.poll(async () => (await routeRead(api, route.id)).plannedStartTime, { timeout: 30_000 }).toBe(route.plannedStartTime)
+  await expect(details.getByText(route.plannedStartTime?.slice(0, 5) ?? "", { exact: true }).filter({ visible: true })).toBeVisible({ timeout: 8_000 })
+  // The Activity tab, kept mounted while hidden, still logs the reschedule to 07:45; the page shows it nowhere else.
+  await expect(details.getByText("07:45", { exact: true }).filter({ visible: true })).toHaveCount(0)
 })
 
 test("reorder stops: the open stops are PUT whole in their new order, which the route then reads as its manual Plan", async ({ api, page }) => {

@@ -105,6 +105,30 @@ export async function upsertOwned<T extends SeededTable>(tx: Tx, table: T, rows:
   return written.length
 }
 
+/**
+ * Fills one text column of rows already there where it says nothing — null,
+ * or blank — and leaves a value that is there alone, whoever wrote it; the
+ * insert of `upsertOwned` gives a new row the value, so the column is left out
+ * of what it owns. For a column a person maintains but the demo cannot do
+ * without (an invoice's two addresses): the seed gives it, a person's edit
+ * stands. Answers how many rows it filled; a second run fills none.
+ */
+export async function fillWhereMissing<T extends SeededTable>(tx: Tx, table: T, rows: readonly T["$inferInsert"][], column: PgColumn): Promise<number> {
+  if (column.table !== table) throw new Error(`fillWhereMissing: column "${columnName(column)}" is not a column of "${getTableName(table)}"`)
+  let filled = 0
+  for (const row of rows as readonly Record<string, unknown>[]) {
+    const value = valueOf(row, column)
+    if (typeof value !== "string" || value.trim() === "") continue
+    const written = await tx
+      .update(table)
+      .set({ [propertyOf(column)]: value } as PgUpdateSetSource<T>)
+      .where(sql`${table.id} = ${row.id as string} and (${column} is null or btrim(${column}) = '')`)
+      .returning({ id: table.id })
+    filled += written.length
+  }
+  return filled
+}
+
 /** One member of a set as its compared columns say it, the way two members are told apart: a null and an absent value are one. */
 const memberKey = (values: readonly unknown[]): string => JSON.stringify(values.map((value) => value ?? null))
 

@@ -166,7 +166,7 @@ import {
   sharedCollectionPointMember,
 } from "../schema/customers"
 import { counted, DEMO_COMPANY_ID, DEMO_PROJECT_IDS, keyed, required, type DemoKind } from "./ids"
-import { upsertOwned } from "./upsert"
+import { fillWhereMissing, upsertOwned } from "./upsert"
 
 const COMPANY_ID = DEMO_COMPANY_ID
 
@@ -365,7 +365,8 @@ function placedAt(address: string, seed: string): Point | null {
 // billing address; "Municipal payer" is Københavns Kommune. Every customer has
 // a billing address, since an invoice is not issued without the buyer's
 // (@waste/domain/finance/invoice-addresses): a demo tenant whose payers had
-// none would bill nothing.
+// none would bill nothing. It is filled only where a customer has none, so a
+// person's edit stands across seed runs (`fillWhereMissing`).
 type CustomerSpec = {
   key: string
   kind: CustomerKind
@@ -1240,10 +1241,11 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     customer.registrationNumber,
     customer.email,
     customer.phone,
-    customer.billingAddress,
     customer.serviceMessagesAllowed,
     customer.status,
   ])
+  // The billing address only where the customer has none: a person maintains it, and the seed restores no column another actor writes (upsert.ts); the demo still needs one to invoice.
+  changed += await fillWhereMissing(tx, customer, rows.customers, customer.billingAddress)
   changed += await upsertOwned(tx, property, rows.properties, [
     property.name,
     property.address,

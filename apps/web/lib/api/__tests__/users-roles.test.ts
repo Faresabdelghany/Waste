@@ -36,6 +36,7 @@ import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from
 import { webIdOf } from "@/lib/records/fields"
 import { accessModule, companyAdapter, projectAdapter, REMOVE_ROLE, REPLACE_ROLE_GRANTS, roleAdapter, roleWebIdOf, SERVICE_PROVIDER_ACCESS, serviceProviderAdapter, userAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, IDLE, loaded, loadFailed, loading, notGranted, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
+import { changedAccess } from "@/lib/data/role-permissions"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
 const NOW = new Date("2026-09-25T12:00:00Z")
@@ -379,6 +380,26 @@ describe("a role's permissions on the Pilot (#291)", () => {
     const outcome = await commandRecord(clientOver(fetch), accessModule, current, ticketDeskRecord, REPLACE_ROLE_GRANTS, { access: {} }, options)
     assert.equal(outcome.kind, "refused")
     if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Your role does not allow edit on configure.access")
+  })
+
+  test("a grant on a module not available yet is kept: not counted or shown, carried through a save whole, and not copied by New role", async () => {
+    const holding: Role = { ...ticketDesk, grants: [...ticketDesk.grants, { moduleKey: "improve.autopilot", actions: ["view"] }, { moduleKey: "improve.intelligence", actions: ["view", "edit"] }] }
+    const holdingRecord = recordFrom(roleAdapter, holding, context())
+    assert.equal(holdingRecord.value, "3 permissions", "the hidden three are not counted")
+    const matrix = roleMatrixOf(holdingRecord)
+    // The person ticks one box; the save sends the whole map, the hidden grants as they were.
+    const draft = changedAccess(matrix.access, ["operate.tickets"], ["create"], true)
+    const state = loaded({ records: [holdingRecord], serverIds: new Map([[holdingRecord.id, holding.id]]) }, 1)
+    const { fetch, calls } = scripted([() => json(holding)])
+    await commandRecord(clientOver(fetch), accessModule, state, holdingRecord, REPLACE_ROLE_GRANTS, { access: draft }, options)
+    const sent = (bodyOf(calls[0]) as { grants: { moduleKey: string; actions: string[] }[] }).grants
+    assert.deepEqual(sent.find((grant) => grant.moduleKey === "improve.intelligence"), { moduleKey: "improve.intelligence", actions: ["view", "edit"] })
+    assert.deepEqual(sent.find((grant) => grant.moduleKey === "improve.autopilot"), { moduleKey: "improve.autopilot", actions: ["view"] })
+    assert.deepEqual(sent.find((grant) => grant.moduleKey === "operate.tickets")?.actions, ["view", "edit", "create"])
+
+    const copied = newRoleRecord({ name: "Copy", scope: "Assigned projects", description: "d", startFrom: holdingRecord }, "access-role-9")
+    const startsWith = JSON.parse(String(copied.submittedValues?.grants)) as { moduleKey: string }[]
+    assert.deepEqual(startsWith.map((grant) => grant.moduleKey).sort(), ["customers.contacts", "operate.tickets"])
   })
 
   test("Delete role sends one DELETE of the role, and the API's refusal comes back in its sentence", async () => {

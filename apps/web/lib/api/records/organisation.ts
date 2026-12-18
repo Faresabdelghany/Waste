@@ -28,6 +28,7 @@ import { PAYMENT_REFERENCE_SCHEMES } from "@waste/domain/finance/vocabulary"
 import type { Grant } from "@waste/contracts/permissions"
 
 import { moduleAt } from "@/lib/modules/keys"
+import { offersGrant } from "@/lib/modules/manifest"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { BRANDING_KEY } from "@/lib/data/project-branding"
 import { COMPANY_IDENTITY_FIELDS, holdForReviewLabel, paymentReferenceSchemeLabel, paymentTermsLabel, paymentTermsRefusalOf } from "@/lib/data/finance-settings"
@@ -416,7 +417,8 @@ export const roleAdapter: ResourceAdapter<Role> = {
   statuses: undefined,
   list: (client) => listAll<Role>(client, "/roles"),
   toRecord: (role) => {
-    const grantCount = role.grants.reduce((total, grant) => total + grant.actions.length, 0)
+    // What a person is offered to grant (`offersGrant`): a stored grant on a module not available yet is kept, and not counted.
+    const grantCount = role.grants.filter((grant) => offersGrant(grant.moduleKey)).reduce((total, grant) => total + grant.actions.length, 0)
     return {
       id: roleWebIdOf(role),
       name: role.name,
@@ -619,6 +621,8 @@ export const organisationModule = {
   resources: [companyAdapter, projectAdapter],
   // Settings › Finance & invoicing is these rows' invoice identity and terms: the API reads them under the finance grant too, and takes those fields alone from it.
   alsoViewedUnder: ["configure.finance"],
+  // A postal address saved releases the billing run's holds for want of it (apps/api routes/company.ts).
+  alsoRereads: ["commercial.events"],
 } satisfies ServerModule
 
 /** Service providers, the company's external haulers. */

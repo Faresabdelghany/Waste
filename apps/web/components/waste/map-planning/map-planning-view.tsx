@@ -124,6 +124,8 @@ export type MapPlanningViewProps = {
   canCreateServiceArea: boolean
   /** Opens the Service Area create dialog seeded from the selection. */
   onCreateServiceArea: (seed: ServiceAreaSeed) => void
+  /** The project the sidebar's switcher narrows the map to, said in its toolbar as a narrowed list says it beside its count; none on every project. */
+  scopeLabel?: string
 }
 
 type ClusterList = { cluster: MapCluster; anchor: { x: number; y: number } }
@@ -150,6 +152,7 @@ export function MapPlanningView({
   onCreateScheme,
   canCreateServiceArea,
   onCreateServiceArea,
+  scopeLabel,
 }: MapPlanningViewProps) {
   const { resolvedTheme } = useTheme()
   const { containerTypes, wasteFractions } = useAssetManagementStore()
@@ -538,6 +541,11 @@ export function MapPlanningView({
           onResetAll={resetAll}
         >
           <MapSearch points={points} areas={areaLayers} onPick={goToHit} />
+          {scopeLabel && (
+            <p className="text-xs text-muted-foreground" data-testid="map-scope">
+              {scopeLabel}
+            </p>
+          )}
         </MapToolbar>
       </div>
 
