@@ -193,4 +193,6 @@ export const customerAdapter: ResourceAdapter<Customer> = {
 export const customersModule = {
   ...moduleAt("customers.contacts"),
   resources: [customerAdapter],
+  // A billing address saved releases the billing run's holds for want of it (apps/api customer-writes.ts).
+  alsoRereads: ["commercial.events"],
 } satisfies ServerModule

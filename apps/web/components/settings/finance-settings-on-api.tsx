@@ -13,6 +13,7 @@
 // API is asked. A customer's own terms are its form's, under Customers.
 
 import { useState } from "react"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
@@ -49,7 +50,9 @@ const typedOf = (record: BusinessRecord, key: string): string => {
 export function FinanceSettingsOnApi() {
   const organisation = useModuleRecords("configure", "organization")
   const company = organisation.records.find(isCompanyRecord) ?? null
-  const projects = organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name))
+  // One row of terms per project, the sidebar switcher's alone once it has chosen one (insight-4); the company's own details stay.
+  const narrowing = useProjectNarrowing()
+  const projects = narrowing.narrow(organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name)))
   const [editing, setEditing] = useState<BusinessRecord | null>(null)
 
   const emptyMessage = moduleReadSentence(organisation, "projects") ?? "No projects yet."
@@ -61,7 +64,7 @@ export function FinanceSettingsOnApi() {
     >
       {/* Keyed by what was read: a re-read the store answers starts the form from it. */}
       {company !== null && organisation.ready && <CompanyIdentity key={[...COMPANY_IDENTITY_FIELDS.map((field) => typedOf(company, field.key)), typedOf(company, "postalAddress")].join("|")} company={company} />}
-      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)}>
+      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)} scope={narrowing.label}>
         <div className="overflow-x-auto">
           <Table className="min-w-[640px]">
             <TableHeader>

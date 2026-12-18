@@ -99,7 +99,7 @@ import { applyHolidayLists, HOLIDAY_LIST_IDS, HOLIDAY_LISTS_COUNTS, type Holiday
 import { applyTicketTypes, TICKET_TYPE_IDS, TICKET_TYPES_COUNTS, type TicketTypesCounts } from "./ticket-types"
 import { applyDropOffPoints, DROP_OFF_POINTS_COUNTS, DROP_OFF_POINTS_IDS, type DropOffPointsCounts } from "./drop-off-points"
 import { applyMessageTemplates, MESSAGE_TEMPLATE_IDS, MESSAGE_TEMPLATES_COUNTS, type MessageTemplatesCounts } from "./message-templates"
-import { upsertOwned } from "./upsert"
+import { fillWhereMissing, upsertOwned } from "./upsert"
 
 /**
  * Every id the seed writes. UUID version 7 by hand (ids.ts has the scheme):
@@ -152,7 +152,7 @@ const COMPANY: typeof company.$inferInsert = {
   name: "Kystbyen Renovation",
   legalName: "Kystbyen Renovation A/S",
   registrationNumber: "12345678",
-  // The seller's address an invoice prints, without which none is issued (@waste/domain/finance/invoice-addresses): the seed's, so the demo tenant bills from its first run; Settings › Finance & invoicing edits it, and a seed run puts it back.
+  // The seller's address an invoice prints, without which none is issued (@waste/domain/finance/invoice-addresses): the seed's where the company has none, so the demo tenant bills from its first run; Settings › Finance & invoicing edits it, and a seed run leaves that edit alone (`fillWhereMissing`, not an owned column).
   postalAddress: "Kystvej 1\n2300 København S",
   country: "DK",
   status: "active",
@@ -347,7 +347,7 @@ const COUNTS: DemoSeedCounts = {
   ...MESSAGE_TEMPLATES_COUNTS,
 }
 
-const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.postalAddress, company.country, company.status]
+const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
 const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList, project.publicSlug]
 // Not `status` (#739): a provider is written active and the API's deactivate
 // and reactivate move it after, so a seed run never takes back a relationship
@@ -384,6 +384,8 @@ export async function applyDemo(tx: Tx): Promise<number> {
   }
 
   changed += await upsertOwned(tx, company, [COMPANY], COMPANY_COLUMNS)
+  // The postal address only where the company has none: a person maintains it, and the seed's rule is never to restore a column another actor writes (upsert.ts); the demo still needs one to bill.
+  changed += await fillWhereMissing(tx, company, [COMPANY], company.postalAddress)
   // The Holiday Lists before the projects, whose list name is a key into them.
   changed += await applyHolidayLists(tx)
   changed += await upsertOwned(tx, project, PROJECTS, PROJECT_COLUMNS)

@@ -53,12 +53,13 @@ import type { Tx } from "@waste/db/client"
 import { container } from "@waste/db/schema/containers"
 import { route } from "@waste/db/schema/execution"
 import { ticket } from "@waste/db/schema/resolution"
-import { ANOTHER_ROUTE, emptiedAlready, emptiedThereAlready, leavesNoStop, mergedInto, movedTo, movingInOrder, NOT_A_ROUTE_OF_THE_PROJECT, notOpenStopsOf, openStopsInOrder, splitLeavesNone, strangersAmong, type MovingStop } from "@waste/domain/execution/stop-moves"
+import { ANOTHER_ROUTE, dayIsOver, dayIsOverFor, emptiedAlready, emptiedThereAlready, leavesNoStop, mergedInto, movedTo, movingInOrder, NOT_A_ROUTE_OF_THE_PROJECT, notOpenStopsOf, openStopsInOrder, splitLeavesNone, strangersAmong, type MovingStop } from "@waste/domain/execution/stop-moves"
 import { routeTransition } from "@waste/domain/execution/transitions"
 import { OPEN_TICKET_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { and, eq, inArray } from "drizzle-orm"
 import { labelOf, type RouteRow } from "@waste/db/shapes/routes"
 import { lockRows } from "@waste/db/commands/shared"
+import { projectToday } from "@waste/db/query/project-clock"
 import { pickupFitStops } from "@waste/db/commands/fleet-fit"
 import { pickupsOfRoute, type PickupRow } from "@waste/db/shapes/pickups"
 
@@ -208,7 +209,7 @@ export function stopMoveRoutes(deps: RouteDeps) {
       {
         operationId: "moveRouteStops",
         summary: "Move stops onto another route",
-        description: `Moves open stops of the route (O23 of #290) onto the route \`toRouteId\` names, of the same project (400 at \`toRouteId\` for the route itself or any other). \`pickupIds\` names open stops of this route, each once (400 at \`pickupIds\` counting the ids that are not). ${STATES} ${MOVE}`,
+        description: `Moves open stops of the route (O23 of #290) onto the route \`toRouteId\` names, of the same project (400 at \`toRouteId\` for the route itself or any other). \`pickupIds\` names open stops of this route, each once (400 at \`pickupIds\` counting the ids that are not). ${STATES} The route they go onto runs on the project's today or later: one whose operating date is over is refused (409, \`Route RC-1042 runs on 2026-10-04, a day that is over; move the stops onto a route of today or later\`). ${MOVE}`,
         module: PICKUPS,
         action: "edit",
         params: IdParam,
@@ -217,7 +218,7 @@ export function stopMoveRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The route the stops left, as it now stands.", RouteDetail),
           404: NO_SUCH_ROUTE,
-          409: describeProblem("A route is active, completed or cancelled, or a stop is refused where it would go; the detail says which."),
+          409: describeProblem("A route is active, completed or cancelled, the route the stops go onto runs on a day that is over, or a stop is refused where it would go; the detail says which."),
         },
       },
       async (c) => {
@@ -231,6 +232,8 @@ export function stopMoveRoutes(deps: RouteDeps) {
         const stops = await pickupsOfRoute(tx, principal.companyId, current.id)
         requireOpenStops(pickupIds, stops, current)
         requireNotStarted(to, ORDER_IS_FROZEN)
+        // A route whose day is over on the project's clock runs no more: the stops go onto one of today or later.
+        if (dayIsOver(to.operatingDate, await projectToday(tx, { companyId: principal.companyId, projectId: current.projectId }, now)())) throw problem(409, { detail: dayIsOverFor(labelOf(to), to.operatingDate) })
         const order = movingInOrder(pickupIds, stops.map(asMoving)).map((stop) => stop.id)
         await moveStops(
           tx,

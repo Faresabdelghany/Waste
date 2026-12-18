@@ -11,6 +11,7 @@ import { ListBullets, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
 import { useLinkedRecord } from "@/components/settings/use-linked-record"
 import { Badge } from "@/components/ui/badge"
@@ -96,6 +97,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
   // The pane's own module and the projects it names: on the Pilot, the API's
   // rows once they are here and nothing before (Issue #175).
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId)
+  const narrowing = useProjectNarrowing()
   const areaRecords = areas.records.filter((record) => !isSoftDeleted(record))
   const organisation = useModuleRecords("configure", "organization")
   const projectRecords = organisation.records.filter(
@@ -143,7 +145,9 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
 
   useLinkedRecord(params.record, areaRecords, hydrated && areas.ready, setEditingArea)
 
-  const rows = areaRecords.map((record) => ({
+  // The areas listed: the sidebar switcher's project's and the company-wide ones once it has chosen one (insight-4); a linked area opens whatever its project.
+  const listedAreas = narrowing.narrow(areaRecords)
+  const rows = listedAreas.map((record) => ({
     record,
     row: planningAreaTableRow(record, lookups),
   }))
@@ -189,7 +193,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
     })
   }
 
-  const narrowed = areaRecords.length > 0
+  const narrowed = listedAreas.length > 0
   const unread = moduleReadSentence(areas, "planning areas")
   const emptyMessage = unread ?? (narrowed ? "No planning areas match this search." : "No planning areas yet.")
   // Nothing was read for a role that does not view the module: the store's sentence says why, beneath.
@@ -202,7 +206,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
           placeholder="Search planning areas"
           query={query}
           onQueryChange={setQuery}
-          records={areaRecords}
+          records={listedAreas}
           readers={readers}
           filters={filters}
           onFiltersChange={setFilters}
@@ -218,8 +222,9 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
     >
       <RecordsSection
         shown={filtered.length}
-        total={areaRecords.length}
+        total={listedAreas.length}
         answered={unread === null}
+        scope={narrowing.label}
         actions={
           <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!areas.ready || !organisation.ready}>
             <Plus className="h-4 w-4" weight="bold" />
@@ -311,6 +316,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
         onOpenChange={setIsCreateOpen}
         onSubmit={handleCreate}
         relationOptions={relationOptions}
+        initialValueOverrides={narrowing.projectId === undefined ? undefined : { projectId: narrowing.projectId }}
       />
       {versionsOf && (
         <PlanningAreaVersionsDialog

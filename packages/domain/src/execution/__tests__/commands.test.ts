@@ -7,6 +7,8 @@ import { describe, test } from "node:test"
 
 import { licenceSentence } from "../../resources/licence"
 import {
+  notTheProvidersFleet,
+  takesOutVehicle,
   alreadyOnRoute,
   BEFORE_THE_SESSION_STARTED,
   decide,
@@ -72,8 +74,8 @@ const route = (status: RouteStatus, driverId: string | null = mads.id): RouteSta
 })
 const session = (over: Partial<SessionState> = {}): SessionState => ({ id: SESSION, driverId: mads.id, startedAt: "2026-10-05T06:00:00.000Z", endedAt: null, pausedAt: null, ...over })
 const pickup = (over: Partial<PickupState> = {}): PickupState => ({ id: PICKUP, position: 12, status: "planned", arrivedAt: null, containerId: CONTAINER, ...over })
-const truck: VehicleState = { id: VEHICLE, label: "WH-24", kind: "powered-vehicle", status: "active", requiredLicenceClass: "c" }
-const trailer: VehicleState = { id: TRAILER, label: "WH-T3", kind: "trailer", status: "active", requiredLicenceClass: "ce" }
+const truck: VehicleState = { id: VEHICLE, label: "WH-24", kind: "powered-vehicle", status: "active", requiredLicenceClass: "c", serviceProviderId: null }
+const trailer: VehicleState = { id: TRAILER, label: "WH-T3", kind: "trailer", status: "active", requiredLicenceClass: "ce", serviceProviderId: null }
 
 const arc: StationState = { name: "ARC Amager", status: "active", projectIds: [], routeProject: { id: "project-copenhagen", name: "Copenhagen Central" } }
 
@@ -191,6 +193,31 @@ describe("decide: start-route", () => {
     const trailerIssue = { status: 400, detail: NOT_A_TRAILER, errors: [{ path: "body.trailerId", message: NOT_A_TRAILER }] }
     assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), mads, readyToStart({ trailer: undefined }), clock)), trailerIssue)
     assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), mads, readyToStart({ trailer: { ...truck, id: TRAILER } }), clock)), trailerIssue, "a powered vehicle named as the trailer")
+  })
+
+  test("a Service Provider's driver takes out its own fleet or what the office planned on the route, never another fleet's: 400 on the field naming the provider; the company's driver any of the project's", () => {
+    const NORDREN = "018f7c31-a000-7000-8000-0000000000a1"
+    const ali: CommandDriver = { ...madsWithCe, name: "Ali Hassan", employer: { id: NORDREN, name: "NordRen ApS" } }
+    const own: VehicleState = { ...truck, label: "NR-08", serviceProviderId: NORDREN }
+    const ownTrailer: VehicleState = { ...trailer, serviceProviderId: NORDREN }
+    // Its own vehicle and trailer, and the office's planned truck, start the route.
+    assert.equal(applied(decide(start({ trailerId: TRAILER }), ali, readyToStart({ vehicle: own, trailer: ownTrailer }), clock)).length, 3)
+    assert.equal(applied(decide(start(), ali, readyToStart({ trailer: undefined, plannedVehicleIds: [VEHICLE] }), clock)).length, 3, "the company's truck the office planned on the route")
+    // Another fleet's — the company's, or another provider's — is refused at its field, the trailer as the vehicle.
+    const sentence = notTheProvidersFleet("WH-24", "NordRen ApS")
+    assert.equal(sentence, "WH-24 is not NordRen ApS's; a driver of NordRen ApS takes out its own fleet or what the office planned on the route")
+    assert.deepEqual(rejected(decide(start(), ali, readyToStart({ trailer: undefined }), clock)), { status: 400, detail: sentence, errors: [{ path: "body.vehicleId", message: sentence }] })
+    assert.deepEqual(rejected(decide(start(), ali, readyToStart({ vehicle: { ...truck, serviceProviderId: "018f7c31-a000-7000-8000-0000000000a2" }, trailer: undefined, plannedVehicleIds: [] }), clock))?.errors, [{ path: "body.vehicleId", message: sentence }])
+    const trailerSentence = notTheProvidersFleet("WH-T3", "NordRen ApS")
+    assert.deepEqual(rejected(decide(start({ trailerId: TRAILER }), ali, readyToStart({ vehicle: own }), clock))?.errors, [{ path: "body.trailerId", message: trailerSentence }])
+    // The company's own driver is as before: any vehicle of the project.
+    assert.equal(applied(decide(start(), mads, readyToStart({ vehicle: own, trailer: undefined }), clock)).length, 3)
+    assert.equal(applied(decide(start(), { ...mads, employer: null }, readyToStart({ trailer: undefined }), clock)).length, 3)
+    // The rule the pick list reads.
+    assert.equal(takesOutVehicle(null, truck, []), true)
+    assert.equal(takesOutVehicle(NORDREN, own, []), true)
+    assert.equal(takesOutVehicle(NORDREN, truck, []), false)
+    assert.equal(takesOutVehicle(NORDREN, truck, [VEHICLE]), true)
   })
 
   test("the driver holds the class the vehicle requires on the operating date: 400 in the licence rule's words, before any 409 of the fleet", () => {

@@ -7,6 +7,11 @@
 // the caller's to have checked. The finders are the keys a person knows a
 // customer by — the registration number, which is unique, and the e-mail,
 // which is not: a housing administrator's address serves many organisations.
+//
+// A patch that gives the customer its billing address releases, in the same
+// transaction, the holds a billing run wrote on its events for want of it
+// (`releaseAddressHolds`, the run's own release): the events read `ready`
+// again and go to the next run; nothing is invoiced here.
 import type { Customer, CustomerCreate, CustomerPatch } from "@waste/contracts/customers"
 import type { CustomerKind } from "@waste/domain/registry/vocabulary"
 import type { Tx } from "@waste/db/client"
@@ -14,6 +19,8 @@ import { customer, customerContact } from "@waste/db/schema/customers"
 import { and, asc, count, eq } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { lockRow, refuseDuplicate } from "@waste/db/commands/shared"
+import { releaseAddressHolds } from "@waste/db/commands/billing-runs"
+import { hasAddress } from "@waste/domain/finance/invoice-addresses"
 import { stampsOf } from "@waste/db/shapes/times"
 
 import type { Principal } from "../auth/principal"
@@ -132,6 +139,8 @@ export async function patchCustomer(tx: Tx, principal: Principal, id: string, bo
       .returning(customerColumns),
   )
   if (row === undefined) throw noSuchCustomer(id)
+  // The billing address given: what a run held for want of it is released (idempotent, so a patch that restates it releases nothing more).
+  if (patch.billingAddress !== undefined && hasAddress(row.billingAddress)) await releaseAddressHolds(tx, { companyId: principal.companyId, payerCustomerId: id })
   return customerOf(row)
 }
 

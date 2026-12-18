@@ -130,6 +130,7 @@ import type {
 } from "@/lib/data/business-form-types"
 import { isSoftDeleted, softDeletedRecord } from "@/lib/prototype/record-visibility"
 import { resolveBusinessRelation } from "@/lib/data/business-links"
+import { returnQueryOf } from "@/lib/data/route-return"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { accountsLinkedElsewhere } from "@/lib/records/user-accounts"
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
@@ -1312,19 +1313,21 @@ export function BusinessWorkspace({
   // Selected area panel reports coverage from, and the routes and pickups
   // its collection window, quantities, and "Existing routes in this area"
   // consult.
+  // On "All projects" every project's; once the sidebar's switcher has chosen one, that project's and the company-wide ones, as every list is narrowed.
   const mapPlanningRecords = useMemo(() => {
     if (!isMapPlanningView) return null
+    const scoped = (location: ModuleLocation) => recordsAt(location).filter((record) => isInProjectScope(record, listProjectScope))
     return {
       // On the Pilot a server container stands where its placement in force
       // today is delivered at, which its record carries (#184, lib/api/records/container-places.ts).
-      containers: recordsAt(CONTAINERS),
-      planningAreas: recordsAt(PLANNING_AREAS_MODULE),
-      serviceAreas: recordsAt(SERVICE_AREAS_MODULE),
-      routes: recordsAt(ROUTES),
-      pickups: recordsAt(PICKUPS),
-      schemes: recordsAt(ROUTE_SCHEMES_MODULE),
+      containers: scoped(CONTAINERS),
+      planningAreas: scoped(PLANNING_AREAS_MODULE),
+      serviceAreas: scoped(SERVICE_AREAS_MODULE),
+      routes: scoped(ROUTES),
+      pickups: scoped(PICKUPS),
+      schemes: scoped(ROUTE_SCHEMES_MODULE),
     }
-  }, [isMapPlanningView, recordsAt])
+  }, [isMapPlanningView, recordsAt, listProjectScope])
 
   // The list's Project facet (insight-4): the account's projects by name, where it works in several, the switcher is on All projects and the rows carry a project.
   const projectFacet = useMemo(
@@ -1896,8 +1899,10 @@ export function BusinessWorkspace({
 
   const closeRecord = () => {
     setSelectedRecord(null)
+    // A record opened from another record's page — a stop from its route's — names that page under `from`, and closes back onto it.
+    const back = returnQueryOf(new URLSearchParams(window.location.search))
     router.replace(
-      moduleHref(activeModule.id),
+      back === null ? moduleHref(activeModule.id) : `${window.location.pathname}?${back}`,
       { scroll: false },
     )
   }
@@ -3692,6 +3697,7 @@ export function BusinessWorkspace({
           routes={mapPlanningRecords.routes}
           pickups={mapPlanningRecords.pickups}
           schemes={mapPlanningRecords.schemes}
+          scopeLabel={listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined}
           canCreateScheme={hasGrant("create")}
           canCreateServiceArea={hasGrantOn(SERVICE_AREAS_MODULE, "create")}
           onCreateServiceArea={(seed) => {

@@ -109,7 +109,12 @@ export type Command<Kind extends DriverCommandKind = DriverCommandKind> = {
 }[Kind]
 
 /** The driver sending the batch: the profile the principal's login resolved to, with the licence the start rule reads. */
-export type CommandDriver = Licence & { id: string; name: string }
+/**
+ * The driver a command is from: their licence, and the Service Provider that
+ * employs them (`employer`), whose fleet a `start-route` is held to
+ * (`takesOutVehicle`); null or absent for the company's own driver.
+ */
+export type CommandDriver = Licence & { id: string; name: string; employer?: { id: string; name: string } | null }
 
 /** The route as the applier read it under the driver's assignment. */
 export type RouteState = {
@@ -130,7 +135,20 @@ export type SessionState = { id: string; driverId: string; startedAt: string; en
 export type PickupState = { id: string; position: number; status: PickupStatus; arrivedAt: string | null; containerId: string | null }
 
 /** A vehicle or a trailer the body names, as read in the route's project. */
-export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass }
+export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass; serviceProviderId: string | null }
+
+/**
+ * Whether a driver may take this vehicle or trailer out (#801): the
+ * company's own driver any of the project's, a Service Provider's driver one
+ * of that provider's own fleet or one the office planned on the route in
+ * front of them (`plannedIds`), which is the office's to decide. The one rule
+ * the Driver App's pick list (`GET /driver/me`) and `start-route` both read,
+ * so the list never offers what the command refuses.
+ */
+export function takesOutVehicle(employerId: string | null | undefined, vehicle: { id: string; serviceProviderId: string | null }, plannedIds: readonly string[]): boolean {
+  if (employerId == null) return true
+  return vehicle.serviceProviderId === employerId || plannedIds.includes(vehicle.id)
+}
 /** The station a `record-unload` names, as its status gate reads it, with the projects it names (none: it serves every project, #759) and the route's project it is judged against. */
 export type StationState = { name: string; status: UnloadingStationStatus; projectIds: readonly string[]; routeProject: { id: string; name: string } }
 
@@ -155,6 +173,8 @@ export type Lookups = {
   vehicle: VehicleState | undefined
   /** The trailer a `start-route` names, of the route's project. */
   trailer: VehicleState | undefined
+  /** For a `start-route`, the vehicle and trailer the office planned on the route, which a Service Provider's driver may take out whoever owns them (`takesOutVehicle`). */
+  plannedVehicleIds?: readonly string[]
   /**
    * For a `start-route`, the fleet rules' sentence (`firstMisfit`,
    * resources/fleet-fit) where the vehicle it names cannot serve a stop of the
@@ -266,6 +286,8 @@ export const BEFORE_THE_SESSION_STARTED = "Before the session started"
 export const alreadyOnRoute = (driver: string, label: string): string => `${driver} is already on route ${label}; end it first`
 export const NOT_A_POWERED_VEHICLE = "Not a powered vehicle of this project"
 export const NOT_A_TRAILER = "Not a trailer of this project"
+/** A Service Provider's driver starting a route with a vehicle or trailer of another fleet: neither the provider's own nor the one the office planned on the route. */
+export const notTheProvidersFleet = (label: string, provider: string): string => `${label} is not ${provider}'s; a driver of ${provider} takes out its own fleet or what the office planned on the route`
 /** A `start-route` naming a vehicle or trailer that is not `active`: the fleet's status gate in the route's words, the status named since each is corrected differently. */
 export const notInService = (label: string, status: VehicleStatus, as: "vehicle" | "trailer"): string => `${label} is ${status}; a route needs a ${as} in service`
 /** A device ending a route the office cancelled meanwhile: applied as nothing, so the driver is not locked out, and the log says why. */
@@ -463,7 +485,7 @@ function decidePositions(command: Command<"record-positions">, session: SessionS
   return { apply: [{ kind: "append-positions", points: command.body.points }] }
 }
 
-/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle — with the trailer, the combination — requires on the operating date, and the vehicle serves the route's planned stops. */
+/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's — for a Service Provider's driver, its own fleet's or the route's planned ones — and active, the driver holds the class the vehicle — with the trailer, the combination — requires on the operating date, and the vehicle serves the route's planned stops. */
 function decideStart(command: Command<"start-route">, driver: CommandDriver, route: RouteState, state: Lookups): Decision {
   const transition = routeTransition(route.status, "start", route.label)
   if (transition.kind !== "move") return reject(409, transition.kind === "refuse" ? transition.sentence : notActive(route.label))
@@ -472,6 +494,11 @@ function decideStart(command: Command<"start-route">, driver: CommandDriver, rou
   const { body } = command
   if (vehicle === undefined || vehicle.id !== body.vehicleId || vehicle.kind !== "powered-vehicle") return invalid("body.vehicleId", NOT_A_POWERED_VEHICLE)
   if (body.trailerId !== undefined && (trailer === undefined || trailer.id !== body.trailerId || trailer.kind !== "trailer")) return invalid("body.trailerId", NOT_A_TRAILER)
+  // A Service Provider's driver takes out its own fleet, or what the office planned on the route: the pick list's rule, so a vehicle it never offered is refused by name.
+  const { employer } = driver
+  const planned = state.plannedVehicleIds ?? []
+  if (employer != null && !takesOutVehicle(employer.id, vehicle, planned)) return invalid("body.vehicleId", notTheProvidersFleet(vehicle.label, employer.name))
+  if (employer != null && trailer !== undefined && body.trailerId !== undefined && !takesOutVehicle(employer.id, trailer, planned)) return invalid("body.trailerId", notTheProvidersFleet(trailer.label, employer.name))
   // The driver holds the class of what they take out (#756): the vehicle, and with a trailer the higher of the two — refused at the trailer where it is the trailer that raises it.
   const combination = combinationOf(vehicle, body.trailerId === undefined ? null : trailer)
   const refusal = licenceRefusal(driver, combination.requiredLicenceClass, route.operatingDate)

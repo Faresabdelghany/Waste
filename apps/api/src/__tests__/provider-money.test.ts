@@ -6,6 +6,8 @@
 // account's provider and never by a parameter; and each answer carries
 // exactly the members its contract names, so nothing of the customer's side
 // (the customer, its price, its invoice) nor the office's notes reaches him.
+// The provider's foreman reads the same two, under the same fence, by its own
+// charter's view on the two modules, and writes none of them.
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
@@ -14,7 +16,9 @@ import { Page } from "@waste/contracts/pagination"
 import { ServiceProviderPriceStanding } from "@waste/contracts/service-provider-prices"
 import { SettlementDetail, SettlementWork } from "@waste/contracts/settlements"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { serviceProviderAccess, userAccount } from "@waste/db/schema/access"
+import { role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
+import { normaliseGrants } from "@waste/domain/access/grants"
+import { SYSTEM_ROLES } from "@waste/domain/access/system-roles"
 import { withCompany } from "@waste/db/tenant"
 
 import { createApp } from "../app"
@@ -51,6 +55,9 @@ describe("a service provider's prices and settlements", { skip: database.skip ||
   let lars: Call
   /** CityHaul's manager: the same charter as Lars, another provider. */
   let mikkel: Call
+  /** NordRen's foreman and CityHaul's, on the Service Provider Foreman's charter. */
+  let freja: Call
+  let cityForeman: Call
   let ungranted: Call
   let nordrens: SettlementDetail
   let cityhauls: SettlementDetail
@@ -67,14 +74,30 @@ describe("a service provider's prices and settlements", { skip: database.skip ||
     fx = await seedSettlementFixtures(pool, a, planning, fleet, ex)
     const domain = a.users.olivia.email.split("@")[1]
     const mikkelAccount: Account = { id: testId(), authUserId: randomUUID(), email: `mikkel.andersen@${domain}`, fullName: "Mikkel Andersen" }
+    const frejaAccount: Account = { id: testId(), authUserId: randomUUID(), email: `freja.foreman@${domain}`, fullName: "Freja Foreman" }
+    const cityForemanAccount: Account = { id: testId(), authUserId: randomUUID(), email: `city.foreman@${domain}`, fullName: "City Foreman" }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
       await tx.insert(userAccount).values({ id: mikkelAccount.id, companyId: a.companyId, authUserId: mikkelAccount.authUserId, email: mikkelAccount.email, fullName: mikkelAccount.fullName, roleId: a.roles.providerManager.id, serviceProviderId: a.serviceProviders.cityhaul.id })
       await tx.insert(serviceProviderAccess).values({ companyId: a.companyId, userAccountId: mikkelAccount.id, serviceProviderId: a.serviceProviders.cityhaul.id })
+      const foremanRole = testId()
+      const charter = SYSTEM_ROLES.find((each) => each.key === "service-provider-foreman")
+      assert.ok(charter)
+      await tx.insert(role).values({ id: foremanRole, companyId: a.companyId, key: "service-provider-foreman", name: "Service Provider Foreman", scope: "Own service provider", description: "Service provider routes, vehicles, and drivers", system: true })
+      await tx.insert(roleGrant).values(normaliseGrants(charter.grants).flatMap((grant) => grant.actions.map((action) => ({ companyId: a.companyId, roleId: foremanRole, moduleKey: grant.moduleKey, action }))))
+      for (const [account, provider] of [
+        [frejaAccount, a.serviceProviders.nordren.id],
+        [cityForemanAccount, a.serviceProviders.cityhaul.id],
+      ] as const) {
+        await tx.insert(userAccount).values({ id: account.id, companyId: a.companyId, authUserId: account.authUserId, email: account.email, fullName: account.fullName, roleId: foremanRole, serviceProviderId: provider })
+        await tx.insert(serviceProviderAccess).values({ companyId: a.companyId, userAccountId: account.id, serviceProviderId: provider })
+      }
     })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => MORNING })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     lars = callingAs(app, keys, a.users.lars, a.companyId)
     mikkel = callingAs(app, keys, mikkelAccount, a.companyId)
+    freja = callingAs(app, keys, frejaAccount, a.companyId)
+    cityForeman = callingAs(app, keys, cityForemanAccount, a.companyId)
     ungranted = callingAs(app, keys, b.users.viewer, b.companyId)
     const open = async (serviceAreaAssignmentId: string) => await created(olivia, "/settlements", await olivia("/settlements", { method: "POST", body: { serviceAreaAssignmentId, ...PERIOD } }), SettlementDetail)
     nordrens = await open(fx.assignments.nordren.id)
@@ -182,6 +205,40 @@ describe("a service provider's prices and settlements", { skip: database.skip ||
       }
       assert.match((await refused(await lars("/settlements", { method: "POST", body: { serviceAreaAssignmentId: fx.assignments.nordren.id, validFrom: "2026-12-01", validTo: "2027-01-01" } }), 403)).detail ?? "", /create on commercial\.settlements/)
       assert.equal(((await (await olivia(`/settlements/${nordrens.id}`)).json()) as SettlementDetail).status, "calculated", "nothing moved")
+    })
+  })
+  describe("the provider's foreman", () => {
+    test("reads its own provider's prices and a settlement's work as its manager does", async () => {
+      const { body, page } = await standings(freja)
+      assert.deepEqual(page.items.map((price) => price.id), [fx.prices.early.id, fx.prices.indexed.id])
+      assert.deepEqual(body, (await standings(lars)).body, "the same answer as NordRen's manager")
+      assert.deepEqual((await work(nordrens.id, freja)).body, (await work(nordrens.id, lars)).body)
+      const listed = ((await (await freja("/settlements?limit=200")).json()) as { items: { id: string }[] }).items.map((row) => row.id)
+      assert.deepEqual(listed, [nordrens.id])
+    })
+
+    test("is refused another provider's: CityHaul's foreman reads none of NordRen's, NordRen's none of CityHaul's", async () => {
+      assert.deepEqual((await standings(cityForeman)).page.items, [])
+      assert.equal((await refused(await cityForeman(`/settlements/${nordrens.id}/work`), 404)).detail, `No settlement ${nordrens.id} this account reaches`)
+      assert.equal((await refused(await freja(`/settlements/${cityhauls.id}/work`), 404)).detail, `No settlement ${cityhauls.id} this account reaches`)
+      const listed = ((await (await freja(`/settlements?limit=200&serviceProviderId=${a.serviceProviders.cityhaul.id}`)).json()) as { items: unknown[] }).items
+      assert.deepEqual(listed, [], "naming another provider widens nothing")
+    })
+
+    test("writes no price and commands no settlement", async () => {
+      const body = { serviceAreaAssignmentId: fx.assignments.nordren.id, productId: fx.products.unpriced.id, bidMinor: 100, validFrom: "2026-11-01" }
+      assert.match((await refused(await freja("/service-provider-prices", { method: "POST", body }), 403)).detail ?? "", /create on commercial\.service-provider-prices/)
+      assert.match((await refused(await freja(`/service-provider-prices/${fx.prices.indexed.id}`, { method: "PATCH", body: { notes: "Freja's" } }), 403)).detail ?? "", /edit on commercial\.service-provider-prices/)
+      const index = { label: "CPI", basisPoints: 500, base: "current-fee", appliedFrom: "2026-12-01" }
+      assert.match((await refused(await freja(`/service-provider-prices/${fx.prices.indexed.id}/index`, { method: "POST", body: index }), 403)).detail ?? "", /edit on commercial\.service-provider-prices/)
+      for (const [verb, reason] of [
+        ["calculate", {}],
+        ["close", {}],
+        ["reopen", { reason: "Freja's" }],
+      ] as const) {
+        assert.match((await refused(await freja(`/settlements/${nordrens.id}/${verb}`, { method: "POST", body: reason }), 403)).detail ?? "", /edit on commercial\.settlements/, verb)
+      }
+      assert.match((await refused(await freja("/settlements", { method: "POST", body: { serviceAreaAssignmentId: fx.assignments.nordren.id, validFrom: "2026-12-01", validTo: "2027-01-01" } }), 403)).detail ?? "", /create on commercial\.settlements/)
     })
   })
 })

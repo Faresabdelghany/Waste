@@ -127,6 +127,11 @@ export function serverModuleOf(workspaceId: WorkspaceId, moduleId: string): Serv
   return byKey.get(moduleKeyOf(workspaceId, moduleId))
 }
 
+/** The server module behind a module key, or undefined for one still on fixtures. */
+export function serverModuleByKey(key: string): ServerModule | undefined {
+  return byKey.get(key)
+}
+
 export function isServerBacked(workspaceId: WorkspaceId, moduleId: string): boolean {
   return byKey.has(moduleKeyOf(workspaceId, moduleId))
 }

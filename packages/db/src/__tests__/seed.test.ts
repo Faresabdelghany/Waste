@@ -712,6 +712,26 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
     await owner.db.update(containerType).set({ serviceSeconds: 30 }).where(eq(containerType.id, registry.containerTypes["two-wheel-240"]))
   })
 
+  test("an invoice's two addresses are filled where they are missing and never put back: an edited postal address and billing address survive the next run, a cleared one is filled again, and the run after writes nothing", async () => {
+    const osterbro = DEMO_IDS.registry.customers["company-osterbro-housing"]
+    const addresses = async () => {
+      const [seller] = await owner.db.select({ address: company.postalAddress }).from(company).where(eq(company.id, DEMO_IDS.company))
+      const [buyer] = await owner.db.select({ address: customer.billingAddress }).from(customer).where(eq(customer.id, osterbro))
+      return [seller.address, buyer.address]
+    }
+    const seeded = await addresses()
+    assert.deepEqual(seeded, ["Kystvej 1\n2300 København S", "Østerbrogade 102\n2100 København Ø"], "the seed's, on a clean run")
+    await owner.db.update(company).set({ postalAddress: "Havnegade 4\n2100 København Ø" }).where(eq(company.id, DEMO_IDS.company))
+    await owner.db.update(customer).set({ billingAddress: "Box 12\n2100 København Ø" }).where(eq(customer.id, osterbro))
+    assert.equal((await seedDemo(fresh.url)).changed, 0, "a person's addresses are not the seed's to put back")
+    assert.deepEqual(await addresses(), ["Havnegade 4\n2100 København Ø", "Box 12\n2100 København Ø"], "both edits stand")
+    await owner.db.update(company).set({ postalAddress: null }).where(eq(company.id, DEMO_IDS.company))
+    await owner.db.update(customer).set({ billingAddress: "  " }).where(eq(customer.id, osterbro))
+    assert.equal((await seedDemo(fresh.url)).changed, 2, "a missing address is filled, a blank one counting as missing")
+    assert.deepEqual(await addresses(), seeded)
+    assert.equal((await seedDemo(fresh.url)).changed, 0, "and the run after writes nothing")
+  })
+
   test("an access row is the pair it joins: one the API wrote back under another id is left as it is, and nothing is written", async () => {
     // What the API does whenever an account's access is edited: the rows go, and come back under new ids.
     await owner.db.delete(projectAccess).where(eq(projectAccess.userAccountId, DEMO_IDS.users.mads))

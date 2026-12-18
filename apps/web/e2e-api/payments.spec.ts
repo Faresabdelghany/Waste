@@ -109,7 +109,8 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   expect(dry.request().postDataJSON()).toMatchObject({ projectId: project.id, dryRun: true, lines: [{ row: 2, amountMinor: rest, occurrence: 0 }, { row: 3, amountMinor: 1234 }] })
   await expect(importer.getByTestId("bank-import-summary")).toContainText("2 incoming lines, 0 outgoing, 0 not read")
   const preview = importer.getByTestId("bank-import-lines")
-  await expect(preview.getByText(`${invoice.label} by its label, DKK ${filed(rest).replace(",", ".")}`)).toBeVisible()
+  // As the page prints an amount, thousands grouped: an invoice that carries more than the one pickup still reads.
+  await expect(preview.getByText(`${invoice.label} by its label, DKK ${(rest / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`)).toBeVisible()
   await expect(preview.getByText("Unmatched: the office matches it")).toBeVisible()
   expect((await invoiceRead(api, invoice.id)).paidMinor, "a dry run writes nothing").toBe(2000)
   const [imported] = await Promise.all([answerOf(page, "POST", /^\/payments\/bank-lines$/), importer.getByRole("button", { name: "Import" }).click()])

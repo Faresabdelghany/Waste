@@ -12,7 +12,7 @@ import { container as containerTable } from "@waste/db/schema/containers"
 import { route as routeTable, session as sessionTable } from "@waste/db/schema/execution"
 import { vehicle as vehicleTable } from "@waste/db/schema/fleet"
 import { withCompany } from "@waste/db/tenant"
-import { alreadyOnRoute, noPickupOnRoute, noRouteAssigned, notTheStopsContainer } from "@waste/domain/execution/commands"
+import { alreadyOnRoute, noPickupOnRoute, noRouteAssigned, notTheProvidersFleet, notTheStopsContainer } from "@waste/domain/execution/commands"
 import { notActive } from "@waste/domain/execution/transitions"
 import { and, eq, inArray, sql } from "drizzle-orm"
 
@@ -295,7 +295,8 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
 
     test("the receipts read oldest first, per route or all, rejections with their problem, and never another driver's", async () => {
       const route = await minted()
-      const alis = await routeFor(pool, a, fleet, fixtures, { driver: fixtures.drivers.ali, serviceProviderId: a.serviceProviders.nordren.id })
+      // WH-25 is planned on Ali's route by the office: a Service Provider's driver takes out what the office planned.
+      const alis = await routeFor(pool, a, fleet, fixtures, { driver: fixtures.drivers.ali, serviceProviderId: a.serviceProviders.nordren.id, vehicle: fleet.vehicles.wh25 })
       const start = envelope("start-route", route.id, { vehicleId: fleet.vehicles.wh24.id })
       const strangerId = testId()
       const stranger = envelope("arrive", route.id, { pickupId: strangerId }, { occurredAt: at("06:40") })
@@ -402,7 +403,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
 
   describe("a Service Provider's driver", () => {
     test("reaches exactly the routes assigned to them through this door, whatever project their account works in (none)", async () => {
-      const alis = await routeFor(pool, a, fleet, fixtures, { driver: fixtures.drivers.ali, serviceProviderId: a.serviceProviders.nordren.id, pickups: 1 })
+      const alis = await routeFor(pool, a, fleet, fixtures, { driver: fixtures.drivers.ali, serviceProviderId: a.serviceProviders.nordren.id, pickups: 1, vehicle: fleet.vehicles.wh25 })
       const madss = await minted()
       const me = DriverMe.parse(await (await ali("/driver/me")).json())
       assert.deepEqual([me.driver.id, me.driver.employment, me.driver.serviceProviderId], [fixtures.drivers.ali.id, "service-provider", a.serviceProviders.nordren.id])
@@ -414,8 +415,10 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       const madsMe = DriverMe.parse(await (await mads("/driver/me")).json())
       assert.ok(me.vehicles.length > 0 && me.unloadingStations.length > 0 && me.wasteFractions.length > 0, "an account in no project picks from the lists all the same")
       assert.deepEqual([me.unloadingStations, me.wasteFractions], [madsMe.unloadingStations, madsMe.wasteFractions])
-      // The vehicles are the one list apart: a driver NordRen employs is shown NordRen's own, and the one the office planned on his route (WH-24), never the company's other trucks or CityHaul's by name.
-      assert.deepEqual(me.vehicles.map((row) => row.id), [fleet.vehicles.wh24.id], "no vehicle of NordRen's yet: the planned one alone")
+      // The vehicles are the one list apart: a driver NordRen employs is shown NordRen's own, and the ones the office planned on his routes (WH-25 on this one), never the company's other trucks or CityHaul's by name.
+      const plannedOnHis = new Set(me.routes.flatMap((route) => [route.planned.vehicleId, route.planned.trailerId]).filter((id): id is string => id !== null))
+      assert.ok(plannedOnHis.has(fleet.vehicles.wh25.id))
+      assert.deepEqual(new Set(me.vehicles.map((row) => row.id)), plannedOnHis, "no vehicle of NordRen's yet: the planned ones alone")
       assert.ok(madsMe.vehicles.some((row) => row.id === fleet.vehicles.wh25.id), "the company's own driver is shown the project's fleet")
       assert.equal((await refused(await ali(`/driver/routes/${madss.id}`), 404)).detail, noRouteAssigned(madss.id))
       await rejected(envelope("start-route", madss.id, { vehicleId: fleet.vehicles.wh24.id }), 404, noRouteAssigned(madss.id), ali)
@@ -427,7 +430,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.equal((await detail(alis.id, ali)).status, "completed")
     })
 
-    test("picks a vehicle from NordRen's own fleet and the route's planned one; the company's driver picks from the project's fleet as before", async () => {
+    test("picks a vehicle from NordRen's own fleet and the route's planned one, and starts a route with no other — refused by name, a replay answering the same; the company's driver picks and starts with the project's fleet as before", async () => {
       const nordrens = { id: testId(), registration: `NR ${testId().slice(-6)}`, callsign: "NR-01" }
       const cityhauls = { id: testId(), registration: `CH ${testId().slice(-6)}`, callsign: "CH-01" }
       await withCompany(pool.db, a.companyId, async (tx) => {
@@ -450,6 +453,24 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
         const madsMe = DriverMe.parse(await (await mads("/driver/me")).json())
         const madsIds = madsMe.vehicles.map((row) => row.id)
         for (const id of [nordrens.id, cityhauls.id, fleet.vehicles.wh24.id, fleet.vehicles.wh25.id, fleet.vehicles.trailer.id]) assert.ok(madsIds.includes(id), "the company's driver: every active vehicle of the project, as before")
+
+        // The start is held to the list's rule: another fleet's vehicle is refused by name at its field — the company's, not planned on this route, and CityHaul's — and a replay of the refused command answers as its first attempt did.
+        const otherFleet = envelope("start-route", alis.id, { vehicleId: fleet.vehicles.wh24.id })
+        const first = await rejected(otherFleet, 400, notTheProvidersFleet("WH-24", "NordRen ApS"), ali)
+        assert.deepEqual(first.errors, [{ path: "body.vehicleId", message: notTheProvidersFleet("WH-24", "NordRen ApS") }])
+        const [replay] = await send([otherFleet], ali)
+        assert.deepEqual([replay.outcome, replay.problem, replay.result], ["replayed", first, undefined], "the replay answers the first attempt's problem, and applies nothing")
+        await rejected(envelope("start-route", alis.id, { vehicleId: cityhauls.id }), 400, notTheProvidersFleet("CH-01", "NordRen ApS"), ali)
+        assert.equal((await detail(alis.id, ali)).status, "ready", "a refused start starts nothing")
+        // NordRen's own starts it.
+        await started(alis, { call: ali, vehicleId: nordrens.id })
+        assert.equal((await detail(alis.id, ali)).actual.vehicleId, nordrens.id)
+        await applied(envelope("end-route", alis.id, {}, { occurredAt: at("08:00") }), ali)
+        // The company's driver takes out any vehicle of the project, CityHaul's included, as before.
+        const madss = await minted()
+        await started(madss, { vehicleId: cityhauls.id })
+        assert.equal((await detail(madss.id)).actual.vehicleId, cityhauls.id)
+        await applied(envelope("end-route", madss.id, {}, { occurredAt: at("08:00") }))
       } finally {
         // Out of service again, so the rest of the door's suite picks from the fixtures' fleet alone.
         await withCompany(pool.db, a.companyId, async (tx) => {
