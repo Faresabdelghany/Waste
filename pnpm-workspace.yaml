@@ -3,6 +3,8 @@ packages:
   - packages/*
 
 allowBuilds:
+  # Expo's file watcher: ships prebuilt @parcel/watcher-* optional dependencies; the install script is only a from-source fallback.
+  '@parcel/watcher': false
   '@tailwindcss/oxide': true
   esbuild: true
   sharp: true

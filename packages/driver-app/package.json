@@ -1,0 +1,29 @@
+{
+  "name": "@waste/driver-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Driver App apart from its screens and its phone (ADR-0004, ADR-0014): the controller over the driver door (reads, taps, the drain of the Command Queue, the display cache, the position recorder), the commands and their ids, what a screen offers of a route and a stop, and the words both surfaces say. The web's surface (apps/web, /driver) and the native app (apps/driver) run the same controller, each handing it its own storage, position source and timers; the IndexedDB stores here are the web's, the native app's SQLite ones its own. Imports the contracts as types only. Ships TypeScript source for bundler and tsx consumers.",
+  "exports": {
+    "./package.json": "./package.json",
+    "./__tests__/*": null,
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@waste/client": "workspace:*",
+    "@waste/contracts": "workspace:*",
+    "@waste/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "fake-indexeddb": "^6.2.5",
+    "tsx": "^4.23.12",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

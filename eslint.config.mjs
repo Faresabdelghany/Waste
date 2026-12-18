@@ -7,6 +7,7 @@
 import { defineConfig, globalIgnores } from "eslint/config"
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals"
 import nextTypescript from "eslint-config-next/typescript"
+import reactHooks from "eslint-plugin-react-hooks"
 import tseslint from "typescript-eslint"
 
 export default defineConfig([
@@ -23,6 +24,11 @@ export default defineConfig([
     "apps/site/out/**",
     // MapLibre's tile worker, copied from the package before every build (#788).
     "apps/web/public/maplibre/**",
+    // The native Driver App's generated state and the native projects `expo prebuild` writes (ADR-0014).
+    "apps/driver/.expo/**",
+    "apps/driver/android/**",
+    "apps/driver/ios/**",
+    "apps/driver/expo-env.d.ts",
   ]),
 
   // The Next.js app: Next's own core-web-vitals and TypeScript rule sets.
@@ -92,6 +98,40 @@ export default defineConfig([
         },
       ],
     },
+  },
+
+  // The native Driver App (ADR-0014): the packages' strictness, and React's
+  // own rules, since the React Compiler is on there too (app.config.ts) and a
+  // `react-hooks/*` finding marks code it would skip. It reaches the data
+  // through the driver door alone, as the web does through the API.
+  {
+    files: ["apps/driver/**/*.{js,mjs,ts,tsx}"],
+    extends: [tseslint.configs.recommended, reactHooks.configs.flat.recommended],
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@waste/db", "@waste/db/*", "drizzle-orm", "drizzle-orm/*", "postgres", "postgres/*", "@waste/routing", "@waste/routing/*", "@waste/documents", "@waste/documents/*", "@waste/process", "@waste/process/*", "@waste/server", "@waste/server/*", "@waste/fixtures", "@waste/fixtures/*"],
+              message: "The native Driver App reaches Waste through the API's driver door alone (ADR-0004, ADR-0014): no server-only package and no demo data runs on a phone.",
+            },
+            {
+              // The contracts' zod would ride in the app's bundle and run on every launch; the door validates, the app reads types (apps/web does the same).
+              group: ["zod", "zod/*"],
+              message: "The Driver App imports the contracts as types only: zod runs at the door, not on the phone.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Jest's config and the icon script are CommonJS and Node scripts.
+  {
+    files: ["apps/driver/jest.config.js"],
+    languageOptions: { globals: { module: "writable", require: "readonly" } },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
 
   // Playwright suites: `use` is Playwright's fixture function, not React's hook.

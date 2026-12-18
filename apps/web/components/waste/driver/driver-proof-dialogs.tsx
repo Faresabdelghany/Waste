@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import type { ProofBytes } from "@/lib/driver/commands"
+import type { ProofBytes } from "@waste/driver-app/commands"
 import { dataUrlOf, photoOf, signatureOf } from "@/lib/driver/proof-images"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }

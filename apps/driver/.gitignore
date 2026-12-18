@@ -1,0 +1,10 @@
+# Expo's own state, and the native projects `expo prebuild` writes: the app is
+# built from app.config.ts, never from a committed android/ or ios/.
+.expo/
+android/
+ios/
+dist/
+expo-env.d.ts
+*.apk
+*.aab
+*.ipa

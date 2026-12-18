@@ -1,0 +1,26 @@
+# apps/driver
+
+The native Driver App (ADR-0014): Expo (SDK 58, expo-router, New Architecture, React Compiler on) for Android and iOS, on the API's driver door. It is the web's Driver App (`apps/web/components/waste/driver/`) on a phone's own storage, camera and location service; the rules both run are `@waste/driver-app` and `@waste/client`.
+
+## Where things are
+
+- `src/phone.ts` is the only module that names the native modules and hands them to the rules: the session over the keystore, the controller over the two SQLite stores, the location service, the randomness. `src/wiring.ts` keeps the session and the controller in step (token refresh on a clock, waking, the open session's route watched from every screen, sign-out). `src/session.ts` is the phone's session: the web's rules, no tabs, and a refresh Auth could not answer ends nothing.
+- `src/storage/` — the Command Queue and the display cache as SQLite, behind `Sql` (`sql.ts`), which runs a connection's statements one at a time. `src/device/` — one adapter a native module: positions (`geolocation.ts`, the task in `position-task.ts`), photos, the signature drawn in JavaScript (`signature.ts`, `png.ts`), the keystore.
+- `src/screens/` — one file a web screen, under the same names. `src/ui/kit.tsx` and `theme.ts` are the only parts and colours a screen uses. `src/app/` is expo-router's routes, each a line or two.
+
+## Rules
+
+- A screen mirrors its web counterpart: the same conditions, the same copy character for character, the same command bodies. A change to one is made to the other. Copy and rules a screen needs live in `@waste/driver-app/route-view` and its neighbours, never in a screen.
+- Nothing is shown that the server has not answered, as on the web: no local `decide`.
+- The contracts are imported as types only; ESLint refuses `zod` and every server-only package here.
+- Hermes has no `crypto` global: ids are minted through `device/random.ts`, handed to the controller as `fill` and `mintDeviceId`.
+- Positions run under the "while using the app" permission alone, as a foreground service on Android and the location background mode on iOS; the app never asks for "all the time", the microphone or the photo library (`app.config.ts` blocks what a library's manifest would add).
+- A native module is imported only by `phone.ts`, a `device/*` binding or the screen that draws it (the camera). Everything else takes what it needs as an argument, so it is tested without a phone.
+
+## Commands
+
+- `pnpm --filter @waste/driver test` — the rules on `node:test` (`*.test.ts`; the SQL stores run on Node's own SQLite), then the screens on jest-expo with React Native Testing Library 14, whose `render` and `fireEvent` are awaited (`*.test.tsx`). A screen's test renders on `testPhone()` (`src/testing/render-phone.tsx`): the real session and controller over the shared fake door.
+- `e2e/` runs against a real local stack and never in `pnpm test`: `test:live` is the phone's logic on Node against the real driver door, Auth and Storage (seconds), `test:e2e` the Maestro flows on an Android emulator with the built app. `e2e/README.md` says what each needs.
+- `pnpm --filter @waste/driver start` needs a development build on the device (`expo run:android`, or EAS): the app does not run in Expo Go, which has no background location.
+- The build reads `EXPO_PUBLIC_WASTE_API_URL`, `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` (and `EXPO_PUBLIC_DRIVER_STOP_PHOTOS`) from `apps/driver/.env` or the shell, inlined at bundle time; unlike the web it calls the API's own origin, with no proxy. `README.md` has the local run and the store build.
+- `android/` and `ios/` are written by `expo prebuild` from `app.config.ts` and never committed. The icons are drawn by `scripts/icons.mjs` into `assets/`; rerun it after a change of drawing.

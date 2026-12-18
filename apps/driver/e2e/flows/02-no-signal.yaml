@@ -1,0 +1,22 @@
+# No signal: an arrival at stop 3 and a completion at stop 4 wait on the phone
+# and the app says so. A stop with a tap waiting takes no second one until the
+# server has answered, which is why the two are at two stops. The app is then
+# stopped and opened again, still with no signal: the day is the phone's kept
+# copy, said so, and the two taps still wait.
+appId: ${APP_ID}
+---
+- scrollUntilVisible: { element: "Stop 3", direction: DOWN }
+- scrollUntilVisible: { element: { text: "Arrived", index: 0 }, direction: DOWN }
+- tapOn: { text: "Arrived", index: 0 }
+- extendedWaitUntil: { visible: "Sending", timeout: 15000 }
+- scrollUntilVisible: { element: "Stop 4", direction: DOWN }
+- scrollUntilVisible: { element: { text: "Complete", enabled: true, index: 0 }, direction: DOWN }
+- tapOn: { text: "Complete", enabled: true, index: 0 }
+- scrollUntilVisible: { element: "Can't reach the server · 2 actions waiting", direction: UP }
+
+- stopApp
+- launchApp
+- extendedWaitUntil: { visible: "Your routes", timeout: 60000 }
+- assertVisible: "Can't reach the server · 2 actions waiting"
+- assertVisible: { id: "offline-copy" }
+- assertVisible: ${ROUTE_LABEL}

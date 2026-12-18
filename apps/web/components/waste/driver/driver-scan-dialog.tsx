@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { barcodeDetectorOf, binDetector, firstCode, scanVerdict } from "@/lib/driver/container-scan"
-import type { IdentifyAnswer } from "@/lib/driver/driver-app"
+import { barcodeDetectorOf, binDetector, firstCode, scanVerdict } from "@waste/driver-app/container-scan"
+import type { IdentifyAnswer } from "@waste/driver-app/driver-app"
 
 type Method = "camera" | "typed"
 
@@ -44,7 +44,11 @@ export function ScanDialog({ open, onOpenChange, title, description, stopId, num
   const video = useRef<HTMLVideoElement>(null)
   const [detector] = useState(() => (typeof window === "undefined" ? null : barcodeDetectorOf(window as unknown as Parameters<typeof barcodeDetectorOf>[0])))
 
+  /** Which opening of the dialog this is: an answer that comes back to a dialog since cancelled is nobody's, and confirms no arrival. */
+  const opening = useRef(0)
+
   const reset = () => {
+    opening.current += 1
     setCode("")
     setChecking(false)
     setSaid(null)
@@ -63,7 +67,9 @@ export function ScanDialog({ open, onOpenChange, title, description, stopId, num
     setChecking(true)
     setSaid(null)
     setUnchecked(null)
+    const asked = opening.current
     const answer = await identify(trimmed)
+    if (opening.current !== asked) return
     setChecking(false)
     if (answer.status === "unreachable") {
       setSaid(`Can't reach the server to check ${trimmed}.`)

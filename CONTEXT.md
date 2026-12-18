@@ -337,8 +337,8 @@ A presentation-only label-and-value line shown on a record in the prototype. The
 _Avoid_: Attribute (as a stored field), event, proof of service
 
 **Driver App**:
-The driver's restricted surface for assigned Routes: starting and ending a Session, recording each Pickup's outcome and Proof of Service, and recording Unloads. It shows a driver only their assigned Routes and none of the office's navigation. In the pilot it is a browser page; the term never implies a native application.
-_Avoid_: Driver workspace, mobile app (as a promise of a native application), Operate
+The driver's restricted surface for assigned Routes: starting and ending a Session, recording each Pickup's outcome and Proof of Service, and recording Unloads. It shows a driver only their assigned Routes and none of the office's navigation. It has two forms over one driver door and one set of rules: a page of the web, and a native application for Android and iOS (ADR-0014). The term names the surface, whichever form a driver holds.
+_Avoid_: Driver workspace, mobile app (for the web page), Operate
 
 **Session**:
 A driver-app work session on an assigned route, tracking the driver's device state, connectivity, queued actions, and proof progress from assignment to completion. It is created by starting an assigned Route and ended by ending it; a driver has one open Session at a time, and so does a Route.
