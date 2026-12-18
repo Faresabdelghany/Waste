@@ -47,8 +47,14 @@ describe("an invoice's addresses", () => {
     assert.equal(invoiceAddressIssue({ seller: { postalAddress: null }, buyer: { billingAddress: null } }), COMPANY_WITHOUT_POSTAL_ADDRESS)
   })
 
-  test("the hold reasons a run releases itself are exactly the two sentences", () => {
-    assert.deepEqual([...ADDRESS_HOLD_REASONS], [COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS])
+  test("the hold reasons a run releases itself are today's two sentences first, then the two the holds written before saving released them still carry", () => {
+    assert.deepEqual(ADDRESS_HOLD_REASONS.slice(0, 2), [COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS])
+    assert.equal(ADDRESS_HOLD_REASONS.length, 4)
+    assert.ok(ADDRESS_HOLD_REASONS.slice(2).every((reason) => reason.endsWith("the next billing run releases what was held for it.")))
+  })
+
+  test("each sentence says that saving the address releases the hold, and that the next run invoices it", () => {
+    for (const sentence of [COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS]) assert.ok(sentence.endsWith("saving it releases what was held for it, and the next billing run invoices it."))
   })
 
   test("a credit note prints its parties as they stand, an address cleared since taken from the invoice it credits", () => {

@@ -9,12 +9,16 @@ import { persistedStore } from "@/lib/persisted-store"
 import {
   ALL_PROJECTS_LABEL,
   chosenProjectScope,
+  keepsRowProjects,
   matchesProjectFacet,
+  narrowingLabel,
   parseKeptProjectChoice,
   projectChoiceLabel,
   projectChoiceOffered,
   projectChoiceOptions,
   projectFacetOf,
+  scopeOfServerId,
+  serverIdOfScope,
   type KeptProjectChoice,
 } from "../project-choice"
 import { ALL_PROJECTS } from "../project-scope"
@@ -125,5 +129,35 @@ describe("the Project facet", () => {
     const facet = projectFacetOf(PROJECTS, ALL_PROJECTS, rows)
     assert.equal(rows.every((row) => matchesProjectFacet(row, [], facet)), true)
     assert.equal(rows.every((row) => matchesProjectFacet(row, ["Harbor Commercial"], null)), true)
+  })
+})
+
+describe("one choice across the office (the Dashboard, Settings, the map)", () => {
+  const OWN = [
+    { ...CENTRAL, serverId: "01-central" },
+    { ...HARBOR, serverId: "02-harbor" },
+    { ...CAIRO, serverId: "03-cairo" },
+  ]
+
+  test("a scope is asked by the API's id, and a control naming projects by it chooses the scope", () => {
+    assert.equal(serverIdOfScope("project-harbor", OWN), "02-harbor")
+    assert.equal(serverIdOfScope(ALL_PROJECTS, OWN), undefined)
+    assert.equal(scopeOfServerId("02-harbor", OWN), "project-harbor")
+    assert.equal(scopeOfServerId(null, OWN), ALL_PROJECTS)
+    assert.equal(scopeOfServerId("99-not-mine", OWN), ALL_PROJECTS)
+  })
+
+  test("a row naming its projects by id is kept when it names the chosen one or none", () => {
+    assert.equal(keepsRowProjects("02-harbor", "02-harbor"), true)
+    assert.equal(keepsRowProjects("01-central", "02-harbor"), false)
+    assert.equal(keepsRowProjects(["01-central", "02-harbor"], "02-harbor"), true)
+    assert.equal(keepsRowProjects([], "02-harbor"), true)
+    assert.equal(keepsRowProjects(null, "02-harbor"), true)
+    assert.equal(keepsRowProjects("01-central", undefined), true)
+  })
+
+  test("a narrowed surface names the chosen project, and nothing on every project", () => {
+    assert.equal(narrowingLabel("project-harbor", OWN), "Harbor Commercial")
+    assert.equal(narrowingLabel(ALL_PROJECTS, OWN), undefined)
   })
 })

@@ -116,6 +116,20 @@ describe("the seeded system roles", () => {
     for (const key of ["service-provider-foreman", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
   })
 
+  test("what a provider is paid is read by both of its system roles and set by the office alone: the provider's manager and foreman view the provider prices and the settlements, never more, and the driver reads neither", () => {
+    const actionsOn = (key: string, moduleKey: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
+    for (const moduleKey of ["commercial.service-provider-prices", "commercial.settlements"]) {
+      for (const key of ["service-provider-manager", "service-provider-foreman"]) assert.deepEqual(actionsOn(key, moduleKey), ["view"], `${key} on ${moduleKey}`)
+      for (const key of ["driver", "integration-writer"]) assert.equal(actionsOn(key, moduleKey), undefined, `${key} on ${moduleKey}`)
+    }
+    const foreman = SYSTEM_ROLES.find((role) => role.key === "service-provider-foreman")
+    assert.deepEqual(
+      foreman?.grants.filter((grant) => grant.moduleKey.startsWith("commercial.")).map((grant) => grant.moduleKey),
+      ["commercial.service-provider-prices", "commercial.settlements"],
+      "and no other module of the Price Engine: no customer price, event, run or invoice",
+    )
+  })
+
   test("every office role that may move a route may make one: edit on route-studio.routes comes with create, the ad-hoc route being a dispatcher's daily job (#111); the provider's manager crews the routes it runs and makes none (#291 slice 23b)", () => {
     const routes = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "route-studio.routes")?.actions ?? []
     const editors = SYSTEM_ROLES.filter((role) => routes(role.key).includes("edit")).map((role) => role.key)

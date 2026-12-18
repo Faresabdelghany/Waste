@@ -14,6 +14,7 @@ import { useReport } from "@/components/platform/use-report"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
+import { useProjectChoice } from "@/components/platform/project-choice-store"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence, type Problem } from "@/lib/api/problem"
 import { projectShown } from "@/lib/data/project-scope"
@@ -22,6 +23,19 @@ type MeProject = Me["projects"][number]
 
 /** A project picked for several panes at once: the tabs of Settings › Tickets share theirs. */
 export type ProjectPick = { projectId: string | null; onProjectChange: (projectId: string) => void }
+
+/**
+ * The sidebar's project switcher as a pane's pick (insight-4 follow-up): one
+ * state, two controls — the pane shows the project the switcher has chosen,
+ * and picking in the pane chooses it in the switcher. Null where the switcher
+ * is not offered (an account of one project, fixture mode): the pane keeps a
+ * pick of its own.
+ */
+export function useSwitcherPick(): ProjectPick | null {
+  const choice = useProjectChoice()
+  if (!choice.offered) return null
+  return { projectId: choice.chosenServerId ?? null, onProjectChange: choice.chooseServerId }
+}
 
 export type ProjectSettingResource<Read> = {
   /** What the read is kept under, beside the project. */
@@ -58,7 +72,8 @@ export function useProjectSetting<Read, Draft = never, Refusal = never>(resource
   const { me } = useApiSession()
   const projects = me?.projects ?? []
   const [picked, setPicked] = useState<string | null>(null)
-  const pick = shared ?? { projectId: picked, onProjectChange: setPicked }
+  const switcher = useSwitcherPick()
+  const pick = shared ?? switcher ?? { projectId: picked, onProjectChange: setPicked }
   const project = projectShown(projects, pick.projectId, (candidate) => candidate.id)
   const scope = project === null ? null : `${resource.name}:${project.id}`
   const [version, setVersion] = useState(0)

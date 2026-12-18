@@ -10,8 +10,8 @@
 import { ALL_PROJECTS, isProjectRecordId, type ProjectRecordId, type ProjectScope } from "./project-scope"
 import type { BusinessRecord } from "./business-modules"
 
-/** A project the account works in, as the switcher and the facet name it: its web id and name. */
-export type ProjectChoiceOption = { id: string; name: string }
+/** A project the account works in, as the switcher and the facet name it: its web id and name, and the API's id where a read or a pane names it so. */
+export type ProjectChoiceOption = { id: string; name: string; serverId?: string }
 
 /** What the browser keeps: the login it was chosen under, and the project's web id. */
 export type KeptProjectChoice = { userId: string; projectId: ProjectRecordId }
@@ -83,4 +83,34 @@ export function matchesProjectFacet(record: Pick<BusinessRecord, "projectIds">, 
   if (facet === null || chosen.length === 0) return true
   if ((record.projectIds?.length ?? 0) === 0) return true
   return facet.values(record).some((name) => chosen.includes(name))
+}
+
+/** The API's id of the project a scope puts in force, which a report or a per-project pane asks by; undefined on every project. */
+export function serverIdOfScope(scope: ProjectScope, projects: readonly ProjectChoiceOption[]): string | undefined {
+  if (scope === ALL_PROJECTS) return undefined
+  return projects.find((project) => project.id === scope)?.serverId
+}
+
+/** The scope a control that names projects by the API's id puts in force: that project, or every project for "all", null or one the account does not work in. */
+export function scopeOfServerId(serverId: string | null | undefined, projects: readonly ProjectChoiceOption[]): ProjectScope {
+  const project = serverId === null || serverId === undefined ? undefined : projects.find((candidate) => candidate.serverId === serverId)
+  return project !== undefined && isProjectRecordId(project.id) ? project.id : ALL_PROJECTS
+}
+
+/**
+ * Whether a row that names its project or projects by id — the API's (a
+ * portal's project) or the web's (the projects resting on a holiday list) —
+ * is shown under the switcher: every row on every project; a row of no
+ * project (company-wide) always; otherwise a row one of whose projects is the
+ * chosen one, compared in the same kind of id.
+ */
+export function keepsRowProjects(rowProjects: string | readonly string[] | null | undefined, chosenId: string | undefined): boolean {
+  if (chosenId === undefined) return true
+  const ids = rowProjects === null || rowProjects === undefined ? [] : typeof rowProjects === "string" ? [rowProjects] : rowProjects
+  return ids.length === 0 || ids.includes(chosenId)
+}
+
+/** What a narrowed list says beside its count: the chosen project's name; nothing on every project. */
+export function narrowingLabel(scope: ProjectScope, projects: readonly ProjectChoiceOption[]): string | undefined {
+  return scope === ALL_PROJECTS ? undefined : projects.find((project) => project.id === scope)?.name
 }

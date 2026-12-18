@@ -12,13 +12,18 @@ import { useApiSession } from "@/components/platform/api-session-store"
 import { projectWebIdOf } from "@/lib/api/records/me-projects"
 import {
   chosenProjectScope,
+  keepsRowProjects,
+  narrowingLabel,
   parseKeptProjectChoice,
   projectChoiceOffered,
   projectChoiceOptions,
+  scopeOfServerId,
+  serverIdOfScope,
   type KeptProjectChoice,
   type ProjectChoiceOption,
 } from "@/lib/data/project-choice"
-import { ALL_PROJECTS, type ProjectScope } from "@/lib/data/project-scope"
+import type { BusinessRecord } from "@/lib/data/business-modules"
+import { ALL_PROJECTS, isInProjectScope, type ProjectScope } from "@/lib/data/project-scope"
 import { persistedStore } from "@/lib/persisted-store"
 import { PROJECT_CHOICE_STORAGE_KEY, readPersisted } from "@/lib/storage-keys"
 
@@ -56,6 +61,10 @@ export type ProjectChoice = {
   scope: ProjectScope
   /** Puts a scope in force and keeps it for this login. */
   choose: (scope: ProjectScope) => void
+  /** The API's id of the project in force, which a report or a per-project pane asks by; undefined on every project. */
+  chosenServerId: string | undefined
+  /** Puts in force the project of that API id, or every project for null. */
+  chooseServerId: (serverId: string | null) => void
 }
 
 export function useProjectChoice(): ProjectChoice {
@@ -63,7 +72,7 @@ export function useProjectChoice(): ProjectChoice {
   const raw = useSyncExternalStore(subscribe, snapshot, () => null)
   const userId = me?.user.id
   const projects = useMemo<ProjectChoiceOption[]>(
-    () => (apiConfigured ? projectChoiceOptions((me?.projects ?? []).map((project) => ({ id: projectWebIdOf(project), name: project.name }))) : []),
+    () => (apiConfigured ? projectChoiceOptions((me?.projects ?? []).map((project) => ({ id: projectWebIdOf(project), name: project.name, serverId: project.id }))) : []),
     [apiConfigured, me],
   )
   const scope = useMemo<ProjectScope>(() => {
@@ -84,5 +93,37 @@ export function useProjectChoice(): ProjectChoice {
     },
     [userId],
   )
-  return { offered: projectChoiceOffered(projects), projects, scope, choose }
+  const chooseServerId = useCallback((serverId: string | null) => choose(scopeOfServerId(serverId, projects)), [choose, projects])
+  return { offered: projectChoiceOffered(projects), projects, scope, choose, chosenServerId: serverIdOfScope(scope, projects), chooseServerId }
 }
+
+export type ProjectNarrowing = {
+  /** The project's name while one is chosen, which a narrowed list says beside its count; undefined on every project. */
+  label: string | undefined
+  /** The project's web id while one is chosen, which a create form preselects. */
+  projectId: ProjectScope | undefined
+  /** The rows shown: by the workspace lists' rule (`isInProjectScope`), a company-wide row always. */
+  narrow: <T extends Pick<BusinessRecord, "projectIds">>(rows: readonly T[]) => T[]
+  /** Whether a row naming its project or projects by the API's id is shown (`keepsRowProjects`). */
+  keeps: (rowProjects: string | readonly string[] | null | undefined) => boolean
+  /** The same for a row naming its projects by the web's ids (`project-<uuid>`). */
+  keepsWebIds: (rowProjects: readonly string[]) => boolean
+}
+
+/** The switcher's narrowing for a surface with no project control of its own: a Settings list, the map. Every row on every project. */
+export function useProjectNarrowing(): ProjectNarrowing {
+  const choice = useProjectChoice()
+  const scope = choice.offered ? choice.scope : ALL_PROJECTS
+  const chosenServerId = choice.offered ? choice.chosenServerId : undefined
+  return useMemo(
+    () => ({
+      label: narrowingLabel(scope, choice.projects),
+      projectId: scope === ALL_PROJECTS ? undefined : scope,
+      narrow: (rows) => (scope === ALL_PROJECTS ? [...rows] : rows.filter((row) => isInProjectScope(row, scope))),
+      keeps: (rowProjects) => keepsRowProjects(rowProjects, chosenServerId),
+      keepsWebIds: (rowProjects) => keepsRowProjects(rowProjects, scope === ALL_PROJECTS ? undefined : scope),
+    }),
+    [scope, chosenServerId, choice.projects],
+  )
+}
+

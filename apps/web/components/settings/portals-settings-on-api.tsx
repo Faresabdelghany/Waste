@@ -34,11 +34,15 @@ import { addressRefusalOf, brandColorRefusalOf, brandingFormOf, brandingFromForm
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 
 export function PortalsSettingsOnApi() {
   const organisation = useModuleRecords("configure", "organization")
   const drivers = useModuleRecords("fleet", "drivers")
-  const projects = organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name))
+  // One row per project, the sidebar switcher's alone once it has chosen one (insight-4).
+  const narrowing = useProjectNarrowing()
+  const allProjects = organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name))
+  const projects = narrowing.narrow(allProjects)
   const [publishing, setPublishing] = useState<BusinessRecord | null>(null)
   const [branding, setBranding] = useState<BusinessRecord | null>(null)
   const brands = mayOn(useGrants(), BRANDING_MODULE, "edit")
@@ -66,7 +70,7 @@ export function PortalsSettingsOnApi() {
 
   return (
     <AssetPanelShell toolbar={null}>
-      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)}>
+      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)} scope={narrowing.label}>
         <div className="overflow-x-auto">
           <Table className="min-w-[720px]">
             <TableHeader>

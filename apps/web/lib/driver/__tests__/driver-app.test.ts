@@ -391,6 +391,22 @@ describe("the drain", () => {
     assert.deepEqual(app.store.getSnapshot().rejections, [], "the next successful read clears it")
   })
 
+  test("a replay of a refused command, its first answer lost on the way, tells the rejection's own sentence, never a generic failure; a replay of an applied one stays silent", async () => {
+    const { app, door } = await onRoute()
+    const sentence = "WH-24 is not NordRen ApS's; a driver of NordRen ApS takes out its own fleet or what the office planned on the route"
+    door.next("POST /driver/commands", ({ body }) =>
+      outcomes((body as { commands: { id: string }[] }).commands, () => ({ outcome: "replayed", problem: { type: "about:blank", title: "Bad Request", status: 400, detail: sentence, errors: [{ path: "body.vehicleId", message: sentence }] } })),
+    )
+    const id = await app.tap({ kind: "pause", routeId: ROUTE_ID, body: {} })
+    await eventually(() => assert.deepEqual(app.store.getSnapshot().rejections, [{ commandId: id, kind: "pause", routeId: ROUTE_ID, pickupId: null, sentence }]))
+    app.dismiss(id)
+    door.next("POST /driver/commands", ({ body }) => outcomes((body as { commands: { id: string }[] }).commands, () => ({ outcome: "replayed" })))
+    await app.tap({ kind: "resume", routeId: ROUTE_ID, body: {} })
+    await eventually(() => assert.equal(door.batches().length, 2))
+    await settle()
+    assert.deepEqual(app.store.getSnapshot().rejections, [])
+  })
+
   test("a rejection can be dismissed", async () => {
     const { app, door } = await onRoute()
     door.next("POST /driver/commands", ({ body }) =>

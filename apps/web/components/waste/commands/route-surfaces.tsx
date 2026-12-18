@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageActions, PillTab, PillTabsList } from "@/components/page-layout"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
+import { routePageQuery, routePageStateOf, stopOpenedFrom, type RoutePageState } from "@/lib/data/route-return"
 import { NO_STOP_FILTER, stopFilterCount, stopFilterMatches, stopFilterOptions, stopFilterToggled, type StopFilter } from "@/lib/data/stop-filter"
 import { openStopsWait, type OpenStopsCommand, selectAllState, selectionApplies, selectionSentence, splitOfTickedWaits, stillTicked, tickedThatApply, toggledAllShown, toggledStop } from "@/lib/data/stop-selection"
 import { recordStatusTone } from "@/components/platform/business-record-views"
@@ -53,7 +54,13 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+
 import { useApiClient } from "@/components/platform/api-session-store"
+import { cancelOpensTickets, readAgainAfter } from "@/lib/api/records/follow-up"
+import { generationRunOf, runReading, schemeGenerationRuns, watchGenerationRun } from "@/lib/api/records/generation"
+import { TICKETS_MODULE } from "@/lib/data/tickets"
+import type { GenerationRun } from "@waste/contracts/generation"
 import { RouteMessagesSection } from "@/components/waste/commands/route-messages-section"
 import { routeMessagesShown } from "@/lib/api/records/route-messages"
 import { useGrants } from "@/components/platform/use-grants"
@@ -73,11 +80,11 @@ import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { PLAN_POLL_MS } from "@/lib/map-planning/plan-readings"
 import { type CommandInput } from "@/lib/api/records/adapter"
 import { statusLabel, webIdOf } from "@/lib/records/fields"
-import { shownOn, timeOn } from "@/lib/format/clock"
+import { dayIn, shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { routeEtas, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
-import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
+import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, moveTargets, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
 import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, licensedDriverOptions, assignTrailerOptions, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, optimiseFallbackSays, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
@@ -521,9 +528,23 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   // The version is bumped after each command the API took: the stops and the log are the route's own reads.
   const { busy, version, run: send } = useCommandRunner(ROUTES_MODULE, record.id)
-  const { refreshRecord, sendCommand } = useBusinessRecordStore()
-  // Bumped once ticked stops were removed: each went to its stop, so the route's own reads follow here.
+  const { refreshModule, refreshRecord, sendCommand } = useBusinessRecordStore()
+  // A cancel whose stops the worker opens Tickets for (#672): the tickets are read again a few times while the page is open, since the outbox's consumer opens them after the command answered.
+  const [ticketsDue, setTicketsDue] = useState<{ routeId: string; at: number } | null>(null)
+  useEffect(() => {
+    if (ticketsDue === null || ticketsDue.routeId !== record.id) return
+    return readAgainAfter(() => void refreshModule(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId))
+  }, [ticketsDue, record.id, refreshModule])
+  /** The route read again — its row and its own reads — once something other than its command has changed it. */
+  const readAgain = () => {
+    void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
+    setStopsRemoved((count) => count + 1)
+  }
+  // Bumped when the route changed apart from a command of its own — ticked stops removed through their stops, a generation run a hand-back asked — so the route's own reads follow here.
   const [stopsRemoved, setStopsRemoved] = useState(0)
+  const client = useApiClient()
+  // The generation run Release hold asked (#226), watched on the scheme page's cadence until it has finished: its scheme's day, start and assignment are the worker's to bring back, after the command has answered.
+  const [handBack, setHandBack] = useState<{ routeId: string; run: GenerationRun } | null>(null)
   const [removing, setRemoving] = useState(false)
   // A Plan still being measured — an optimisation just asked — is read again on the map's cadence (O5 of #290), the route's own read with it.
   const [measuring, setMeasuring] = useState(0)
@@ -556,7 +577,18 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const propertyRow = useRecordsByServerId(PROPERTIES_MODULE)
   const pointRow = useRecordsByServerId(SHARED_POINTS_MODULE)
   const sessionLine = useSessionLine()
-  const openPickup = useOpenRecord(PICKUPS_MODULE.moduleId)
+  // A stop opened here names this page under `from` (lib/data/route-return.ts), with the tab, the stop search and filter and the stop itself, so its close comes back here as it was, a reload in between or not.
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const [returned] = useState(() => routePageStateOf(searchParams))
+  const openPickup = (pickupId: string) => {
+    const here = new URLSearchParams(searchParams.toString())
+    const state: RoutePageState = { tab, search: stopSearch, filter: stopFilter, stop: pickupId }
+    // This page's own history entry is given its state first, so Back from the stop finds it as it was too.
+    window.history.replaceState(window.history.state, "", `${pathname}?${routePageQuery(here, state).toString()}`)
+    router.push(`${pathname}?${stopOpenedFrom(here, { moduleId: PICKUPS_MODULE.moduleId, recordId: pickupId }, state).toString()}`, { scroll: false })
+  }
   const [open, setOpen] = useState<RouteOpen | null>(null)
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)
@@ -573,6 +605,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     send(name, input, (outcome) => {
       setOpen(null)
       tick(new Set())
+      if (name === RELEASE_HOLD) void followHandBack()
+      if (name === CANCEL_ROUTE && cancelOpensTickets({ serviceDate: String(record.submittedValues?.serviceDate ?? ""), operatingDate: String(record.submittedValues?.operatingDate ?? "") }, input?.reasonCode, dayIn(new Date(), timezone))) setTicketsDue({ routeId: record.id, at: Date.now() })
       // An Optimise the API answered with its order as it stands says the route was not optimised, and why.
       const fallback = name === OPTIMISE_ROUTE ? optimiseFallbackSays(outcome.record) : undefined
       if (fallback !== undefined) {
@@ -581,6 +615,30 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       }
       toast.success(DONE[name]?.(outcome.record.name) ?? `${outcome.record.name} updated`, { description: DONE_SAYS[name] ?? `Status: ${outcome.record.status}` })
     })
+
+  // The run the hand-back asked is the scheme's open one as the command answers, since it asked it in its own transaction (or an open run took the request in); none open, the run has finished already or none was asked, and one read again shows what stands.
+  const followHandBack = async () => {
+    const schemeId = detail?.routeSchemeId
+    if (client === null || schemeId == null) return
+    const runs = await schemeGenerationRuns(client, schemeId).catch(() => [])
+    const run = runs.find((candidate) => runReading(candidate, Date.now()) === "watched")
+    if (run === undefined) readAgain()
+    else setHandBack({ routeId: record.id, run })
+  }
+  useEffect(() => {
+    if (handBack === null || handBack.routeId !== record.id || client === null) return
+    const done = () => {
+      setHandBack(null)
+      void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
+      setStopsRemoved((count) => count + 1)
+    }
+    return watchGenerationRun(handBack.run, {
+      read: (runId) => generationRunOf(client, runId),
+      onRun: (run) => runReading(run, Date.now()) === "finished" && done(),
+      onProblem: (_problem, ended) => ended && done(),
+      onUnreported: done,
+    })
+  }, [handBack, client, record.id, refreshRecord])
 
   const sendable = moduleReady && !busy
   // What the route's status takes (#678): nothing is offered that the API can only refuse.
@@ -601,8 +659,16 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const stopLine = (pickup: Pickup & { sequence?: number }) =>
     `${stopNumber(pickup)}. ${stopName(pickup)} · ${statusLabel(pickup.status)}${pickup.reason === null ? "" : ` · ${pickupReasonLabel(pickup.reason)}`}${pickup.movedFromPickupId != null ? " · moved here" : pickup.origin === "office" ? " · added by the office" : ""}`
 
-  const [stopSearch, setStopSearch] = useState("")
-  const [stopFilter, setStopFilter] = useState<StopFilter>(NO_STOP_FILTER)
+  const [stopSearch, setStopSearch] = useState(returned.search)
+  const [stopFilter, setStopFilter] = useState<StopFilter>(returned.filter)
+  const [tab, setTab] = useState(returned.tab)
+  // The stop a return came back from is scrolled to once the stops are shown.
+  const scrollTo = useRef(returned.stop)
+  useEffect(() => {
+    if (scrollTo.current === null || detail === undefined) return
+    document.querySelector(`[data-stop-id="${CSS.escape(scrollTo.current)}"]`)?.scrollIntoView({ block: "center" })
+    scrollTo.current = null
+  }, [detail])
   const [rightPanel, setRightPanel] = useState<"map" | "information">("information")
 
   // Ticked stops are offered where a command takes them: a route that has not started, an account that moves, splits or removes its stops.
@@ -619,7 +685,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     }
     setRemoving(false)
     if (removed === 0) return
-    setStopsRemoved((count) => count + 1)
+    readAgain()
     tick(new Set())
     setOpen(null)
     const removedStops = `${removed} ${removed === 1 ? "stop" : "stops"}`
@@ -721,7 +787,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
         <MoveStopsDialog
           mode={open.mode}
           stops={openStops.map((pickup) => ({ id: webIdOf("pickup", pickup.id), label: stopName(pickup) }))}
-          routes={routesToJoin(routes.records, record).map((other) => ({ id: other.id, label: `${other.name} · ${String(other.submittedValues?.operatingDate ?? "")} · ${statusLabel(String(other.submittedValues?.status ?? ""))}` }))}
+          // A move goes onto a route of the project's today or later, which the API holds it to; a merge takes in any route that has not started.
+          routes={(open.mode === "move" ? moveTargets(routes.records, record, dayIn(new Date(), timezone)) : routesToJoin(routes.records, record)).map((other) => ({ id: other.id, label: `${other.name} · ${String(other.submittedValues?.operatingDate ?? "")} · ${statusLabel(String(other.submittedValues?.status ?? ""))}` }))}
           picked={open.picked?.map((id) => webIdOf("pickup", id))}
           notice={open.notice}
           busy={busy}
@@ -776,7 +843,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     // Every tab stays mounted, its reads with it, and an inactive one is hidden.
     const tabContent = "mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
     return (
-      <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col gap-0">
+      <Tabs value={tabs.some(([value]) => value === tab) ? tab : "overview"} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-4 py-3">
           <div className="min-w-0 overflow-x-auto">
             <PillTabsList>
@@ -959,7 +1026,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                               const name = stopName(pickup)
                               const open = () => openPickup(webIdOf("pickup", pickup.id))
                               return (
-                                <TableRow key={pickup.id} className="hover:bg-muted/60" data-state={ticked.has(pickup.id) ? "selected" : undefined}>
+                                <TableRow key={pickup.id} data-stop-id={webIdOf("pickup", pickup.id)} className="hover:bg-muted/60" data-state={ticked.has(pickup.id) ? "selected" : undefined}>
                                   {selecting && (
                                     <TableCell className="py-3 pl-4">
                                       <Checkbox aria-label={`Select stop ${stopNumber(pickup)} · ${name}`} checked={ticked.has(pickup.id)} onCheckedChange={(state) => tick(toggledStop(ticked, pickup.id, state === true))} />
@@ -1188,7 +1255,7 @@ function MoveStopsDialog({
         )}
         {picksRoute &&
           (routes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No other route of this project has yet to start.</p>
+            <p className="text-sm text-muted-foreground">{mode === "move" ? "No route of this project today or later takes these stops." : "No other route of this project has yet to start."}</p>
           ) : (
             <Select value={other} onValueChange={setOther}>
               <SelectTrigger aria-label={mode === "move" ? "Route to move the stops to" : "Route to merge into this one"}>

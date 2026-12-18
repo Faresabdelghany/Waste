@@ -117,9 +117,11 @@
 // invoice for want of either is not a failed run: its selected events are
 // held, with no person and the domain's sentence as the reason
 // (`holdForAddress`), so the payer is excluded as held and the office reads
-// on each event what to fill in and where. The run's start releases the holds
-// it wrote whose address is there now (`releaseAddressHolds`), and the run
-// selects them as ready again — its own period's, or caught up from an
+// on each event what to fill in and where. Saving the address releases the
+// holds it wrote whose address is there now, in the save's transaction (the
+// customer's and the company's patches call `releaseAddressHolds`), and the
+// run's start does too, as a backstop for an address written another way;
+// either way the run selects them as ready again — its own period's, or caught up from an
 // earlier one a completed run reached. The preview folds the same rule in: a
 // payer it would hold is excluded as held, and named with the sentence in
 // `addressHolds`.
@@ -132,7 +134,7 @@ import type { BillableEventKind, ExclusionReason } from "@waste/domain/finance/v
 import { Refused } from "@waste/domain/refusal"
 import { addDays } from "@waste/domain/days"
 import { lastDayIn } from "@waste/domain/periods"
-import { and, asc, count, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, notExists, notInArray, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, not, notExists, notInArray, or, sql, type SQL } from "drizzle-orm"
 import { alias, type PgColumn } from "drizzle-orm/pg-core"
 
 import type { Tx } from "../client"
@@ -500,16 +502,53 @@ async function holdForAddress(tx: Tx, scope: Scope, eventIds: readonly string[],
  * the domain's sentences) whose address is there now: the company's postal
  * address for the seller's, the payer's billing address for the customer's.
  * A hold a person wrote, or the project's own for review, is not touched.
+ * Released is what the office's `release` makes of a hold: the hold's three
+ * columns cleared, so the event reads `ready` again and goes to the next run
+ * that reaches it; nothing is invoiced here.
+ *
+ * The one release both paths take, so they cannot disagree: a run's start,
+ * over its project (`projectId`), and the save of an address — a customer's
+ * billing address over that payer's events (`payerCustomerId`), the
+ * company's postal address over every project of the company, each hold
+ * judged again, so a payer still without its own address stays held (now
+ * that the seller's is there, under the Customer's sentence at the next
+ * run). Idempotent: a second call finds nothing left to release. Answers how
+ * many events it released.
  */
-async function releaseAddressHolds(tx: Tx, scope: Scope): Promise<void> {
+export async function releaseAddressHolds(tx: Tx, where: { companyId: string; projectId?: string; payerCustomerId?: string }): Promise<number> {
+  const inScope = and(
+    eq(billableEvent.companyId, where.companyId),
+    where.projectId === undefined ? undefined : eq(billableEvent.projectId, where.projectId),
+    where.payerCustomerId === undefined
+      ? undefined
+      : inArray(billableEvent.agreementId, tx.select({ id: agreement.id }).from(agreement).where(and(eq(agreement.companyId, where.companyId), eq(agreement.payerCustomerId, where.payerCustomerId)))),
+  )
+  // Judged again before any is released: the reason a hold still has is the address still missing — the seller's first, as `invoiceAddressIssue` names it — so a payer without its own stays held, under the Customer's sentence once the Company's is there.
+  const { sellerThere, payerAddressed } = await addressFacts(tx, where)
+  const stillMissing = sellerThere ? CUSTOMER_WITHOUT_BILLING_ADDRESS : COMPANY_WITHOUT_POSTAL_ADDRESS
   await tx
     .update(billableEvent)
+    .set({ holdReason: stillMissing })
+    .where(and(inScope, runAddressHold(billableEvent), ne(billableEvent.holdReason, stillMissing), sellerThere ? not(payerAddressed) : undefined))
+  const released = await tx
+    .update(billableEvent)
     .set({ heldAt: null, heldBy: null, holdReason: null })
-    .where(and(eq(billableEvent.companyId, scope.companyId), eq(billableEvent.projectId, scope.projectId), await addressHoldReleasable(tx, scope)))
+    .where(and(inScope, await addressHoldReleasable(tx, where)))
+    .returning({ id: billableEvent.id })
+  return released.length
 }
 
 /** The `where` of a hold the run wrote for want of an address (no person, one of the domain's sentences) whose address is there now: what `releaseAddressHolds` releases and the preview counts as ready. */
-async function addressHoldReleasable(tx: Tx, scope: Scope, on: EventColumns & { heldBy: PgColumn; holdReason: PgColumn } = billableEvent): Promise<SQL | undefined> {
+async function addressHoldReleasable(tx: Tx, scope: { companyId: string }, on: EventColumns & { heldBy: PgColumn; holdReason: PgColumn } = billableEvent): Promise<SQL | undefined> {
+  const { sellerThere, payerAddressed } = await addressFacts(tx, scope, on)
+  return and(runAddressHold(on), sellerThere ? payerAddressed : sql`false`)
+}
+
+/** A hold the run wrote for want of an address: no person, one of the domain's sentences. The marker every release and re-judging reads; a hold of any other reason is never one. */
+const runAddressHold = (on: { heldAt: PgColumn; heldBy: PgColumn; holdReason: PgColumn }): SQL | undefined => and(isNotNull(on.heldAt), isNull(on.heldBy), inArray(on.holdReason, [...ADDRESS_HOLD_REASONS]))
+
+/** Whether the company has its postal address, and the `where` of an event whose payer has its billing address. */
+async function addressFacts(tx: Tx, scope: { companyId: string }, on: { agreementId: PgColumn } = billableEvent): Promise<{ sellerThere: boolean; payerAddressed: SQL }> {
   const [seller] = await tx.select({ postalAddress: company.postalAddress }).from(company).where(eq(company.id, scope.companyId))
   const payerAddressed = inArray(
     on.agreementId,
@@ -519,12 +558,7 @@ async function addressHoldReleasable(tx: Tx, scope: Scope, on: EventColumns & { 
       .innerJoin(customer, and(eq(customer.companyId, agreement.companyId), eq(customer.id, agreement.payerCustomerId)))
       .where(and(eq(agreement.companyId, scope.companyId), isNotNull(customer.billingAddress), sql`btrim(${customer.billingAddress}) <> ''`)),
   )
-  return and(
-    isNotNull(on.heldAt),
-    isNull(on.heldBy),
-    inArray(on.holdReason, [...ADDRESS_HOLD_REASONS]),
-    or(hasAddress(seller?.postalAddress) ? eq(on.holdReason, COMPANY_WITHOUT_POSTAL_ADDRESS) : undefined, and(eq(on.holdReason, CUSTOMER_WITHOUT_BILLING_ADDRESS), payerAddressed)),
-  )
+  return { sellerThere: hasAddress(seller?.postalAddress), payerAddressed }
 }
 
 /** The events of the period held for want of an address that is there now, priced: the run's start releases them and selects them, so the preview counts them as ready, by payer and currency. */
