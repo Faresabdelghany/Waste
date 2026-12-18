@@ -4,7 +4,7 @@
 // signal and opened again, and at the end the day read back as the office
 // reads it. The app is already built and installed on the running emulator.
 //
-//   pnpm --filter @waste/driver test:e2e
+//   pnpm --filter @waste/driver test:emulator
 import { execFileSync, spawnSync } from "node:child_process"
 import { join } from "node:path"
 

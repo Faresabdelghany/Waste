@@ -41,7 +41,7 @@ A release build that talks plain http needs `DRIVER_ALLOW_CLEARTEXT=true` at pre
 
 ## Tests
 
-`pnpm --filter @waste/driver test` runs the rules on `node:test` and the screens on jest. `e2e/` holds the two suites that run against the local stack — the phone's logic on Node (`test:live`), and the Maestro flows that drive the built app on an emulator (`test:e2e`); `e2e/README.md` says how.
+`pnpm --filter @waste/driver test` runs the rules on `node:test` and the screens on jest. `e2e/` holds the two suites that run against the local stack — the phone's logic on Node (`test:live`), and the Maestro flows that drive the built app on an emulator (`test:emulator`); `e2e/README.md` says how.
 
 ## Building for the stores
 

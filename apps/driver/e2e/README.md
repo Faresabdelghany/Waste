@@ -50,7 +50,7 @@ They need JDK 17, the Android SDK with an emulator image, and Maestro on the `PA
 3. Run the flows:
 
    ```sh
-   pnpm --filter @waste/driver test:e2e
+   pnpm --filter @waste/driver test:emulator
    ```
 
 `run.ts` readies the route, opens the emulator's way to the API and Auth (`adb reverse`), and runs the flows in order. Between the second and the third it closes that way, so the flow in between runs with no signal: the taps wait on the phone, the app is stopped and opened again on its kept copy, and the last flow sends them. At the end it reads the route back as the office does: its status, each stop's outcome, and the track the phone recorded.

@@ -13,7 +13,7 @@
     "doctor": "expo-doctor",
     "icons": "node scripts/icons.mjs",
     "test:live": "node --import tsx --test e2e/live.test.ts",
-    "test:e2e": "tsx e2e/run.ts"
+    "test:emulator": "tsx e2e/run.ts"
   },
   "dependencies": {
     "@waste/client": "workspace:*",

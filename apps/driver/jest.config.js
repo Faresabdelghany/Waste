@@ -23,4 +23,6 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/testing/jest-setup.ts"],
   transformIgnorePatterns: [`node_modules/(?!(?:\\.pnpm/[^/]+/node_modules/)?(?:${compiled}))`],
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" },
+  // A file's first test pays for compiling the screen and everything under it, which a cold CI runner does not do inside jest's five seconds.
+  testTimeout: 30_000,
 }
