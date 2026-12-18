@@ -121,7 +121,7 @@ describe("a depot", () => {
     assert.equal(record.context, "Depot · Copenhagen Central")
     assert.equal(record.status, "Active")
     assert.equal(record.value, "05:00–22:00")
-    assert.equal(record.recordKind, "Operational Location")
+    assert.equal(record.recordKind, "Depot or Unloading Station")
     assert.deepEqual(record.projectIds, [copenhagenWebId])
     assert.equal(record.serviceProviderId, undefined)
     assert.equal(record.source, "Waste API")
@@ -165,8 +165,8 @@ describe("a depot", () => {
   test("the depot adapter owns the depot rows and the new locations the form calls depots; the station adapter the rest", () => {
     assert.ok(depotAdapter.owns(record))
     assert.ok(!unloadingStationAdapter.owns(record))
-    const newDepot = made("depots", "Operational Location", "Draft", { locationType: "depot", name: "Valby Depot" })
-    const newStation = made("depots", "Operational Location", "Draft", { locationType: "unloading", name: "Paper Recovery" })
+    const newDepot = made("depots", "Depot or Unloading Station", "Draft", { locationType: "depot", name: "Valby Depot" })
+    const newStation = made("depots", "Depot or Unloading Station", "Draft", { locationType: "unloading", name: "Paper Recovery" })
     assert.ok(depotAdapter.owns(newDepot))
     assert.ok(!unloadingStationAdapter.owns(newDepot))
     assert.ok(unloadingStationAdapter.owns(newStation))
@@ -175,7 +175,7 @@ describe("a depot", () => {
   })
 
   test("the record the form writes becomes a DepotCreate the contract accepts: the two hours of the text, the point from the two numbers, the status the lifecycle's first", () => {
-    const valby = made("depots", "Operational Location", "Draft", {
+    const valby = made("depots", "Depot or Unloading Station", "Draft", {
       projectId: copenhagenWebId,
       locationType: "depot",
       name: "Valby Depot",
@@ -210,7 +210,7 @@ describe("a depot", () => {
 
   test("is refused here, naming the field, for what the API would refuse: no location, one opening time, an ownership a depot cannot have, a provider that does not fit the ownership, a capacity that is no count, a project the store does not hold", () => {
     const valby = (over: Record<string, string>) =>
-      made("depots", "Operational Location", "Draft", { projectId: copenhagenWebId, locationType: "depot", name: "Valby Depot", code: "DEP-VALBY", address: "Valby", latitude: "55.66", longitude: "12.5", ownership: "company", serviceProviderId: "", operatingHours: "", ...over })
+      made("depots", "Depot or Unloading Station", "Draft", { projectId: copenhagenWebId, locationType: "depot", name: "Valby Depot", code: "DEP-VALBY", address: "Valby", latitude: "55.66", longitude: "12.5", ownership: "company", serviceProviderId: "", operatingHours: "", ...over })
     const body = (over: Record<string, string>) => depotAdapter.toCreateBody?.(valby(over), context())
     assert.deepEqual(body({ latitude: "", longitude: "" }), { path: "latitude", message: "A depot has a location: give the latitude and longitude" })
     assert.deepEqual(body({ longitude: "" }), { path: "longitude", message: "A depot has a location: give the latitude and longitude" })
@@ -259,7 +259,7 @@ describe("a depot", () => {
   })
 
   test("through the store's write, a create posts to /depots and the API's 409 comes back as its sentence", async () => {
-    const valby = made("depots", "Operational Location", "Draft", { projectId: copenhagenWebId, locationType: "depot", name: "Valby Depot", code: "DEP-VALBY", address: "Valby", latitude: "55.66", longitude: "12.5", ownership: "company", serviceProviderId: "", operatingHours: "" })
+    const valby = made("depots", "Depot or Unloading Station", "Draft", { projectId: copenhagenWebId, locationType: "depot", name: "Valby Depot", code: "DEP-VALBY", address: "Valby", latitude: "55.66", longitude: "12.5", ownership: "company", serviceProviderId: "", operatingHours: "" })
     const created: Depot = { ...nordhavnDepot, id: "019995e0-0000-7000-8000-0000000000d1", code: "DEP-VALBY", name: "Valby Depot", address: "Valby", location: at(12.5, 55.66), opensAt: null, closesAt: null, status: "draft" }
     const { fetch, calls } = scripted([() => json(created, 201, { location: `/depots/${created.id}` })])
     const current = loaded({ records: [], serverIds: new Map() }, 1)
@@ -288,7 +288,7 @@ describe("an unloading station", () => {
     assert.equal(record.context, "Unloading station · external")
     assert.equal(record.status, "Active")
     assert.equal(record.projectIds, undefined)
-    assert.equal(record.recordKind, "Operational Location")
+    assert.equal(record.recordKind, "Depot or Unloading Station")
     assert.deepEqual(record.facts, {
       Kind: "Unloading station",
       Code: "STATION-ARC",
@@ -318,7 +318,7 @@ describe("an unloading station", () => {
   })
 
   test("the record the form writes becomes an UnloadingStationCreate the contract accepts, the fractions by server id", () => {
-    const paper = made("depots", "Operational Location", "Draft", {
+    const paper = made("depots", "Depot or Unloading Station", "Draft", {
       projectId: copenhagenWebId,
       locationType: "unloading",
       name: "Paper Recovery",

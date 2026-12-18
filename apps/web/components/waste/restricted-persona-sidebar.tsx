@@ -8,6 +8,7 @@ import {
   ClipboardText,
   HouseLine,
   Path,
+  Receipt,
   ShieldCheck,
   Ticket,
   Truck,
@@ -31,6 +32,8 @@ import { SidebarActiveRoutes, SidebarBrand, SidebarPages, SidebarSearch, type Si
 import { useApiConfigured } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import { useProviderWorkspace } from "@/components/platform/provider-account"
+import { useGrants } from "@/components/platform/use-grants"
+import { mayOn, type Grants } from "@/lib/modules/grants"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { PROVIDER_PAGES, PROVIDER_WORKSPACE_PATH } from "@/lib/modules/provider-pages"
 import { moduleSpecOf, providerPageModules, type ProviderPageId } from "@/lib/modules/manifest"
@@ -88,6 +91,7 @@ const PROVIDER_PAGE_ICONS: Record<ProviderPageId, PersonaNavItem["icon"]> = {
   tickets: Ticket,
   activities: ClipboardText,
   team: UsersThree,
+  settlements: Receipt,
 }
 
 const serviceProviderNavItems: PersonaNavItem[] = PROVIDER_PAGES.map((page) => ({ label: page.label, href: page.path, icon: PROVIDER_PAGE_ICONS[page.id] }))
@@ -101,6 +105,10 @@ const serviceProviderNavItems: PersonaNavItem[] = PROVIDER_PAGES.map((page) => (
 const PROVIDER_SEARCH_MODULES: readonly SidebarSearchModule[] = PROVIDER_PAGES.flatMap((page) =>
   providerPageModules(page.id).map((location) => ({ location, label: moduleSpecOf(location)?.title ?? page.label, page: page.path })),
 )
+
+/** Whether the role sees a page: Prices & settlements only where it views the prices or the settlements, every other page as before. */
+const pageShown = (href: string, grants: Grants | null): boolean =>
+  !href.endsWith("/settlements") || mayOn(grants, "commercial.service-provider-prices", "view") || mayOn(grants, "commercial.settlements", "view")
 
 /** The workspace's landing, its first page: its routes (#291 C24). */
 const LANDING_PAGE = PROVIDER_PAGES[0].path
@@ -117,6 +125,8 @@ function ServiceProviderManagerSidebar() {
   const { starredRouteIds } = useActiveRoutes("service-provider")
   const { getRecords } = useBusinessRecordStore()
   const provider = useProviderWorkspace()
+  const grants = useGrants()
+  const navItems = serviceProviderNavItems.filter((item) => pageShown(item.href, grants))
 
   // A pin is a starred route the API holds, read from its rows alone (#248).
   const activeRouteItems = useMemo(
@@ -134,8 +144,8 @@ function ServiceProviderManagerSidebar() {
       <SidebarBrand scope={apiConfigured ? provider?.legalName ?? "" : "NordRen ApS"} />
 
       <SidebarContent className="px-0 gap-0">
-        <SidebarSearch pages={serviceProviderNavItems} modules={apiConfigured ? PROVIDER_SEARCH_MODULES : []} />
-        <SidebarPages pages={serviceProviderNavItems.map((item) => ({ ...item, active: isItemActive(item.href) }))} />
+        <SidebarSearch pages={navItems} modules={apiConfigured ? PROVIDER_SEARCH_MODULES : []} />
+        <SidebarPages pages={navItems.map((item) => ({ ...item, active: isItemActive(item.href) }))} />
         <SidebarActiveRoutes routes={activeRouteItems} hint="Star a route on the Routes page to pin it here." />
       </SidebarContent>
     </Sidebar>

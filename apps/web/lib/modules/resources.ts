@@ -65,9 +65,10 @@ export const RESOURCES = workspaceSpec("resources", {
       label: "Inventory",
       title: "Inventory and Stock Control",
       description: "Calculated physical, available, reserved, and in-transit balances from an append-only ledger.",
-      entityLabel: "Stock item",
-      contextLabel: "Warehouse · item",
-      valueLabel: "Available",
+      // A row is one Stock Movement of the ledger: its kind and container, where it went from and to, and the day it occurred.
+      entityLabel: "Stock movement",
+      contextLabel: "From → to",
+      valueLabel: "Occurred on",
       primaryAction: "New movement",
       lifecycle: ["OK", "Low", "Out of stock", "Not monitored"],
       rules: [

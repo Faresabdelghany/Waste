@@ -55,17 +55,18 @@ import type { Tx } from "@waste/db/client"
 import { shiftColumns, shiftOf } from "@waste/db/commands/stop-timing"
 import { vehicleAllocation } from "@waste/db/schema/allocations"
 import { driver } from "@waste/db/schema/fleet"
+import { depot } from "@waste/db/schema/places"
 import { collectionGroup } from "@waste/db/schema/route-schemes"
 import { liveAllocationsName } from "@waste/domain/resources/allocations"
 import { groupsName, PROVIDER_WITH_PROVIDER_EMPLOYMENT } from "@waste/domain/resources/fleet"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { refuseDuplicate } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
 import { refuseStranded } from "@waste/db/commands/periods"
 
 import type { Principal } from "../auth/principal"
-import { providerIdOf, providerNameOf, reachesFleet, requireOwnFleet, requireReachedProject } from "../auth/provider"
+import { providerIdOf, providerNameOf, reachesFleet, requireOwnFleet, requireProviderDepot, requireReachedProject } from "../auth/provider"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { pageAt } from "../pagination"
@@ -80,7 +81,7 @@ import { liveAllocationsNaming } from "./vehicle-allocations"
 const MODULE = "fleet.drivers"
 const DriverPage = Page(Driver)
 
-const columns = {
+const ownColumns = {
   id: driver.id,
   projectId: driver.projectId,
   name: driver.name,
@@ -99,7 +100,14 @@ const columns = {
   updatedAt: driver.updatedAt,
 }
 
-type Row = Pick<typeof driver.$inferSelect, keyof typeof columns>
+/** The home depot's name beside its id, read in the same statement (a scalar subquery, which RETURNING takes too), for an account that reads no depots. */
+const named = {
+  homeDepotName: sql<string | null>`(select ${depot.name} from ${depot} where ${depot.companyId} = ${driver.companyId} and ${depot.id} = ${driver.homeDepotId})`,
+}
+
+const columns = { ...ownColumns, ...named }
+
+type Row = Pick<typeof driver.$inferSelect, keyof typeof ownColumns> & { homeDepotName: string | null }
 
 /** The row on the wire. The coded fields are text with a CHECK in the database and an enum here; the vocabulary holds the two in lockstep. */
 function driverOf(row: Row): Driver {
@@ -111,6 +119,7 @@ function driverOf(row: Row): Driver {
     employment: row.employment,
     serviceProviderId: row.serviceProviderId,
     homeDepotId: row.homeDepotId,
+    homeDepotName: row.homeDepotName,
     licenceClass: row.licenceClass,
     licenceNumber: row.licenceNumber,
     licenceExpiry: row.licenceExpiry,
@@ -167,6 +176,7 @@ export async function createDriver(tx: Tx, principal: Principal, body: DriverCre
   // The 400s first, each at its field, in the order a body reads.
   await requireServiceProvider(tx, principal.companyId, values.serviceProviderId)
   await requireDepot(tx, within, values.homeDepotId, "homeDepotId")
+  await requireProviderDepot(tx, principal, values.projectId, values.homeDepotId, now)
   await requireLogin(tx, principal, values.userAccountId)
   // Then the 409s: the employing provider is one the company still works with (#739).
   await refuseInactiveServiceProvider(tx, principal.companyId, values.serviceProviderId, "a driver")
@@ -207,6 +217,8 @@ export async function patchDriver(tx: Tx, principal: Principal, id: string, body
   requireProviderShape(merged.employment, merged, PROVIDER_WITH_PROVIDER_EMPLOYMENT)
   await requireServiceProvider(tx, principal.companyId, patch.serviceProviderId)
   await requireDepot(tx, within, patch.homeDepotId, "homeDepotId")
+  // A depot restated names nothing new; one named afresh is held to the provider's reach.
+  if (patch.homeDepotId !== current.homeDepotId) await requireProviderDepot(tx, principal, current.projectId, patch.homeDepotId, now)
   await requireLogin(tx, principal, patch.userAccountId)
   // A provider named afresh is active (#739); restating the one the driver has names nothing new.
   if (patch.serviceProviderId !== current.serviceProviderId) await refuseInactiveServiceProvider(tx, principal.companyId, patch.serviceProviderId, "a driver")

@@ -55,7 +55,7 @@ import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
 import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
+import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
@@ -336,9 +336,12 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     <Badge variant="outline" className="rounded-full font-normal">
                       {live.facts.Kind}
                     </Badge>
-                    <StatusBadge outlined tone={ticketPriorityTone(live.facts.Priority ?? "")} className="rounded-full font-normal">
-                      {live.facts.Priority} priority
-                    </StatusBadge>
+                    {/* A ticket with no priority shows no priority chip. */}
+                    {(live.facts.Priority ?? "None") === "None" ? null : (
+                      <StatusBadge outlined tone={ticketPriorityTone(live.facts.Priority ?? "")} className="rounded-full font-normal">
+                        {live.facts.Priority} priority
+                      </StatusBadge>
+                    )}
                     <Badge variant="outline" className="rounded-full font-normal">
                       Opened via {live.facts["Opened via"]}
                     </Badge>
@@ -429,7 +432,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Number" value={label} />
                   <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
-                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
+                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} labelOf={ticketKindLabel} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
                   {/* Its type (#545 of #544): moving it moves the kind; a kind picked above moves it to that kind's default. */}
                   <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} readOnly={!changeable || teams.notGranted} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
                   <DueRow value={value("dueAt")} occurredAt={value("occurredAt")} shown={live.facts.Due ?? "None"} readOnly={!changeable} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
@@ -818,16 +821,16 @@ function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }:
   )
 }
 
-function PickRow({ label, value, tokens, readOnly, disabled, onPick }: { label: string; value: string; tokens: readonly string[]; readOnly: boolean; disabled: boolean; onPick: (token: string) => void }) {
+function PickRow({ label, value, tokens, readOnly, disabled, onPick, labelOf = statusLabel }: { label: string; value: string; tokens: readonly string[]; readOnly: boolean; disabled: boolean; onPick: (token: string) => void; labelOf?: (token: string) => string }) {
   const [open, setOpen] = useState(false)
-  if (readOnly) return <Row label={label} value={statusLabel(value)} />
+  if (readOnly) return <Row label={label} value={labelOf(value)} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button type="button" disabled={disabled} aria-label={`Change ${label}`} variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium hover:bg-accent disabled:opacity-60">
-            {statusLabel(value)}
+            {labelOf(value)}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="!z-[100] w-56 p-1">
@@ -845,7 +848,7 @@ function PickRow({ label, value, tokens, readOnly, disabled, onPick }: { label: 
                   if (token !== value) onPick(token)
                 }}
               >
-                {statusLabel(token)}
+                {labelOf(token)}
               </Button>
             ))}
           </div>

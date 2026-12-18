@@ -92,8 +92,9 @@ describe("POST /properties/:id/moves (#374)", { skip: database.skip || owner.ski
     )
     warehouse = await warehouseIn(pool, a.companyId, copenhagen, "WH-MOVE")
     owner_ = await make(olivia, "/customers", { kind: "organisation", name: "Landlord ApS" }, Customer)
-    leaving = await make(olivia, "/customers", { kind: "person", name: "Ida Leaving" }, Customer)
-    arriving = await make(olivia, "/customers", { kind: "person", name: "Bo Arriving" }, Customer)
+    // The two payers with the billing address an invoice prints, without which a run holds their charges rather than invoice them.
+    leaving = await make(olivia, "/customers", { kind: "person", name: "Ida Leaving", billingAddress: "Parkvej 18\n2100 København Ø" }, Customer)
+    arriving = await make(olivia, "/customers", { kind: "person", name: "Bo Arriving", billingAddress: "Sundbyvej 91\n2300 København S" }, Customer)
     administrator = await make(olivia, "/customers", { kind: "organisation", name: "Housing administrator" }, Customer)
   })
   type Schema<T> = { parse: (value: unknown) => T }

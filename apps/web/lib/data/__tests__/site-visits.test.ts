@@ -41,6 +41,7 @@ describe("the answer card", () => {
     assert.equal(chargeSentence({ basis: "no-rule", n: null, productId: null, price: null, blockReason: null }, BLOCK_REASON_LABELS), "No Visit Rule in force: logged, charged nothing")
     assert.equal(chargeSentence({ basis: "annual-access", n: null, productId: null, price: null, blockReason: null }, BLOCK_REASON_LABELS), "Business with annual access: included")
     assert.equal(chargeSentence({ basis: "per-visit", n: null, productId: id(1), price: null, blockReason: "no-price-row" }, BLOCK_REASON_LABELS), "Business visit: price not set yet (no price row)")
+    assert.equal(chargeSentence({ basis: "ladder", n: 7, productId: id(1), price: null, blockReason: "no-vat-rate" }, BLOCK_REASON_LABELS), "7th visit this year: price not set yet (no VAT rate)", "an acronym keeps its case mid-sentence")
   })
 
   test("says a refused visitor is turned away, and why", () => {

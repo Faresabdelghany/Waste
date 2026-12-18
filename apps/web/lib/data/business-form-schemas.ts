@@ -15,6 +15,7 @@ import type {
   BusinessFormExecution,
   BusinessFormField,
   BusinessFormSchema,
+  BusinessFormValidationRule,
 } from "@/lib/data/business-form-types"
 import {
   businessWorkspaces,
@@ -191,33 +192,6 @@ const conditionalFields: Record<
   },
   "improve.performance.serviceAreaId": {
     condition: { fieldId: "subjectType", equals: "service-area" },
-    required: true,
-  },
-  "route-studio.live.actualVehicleId": {
-    condition: { fieldId: "actionType", equals: "reassign" },
-    required: true,
-  },
-  "route-studio.live.actualDriverId": {
-    condition: { fieldId: "actionType", equals: "reassign" },
-    required: true,
-  },
-  "route-studio.live.destinationRouteId": {
-    condition: { fieldId: "actionType", equals: "move-stops" },
-    required: true,
-  },
-  "route-studio.live.stopReferences": {
-    condition: {
-      fieldId: "actionType",
-      oneOf: ["move-stops", "recollection"],
-    },
-    required: true,
-  },
-  "route-studio.live.recollectionAt": {
-    condition: { fieldId: "actionType", equals: "recollection" },
-    required: true,
-  },
-  "route-studio.live.driverMessage": {
-    condition: { fieldId: "actionType", equals: "send-message" },
     required: true,
   },
   "operate.driver-app.stopReference": {
@@ -474,12 +448,28 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
         ([, endField]) =>
           !(schema.key === "route-studio.schemes" && endField === "effectiveTo"),
       )
-      .map(([startField, endField]) => ({
-        type: "date-order" as const,
-        startField,
-        endField,
-        message: "The end date or time must be after the start.",
-      })),
+      // A pair of dates ends on its last day in force (an effective-dated
+      // form spells the end inclusive; the wire's exclusive `validTo` is the
+      // adapter's), so a one-day period may end on the day it starts. A pair
+      // with a time in it is an instant and must end after it starts.
+      .map(([startField, endField]) => {
+        const start = allFields.find((field) => field.id === startField)
+        const end = allFields.find((field) => field.id === endField)
+        return start?.type === "date" && end?.type === "date"
+          ? {
+              type: "date-order" as const,
+              startField,
+              endField,
+              allowSame: true,
+              message: `${end.label} must be on or after ${start.label}.`,
+            }
+          : {
+              type: "date-order" as const,
+              startField,
+              endField,
+              message: "The end date or time must be after the start.",
+            }
+      }),
     ...(schema.key === "route-studio.schemes"
       ? [
           {
@@ -530,8 +520,11 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
       ? undefined
       : actionExecutions[schema.key] ?? {
           kind: "create-record",
-          // None of its own: the toast names the row made (#728), never a sentence that says nothing.
-          completionMessage: "",
+          // The form's own sentence and starting status where it says them
+          // (an inspection's "Inspection recorded."); none otherwise: the
+          // toast names the row made (#728), never a sentence that says nothing.
+          completionMessage: schema.execution?.completionMessage ?? "",
+          ...(schema.execution?.initialStatus ? { initialStatus: schema.execution.initialStatus } : {}),
         }
 
   return {
@@ -540,6 +533,22 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
     validationRules,
     execution,
   }
+}
+
+/**
+ * A form built outside the registry — a workspace's override of one — with
+ * the rules the registry gives every form (`enhanceSchema`): its fields,
+ * sections and execution as written, and a rule added only where it rules
+ * nothing the form already rules, so a date pair the form orders itself
+ * keeps its own words and its own `allowSame`.
+ */
+export function withFormRules(schema: BusinessFormSchema): BusinessFormSchema {
+  const own = schema.validationRules ?? []
+  const rules = (rule: BusinessFormValidationRule) =>
+    rule.type === "date-order" ? `date-order ${rule.startField} ${rule.endField}` : JSON.stringify(rule)
+  const ruled = new Set(own.map(rules))
+  const added = (enhanceSchema(schema).validationRules ?? []).filter((rule) => !ruled.has(rules(rule)))
+  return added.length === 0 ? schema : { ...schema, validationRules: [...own, ...added] }
 }
 
 export const businessFormSchemas: readonly BusinessFormSchema[] = [

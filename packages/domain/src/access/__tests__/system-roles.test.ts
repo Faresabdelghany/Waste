@@ -3,7 +3,7 @@ import { describe, test } from "node:test"
 
 import { normaliseGrants } from "../grants"
 import { ACTIONS, MODULE_KEYS } from "../modules"
-import { SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRoleKept, systemRoleScopeKept } from "../system-roles"
+import { isTeamDriverRole, PROVIDER_ROLE_SCOPE, SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRoleKept, systemRoleScopeKept, TEAM_DRIVER_ROLE_KEY, teamMayHold } from "../system-roles"
 
 describe("the seeded system roles", () => {
   test("the eleven roles of the spec and the Site attendant (M4 of #293), in order, each with its copy and system true", () => {
@@ -162,5 +162,21 @@ describe("the seeded system roles", () => {
     }
     assert.deepEqual(actionsOn("customer-service", "customers.site-access"), ["view", "edit", "create"])
     assert.deepEqual(actionsOn("dispatcher", "operate.site-visits"), ["view", "edit", "create"])
+  })
+})
+
+describe("the roles a provider's team door gives", () => {
+  test("a provider's scope, or the seeded Driver alone", () => {
+    const driver = SYSTEM_ROLES.find((role) => role.key === TEAM_DRIVER_ROLE_KEY)
+    assert.ok(driver !== undefined, "the Driver is seeded")
+    // Its charter reaches the driver door alone: the reason it may be given beyond the giver's own grants.
+    assert.deepEqual(driver.grants.map((grant) => grant.moduleKey), ["operate.driver-app"])
+    assert.equal(teamMayHold({ key: TEAM_DRIVER_ROLE_KEY, system: true, scope: driver.scope }), true)
+    assert.equal(teamMayHold({ key: null, system: false, scope: PROVIDER_ROLE_SCOPE }), true)
+    // A custom role sharing the Driver's scope, or a key without the system flag, is not the Driver.
+    assert.equal(teamMayHold({ key: null, system: false, scope: driver.scope }), false)
+    assert.equal(isTeamDriverRole({ key: TEAM_DRIVER_ROLE_KEY, system: false }), false)
+    assert.equal(teamMayHold({ key: "dispatcher", system: true, scope: "Assigned projects" }), false)
+    assert.equal(teamMayHold({ key: "company-administrator", system: true, scope: "Company" }), false)
   })
 })

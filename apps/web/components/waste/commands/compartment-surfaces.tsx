@@ -23,7 +23,7 @@ import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { VehicleUnavailabilitySurface } from "@/components/waste/commands/availability-surfaces"
 import { VehicleMaintenanceSurface } from "@/components/waste/commands/maintenance-surfaces"
 import { useCommandRunner, useModuleReady } from "@/components/platform/use-command-support"
-import { compartmentDraftsOf, SET_COMPARTMENTS, type CompartmentDraft } from "@/lib/api/records/fleet"
+import { compartmentDraftsOf, compartmentFractionNamesOf, SET_COMPARTMENTS, type CompartmentDraft } from "@/lib/api/records/fleet"
 import { VEHICLES_MODULE } from "@/lib/data/allocations"
 import { isTrailerRecord } from "@/lib/modules/fleet"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
@@ -46,7 +46,9 @@ export function VehicleCompartmentsSurface({ record }: RowSurfaceProps) {
   const { busy, run } = useCommandRunner(VEHICLES_MODULE, record.id)
   const master = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
   const fractions = master.records.filter((row) => masterDataKindOf(row) === "waste-fraction")
-  const fractionName = (webId: string) => fractions.find((row) => row.id === webId)?.name ?? webId
+  // A fraction is named by the master data, else by the name its vehicle's read carried (a provider reads no master data), never by its web id.
+  const carried = compartmentFractionNamesOf(record)
+  const fractionName = (webId: string) => fractions.find((row) => row.id === webId)?.name ?? carried[webId] ?? "—"
   const stored = compartmentDraftsOf(record)
   const [drafts, setDrafts] = useState<CompartmentDraft[] | null>(null)
 

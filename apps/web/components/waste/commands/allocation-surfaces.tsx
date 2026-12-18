@@ -11,22 +11,33 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
-import { useBusinessRecordStore } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRelationPickers, useRowHistory } from "@/components/platform/use-command-support"
-import { allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, VEHICLE_PLANNING_MODULE } from "@/lib/api/records/allocations"
+import { allocationCommandsOffered, allocationEventWords, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, VEHICLE_PLANNING_MODULE } from "@/lib/api/records/allocations"
 import { shownOn } from "@/lib/format/clock"
-import { ALLOCATE_FORM, allocationChangeForm, allocationFormValues, changedAllocationRecord, createAllocationRecord, RELEASE_FORM } from "@/lib/data/allocations"
+import { ALLOCATE_FORM, VEHICLES_MODULE, allocationChangeForm, allocationFormValues, changedAllocationRecord, createAllocationRecord, RELEASE_FORM } from "@/lib/data/allocations"
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import { waitingSentence } from "@/lib/api/read-state"
+import { vehicleWarnings } from "@/lib/records/vehicle-warning"
 
 const { workspaceId, moduleId } = VEHICLE_PLANNING_MODULE
 
+/** The vehicle and the trailer an allocation names, warned about where in maintenance or unavailable: the domain plans with one (`refuseRetiredVehicle`), so the save still goes. */
+const VEHICLE_FIELDS = ["vehicleId", "trailerId"] as const
+
+function useVehicleNotices(): (values: BusinessFormValues) => Record<string, { text: string }> {
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId).records
+  return (values) => Object.fromEntries(Object.entries(vehicleWarnings(values, VEHICLE_FIELDS, vehicles)).map(([fieldId, text]) => [fieldId, { text }]))
+}
+
 export function AllocateSurface({ label }: PrimarySurfaceProps) {
+  const vehicleNotices = useVehicleNotices()
   return (
     <CreateSurface
+      fieldNotices={vehicleNotices}
       label={label}
       module={VEHICLE_PLANNING_MODULE}
       schema={ALLOCATE_FORM}
@@ -42,6 +53,7 @@ type Open = { kind: "change"; schema: BusinessFormSchema; values: BusinessFormVa
 export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
   const { upsertRecord } = useBusinessRecordStore()
   const pickers = useRelationPickers()
+  const vehicleNotices = useVehicleNotices()
   const moduleReady = useModuleReady(VEHICLE_PLANNING_MODULE)
   // The version is bumped after each write and command the API took: the history is appended to, whatever the row shows.
   const { busy, version, save, run: send } = useCommandRunner(VEHICLE_PLANNING_MODULE, record.id)
@@ -50,6 +62,8 @@ export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)
   const changeForm = allocationChangeForm(record)
+  // Only what its status takes: nothing on a released allocation, no Confirm on a confirmed one.
+  const offered = allocationCommandsOffered(typeof record.submittedValues?.allocationStatus === "string" ? record.submittedValues.allocationStatus : undefined)
 
   const change = (values: BusinessFormValues) => {
     if (busy) return
@@ -72,23 +86,33 @@ export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
     <section className="space-y-4" data-testid="allocation-commands">
       <h3 className="text-sm font-semibold">Allocation commands</h3>
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("allocations", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(changeForm)} onClick={() => setOpen({ kind: "change", schema: changeForm, values: allocationFormValues(record) })}>
-          Change
-        </Button>
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => command(CONFIRM_ALLOCATION)}>
-          Confirm
-        </Button>
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen({ kind: "release" })}>
-          Release
-        </Button>
-      </div>
+      {offered.length === 0 ? (
+        <p className="text-sm text-muted-foreground">A released allocation does not change; allocate anew.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {offered.includes("change") && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(changeForm)} onClick={() => setOpen({ kind: "change", schema: changeForm, values: allocationFormValues(record) })}>
+              Change
+            </Button>
+          )}
+          {offered.includes(CONFIRM_ALLOCATION) && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => command(CONFIRM_ALLOCATION)}>
+              Confirm
+            </Button>
+          )}
+          {offered.includes(RELEASE_ALLOCATION) && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen({ kind: "release" })}>
+              Release
+            </Button>
+          )}
+        </div>
+      )}
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">History</h4>
-        <ReadRows read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => `${shownOn(event.recordedAt, timezone)} · ${event.action} → ${event.status}${event.reason ? ` · ${event.reason}` : ""}`} />
+        <ReadRows read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => `${shownOn(event.recordedAt, timezone)} · ${allocationEventWords(event)}`} />
       </div>
       {open?.kind === "change" && (
-        <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={change} relationOptions={pickers.options} initialValueOverrides={open.values} />
+        <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={change} relationOptions={pickers.options} initialValueOverrides={open.values} fieldNotices={vehicleNotices} />
       )}
       {open?.kind === "release" && (
         <BusinessRecordFormDialog schema={RELEASE_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => command(RELEASE_ALLOCATION, values)} relationOptions={pickers.options} />

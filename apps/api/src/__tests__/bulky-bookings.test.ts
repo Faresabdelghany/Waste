@@ -19,7 +19,7 @@ import { THE_BOOKING_ALONE } from "@waste/domain/execution/office-stops"
 import { and, asc, eq } from "drizzle-orm"
 import { withCompany } from "@waste/db/tenant"
 import { A_BULKY_PRODUCT_IS_SOLD_BY_THE_JOB_OR_ITEM, dayFull, NO_BULKY_SCHEDULE, NO_LOCATION, notABulkyDay, notAfterToday, notTheBookingsDay, onlyABookedBooking } from "@waste/domain/execution/bulky"
-import { unofferedProduct } from "@waste/domain/registry/catalogue"
+import { unbillableProduct } from "@waste/domain/registry/catalogue"
 
 import { createApp } from "../app"
 import { A_JOB_IS_SOLD_BY_THE_JOB } from "../routes/billable-events"
@@ -306,7 +306,7 @@ describe("bulky-waste booking (O11 of #290)", { skip: database.skip || owner.ski
     )
     const reprice = (productId: string) => post(olivia, `/billable-events/${event}/reprice`, { productId })
     assert.deepEqual((await refused(await reprice(ids.collection), 400)).errors, [{ path: "productId", message: A_JOB_IS_SOLD_BY_THE_JOB }])
-    assert.equal((await refused(await reprice(ids.draft), 409)).detail, unofferedProduct("draft"))
+    assert.equal((await refused(await reprice(ids.draft), 409)).detail, unbillableProduct("draft"))
     const response = await reprice(ids.bulky)
     assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
     const repriced = BillableEvent.parse(await response.json())

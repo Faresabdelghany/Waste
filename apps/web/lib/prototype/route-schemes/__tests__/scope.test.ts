@@ -8,6 +8,7 @@ import {
   SCHEME_SERVICE_TYPES,
   SERVICE_TYPE_CONTAINER_TYPES,
   allowedContainerTypes,
+  containerTypeAllowed,
   containerTypesOutsideServiceType,
   isSchemeServiceType,
 } from "../scope"
@@ -72,6 +73,12 @@ describe("service type → allowed container types", () => {
     )
     assert.deepEqual(containerTypesOutsideServiceType(["Igloo · 2,500 L"], "Crane collection"), [])
     assert.deepEqual(containerTypesOutsideServiceType(["Igloo · 2,500 L"], ""), [])
+  })
+
+  test("a company's own container type, under no service type in the table, is outside none", () => {
+    assert.deepEqual(containerTypesOutsideServiceType(["Spand 240 L", "Four-wheel bin · 660 L"], "Kerbside collection"), ["Four-wheel bin · 660 L"])
+    assert.equal(containerTypeAllowed("Spand 240 L", "Tank emptying"), true)
+    assert.equal(containerTypeAllowed("Igloo · 2,500 L", "Tank emptying"), false)
   })
 
   test("every container type in the vocabulary belongs to at least one service type", () => {

@@ -24,6 +24,7 @@ import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/ad
 import { webIdOf } from "@/lib/records/fields"
 import {
   compartmentDraftsOf,
+  compartmentFractionNamesOf,
   compartmentsOfRecord,
   driverAdapter,
   fleetDriversModule,
@@ -54,11 +55,11 @@ const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS,
 const MADS_ACCOUNT_ID = "01a0d2a4-a280-7009-8000-000000000003"
 
 const compartment = (wasteFractionIds: string[], over: Partial<Vehicle["compartments"][number]> = {}): Vehicle["compartments"][number] => ({ position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds, wasteFractionNames: wasteFractionIds.map((id) => `Fraction ${id.slice(-4)}`), ...over })
-const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: rearLoader.id, ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment([residual.id, mixed.id])] }
-const nr08: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000003", registration: "AB 51 912", callsign: "NR-08", vehicleTypeId: organicSealed.id, ownership: "service-provider", serviceProviderId: nordren.id, capacityKg: 12_000, homeDepotId: null, fuel: "biogas", compartments: [compartment([residual.id])] }
+const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: rearLoader.id, vehicleTypeName: "Rear loader", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, homeDepotName: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment([residual.id, mixed.id])] }
+const nr08: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000003", registration: "AB 51 912", callsign: "NR-08", vehicleTypeId: organicSealed.id, vehicleTypeName: "Organic sealed", ownership: "service-provider", serviceProviderId: nordren.id, capacityKg: 12_000, homeDepotId: null, fuel: "biogas", compartments: [compartment([residual.id])] }
 const trailer: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000005", registration: "TR 12 012", callsign: "WH-T12", kind: "trailer", vehicleTypeId: closedTrailer.id, requiredLicenceClass: "ce", fuel: null, compartments: [] }
 
-const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: MADS_ACCOUNT_ID, status: "active", notes: null, shift: null }
+const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, homeDepotName: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: MADS_ACCOUNT_ID, status: "active", notes: null, shift: null }
 const lars: Driver = { ...mads, id: "01a0d2a4-a280-7014-8000-000000000003", name: "Lars Møller", employment: "service-provider", serviceProviderId: nordren.id, licenceClass: "c", licenceExpiry: "2026-09-05", userAccountId: null }
 const jonas: Driver = { ...mads, id: "01a0d2a4-a280-7014-8000-000000000004", name: "Jonas Lind", licenceClass: null, licenceExpiry: null, userAccountId: null }
 
@@ -117,7 +118,7 @@ const made = (moduleId: string, recordKind: string, status: string, name: string
 /** The record without the typed keys the adapter keeps the compartments under, for a comparison of the form's fields alone. */
 const formValuesOf = (record: BusinessRecord) => {
   const values = { ...record.submittedValues }
-  for (const key of Object.keys(values)) if (!/^[a-z][A-Za-z]*$/.test(key) || key === "compartmentSet" || key === "compartmentDrafts") delete values[key]
+  for (const key of Object.keys(values)) if (!/^[a-z][A-Za-z]*$/.test(key) || key === "compartmentSet" || key === "compartmentDrafts" || key === "compartmentFractionNames") delete values[key]
   return values
 }
 
@@ -232,6 +233,25 @@ describe("a vehicle", () => {
     assert.equal(recordFrom(vehicleAdapter, named, context()).facts.Fractions, recordFrom(vehicleAdapter, nr08, context()).facts.Fractions, "the store's master data still names them first")
   })
 
+  test("an account that holds no master data and no depots (a Service Provider's) reads the vehicle's type, depot and every fraction by the names its read carries, the details' compartments included, never by a web id", () => {
+    const named: Vehicle = { ...nr08, vehicleTypeName: "Organic sealed", homeDepotId: nordhavn.id, homeDepotName: "Nordhavn depot", compartments: nr08.compartments.map((compartment) => ({ ...compartment, wasteFractionNames: compartment.wasteFractionIds.map(() => "Organic") })) }
+    const provided = recordFrom(vehicleAdapter, named, noResolve)
+    assert.equal(provided.facts.Type, "Organic sealed")
+    assert.equal(provided.facts["Home depot"], "Nordhavn depot")
+    assert.match(provided.context, /Nordhavn depot/)
+    assert.equal(provided.facts.Fractions, "Organic")
+    // The compartment editor's line names each draft's fraction from these, by its web id.
+    const carried = compartmentFractionNamesOf(provided)
+    for (const draft of compartmentDraftsOf(provided)) for (const webId of draft.wasteFractionIds) assert.equal(carried[webId], "Organic")
+    assert.doesNotMatch(JSON.stringify([provided.facts, provided.context, provided.submittedValues?.compartments]), /(fraction|vehicle-type|depot)-[0-9a-f]{8}-/)
+    // The office's store names them as before, whatever the read carries.
+    const office = recordFrom(vehicleAdapter, { ...named, vehicleTypeName: "Stale", homeDepotName: "Stale" }, context())
+    assert.equal(office.facts.Type, recordFrom(vehicleAdapter, nr08, context()).facts.Type)
+    assert.equal(office.facts["Home depot"], nordhavn.name)
+    // A driver's depot too.
+    assert.equal(recordFrom(driverAdapter, { ...mads, homeDepotId: nordhavn.id, homeDepotName: "Nordhavn depot" }, noResolve).facts["Home depot"], "Nordhavn depot")
+  })
+
   const registered = (over: Record<string, string | boolean> = {}) =>
     made("vehicles", "Vehicle or trailer", "Active", "AB 12 345", {
       registrationNumber: "AB 12 345",
@@ -281,6 +301,35 @@ describe("a vehicle", () => {
     assert.deepEqual(towed.compartments, [])
     assert.equal(towed.fuel, undefined)
     assert.ok(VehicleCreate.safeParse(towed).success)
+  })
+
+  test("a Service Provider's form names the project, the type and the fractions it picked from the fleet options by id, the store holding none of them; its own provider stamped", () => {
+    // A provider's store: its own provider, and no project, master data or depot.
+    const providerOnly: MappingContext = { resolve: resolverOver(new Map([["service-providers.service-providers", loaded({ records: [nordrenRecord], serverIds: new Map([[nordrenRecord.id, nordren.id]]) }, 1)]])), now: NOW }
+    const values = { ...registered().submittedValues, ownershipType: "service-provider", serviceProviderId: NORDREN_WEB_ID, homeDepotId: "" }
+    const body = vehicleAdapter.toCreateBody?.({ ...registered(), submittedValues: values }, providerOnly)
+    assert.deepEqual(body, {
+      projectId: copenhagen.id,
+      registration: "AB 12 345",
+      callsign: "WH-40",
+      kind: "powered-vehicle",
+      vehicleTypeId: rearLoader.id,
+      ownership: "service-provider",
+      serviceProviderId: nordren.id,
+      status: "active",
+      capacityKg: 16_000,
+      requiredLicenceClass: "c",
+      fuel: "diesel",
+      telematicsDeviceId: "GPS-7",
+      compartments: [{ volumeLitres: 20_000, wasteFractionIds: [residual.id, mixed.id] }],
+    })
+    assert.ok(VehicleCreate.safeParse(body).success)
+    // Only a server row's spelling passes unheld: a fixture's id, or another kind's prefix, is still refused.
+    const refuse = (over: Record<string, string>) => vehicleAdapter.toCreateBody?.({ ...registered(), submittedValues: { ...values, ...over } }, providerOnly)
+    assert.deepEqual(refuse({ vehicleType: "vehicle-type-rear-loader" }), { path: "vehicleType", message: "Pick a vehicle type the API holds" })
+    assert.deepEqual(refuse({ vehicleType: fractionWebId(residual) }), { path: "vehicleType", message: "Pick a vehicle type the API holds" })
+    assert.deepEqual(refuse({ wasteFractionIds: "fraction-residual" }), { path: "wasteFractionIds", message: "Pick waste fractions the API holds" })
+    assert.deepEqual(refuse({ projectId: "project-copenhagen" }), { path: "projectId", message: "Pick a project" })
   })
 
   test("is refused here, naming the field, for what the API would refuse — a powered vehicle without a fraction in the contract's sentence, a status, a class or a fuel the wire lacks, a reference the store does not hold", () => {
@@ -396,6 +445,15 @@ describe("a vehicle", () => {
       assert.equal(outcome.kind, "done")
       if (outcome.kind === "done") assert.deepEqual(compartmentDraftsOf(outcome.record), [{ name: "", capacityKg: "4000", volumeLitres: "", wasteFractionIds: [fractionWebId(glass)] }])
     })
+
+    test("a refusal names the compartment by its number and the editor's field, never the wire path", async () => {
+      const record = split()
+      const current = loaded({ records: [record], serverIds: new Map([[record.id, wh24.id]]) }, 1)
+      const draft = { name: "", capacityKg: "", volumeLitres: "", wasteFractionIds: [fractionWebId(glass)] }
+      const outcome = await commandRecord(clientOver(scripted([]).fetch), fleetVehiclesModule, current, record, SET_COMPARTMENTS, { compartments: [draft, draft, { ...draft, capacityKg: "four tonnes" }] }, { state, now: NOW })
+      assert.equal(outcome.kind, "refused")
+      if (outcome.kind === "refused") assert.equal(problemSentence(outcome.problem), "Compartment 3 payload (kg): A compartment's capacity is a whole number of kilograms, 1 or more")
+    })
   })
 
   test("the update patches the vehicle, then puts the whole list through its own route, and answers the vehicle as it now stands", async () => {
@@ -428,6 +486,12 @@ describe("a vehicle", () => {
     assert.equal(answer.kind, "refused")
     if (answer.kind !== "refused") return
     assert.equal(problemSentence(answer.problem), "This company already has a vehicle registered AB 12 345")
+
+    const byField = scripted([() => problem(400, "The request body is invalid", [{ path: "homeDepotId", message: "Pick a depot of this project" }, { path: "compartments.0.capacityKg", message: "Too much" }])])
+    const fields = await writeRecord(clientOver(byField.fetch), fleetVehiclesModule, current, registered(), { state, now: NOW })
+    assert.equal(fields.kind, "refused")
+    if (fields.kind !== "refused") return
+    assert.equal(problemSentence(fields.problem), "Home depot: Pick a depot of this project; Compartment 1 payload (kg): Too much", "the form's labels, never a wire path")
   })
 })
 

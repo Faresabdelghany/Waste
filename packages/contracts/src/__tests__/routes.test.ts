@@ -43,8 +43,8 @@ const route = {
   progress,
   ...STAMPS,
 }
-/** A route as a read carries it (#760): with its depot's and its unloading station's names. */
-const read = { ...route, depotName: "Nordhavn Depot", unloadingStationName: "ARC Amager" }
+/** A route as a read carries it (#760): with its depot's and its unloading station's names, and its project's and planning area's. */
+const read = { ...route, depotName: "Nordhavn Depot", unloadingStationName: "ARC Amager", projectName: "Copenhagen Central", planningAreaName: "Indre By" }
 
 const session = {
   id: THIRD,
@@ -142,10 +142,11 @@ describe("Route", () => {
     assert.deepEqual(refusal(RouteListItem.safeParse({ ...read, label: "RC-1043", activePlan: null, workload, shift })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
   })
 
-  test("a read names its depot and its unloading station, null where the route names none, always there (#760)", () => {
+  test("a read names its depot, its unloading station, its project and its planning area, null where the route names none, always there (#760)", () => {
     const listed = { ...read, activePlan: null, workload, shift }
-    assert.deepEqual(RouteListItem.parse({ ...listed, depotName: null, unloadingStationName: null }), { ...listed, depotName: null, unloadingStationName: null })
-    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, activePlan: null, workload, shift })).map((issue) => issue.path), ["depotName", "unloadingStationName"], "the names are there, null or not")
+    const unnamed = { depotName: null, unloadingStationName: null, projectName: null, planningAreaName: null }
+    assert.deepEqual(RouteListItem.parse({ ...listed, ...unnamed }), { ...listed, ...unnamed })
+    assert.deepEqual(refusal(RouteListItem.safeParse({ ...route, activePlan: null, workload, shift })).map((issue) => issue.path), ["depotName", "unloadingStationName", "projectName", "planningAreaName"], "the names are there, null or not")
     assert.equal(Route.safeParse(read).success, true, "a command's `Route` carries no names, and a read's still parses as one")
   })
 

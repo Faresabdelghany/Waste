@@ -49,10 +49,13 @@ export default defineConfig({
   // or the global bound end the run with the report still written. The
   // global bound sits well inside the job's timeout-minutes (ci.yml), so it
   // is Playwright that stops a runaway suite and the artifacts still upload;
-  // a job that times out is cancelled and uploads nothing.
+  // a job that times out is cancelled and uploads nothing. Twenty-six
+  // minutes since the suite itself ran about twenty (the sign-in, route-stop
+  // and live-reading scenarios); the job's thirty-five leave the pulls, the
+  // build and the readiness wait their three.
   retries: ci ? 2 : 0,
   maxFailures: ci ? 10 : 0,
-  globalTimeout: ci ? 22 * 60_000 : 0,
+  globalTimeout: ci ? 26 * 60_000 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: reporters("playwright-report-api"),

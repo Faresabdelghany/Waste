@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { serviceFrequencyShape } from "../catalogue"
+import { refuseUnbillableProduct, refuseUnofferedProduct, serviceFrequencyShape } from "../catalogue"
 
 describe("serviceFrequencyShape", () => {
   test("takes on demand, a rate on its own, and a rate with one interval", () => {
@@ -21,5 +21,24 @@ describe("serviceFrequencyShape", () => {
     assert.equal(serviceFrequencyShape({ weeksBetween: 2 }), true)
     assert.equal(serviceFrequencyShape({ daysBetween: 2 }), true)
     assert.equal(serviceFrequencyShape({ weeksBetween: 2, daysBetween: 3 }), false)
+  })
+})
+
+describe("a product that is not offered", () => {
+  const detailOf = (refuse: () => void) => {
+    try {
+      refuse()
+    } catch (error) {
+      return (error as Error).message
+    }
+    return undefined
+  }
+
+  test("a billable event is refused in billing's words, a subscription in its own; an active product and none named pass both", () => {
+    assert.equal(detailOf(() => refuseUnbillableProduct("inactive")), "The product is inactive; only an active product can be billed")
+    assert.equal(detailOf(() => refuseUnbillableProduct("draft")), "The product is draft; only an active product can be billed")
+    assert.equal(detailOf(() => refuseUnofferedProduct("inactive")), "The product is inactive; only an active product can be subscribed to")
+    assert.doesNotThrow(() => refuseUnbillableProduct("active"))
+    assert.doesNotThrow(() => refuseUnbillableProduct(undefined))
   })
 })

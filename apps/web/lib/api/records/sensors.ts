@@ -23,7 +23,7 @@ import { firstDayOut, lastDayIn } from "@waste/domain/periods"
 
 import { create, get, listAll, listPage, patch, type ApiClient } from "../client"
 import { commandOf, patchOf, said, type CommandInput, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
-import { hasPrefix, isLocalRefusal, statusLabel, typed, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, ofKind, statusLabel, typed, type LocalRefusal } from "@/lib/records/fields"
 import { shownOn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
 import { createStatusOf, patchStatusOf, projectMoved, projectServerIdOf, referenced, refusal, requiredText, tokenOf, withStatus } from "./places"
@@ -115,6 +115,9 @@ function dayOf(text: string, key: string): string | LocalRefusal {
 /** Reads the sensor back once a pairing command has landed: the API answers the pairing, the row is the sensor. */
 const sensorAfter = (client: ApiClient, serverId: string) => get<Sensor>(client, `/sensors/${serverId}`)
 
+/** The pairing dialogs' labels, by the wire's paths and the dialogs' own keys, so a refusal names the field the person filled in. */
+const PAIRING_LABELS = { containerId: "Container", validFrom: "First day", fullThresholdPercent: "Full at (%)", booksEmptying: "Book an emptying when it fills", validTo: "Last day", lastDayIn: "Last day" }
+
 export const SENSOR_COMMANDS = {
   [PAIR_SENSOR]: {
     toBody: (input, _record, context) => {
@@ -136,6 +139,7 @@ export const SENSOR_COMMANDS = {
       return await sensorAfter(client, serverId)
     },
     refused: (record) => `${record.name} was not paired`,
+    labels: PAIRING_LABELS,
   },
   [CHANGE_PAIRING]: commandOf({
     toBody: (input: CommandInput, record: BusinessRecord) => {
@@ -163,13 +167,16 @@ export const SENSOR_COMMANDS = {
       return await sensorAfter(client, serverId)
     },
     refused: (record) => `${record.name}'s pairing was not changed`,
+    labels: PAIRING_LABELS,
   }),
 } satisfies Record<string, RecordCommand<Sensor>>
 
 export const sensorAdapter: ResourceAdapter<Sensor> = {
   prefix: SENSOR_PREFIX,
   auditTable: "sensor",
-  owns: hasPrefix(SENSOR_PREFIX),
+  // The generic create mints `<module>-sensor-<now>`: the row is ours by its kind until the server answers.
+  owns: ofKind(SENSOR_PREFIX, ["Sensor"]),
+  labels: { projectId: "Project", identifier: "Identifier", network: "Network", notes: "Notes" },
   statuses: SENSOR_STATUSES,
   list: (client) => listAll<Sensor>(client, "/sensors"),
   toRecord: toSensorRecord,

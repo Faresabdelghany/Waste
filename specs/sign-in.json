@@ -1,0 +1,55 @@
+{
+  "id": "sign-in",
+  "comment": "The office sign-in on the local stack (pnpm stack:start, pnpm dev, apps/web/.env.local set): the seeded Company Administrator signs in through the real form with the public local default password and lands on /operate. The address is localhost, as the repo's Playwright suites use: the Next dev server refuses its dev resources to 127.0.0.1, and the form then never hydrates.",
+  "start_url": "http://localhost:3000/login",
+  "goal": "Sign in with the provided e-mail and password, so that the office page is shown with a sidebar that lists Dashboard, Tickets, Map Planning and Route Studio",
+  "data": {
+    "email": "fares.abdelghany@kystbyen.example",
+    "password": "local-waste-password"
+  },
+  "secrets": [
+    "password"
+  ],
+  "outcomes": {
+    "goal_reached": {
+      "when": "The page is the office workspace, not the sign-in form. A sidebar lists Dashboard, Tickets, Map Planning and Route Studio.",
+      "verdict": "pass"
+    },
+    "sign_in_refused": {
+      "when": "The sign-in form is still shown. A red message under the form says the sign-in was refused or failed.",
+      "verdict": "bug",
+      "requires_action": true,
+      "after": {
+        "click": "Sign in"
+      }
+    },
+    "app_error": {
+      "when": "An error page, a stack trace or 'something went wrong' text is shown",
+      "verdict": "bug"
+    }
+  },
+  "assert": [
+    {
+      "url_matches": "**/operate**"
+    },
+    {
+      "element_absent": {
+        "role": "button",
+        "name": "Sign in"
+      }
+    },
+    {
+      "no_page_errors": true
+    }
+  ],
+  "browser": {
+    "settle_ms": 2500,
+    "quiet_ms": 200,
+    "navigation_timeout_ms": 45000
+  },
+  "budget": {
+    "max_steps": 40,
+    "max_seconds": 480
+  },
+  "notes": "The form has an E-mail field, a Password field and a Sign in button under the heading \"Sign in to Waste\"."
+}

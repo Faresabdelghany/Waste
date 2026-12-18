@@ -39,13 +39,15 @@ import { ArrowDown, ArrowSquareOut, ArrowUp, CaretDown, CaretRight, Funnel, Magn
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { RouteMapPanel } from "@/components/waste/route-map-panel"
 import { cn } from "@/lib/utils"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageActions, PillTab, PillTabsList } from "@/components/page-layout"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
+import { NO_STOP_FILTER, stopFilterCount, stopFilterMatches, stopFilterOptions, stopFilterToggled, type StopFilter } from "@/lib/data/stop-filter"
+import { openStopsWait, type OpenStopsCommand, selectAllState, selectionApplies, selectionSentence, splitOfTickedWaits, stillTicked, tickedThatApply, toggledAllShown, toggledStop } from "@/lib/data/stop-selection"
 import { recordStatusTone } from "@/components/platform/business-record-views"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -62,7 +64,7 @@ import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ReadRows } from "@/components/waste/commands/read-rows"
-import { useCommandRunner, useModuleReady, useOpenRecord, useProjectServerIdOf, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { useCommandRunner, useModuleReady, useOpenRecord, useProjectServerIdOf, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames, type RelationPickers } from "@/components/platform/use-command-support"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { ProofObject } from "@/components/platform/proof-object"
 import { useProofObjectLinks } from "@/components/platform/use-proof-object-links"
@@ -73,10 +75,10 @@ import { type CommandInput } from "@/lib/api/records/adapter"
 import { statusLabel, webIdOf } from "@/lib/records/fields"
 import { shownOn, timeOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
-import { LIVE_MODULE, routeEtas, routeSessions, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
+import { routeEtas, routeTrack, trackPath, whileWatched } from "@/lib/api/records/live"
 import { CORRECT_PICKUP, pickupProofs, proofLine, REMOVE_PICKUP, stopCalled, type WireStop } from "@/lib/api/records/pickups"
 import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_DAY_FORM, dispatchDayAwaitsNames, dispatchDayRow, dispatchDayRows, dispatchHeldBack, dispatchQuestion, openStopsOf, PICKUP_COMMAND_FORMS, pickupCommandsTaken, type PickupCommandWithForm, PICKUPS_MODULE, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, routeCommandsTaken, routeCommandValues, type RouteCommandWithForm, ROUTES_MODULE, routesToJoin } from "@/lib/data/routes"
-import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, assignTrailerOptions, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
+import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, licensedDriverOptions, assignTrailerOptions, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, optimiseFallbackSays, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
@@ -89,6 +91,7 @@ import type { RouteEta, RouteTrack } from "@waste/contracts/positions"
 import type { RouteBalancePreview, RouteDetail, RouteDispatchResult } from "@waste/contracts/routes"
 import type { Session } from "@waste/contracts/sessions"
 import { stopNumber } from "@waste/domain/execution/routes"
+import { PICKUP_STATUSES } from "@waste/domain/execution/vocabulary"
 
 /** The route's own read, as a one-row history the surface reads again after each command. */
 const readRoute = (client: ApiClient, serverId: string) => routeDetail(client, serverId).then((detail): RouteDetail[] => [detail])
@@ -261,8 +264,8 @@ const dispatchedLine = (result: RouteDispatchResult, label: string): string => (
  * Dispatch day (O5 of #290): a project's day, then its planned routes, each
  * ticked, dispatched in one request (`POST /routes/dispatch`) and answered
  * route by route — a route its own dispatch refuses (no planned driver) is
- * listed with the API's sentence and the rest go ahead. The routes and the
- * Live board are read again after, since each dispatched route moved.
+ * listed with the API's sentence and the rest go ahead. The routes are read
+ * again after, since each dispatched route moved.
  */
 function DispatchDaySurface() {
   const client = useApiClient()
@@ -317,9 +320,8 @@ function DispatchDaySurface() {
           const said = `${dispatched} of ${lines.length} ${lines.length === 1 ? "route" : "routes"} dispatched`
           if (dispatched === lines.length) toast.success(said, { description: "Each reaches its driver's device." })
           else toast.error(said, { description: `${lines.length - dispatched} not dispatched: the dialog says why.` })
-          // Every dispatched route moved, and the Live board reads the routes' rows.
+          // Every dispatched route moved.
           void refreshModule(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
-          void refreshModule(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId)
         },
         (error: unknown) => toast.error("The routes were not dispatched", { description: problemSentence(problemOfError(error)) }),
       )
@@ -410,11 +412,23 @@ function DispatchDayRow({ checked, disabled = false, onToggle, children }: { che
 
 /** New route (#111): the office's own ad-hoc route, planned on a project's day; its stops are added next. Named for what it makes, not the fixture module's "Create route". */
 export function NewRouteSurface() {
+  const relationPickers = useRelationPickers()
+  const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId)
+  const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
+  // A driver the licence rule refuses for the picked vehicle on the operating date is listed, disabled with the API's sentence, as Assign lists them.
+  const pickers: RelationPickers = {
+    ...relationPickers,
+    options: (field, values, ...rest) => {
+      const options = relationPickers.options(field, values, ...rest)
+      return field.id === "driverId" ? licensedDriverOptions(options, { vehicles: vehicles.records, drivers: drivers.records }, { submittedValues: values }, values) : options
+    },
+  }
   return (
     <CreateSurface
       label="New route"
       module={ROUTES_MODULE}
       schema={ROUTE_CREATE_FORM}
+      pickers={pickers}
       make={(values, now) => createRouteRecord(values, { now })}
       created={() => ({ title: "Route created", description: "It is planned with no stops: add its stops, then dispatch it to its driver." })}
     />
@@ -452,7 +466,7 @@ const DONE_SAYS: Readonly<Record<string, string>> = {
   [MERGE_ROUTE]: "Its open stops are on this route now, after the last stop, and it is cancelled as merged.",
 }
 
-type RouteOpen = { kind: "form"; name: RouteCommandWithForm; values: BusinessFormValues } | { kind: "reorder"; order: string[] } | { kind: "stops"; mode: StopsMode } | { kind: "dispatch" }
+type RouteOpen = { kind: "form"; name: RouteCommandWithForm; values: BusinessFormValues } | { kind: "reorder"; order: string[] } | { kind: "stops"; mode: StopsMode; picked?: readonly string[]; notice?: string } | { kind: "remove"; picked: readonly string[]; notice?: string } | { kind: "dispatch" }
 
 /** The grant a route's messages are written under (O24 of #290): the routes' own. */
 const ROUTE_MESSAGES_MODULE_KEY = "route-studio.routes" satisfies ModuleKey
@@ -487,10 +501,10 @@ export function RouteSurfacePage({
 }
 
 /** A route command as a surface offers it: a button in the side panel; on the page, Dispatch, or an item of the Actions menu grouped by `place`. */
-type RouteCommandEntry = { name: string; place: "primary" | "route" | "stops"; offered: boolean; disabled: boolean; select: () => void }
+type RouteCommandEntry = { name: string; place: "primary" | "route" | "stops"; offered: boolean; disabled: boolean; select: () => void; /** Why a disabled item waits, shown under it. */ why?: string }
 
-/** The stop statuses Filters narrows the stops to: the ones not collected. */
-const NEEDS_ATTENTION = new Set<string>(["skipped", "failed"])
+/** The services Filters offers, in the order a person reads them; only the ones the route's stops are for are shown. */
+const STOP_SERVICES = Object.keys(PICKUP_SERVICE_LABELS) as (keyof typeof PICKUP_SERVICE_LABELS)[]
 
 type RoutePageParts = { information: ReactNode; tickets: { count: number; content: ReactNode }; history?: ReactNode; menu?: ReactNode }
 
@@ -507,10 +521,13 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   // The version is bumped after each command the API took: the stops and the log are the route's own reads.
   const { busy, version, run: send } = useCommandRunner(ROUTES_MODULE, record.id)
-  const { refreshRecord } = useBusinessRecordStore()
+  const { refreshRecord, sendCommand } = useBusinessRecordStore()
+  // Bumped once ticked stops were removed: each went to its stop, so the route's own reads follow here.
+  const [stopsRemoved, setStopsRemoved] = useState(0)
+  const [removing, setRemoving] = useState(false)
   // A Plan still being measured — an optimisation just asked — is read again on the map's cadence (O5 of #290), the route's own read with it.
   const [measuring, setMeasuring] = useState(0)
-  // A route not yet done is read again on the Live board's cadence while its page or panel is open: a driver starts it and decides its stops on their own account, and the office watching it sees its status, its stops and its commands follow (the row through `refreshRecord`, the stops and the log through their own reads).
+  // A route not yet done is read again every 30 s (`whileWatched`) while its page or panel is open: a driver starts it and decides its stops on their own account, and the office watching it sees its status, its stops and its commands follow (the row through `refreshRecord`, the stops and the log through their own reads).
   const [watched, setWatched] = useState(0)
   const running = !/completed|cancelled/i.test(record.status)
   useEffect(() => {
@@ -520,7 +537,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       void refreshRecord(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record.id)
     })
   }, [running, record.id, refreshRecord])
-  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring + watched, readRoute, { keepWhileReading: watched > 0 })
+  const reads = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring + watched + stopsRemoved, readRoute, { keepWhileReading: watched > 0 })
   const log = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + watched, routeCommandLog, { keepWhileReading: watched > 0 })
   const plans = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version + measuring, routePlans)
   const calculating = plans.rows?.some((plan) => plan.status === "calculating") ?? false
@@ -546,9 +563,22 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const detail = reads.rows?.[0]
   const openStops = detail?.pickups.filter((pickup) => pickup.status === "planned") ?? []
 
+  // The stops ticked on the page, kept for the route they were ticked on alone; a stop the route's read no longer carries is dropped.
+  const [tickedOn, setTickedOn] = useState<{ routeId: string; ids: ReadonlySet<string> }>({ routeId: record.id, ids: new Set() })
+  const tickedIds = tickedOn.routeId === record.id ? tickedOn.ids : new Set<string>()
+  const ticked = detail === undefined ? tickedIds : stillTicked(tickedIds, detail.pickups)
+  const tick = (ids: ReadonlySet<string>) => setTickedOn({ routeId: record.id, ids })
+
   const run = (name: string, input?: CommandInput) =>
     send(name, input, (outcome) => {
       setOpen(null)
+      tick(new Set())
+      // An Optimise the API answered with its order as it stands says the route was not optimised, and why.
+      const fallback = name === OPTIMISE_ROUTE ? optimiseFallbackSays(outcome.record) : undefined
+      if (fallback !== undefined) {
+        toast.warning(`${outcome.record.name} was not optimised`, { description: fallback })
+        return
+      }
       toast.success(DONE[name]?.(outcome.record.name) ?? `${outcome.record.name} updated`, { description: DONE_SAYS[name] ?? `Status: ${outcome.record.status}` })
     })
 
@@ -561,6 +591,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const openForm = (name: RouteCommandWithForm) => setOpen({ kind: "form", name, values: name === "assign" || name === "reschedule" ? routeCommandValues(record) : {} })
   // What the account signed in sends: a provider's crews a route it runs and sends it to its own driver alone (#291 C24).
   const offered = useCommandOffered(ROUTES_MODULE)
+  const stopOffered = useCommandOffered(PICKUPS_MODULE)
   // The thread with the driver is the office's: a provider's account is shown none, since the API answers its read 404.
   const messagesShown = routeMessagesShown({ provider: useIsProviderAccount() })
   // An address-only stop the office added (#111) names no container: it is named by the place it is collected at; a row the store does not hold, by the route's read (#700).
@@ -571,9 +602,32 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     `${stopNumber(pickup)}. ${stopName(pickup)} · ${statusLabel(pickup.status)}${pickup.reason === null ? "" : ` · ${pickupReasonLabel(pickup.reason)}`}${pickup.movedFromPickupId != null ? " · moved here" : pickup.origin === "office" ? " · added by the office" : ""}`
 
   const [stopSearch, setStopSearch] = useState("")
-  const [attentionOnly, setAttentionOnly] = useState(false)
+  const [stopFilter, setStopFilter] = useState<StopFilter>(NO_STOP_FILTER)
   const [rightPanel, setRightPanel] = useState<"map" | "information">("information")
 
+  // Ticked stops are offered where a command takes them: a route that has not started, an account that moves, splits or removes its stops.
+  const selecting = taken.notStarted && (offered(MOVE_STOPS) || offered(SPLIT_ROUTE) || stopOffered(REMOVE_PICKUP))
+  const tickedOpen = tickedThatApply(detail?.pickups ?? [], ticked)
+  // The ticked stops removed one by one, as each stop's Remove stop is sent, stopping at the first the API refuses (its sentence told by the store): one result for them all.
+  const removeStops = async (ids: readonly string[], reason: string) => {
+    setRemoving(true)
+    let removed = 0
+    for (const id of ids) {
+      const outcome = await sendCommand(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId, webIdOf("pickup", id), REMOVE_PICKUP, { reason })
+      if (outcome.kind !== "done") break
+      removed += 1
+    }
+    setRemoving(false)
+    if (removed === 0) return
+    setStopsRemoved((count) => count + 1)
+    tick(new Set())
+    setOpen(null)
+    const removedStops = `${removed} ${removed === 1 ? "stop" : "stops"}`
+    if (removed === ids.length) toast.success(`${removedStops} removed from ${record.name}`, { description: "Skipped, removed by the dispatcher, with the reason as the note." })
+    else toast.warning(`${removedStops} of ${ids.length} removed from ${record.name}`, { description: "The rest were not sent once the API refused one." })
+  }
+  // Why a command over the open stops waits, once the route's read has counted them.
+  const stopsWait = (command: OpenStopsCommand) => (detail === undefined ? undefined : openStopsWait(command, record.name, openStops.length))
   // Every command, in the order the side panel draws them.
   const allCommands: RouteCommandEntry[] = [
     { name: "Assign", place: "route", offered: offered(ASSIGN_ROUTE) && taken.notStarted, disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS.assign), select: () => openForm("assign") },
@@ -585,13 +639,13 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     // A stop of the office's own goes onto a route that has not started (#111).
     { name: "Add stop", place: "stops", offered: offered(ADD_STOP) && taken.notStarted, disabled: !sendable || !pickers.readyFor(ROUTE_COMMAND_FORMS["add-stop"]), select: () => openForm("add-stop") },
     // Open stops onto another route, a new one of the day, or another route's taken in (O23 of #290), on a route that has not started.
-    { name: "Move stops", place: "stops", offered: offered(MOVE_STOPS) && taken.notStarted, disabled: !sendable || openStops.length === 0, select: () => setOpen({ kind: "stops", mode: "move" }) },
-    { name: "Split route", place: "stops", offered: offered(SPLIT_ROUTE) && taken.notStarted, disabled: !sendable || openStops.length < 2, select: () => setOpen({ kind: "stops", mode: "split" }) },
+    { name: "Move stops", place: "stops", offered: offered(MOVE_STOPS) && taken.notStarted, disabled: !sendable || openStops.length === 0, why: stopsWait("Move stops"), select: () => setOpen({ kind: "stops", mode: "move" }) },
+    { name: "Split route", place: "stops", offered: offered(SPLIT_ROUTE) && taken.notStarted, disabled: !sendable || openStops.length < 2, why: stopsWait("Split route"), select: () => setOpen({ kind: "stops", mode: "split" }) },
     { name: "Merge route", place: "stops", offered: offered(MERGE_ROUTE) && taken.notStarted, disabled: !sendable, select: () => setOpen({ kind: "stops", mode: "merge" }) },
     // The order is frozen once a session has started (ADR-0002).
-    { name: "Reorder stops", place: "stops", offered: offered(REORDER_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length < 2, select: () => setOpen({ kind: "reorder", order: openStops.map((pickup) => pickup.id) }) },
+    { name: "Reorder stops", place: "stops", offered: offered(REORDER_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length < 2, why: stopsWait("Reorder stops"), select: () => setOpen({ kind: "reorder", order: openStops.map((pickup) => pickup.id) }) },
     // A Plan over the open stops, on a route that has not started (O5 of #290): the optimiser's order, or a measured baseline where it cannot take the route.
-    { name: "Optimise", place: "stops", offered: offered(OPTIMISE_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length === 0, select: () => run(OPTIMISE_ROUTE) },
+    { name: "Optimise", place: "stops", offered: offered(OPTIMISE_ROUTE) && taken.notStarted, disabled: !sendable || detail === undefined || openStops.length === 0, why: stopsWait("Optimise"), select: () => run(OPTIMISE_ROUTE) },
     { name: "Cancel route", place: "route", offered: offered(CANCEL_ROUTE) && taken.cancel, disabled: !sendable, select: () => openForm("cancel") },
   ]
   const commands = allCommands.filter((command) => command.offered)
@@ -606,6 +660,8 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     />
   )
   const sessionsBlock = <ReadRows read={{ rows: detail?.sessions ?? null, problem: reads.problem }} label="Reading the route's sessions…" empty="Not started: no driver has started this route." testId="route-sessions" line={(session) => sessionLine(session, timezone)} />
+  // The track and the estimates (O8 of #290) under their own grant, `route-studio.live`, read again with the route while it is watched.
+  const liveBlock = mayOn(grants, LIVE_TRACKING_KEY, "view") && <RouteLiveReadings record={record} version={version + watched} keepWhileReading={watched > 0} timezone={timezone} />
   const messagesBlock = messagesShown && <RouteMessagesSection record={record} timezone={timezone} canSend={mayOn(grants, ROUTE_MESSAGES_MODULE_KEY, "edit")} />
   const logBlock = (
     <ReadRows
@@ -646,11 +702,14 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           onSubmit={(values) => run(ROUTE_COMMAND_OF[open.name], values)}
           relationOptions={(field, values) => {
             if (field.id === "bulkyBookingId") return bookingsForRoute(bulkyBookings.records, record)
-            const options = pickers.options(field, values, projectId)
+            const picked = pickers.options(field, values, projectId)
+            // The crew the route is planned with stays offered; one this account reads no row of (another provider's, for a provider) is named as the planned one, never by its id.
+            const crewNoun = open.name === "assign" ? ({ vehicleId: "vehicle", driverId: "driver", trailerId: "trailer" } as Record<string, string>)[field.id] : undefined
+            const options = crewNoun === undefined ? picked : picked.map((option) => (option.label === option.value ? { ...option, label: `The planned ${crewNoun}` } : option))
             // A vehicle the route's open stops do not fit is listed, disabled with the reason, never offered for the API to refuse (#723).
             if (open.name === "assign" && field.id === "vehicleId") return assignVehicleOptions(options, vehicles.records, detail?.pickups, typeof record.submittedValues?.vehicleId === "string" ? record.submittedValues.vehicleId : undefined)
-            // A driver whose shift does not hold the route's planned day is marked with how, and stays pickable: the API plans such a route and tells it (#769).
-            if (open.name === "assign" && field.id === "driverId") return assignDriverOptions(options, drivers.records, record, detail?.shift)
+            // A driver whose shift does not hold the route's planned day is marked with how, and stays pickable: the API plans such a route and tells it (#769). One the licence rule refuses for the vehicle on the operating date is listed, disabled with the API's sentence.
+            if (open.name === "assign" && field.id === "driverId") return assignDriverOptions(options, drivers.records, record, detail?.shift, { vehicles: vehicles.records, values })
             // So is a trailer the driver's licence does not cover behind the vehicle (#756).
             if (open.name === "assign" && field.id === "trailerId") return assignTrailerOptions(options, { vehicles: vehicles.records, drivers: drivers.records }, record, values)
             return options
@@ -663,11 +722,14 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           mode={open.mode}
           stops={openStops.map((pickup) => ({ id: webIdOf("pickup", pickup.id), label: stopName(pickup) }))}
           routes={routesToJoin(routes.records, record).map((other) => ({ id: other.id, label: `${other.name} · ${String(other.submittedValues?.operatingDate ?? "")} · ${statusLabel(String(other.submittedValues?.status ?? ""))}` }))}
+          picked={open.picked?.map((id) => webIdOf("pickup", id))}
+          notice={open.notice}
           busy={busy}
           onClose={() => setOpen(null)}
           onSend={(input) => run(STOPS_COMMAND_OF[open.mode], input)}
         />
       )}
+      {open?.kind === "remove" && <RemoveStopsDialog route={record.name} count={open.picked.length} notice={open.notice} busy={removing} onClose={() => setOpen(null)} onSend={(reason) => void removeStops(open.picked, reason)} />}
       {open?.kind === "reorder" && (
         <ReorderStopsDialog
           order={open.order}
@@ -695,9 +757,14 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     const query = stopSearch.trim().toLowerCase()
     const shownStops = (stops ?? []).filter(
       (pickup) =>
-        (!attentionOnly || NEEDS_ATTENTION.has(pickup.status)) &&
+        stopFilterMatches(stopFilter, pickup) &&
         (query === "" || `${stopName(pickup)} ${PICKUP_SERVICE_LABELS[pickup.service]} ${statusLabel(pickup.status)} ${stopNote(pickup)}`.toLowerCase().includes(query)),
     )
+    const filtersOn = stopFilterCount(stopFilter)
+    const shownIds = shownStops.map((pickup) => pickup.id)
+    const splitWaits = splitOfTickedWaits(record.name, tickedOpen.length, openStops.length)
+    const statusOptions = stopFilterOptions(PICKUP_STATUSES, (stops ?? []).map((pickup) => pickup.status), true)
+    const serviceOptions = stopFilterOptions(STOP_SERVICES, (stops ?? []).map((pickup) => pickup.service), false)
     const tabs: ReadonlyArray<readonly [string, string, number | undefined]> = [
       ["overview", "Overview", undefined],
       ["tickets", "Tickets", page.tickets.count],
@@ -732,31 +799,91 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                   <MagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input value={stopSearch} onChange={(event) => setStopSearch(event.target.value)} placeholder="Search route stops" aria-label="Search route stops" className="h-8 pl-9 text-sm" />
                 </div>
-                {(stopSearch !== "" || attentionOnly) && (
+                {(stopSearch !== "" || filtersOn > 0) && (
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => {
                       setStopSearch("")
-                      setAttentionOnly(false)
+                      setStopFilter(NO_STOP_FILTER)
                     }}
                   >
                     Reset
                   </Button>
                 )}
-                <Button variant={attentionOnly ? "secondary" : "outline"} size="sm" aria-pressed={attentionOnly} onClick={() => setAttentionOnly((current) => !current)}>
-                  <Funnel className="h-4 w-4" />
-                  Filters
-                </Button>
+                {/* Filters opens a menu and narrows nothing by itself: a stop is shown when its status and its service are among the ticked ones (lib/data/stop-filter.ts). */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant={filtersOn > 0 ? "secondary" : "outline"} size="sm" aria-label={filtersOn > 0 ? `Filters, ${filtersOn} on` : "Filters"}>
+                      <Funnel className="h-4 w-4" />
+                      Filters
+                      {filtersOn > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium text-primary-foreground">{filtersOn}</span>}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-56" data-testid="route-stop-filters">
+                    <DropdownMenuLabel>Status</DropdownMenuLabel>
+                    {statusOptions.map((option) => (
+                      // Ticking keeps the menu open: several values are chosen in one visit.
+                      <DropdownMenuCheckboxItem key={option.value} checked={stopFilter.statuses.includes(option.value)} onSelect={(event) => event.preventDefault()} onCheckedChange={() => setStopFilter((current) => stopFilterToggled(current, "statuses", option.value))}>
+                        <span className="flex-1">{statusLabel(option.value)}</span>
+                        <span className="text-xs text-muted-foreground">{option.count}</span>
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                    {serviceOptions.length > 1 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Service</DropdownMenuLabel>
+                        {serviceOptions.map((option) => (
+                          <DropdownMenuCheckboxItem key={option.value} checked={stopFilter.services.includes(option.value)} onSelect={(event) => event.preventDefault()} onCheckedChange={() => setStopFilter((current) => stopFilterToggled(current, "services", option.value))}>
+                            <span className="flex-1">{PICKUP_SERVICE_LABELS[option.value]}</span>
+                            <span className="text-xs text-muted-foreground">{option.count}</span>
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                      </>
+                    )}
+                    {filtersOn > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => setStopFilter(NO_STOP_FILTER)}>Clear filters</DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
 
               <div className="p-3 sm:p-4">
                 <div className="max-w-full overflow-hidden rounded-xl border border-border">
                   {/* The route's commands head its stops, as a module's actions head its table: Dispatch, then one Actions menu. */}
                   <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-                    <p className="text-xs text-muted-foreground">
-                      {stops === undefined ? "Reading the route's stops…" : attentionOnly || query !== "" ? `${shownStops.length} of ${stops.length} stops` : `${stops.length} ${stops.length === 1 ? "stop" : "stops"} · ${openStops.length} open`}
-                    </p>
+                    {selecting && ticked.size > 0 ? (
+                      // The ticked stops' own commands, each sent with the open ones alone and saying so where the ticked stops mix.
+                      <div className="flex flex-wrap items-center gap-2" data-testid="route-stop-selection">
+                        <p className="text-xs font-medium">{selectionSentence(ticked, shownIds)}</p>
+                        <Button variant="ghost" size="sm" onClick={() => tick(new Set())}>
+                          Clear
+                        </Button>
+                        {offered(MOVE_STOPS) && (
+                          <Button variant="outline" size="sm" disabled={!sendable || tickedOpen.length === 0} onClick={() => setOpen({ kind: "stops", mode: "move", picked: tickedOpen, notice: selectionApplies(tickedOpen.length, ticked.size, "moved") })}>
+                            Move
+                          </Button>
+                        )}
+                        {offered(SPLIT_ROUTE) && (
+                          <Button variant="outline" size="sm" disabled={!sendable || tickedOpen.length === 0 || splitWaits !== undefined} onClick={() => setOpen({ kind: "stops", mode: "split", picked: tickedOpen, notice: selectionApplies(tickedOpen.length, ticked.size, "split off") })}>
+                            Split
+                          </Button>
+                        )}
+                        {stopOffered(REMOVE_PICKUP) && (
+                          <Button variant="outline" size="sm" className="text-destructive" disabled={!sendable || removing || tickedOpen.length === 0} onClick={() => setOpen({ kind: "remove", picked: tickedOpen, notice: selectionApplies(tickedOpen.length, ticked.size, "removed") })}>
+                            Remove
+                          </Button>
+                        )}
+                        {(tickedOpen.length === 0 || splitWaits !== undefined) && <p className="text-xs text-muted-foreground">{tickedOpen.length === 0 ? selectionApplies(0, ticked.size, "moved, split off or removed") : splitWaits}.</p>}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {stops === undefined ? "Reading the route's stops…" : filtersOn > 0 || query !== "" ? `${shownStops.length} of ${stops.length} stops` : `${stops.length} ${stops.length === 1 ? "stop" : "stops"} · ${openStops.length} open`}
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center justify-end gap-3" data-testid="route-commands">
                       {dispatch !== undefined && dispatchWaits !== undefined && (
                         <p className="text-xs text-muted-foreground" data-testid="route-dispatch-held-back">
@@ -782,8 +909,10 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                                 <Fragment key={group[0].name}>
                                   {index > 0 && <DropdownMenuSeparator />}
                                   {group.map((command) => (
-                                    <DropdownMenuItem key={command.name} disabled={command.disabled} onSelect={command.select} className={cn(command.name === "Cancel route" && "text-destructive focus:text-destructive")}>
+                                    <DropdownMenuItem key={command.name} disabled={command.disabled} onSelect={command.select} className={cn("flex-col items-start gap-0.5", command.name === "Cancel route" && "text-destructive focus:text-destructive")}>
                                       {command.name}
+                                      {command.disabled && command.why !== undefined && " "}
+                                      {command.disabled && command.why !== undefined && <span className="max-w-64 text-xs text-muted-foreground">{command.why}.</span>}
                                     </DropdownMenuItem>
                                   ))}
                                 </Fragment>
@@ -804,7 +933,12 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                       <Table className="min-w-[640px]" data-testid="route-stops">
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
-                            <TableHead className="w-14 pl-4 text-xs font-medium text-muted-foreground">#</TableHead>
+                            {selecting && (
+                              <TableHead className="w-10 pl-4">
+                                <Checkbox aria-label="Select all stops" checked={selectAllState(shownIds, ticked)} disabled={shownIds.length === 0} onCheckedChange={() => tick(toggledAllShown(shownIds, ticked))} />
+                              </TableHead>
+                            )}
+                            <TableHead className={cn("w-14 text-xs font-medium text-muted-foreground", !selecting && "pl-4")}>#</TableHead>
                             <TableHead className="text-xs font-medium text-muted-foreground">Stop</TableHead>
                             <TableHead className="text-xs font-medium text-muted-foreground">Service</TableHead>
                             <TableHead className="text-xs font-medium text-muted-foreground">Status</TableHead>
@@ -814,7 +948,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                         <TableBody>
                           {shownStops.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={5} className="h-40 text-center">
+                              <TableCell colSpan={selecting ? 6 : 5} className="h-40 text-center">
                                 <p className="text-sm font-medium">No matching stops</p>
                                 <p className="mt-1 text-xs text-muted-foreground">Change the search or filter.</p>
                               </TableCell>
@@ -822,11 +956,21 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                           ) : (
                             shownStops.map((pickup) => {
                               const note = stopNote(pickup)
+                              const name = stopName(pickup)
+                              const open = () => openPickup(webIdOf("pickup", pickup.id))
                               return (
-                                <TableRow key={pickup.id} className="hover:bg-muted/60">
-                                  <TableCell className="py-3 pl-4 text-sm tabular-nums text-muted-foreground">{stopNumber(pickup)}</TableCell>
+                                <TableRow key={pickup.id} className="hover:bg-muted/60" data-state={ticked.has(pickup.id) ? "selected" : undefined}>
+                                  {selecting && (
+                                    <TableCell className="py-3 pl-4">
+                                      <Checkbox aria-label={`Select stop ${stopNumber(pickup)} · ${name}`} checked={ticked.has(pickup.id)} onCheckedChange={(state) => tick(toggledStop(ticked, pickup.id, state === true))} />
+                                    </TableCell>
+                                  )}
+                                  <TableCell className={cn("py-3 text-sm tabular-nums text-muted-foreground", !selecting && "pl-4")}>{stopNumber(pickup)}</TableCell>
                                   <TableCell className="min-w-[180px] py-3">
-                                    <p className="text-sm font-medium text-foreground">{stopName(pickup)}</p>
+                                    {/* The stop's name opens it, so a column the table scrolls off never hides the way in. */}
+                                    <button type="button" className="text-left text-sm font-medium text-foreground hover:underline" onClick={open}>
+                                      {name}
+                                    </button>
                                     {note !== "" && <p className="text-xs text-muted-foreground">{note}</p>}
                                   </TableCell>
                                   <TableCell className="py-3 text-sm text-muted-foreground">{PICKUP_SERVICE_LABELS[pickup.service]}</TableCell>
@@ -836,7 +980,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                                     </StatusBadge>
                                   </TableCell>
                                   <TableCell className="py-3 pr-4 text-right">
-                                    <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground hover:text-foreground" aria-label="Open stop" onClick={() => openPickup(webIdOf("pickup", pickup.id))}>
+                                    <Button variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground hover:text-foreground" aria-label={`Open stop ${name}`} onClick={open}>
                                       <ArrowSquareOut className="h-4 w-4" />
                                     </Button>
                                   </TableCell>
@@ -890,6 +1034,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           <RoutePageSection title="Sessions">
             {sessionsBlock}
           </RoutePageSection>
+          {liveBlock && <RoutePageSection title="Track and estimates">{liveBlock}</RoutePageSection>}
         </TabsContent>
         <TabsContent value="plans" forceMount className={tabContent}>
           <RoutePageSection title="Plans">
@@ -956,6 +1101,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
         <h4 className="text-xs font-medium text-muted-foreground">Sessions</h4>
         {sessionsBlock}
       </div>
+      {liveBlock}
       {messagesBlock}
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">Driver app commands</h4>
@@ -989,8 +1135,28 @@ const STOPS_DIALOG: Readonly<Record<StopsMode, { title: string; send: string; wa
 }
 
 /** The stops ticked and the other route picked, for a move, a split or a merge; the API judges each stop where it goes. */
-function MoveStopsDialog({ mode, stops, routes, busy, onClose, onSend }: { mode: StopsMode; stops: readonly { id: string; label: string }[]; routes: readonly { id: string; label: string }[]; busy: boolean; onClose: () => void; onSend: (input: CommandInput) => void }) {
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+function MoveStopsDialog({
+  mode,
+  stops,
+  routes,
+  picked,
+  notice,
+  busy,
+  onClose,
+  onSend,
+}: {
+  mode: StopsMode
+  stops: readonly { id: string; label: string }[]
+  routes: readonly { id: string; label: string }[]
+  /** The stops ticked on the page, ticked here to begin with. */
+  picked?: readonly string[]
+  /** How many of the stops ticked on the page this takes, where they mix. */
+  notice?: string
+  busy: boolean
+  onClose: () => void
+  onSend: (input: CommandInput) => void
+}) {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(picked ?? []))
   const [other, setOther] = useState("")
   const [note, setNote] = useState("")
   const words = STOPS_DIALOG[mode]
@@ -1010,6 +1176,7 @@ function MoveStopsDialog({ mode, stops, routes, busy, onClose, onSend }: { mode:
           <DialogTitle>{words.title}</DialogTitle>
           {words.warning !== undefined && <DialogDescription className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-warning-foreground">{words.warning}</DialogDescription>}
         </DialogHeader>
+        {notice !== undefined && <p className="text-sm text-muted-foreground">{notice}.</p>}
         {picksStops && (
           <ul className="max-h-64 divide-y divide-border/60 overflow-y-auto border-y border-border/60 text-sm" data-testid="move-stops">
             {stops.map((stop) => (
@@ -1043,6 +1210,34 @@ function MoveStopsDialog({ mode, stops, routes, busy, onClose, onSend }: { mode:
           </Button>
           <Button disabled={busy || !ready} onClick={send}>
             {words.send}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The ticked open stops taken off the route, each as its stop's Remove stop takes it, under one reason. */
+function RemoveStopsDialog({ route, count, notice, busy, onClose, onSend }: { route: string; count: number; notice?: string; busy: boolean; onClose: () => void; onSend: (reason: string) => void }) {
+  const [reason, setReason] = useState("")
+  const stops = `${count} ${count === 1 ? "stop" : "stops"}`
+  return (
+    <Dialog open onOpenChange={(isOpen) => !isOpen && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md" data-testid="remove-stops">
+        <DialogHeader>
+          <DialogTitle>Remove {stops}</DialogTitle>
+          <DialogDescription>
+            {count === 1 ? "The stop comes" : `The ${stops} come`} off {route}: skipped, removed by the dispatcher, never deleted.{count === 1 ? " The reason is kept as its note." : " The reason is kept as each one's note."}
+          </DialogDescription>
+        </DialogHeader>
+        {notice !== undefined && <p className="text-sm text-muted-foreground">{notice}.</p>}
+        <Input aria-label="Reason" placeholder="Reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Back
+          </Button>
+          <Button variant="destructive" disabled={busy || reason.trim() === ""} onClick={() => onSend(reason.trim())}>
+            Remove {stops}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1181,41 +1376,19 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
   )
 }
 
-/**
- * Mounted beside the Live board while it is shown (the registry's
- * `whileShown`), rendering nothing: the board is read again every 30 s
- * through the store's `refreshModule` — #213's re-read exposed, no second
- * read path — on one interval, cleared when the board is left.
- */
-export function LiveBoardRefresh() {
-  const { refreshModule } = useBusinessRecordStore()
-  useEffect(() => whileWatched(() => void refreshModule(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId)), [refreshModule])
-  return null
-}
+/** The grant a route's track and estimates are read under: the key of the Live board Route Studio no longer shows. */
+const LIVE_TRACKING_KEY = "route-studio.live" satisfies ModuleKey
 
-export function LiveRouteSurface({ record }: RowSurfaceProps) {
-  const pickers = useRelationPickers()
-  const sessions = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, 0, routeSessions)
-  // Read again with the board: the row's last-seen moves on every read of it.
-  const version = record.submittedValues?.lastSeenAt ?? ""
-  const track = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeTrack)
-  const etas = useRowHistory(LIVE_MODULE.workspaceId, LIVE_MODULE.moduleId, record, String(version), routeEtas)
+/** A route's track and the times its stops are expected at (O8 of #290), read from the route itself; `version` moves with the route's own reads. */
+function RouteLiveReadings({ record, version, keepWhileReading, timezone }: { record: RowSurfaceProps["record"]; version: number; keepWhileReading: boolean; timezone: string | undefined }) {
+  const track = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version, routeTrack, { keepWhileReading })
+  const etas = useRowHistory(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, record, version, routeEtas, { keepWhileReading })
   const stopName = useServerNames(PICKUPS_MODULE)
-  const sessionLine = useSessionLine()
-  const openRoute = useOpenRecord(ROUTES_MODULE.moduleId)
-  const timezone = pickers.timezoneOf(record.projectIds?.[0])
   return (
-    <section className="space-y-4" data-testid="live-route">
-      <div className="flex flex-wrap gap-2">
-        {/* A live row is its route under the route's own web id: its commands are the route's. */}
-        <Button variant="outline" size="sm" className="gap-1" onClick={() => openRoute(record.id)}>
-          Open route
-          <ArrowSquareOut className="h-3.5 w-3.5" />
-        </Button>
-      </div>
+    <section className="space-y-4" data-testid="route-live">
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">Track</h4>
-        <ReadRows read={track} label="Reading the route's track…" empty="No track." testId="live-track" line={(read) => <TrackDrawing track={read} timezone={timezone} />} />
+        <ReadRows read={track} label="Reading the route's track…" empty="No track." testId="route-track" line={(read) => <TrackDrawing track={read} timezone={timezone} />} />
       </div>
       <div className="space-y-2">
         <h4 className="text-xs font-medium text-muted-foreground">Expected at each stop</h4>
@@ -1223,13 +1396,9 @@ export function LiveRouteSurface({ record }: RowSurfaceProps) {
           read={{ rows: etas.rows === null ? null : etas.rows.flatMap((read) => read.stops), problem: etas.problem }}
           label="Reading the route's estimates…"
           empty="No active Plan: nothing to estimate."
-          testId="live-etas"
+          testId="route-etas"
           line={(stop) => <StopEtaLine stop={stop} name={stop.pickupId === null ? "Unload visit" : stopName(stop.pickupId)} timezone={timezone} />}
         />
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Sessions</h4>
-        <ReadRows read={sessions} label="Reading the route's sessions…" empty="Not started: no driver has started this route." testId="live-sessions" line={(session) => sessionLine(session, timezone)} />
       </div>
     </section>
   )

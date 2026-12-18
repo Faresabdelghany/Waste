@@ -9,7 +9,8 @@
 // reaches the subscription, and touches money, so it also asks `edit` on
 // `customers.agreements`, the grant the subscription's own change asks: in
 // the request's one transaction, under the proposal's lock, it refuses a
-// subscription changed since the proposal read it (stale evidence, a 409),
+// subscription changed since the proposal read it (stale evidence, a 409,
+// whose proposal the next run makes afresh on the estimates there are),
 // then runs the subscription's change from the day named
 // (`changeSubscription`, routes/agreements.ts) with the suggested product or
 // the one the office names, and records the decision with the replacement.
@@ -134,7 +135,7 @@ export function rightSizingRoutes(deps: RouteDeps) {
         operationId: "runRightSizing",
         summary: "Propose right-sizing now",
         description:
-          "Runs what the worker runs nightly, over the projects the caller works in: each subscription in force on its project's day, with no open proposal and with estimates newer than its last proposal's, is judged on its containers' latest fill estimates, and proposed a size down or up — the product of the same project, kind, fraction and frequency the next size in the direction — or fewer or more collections where none is sold. Answers how many were proposed; nothing is changed but proposals.",
+          "Runs what the worker runs nightly, over the projects the caller works in: each subscription in force on its project's day, with no open proposal and with estimates newer than its last proposal's — or with an open one made before the subscription's last write, which approve refuses as stale and the run makes afresh in place on the estimates there are — is judged on its containers' latest fill estimates, and proposed a size down or up — the product of the same project, kind, fraction and frequency the next size in the direction — or fewer or more collections where none is sold. Answers how many were proposed; nothing is changed but proposals.",
         module: MODULE,
         action: "create",
         responses: {

@@ -338,12 +338,12 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
         nextInvoiceNumber: 1000,
         // The scale-ticket counter (M16a of #293): the seed weighs nothing either.
         nextScaleTicketNumber: 1000,
-        // The invoice identity (#291 C4) and the postal address (C5) are the administrator's to set: the seed writes none of them.
+        // The invoice identity (#291 C4) is the administrator's to set: the seed writes none of it. The postal address (C5) it writes, since no invoice is issued without the seller's.
         vatNumber: null,
         bankIban: null,
         bankBic: null,
         fikCreditorNumber: null,
-        postalAddress: null,
+        postalAddress: "Kystvej 1\n2300 København S",
         createdAt: undefined,
         updatedAt: undefined,
       },

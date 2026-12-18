@@ -72,13 +72,13 @@ export function searchPages(pages: readonly SearchPage[], query: string): Search
   return pages.filter((page) => words.every((word) => page.label.toLowerCase().includes(word)))
 }
 
-/** A module the search can open a record of: shown in its workspace or in Settings, never the Driver App or a module shown inside another. */
-const searchable = (spec: ModuleSpec) => spec.shown !== "app" && spec.shown !== "elsewhere"
+/** A module the search can open a record of: shown in its workspace or in Settings, never the Driver App, a module shown inside another, or a grant shown nowhere. */
+const searchable = (spec: ModuleSpec) => spec.shown !== "app" && spec.shown !== "elsewhere" && spec.shown !== "grant"
 
 /**
  * Workspaces with no page a record opens on: Improve's address is the
- * Dashboard's (`app/improve` redirects to `/performance`, #646), which opens
- * no record.
+ * Dashboard's (a bare `app/improve` redirects to `/performance`, #646), which
+ * opens no record, and its prototype modules are not on the Pilot.
  */
 const NO_RECORD_PAGE: ReadonlySet<string> = new Set(["improve"])
 

@@ -552,6 +552,18 @@ describe("the inventory module", () => {
     assert.equal(store.getSnapshot().get("resources.containers"), withContainers.get("resources.containers"), "the containers are left as they stand")
   })
 
+  test("names its placement by the place its container serves at, else by its container, never by an id", () => {
+    const placementId = "01a0d2a4-a280-7044-8000-0000000000aa"
+    const issue: StockMovement = { ...receipt, id: "01a0d2a4-a280-7022-8000-000000000012", kind: "issue", fromKind: "warehouse", fromWarehouseId: warehouseId, toKind: "service", toWarehouseId: null, placementId }
+    const placementOf = (containers: ServerRecordsState) => recordFrom(stockMovementAdapter, ledgerRow(issue), context(resolverOver(containers))).facts?.Placement
+    const servingRecord = { ...containerRecord, facts: { ...containerRecord.facts, Property: "Strandvejen 12" }, submittedValues: { ...containerRecord.submittedValues, placementId } }
+    const serving: ServerRecordsState = new Map([...state, ["resources.containers", loaded({ records: [servingRecord], serverIds: new Map([[servingRecord.id, inStock.id]]) }, 1)]])
+    assert.equal(placementOf(serving), "Strandvejen 12")
+    assert.equal(placementOf(withContainers), `Placement of ${containerRecord.name}`, "a placement its container no longer shows")
+    const unread = placementOf(state)
+    assert.ok(unread === "…" || unread === "—", `the container not held: ${unread}`)
+  })
+
   test("is append-only: nothing is created or edited here, and a correction is the container's adjustment", async () => {
     const movement = recordFrom(stockMovementAdapter, ledgerRow(receipt), context(resolverOver(withContainers)))
     assert.equal(stockMovementAdapter.toCreateBody, undefined)

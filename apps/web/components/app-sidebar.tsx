@@ -24,7 +24,20 @@ import {
   MapTrifold,
   Truck,
   Buildings,
+  CaretUpDown,
 } from "@phosphor-icons/react/dist/ssr"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useProjectChoice, type ProjectChoice } from "@/components/platform/project-choice-store"
+import { ALL_PROJECTS_LABEL, projectChoiceLabel } from "@/lib/data/project-choice"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { viewsNavItem } from "@/lib/api/landing"
 import { useBusinessRecordStore, useServerModuleState } from "@/components/platform/business-record-store"
@@ -38,8 +51,9 @@ import { opennessOf, TICKETS_MODULE } from "@/lib/data/tickets"
 import { settingsHref } from "@/lib/modules/settings-panes"
 import { footerItemsFor, navBadgeOf, navItemActive, navItems, type NavItem, type NavItemId, type SidebarFooterItem, type SidebarFooterItemId } from "@/lib/data/sidebar"
 import { OPERATOR_PROJECT_NAME } from "@/lib/data/fixture-identity"
-import { projectScopeLabel, selectedProjectIds } from "@/lib/data/project-scope"
+import { ALL_PROJECTS, isProjectRecordId, projectScopeLabel, selectedProjectIds } from "@/lib/data/project-scope"
 import { officeSearchModules } from "@/lib/data/global-search"
+import { isServerBacked } from "@/lib/api/records/modules"
 
 const navItemIcons: Record<NavItemId, React.ComponentType<{ className?: string }>> = {
   operate: Tray,
@@ -60,12 +74,54 @@ const footerItemIcons: Record<SidebarFooterItemId, React.ComponentType<{ classNa
 
 // The office searches every module of its workspaces; the store holds rows only of those its role views.
 const OFFICE_SEARCH_MODULES = officeSearchModules()
+// On the Pilot only the modules the API holds: another module's rows are the prototype's fixtures, which no page there shows.
+const OFFICE_SEARCH_MODULES_ON_API = OFFICE_SEARCH_MODULES.filter(({ location }) => isServerBacked(location.workspaceId, location.moduleId))
 
 /** The pages the office's Search offers: the sidebar's own, its footer's among them. */
 const searchPagesOf = (pathname: string, pages: readonly NavItem[], footer: readonly SidebarFooterItem[]) => [
   ...pages.map((item) => ({ label: item.label, href: item.href })),
   ...footer.map((item) => ({ label: item.label, href: settingsHref(item.pane, { from: pathname }) })),
 ]
+
+/**
+ * The office's project switcher (insight-4): "All projects" or one of the
+ * account's projects, which every list of the workspace is narrowed to; the
+ * trigger names the one in force.
+ */
+function ProjectSwitcher({ choice }: { choice: ProjectChoice }) {
+  const label = projectChoiceLabel(choice.scope, choice.projects)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="unstyled"
+          type="button"
+          aria-label={`Project: ${label}. Switch project`}
+          data-testid="project-switcher"
+          className="-mx-1 flex min-w-0 items-center gap-1 rounded px-1 text-left text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        >
+          <span className="truncate">{label}</span>
+          <CaretUpDown className="size-3 shrink-0" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Work in</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={choice.scope}
+          onValueChange={(value) => choice.choose(isProjectRecordId(value) ? value : ALL_PROJECTS)}
+        >
+          <DropdownMenuRadioItem value={ALL_PROJECTS}>{ALL_PROJECTS_LABEL}</DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          {choice.projects.map((project) => (
+            <DropdownMenuRadioItem key={project.id} value={project.id}>
+              {project.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 export function AppSidebar() {
   const pathname = usePathname()
@@ -80,6 +136,8 @@ export function AppSidebar() {
   // The footer by the same rule: a Settings pane Settings' own nav would not list to the role is not offered (#778).
   const footer = footerItemsFor(grants)
   const meProjects = (me?.projects ?? []).map((project) => ({ id: projectWebIdOf(project), name: project.name }))
+  // An account of several projects switches between them here (insight-4); one of one project, or fixture mode, reads its label as before.
+  const projectChoice = useProjectChoice()
   const projectLabel = apiConfigured ? projectScopeLabel(selectedProjectIds(projectScopeOfMe(me?.projects), {}, meProjects), meProjects) : OPERATOR_PROJECT_NAME
   // The Tickets badge is the open tickets the store has loaded, and none until it has (#147); no other item carries a number (#248).
   const ticketsOnApi = useServerModuleState(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId)
@@ -94,10 +152,10 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-none shadow-none">
-      <SidebarBrand scope={projectLabel} />
+      <SidebarBrand scope={projectChoice.offered ? <ProjectSwitcher choice={projectChoice} /> : projectLabel} />
 
       <SidebarContent className="px-0 gap-0">
-        <SidebarSearch pages={searchPagesOf(pathname, pages, footer)} modules={OFFICE_SEARCH_MODULES} />
+        <SidebarSearch pages={searchPagesOf(pathname, pages, footer)} modules={apiConfigured ? OFFICE_SEARCH_MODULES_ON_API : OFFICE_SEARCH_MODULES} />
         <SidebarPages
           pages={pages.map((item) => ({ href: item.href, label: item.label, icon: navItemIcons[item.id], active: navItemActive(item, pathname), badge: badgeOf(item) }))}
         />

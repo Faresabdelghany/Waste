@@ -123,6 +123,20 @@ export const salesContractAdapter: ResourceAdapter<SalesContract> = {
   auditTable: "sales_contract",
   // The generic create mints `<module>-<kind>-<now>`: the row is ours by its kind until the server answers.
   owns: ofKind(SALES_CONTRACT_PREFIX, [SALES_CONTRACT_RECORD_KIND]),
+  // The New sales contract form's labels, by its field ids and the wire's paths (`validTo` is its last day, `pricePerTonneMinor` its price).
+  labels: {
+    projectId: "Project",
+    customerId: "Buyer",
+    gradeId: "Grade",
+    quantityKg: "Quantity",
+    reference: "Buyer's reference",
+    terms: "Terms",
+    price: "Price per tonne",
+    pricePerTonneMinor: "Price per tonne",
+    validFrom: "First day in force",
+    lastDay: "Last day in force",
+    validTo: "Last day in force",
+  },
   // A contract's status moves by its cancel alone.
   statuses: undefined,
   list: (client) => listAll<SalesContract>(client, "/sales-contracts"),
@@ -188,6 +202,8 @@ export const salesContractAdapter: ResourceAdapter<SalesContract> = {
       },
       run: (client, serverId, body) => command<SalesContract>(client, `/sales-contracts/${serverId}/prices`, body),
       refused: (record) => `${record.name}'s price was not changed`,
+      // Change price's labels, by its field ids and the wire's paths.
+      labels: { validFrom: "From", price: "Price per tonne", pricePerTonneMinor: "Price per tonne" },
     }),
     [CANCEL_CONTRACT]: {
       toBody: (input) => {

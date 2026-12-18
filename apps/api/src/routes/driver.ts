@@ -14,7 +14,8 @@
 // never `inProjects` — a Service Provider's driver, whose account works in no
 // project, reaches its assigned routes here and nothing anywhere else. The
 // start screen's pick lists name no route, so they carry the driver
-// profile's project, or the company alone, in its place (`pickLists`). The
+// profile's project, or the company alone, in its place (`pickLists`) — a
+// Service Provider's driver its provider's own vehicles alone. The
 // driver is resolved on every request from the principal's account
 // (`resolveDriver`, 403 for the whole request when no active profile is bound
 // to the login), so a driver set inactive stops the next batch.
@@ -315,13 +316,24 @@ type PickLists = Pick<DriverMe, "vehicles" | "unloadingStations" | "wasteFractio
  * station reads do not show their account (routes/unloading-stations.ts).
  * Each list is by id, and so is each station's set of fractions, the order
  * every set of this API is read in (routes/id-sets.ts).
+ *
+ * The one list a provider's driver picks from apart from the employee is the
+ * vehicles (`ownFleet`): a driver a Service Provider employs is shown its
+ * provider's own vehicles and trailers, and the ones the office planned on
+ * the routes in front of them (`plannedVehicleIds`), never the company's or
+ * another provider's fleet by name. The project and the status still bound
+ * both, as `start-route` does; an employee's list is the project's, as ever.
  */
-async function pickLists(tx: Tx, companyId: string, profile: DriverProfile): Promise<PickLists> {
+async function pickLists(tx: Tx, companyId: string, profile: DriverProfile, ownFleet?: { serviceProviderId: string | null; plannedVehicleIds: readonly string[] }): Promise<PickLists> {
+  const providerId = ownFleet?.serviceProviderId ?? null
+  const planned = [...new Set(ownFleet?.plannedVehicleIds ?? [])]
+  const fleetOf =
+    providerId === null ? undefined : planned.length === 0 ? eq(vehicle.serviceProviderId, providerId) : or(eq(vehicle.serviceProviderId, providerId), inArray(vehicle.id, planned))
   const [vehicles, stations, wasteFractions] = await Promise.all([
     tx
       .select(vehicleColumns)
       .from(vehicle)
-      .where(and(eq(vehicle.companyId, companyId), eq(vehicle.projectId, profile.projectId), inArray(vehicle.status, [...ACTIVE_VEHICLE_STATUSES])))
+      .where(and(eq(vehicle.companyId, companyId), eq(vehicle.projectId, profile.projectId), inArray(vehicle.status, [...ACTIVE_VEHICLE_STATUSES]), fleetOf))
       .orderBy(asc(vehicle.id)),
     tx
       .select({ id: unloadingStation.id, name: unloadingStation.name, location: unloadingStation.location, weighbridge: unloadingStation.weighbridge, wasteFractionIds: idsColumn(tx, stationFractions, companyId, unloadingStation.id) })
@@ -1110,7 +1122,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverMe",
         summary: "The driver's start screen",
         description:
-          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project, each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that receive loads — `active` or `seasonal` — and serve the driver profile's project — name it, or name no project and so serve every one (#759) — each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id — and `timezone`, the driver profile's project's clock, which the start screen tells a time on. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same lists as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
+          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project — for a driver a Service Provider employs, only its provider's own and those planned on the driver's routes listed here — each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that receive loads — `active` or `seasonal` — and serve the driver profile's project — name it, or name no project and so serve every one (#759) — each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id — and `timezone`, the driver profile's project's clock, which the start screen tells a time on. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same stations and fractions as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
         module: MODULE,
         action: "view",
         forbidden: NO_DRIVER_PROFILE,
@@ -1127,7 +1139,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         if (row === undefined) throw new Error(`driver ${profile.id} resolved and then not found`)
         const open = await openSessionOf(tx, principal.companyId, profile)
         const routes = await dayRoutes(tx, principal, profile, now(), {})
-        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile)), timezone: await projectTimezone(tx, principal.companyId, profile.projectId) }
+        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile, { serviceProviderId: row.serviceProviderId, plannedVehicleIds: routes.flatMap((day) => [day.plannedVehicleId, day.plannedTrailerId].filter((id): id is string => id !== null)) })), timezone: await projectTimezone(tx, principal.companyId, profile.projectId) }
         return c.json(body)
       },
     )

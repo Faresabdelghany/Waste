@@ -55,7 +55,7 @@ import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD
 import { command, create, get, listAll, patch } from "../client"
 import { patchOf, said, type Client, type CommandInput, type MappingContext, type RecordAction, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, ofKind, statusLabel, statusToken, typed, type LocalRefusal } from "@/lib/records/fields"
-import { ASSIGNEE_ACCOUNT_KEY, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_LABELS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, TICKETS_MODULE } from "@/lib/data/tickets"
+import { ASSIGNEE_ACCOUNT_KEY, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_LABELS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, ticketKindLabel, TICKETS_MODULE } from "@/lib/data/tickets"
 import { projectTimezoneOf } from "./clock"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
@@ -153,7 +153,7 @@ export function toTicketRecord(ticket: TicketAnswered, context: MappingContext):
   })
   const facts: Record<string, string> = {
     [TICKET_NUMBER_FACT]: ticket.label,
-    Kind: statusLabel(ticket.kind),
+    Kind: ticketKindLabel(ticket.kind),
     // Its type (#545 of #544), by name once the types are loaded; none on an event the outbox took before them.
     ...(ticket.ticketTypeId === null ? {} : { Type: named(TICKET_TYPE_PREFIX, ticket.ticketTypeId) }),
     Priority: statusLabel(ticket.priority),

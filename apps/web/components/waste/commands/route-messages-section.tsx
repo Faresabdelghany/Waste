@@ -4,7 +4,7 @@
 // of #290): the thread oldest first, each line naming who wrote it and when on
 // the project's clock, and the office's box beneath, which sends through the
 // client and reads the thread again. The thread is read again every 30 s
-// while the details are open, as the Live board is, so a driver's answer shows
+// while the details are open, as a running route is, so a driver's answer shows
 // without a reload. The rules are lib/api/records/route-messages.ts's.
 
 import { useEffect, useState } from "react"

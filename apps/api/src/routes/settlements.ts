@@ -97,15 +97,16 @@
 import { createHash } from "node:crypto"
 
 import { Page, PageRequest } from "@waste/contracts/pagination"
-import { SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementListQuery, SettlementReopen, SettlementStatement } from "@waste/contracts/settlements"
+import { SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementListQuery, SettlementReopen, SettlementStatement, SettlementWork, type SettlementWorkLine } from "@waste/contracts/settlements"
 import type { Tx } from "@waste/db/client"
 import { validOn } from "@waste/db/query/valid-on"
 import { route } from "@waste/db/schema/execution"
 import { billableEvent, serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceProviderPrice, settlement, settlementEvent, settlementLine, settlementStatement } from "@waste/db/schema/finance"
 import { routeScheme } from "@waste/db/schema/route-schemes"
+import { product } from "@waste/db/schema/catalogue"
 import { settlementStatementDocumentOf } from "@waste/domain/finance/settlement-statement"
 import { tonnesAt } from "@waste/domain/finance/tonnage"
-import { settlementStatementLabel } from "@waste/domain/numbering"
+import { routeLabel, settlementStatementLabel } from "@waste/domain/numbering"
 import { settlementTransition, type SettlementCommand } from "@waste/domain/finance/transitions"
 import type { SettlementEventKind, SettlementStatus } from "@waste/domain/finance/vocabulary"
 import { fitsInt4, INT4_MAX } from "@waste/domain/requests"
@@ -353,6 +354,56 @@ async function calculate(tx: Tx, principal: Principal, current: SettlementRow, a
   return await setStatus(tx, principal, current, "calculated", { calculatedAt: at, lineCount: lines.length, netMinor })
 }
 
+/**
+ * A settlement's lines as the work they pay for (`GET /settlements/:id/work`):
+ * each line's event's day, the route it was served on and its product's name,
+ * a reversal's route and product read through the event it undoes, as the
+ * calculation reached them. Only these three facts of the event are read, so
+ * nothing of its customer, its customer price or its invoice reaches the
+ * answer: a provider's account reads the lines of its own settlements and no
+ * billable event.
+ */
+async function workOf(tx: Tx, companyId: string, settlementId: string): Promise<SettlementWorkLine[]> {
+  const original = alias(billableEvent, "original")
+  const servedRoute = alias(route, "served_route")
+  const rows = await tx
+    .select({
+      id: settlementLine.id,
+      billableEventId: settlementLine.billableEventId,
+      serviceDate: billableEvent.serviceDate,
+      kind: billableEvent.kind,
+      routeId: servedRoute.id,
+      routeNumber: servedRoute.number,
+      productName: product.name,
+      quantity: settlementLine.quantity,
+      weightKg: sql<number | null>`coalesce(${billableEvent.weightKg}, ${original.weightKg})`,
+      serviceProviderPriceId: settlementLine.serviceProviderPriceId,
+      unitPriceMinor: settlementLine.unitPriceMinor,
+      netMinor: settlementLine.netMinor,
+    })
+    .from(settlementLine)
+    .innerJoin(billableEvent, and(eq(billableEvent.companyId, settlementLine.companyId), eq(billableEvent.id, settlementLine.billableEventId)))
+    .leftJoin(original, and(eq(original.companyId, billableEvent.companyId), eq(original.id, billableEvent.reversesEventId)))
+    .leftJoin(servedRoute, and(eq(servedRoute.companyId, billableEvent.companyId), eq(servedRoute.id, sql`coalesce(${billableEvent.routeId}, ${original.routeId})`)))
+    .leftJoin(product, and(eq(product.companyId, billableEvent.companyId), eq(product.id, sql`coalesce(${billableEvent.productId}, ${original.productId})`)))
+    .where(and(eq(settlementLine.companyId, companyId), eq(settlementLine.settlementId, settlementId)))
+    .orderBy(asc(settlementLine.billableEventId))
+  return rows.map((row) => ({
+    id: row.id,
+    billableEventId: row.billableEventId,
+    serviceDate: row.serviceDate,
+    routeId: row.routeId,
+    routeLabel: row.routeNumber === null ? null : routeLabel(row.routeNumber),
+    productName: row.productName,
+    quantity: row.quantity,
+    weightKg: row.weightKg === null ? null : Number(row.weightKg),
+    serviceProviderPriceId: row.serviceProviderPriceId,
+    unitPriceMinor: row.unitPriceMinor,
+    netMinor: row.netMinor,
+    reversal: row.kind === "reversal",
+  }))
+}
+
 const commandProblems = {
   404: describeProblem("No settlement with that id among those this account reaches."),
 }
@@ -468,6 +519,30 @@ export function settlementRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const row = await getSettlement(tx, principal, id)
         return c.json(await settlementDetailOf(tx, principal.companyId, row))
+      },
+    )
+    .get(
+      "/settlements/:id/work",
+      {
+        operationId: "getSettlementWork",
+        summary: "One settlement's lines as the work they pay for",
+        description:
+          "The settlement's lines, in the order its read lists them, each with the work it pays for: the event's service date, the route it was served on (`RC-<n>`; a reversal's through the event it undoes) and the product's name, beside the line's quantity, kilograms for a weight charge, the provider price, the unit price and the net — null together where no price covered the product on the day — and whether it is a reversal. Nothing else of the event is read: not its customer, its customer price or its invoice. What a service provider's account, which reads no billable event, route list or product, is shown its own settlement's work by. " +
+          REACH,
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        responses: {
+          200: describeJson("The settlement's lines as the work they pay for.", SettlementWork),
+          404: commandProblems[404],
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const row = await getSettlement(tx, principal, id)
+        return c.json({ settlementId: row.id, lines: await workOf(tx, principal.companyId, row.id) })
       },
     )
     .post(

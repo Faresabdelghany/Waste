@@ -26,7 +26,7 @@ const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Comme
 const unnamed = { id: "01a0d2a4-a280-7002-8000-000000000009", name: "Roskilde Pilot", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
 
-const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [] }
+const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", vehicleTypeName: "Rear loader", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: null, homeDepotName: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [] }
 
 describe("the person's projects from /me, where the role does not view the organisation", () => {
   const state: ServerRecordsState = withMeProjects(new Map(), [copenhagen, harbor, unnamed])

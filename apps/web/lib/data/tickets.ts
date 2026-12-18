@@ -54,10 +54,19 @@ export const isOpenTicketStatus = (status: string): boolean => (OPEN_TICKET_STAT
 
 export const tokenOptions = (tokens: readonly string[]): BusinessFormOption[] => tokens.map((value) => ({ value, label: statusLabel(value) }))
 
+/** The kinds whose words keep their hyphen, as the glossary and the seeded types spell them; every other kind reads as its token's words. */
+const HYPHENATED_KINDS: Readonly<Record<string, string>> = { "fly-tipping": "Fly-tipping", "proof-follow-up": "Proof follow-up" }
+
+/** A ticket kind as a person reads it: "Fly-tipping", "Proof follow-up", "Missed collection". */
+export const ticketKindLabel = (kind: string): string => HYPHENATED_KINDS[kind] ?? statusLabel(kind)
+
+/** The kinds as a picker offers them, each under its label. */
+export const ticketKindOptions = (): BusinessFormOption[] => TICKET_KINDS.map((value) => ({ value, label: ticketKindLabel(value) }))
+
 const project: BusinessFormField = { id: "projectId", label: "Project", type: "select", required: true, relation: ORGANISATION_MODULE }
 const subject: BusinessFormField = { id: "subject", label: "Subject", type: "text", required: true }
 const description: BusinessFormField = { id: "description", label: "Description", type: "textarea", required: true, description: "What happened, or what is asked." }
-const kind: BusinessFormField = { id: "kind", label: "Kind", type: "select", required: true, options: tokenOptions(TICKET_KINDS) }
+const kind: BusinessFormField = { id: "kind", label: "Kind", type: "select", required: true, options: ticketKindOptions() }
 /** No type picked: blank, or the picker's None (#545 of #544). */
 const UNTYPED = { fieldId: "ticketTypeId", oneOf: ["", NO_ONE] } as const
 /** The company's type of case (#545 of #544): its kind and its fields come with it. */

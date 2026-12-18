@@ -32,7 +32,7 @@ import { SET_MAX } from "@waste/domain/requests"
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { createPropertyGroupRecord, createPropertyRecord, createSharedPointRecord, NO_ONE, PROPERTIES_MODULE, PROPERTY_GROUPS_MODULE, SHARED_POINTS_MODULE } from "../../data/properties"
-import { problemSentence } from "../problem"
+import { BODY_INVALID, labelled, problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
 import { subscriptionAdapter } from "../records/agreements"
@@ -279,6 +279,21 @@ describe("a property", () => {
     assert.ok(!spellsStatus(propertiesModule, record, "Prospect"))
     assert.ok(!spellsStatus(propertiesModule, record, "On hold"))
     assert.ok(!spellsStatus(propertiesModule, record, "Archived"))
+  })
+
+  test("a refusal names the field the form asked, by the form's id and by the wire's path, never the key in words", () => {
+    const refused = (path: string, message: string) => ({ type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path, message }] })
+    const said = (path: string, labels: typeof propertyAdapter.labels) => problemSentence(labelled(refused(path, "Is wrong"), labels))
+    assert.equal(said("serviceWindowEnd", propertyAdapter.labels), "Access until: Is wrong")
+    assert.equal(said("serviceWindow.to", propertyAdapter.labels), "Access until: Is wrong")
+    assert.equal(said("registryId", propertyAdapter.labels), "Property registry identifier: Is wrong")
+    assert.equal(said("name", propertyAdapter.labels), "Property name: Is wrong")
+    assert.equal(said("kind", propertyAdapter.labels), "Property type: Is wrong")
+    assert.equal(said("members", propertyGroupAdapter.labels), "Member properties: Is wrong")
+    assert.equal(said("status", propertyGroupAdapter.labels), "Status: Is wrong")
+    assert.equal(said("eligibilityDistanceM", sharedPointAdapter.labels), "Default eligibility distance: Is wrong")
+    assert.equal(said("kind", sharedPointAdapter.labels), "Collection-point type: Is wrong")
+    assert.equal(said("latitude", sharedPointAdapter.labels), "Latitude: Is wrong")
   })
 
   test("the form's record becomes a PropertyCreate the contract accepts: the project and the parties by server id, the point from the two numbers", () => {

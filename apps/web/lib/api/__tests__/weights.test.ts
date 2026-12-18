@@ -116,6 +116,23 @@ describe("an unload's possible duplicate (O27 of #290)", () => {
   })
 })
 
+describe("an unload's correction and refusals in the form's words", () => {
+  test("names the unload that corrected it by its row's name, never its id", () => {
+    const correction = "01a0d2a4-a280-7096-8000-000000000008"
+    const named = new Map([...state, ["route-studio.weights", moduleOf([plain(`unload-${correction}`, "WB-2026-3903 · Residual")], [correction])]])
+    const corrected = { ...unload, weightReview: { status: "corrected" as const, latestReviewId: null, correctionUnloadId: correction } }
+    assert.equal(recordFrom(unloadAdapter, corrected, { ...bare, resolve: resolverOver(named) }).facts["Corrected by"], "WB-2026-3903 · Residual")
+    assert.doesNotMatch(recordFrom(unloadAdapter, corrected, context).facts["Corrected by"] ?? "", /unload-/)
+  })
+
+  test("Record unload and Correct weight name a refused weight by its label, in plain words", () => {
+    const refused = (labels: Readonly<Record<string, string>> | undefined) => problemSentence({ type: "about:blank", title: "Unprocessable", status: 422, errors: [{ path: "netKg", message: "The net is the gross less the tare" }], labels }).replace("Unprocessable — ", "")
+    assert.equal(refused(unloadAdapter.labels), "Net (kg): The net is the gross less the tare")
+    assert.equal(refused(unloadAdapter.commands?.correct?.labels), "Net (kg): The net is the gross less the tare")
+    assert.doesNotMatch(BOTH_GROSS_AND_TARE, /Kg/)
+  })
+})
+
 describe("an unload's transfer note (O18 of #290)", () => {
   test("is offered on an unload the station took and nobody corrected, and withheld with the reason otherwise, as the API refuses it", () => {
     assert.equal(transferNoteWithheld(recordFrom(unloadAdapter, unload, context)), null)

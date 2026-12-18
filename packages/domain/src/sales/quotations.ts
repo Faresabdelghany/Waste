@@ -102,8 +102,9 @@ export type SendCheck = {
 }
 
 export const NO_LINES = "A quotation is sent with at least one line"
-export const VALIDITY_NEEDED = "A quotation is sent with the first day its offer no longer stands"
-export const VALIDITY_AHEAD = "The offer stands at least until tomorrow: its first day out comes after today"
+// Told in the office's words, the last day the offer stands until ("Offer stands until"), which is the day before the wire's `validTo`.
+export const VALIDITY_NEEDED = "A quotation is sent with the last day its offer stands until"
+export const VALIDITY_AHEAD = "The offer stands at least until today: its last day is not in the past"
 export const START_NEEDED = "A quotation is sent with the day service would start"
 export const lineBlocked = (position: number): string => `Line ${position} has no price; mend the price list or the line before sending`
 

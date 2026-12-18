@@ -51,14 +51,23 @@ describe("the module manifest", () => {
     ])
     assert.deepEqual(Object.entries(MODULES).flatMap(([key, spec]) => (spec.shown === "app" ? [[key, spec.deepLink]] : [])), [["operate.driver-app", "/driver"]])
   })
+
+  test("keeps a module shown nowhere as a grant alone: Route Studio's live tracking and the recycling-centre check-in", () => {
+    const grants = Object.entries(MODULES).filter(([, spec]) => spec.shown === "grant")
+    assert.deepEqual(grants.map(([key, spec]) => [key, spec.label]), [
+      ["operate.site-visits", "Recycling-centre check-in"],
+      ["route-studio.live", "Live route tracking"],
+    ])
+    for (const [key, spec] of grants) assert.equal(spec.form, false, `${key} has no form`)
+  })
 })
 
 describe("a workspace's page", () => {
   test("shows its tabs and its More, in the manifest's order, and nothing shown elsewhere", () => {
-    assert.deepEqual(pageModuleIds("operate"), ["tickets", "bulky-bookings", "exceptions", "site-visits", "scale-house", "inspections"])
+    assert.deepEqual(pageModuleIds("operate"), ["tickets", "bulky-bookings", "exceptions", "scale-house", "inspections"], "no Site visits: the check-in is /check-in's")
     assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "shared", "contacts", "agreements", "applications", "site-access", "right-sizing", "sales"])
     assert.deepEqual(pageModuleIds("service-providers"), ["service-providers", "service-areas", "activities"])
-    assert.deepEqual(pageModuleIds("route-studio"), Object.keys(WORKSPACES["route-studio"].modules), "every Route Studio module is on its page")
+    assert.deepEqual(pageModuleIds("route-studio"), ["schemes", "routes", "pickups", "weights", "weighbridge"], "no Live Operations: a route's live readings are its page's")
   })
 
   test("has a path, but Configure, whose modules are Settings'", () => {
@@ -79,6 +88,7 @@ describe("the provider's workspace", () => {
         [`${PROVIDER_WORKSPACE_PATH}/tickets`, "operate", ["tickets"]],
         [`${PROVIDER_WORKSPACE_PATH}/activities`, "service-providers", ["activities"]],
         [`${PROVIDER_WORKSPACE_PATH}/team`, "service-providers", ["service-provider-workspace"]],
+        [`${PROVIDER_WORKSPACE_PATH}/settlements`, "commercial", []],
       ],
     )
     for (const page of PROVIDER_PAGES) {

@@ -11,6 +11,7 @@ import type { OutboundLoadStatus } from "@waste/domain/execution/vocabulary"
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
+import { vehicleOptionLabel } from "@/lib/records/vehicle-warning"
 
 /** Resources › Depots & Unloading, where a station is a record. */
 export const STATIONS_MODULE = moduleAt("resources.depots")
@@ -40,7 +41,8 @@ export function destinationChoices(records: readonly BusinessRecord[], stationId
 export function vehicleChoices(records: readonly BusinessRecord[], projectId: string): BusinessFormOption[] {
   return records
     .filter((record) => record.recordKind === "Vehicle or trailer" && (record.projectIds ?? []).includes(projectId) && record.status !== "Retired")
-    .map((record) => ({ value: record.id, label: String(typed(record, "registrationNumber") ?? record.name) }))
+    // One in maintenance or unavailable is offered and marked so; the send dialog warns once it is picked (`vehicleWarning`).
+    .map((record) => ({ value: record.id, label: vehicleOptionLabel(record, String(typed(record, "registrationNumber") ?? record.name)) }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 

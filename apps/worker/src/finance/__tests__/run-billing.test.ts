@@ -31,6 +31,8 @@ import { outboxEvent } from "@waste/db/schema/execution"
 import { subscription } from "@waste/db/schema/agreements"
 import { billableEvent, billingRun, invoice, priceListRow } from "@waste/db/schema/finance"
 import { project } from "@waste/db/schema/organisation"
+import { customer } from "@waste/db/schema/customers"
+import { CUSTOMER_WITHOUT_BILLING_ADDRESS } from "@waste/domain/finance/invoice-addresses"
 import { withCompany } from "@waste/db/tenant"
 import type { BillableEventDraft } from "@waste/domain/finance/from-event"
 import { monthBefore } from "@waste/domain/finance/periods"
@@ -260,4 +262,25 @@ describe("finance.run-billing against Postgres", { skip }, () => {
     await assert.rejects(handle({ projectId: tenant.projects.copenhagen.id, on: "2026-11-01" }), /1 of 1 project runs failed: .*A run's period ends by today/)
     assert.equal((await runs()).length, before, "October is not over on the first of it")
   })
+
+  test("a payer with no billing address is held by the scheduled run, not a failed one: its events held with the Customer's sentence, the project's run completed, and the next run invoices them once the address is there", async () => {
+    const setAddress = (billingAddress: string | null) => withCompany(api.db, tenant.companyId, (tx) => tx.update(customer).set({ billingAddress }).where(and(eq(customer.companyId, tenant.companyId), eq(customer.id, tenant.customers.anna.id))))
+    const holdOf = (id: string) => withCompany(api.db, tenant.companyId, async (tx) => (await tx.select({ reason: billableEvent.holdReason, by: billableEvent.heldBy }).from(billableEvent).where(and(eq(billableEvent.companyId, tenant.companyId), eq(billableEvent.id, id))))[0])
+    const juneEvent = await ready(tenant.agreements.anna.id, "2026-06-10")
+    await setAddress(null)
+    try {
+      const [run] = await handle({ projectId: tenant.projects.copenhagen.id, on: "2026-07-01" }, new Date("2026-07-01T12:00:00Z"))
+      assert.equal(run.outcome, "completed", JSON.stringify(run))
+      assert.equal(await statusOf(juneEvent), "held")
+      assert.deepEqual(await holdOf(juneEvent), { reason: CUSTOMER_WITHOUT_BILLING_ADDRESS, by: null })
+    } finally {
+      await setAddress("Parkvej 18\n2100 København Ø")
+    }
+    // The office's run over the month, once the address is filled in: the hold released and the event invoiced.
+    const transact = <T,>(work: Parameters<typeof withCompany<T>>[2]) => withCompany(api.db, tenant.companyId, work)
+    const again = await runBilling(transact, { companyId: tenant.companyId, projectId: tenant.projects.copenhagen.id, periodFrom: "2026-06-01", periodTo: "2026-06-30", note: null, requestedBy: null, newId, now: () => new Date("2026-07-02T12:00:00Z") })
+    assert.equal(again.run.status, "completed")
+    assert.equal(await statusOf(juneEvent), "invoiced")
+  })
+
 })

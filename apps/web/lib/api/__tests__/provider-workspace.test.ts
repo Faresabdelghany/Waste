@@ -93,6 +93,14 @@ describe("the team", () => {
     assert.deepEqual(teamRoleOptions([foreman, planner]), [{ value: foreman.id, label: "Service Provider Foreman" }])
   })
 
+  test("it offers the seeded Driver too, so a provider makes its own driver (providers-5), and never a custom lookalike", () => {
+    const driver = record("role-driver", { name: "Driver", recordKind: "Role", submittedValues: { scope: "Assigned routes", system: true } })
+    const lookalike = record("role-0190aaaa", { name: "Driver", recordKind: "Role", submittedValues: { scope: "Assigned routes", system: false } })
+    assert.equal(isTeamRole(driver), true)
+    assert.equal(isTeamRole(lookalike), false)
+    assert.deepEqual(teamRoleOptions([driver, lookalike]), [{ value: "role-driver", label: "Driver" }])
+  })
+
   test("is read for a provider's account alone, whose invite asks no provider: it is its own", () => {
     assert.equal(teamModule.providersOnly, true)
     assert.deepEqual(teamInviteForm([]).sections.flatMap((section) => section.fields.map((field) => field.id)), ["fullName", "email", "roleId"])
@@ -160,6 +168,11 @@ describe("a provider's ticket", () => {
     const ids = PROVIDER_TICKET_FORM.sections.flatMap((section) => section.fields.map((field) => field.id))
     assert.deepEqual(ids, ["subject", "description", "kind", "priority", "routeId", "pickupId"])
     assert.equal(PROVIDER_TICKET_FORM.sections.flatMap((section) => section.fields).find((field) => field.id === "routeId")?.required, true)
+  })
+
+  test("offers the kinds under their labels, the hyphen kept", () => {
+    const kind = PROVIDER_TICKET_FORM.sections.flatMap((section) => section.fields).find((field) => field.id === "kind")
+    assert.deepEqual(kind?.options?.find((option) => option.value === "fly-tipping"), { value: "fly-tipping", label: "Fly-tipping" })
   })
 
   test("is opened in its route's project, named by the chip a provider reads it by", () => {

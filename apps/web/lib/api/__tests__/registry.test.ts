@@ -10,7 +10,7 @@ import type { BusinessRecord } from "../../data/business-modules"
 import { isInProjectScope } from "../../data/project-scope"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
-import { CUSTOMER_PREFIXES, customerAdapter, customerKindOf, customersModule } from "../records/registry"
+import { CUSTOMER_PREFIXES, customerAdapter, customerKindOf, customersModule, propertiesOfCustomer } from "../records/registry"
 
 const NOW = new Date("2026-09-25T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -27,7 +27,7 @@ describe("a customer on the prototype's record", () => {
     const record = recordFrom(customerAdapter, mikkel, context)
     assert.equal(record.id, webIdOf("contact", mikkel.id))
     assert.equal(record.name, "Mikkel Sørensen")
-    assert.equal(record.context, "Person · customer")
+    assert.equal(record.context, "Person", "a customer party to no property is said by its kind alone")
     assert.equal(record.status, "Active")
     assert.equal(record.facts.Kind, "Person")
     assert.equal(record.facts.Email, "mikkel.sorensen@example.dk")
@@ -53,9 +53,33 @@ describe("a customer on the prototype's record", () => {
     assert.equal(record.id, `${CUSTOMER_PREFIXES.organisation}-${kab.id}`)
     assert.equal(record.status, "Inactive")
     assert.equal(record.owner, "")
-    assert.equal(record.context, "Customer organisation")
+    assert.equal(record.context, "Organisation")
     assert.equal(record.facts.Consent, "Service messages")
     assert.equal(record.projectIds, undefined)
+  })
+
+  test("names the properties the customer is a party to, as the properties module holds them, with its roles there", () => {
+    const property = (id: string, name: string, values: Record<string, string>): BusinessRecord =>
+      ({ id: webIdOf("property", id), name, recordKind: "Property", submittedValues: values }) as unknown as BusinessRecord
+    const mikkelWebId = webIdOf("contact", mikkel.id)
+    const osterbroWebId = webIdOf("company", osterbro.id)
+    const properties = [
+      property("p1", "Parkvej 18", { ownerIds: `${mikkelWebId},${osterbroWebId}`, payerIds: mikkelWebId, tenantIds: "" }),
+      property("p2", "Parkvej 20", { tenantIds: mikkelWebId }),
+      property("p3", "Istedgade 31", { ownerIds: osterbroWebId }),
+    ]
+    const serverIds = new Map([[mikkelWebId, mikkel.id], [osterbroWebId, osterbro.id]])
+    const scanned: string[] = []
+    const resolve = { ...NOTHING_RESOLVED, serverIdOf: (webId: string) => serverIds.get(webId), filter: (key: string, holds: (record: BusinessRecord) => boolean) => (scanned.push(key), properties.filter(holds)) }
+    const record = recordFrom(customerAdapter, mikkel, { resolve, now: NOW })
+    assert.deepEqual(scanned, ["customers.properties"])
+    assert.equal(record.context, "Person · Owner, Payer, Tenant · 2 properties")
+    assert.equal(recordFrom(customerAdapter, osterbro, { resolve, now: NOW }).context, "Organisation · Owner · 2 properties")
+    assert.deepEqual(
+      propertiesOfCustomer(properties, (webId) => webId === mikkelWebId).map(({ property, roles }) => [property.name, roles]),
+      [["Parkvej 18", ["owner", "payer"]], ["Parkvej 20", ["tenant"]]],
+    )
+    assert.deepEqual(propertiesOfCustomer(properties, (webId) => webId === webIdOf("contact", kab.id)), [], "a customer party to none has none")
   })
 
   test("the kind is read off the party type first and the id prefix otherwise", () => {

@@ -55,6 +55,12 @@ describe("a sensor on the adapter", () => {
     assert.deepEqual([bare.facts.Container, bare.facts["Fill level"], bare.facts["Last measurement"], bare.submittedValues?.pairingId], ["Not paired today", "No reading yet", "Never", ""])
   })
 
+  test("owns the row the generic create mints, `sensors-sensor-<now>`, by its kind until the server answers, and its own `sensor-<uuid>`", () => {
+    assert.equal(sensorAdapter.owns({ id: "sensors-sensor-1797508387644", recordKind: "Sensor" } as BusinessRecord), true)
+    assert.equal(sensorAdapter.owns({ id: `sensor-${sensor.id}` } as BusinessRecord), true)
+    assert.equal(sensorAdapter.owns({ id: "bales-bale-1797508387644", recordKind: "Bale" } as BusinessRecord), false)
+  })
+
   test("is registered from the form by project, identifier and network, active, and corrected or retired by a patch the contracts take", () => {
     const record = recordFrom(sensorAdapter, { ...sensor, pairing: null, lastReading: null }, context)
     const typed = { ...record, id: "sensor-new", submittedValues: { projectId: copenhagenRecord.id, identifier: "S-401", network: "sigfox", notes: "Under the lid" } }

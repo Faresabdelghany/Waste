@@ -29,6 +29,7 @@ import { serviceProviderAdapter } from "@/lib/api/records/organisation"
 import { askedAgain, READ_RETRY_DELAYS_MS, type CommandOutcome, type WriteOutcome } from "@/lib/api/records/server-records"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import { DEPOTS_MODULE, DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
+import { worthAWarning, vehicleOptionLabel } from "@/lib/records/vehicle-warning"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import { type BusinessRecord, type ModuleLocation, type WorkspaceId } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
@@ -188,7 +189,8 @@ export function useRelationPickers(): RelationPickers {
     }
     // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations; a route's in the statuses the API takes (#759).
     const crew = fleetAndPlaceRows(field, fleetAndPlaces, project)
-    if (crew !== undefined) return crew.map((record) => optionOf(record, true))
+    // A vehicle or a trailer in maintenance or unavailable is offered, as the domain plans with one, marked so (`vehicleOptionLabel`); its form warns once it is picked.
+    if (crew !== undefined) return crew.map((record) => (worthAWarning(record) && field.relation !== undefined && keyOf(field.relation) === keyOf(VEHICLES_MODULE) ? { value: record.id, label: vehicleOptionLabel(record) } : optionOf(record, true)))
     // The company a route's Assign names as the one that runs it (O5 of #290): the service providers themselves, not their child rows.
     // An inactive provider takes no new work (#739); the one a form opens with stays offered (`options`, below).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(SERVICE_PROVIDERS_MODULE)) return live(providers.records).filter((record) => serviceProviderAdapter.owns(record) && providerTakesNewWork(record)).map((record) => optionOf(record, false))

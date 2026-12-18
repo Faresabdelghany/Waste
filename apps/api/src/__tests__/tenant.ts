@@ -200,6 +200,8 @@ export async function seedTenant(pool: Database): Promise<Tenant> {
       legalName: `${tenant.name} A/S`,
       // Eight digits like a CVR number; the demo company's is 12345678.
       registrationNumber: String(randomInt(10_000_000, 100_000_000)),
+      // The seller's address an invoice prints, without which none is issued.
+      postalAddress: "Havnegade 4\n2100 København Ø",
       country: "DK",
       status: "active",
     })

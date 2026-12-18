@@ -8,7 +8,8 @@ import { describe, test } from "node:test"
 import { SubscriptionCreate } from "@waste/contracts/agreements"
 import { ONE_PLACE } from "@waste/domain/registry/agreements"
 
-import { agreementFills, agreementFormSchemaOnApi, agreementPriceListOptions, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, projectCurrencyOf, PROJECT_DEFAULT_LIST, referencedId, SUBSCRIPTION_RECORD_KIND, subscriptionEditSchema, subscriptionFormSchema, subscriptionFormSchemaFor, subscriptionInitialValues, subscriptionProductOptions } from "../agreements"
+import { agreementFills, agreementFormSchemaOnApi, agreementPriceListOptions, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, projectCurrencyOf, PROJECT_DEFAULT_LIST, referencedId, SUBSCRIPTION_ENDS_BEFORE_IT_STARTS, SUBSCRIPTION_RECORD_KIND, subscriptionEditSchema, subscriptionFormSchema, subscriptionFormSchemaFor, subscriptionInitialValues, subscriptionProductOptions } from "../agreements"
+import { dateOrderBreaks } from "../business-form-records"
 import { getBusinessFormSchema } from "../business-form-schemas"
 import { getModuleDefinition, type BusinessRecord } from "../business-modules"
 import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "../commercial"
@@ -81,6 +82,17 @@ describe("the agreements module", () => {
     assert.equal(byId.get("validFrom")?.required, true)
     assert.equal(byId.get("validTo")?.type, "date")
     assert.equal(byId.get("validTo")?.required, undefined)
+  })
+
+  test("the create and the edit form refuse a last day in force before the first at the field, in the form's words, and take a one-day subscription", () => {
+    for (const schema of [subscriptionFormSchema, subscriptionEditSchema, subscriptionFormSchemaFor(false)]) {
+      const rule = schema.validationRules?.find((candidate) => candidate.type === "date-order")
+      assert.ok(rule !== undefined && rule.type === "date-order", schema.title)
+      assert.deepEqual([rule.startField, rule.endField, rule.message], ["validFrom", "validTo", SUBSCRIPTION_ENDS_BEFORE_IT_STARTS])
+      assert.equal(dateOrderBreaks(rule, { validFrom: "2027-01-10", validTo: "2027-01-05" }), true)
+      assert.equal(dateOrderBreaks(rule, { validFrom: "2027-01-10", validTo: "2027-01-10" }), false, "Valid to is the last day in force: the first day itself is a day of service")
+      assert.equal(dateOrderBreaks(rule, { validFrom: "2027-01-10", validTo: "" }), false, "blank while it runs")
+    }
   })
 
   test("the edit form holds the agreement, the product and the place read-only, the product and the place by name: what moves is the quantity and the period", () => {

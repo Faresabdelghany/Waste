@@ -33,8 +33,9 @@ import { BRANDING_KEY } from "@/lib/data/project-branding"
 import { COMPANY_IDENTITY_FIELDS, holdForReviewLabel, paymentReferenceSchemeLabel, paymentTermsLabel, paymentTermsRefusalOf } from "@/lib/data/finance-settings"
 import { isRoleAccessMap, type RoleAccessMap } from "@/lib/data/role-permissions"
 
-import { command, create, get, listAll, patch, put } from "../client"
-import { countryCode, countryName, languageName, patchOf, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
+import { command, create, get, listAll, patch, put, remove } from "../client"
+import { countryCode, countryName, languageName, patchOf, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule } from "./adapter"
+import type { ActionOutcome, SendAction } from "./server-records"
 import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { projectWebIdOf } from "./me-projects"
 import { referencedServerId } from "./references"
@@ -387,6 +388,26 @@ export function grantsOfRecord(record: Pick<BusinessRecord, "submittedValues">):
   }
 }
 
+/** The role adapter's action that deletes a custom role nothing stands on, answering nothing (`DELETE /roles/:id`). */
+export const REMOVE_ROLE = "remove-role"
+
+const roleActions: Readonly<Record<string, RecordAction<unknown>>> = {
+  [REMOVE_ROLE]: {
+    run: (client, serverId) => remove(client, `/roles/${serverId}`).then(() => null),
+    refused: (record) => `${record.name} was not deleted`,
+  },
+}
+
+/**
+ * Deletes a role through the store's `sendAction`, its refusal left to the
+ * caller: the API refuses a system role, and a role an account holds or a
+ * ticket type's permissions name, each in a sentence the dialog shows. The
+ * caller reads the module again once it lands.
+ */
+export function removeRole(sendAction: SendAction, recordId: string): Promise<ActionOutcome<null>> {
+  return sendAction("configure", "access", recordId, REMOVE_ROLE, undefined, { report: false }) as Promise<ActionOutcome<null>>
+}
+
 export const roleAdapter: ResourceAdapter<Role> = {
   prefix: "role",
   auditTable: "role",
@@ -447,6 +468,7 @@ export const roleAdapter: ResourceAdapter<Role> = {
       refused: (record) => `${record.name}'s permissions were not saved`,
     },
   },
+  actions: roleActions,
 }
 
 /** The `projectAccess` option the access form spells, as the record's fact and typed value. */

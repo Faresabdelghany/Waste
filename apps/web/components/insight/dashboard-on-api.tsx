@@ -114,7 +114,7 @@ export function DashboardOnApi() {
         </div>
       </header>
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <div className="min-w-0 flex-1 overflow-y-auto">
         {!onApi ? (
           <ReportNotice empty={keptOnApi("The Dashboard")} />
         ) : me === null ? (
@@ -124,7 +124,7 @@ export function DashboardOnApi() {
         ) : (
           <PerformanceCards current={current} previous={previous} against={against} viewed={viewed} projectName={projectName} fileStem={fileStem} />
         )}
-      </main>
+      </div>
     </div>
   )
 }

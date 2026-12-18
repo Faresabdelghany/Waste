@@ -57,3 +57,19 @@ export function groupDriverOptions(drivers: readonly BusinessRecord[], projectId
   const rows = fleetAndPlaceRows({ id: "driverId", relation: ROUTE_DRIVERS }, { fleet: [], drivers, depots: [], stations: [] }, projectId) ?? []
   return [...keptOptions({ type: "select" }, rowOptions(rows), current, (id) => rowOptions(drivers.filter((record) => record.id === id))[0]?.label)]
 }
+
+/**
+ * Vehicle options judged against the fraction a scheme collects, by name (the
+ * quick form's waste fraction): a vehicle with no compartment for it is
+ * listed disabled, saying so in the fleet's words, as a group's vehicle is
+ * (`groupVehicleOptions`) — the API refuses it at save. The value the form
+ * opened with stays pickable; with no fraction nothing is judged.
+ */
+export function fractionFitOptions(options: readonly BusinessFormOption[], fleet: readonly BusinessRecord[], fraction: string | undefined, fractionRecords: readonly BusinessRecord[], current?: string): BusinessFormOption[] {
+  if (fraction === undefined || fraction === "") return [...options]
+  return options.map((option) => {
+    const vehicle = fleet.find((record) => record.id === option.value)
+    if (vehicle === undefined || option.value === current) return option
+    return carriesFraction(carriedNames(vehicle, fractionRecords), fraction) ? option : { ...option, label: `${option.label} — ${noCompartmentFor(callsignOf(vehicle.name), fraction)}`, disabled: true }
+  })
+}

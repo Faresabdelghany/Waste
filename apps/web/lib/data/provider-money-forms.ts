@@ -181,6 +181,7 @@ export const PROVIDER_PRICE_FORM: BusinessFormSchema = {
       ],
     },
   ],
+  validationRules: [{ type: "date-order", startField: "validFrom", endField: "validTo", message: "The price ends on or after the day it starts", allowSame: true }],
   execution: { kind: "create-record", completionMessage: "The price was added." },
 }
 

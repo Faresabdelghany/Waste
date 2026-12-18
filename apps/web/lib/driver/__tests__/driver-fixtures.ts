@@ -103,7 +103,7 @@ export function driverMe(overrides: Partial<DriverMe> = {}): DriverMe {
       workforceReference: null,
       employment: "employee",
       serviceProviderId: null,
-      homeDepotId: null,
+      homeDepotId: null, homeDepotName: null,
       licenceClass: "ce",
       licenceNumber: null,
       licenceExpiry: "2028-12-31",

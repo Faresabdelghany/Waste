@@ -200,8 +200,8 @@ test("the scheme is created at step 5 in one POST the API takes, a validated sch
   ])
   expect(stored.status).toBe("validated")
   expect(stored.collectionGroups.map((group) => ({ name: group.name, rule: group.rule, vehicleId: group.vehicleId, driverId: group.driverId }))).toEqual([
-    // No planning area of its own (O30 of #290): the group matches within the scheme's.
-    { name, rule: { wasteFractionIds: [residual?.id], containerTypeIds: [bin240?.id], vehicleTypeId: null, planningAreaId: null }, vehicleId: fleet.vehicle.id, driverId: fleet.driver.id },
+    // The group keeps the name typed for it, even as the scheme's one group on every service day; no planning area of its own (O30 of #290): it matches within the scheme's.
+    { name: "Residual · bins", rule: { wasteFractionIds: [residual?.id], containerTypeIds: [bin240?.id], vehicleTypeId: null, planningAreaId: null }, vehicleId: fleet.vehicle.id, driverId: fleet.driver.id },
   ])
 })
 

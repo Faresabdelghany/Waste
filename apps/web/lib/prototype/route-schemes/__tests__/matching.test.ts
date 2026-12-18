@@ -134,6 +134,13 @@ describe("a rule group's own planning area (O30 of #290, row 2.17)", () => {
     assert.equal(collectionGroupsOf(values, { serviceDays: ["monday"] })[0].planningAreaId, "area-north")
     assert.equal(collectionGroupsToValues(own(), ["monday"]).stopSelection, "rule", "without one, the one group running every day is the legacy shape as before")
   })
+
+  test("keeps the explicit group shape for one group named otherwise than its scheme, since the legacy keys hold no group name", () => {
+    const values = collectionGroupsToValues(own(), ["monday"], "RS-North")
+    assert.equal(values.stopSelection, "")
+    assert.equal(collectionGroupsOf(values, { serviceDays: ["monday"] })[0].name, "Residual")
+    assert.equal(collectionGroupsToValues(own(), ["monday"], "Residual").stopSelection, "rule", "named as the scheme, it is the legacy shape")
+  })
 })
 
 describe("container types with a thousands separator round-trip (issue #43)", () => {

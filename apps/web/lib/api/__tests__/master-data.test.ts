@@ -28,7 +28,7 @@ import type { DecommissionReason } from "@waste/contracts/stock"
 import { VehicleTypeContainerTypesSet, VehicleTypeCreate, VehicleTypePatch, type VehicleType } from "@waste/contracts/vehicle-types"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { CADENCE_REFUSAL, createMasterDataRecord, KEY_REFUSAL, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
+import { CADENCE_REFUSAL, CODE_REFUSAL, createMasterDataRecord, masterDataKindOf, NO_TREATMENT, WASTE_CODE_REFUSAL } from "../../data/master-data"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isLocalRefusal, webIdOf } from "@/lib/records/fields"
@@ -140,7 +140,7 @@ describe("a contaminant code (M5 of #293)", () => {
   test("is created with its code, name, status and fractions by server id; a code that is no slug is refused here", () => {
     const made = { ...record, id: "contaminant-code-1700000000000", submittedValues: { kind: "contaminant-code", name: "Plastic in organic", key: "plastic-in-organic", status: "active", wasteFractionIds: `fraction-${residual.id}` } }
     assert.deepEqual(contaminantCodeAdapter.toCreateBody?.(made, over()), { code: "plastic-in-organic", name: "Plastic in organic", status: "active", wasteFractionIds: [residual.id] })
-    assert.deepEqual(contaminantCodeAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, key: "Plastic In Organic" } }, over()), { path: "key", message: KEY_REFUSAL })
+    assert.deepEqual(contaminantCodeAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, key: "Plastic In Organic" } }, over()), { path: "key", message: CODE_REFUSAL })
   })
 
   test("a patch moves the name or the status and puts the fractions whole when they moved; the code never moves", async () => {
@@ -168,7 +168,7 @@ describe("a decommission reason (O30 of #290, row 9.6)", () => {
   test("is created with its code, name and status; a code that is no slug is refused here", () => {
     const made = { ...record, id: "decommission-reason-1700000000000", submittedValues: { kind: "decommission-reason", name: "Fire", key: "fire", status: "active" } }
     assert.deepEqual(decommissionReasonAdapter.toCreateBody?.(made, context()), { code: "fire", name: "Fire", status: "active" })
-    assert.deepEqual(decommissionReasonAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, key: "Fire" } }, context()), { path: "key", message: KEY_REFUSAL })
+    assert.deepEqual(decommissionReasonAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, key: "Fire" } }, context()), { path: "key", message: CODE_REFUSAL })
   })
 
   test("a patch moves the name or the status, one PATCH; the code never moves", async () => {

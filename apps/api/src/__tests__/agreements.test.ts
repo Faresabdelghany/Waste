@@ -249,7 +249,7 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
     test("refuses a period that ends where it starts: an empty period is in force on no day at all", async () => {
       const problem = await refused(await olivia("/agreements", { method: "POST", body: body("AGR-2407", { validTo: JANUARY }) }), 400)
       assert.deepEqual(problem.errors?.map((error) => error.path), ["validTo"])
-      assert.match(problem.errors?.[0].message ?? "", /comes after validFrom/)
+      assert.match(problem.errors?.[0].message ?? "", /ends after it starts/)
     })
 
     test("lets one number name a later agreement once the earlier one has ended, and refuses an overlap", async () => {

@@ -105,6 +105,7 @@ import { userRoutes } from "./routes/users"
 import { vehicleAllocationRoutes } from "./routes/vehicle-allocations"
 import { vehicleTypeRoutes } from "./routes/vehicle-types"
 import { vehicleRoutes } from "./routes/vehicles"
+import { fleetOptionRoutes } from "./routes/fleet-options"
 import { visitRuleRoutes } from "./routes/visit-rules"
 import { warehouseRoutes } from "./routes/warehouses"
 import { weighbridgeRoutes } from "./routes/weighbridge"
@@ -161,6 +162,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   vehicleAllocationRoutes,
   vehicleRoutes,
   driverRoutes,
+  fleetOptionRoutes,
   availabilityRoutes,
   maintenanceRoutes,
   liveRoutes,

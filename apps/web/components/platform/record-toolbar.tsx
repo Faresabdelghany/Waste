@@ -19,6 +19,7 @@ import {
 import { RecordSearchInput } from "@/components/platform/record-search-input"
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
 import { businessFilterChips, removeBusinessFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
+import type { ProjectFacet } from "@/lib/data/project-choice"
 import { cn } from "@/lib/utils"
 
 export function RecordToolbar({
@@ -27,6 +28,7 @@ export function RecordToolbar({
   onQueryChange,
   records,
   readers,
+  projectFacet,
   filterVariant,
   filters,
   onFiltersChange,
@@ -42,6 +44,8 @@ export function RecordToolbar({
   records?: readonly BusinessRecord[]
   /** The list's own readers; without them, the variant's categories. */
   readers?: FilterValueReaders
+  /** The Project facet offered after the list's own categories (insight-4); none where it is null. */
+  projectFacet?: ProjectFacet | null
   filterVariant?: BusinessFilterVariant
   filters?: BusinessFilters
   onFiltersChange?: (filters: BusinessFilters) => void
@@ -58,7 +62,7 @@ export function RecordToolbar({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">
           <RecordSearchInput value={query} onChange={onQueryChange} placeholder={placeholder} />
-          {records && filters && onFiltersChange && <BusinessFilterPopover records={records} value={filters} onChange={onFiltersChange} variant={filterVariant} readers={readers} />}
+          {records && filters && onFiltersChange && <BusinessFilterPopover records={records} value={filters} onChange={onFiltersChange} variant={filterVariant} readers={readers} projectFacet={projectFacet} />}
           {view && <BusinessViewOptionsPopover variant="records" {...view} />}
           {children}
         </div>

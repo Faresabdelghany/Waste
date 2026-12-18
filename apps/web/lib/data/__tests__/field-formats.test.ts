@@ -11,7 +11,7 @@ import { hoursOf } from "../../api/records/places"
 import { asEditField, dateOrderBreaks } from "../business-form-records"
 import { getBusinessFormSchema } from "../business-form-schemas"
 import type { BusinessFormField } from "../business-form-types"
-import { A_PHONE, decimalsRefusal, formatRefusal, HOURS_EVERY_DAY, TWO_TIMES_OR_NOTHING } from "../field-formats"
+import { A_PHONE, decimalsRefusal, formatRefusal, HOURS_EVERY_DAY, TIMES_OF_DAY, TWO_TIMES_OR_NOTHING } from "../field-formats"
 import { propertyRegisteredSentence } from "../properties"
 import { A_POINT } from "../ticket-location"
 import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, TICKET_FORM } from "../tickets"
@@ -50,7 +50,9 @@ describe("a field's format", () => {
     assert.equal(formatRefusal("hours", "05:00"), BOTH_HOURS_OR_NEITHER)
     assert.equal(formatRefusal("hours", "Mon–Fri 8–16"), TWO_TIMES_OR_NOTHING)
     assert.equal(formatRefusal("hours", "Mon–Fri 05:00–22:00, Sat 06:00–12:00"), TWO_TIMES_OR_NOTHING)
-    for (const text of ["05:00", "Mon–Fri 8–16", "Mon–Fri 05:00–22:00", "05:00–22:00"]) {
+    for (const text of ["25:00–30:00", "05:00–24:00", "12:75–18:00"]) assert.equal(formatRefusal("hours", text), TIMES_OF_DAY, text)
+    for (const text of ["18:00–06:00", "22:00–05:00", "00:00–23:59"]) assert.equal(formatRefusal("hours", text), undefined, `${text}: an overnight or a whole-day window is kept`)
+    for (const text of ["05:00", "Mon–Fri 8–16", "Mon–Fri 05:00–22:00", "05:00–22:00", "25:00–30:00"]) {
       const read = hoursOf(text)
       assert.equal("message" in read ? read.message : undefined, formatRefusal("hours", text), text)
     }

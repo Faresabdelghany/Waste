@@ -370,7 +370,7 @@ type Assignment = Pick<RouteRow, "plannedVehicleId" | "plannedDriverId" | "plann
 
 /** A route as a command and the outbox carry it: the detail without what hangs off it. */
 function routeOfDetail(detail: RouteDetail): Route {
-  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, ...answered } = detail
+  const { pickups: _pickups, session: _session, sessions: _sessions, unloads: _unloads, activePlan: _activePlan, workload: _workload, shift: _shift, depotName: _depotName, unloadingStationName: _unloadingStationName, projectName: _projectName, planningAreaName: _planningAreaName, ...answered } = detail
   return answered
 }
 

@@ -72,17 +72,21 @@ import {
   POINT_KIND_LABELS,
   POINT_MEMBER_FACTS,
   PROPERTIES_MODULE,
+  PROPERTY_FORM,
+  PROPERTY_GROUP_FORM,
   PROPERTY_GROUP_RECORD_KIND,
   PROPERTY_GROUPS_MODULE,
   PROPERTY_KIND_LABELS,
   PROPERTY_PREFIX,
   PROPERTY_RECORD_KIND,
+  SHARED_POINT_FORM,
   SHARED_POINT_PREFIX,
   SHARED_POINT_RECORD_KIND,
   SHARED_POINTS_MODULE,
 } from "@/lib/data/properties"
 
 import { AGREEMENTS_MODULE, isSubscriptionRecord } from "@/lib/data/agreements"
+import { formLabels } from "@/lib/data/business-form-records"
 import { servicesSummary } from "@/lib/data/place-services"
 import { moduleKeyOf } from "@/lib/modules/keys"
 
@@ -122,6 +126,23 @@ const POINT_KEEPS_LOCATION = "A shared collection point keeps a location: give t
 const DISTANCE_IS_A_COUNT = "An eligibility distance is a whole number of metres, 1 or more"
 
 const SET_TOO_LONG = `A form names at most ${SET_MAX} of a set; a longer one arrives through an import`
+
+/**
+ * The form's label of each path a refusal may name: the form's own field ids,
+ * which the local refusals use, and the wire's paths where the two differ. A
+ * status moves by the details' lifecycle actions, so it is the record's Status,
+ * never the create form's "Initial state".
+ */
+const PROPERTY_LABELS = formLabels(PROPERTY_FORM, {
+  name: "displayName",
+  address: "serviceAddress",
+  kind: "propertyType",
+  notes: "specialConditions",
+  "serviceWindow.from": SERVICE_WINDOW_KEYS.from,
+  "serviceWindow.to": SERVICE_WINDOW_KEYS.to,
+})
+const GROUP_LABELS = { ...formLabels(PROPERTY_GROUP_FORM, { members: MEMBERS_KEY }), status: "Status" }
+const POINT_LABELS = { ...formLabels(SHARED_POINT_FORM, { kind: "pointType", eligibilityDistanceM: "eligibilityDistance", members: MEMBERS_KEY }), status: "Status" }
 
 /**
  * The record's patch, then its set's whole replacement: the answer is the row
@@ -246,6 +267,7 @@ const propertyKind = (record: BusinessRecord) => tokenOf(record, "propertyType",
 
 export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> = {
   prefix: PROPERTY_PREFIX,
+  labels: PROPERTY_LABELS,
   auditTable: "property",
   owns: isPropertyRecord,
   statuses: PROPERTY_STATUSES,
@@ -438,6 +460,7 @@ const GROUP_MEMBER = "a group member"
 
 export const propertyGroupAdapter: ResourceAdapter<PropertyGroup, unknown, GroupWrite> = {
   prefix: GROUP_PREFIX,
+  labels: GROUP_LABELS,
   auditTable: "property_group",
   owns: isPropertyGroupRecord,
   statuses: PROPERTY_GROUP_STATUSES,
@@ -539,6 +562,7 @@ const pointToken = (record: BusinessRecord, key: string, tokens: readonly string
 
 export const sharedPointAdapter: ResourceAdapter<SharedCollectionPoint, unknown, PointWrite> = {
   prefix: SHARED_POINT_PREFIX,
+  labels: POINT_LABELS,
   auditTable: "shared_collection_point",
   owns: isSharedPointRecord,
   statuses: SHARED_COLLECTION_POINT_STATUSES,

@@ -64,6 +64,17 @@ export function referenced(context: MappingContext, prefix: string, serverId: st
 }
 
 /**
+ * A reference named by the store, else by the name its read carried beside
+ * the id (a type's, a depot's, a fraction's for a Service Provider's account,
+ * whose role reads none of them), else `referenced`'s placeholder: a
+ * reference the account cannot resolve never shows its web id.
+ */
+export function namedBy(found: { webId: string; name?: string; label: string }, carried: string | null | undefined): { webId: string; name?: string; label: string } {
+  const name = found.name ?? carried ?? undefined
+  return { ...found, name, label: name ?? found.label }
+}
+
+/**
  * The names of rows a record lists, joined; undefined where there are none or
  * the reader's role does not read every one of them (a Service Provider or a
  * Dispatcher reads no master data), so a list is never half names, half ids.
@@ -73,10 +84,27 @@ export function namesOf(rows: ReadonlyArray<{ name?: string }>): string | undefi
   return rows.map((row) => row.name).join(" · ")
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * The server id a web id spells as `<prefix>-<uuid>` for a row the store does
+ * not hold, or undefined: what a Service Provider's fleet form names a
+ * project, a vehicle type or a waste fraction by, picked from the API's
+ * names-only options (`GET /fleet/options`) of modules its role does not read.
+ * Only a server row's spelling passes — a fixture's id is no uuid — and the
+ * API holds the id to the company and the caller's reach again on the write.
+ */
+export function unheldServerId(webId: string, prefix: string): string | undefined {
+  const head = `${prefix}-`
+  if (!webId.startsWith(head)) return undefined
+  const rest = webId.slice(head.length)
+  return UUID.test(rest) ? rest : undefined
+}
+
 /** The project a record names — the form's `projectId`, else the scope it was made in — as a server id, or a refusal. */
 export function projectServerIdOf(record: BusinessRecord, context: MappingContext): string | LocalRefusal {
   const webId = typed(record, "projectId") ?? record.projectIds?.[0]
-  const serverId = webId === undefined ? undefined : context.resolve.serverIdOf(webId)
+  const serverId = webId === undefined ? undefined : (context.resolve.serverIdOf(webId) ?? unheldServerId(webId, "project"))
   return serverId ?? refusal("projectId", "Pick a project")
 }
 
@@ -102,17 +130,26 @@ export function depotServerIdOf(record: BusinessRecord, key: string, context: Ma
   const webId = typed(record, key)
   if (webId === undefined) return null
   const serverId = context.resolve.serverIdOf(webId)
-  const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
-  if (serverId === undefined || named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot the API holds")
+  // A depot picked from the fleet options by a Service Provider's account, which reads no depots: its server row's spelling, held to its reach by the API.
+  if (serverId === undefined) return unheldServerId(webId, "depot") ?? refusal(key, "Pick a depot the API holds")
+  const named = context.resolve.byServerId(serverId)
+  if (named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot the API holds")
   return serverId
 }
 
 /** The waste fractions a record names under `key` — the form's multiselect over the master module — as server ids, or a refusal for one the store does not hold. */
 export function fractionServerIdsOf(record: BusinessRecord, key: string, context: MappingContext): string[] | LocalRefusal {
   const ids: string[] = []
+  const prefix = MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix
   for (const webId of splitList(typed(record, key))) {
     const serverId = context.resolve.serverIdOf(webId)
     const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
+    // A fraction the store does not hold, picked by name from the fleet options (a provider's form), is its id.
+    const unheld = serverId === undefined ? unheldServerId(webId, prefix) : undefined
+    if (unheld !== undefined) {
+      ids.push(unheld)
+      continue
+    }
     if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "waste-fraction") return refusal(key, "Pick waste fractions the API holds")
     ids.push(serverId)
   }
@@ -217,7 +254,8 @@ export function requiredText(record: BusinessRecord, key: string, noun: string, 
 
 const isStationRecord = (record: Pick<BusinessRecord, "id" | "submittedValues">) => typed(record, "locationType") === "unloading"
 
-const LOCATION_KIND = "Operational Location"
+// The depots form's kind (resources.depots), which a row it made in this session is owned by.
+const LOCATION_KIND = "Depot or Unloading Station"
 
 /** What the two coordinates of a place that is always located are told when one is missing. */
 const depotLocated = "A depot has a location: give the latitude and longitude"
