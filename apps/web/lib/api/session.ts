@@ -37,6 +37,7 @@ import {
   isExpired,
   PasswordChangeRefused,
   refreshSession,
+  refusedAtRefresh,
   requestMagicLink,
   type RedirectOutcome,
   signInWithPassword,
@@ -45,6 +46,7 @@ import {
   updatePassword as changePassword,
   type ApiSession,
   type AuthOptions,
+  whoOf,
 } from "./auth"
 import { get, UNREACHABLE_STATUS, type ApiClient } from "./client"
 import type { ApiConfig, AuthConfig } from "./config"
@@ -88,24 +90,8 @@ export function accessUnknownSentence(state: Pick<SessionState, "me" | "meProble
   return `Your access could not be read from the API (${problemSentence(state.meProblem)}). Reload the page to try again.`
 }
 
-/**
- * Whether a refresh that failed was Auth refusing the session — a 4xx: the
- * refresh token spent or revoked, the hook refusing the account — rather
- * than Auth not answering now, which is tried again: no answer at all, a
- * timeout (408), a rate limit (429) or a failure of its own (5xx).
- */
-function refusedAtRefresh(error: unknown): error is SignInRefused {
-  return error instanceof SignInRefused && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
-}
-
-/**
- * Who a session is, apart from its tokens: Auth's user id, the same across
- * every refresh, else the e-mail, else the token itself (the older, never
- * worse behaviour of reloading on a refresh).
- */
-export function whoOf(session: ApiSession): string {
-  return session.userId ?? session.email ?? session.accessToken
-}
+// Who a session is, apart from its tokens: the client's rule, which every caller of this module reads from here.
+export { whoOf }
 
 export type ApiSessionOptions = {
   /** The API the clients call; null when the adapter is off. */

@@ -30,7 +30,7 @@ export const DRIFT_INTERVAL_MS = 30_000
 export const UNRELEASED_PATHS = [/^docs\//, /\.md$/, /^\.remember\//]
 
 /** What the web is not built from, so Vercel may skip a push touching only these: every workspace package outside the web's own dependencies (drift.test.ts holds the list to them), the Supabase project and the workflows. A path not named here, the lockfile included, counts as the web's. */
-export const NOT_THE_WEBS_PATHS = [/^apps\/(api|pilot|site|worker)\//, /^packages\/(db|documents|process|routing|server)\//, /^supabase\//, /^\.github\//]
+export const NOT_THE_WEBS_PATHS = [/^apps\/(api|driver|pilot|site|worker)\//, /^packages\/(db|documents|process|routing|server)\//, /^supabase\//, /^\.github\//]
 
 /** The workflows whose run on main may move either side: CI, and the release after it. */
 export const RELEASING_WORKFLOWS = ["ci.yml", "pilot-database.yml"]

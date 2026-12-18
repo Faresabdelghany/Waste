@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Shipping code sees ECMAScript and what a browser and a phone both have
+    // (fetch, Response, AbortSignal, Intl): no Node, so nothing here can reach
+    // for the filesystem or the process.
+    "lib": ["esnext", "dom"],
+    "types": [],
+    "target": "es2022",
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/__tests__/**"]
+}

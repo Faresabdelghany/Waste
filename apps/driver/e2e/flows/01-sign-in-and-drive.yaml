@@ -1,0 +1,54 @@
+# A driver signs in, starts the dispatched route and serves its first stops:
+# an arrival, a weight, a note and a completion at stop 1, and a skip with its
+# reason at stop 2.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil: { visible: "Sign in to drive", timeout: 60000 }
+- tapOn: { id: "sign-in-email" }
+- inputText: ${DRIVER_EMAIL}
+- tapOn: { id: "sign-in-password" }
+- inputText: ${DRIVER_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+# The day's list may be longer than the screen.
+- scrollUntilVisible: { element: "${ROUTE_LABEL}", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "Start route", direction: DOWN }
+- tapOn: "Start route"
+# Google's own dialog, the first time a phone with Location Accuracy off is asked for a precise fix.
+- tapOn: { text: "Turn on", optional: true }
+- scrollUntilVisible: { element: "Continue route", direction: UP, timeout: 30000 }
+- tapOn: "Continue route"
+- extendedWaitUntil: { visible: "Stop 1", timeout: 30000 }
+- assertVisible: "Your position is shared with the office while this route runs, also when this app is not on screen."
+
+# Stop 1
+- scrollUntilVisible: { element: { text: "Arrived", index: 0 }, direction: DOWN }
+- tapOn: { text: "Arrived", index: 0 }
+- scrollUntilVisible: { element: { text: "Weight", index: 0 }, direction: DOWN }
+- tapOn: { text: "Weight", index: 0 }
+- assertVisible: "Weight at stop 1"
+- tapOn: "Weight kg"
+- inputText: "120"
+# The keyboard is up: the sheet stands above it, its button in reach.
+- tapOn: "Record weight"
+- tapOn: { text: "Note", index: 0 }
+- assertVisible: "A note on stop 1"
+- tapOn: { text: "Note", index: 1 }
+- inputText: "Gate code 4711"
+- tapOn: "Add note"
+- tapOn: { text: "Complete", index: 0 }
+- extendedWaitUntil: { visible: "Completed", timeout: 30000 }
+
+# Stop 2
+- scrollUntilVisible: { element: "Stop 2", direction: DOWN }
+- scrollUntilVisible: { element: { text: "Skip", index: 0 }, direction: DOWN }
+- tapOn: { text: "Skip", index: 0 }
+- assertVisible: "Skip stop 2"
+- tapOn: "Reason"
+- tapOn: "Not presented"
+- tapOn: "Skip stop"
+- extendedWaitUntil: { visible: "Skipped", timeout: 30000 }

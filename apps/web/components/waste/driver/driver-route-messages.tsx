@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { authorLine, mintMessageId, readDriverRouteMessages, sendable, sendDriverRouteMessage, sentAt } from "@/lib/driver/route-messages"
+import { authorLine, mintMessageId, readDriverRouteMessages, sendable, sendDriverRouteMessage, sentAt } from "@waste/driver-app/route-messages"
 
 const THREAD_POLL_MS = 30_000
 

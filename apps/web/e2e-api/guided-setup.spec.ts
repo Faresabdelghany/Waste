@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test"
 import { dayInTimezone, timeInTimezone } from "@waste/domain/clock"
-import { formatDayMonth } from "@waste/domain/days"
+import { addDays, formatDayMonth } from "@waste/domain/days"
 
 import { expect, test } from "./fixtures"
 import { uniqueName } from "./env"
@@ -233,11 +233,14 @@ test("Generate on the scheme's page asks the API for a run, and the page watches
 
   await page.getByRole("button", { name: "Generate routes" }).click()
   const dialog = page.getByRole("dialog", { name: "Generate routes" })
-  await expect(dialog.getByLabel("From")).toHaveValue(dayFromToday(1))
-  await expect(dialog.getByLabel("To")).toHaveValue(dayFromToday(7))
+  // The window is counted on the project's clock (`defaultGenerationWindow`), not the runner's: the two are a day apart for the hour before UTC's midnight.
+  const projectToday = dayInTimezone(new Date(), "Europe/Copenhagen")
+  const window = { from: addDays(projectToday, 1), to: addDays(projectToday, 7) }
+  await expect(dialog.getByLabel("From")).toHaveValue(window.from)
+  await expect(dialog.getByLabel("To")).toHaveValue(window.to)
   const [started] = await Promise.all([answerOf(page, "POST", `/route-schemes/${scheme.id}/generate`), dialog.getByRole("button", { name: "Generate", exact: true }).click()])
   expect(started.status()).toBe(202)
-  expect(started.request().postDataJSON()).toEqual({ from: dayFromToday(1), to: dayFromToday(7) })
+  expect(started.request().postDataJSON()).toEqual(window)
   const run = (await started.json()) as GenerationRun
   await expect(dialog).toBeHidden()
 

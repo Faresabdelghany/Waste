@@ -31,10 +31,10 @@ These are architectural constraints, not implementation preferences. Each has an
 ## Deployment shape
 
 ```
- Web (Next.js, this repo)          Driver app (Expo)
+ Web (Next.js, this repo)          Driver app (Expo, this repo)
           |                               |
-          |  HTTPS, OpenAPI               |  PowerSync sync + HTTPS commands
-          v                               v
+          |  HTTPS, OpenAPI               |  HTTPS commands from a SQLite outbox
+          v                               v  (ADR-0014; PowerSync sync deferred)
  +--------------------------------------------------+
  |  Hono API, this repo (identity from Supabase JWT, |
  |  scoped repositories, domain package, Drizzle)    |
@@ -60,7 +60,7 @@ These are architectural constraints, not implementation preferences. Each has an
 | ORM | Drizzle 0.45 | Typed SQL, transactions for multi-table commands. Geometry as GeoJSON through a custom type that drizzle-kit renders as written (`geometry(Point, 4326)`; Drizzle's own geometry column is not used, since drizzle-kit rewrites its polygon form to point). Hand-written SQL only for what Drizzle has no builder for: extensions, functions, roles, exclusion constraints, policies. Prisma rejected: PostGIS columns are unsupported in its client. |
 | Jobs | pg-boss 12 | Same Postgres, same transaction as the rows it produces, cron built in. Needs the direct connection or session pooler, never the transaction pooler. The worker is `apps/worker` in the repository (2026-09-25): pg-boss on the `wms_worker` role with `migrate: false`, its schema `pgboss` installed by the owner in migration `0011_worker`, a registry of jobs one file each — since 2026-09-26 the heartbeat, Planning's generation and its nightly sweep, Execution's relay, Resolution's and Finance's consumers of the outbox (each `defineOutboxConsumer`, one registry entry per kind on the `outbox.<kind>` queue the relay sends to) and Finance's monthly billing run, twelve queues; the write statements a job shares with the API live in `packages/db/src/commands/`. Hosted outside Supabase, on Fly.io beside the API (ADR-0007). |
 | Cross-context events | Outbox table relayed by the worker | No message broker. The relay (`execution.relay-outbox`, 2026-09-26) sends each `outbox_event` once to the pg-boss queue `outbox.<kind>` and stamps it in the same transaction; a consumer works the queues of the kinds it wants and never reads the table — one door, no fan-out. |
-| Driver app | Expo with PowerSync | The only sync engine with offline writes, server-authoritative conflict handling, and an attachment queue on any Postgres. Zero rejects offline writes; Replicache is in maintenance mode. PowerSync's service is source-available under FSL: self-host or EU cloud. Fallback: plain Expo SQLite outbox. |
+| Driver app | Expo with PowerSync | The only sync engine with offline writes, server-authoritative conflict handling, and an attachment queue on any Postgres. Zero rejects offline writes; Replicache is in maintenance mode. PowerSync's service is source-available under FSL: self-host or EU cloud. Fallback: plain Expo SQLite outbox. Built as the fallback (ADR-0014): `apps/driver` keeps its Command Queue in SQLite and sends it to the driver door, since the Pilot hosts no PowerSync service; the controller is shared with the web's Driver App (`@waste/driver-app`). |
 | Road routing | Valhalla, self-hosted on Fly.io with a volume for the tiles (ADR-0007) | Truck costing, distance matrices, map-matching, MIT. Denmark extract is about 470 MB. The public OSRM demo server is non-commercial, one request per second, no uptime guarantee: prototype only. |
 | Optimisation | PyVRP 0.14 as a Python sidecar behind one HTTP contract (ADR-0006) | Multi-dimensional capacity plus reloads in one model, verified by spike. Its reload empties every compartment, which matches Danish and Swedish practice. The only non-TypeScript component; OR-Tools replaces it behind the same contract if partial unloading is ever required. ADR-0006. |
 | Map data | GeoJSON with client clustering; Martin vector tiles above roughly 50k features | Martin is maintained by the MapLibre organisation. pg_tileserv has stalled. |

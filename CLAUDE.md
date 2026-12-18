@@ -9,9 +9,10 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 - `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing.
 - `apps/pilot` — the Pilot's container (ADR-0008): a supervisor that runs the API and the worker as two children of one image, and the phases `pilot-database.yml` runs for each of the Pilot's operations.
 - `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and its contact details are the constants in `lib/site.ts`. The contact form is a Vercel function, `api/contact.ts`, and `deploy.sh` publishes both.
+- `apps/driver` — the native Driver App (ADR-0014): Expo, for Android and iOS, on the driver door. Its rules are in `apps/driver/CLAUDE.md`.
 - `packages/` — shared code, see Workspace packages.
 
-The target backend is described in `docs/architecture/backend-architecture.md`, decisions are in `docs/adr/`, and the glossary is `CONTEXT.md`. The target is ahead of the code: the Expo driver app, PowerSync, Valhalla and the PyVRP sidecar it draws are not in this repository. What is built is the Pilot (ADR-0008, ADR-0009), where the Driver App is a surface of `apps/web` and roads come through `@waste/routing`.
+The target backend is described in `docs/architecture/backend-architecture.md`, decisions are in `docs/adr/`, and the glossary is `CONTEXT.md`. The target is ahead of the code: PowerSync, Valhalla and the PyVRP sidecar it draws are not in this repository. What is built is the Pilot (ADR-0008, ADR-0009), where roads come through `@waste/routing` and the Driver App is two surfaces over one controller (ADR-0014): a page of `apps/web`, and `apps/driver`.
 
 This file, and the `CLAUDE.md` in `apps/web`, `apps/site`, `apps/api`, `apps/worker` and `packages/db`, is a **map**: where things live, how to run them, and the rules you would get wrong from reading the code alone. The nested files load when you read files in their directory. Each line costs context in every session, so add a rule only when it would otherwise be rediscovered the hard way. Leave behaviour, counts and history to the code, its tests and `git log`.
 
@@ -48,6 +49,8 @@ The hosted Supabase project, the Pilot, changes only through `.github/workflows/
 
 Every package ships TypeScript source (`exports` maps `./*` to `./src/*.ts`) and has no build step. Turbopack and tsx read the source directly, which is why the API and the worker run through tsx and their images copy each package's `src/`. `__tests__` directories are hidden from consumers by `null` exports.
 
+A new workspace package's manifest joins the `COPY` list in `apps/pilot/Dockerfile` and, where the image has no use for its source, `.dockerignore`: the image's frozen install reads every manifest. `.pnpmfile.cjs` takes `expo-sqlite` off drizzle-orm's optional peers, which pnpm would otherwise fill from the Driver App and install Expo into the servers.
+
 Dependencies point inward: `domain` depends on nothing, `contracts` on zod and the domain's vocabularies, `db` on both. `apps/web` reaches data only through the API; ESLint refuses `@waste/db`, `drizzle-orm` and `postgres` there, and with them the other server-only packages: `@waste/routing`, `@waste/documents`, `@waste/process` and `@waste/server`.
 
 - `packages/domain` — the pure business rules, gated by `src/__tests__/purity.test.ts` (from `@waste/tooling/purity`): relative imports only, no browser or Node globals.
@@ -64,7 +67,8 @@ Dependencies point inward: `domain` depends on nothing, `contracts` on zod and t
 - `packages/routing` — the routing provider behind one interface (`provider.ts`), chosen by `ROUTING_PROVIDER`: the deterministic fake is the default and the only one CI runs, and OpenRouteService is the Pilot's. Every call spends through the quota engine (`quota.ts`), and none is made inside a database transaction.
 - `packages/documents` — the PDFs, an invoice's and a transfer note's, laid out with pdf-lib from the models `@waste/domain` makes. A render reads no clock, so the same rows give the same bytes, and pdf-lib is imported inside the render, never at boot.
 - `packages/process` — what the API, the worker and the Pilot's supervisor share as processes: the ports, the readiness bound and the shutdown budget. `packages/server` — the pieces the API's and the worker's `env.ts` declare their variables with, and the Hono listener.
-- `packages/fixtures` — the demo tenant's data, development-only: the web and `packages/db`'s seed read it, and ESLint refuses it in every other package and in the API, the worker and the Pilot.
+- `packages/client` — what a surface calls the API and Auth with: the client, problems, the Auth calls, the project's clock. `packages/driver-app` — the Driver App's controller and rules (the Command Queue's drain, the display cache, the position recorder, what a screen offers), shared by the web's Driver App and `apps/driver`. Both run in a browser and on Hermes: no DOM, no `crypto` or `indexedDB` global outside the web's two stores, and a surface hands the controller its storage, randomness and position source. `apps/web/lib/api/*` and `apps/web/lib/driver/*` keep re-export shims at the old paths.
+- `packages/fixtures` — the demo tenant's data, development-only: the web and `packages/db`'s seed read it, and ESLint refuses it in every other package and in the API, the worker, the Pilot and `apps/driver`.
 - `packages/tooling` — development-only: the purity gate, and `databaseUnderTest`, the skip-or-fail rule every database suite goes through.
 
 ## Language and docs
