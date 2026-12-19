@@ -181,25 +181,6 @@ export const OPERATE = workspaceSpec("operate", {
         ),
       ],
     },
-    "site-visits": {
-      // No page of its own since the Site visits tab was removed: its key is
-      // the grant on the attendant's phone-first /check-in
-      // (components/waste/check-in/) and the API's visit reads.
-      shown: "grant",
-      form: false,
-      label: "Recycling-centre check-in",
-      title: "Recycling-centre check-in",
-      description: "The attendant's check-in at a recycling centre: who a visit was for, the fractions brought, admitted or turned away, and what the project's Visit Rule charges for it.",
-      entityLabel: "Site visit",
-      contextLabel: "Site · identifier",
-      valueLabel: "Charge",
-      primaryAction: "Check in a visitor",
-      lifecycle: ["Admitted", "Refused", "Voided"],
-      rules: [
-        "A refused visit is still recorded: the ledger says who was turned away.",
-        "A mistake is voided, never deleted: the ledger is the evidence for its charge.",
-      ],
-    },
     "scale-house": {
       shown: "more",
       // The scale house (M16a of #293): on the API only, so no fixture records; weighed in, out and voided, and its tares registered, through components/waste/commands/scale-house-surfaces.tsx.

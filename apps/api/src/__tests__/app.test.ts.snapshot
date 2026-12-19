@@ -1,10 +1,4 @@
 exports[`GET /openapi.json > documents the operations the snapshot lists, each with its security and its answers, and no other 1`] = `
-GET /access-credentials listAccessCredentials bearer 200 400 401 403
-POST /access-credentials createAccessCredential bearer 201+Location 400 401 403 409
-GET /access-credentials/{id} getAccessCredential bearer 200 400 401 403 404
-PATCH /access-credentials/{id} patchAccessCredential bearer 200 400 401 403 404 409
-POST /access-credentials/{id}/block blockAccessCredential bearer 200 400 401 403 404 409
-POST /access-credentials/{id}/unblock unblockAccessCredential bearer 200 400 401 403 404 409
 GET /addresses searchAddresses bearer 200 400 401 403 502 503
 GET /addresses/{id} getAddress bearer 200 400 401 403 404 502 503
 GET /agreements listAgreements bearer 200 400 401 403
@@ -445,13 +439,6 @@ GET /shared-collection-points/{id} getSharedCollectionPoint bearer 200 400 401 4
 PATCH /shared-collection-points/{id} patchSharedCollectionPoint bearer 200 400 401 403 404 409
 PUT /shared-collection-points/{id}/members putSharedCollectionPointMembers bearer 200 400 401 403 404
 GET /shared-collection-points/{id}/pickup-exceptions listSharedCollectionPointPickupExceptions bearer 200 400 401 403 404
-GET /site-visits listSiteVisits bearer 200 400 401 403
-POST /site-visits checkInSiteVisit bearer 201+Location 400 401 403 409
-GET /site-visits/addresses searchVisitAddresses bearer 200 400 401 403
-GET /site-visits/frequent listFrequentVisitors bearer 200 400 401 403
-GET /site-visits/sites listVisitSites bearer 200 400 401 403
-GET /site-visits/{id} getSiteVisit bearer 200 400 401 403 404
-POST /site-visits/{id}/void voidSiteVisit bearer 200 400 401 403 404 409
 GET /stock-balances listStockBalances bearer 200 400 401 403
 GET /stock-movements listStockMovements bearer 200 400 401 403
 GET /subscription-pauses listSubscriptionPauses bearer 200 400 401 403
@@ -550,10 +537,6 @@ POST /vehicles createVehicle bearer 201+Location 400 401 403 409
 GET /vehicles/{id} getVehicle bearer 200 400 401 403 404
 PATCH /vehicles/{id} patchVehicle bearer 200 400 401 403 404 409
 PUT /vehicles/{id}/compartments putVehicleCompartments bearer 200 400 401 403 404
-GET /visit-rules listVisitRules bearer 200 400 401 403
-POST /visit-rules createVisitRule bearer 201+Location 400 401 403 409
-GET /visit-rules/{id} getVisitRule bearer 200 400 401 403 404
-PATCH /visit-rules/{id} patchVisitRule bearer 200 400 401 403 404 409
 GET /warehouses listWarehouses bearer 200 400 401 403
 POST /warehouses createWarehouse bearer 201+Location 400 401 403 409
 GET /warehouses/{id} getWarehouse bearer 200 400 401 403 404

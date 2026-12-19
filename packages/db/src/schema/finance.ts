@@ -115,7 +115,6 @@ import { policies } from "./policies"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique, type ProjectTable } from "./references"
 import { ticket, ticketType } from "./resolution"
 import { scaleTicketLine } from "./scale-house"
-import { siteVisit } from "./site-visits"
 import { wms } from "./wms"
 
 const instant = () => timestamp({ withTimezone: true })
@@ -400,8 +399,6 @@ export const billableEvent = wms.table(
     reversesEventId: uuid(),
     /** On a `pickup-exception` (#293 M5): the proof that recorded the exception — the driver's failure, skip or completion, or the office's correction — the charge's evidence. A soft uuid, as `source_event_id` is: `proof_of_service` keys a row by its id alone, with no tenant key to reference, and both are ledger rows never deleted. */
     evidenceProofId: uuid(),
-    /** On a `visit` (#393): the Site Visit its Visit Rule charges. */
-    visitId: uuid(),
     /** On a `weight` event (O28 of #290): the Unload whose reviewed net it charges a share of, and that share in whole kilograms; the event's quantity stays one, its unit price the weighed load's amount. */
     unloadId: uuid(),
     weightKg: integer(),
@@ -443,7 +440,6 @@ export const billableEvent = wms.table(
     projectReference(t, [t.routeId], route),
     projectReference(t, [t.routeId, t.pickupId], pickup, [pickup.routeId, pickup.id]),
     projectReference(t, [t.ticketId], ticket),
-    projectReference(t, [t.visitId], siteVisit),
     projectReference(t, [t.unloadId], unload),
     projectReference(t, [t.scaleTicketLineId], scaleTicketLine),
     projectReference(t, [t.containerId, t.placementId], containerServicePlacement, [containerServicePlacement.containerId, containerServicePlacement.id]),
@@ -471,15 +467,13 @@ export const billableEvent = wms.table(
     check(tableObjectName(t.id.table, "override_shape", "billableEvent"), sql`(${t.kind} = 'manual' and ${t.priceListRowId} is null and ${t.blockReason} is null) = (${t.overrideReason} is not null)`),
     // A pickup names its route: Postgres leaves a composite key with a null member unchecked.
     check(tableObjectName(t.id.table, "pickup_shape", "billableEvent"), sql`${t.pickupId} is null or ${t.routeId} is not null`),
-    // What each kind names: a pickup its pickup, a ticket its ticket, a manual event neither and its person, a reversal the event it undoes and nothing of its own, with a net that is there and zero or less — a reversal is never blocked, and `null <= 0` is not false, so the null is refused by name — a recurring charge its subscription alone, a job its stop (M14 of #293), a hire its subscription and its placement, a Pickup Exception's charge its pickup (#293 M5), a recycling-centre visit's its visit (#393), and a weight charge its Unload and its stop (O28 of #290).
+    // What each kind names: a pickup its pickup, a ticket its ticket, a manual event neither and its person, a reversal the event it undoes and nothing of its own, with a net that is there and zero or less — a reversal is never blocked, and `null <= 0` is not false, so the null is refused by name — a recurring charge its subscription alone, a job its stop (M14 of #293), a hire its subscription and its placement, a Pickup Exception's charge its pickup (#293 M5), and a weight charge its Unload and its stop (O28 of #290).
     check(
       tableObjectName(t.id.table, "kind_shape", "billableEvent"),
-      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'visit' then ${t.visitId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'reminder-fee' then ${t.reminderId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
+      sql`case ${t.kind} when 'pickup' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'ticket' then ${t.ticketId} is not null and ${t.pickupId} is null and ${t.reversesEventId} is null when 'manual' then ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null and ${t.createdBy} is not null when 'reversal' then ${t.reversesEventId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.netMinor} is not null and ${t.netMinor} <= 0 when 'subscription' then ${t.subscriptionId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'job' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'hire' then ${t.subscriptionId} is not null and ${t.placementId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'pickup-exception' then ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'weight' then ${t.unloadId} is not null and ${t.pickupId} is not null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'scale-ticket' then ${t.scaleTicketLineId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null when 'reminder-fee' then ${t.reminderId} is not null and ${t.pickupId} is null and ${t.ticketId} is null and ${t.reversesEventId} is null else false end`,
     ),
     // Only a Pickup Exception's charge names its evidence (#293 M5).
     check(tableObjectName(t.id.table, "evidence_shape", "billableEvent"), sql`${t.evidenceProofId} is null or ${t.kind} = 'pickup-exception'`),
-    // Only a recycling-centre visit's charge names its visit (#393).
-    check(tableObjectName(t.id.table, "visit_shape", "billableEvent"), sql`${t.visitId} is null or ${t.kind} = 'visit'`),
     // Only a weight charge names its Unload, and it carries its share of the weight with it (O28 of #290).
     check(tableObjectName(t.id.table, "weight_shape", "billableEvent"), sql`(${t.kind} = 'weight') = (${t.unloadId} is not null) and (${t.kind} in ('weight', 'scale-ticket')) = (${t.weightKg} is not null)`),
     // A reminder fee (#291 C17) names its reminder, and only it does.
@@ -521,7 +515,6 @@ export const billableEvent = wms.table(
     tenantIndex(t, t.routeId),
     tenantIndex(t, t.pickupId),
     tenantIndex(t, t.ticketId),
-    tenantIndex(t, t.visitId),
     tenantIndex(t, t.placementId),
     tenantIndex(t, t.priceListRowId),
     // An event is reversed once: a reversal's idempotency key, since one correction may reverse a pickup's two charges (#293 M5).

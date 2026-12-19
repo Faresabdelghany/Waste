@@ -101,11 +101,8 @@ function workspace(id: WorkspaceKey, actions: readonly Action[], except: readonl
     .map((moduleKey) => ({ moduleKey, actions }))
 }
 
-/** The modules of the recycling centres' visits (M4 of #293): the plates, the cards and a household's visit history are personal data the office keeps, never a Service Provider's to read. */
-const VISIT_MODULES: readonly ModuleKey[] = ["operate.site-visits", "customers.site-access"]
-
-/** The Operate modules a Service Provider never reads: the visits', the scale house's window (M16a of #293), whose tickets name the office's customers and walk-ins, and the inspections' (M23 of #293), whose photos and findings at a customer's bins are the office's to follow up. */
-const OFFICE_OPERATE: readonly ModuleKey[] = [...VISIT_MODULES, "operate.scale-house", "operate.inspections"]
+/** The Operate modules a Service Provider never reads: the scale house's window (M16a of #293), whose tickets name the office's customers and walk-ins, and the inspections' (M23 of #293), whose photos and findings at a customer's bins are the office's to follow up. */
+const OFFICE_OPERATE: readonly ModuleKey[] = ["operate.scale-house", "operate.inspections"]
 
 function only(moduleKey: ModuleKey, actions: readonly Action[]): Grant {
   return { moduleKey, actions }
@@ -326,10 +323,9 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "site-attendant",
     name: "Site attendant",
     scope: "Assigned projects",
-    description: "Recycling-centre check-in and the visit ledger",
+    description: "The scale house's window at our own sites",
     system: true,
-    // A recycling centre's staff (M4 of #293): the check-in records a visit and the ledger reads it, the register of plates and cards is read to answer a visitor, and nothing else. The web lands the role on `/check-in`, as a driver's lands on `/driver`.
-    // The scale house's window too (M16a of #293): the tare register and the tickets, weighed in, completed and voided at the site.
-    grants: charter(only("operate.site-visits", ["view", "create"]), only("customers.site-access", VIEW), only("operate.scale-house", VIEW_EDIT_CREATE)),
+    // A site's staff at the scale house's window (M16a of #293): the tare register and the tickets, weighed in, completed and voided at the site, and nothing else.
+    grants: charter(only("operate.scale-house", VIEW_EDIT_CREATE)),
   },
 ]

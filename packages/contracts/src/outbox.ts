@@ -28,7 +28,6 @@ import { stamped } from "./resource"
 import { routeFields } from "./routes"
 import { ScaleTicket } from "./scale-house"
 import { SettlementDetail } from "./settlements"
-import { SiteVisit } from "./site-visits"
 import { Ticket, TicketEvent } from "./tickets"
 import { Unload } from "./unloads"
 import { WeightReview } from "./weight-control"
@@ -91,8 +90,6 @@ export const OUTBOX_PAYLOADS = {
   "invoice-issued": InvoiceDetail,
   "settlement-closed": SettlementDetail,
   "application-decided": Application,
-  "site-visit-recorded": SiteVisit,
-  "site-visit-voided": SiteVisit,
   "alert-raised": Alert,
   "ticket-assigned": Ticket,
   "bulky-booking-booked": BulkyBooking,

@@ -266,7 +266,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Drop-off Points and recycling centres",
-        body: "Show recycling centres and bring banks on the public map with the fractions they take and their opening hours. At the gate, Site Visits are admitted by plate or card and charged by your Visit Rule.",
+        body: "Show recycling centres and bring banks on the public map with the fractions they take and their opening hours.",
       },
     ],
     terms: [

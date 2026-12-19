@@ -37,9 +37,8 @@
 // (routes/periods.ts) — a child that moves outside is a 400 naming the bound,
 // since the caller chose it; a parent that shortens under its children is a
 // 409 counting them, since the rows in the way are not in the body and have
-// to be ended first. An agreement's children are its subscriptions and the
-// business credentials charged to it, a subscription's its placements and
-// its pauses, each declared once (@waste/db/commands/agreement-periods), so
+// to be ended first. An agreement's children are its subscriptions, a
+// subscription's its placements and its pauses, each declared once (@waste/db/commands/agreement-periods), so
 // a subscription's patch answers both sides and a termination ends them all.
 //
 // A status gates a new reference and never an existing one (@waste/domain/status-gates,
@@ -607,7 +606,7 @@ export function agreementRoutes(deps: RouteDeps) {
         operationId: "patchAgreement",
         summary: "Amend an agreement",
         description:
-          "Amends one agreement of a project the caller works in; every field is optional and at least one must be given. Amending changes the row and the audit log is the history. The project is not patchable, since a record does not move between projects. A customer the patch newly names, as holder or as payer, must be active (409, saying which); re-stating the customer the agreement already carries names nothing new, so a patch sending the record whole is taken after its customer has gone inactive. Moving the period is held to two rules: the end still comes after the start, which a body naming one bound cannot see by itself, and the new period still contains every subscription of the agreement and every business access credential charged to it — a shortening that would strand one is refused (409), counting them, and they have to be ended first. A period that overlaps another agreement of the same number is refused too. `priceListId` moves the agreement onto a price list of the project in the agreement's currency, or back to the project's default list with null; a list or a currency the patch changes is held to the other (400 on `priceListId`), and with no list of its own the currency is held to the project's default list's, or to the project's where it has no default list (400 on `currency`).",
+          "Amends one agreement of a project the caller works in; every field is optional and at least one must be given. Amending changes the row and the audit log is the history. The project is not patchable, since a record does not move between projects. A customer the patch newly names, as holder or as payer, must be active (409, saying which); re-stating the customer the agreement already carries names nothing new, so a patch sending the record whole is taken after its customer has gone inactive. Moving the period is held to two rules: the end still comes after the start, which a body naming one bound cannot see by itself, and the new period still contains every subscription of the agreement — a shortening that would strand one is refused (409), counting them, and they have to be ended first. A period that overlaps another agreement of the same number is refused too. `priceListId` moves the agreement onto a price list of the project in the agreement's currency, or back to the project's default list with null; a list or a currency the patch changes is held to the other (400 on `priceListId`), and with no list of its own the currency is held to the project's default list's, or to the project's where it has no default list (400 on `currency`).",
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -616,7 +615,7 @@ export function agreementRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The agreement as it now stands.", Agreement),
           404: describeProblem("No agreement with that id in the projects this account works in."),
-          409: describeProblem("Subscriptions of the agreement, or access credentials charged to it, would fall outside the new period, another agreement of that number is already valid over part of it, or the customer the patch newly names, as holder or as payer, is inactive."),
+          409: describeProblem("Subscriptions of the agreement would fall outside the new period, another agreement of that number is already valid over part of it, or the customer the patch newly names, as holder or as payer, is inactive."),
         },
       },
       async (c) => c.json(await patchAgreement(c.get("tx"), c.get("principal"), c.req.valid("param").id, c.req.valid("json"))),
@@ -768,7 +767,7 @@ export function agreementRoutes(deps: RouteDeps) {
         operationId: "terminateAgreement",
         summary: "Terminate an agreement on a day",
         description:
-          "A termination (#291): the agreement, every one of its subscriptions in force past `on`, every placement serving them and every pause of them, and every business access credential charged to it, end together on `on`, the first day none of them is in force. A container stays in service — the bin stays where it is until it is returned, and its return then records the placement that ended without ending it again. `on` lies after the agreement's first day and before its end (400 on `on`). A subscription, a placement, a pause or a credential that begins on or after `on` would be stranded, and is refused (409, counting them) so it is ended first. Generation's planned routes from `on` stop at those containers no more once a run has read them again: a run of each scheme whose planned routes do is asked in the same transaction, from `on` (or the project's today, or the scheme's first day, if later) through the last such route — where the caller may ask one (`edit` on `route-studio.schemes`), of a validated scheme, absorbed by one already queued, and never a refusal: where no worker has made the queue yet, the next run drops them. Stops no run will take away — on a dispatched or running route, which generation never refreshes, or the office's own — are answered in `stopsToRemove`, for the office to remove by hand, and so is a planned delivery booked under a subscription that ends, from `on` (O3b of #290); a removal or a swap of one of the containers is kept, since it is how the container leaves service. Under the agreement's lock and then its subscriptions', in id order.",
+          "A termination (#291): the agreement, every one of its subscriptions in force past `on`, every placement serving them and every pause of them end together on `on`, the first day none of them is in force. A container stays in service — the bin stays where it is until it is returned, and its return then records the placement that ended without ending it again. `on` lies after the agreement's first day and before its end (400 on `on`). A subscription, a placement or a pause that begins on or after `on` would be stranded, and is refused (409, counting them) so it is ended first. Generation's planned routes from `on` stop at those containers no more once a run has read them again: a run of each scheme whose planned routes do is asked in the same transaction, from `on` (or the project's today, or the scheme's first day, if later) through the last such route — where the caller may ask one (`edit` on `route-studio.schemes`), of a validated scheme, absorbed by one already queued, and never a refusal: where no worker has made the queue yet, the next run drops them. Stops no run will take away — on a dispatched or running route, which generation never refreshes, or the office's own — are answered in `stopsToRemove`, for the office to remove by hand, and so is a planned delivery booked under a subscription that ends, from `on` (O3b of #290); a removal or a swap of one of the containers is kept, since it is how the container leaves service. Under the agreement's lock and then its subscriptions', in id order.",
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -777,7 +776,7 @@ export function agreementRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The agreement as it now stands, and the stops left to remove by hand.", AgreementTerminated),
           404: describeProblem("No agreement with that id in the projects this account works in."),
-          409: describeProblem("A subscription of the agreement, a placement serving one, a pause of one, or a credential charged to it, begins on or after `on`."),
+          409: describeProblem("A subscription of the agreement, a placement serving one, or a pause of one, begins on or after `on`."),
         },
       },
       async (c) => {
@@ -791,7 +790,7 @@ export function agreementRoutes(deps: RouteDeps) {
         const current = await getAgreement(tx, principal, id)
         requireStrictlyInside(current, on, INSIDE_AGREEMENT)
 
-        // Everything the agreement holds ends on the day, refused (409) where a subscription, a placement, a pause or a credential
+        // Everything the agreement holds ends on the day, refused (409) where a subscription, a placement or a pause
         // begins on or after it, and the agreement's own patch then strands nothing.
         const { subscriptionIds: ending, containerIds } = await endAgreementHoldingsOn(tx, companyId, id, on)
         const terminated = await patchAgreement(tx, principal, id, { validTo: on })

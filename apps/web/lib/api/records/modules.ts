@@ -26,7 +26,6 @@ import { balesModule } from "./bales"
 import { salesModule } from "./sales"
 import { salesContractsModule } from "./sales-contracts"
 import { sensorsModule } from "./sensors"
-import { siteAccessModule } from "./site-access"
 import { alertsModule } from "./alerts"
 import { vehiclePlanningModule } from "./allocations"
 import { billingModule, eventsModule, invoicesModule } from "./billing"
@@ -88,7 +87,6 @@ const ADAPTERS = {
   "customers.applications": applicationsModule,
   // The leads and their quotations (M9 of #293), after the customers, the products, the price lists and the places their lines name.
   "customers.sales": salesModule,
-  "customers.site-access": siteAccessModule,
   "resources.containers": containersModule,
   "resources.sensors": sensorsModule,
   "resources.bales": balesModule,

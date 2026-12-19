@@ -25,8 +25,6 @@ export const MODULE_KEYS = [
   "operate.bulky-bookings",
   "operate.exceptions",
   "operate.driver-app",
-  // The recycling centres' visit ledger and the attendant's check-in (M4 of #293).
-  "operate.site-visits",
   // The scale house's window: the tare register and the tickets weighed at our own sites (M16a of #293).
   "operate.scale-house",
   // An inspector's visits to containers and properties, with findings and photos (M23 of #293).
@@ -54,8 +52,6 @@ export const MODULE_KEYS = [
   // A customer's Applications and the office's Decisions on them (M7 of #293).
   "customers.applications",
   "customers.citizen-portal",
-  // The register of plates and cards a recycling centre admits by (M4 of #293).
-  "customers.site-access",
   // Right-sizing proposals (M23 of #293): a subscription's container a size down or up from its fill estimates, approved by the office into a subscription change.
   "customers.right-sizing",
   // The sales pipeline (M9 of #293): Leads, their activities, and the Quotations whose acceptance makes a Customer, an Agreement and Subscriptions.

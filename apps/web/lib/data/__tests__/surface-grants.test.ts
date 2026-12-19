@@ -19,7 +19,6 @@ import { historyReadable } from "../pickup-exception-history"
 import { ruleAccessOf } from "../pickup-exception-rules"
 import { moveOffered } from "../property-moves"
 import { zonesReadable } from "../property-zones"
-import { visitRuleAccessOf } from "../site-visits"
 import { tanksEditable, tanksReadable } from "../tanks"
 import { slaAccessOf } from "../ticket-sla"
 import { ticketTeamsAccessOf } from "../ticket-teams"
@@ -30,7 +29,6 @@ const RULES = {
   countingRulesAccessOf,
   templatesAccessOf,
   ruleAccessOf,
-  visitRuleAccessOf,
   slaAccessOf,
   ticketTeamsAccessOf,
   ticketTypesAccessOf,

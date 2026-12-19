@@ -138,7 +138,7 @@ describe("a reference the store cannot name (#720)", () => {
       currency: "DKK",
       priceListRowId: null,
       blockReason: null,
-      links: { routeId: route.id, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
+      links: { routeId: route.id, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
       charge: null,
       sourceEventId: null,
       createdBy: null,

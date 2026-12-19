@@ -5,7 +5,7 @@
 // uninvoiced event and reverses an invoiced one; a completed ticket with a
 // billable resolution and a reachable agreement is an event on the
 // day it closed, priced at its product or blocked no-product, and every other kind but a
-// Site Visit's, a weight review's and a Scale Ticket's is nothing.
+// weight review's and a Scale Ticket's is nothing.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
@@ -13,7 +13,7 @@ import { PICKUP_OUTCOMES, WORK_ORDER_SERVICES } from "../../execution/vocabulary
 import { OUTBOX_KINDS, type OutboxKind } from "../../outbox/vocabulary"
 import { PRODUCT_UNITS } from "../../registry/vocabulary"
 import { TICKET_RESOLUTIONS } from "../../resolution/vocabulary"
-import { BILLABLE_RESOLUTIONS, billableActionsFor, billableFor, weightActionsFor, WEIGHT_EVENT_KINDS, type WeighedStopFacts, type WeightReviewedFacts, chargesJob, chargesTicketWork, isBillableResolution, PICKUP_EVENT_KINDS, reversalOf, VISIT_EVENT_KINDS, type EventFacts, type VisitEventFacts, type ExceptionFacts, type JobChargeFacts, type LiveEventFacts, type PickupEventFacts, type PlacementFacts, type TicketChargeFacts, type TicketCompletedFacts } from "../from-event"
+import { BILLABLE_RESOLUTIONS, billableActionsFor, billableFor, weightActionsFor, WEIGHT_EVENT_KINDS, type WeighedStopFacts, type WeightReviewedFacts, chargesJob, chargesTicketWork, isBillableResolution, PICKUP_EVENT_KINDS, reversalOf, type EventFacts, type ExceptionFacts, type JobChargeFacts, type LiveEventFacts, type PickupEventFacts, type PlacementFacts, type TicketChargeFacts, type TicketCompletedFacts } from "../from-event"
 import type { PriceRow } from "../pricing"
 
 const ROUTE = "route"
@@ -71,20 +71,6 @@ const live = (values: Partial<LiveEventFacts> = {}): LiveEventFacts => ({
   ...values,
 })
 
-/** A Site Visit's event (#393): an admitted household visit at its ladder's second step, priced at 70 kr, with no live event. */
-const visitEvent = (kind: VisitEventFacts["kind"], values: Partial<VisitEventFacts> = {}): VisitEventFacts => ({
-  kind,
-  visitId: "visit",
-  serviceDate: DAY,
-  admitted: true,
-  voided: kind === "site-visit-voided",
-  agreementId: AGREEMENT,
-  productId: PRODUCT,
-  priced: { blockReason: null, price: { priceListRowId: "everyone", unitPriceMinor: 7_000, netMinor: 7_000, vatPercent: 25, vatMinor: 1_750, currency: "DKK" } },
-  liveEvent: null,
-  ...values,
-})
-
 const completedTicket = (values: Partial<TicketCompletedFacts> = {}): TicketCompletedFacts => ({ kind: "ticket-completed", ticketId: TICKET, resolution: "recollected", agreement: { id: AGREEMENT, subscriptionId: SUBSCRIPTION }, closedOn: "2026-10-07", charge: null, ...values })
 
 /** The product a completed ticket charges for (#291 C3): the completion's, a per-job service at 25 %, under the reached agreement of an organisation, with the default list's two rows. */
@@ -96,7 +82,7 @@ const charge = (values: Partial<TicketChargeFacts> = {}): TicketChargeFacts => (
   ...values,
 })
 
-const links = { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
+const links = { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
 
 describe("billableFor a completed pickup", () => {
   test("under a per-pickup product with a placement, a signed agreement, a list, a row and a rate is a pickup event of quantity one, priced by the resolver on the service date, the winning row traceable", () => {
@@ -259,7 +245,7 @@ describe("billableFor a corrected pickup", () => {
       quantity: 2,
       price: { priceListRowId: null, unitPriceMinor: 1_500, netMinor: -3_000, vatPercent: 25, vatMinor: -750, currency: "DKK" },
       blockReason: null,
-      links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: LIVE, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
+      links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: LIVE, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
     })
     // A reversal of nothing to reverse is a bug: a blocked event is cancelled, never reversed.
     assert.throws(() => reversalOf(live({ price: null })), /reversalOf: event live-event carries no price; a blocked event is cancelled, never reversed/)
@@ -278,7 +264,7 @@ describe("billableFor a completed ticket", () => {
           action,
           {
             action: "record",
-            draft: { kind: "ticket", serviceDate: "2026-10-07", agreementId: AGREEMENT, subscriptionId: SUBSCRIPTION, productId: null, quantity: 1, price: null, blockReason: "no-product", links: { routeId: null, pickupId: null, ticketId: TICKET, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null } },
+            draft: { kind: "ticket", serviceDate: "2026-10-07", agreementId: AGREEMENT, subscriptionId: SUBSCRIPTION, productId: null, quantity: 1, price: null, blockReason: "no-product", links: { routeId: null, pickupId: null, ticketId: TICKET, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null } },
           },
           resolution,
         )
@@ -291,7 +277,7 @@ describe("billableFor a completed ticket", () => {
   })
 
   test("with a product — the completion's or its kind's — is priced as a pickup is, on the day it closed, by the customer's conditions alone: no zone, no container type, no fraction (#291 C3)", () => {
-    const ticketLinks = { routeId: null, pickupId: null, ticketId: TICKET, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
+    const ticketLinks = { routeId: null, pickupId: null, ticketId: TICKET, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null }
     assert.deepEqual(billableFor(completedTicket({ charge: charge() })), {
       action: "record",
       draft: {
@@ -362,16 +348,14 @@ describe("billableFor every other kind", () => {
         ? pickupEvent(kind as PickupEventFacts["kind"])
         : kind === "ticket-completed"
           ? completedTicket()
-          : (VISIT_EVENT_KINDS as readonly string[]).includes(kind)
-            ? visitEvent(kind as VisitEventFacts["kind"], { liveEvent: kind === "site-visit-voided" ? live() : null })
-            : kind === "weight-reviewed"
-              ? weightEvent()
-              : kind === "scale-ticket-completed" || kind === "scale-ticket-voided"
-                ? ({ kind, ticketId: "scale-ticket", serviceDate: "2026-10-07", completed: kind === "scale-ticket-completed", agreement: { id: AGREEMENT, status: "active", customerKind: "organisation", customerId: "customer" }, lines: [{ lineId: "line", wasteFractionId: "fraction", netKg: 900, volumeLitres: null, product: null, priceList: null }], liveEvents: kind === "scale-ticket-voided" ? [live()] : [] } as EventFacts)
-                : ({ kind } as EventFacts)
+          : kind === "weight-reviewed"
+            ? weightEvent()
+            : kind === "scale-ticket-completed" || kind === "scale-ticket-voided"
+              ? ({ kind, ticketId: "scale-ticket", serviceDate: "2026-10-07", completed: kind === "scale-ticket-completed", agreement: { id: AGREEMENT, status: "active", customerKind: "organisation", customerId: "customer" }, lines: [{ lineId: "line", wasteFractionId: "fraction", netKg: 900, volumeLitres: null, product: null, priceList: null }], liveEvents: kind === "scale-ticket-voided" ? [live()] : [] } as EventFacts)
+              : ({ kind } as EventFacts)
       ;(billableFor(event) === undefined ? news : money).push(kind)
     }
-    assert.deepEqual(money, ["pickup-completed", "pickup-corrected", "ticket-completed", "site-visit-recorded", "site-visit-voided", "weight-reviewed", "scale-ticket-completed", "scale-ticket-voided"])
+    assert.deepEqual(money, ["pickup-completed", "pickup-corrected", "ticket-completed", "weight-reviewed", "scale-ticket-completed", "scale-ticket-voided"])
     assert.deepEqual(news, ["route-dispatched", "route-started", "route-completed", "route-cancelled", "route-reassigned", "route-problem-reported", "pickup-failed", "pickup-skipped", "pickup-problem-reported", "unload-recorded", "command-rejected", "ticket-opened", "ticket-rejected", "invoice-issued", "settlement-closed", "application-decided", "alert-raised", "ticket-assigned", "bulky-booking-booked", "bulky-booking-cancelled", "ticket-replied"])
     assert.deepEqual([...PICKUP_EVENT_KINDS], ["pickup-completed", "pickup-corrected", "pickup-failed", "pickup-skipped"])
   })
@@ -396,7 +380,7 @@ describe("billableActionsFor a Pickup Exception (#293 M5)", () => {
     quantity: 1,
     price: { priceListRowId: "fee", unitPriceMinor, netMinor: unitPriceMinor, vatPercent: 25, vatMinor: unitPriceMinor / 4, currency: "DKK" },
     blockReason: null,
-    links: { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: PROOF, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
+    links: { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: PROOF, unloadId: null, scaleTicketLineId: null, reminderId: null },
   })
   const liveFee = (values: Partial<LiveEventFacts> = {}) => live({ id: "live-fee", productId: FEE, ...values })
 
@@ -455,46 +439,6 @@ describe("billableActionsFor a Pickup Exception (#293 M5)", () => {
   })
 })
 
-describe("billableFor a Site Visit (#393)", () => {
-  test("an admitted visit its rule charges is a visit event of one, at the product, priced under its Agreement on its day", () => {
-    assert.deepEqual(billableFor(visitEvent("site-visit-recorded")), {
-      action: "record",
-      draft: {
-        kind: "visit",
-        serviceDate: DAY,
-        agreementId: AGREEMENT,
-        subscriptionId: null,
-        productId: PRODUCT,
-        quantity: 1,
-        price: { priceListRowId: "everyone", unitPriceMinor: 7_000, netMinor: 7_000, vatPercent: 25, vatMinor: 1_750, currency: "DKK" },
-        blockReason: null,
-        links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: "visit", unloadId: null, scaleTicketLineId: null, reminderId: null },
-      },
-    })
-  })
-
-  test("blocked as any event is where it cannot be priced, and no-subscription with no Agreement to price under", () => {
-    const noRow = billableFor(visitEvent("site-visit-recorded", { priced: { blockReason: "no-price-row", price: null } }))
-    assert.equal(noRow?.action === "record" && noRow.draft.blockReason, "no-price-row")
-    const nobody = billableFor(visitEvent("site-visit-recorded", { agreementId: null, priced: null }))
-    assert.equal(nobody?.action === "record" && nobody.draft.blockReason, "no-subscription")
-  })
-
-  test("nothing for a free visit, a refused one, a voided one or one already charged", () => {
-    assert.equal(billableFor(visitEvent("site-visit-recorded", { productId: null, priced: null })), undefined)
-    assert.equal(billableFor(visitEvent("site-visit-recorded", { admitted: false, productId: null, priced: null })), undefined)
-    assert.equal(billableFor(visitEvent("site-visit-recorded", { voided: true })), undefined)
-    assert.equal(billableFor(visitEvent("site-visit-recorded", { liveEvent: live() })), undefined)
-  })
-
-  test("a void cancels the live event with visit-voided, reverses it once invoiced, and does nothing without one", () => {
-    assert.deepEqual(billableFor(visitEvent("site-visit-voided", { liveEvent: live() })), { action: "cancel", eventId: LIVE, reason: "visit-voided" })
-    const reversed = billableFor(visitEvent("site-visit-voided", { liveEvent: live({ invoiced: true }) }))
-    assert.equal(reversed?.action, "reverse")
-    assert.equal(billableFor(visitEvent("site-visit-voided")), undefined)
-  })
-})
-
 const UNLOAD = "unload"
 const TONNE = "per-tonne"
 
@@ -527,7 +471,7 @@ describe("billableActionsFor an Unload's weight review (O28 of #290)", () => {
           productId: TONNE,
           price: { priceListRowId: "gate-fee", unitPriceMinor: 128_125, netMinor: 128_125, vatPercent: 25, vatMinor: 32_031, currency: "DKK" },
           blockReason: null,
-          links: { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: UNLOAD, scaleTicketLineId: null, reminderId: null },
+          links: { routeId: ROUTE, pickupId: PICKUP, ticketId: null, reversesEventId: null, proofId: null, unloadId: UNLOAD, scaleTicketLineId: null, reminderId: null },
         },
       },
     ])

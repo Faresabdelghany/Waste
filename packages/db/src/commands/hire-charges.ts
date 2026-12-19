@@ -164,7 +164,6 @@ export async function mintHireCharges(tx: Tx, scope: Scope, period: BillingPerio
       ticketId: null,
       reversesEventId: null,
       evidenceProofId: null,
-      visitId: null,
       unloadId: null,
       scaleTicketLineId: null, reminderId: null,
       weightKg: null,

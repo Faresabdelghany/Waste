@@ -98,13 +98,10 @@ describe("an address naming a module that moved", () => {
     assert.equal(migrateLegacyHref("/plan?module=areas&record=area-1"), "/settings?pane=areas&record=area-1")
   })
 
-  test("a removed page leads to its workspace's nearest: Live Operations to Routes with its route, Site visits to the Tickets list", () => {
+  test("a removed page leads to its workspace's nearest: Live Operations to Routes with its route", () => {
     assert.equal(migrateLegacyHref("/route-studio?module=live"), "/route-studio?module=routes")
     assert.equal(migrateLegacyHref("/route-studio?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
     assert.equal(migrateLegacyHref("/routes?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
-    assert.equal(migrateLegacyHref("/tickets?module=site-visits"), "/tickets")
-    assert.equal(migrateLegacyHref("/tickets?module=site-visits&record=site-visit-1"), "/tickets")
-    assert.equal(migrateLegacyHref("/operate?module=site-visits"), "/tickets")
   })
 
   test("is left alone where its module is where it names it", () => {

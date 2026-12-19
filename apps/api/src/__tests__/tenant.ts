@@ -59,7 +59,6 @@ import {
 } from "@waste/db/schema/finance"
 import { dunningPolicy, dunningStep } from "@waste/db/schema/dunning"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
-import { accessCredential, siteVisit, siteVisitFraction, visitRule, visitRuleFreeFraction, visitRuleStep } from "@waste/db/schema/site-visits"
 import { containerTypeVehicleType, vehicleType } from "@waste/db/schema/fleet-types"
 import { generationMatch, generationRun } from "@waste/db/schema/generation"
 import { importRun, importRunRow } from "@waste/db/schema/imports"
@@ -415,17 +414,10 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(settlement).where(eq(settlement.companyId, companyId))
     await tx.delete(billingRun).where(eq(billingRun.companyId, companyId))
     await tx.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
-    // Recycling-centre visits (M4 of #293): a charge names its visit, so the ledger goes after the events and before the sites, the credentials, the agreements and the properties it names; a rule's sets before the products they name.
-    await tx.delete(siteVisitFraction).where(eq(siteVisitFraction.companyId, companyId))
-    await tx.delete(siteVisit).where(eq(siteVisit.companyId, companyId))
     // Field inspections (M23 of #293) name a container or a property and an account: before all three.
     await tx.delete(fieldInspection).where(eq(fieldInspection.companyId, companyId))
     // Right-sizing proposals (M23b of #293) name subscriptions and products: before both.
     await tx.delete(rightSizingProposal).where(eq(rightSizingProposal.companyId, companyId))
-    await tx.delete(accessCredential).where(eq(accessCredential.companyId, companyId))
-    await tx.delete(visitRuleStep).where(eq(visitRuleStep.companyId, companyId))
-    await tx.delete(visitRuleFreeFraction).where(eq(visitRuleFreeFraction.companyId, companyId))
-    await tx.delete(visitRule).where(eq(visitRule.companyId, companyId))
     await tx.delete(serviceProviderPrice).where(eq(serviceProviderPrice.companyId, companyId))
     await tx.delete(serviceAreaAssignment).where(eq(serviceAreaAssignment.companyId, companyId))
     await tx.delete(serviceAreaWasteFraction).where(eq(serviceAreaWasteFraction.companyId, companyId))

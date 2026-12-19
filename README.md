@@ -32,7 +32,7 @@ The office works in role- and domain-oriented workspaces, each rendered through 
 | Route | Workspace |
 | --- | --- |
 | `/performance` | Dashboard — performance; its other modules are at `/improve` |
-| `/tickets` | Tickets — tickets, bulky bookings, exceptions and alerts, site visits, scale house, inspections |
+| `/tickets` | Tickets — tickets, bulky bookings, exceptions and alerts, scale house, inspections |
 | `/plan` | Map Planning — the container and property registry on the map, selected and handed to Route Scheme creation |
 | `/route-studio` | Route Studio — live operations, route schemes, routes, pickups, weight control |
 | `/fleet` | Fleet — vehicles, drivers, vehicle planning |
@@ -45,7 +45,6 @@ The office works in role- and domain-oriented workspaces, each rendered through 
 Restricted and public surfaces sit alongside the office's workspaces:
 
 - `/driver` — the Driver App
-- `/check-in` — the recycling centre's check-in
 - `/portal` — customer portal
 - `/service-provider-workspace` — external service provider workspace
 - `/p/<slug>/…` — public pages that need no sign-in: the collection calendar and the drop-off points

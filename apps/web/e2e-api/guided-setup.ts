@@ -5,6 +5,7 @@
 // wizard at a later step — step 4's preview (#173) — reaches it the same way.
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
 
+import { addDays, dayIn } from "./dispatched-route"
 import { expect } from "./fixtures"
 import { listAll, projectNamed } from "./tester"
 
@@ -16,16 +17,13 @@ export const answerOf = (page: Page, method: string, path: string) =>
 export const toasts = (page: Page) => page.getByRole("region", { name: "Notifications alt+T" })
 
 /**
- * A day `days` from today on the local clock, as the date inputs take it:
- * the wizard's and the Generate dialog's own day (`todayIso`), which the
- * browser reads in the runner's timezone — not the UTC day, which differs
- * past midnight east of Greenwich. Counted in calendar days, so a
- * daylight-saving change inside the span cannot land it a day short.
+ * A day `days` from today on the project's clock, Copenhagen's, as the date
+ * inputs take it: the Generate dialog's window starts from the project's day
+ * whatever the runner's clock says, and the two days differ for an hour or
+ * two every night. Counted in calendar days.
  */
 export function dayFromToday(days: number): string {
-  const day = new Date()
-  day.setDate(day.getDate() + days)
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+  return addDays(dayIn("Europe/Copenhagen"), days)
 }
 
 /** Opens Route Studio's schemes once every switched module the wizard reads has landed: its pickers offer nothing before. */

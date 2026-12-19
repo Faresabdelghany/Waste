@@ -39,7 +39,6 @@ import { AgreementCommandsSurface } from "./agreement-surfaces"
 import { ActivityCommandsSurface, LogActivitySurface } from "./activity-surfaces"
 import { ApplicationCommandsSurface } from "./application-surfaces"
 import { BookBulkySurface, BulkyBookingCommandsSurface } from "./bulky-surfaces"
-import { CredentialCommandsSurface, RegisterCredentialSurface } from "./site-visit-surfaces"
 import { AllocateSurface, AllocationCommandsSurface } from "./allocation-surfaces"
 import { DriverAbsenceSurface } from "./availability-surfaces"
 import { VehicleRowSurface } from "./compartment-surfaces"
@@ -223,9 +222,6 @@ export const COMMAND_SURFACES = surfacesOf({
   "route-studio.pickups": { primary: null, rowActions: PickupCommandsSurface },
   // O11 of #290: a bulky collection booked by its own dialog, its days read from the place's schedule; a booked one routed onto a route of its day or cancelled.
   "operate.bulky-bookings": { primary: BookBulkySurface, rowActions: BulkyBookingCommandsSurface },
-  // #393: the attendant's check-in is its own page, with the likely trades beside it; a visit is voided with why, never edited.
-  // #393: a plate or a card registered by its own dialog under its holder; its label and end edited, and blocked or unblocked, in its details.
-  "customers.site-access": { primary: RegisterCredentialSurface, rowActions: CredentialCommandsSurface },
   // M23 of #293: an inspection recorded by the module's form, its photos added and Close in its details; corrected by the generic Edit while open.
   "operate.inspections": { primary: "form", rowActions: InspectionSurface, genericEdit: inspectionOpen },
   // M23b of #293: proposals the run makes, Propose now the primary; approved or dismissed in their details.

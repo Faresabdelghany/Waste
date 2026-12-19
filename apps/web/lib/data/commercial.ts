@@ -73,12 +73,12 @@ export const PRODUCT_KIND_LABELS: Readonly<Record<ProductKind, string>> = {
   "additional-service": "Additional service",
 }
 
-export const UNIT_SUFFIX: Readonly<Record<ProductUnit, string>> = { pickup: "/pickup", month: "/mo", job: "/job", day: "/day", visit: "/visit", item: "/item", tonne: "/t", m3: "/m³" }
+export const UNIT_SUFFIX: Readonly<Record<ProductUnit, string>> = { pickup: "/pickup", month: "/mo", job: "/job", day: "/day", item: "/item", tonne: "/t", m3: "/m³" }
 
 /** A price row's customer-kind condition, as the prototype's Customer type read: a person is a household, an organisation is commercial. */
 export const CUSTOMER_KIND_LABELS: Readonly<Record<CustomerKind, string>> = { person: "Person", organisation: "Organisation" }
 
-export const EVENT_KIND_LABELS: Readonly<Record<BillableEventKind, string>> = { pickup: "Pickup", ticket: "Ticket", manual: "Manual", reversal: "Reversal", subscription: "Recurring charge", job: "Work order", hire: "Hire", "pickup-exception": "Pickup exception", visit: "Recycling-centre visit", weight: "Weight charge", "scale-ticket": "Scale ticket", "reminder-fee": "Reminder fee" }
+export const EVENT_KIND_LABELS: Readonly<Record<BillableEventKind, string>> = { pickup: "Pickup", ticket: "Ticket", manual: "Manual", reversal: "Reversal", subscription: "Recurring charge", job: "Work order", hire: "Hire", "pickup-exception": "Pickup exception", weight: "Weight charge", "scale-ticket": "Scale ticket", "reminder-fee": "Reminder fee" }
 
 export const BLOCK_REASON_LABELS: Readonly<Record<BlockReason, string>> = {
   "no-subscription": "No subscription",
@@ -90,7 +90,7 @@ export const BLOCK_REASON_LABELS: Readonly<Record<BlockReason, string>> = {
   "amount-too-large": "Amount too large",
 }
 
-export const CANCEL_REASON_LABELS: Readonly<Record<CancelReason, string>> = { "pickup-corrected": "Pickup corrected", "visit-voided": "Visit voided", "weight-revised": "Weight revised", "scale-ticket-voided": "Scale ticket voided", duplicate: "Duplicate", "not-delivered": "Not delivered", other: "Other" }
+export const CANCEL_REASON_LABELS: Readonly<Record<CancelReason, string>> = { "pickup-corrected": "Pickup corrected", "weight-revised": "Weight revised", "scale-ticket-voided": "Scale ticket voided", duplicate: "Duplicate", "not-delivered": "Not delivered", other: "Other" }
 
 export const CREDIT_REASON_LABELS: Readonly<Record<CreditReason, string>> = {
   "service-not-delivered": "Service not delivered",
@@ -122,8 +122,8 @@ export const optionsOf = <Token extends string>(tokens: readonly Token[], labels
 export const PRODUCT_KIND_OPTIONS = optionsOf(PRODUCT_KINDS, PRODUCT_KIND_LABELS)
 export const PRODUCT_UNIT_OPTIONS = PRODUCT_UNITS.map((value) => ({ value, label: `Per ${value}` }))
 export const CUSTOMER_KIND_OPTIONS = optionsOf(CUSTOMER_KINDS, CUSTOMER_KIND_LABELS)
-/** The consumer's reasons, never a person's to give: a corrected pickup, a voided visit (M4 of #293), a weight no longer approved (O28 of #290), a voided scale ticket (M16b of #293). */
-const CONSUMER_CANCEL_REASONS = ["pickup-corrected", "visit-voided", "weight-revised", "scale-ticket-voided"] as const satisfies readonly CancelReason[]
+/** The consumer's reasons, never a person's to give: a corrected pickup, a weight no longer approved (O28 of #290), a voided scale ticket (M16b of #293). */
+const CONSUMER_CANCEL_REASONS = ["pickup-corrected", "weight-revised", "scale-ticket-voided"] as const satisfies readonly CancelReason[]
 export const OFFICE_CANCEL_REASONS = CANCEL_REASONS.filter((reason): reason is Exclude<CancelReason, (typeof CONSUMER_CANCEL_REASONS)[number]> => !(CONSUMER_CANCEL_REASONS as readonly CancelReason[]).includes(reason))
 export const CREDIT_REASON_OPTIONS = optionsOf(CREDIT_REASONS, CREDIT_REASON_LABELS)
 export { BILLABLE_EVENT_KINDS, BLOCK_REASONS }

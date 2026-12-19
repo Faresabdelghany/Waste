@@ -11,9 +11,8 @@
 //                 the work is. An account of the Driver role lands on the
 //                 driver's app even before a Driver names its Login, where
 //                 the app says why there is nothing to drive, never on an
-//                 office page it views nothing of. A Site attendant (#393) lands on the
-//                 recycling centre's check-in, after those two: the seeded
-//                 role's key. The office lands on operations where its role
+//                 office page it views nothing of. The office lands on
+//                 operations where its role
 //                 views anything there, else on the sidebar's first page it
 //                 views anything on that is not the Dashboard — a page of
 //                 reports is no place to start work, so it is the landing
@@ -22,8 +21,7 @@
 //                 nothing at all. `/driver` is
 //                 the Driver App (#145, components/waste/driver/),
 //                 `/service-provider-workspace` the provider's restricted
-//                 shell, `/check-in` the attendant's phone-first page
-//                 (components/waste/check-in/);
+//                 shell;
 //   the gate    — with the adapter on, every page but /login and the public
 //                 pages under /p/ (ADR-0010: a published project's, for
 //                 anyone, no account) needs a session:
@@ -58,8 +56,6 @@ export const PUBLIC_PATH_PREFIX = "/p/"
 /** Whether a path is one of the public pages, which need no session: a published project's, and the portal's sign-in (#382). */
 export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || pathname === PORTAL_SIGN_IN_PATH
 
-/** The seeded role whose accounts land on the check-in. */
-export const SITE_ATTENDANT_ROLE: SystemRoleKey = "site-attendant"
 
 export const OFFICE_LANDING = "/operate"
 
@@ -92,19 +88,17 @@ export const DRIVER_ROLE: SystemRoleKey = "driver"
  * Where a signed-in person lands when they were going nowhere in particular:
  * a driver on the Driver App, then a Service Provider's account on its
  * workspace, then an account of the Driver role on the Driver App too,
- * then a Site attendant on the check-in, then the office on
+ * then the office on
  * operations where its role views anything there, else on the sidebar's
  * first page it views anything on, the Dashboard last of them, else on
  * operations, whose page says it may view nothing. A body with no `driver`, no `serviceProvider` or no `role`
- * at all — an API from before it — is no driver's, no provider's and no
- * attendant's, and one with no grants lands the office on operations: `/me`
+ * at all — an API from before it — is no driver's and no provider's, and one with no grants lands the office on operations: `/me`
  * is read as a type and not checked, so the facts are read defensively.
  */
 export function landingOf(me: LandingFacts): string {
   if (me.driver?.id !== undefined) return "/driver"
   if (me.serviceProvider?.id !== undefined) return PROVIDER_WORKSPACE_PATH
   if (me.role?.key === DRIVER_ROLE) return "/driver"
-  if (me.role?.key === SITE_ATTENDANT_ROLE) return "/check-in"
   const grants = me.role?.grants
   if (grants === undefined) return OFFICE_LANDING
   const viewed = viewedModules(grants)
