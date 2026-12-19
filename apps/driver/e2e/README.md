@@ -18,7 +18,7 @@ Two suites drive the native Driver App against the local stack, the API and the 
    export E2E_SUPABASE_ANON_KEY=<ANON_KEY from `supabase status -o env`>
    ```
 
-`prepare.ts` readies the day: it signs in as the seeded administrator, cancels a route an earlier run left open for the seeded driver (Mads Jensen), generates the seeded scheme and dispatches one of its routes to him for today — the API e2e suite's `dispatchedRouteFor`, without a browser. Each run uses up one planned route; when none is left it says so, and the stack is reset (`pnpm db:stop --no-backup`, `pnpm stack:start`).
+`prepare.ts` readies the day: it signs in as the seeded administrator, cancels a route an earlier run left open for the seeded driver (Mads Jensen), generates the seeded scheme and dispatches one of its routes to him for today — the API e2e suite's `dispatchedRouteFor`, without a browser. Each run uses up one planned route of the next 28 days, and the emulator flows two; when none is left it says so, and either the window is lengthened (`E2E_WINDOW_DAYS=56`) or the stack is reset (`pnpm db:stop --no-backup`, `pnpm stack:start`).
 
 ## The live test
 
@@ -53,4 +53,8 @@ They need JDK 17, the Android SDK with an emulator image, and Maestro on the `PA
    pnpm --filter @waste/driver test:emulator
    ```
 
-`run.ts` readies the route, opens the emulator's way to the API and Auth (`adb reverse`), and runs the flows in order. Between the second and the third it closes that way, so the flow in between runs with no signal: the taps wait on the phone, the app is stopped and opened again on its kept copy, and the last flow sends them. At the end it reads the route back as the office does: its status, each stop's outcome, and the track the phone recorded.
+`run.ts` readies the route, opens the emulator's way to the API and Auth (`adb reverse`), and runs the flows in order. Between the second and the third it closes that way, so the flow in between runs with no signal: the taps wait on the phone, the app is stopped and opened again on its kept copy, and the third flow sends them. Then it reads the route back as the office does: its status, each stop's outcome, and the track the phone recorded.
+
+The last three flows are everything the first three leave out. `04-account` is the sign-in's refusals, a login that drives nothing, the session outliving the app, and the password changed and changed back; `run.ts` puts the password back whatever happens, so a run that stops half way does not lock the next one out. `05-proof-and-exceptions` and `06-route-and-office` run on a second route `run.ts` dispatches: a trailer at the start, pause and resume, the scan's three answers, the fill, a drawn signature, a failure, the two kinds of problem, a weighed unload and a refused one, the thread with the office in both directions, and the end with stops still to do. Each is then read where the office looks for it: the proofs and the stored signature, the tickets, the unloads, the thread.
+
+Two things a flow cannot reach are checked by hand on the emulator when the code around them changes. A photo is taken with the phone's own camera app, whose buttons are the image's and not ours (build with `EXPO_PUBLIC_DRIVER_STOP_PHOTOS=true` to have the button on every stop). The camera reads a code only when there is one to see: start the emulator with `-camera-back virtualscene` and name a QR code's image as the wall poster in the SDK's `emulator/resources/Toren1BD.posters`. `adb exec-out screencap` shows that preview black; the emulator's own `adb emu screenrecord screenshot <dir>` shows what is on the display.

@@ -4,6 +4,7 @@
 // text is; and a phone whose token ran out with no signal, which reads as a
 // server out of reach until a refresh lands.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native"
+import { Keyboard } from "react-native"
 
 import type { RouteMessage } from "@waste/contracts/route-messages"
 import { mintMessageId } from "@waste/driver-app/route-messages"
@@ -120,7 +121,8 @@ describe("a route's messages", () => {
     expect(screen.getByPlaceholderText("Write to the office")).toBeOnTheScreen()
   })
 
-  test("sends the trimmed text under an id minted on the phone, clears the box and reads the thread again", async () => {
+  test("sends the trimmed text under an id minted on the phone, clears the box, lets the keyboard go and reads the thread again", async () => {
+    const dismissed = jest.spyOn(Keyboard, "dismiss")
     const device = testPhone()
     device.door.always(`GET ${THREAD}`, () => json([]))
     device.door.always(`POST ${THREAD}`, ({ body }) => json(message(9, { author: "driver", body: (body as { body: string }).body }), 201))
@@ -132,7 +134,9 @@ describe("a route's messages", () => {
     expect(await screen.findByText("Gate is locked")).toBeOnTheScreen()
     expect(sends(device)).toEqual([{ id: idAt(NOW), body: "Gate is locked" }])
     expect(box()).toHaveDisplayValue("")
+    expect(dismissed).toHaveBeenCalledTimes(1)
     expect(reads(device)).toBe(2)
+    dismissed.mockRestore()
   })
 
   test("a send refused says so and keeps the text; tried again it is the same message, and changed it is a new one", async () => {
