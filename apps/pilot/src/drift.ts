@@ -1,5 +1,5 @@
 // Whether the Pilot's web and its API run the same commit (#791). The web is
-// Vercel's build of main, deployed on every push; the API is Suga's build of
+// Vercel's build of main, deployed on a push that affects it; the API is Suga's build of
 // the deploy branch, moved only by a release (release.ts). On 2026-12-13
 // Vercel's build of one commit failed and the web stayed a commit behind the
 // API and the database for hours, unnoticed. .github/workflows/pilot-drift.yml
@@ -10,7 +10,11 @@
 //
 // Two commits that differ only where CI does not run (ci.yml's paths-ignore:
 // documentation and handoff notes) are the same build, since such a push
-// starts no CI and so no release while Vercel still deploys it. While CI or a
+// starts no CI and so no release while Vercel still deploys it. Nor is a web
+// behind the API by changes the web is not built from (a migration, the API,
+// the worker): Vercel skips that build as not affected, and the web it leaves
+// up is the web main would build. Only the web may be behind so; an API behind
+// by the same files is a release that never came. While CI or a
 // release is under way on main, a difference is that release's to settle and
 // the post-release run judges it, so the check stands aside. Otherwise a
 // difference is watched for DRIFT_TIMEOUT_MS, longer than a deploy takes, and
@@ -24,6 +28,9 @@ export const DRIFT_INTERVAL_MS = 30_000
 
 /** What CI's paths-ignore leaves out (.github/workflows/ci.yml): a change touching only these starts no run, and so no release. */
 export const UNRELEASED_PATHS = [/^docs\//, /\.md$/, /^\.remember\//]
+
+/** What the web is not built from, so Vercel may skip a push touching only these: every workspace package outside the web's own dependencies (drift.test.ts holds the list to them), the Supabase project and the workflows. A path not named here, the lockfile included, counts as the web's. */
+export const NOT_THE_WEBS_PATHS = [/^apps\/(api|driver|pilot|site|worker)\//, /^packages\/(db|documents|process|routing|server)\//, /^supabase\//, /^\.github\//]
 
 /** The workflows whose run on main may move either side: CI, and the release after it. */
 export const RELEASING_WORKFLOWS = ["ci.yml", "pilot-database.yml"]
@@ -88,29 +95,45 @@ export async function readCommits(webUrl: string): Promise<Commits> {
 
 export type Judgement = { same: true; line: string } | { same: false; line: string }
 
+const within = (file: string, paths: readonly RegExp[]): boolean => paths.some((path) => path.test(file))
+
 /** Whether every file in a change lies where no release follows it. */
-export const onlyUnreleased = (files: readonly string[]): boolean => files.every((file) => UNRELEASED_PATHS.some((path) => path.test(file)))
+export const onlyUnreleased = (files: readonly string[]): boolean => files.every((file) => within(file, UNRELEASED_PATHS))
 
-type Compare = { status: string; files?: { filename: string }[] }
+/** Whether no file in a change is one the web is built from. */
+export const noneTheWebs = (files: readonly string[]): boolean => files.every((file) => within(file, NOT_THE_WEBS_PATHS) || within(file, UNRELEASED_PATHS))
 
-/** The files between two commits of main, in whichever order one follows the other; null where they diverged or the list is cut. */
-export async function filesBetween(repo: Repository, a: string, b: string): Promise<string[] | null> {
+type Compare = { status: string; files?: { filename: string; previous_filename?: string }[] }
+
+/** What lies between two commits of main: the files, a moved one under both its names, and the commit that follows the other. */
+export type Difference = { files: string[]; newer: string }
+export type Between = (a: string, b: string) => Promise<Difference | null>
+
+/** The difference between two commits of main, in whichever order one follows the other; null where they diverged or the list is cut. */
+export async function differenceBetween(repo: Pick<Repository, "read">, a: string, b: string): Promise<Difference | null> {
+  let newer = b
   let compare = await repo.read<Compare>(`/compare/${a}...${b}`, `comparing ${a} with ${b}`)
-  if (compare.status === "behind") compare = await repo.read<Compare>(`/compare/${b}...${a}`, `comparing ${b} with ${a}`)
-  if (compare.status === "identical") return []
+  if (compare.status === "behind") {
+    newer = a
+    compare = await repo.read<Compare>(`/compare/${b}...${a}`, `comparing ${b} with ${a}`)
+  }
+  if (compare.status === "identical") return { files: [], newer }
   if (compare.status !== "ahead" || compare.files === undefined || compare.files.length >= 300) return null
-  return compare.files.map((file) => file.filename)
+  return { files: compare.files.flatMap((file) => (file.previous_filename === undefined ? [file.filename] : [file.previous_filename, file.filename])), newer }
 }
 
-export async function judge(commits: Commits, between: (a: string, b: string) => Promise<string[] | null>): Promise<Judgement> {
+export async function judge(commits: Commits, between: Between): Promise<Judgement> {
   const { web, api } = commits
   if ("problem" in web || "problem" in api) {
     const said = (side: string, r: Reading) => ("problem" in r ? `${side}: ${r.problem}` : `${side} ${r.commit}`)
     return { same: false, line: `cannot compare: ${said("web", web)}; ${said("API", api)}` }
   }
   if (web.commit === api.commit) return { same: true, line: `web and API both run ${web.commit}` }
-  const files = await between(api.commit, web.commit)
-  if (files !== null && onlyUnreleased(files)) return { same: true, line: `web runs ${web.commit} and API ${api.commit}, which differ only in documentation` }
+  const difference = await between(api.commit, web.commit)
+  if (difference !== null && onlyUnreleased(difference.files)) return { same: true, line: `web runs ${web.commit} and API ${api.commit}, which differ only in documentation` }
+  if (difference !== null && difference.newer === api.commit && noneTheWebs(difference.files)) {
+    return { same: true, line: `web runs ${web.commit}, behind API ${api.commit} only by changes the web is not built from` }
+  }
   return { same: false, line: `web runs ${web.commit} but API runs ${api.commit}` }
 }
 
@@ -128,7 +151,7 @@ export async function releaseUnderWay(repo: Repository): Promise<string | null> 
 
 export type WatchOptions = {
   read: () => Promise<Commits>
-  between: (a: string, b: string) => Promise<string[] | null>
+  between: Between
   underWay: () => Promise<string | null>
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -172,7 +195,7 @@ if (process.argv[1] !== undefined && import.meta.url === new URL(`file://${proce
   if (webUrl === "") throw new Error("PILOT_WEB_URL is not set")
   const repo = gitHubRepository({ repository: process.env.GITHUB_REPOSITORY ?? "", token: process.env.GITHUB_TOKEN ?? "", apiUrl: process.env.GITHUB_API_URL })
   try {
-    const outcome = await watchDrift({ read: () => readCommits(webUrl), between: (a, b) => filesBetween(repo, a, b), underWay: () => releaseUnderWay(repo) })
+    const outcome = await watchDrift({ read: () => readCommits(webUrl), between: (a, b) => differenceBetween(repo, a, b), underWay: () => releaseUnderWay(repo) })
     if (outcome.verdict === "standing-aside") console.log(`::notice title=Pilot drift::${outcome.line}`)
   } catch (error) {
     console.log(`::error title=Pilot drift::${error instanceof Error ? error.message : String(error)}`)

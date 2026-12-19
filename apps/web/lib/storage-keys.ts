@@ -57,11 +57,11 @@ export const CHECK_IN_SITE_STORAGE_KEY = "waste.check-in.site.v1"
 /** That this phone's driver dismissed the Driver App's install hint on its start screen (#145, components/waste/driver/driver-install-hint.tsx), as `true`. Never carried a legacy name. */
 export const DRIVER_INSTALL_HINT_STORAGE_KEY = "waste.driver.install-hint.v1"
 
-/** The Driver App's Command Queue, an IndexedDB database with two stores, the installation id and the queue (Issue #145, lib/driver/command-queue.ts). Never carried a legacy name. */
-export const DRIVER_COMMAND_QUEUE_DATABASE = "waste.driver-command-queue"
+/** The Driver App's Command Queue, an IndexedDB database with two stores, the installation id and the queue (Issue #145, @waste/driver-app/command-queue, which names it). Never carried a legacy name. */
+export { COMMAND_QUEUE_DATABASE as DRIVER_COMMAND_QUEUE_DATABASE } from "@waste/driver-app/command-queue"
 
-/** The Driver App's display cache (O25 of #290): the door's last answers per login, an IndexedDB database with one store (lib/driver/read-snapshot.ts). Never carried a legacy name. */
-export const DRIVER_READ_SNAPSHOT_DATABASE = "waste.driver-read-snapshot"
+/** The Driver App's display cache (O25 of #290): the door's last answers per login, an IndexedDB database with one store (@waste/driver-app/read-snapshot, which names it). Never carried a legacy name. */
+export { READ_SNAPSHOT_DATABASE as DRIVER_READ_SNAPSHOT_DATABASE } from "@waste/driver-app/read-snapshot"
 
 /** The project the office's sidebar switcher narrows the lists to, as `{ userId, projectId }` per login (lib/data/project-choice.ts); none kept is every project. Never carried a legacy name. */
 export const PROJECT_CHOICE_STORAGE_KEY = "waste.project-choice.v1"

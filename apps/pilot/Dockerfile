@@ -50,17 +50,21 @@ RUN npm install --global "pnpm@$(node -p "require('./package.json').packageManag
 # lockfile changes, not when source does. This package's dependencies are
 # esbuild and tsx, the bundle step's, which is why they are dependencies and
 # not devDependencies: --prod installs them here, and nothing of this package
-# but its bundle reaches the runtime stage.
-COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+# but its bundle reaches the runtime stage. The pnpmfile is part of the
+# lockfile's bargain too: the lockfile carries its checksum.
+COPY pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 COPY apps/api/package.json apps/api/
+COPY apps/driver/package.json apps/driver/
 COPY apps/pilot/package.json apps/pilot/
 COPY apps/site/package.json apps/site/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
+COPY packages/client/package.json packages/client/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY packages/documents/package.json packages/documents/
 COPY packages/domain/package.json packages/domain/
+COPY packages/driver-app/package.json packages/driver-app/
 COPY packages/fixtures/package.json packages/fixtures/
 COPY packages/process/package.json packages/process/
 COPY packages/routing/package.json packages/routing/

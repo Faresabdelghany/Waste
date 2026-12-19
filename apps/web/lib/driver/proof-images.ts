@@ -13,11 +13,10 @@
 // app-version.ts reads its own.
 import { PROOF_OBJECT_MAX_BYTES } from "@waste/domain/storage-objects"
 
-import type { ProofBytes } from "./commands"
+import type { ProofBytes } from "@waste/driver-app/commands"
+import { fitWithin, PHOTO_MAX_EDGE, PHOTO_QUALITIES } from "@waste/driver-app/proof-rules"
 
-export const PHOTO_MAX_EDGE = 1600
-
-const PHOTO_QUALITIES = [0.8, 0.6, 0.4] as const
+export { fitWithin, PHOTO_MAX_EDGE }
 
 type Env = Readonly<Record<string, string | undefined>>
 
@@ -27,11 +26,6 @@ export function stopPhotosOf(env: Env): boolean {
 
 /** Whether any stop offers a photo of its own, not only with an exception. */
 export const STOP_PHOTOS: boolean = stopPhotosOf({ NEXT_PUBLIC_DRIVER_STOP_PHOTOS: process.env.NEXT_PUBLIC_DRIVER_STOP_PHOTOS })
-
-export function fitWithin(width: number, height: number, maxEdge: number): { width: number; height: number } {
-  const scale = Math.min(1, maxEdge / Math.max(width, height))
-  return { width: Math.round(width * scale), height: Math.round(height * scale) }
-}
 
 const encoded = (canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> =>
   new Promise((resolve, reject) => {

@@ -9,8 +9,8 @@ import { statusToneClasses } from "@/components/ui/status-badge"
 import { useDriverAppState } from "@/components/waste/driver/driver-app-provider"
 import type { RouteProgress } from "@waste/contracts/routes"
 import { count } from "@waste/domain/text"
-import type { Rejection } from "@/lib/driver/driver-app"
-import { keptNotice, tapConfirmation, type ConfirmedTap } from "@/lib/driver/route-view"
+import type { Rejection } from "@waste/driver-app/driver-app"
+import { keptNotice, tapConfirmation, type ConfirmedTap } from "@waste/driver-app/route-view"
 
 /** A problem reported or an unload recorded, confirmed: saved on the phone while it waits, then done once the server has it (`tapConfirmation`); a rejection says its own sentence instead. */
 export function TapConfirmation({ tap, onDismiss }: { tap: ConfirmedTap | null; onDismiss: () => void }) {

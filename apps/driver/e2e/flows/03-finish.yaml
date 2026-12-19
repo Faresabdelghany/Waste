@@ -1,0 +1,27 @@
+# The signal is back: the two waiting taps are sent, an unload is recorded at
+# the station, the route is ended and the driver signs out.
+appId: ${APP_ID}
+---
+- tapOn: "Retry"
+- extendedWaitUntil: { notVisible: "Can't reach the server · 2 actions waiting", timeout: 30000 }
+- tapOn: "Continue route"
+- extendedWaitUntil: { visible: "Stop 1", timeout: 30000 }
+
+- tapOn: { text: "Record unload", index: 0 }
+- assertVisible: "Record an unload"
+- tapOn: "Pick the station"
+- tapOn: "ARC Amager"
+- tapOn: "Net kg"
+- inputText: "1840"
+- tapOn: { text: "Record unload", rightOf: "Cancel" }
+- extendedWaitUntil: { visible: "End route", timeout: 30000 }
+
+- tapOn: "End route"
+- assertVisible: "End this route?"
+- tapOn: { text: "End route", rightOf: "Not yet" }
+- extendedWaitUntil: { visible: "Completed", timeout: 30000 }
+
+- tapOn: "Your routes"
+- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Sign in to drive", timeout: 30000 }

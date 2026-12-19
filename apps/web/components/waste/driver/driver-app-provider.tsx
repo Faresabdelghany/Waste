@@ -26,9 +26,9 @@ import { installPromptOfThisTab } from "@/components/waste/driver/driver-install
 import { whoOf } from "@/lib/api/session"
 import { registerShell, SHELL_ENABLED } from "@/lib/driver/app-shell"
 import { APP_VERSION } from "@/lib/driver/app-version"
-import { openCommandQueue } from "@/lib/driver/command-queue"
-import { createDriverApp, type DriverAppController, type DriverAppState } from "@/lib/driver/driver-app"
-import { openReadSnapshot } from "@/lib/driver/read-snapshot"
+import { openCommandQueue } from "@waste/driver-app/command-queue"
+import { createDriverApp, type DriverAppController, type DriverAppState } from "@waste/driver-app/driver-app"
+import { openReadSnapshot } from "@waste/driver-app/read-snapshot"
 
 const DriverAppContext = createContext<DriverAppController | null>(null)
 

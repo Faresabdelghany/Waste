@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApiSession } from "@/components/platform/api-session-store"
 import { useDriverApp, useDriverAppState } from "@/components/waste/driver/driver-app-provider"
 import { SIGN_IN_PATH } from "@/lib/api/landing"
-import { unreachableBanner } from "@/lib/driver/route-view"
+import { unreachableBanner } from "@waste/driver-app/route-view"
 
 export function DriverFrame({ children }: { children: ReactNode }) {
   const { apiConfigured, session, signOut } = useApiSession()
