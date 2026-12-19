@@ -6,7 +6,6 @@
 // tests hold for every pair.
 import type { RouteDeps } from "./deps"
 import type { Routes } from "./operation"
-import { accessCredentialRoutes } from "./routes/access-credentials"
 import { addressRoutes } from "./routes/addresses"
 import { agreementRoutes } from "./routes/agreements"
 import { apiClientRoutes } from "./routes/api-clients"
@@ -88,7 +87,6 @@ import { serviceProviderPriceRoutes } from "./routes/service-provider-prices"
 import { serviceProviderRoutes } from "./routes/service-providers"
 import { settlementRoutes } from "./routes/settlements"
 import { sharedCollectionPointRoutes } from "./routes/shared-collection-points"
-import { siteVisitRoutes } from "./routes/site-visits"
 import { stockBalanceRoutes } from "./routes/stock-balances"
 import { stopMoveRoutes } from "./routes/stop-moves"
 import { subscriptionMoveRoutes } from "./routes/subscription-moves"
@@ -106,7 +104,6 @@ import { vehicleAllocationRoutes } from "./routes/vehicle-allocations"
 import { vehicleTypeRoutes } from "./routes/vehicle-types"
 import { vehicleRoutes } from "./routes/vehicles"
 import { fleetOptionRoutes } from "./routes/fleet-options"
-import { visitRuleRoutes } from "./routes/visit-rules"
 import { warehouseRoutes } from "./routes/warehouses"
 import { weighbridgeRoutes } from "./routes/weighbridge"
 import { weightControlRoutes } from "./routes/weight-control"
@@ -195,9 +192,6 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   pickupExceptionRoutes,
   bulkyScheduleRoutes,
   bulkyBookingRoutes,
-  accessCredentialRoutes,
-  siteVisitRoutes,
-  visitRuleRoutes,
   fieldInspectionRoutes,
   rightSizingRoutes,
   publicRoutes,

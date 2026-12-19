@@ -44,13 +44,6 @@
 // a cancellation by the reading it stamps. The driver's `pickup-failed` and
 // `pickup-skipped` are read for the exception alone.
 //
-// A Site Visit's two events (#393, M4 of #293) are Finance's since M4a: a
-// `site-visit-recorded` of an admitted visit is a `visit` event at the step
-// its Visit Rule charges, priced through `priceDraft` on its day and
-// idempotent by the source event like any other, and a `site-visit-voided`
-// cancels the visit's live charge, or reverses it once invoiced. Each begins
-// with the visit's own row lock, as a pickup's events do with the pickup's.
-//
 // An Unload's weight review (O28 of #290, C32 of #291) may charge every stop
 // the Unload carried, so its records are keyed by the event and the stop
 // (`billable_event_weight_charge_idx`), and its facts are read under the
@@ -72,19 +65,16 @@
 // relay's defaults on its queues at every start.
 import type { Tx } from "@waste/db/client"
 import { cancelLiveEvent, eventBySource, ONE_REVERSAL_PER_EVENT, ONE_ROW_PER_SOURCE_EVENT, ONE_WEIGHT_CHARGE_PER_STOP, recordBillableEvent, reversalOfEvent, weightChargeBySource } from "@waste/db/commands/billable-writes"
-import { lockRow } from "@waste/db/commands/shared"
 import { ONE_SCALE_TICKET_CHARGE_PER_LINE, scaleTicketChargeOf } from "@waste/db/commands/window-prices"
-import { siteVisit } from "@waste/db/schema/site-visits"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 import { newId } from "@waste/db/ids"
 import { withCompany } from "@waste/db/tenant"
 import { billableActionsFor, FINANCE_EVENT_KINDS, type BillableAction, type FinanceEventKind } from "@waste/domain/finance/from-event"
 import { eventOf, type EventReading } from "@waste/db/shapes/billable-events"
-import { visitById } from "@waste/db/shapes/site-visits"
 
 import { defineOutboxConsumer, payloadOf, type RelayedEvent } from "../runtime/outbox"
 import type { JobContext } from "../runtime/definition"
-import { pickupFacts, pickupRow, scaleTicketFacts, ticketFacts, ticketRow, visitFacts, weightFacts } from "./facts"
+import { pickupFacts, pickupRow, scaleTicketFacts, ticketFacts, ticketRow, weightFacts } from "./facts"
 
 export type Done = { did: "recorded" | "cancelled" | "reversed" | "nothing" | "replayed"; billableEventId: string | null }
 
@@ -113,15 +103,6 @@ async function factsOf(tx: Tx, event: RelayedEvent<FinanceEventKind>) {
       const found = await ticketRow(tx, event.companyId, answered.id)
       if (found === undefined) throw new Error(`ticket-completed ${event.id} names ticket ${answered.id}, which is not in company ${event.companyId}`)
       return { facts: await ticketFacts(tx, event.companyId, answered.id, found), live: [] }
-    }
-    case "site-visit-recorded":
-    case "site-visit-voided": {
-      const answered = payloadOf(event)
-      // The visit's row lock first: its recording and its void, on two queues, take turns, and the second reads the first's charge.
-      await lockRow(tx, siteVisit, { companyId: event.companyId, id: answered.id })
-      const found = await visitById(tx, event.companyId, answered.id)
-      if (found === undefined) throw new Error(`${event.kind} ${event.id} names site visit ${answered.id}, which is not in company ${event.companyId}`)
-      return await visitFacts(tx, event.companyId, event.kind, found)
     }
     case "weight-reviewed": {
       const review = payloadOf(event)
@@ -193,7 +174,7 @@ export const recordBillableEvents = defineOutboxConsumer({
   name: "finance",
   kinds: FINANCE_EVENT_KINDS,
   description:
-    "Records a Billable Event from each pickup-completed, pickup-corrected and ticket-completed the relay publishes, a Pickup Exception's charge from a pickup's completion, failure, skip or correction, a recycling-centre visit's charge from site-visit-recorded, a stop's share of an approved Unload's weight under a product sold by the tonne from weight-reviewed, and each line of an account's completed Scale Ticket from scale-ticket-completed, or cancels or reverses a pickup's live charges on a correction, a visit's on site-visit-voided an Unload's weight charges on a review that takes the approval back, and a Scale Ticket's on scale-ticket-voided; one row of a kind per outbox event however often it is delivered.",
+    "Records a Billable Event from each pickup-completed, pickup-corrected and ticket-completed the relay publishes, a Pickup Exception's charge from a pickup's completion, failure, skip or correction, a stop's share of an approved Unload's weight under a product sold by the tonne from weight-reviewed, and each line of an account's completed Scale Ticket from scale-ticket-completed, or cancels or reverses a pickup's live charges on a correction, an Unload's weight charges on a review that takes the approval back, and a Scale Ticket's on scale-ticket-voided; one row of a kind per outbox event however often it is delivered.",
   queueOptions: RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS,
   handler: (event, context) => recordBillableEventFor(event, context),
 })

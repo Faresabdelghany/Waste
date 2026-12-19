@@ -24,14 +24,9 @@ describe("the landing", () => {
     assert.equal(landingOf(OFFICE), "/operate")
   })
 
-  test("a Site attendant lands on the check-in, after a driver and a provider; any other role's key on operations", () => {
-    const attendant = { role: { key: "site-attendant" } }
-    assert.equal(landingOf({ ...OFFICE, ...attendant }), "/check-in")
-    assert.equal(landingOf({ ...DRIVER, ...attendant }), "/driver")
-    assert.equal(landingOf({ ...PROVIDER, ...attendant }), "/service-provider-workspace")
+  test("no role's key but the Driver role's decides the landing", () => {
     assert.equal(landingOf({ ...OFFICE, role: { key: "dispatcher" } }), "/operate")
     assert.equal(landingOf({ ...OFFICE, role: { key: null } }), "/operate")
-    assert.equal(afterSignIn({ ...OFFICE, ...attendant }, null), "/check-in")
   })
 
   test("an office account lands where its role views something: on operations where it views anything there, else on the sidebar's first page it views, the Dashboard only when it views no other", () => {

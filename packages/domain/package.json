@@ -19,7 +19,6 @@
     "./imports/__tests__/*": null,
     "./routing/__tests__/*": null,
     "./audit/__tests__/*": null,
-    "./visits/__tests__/*": null,
     "./inspections/__tests__/*": null,
     "./service-providers/__tests__/*": null,
     "./messaging/__tests__/*": null,

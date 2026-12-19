@@ -207,7 +207,7 @@ export async function remindInvoice(
         quantity: 1,
         price: { priceListRowId: null, unitPriceMinor: feeMinor, netMinor: feeMinor, vatPercent: REMINDER_FEE_VAT_PERCENT, vatMinor: 0, currency: row.currency },
         blockReason: null,
-        links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null, reminderId },
+        links: { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId },
       },
       overrideReason: null,
       note: `Reminder ${due.position} of ${labelOf(row)}`,

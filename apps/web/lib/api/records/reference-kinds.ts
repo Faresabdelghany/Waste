@@ -44,7 +44,6 @@ export const MODULES_OF_PREFIX: Readonly<Record<string, readonly SwitchedModuleK
   application: ["customers.applications"],
   lead: ["customers.sales"],
   quotation: ["customers.sales"],
-  credential: ["customers.site-access"],
   asset: ["resources.containers"],
   sensor: ["resources.sensors"],
   bale: ["resources.bales"],

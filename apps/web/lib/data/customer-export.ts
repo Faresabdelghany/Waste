@@ -17,8 +17,6 @@ export const CUSTOMER_EXPORT_SECTIONS = [
   { key: "invoices", title: "Invoices and credit notes" },
   { key: "payments", title: "Payments" },
   { key: "tickets", title: "Tickets and their messages" },
-  { key: "accessCredentials", title: "Access credentials" },
-  { key: "siteVisits", title: "Recycling-centre visits" },
   { key: "bulkyBookings", title: "Bulky-waste bookings" },
   { key: "applications", title: "Applications" },
 ] as const

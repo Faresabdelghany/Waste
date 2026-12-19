@@ -24,9 +24,8 @@ const NOT_AVAILABLE = ["improve.autopilot", "improve.intelligence"]
 describe("what a person is offered to grant", () => {
   test("every module of the manifest an API read backs, never one marked not available yet, nor a key outside it", () => {
     for (const key of NOT_AVAILABLE) assert.equal(offersGrant(key), false, key)
-    // Placed `grant` (no page of their own), and still granted.
+    // Placed `grant` (no page of its own), and still granted.
     assert.equal(offersGrant("route-studio.live"), true)
-    assert.equal(offersGrant("operate.site-visits"), true)
     assert.equal(offersGrant("improve.imports"), true)
     assert.equal(offersGrant("improve.nope"), false)
     assert.deepEqual(MODULE_KEYS.filter((key) => !offersGrant(key)).sort(), NOT_AVAILABLE)
@@ -36,7 +35,7 @@ describe("what a person is offered to grant", () => {
 describe("the permission catalogue", () => {
   test("is a row for each module key a person is offered, once, under its workspace", () => {
     assert.deepEqual([...webKeys].sort(), MODULE_KEYS.filter(offersGrant).sort())
-    assert.ok(webKeys.includes("route-studio.live") && webKeys.includes("operate.site-visits"), "the grant-placed modules stay")
+    assert.ok(webKeys.includes("route-studio.live"), "the grant-placed module stays")
     for (const section of rolePermissionSections) {
       for (const item of section.items) assert.ok(item.key.startsWith(`${section.id}.`), item.key)
     }

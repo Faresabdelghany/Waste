@@ -74,21 +74,6 @@ describe("systemRoleGrantsOf", () => {
       ["service-provider-foreman", "commercial.settlements", "view"],
     ])
   })
-
-  // A rendering test (migrations/README.md): it lives until 0131 merges, and
-  // the pull request after that deletes it.
-  test(`${FOREMAN} is systemRoleGrantsOf of the two modules for the foreman, verbatim`, () => {
-    const file = readFileSync(path.join(MIGRATIONS_FOLDER, `${FOREMAN}.sql`), "utf8")
-    assert.equal(file.replace(/^--.*\n/gm, ""), `${systemRoleGrantsOf(FOREMAN_MODULES, ["service-provider-foreman"])}\n`)
-  })
-
-  // A rendering test (migrations/README.md): it lives until 0126 merges, and
-  // the pull request after that deletes it.
-  test(`${BACKFILL} is systemRoleGrantsOf of the eight modules, verbatim`, () => {
-    const file = readFileSync(path.join(MIGRATIONS_FOLDER, `${BACKFILL}.sql`), "utf8")
-    const statements = file.replace(/^--.*\n/gm, "")
-    assert.equal(statements, `${systemRoleGrantsOf(BACKFILLED)}\n`)
-  })
 })
 
 /** A fixed id of this file's: a company's nibble and a serial. */

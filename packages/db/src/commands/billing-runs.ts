@@ -141,11 +141,9 @@ import type { Tx } from "../client"
 import type { IdMinter } from "../ids"
 import { agreement } from "../schema/agreements"
 import { product } from "../schema/catalogue"
-import { customer, property } from "../schema/customers"
-import { dropOffPoint } from "../schema/drop-off-points"
+import { customer } from "../schema/customers"
 import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine } from "../schema/finance"
 import { company, project } from "../schema/organisation"
-import { siteVisit } from "../schema/site-visits"
 import { issueInvoice, type LineDraft } from "./invoice-writes"
 import { projectToday, type Scope } from "../query/project-clock"
 import { heldWhenCharged, holdsForReview } from "./billable-writes"
@@ -176,9 +174,6 @@ export type ReadyEvent = EventRow & {
   payerCustomerId: string
   productName: string
   invoiceName: string | null
-  /** A recycling-centre visit's (#393): the site's name, and the plate or the card as read, or the Property's name where the attendant found it by its address; null on every other kind. */
-  visitSite: string | null
-  visitIdentifier: string | null
   catchUp: boolean
 }
 
@@ -368,16 +363,10 @@ export async function selectBilling(tx: Tx, scope: Scope, period: BillingPeriod,
       payerCustomerId: agreement.payerCustomerId,
       productName: product.name,
       invoiceName: product.invoiceName,
-      visitSite: dropOffPoint.name,
-      visitIdentifier: sql<string | null>`coalesce(${siteVisit.identifierValue}, ${property.name})`,
     })
     .from(event)
     .innerJoin(agreement, and(eq(agreement.companyId, event.companyId), eq(agreement.id, event.agreementId)))
     .innerJoin(product, and(eq(product.companyId, event.companyId), eq(product.id, event.productId)))
-    // A visit's line names its site and its identifier (#393): 24.1 asks that the invoice list plate, date and site.
-    .leftJoin(siteVisit, and(eq(siteVisit.companyId, event.companyId), eq(siteVisit.id, event.visitId)))
-    .leftJoin(dropOffPoint, and(eq(dropOffPoint.companyId, siteVisit.companyId), eq(dropOffPoint.id, siteVisit.siteId)))
-    .leftJoin(property, and(eq(property.companyId, siteVisit.companyId), eq(property.id, siteVisit.propertyId)))
     .where(or(ready(tx, scope, period, event, { payers }), caughtUp))
     .orderBy(asc(agreement.number), asc(event.serviceDate), asc(product.name), asc(event.id))
   const events: ReadyEvent[] = (await (lock ? selected.for("update", { of: event }) : selected)).map((row) => ({ ...row, catchUp: catchingUp.has(row.id) }))
@@ -574,10 +563,9 @@ async function releasableInPeriod(tx: Tx, scope: Scope, period: BillingPeriod): 
 /** Whole kilograms as an invoice reads them: 8,240 kg. */
 const kilograms = (kg: number): string => `${String(kg).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} kg`
 
-/** A line's text: the product's invoice name (or its name) and the service date; a recycling-centre visit's, its site and its identifier after them (#393); a weight charge's, the kilograms it charged (O28 of #290); a recurring charge's, its charge period's first and last days and, where it charged fewer, how many of its days. */
+/** A line's text: the product's invoice name (or its name) and the service date; a weight charge's, the kilograms it charged (O28 of #290); a recurring charge's, its charge period's first and last days and, where it charged fewer, how many of its days. */
 function descriptionOf(event: ReadyEvent): string {
   const name = event.invoiceName ?? event.productName
-  if (event.visitSite !== null) return [name, event.serviceDate, event.visitSite, event.visitIdentifier].filter((part) => part !== null).join(" · ")
   if (event.weightKg !== null) return `${name} · ${event.serviceDate} · ${kilograms(event.weightKg)}`
   if (event.chargePeriodFrom === null || event.chargePeriodTo === null || event.chargedDays === null || event.periodDays === null) return `${name} · ${event.serviceDate}`
   const days = event.chargedDays === event.periodDays ? "" : ` · ${event.chargedDays} of ${event.periodDays} days`

@@ -38,7 +38,7 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"]
 
 /** The icons the nav draws a pane with, by name: components/settings maps each to its glyph. */
-export type SettingsPaneIcon = "bell" | "buildings" | "calendar-blank" | "calendar-check" | "couch" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "recycle" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
+export type SettingsPaneIcon = "bell" | "buildings" | "calendar-blank" | "calendar-check" | "couch" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
 
 /** The params of a pane's own address, besides `tab`, which a pane with tabs reads. */
 export type SettingsParam = "type" | "record" | "kind"
@@ -239,15 +239,6 @@ const PANES = [
     icon: "receipt",
     title: "Price lists",
     description: "Each project's tariff and the named lists an agreement is priced under. A list's code and currency are set once, since its rows are quoted in them; a list ends on its last day in force. Price Engine's Add price puts a row in one.",
-  },
-  {
-    id: "commercial-visit-rules",
-    reads: ["commercial.products"],
-    section: "commercial",
-    label: "Recycling-centre charges",
-    icon: "recycle",
-    title: "Recycling-centre charges",
-    description: "How a project's recycling-centre visits are charged: a household's free visits a year and the price of each after them, the fractions brought free, and a business's visit.",
   },
   {
     id: "pickup-exception-charges",

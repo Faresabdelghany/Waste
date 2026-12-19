@@ -142,7 +142,6 @@ export async function mintRecurringCharges(tx: Tx, scope: Scope, period: Billing
       ticketId: null,
       reversesEventId: null,
       evidenceProofId: null,
-      visitId: null,
       unloadId: null,
       scaleTicketLineId: null, reminderId: null,
       weightKg: null,
