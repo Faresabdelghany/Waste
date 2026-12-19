@@ -2,9 +2,10 @@
 // the screens' own tests read them: by role and by name.
 import { fireEvent, render, screen } from "@testing-library/react-native"
 import { useState } from "react"
+import { ScrollView } from "react-native"
 import { Warning } from "phosphor-react-native"
 
-import { Badge, Button, CheckRow, Field, Notice, Select, Sheet, Txt } from "../kit"
+import { Badge, Button, CheckRow, Field, Notice, Screen, Select, Sheet, Txt, useScreenEnd } from "../kit"
 
 describe("Button", () => {
   test("is a button by its label, and tells its press", async () => {
@@ -134,5 +135,37 @@ describe("CheckRow and Badge", () => {
     await fireEvent.press(box)
     expect(screen.getByRole("checkbox", { name: "The container is damaged" })).toBeChecked()
     expect(screen.getByText("Active")).toBeOnTheScreen()
+  })
+})
+
+describe("Screen", () => {
+  function Composer() {
+    const holdEnd = useScreenEnd()
+    return <Field label="Message to the office" value="" onChangeText={() => undefined} onFocus={() => holdEnd(true)} onBlur={() => holdEnd(false)} />
+  }
+  const laidOut = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height } } })
+
+  test("brings its end back as the keyboard takes its room for the last field, and leaves the page alone as the room returns", async () => {
+    const toEnd = jest.spyOn(ScrollView.prototype, "scrollToEnd").mockImplementation(() => undefined)
+    await render(
+      <Screen>
+        <Composer />
+      </Screen>,
+    )
+    // A layout told at the field is taken by the first part above it that listens for one: the screen's scroll.
+    const field = screen.getByLabelText("Message to the office")
+    await fireEvent(field, "layout", laidOut(800))
+    await fireEvent(field, "focus")
+    await fireEvent(field, "layout", laidOut(500))
+    expect(toEnd).toHaveBeenCalledTimes(1)
+
+    // The keyboard is put away and the field keeps the focus: the driver has scrolled on, and stays there.
+    await fireEvent(field, "layout", laidOut(800))
+    expect(toEnd).toHaveBeenCalledTimes(1)
+
+    await fireEvent(field, "blur")
+    await fireEvent(field, "layout", laidOut(500))
+    expect(toEnd).toHaveBeenCalledTimes(1)
+    toEnd.mockRestore()
   })
 })

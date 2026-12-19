@@ -1,0 +1,69 @@
+# What a driver does on the route itself: a problem that is no stop's, a load
+# weighed in and out at the station, a load the station refused, the thread
+# with the office in both directions, and the end with stops still to do.
+appId: ${APP_ID}
+---
+# To the top of the page: the route's card says what became of a tap above its buttons.
+- scrollUntilVisible: { element: "Sign out", direction: UP, timeout: 90000, speed: 80 }
+- tapOn: "Report a problem"
+- assertVisible: "Report a problem on the route"
+- tapOn: "Reason"
+- tapOn: "Other"
+- tapOn: "What happened"
+- inputText: "Hydraulic oil leaking from the lift"
+- tapOn: "Report problem"
+- extendedWaitUntil: { visible: "Problem reported to the office.", timeout: 30000 }
+
+# Weighed in and out: the net is the bridge's sum, not the driver's.
+- tapOn: "Record unload"
+- assertVisible: "Record an unload"
+- tapOn: "Pick the station"
+- tapOn: "ARC Amager"
+- tapOn: { text: "Gross kg", index: 0 }
+- inputText: "14200"
+- tapOn: { text: "Tare kg", index: 0 }
+- inputText: "12360"
+- assertVisible: "1840"
+- hideKeyboard
+- tapOn: "Weighbridge ticket (optional)"
+- inputText: "WB-7781"
+- hideKeyboard
+- tapOn: { text: "Record unload", rightOf: "Cancel" }
+- extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
+
+# Refused at the station.
+- tapOn: "Record unload"
+- assertVisible: "Record an unload"
+- tapOn: "Pick the station"
+- tapOn: "ARC Amager"
+- tapOn: "Net kg"
+- inputText: "900"
+- hideKeyboard
+- tapOn: "The station refused the load"
+- scrollUntilVisible: { element: "In the station.*", direction: DOWN }
+- tapOn: "Why it was refused"
+- tapOn: "Fraction not accepted"
+- tapOn: "In the station.*"
+- inputText: "Too much plastic film"
+- hideKeyboard
+- tapOn: { text: "Record unload", rightOf: "Cancel" }
+- extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
+
+# The office wrote before this flow began; the driver answers.
+- scrollUntilVisible: { element: "Message to the office", direction: DOWN, timeout: 90000, speed: 80 }
+- assertVisible: "${OFFICE_MESSAGE}"
+- tapOn: "Message to the office"
+- inputText: "Will do. Running 20 minutes late."
+- tapOn: "Send to the office"
+- extendedWaitUntil: { visible: "Will do. Running 20 minutes late.", timeout: 30000 }
+
+# The end, with stops still to do: declined once, then meant.
+- scrollUntilVisible: { element: "End route", direction: UP, timeout: 90000, speed: 80 }
+- tapOn: "End route"
+- assertVisible: "End this route?"
+- assertVisible: ".* stops not done will be marked skipped"
+- tapOn: "Not yet"
+- assertNotVisible: "End this route?"
+- tapOn: "End route"
+- tapOn: { text: "End route", rightOf: "Not yet" }
+- extendedWaitUntil: { visible: "Completed", timeout: 30000 }

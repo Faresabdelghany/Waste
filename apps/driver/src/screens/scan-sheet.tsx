@@ -7,7 +7,7 @@
 // the server judges it when the phone is back (@waste/driver-app/
 // container-scan). The web's `BarcodeDetector` is expo-camera's scanner here.
 import { useRef, useState } from "react"
-import { StyleSheet } from "react-native"
+import { Keyboard, StyleSheet } from "react-native"
 import { CameraView, useCameraPermissions, type BarcodeScanningResult, type BarcodeType } from "expo-camera"
 import { Barcode, Camera } from "phosphor-react-native"
 
@@ -128,6 +128,8 @@ export function ScanDialog({ open, onOpenChange, title, description, stopId, num
         return
       }
     }
+    // The keyboard and the picture together leave no room for what the door says of the code.
+    Keyboard.dismiss()
     setScanning(true)
   }
 
@@ -160,6 +162,8 @@ export function ScanDialog({ open, onOpenChange, title, description, stopId, num
             <CameraView
               accessibilityLabel="Camera"
               facing="back"
+              // Android draws the preview on a surface behind the sheet's window, as large as filling the box takes: a filled box lets the picture show past it, through the dimmed page. A 4:3 picture is fitted instead, into a box of its own shape.
+              ratio="4:3"
               barcodeScannerSettings={{ barcodeTypes: BIN_BARCODE_TYPES }}
               // Once a code is read the camera is let go: the door is asked once, not on every frame.
               onBarcodeScanned={checking ? undefined : scanned}
@@ -177,5 +181,5 @@ export function ScanDialog({ open, onOpenChange, title, description, stopId, num
 }
 
 const styles = StyleSheet.create({
-  camera: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: "hidden" },
+  camera: { width: "72%", aspectRatio: 3 / 4, alignSelf: "center", borderRadius: radius.lg, overflow: "hidden" },
 })

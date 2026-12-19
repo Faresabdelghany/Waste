@@ -196,6 +196,7 @@ export function Screen({ children, testID }: { children: ReactNode; testID?: str
   const theme = useTheme()
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const held = useRef(false)
+  const height = useRef(0)
   const hold = (on: boolean) => {
     held.current = on
   }
@@ -207,9 +208,13 @@ export function Screen({ children, testID }: { children: ReactNode; testID?: str
           ref={scroll}
           contentContainerStyle={styles.screenContent}
           keyboardShouldPersistTaps="handled"
-          // The scroll is laid out again as the keyboard comes and goes: that is the moment its end is brought back.
-          onLayout={() => {
-            if (held.current) scroll.current?.scrollToEnd({ animated: true })
+          // A driver who drags the page on has done with the field: its keyboard goes, and with it the field's hold on the page's end.
+          keyboardDismissMode="on-drag"
+          // The scroll is laid out again as the keyboard comes and goes. Its end is brought back when the keyboard takes its room, and only then: a field keeps the focus after its keyboard is put away, and a page that had scrolled on would be pulled back down as the room returned.
+          onLayout={(event) => {
+            const shorter = event.nativeEvent.layout.height < height.current
+            height.current = event.nativeEvent.layout.height
+            if (held.current && shorter) scroll.current?.scrollToEnd({ animated: true })
           }}
         >
           <ScreenEnd value={hold}>
