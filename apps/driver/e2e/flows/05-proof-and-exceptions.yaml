@@ -1,0 +1,82 @@
+# A second route, started with a trailer behind the planned vehicle, paused
+# and resumed, and every kind of proof and exception a stop takes: the scan
+# with each answer the door gives, the fill, a signature, a failure, and a
+# problem that must say what happened. Each stop is found by its container's
+# label, which the runner reads from the route.
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+- tapOn: "Refresh"
+- scrollUntilVisible: { element: "${ROUTE_LABEL}", direction: DOWN, timeout: 60000 }
+- scrollUntilVisible: { element: "Start route", direction: DOWN }
+- tapOn: "Trailer"
+- tapOn: "${TRAILER}"
+- tapOn: "Start route"
+- tapOn: { text: "Turn on", optional: true }
+- scrollUntilVisible: { element: "Continue route", direction: UP, timeout: 30000 }
+- tapOn: "Continue route"
+- extendedWaitUntil: { visible: "Pause", timeout: 30000 }
+
+- tapOn: "Pause"
+- extendedWaitUntil: { visible: "Resume", timeout: 30000 }
+- assertVisible: "Paused"
+- tapOn: "Resume"
+- extendedWaitUntil: { visible: "Pause", timeout: 30000 }
+
+# Stop 1: the scan. A code of no container, another stop's, then its own.
+- scrollUntilVisible: { element: "${STOP_1}.*", direction: DOWN, centerElement: true }
+- tapOn: { text: "Scan container", below: "${STOP_1}.*" }
+- assertVisible: "Scan the container at stop 1"
+- tapOn: "Barcode, tag or label"
+- inputText: "NO-SUCH-BIN"
+- tapOn: { text: "Check code", rightOf: "Cancel" }
+- extendedWaitUntil: { visible: "NO-SUCH-BIN names no container on this route", timeout: 30000 }
+- tapOn: "Barcode, tag or label"
+- eraseText: 30
+- inputText: ${STOP_2}
+- tapOn: { text: "Check code", rightOf: "Cancel" }
+- extendedWaitUntil: { visible: "${STOP_2} is stop 2's container, not this one", timeout: 30000 }
+- tapOn: "Barcode, tag or label"
+- eraseText: 30
+- inputText: ${STOP_1}
+- tapOn: { text: "Check code", rightOf: "Cancel" }
+- extendedWaitUntil: { visible: "Container confirmed", timeout: 30000 }
+
+# Stop 1: how full, and who received.
+- tapOn: { text: "Fill", below: "${STOP_1}.*" }
+- assertVisible: "How full was stop 1.*"
+- tapOn: "Three quarters full"
+- extendedWaitUntil: { visible: "Three quarters full", timeout: 30000 }
+- scrollUntilVisible: { element: { text: "Signature", below: "${STOP_1}.*" }, direction: DOWN }
+- tapOn: { text: "Signature", below: "${STOP_1}.*" }
+- assertVisible: "Signature at stop 1"
+- assertVisible: { text: "Save signature", enabled: false }
+- swipe: { from: { text: "Signature pad" }, direction: RIGHT, duration: 600 }
+- swipe: { from: { text: "Signature pad" }, direction: LEFT, duration: 600 }
+- tapOn: "Save signature"
+- extendedWaitUntil: { notVisible: "Signature at stop 1", timeout: 30000 }
+- scrollUntilVisible: { element: "${STOP_1}.*", direction: UP, centerElement: true }
+- tapOn: { text: "Complete", below: "${STOP_1}.*" }
+- extendedWaitUntil: { visible: "Completed", timeout: 30000 }
+
+# Stop 2: failed.
+- scrollUntilVisible: { element: "${STOP_2}.*", direction: DOWN, centerElement: true }
+- tapOn: { text: "Fail", below: "${STOP_2}.*" }
+- assertVisible: "Fail stop 2"
+- tapOn: "Reason"
+- tapOn: "Safety"
+- tapOn: "Fail stop"
+- extendedWaitUntil: { visible: "Failed · Safety", timeout: 30000 }
+
+# Stop 3: a problem is a reason and what happened, and the stop stays to do.
+- scrollUntilVisible: { element: "${STOP_3}.*", direction: DOWN, centerElement: true }
+- tapOn: { text: "Problem", below: "${STOP_3}.*" }
+- assertVisible: "Report a problem at stop 3"
+- tapOn: "Reason"
+- tapOn: "Inaccessible"
+- assertVisible: { text: "Report problem", enabled: false }
+- tapOn: "What happened"
+- inputText: "Gate locked, no key in the box"
+- tapOn: "Report problem"
+- extendedWaitUntil: { visible: "Problem reported to the office.", timeout: 30000 }

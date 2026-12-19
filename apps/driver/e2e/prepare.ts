@@ -17,7 +17,8 @@ const ADMIN = process.env.E2E_LOGIN_EMAIL ?? "fares.abdelghany@kystbyen.example"
 const PASSWORD = process.env.E2E_LOGIN_PASSWORD ?? "local-waste-password"
 const SCHEME = "RS-Central · Week A"
 const DRIVER = "Mads Jensen"
-const WINDOW_DAYS = 28
+// Each run dispatches one route of the window; a stack many runs have used takes a longer one rather than a reset.
+const WINDOW_DAYS = Number(process.env.E2E_WINDOW_DAYS ?? 28)
 
 for (const origin of [API, AUTH]) {
   if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname)) throw new Error(`${origin} is not this machine: the flows' preparation runs against a local stack alone`)
@@ -84,7 +85,7 @@ async function main(): Promise<void> {
 
   const planned = (await listAll<Route>("/routes", { routeSchemeId: scheme.id, from: window.from, to: window.to, status: "planned" })).sort((a, b) => a.operatingDate.localeCompare(b.operatingDate) || a.number - b.number)
   const chosen = planned.find((candidate) => candidate.operatingDate === today) ?? planned[0]
-  if (chosen === undefined) throw new Error(`${SCHEME} has no planned route left between ${window.from} and ${window.to}: earlier runs dispatched them all; reset the stack`)
+  if (chosen === undefined) throw new Error(`${SCHEME} has no planned route left between ${window.from} and ${window.to}: earlier runs dispatched them all; set E2E_WINDOW_DAYS past ${WINDOW_DAYS}, or reset the stack`)
 
   await call("POST", `/routes/${chosen.id}/assign`, { driverId: driver.id, acceptSameDay: true })
   if (chosen.operatingDate !== today) await call("POST", `/routes/${chosen.id}/reschedule`, { operatingDate: today, acceptNonWorkingDay: true, acceptSameDay: true })

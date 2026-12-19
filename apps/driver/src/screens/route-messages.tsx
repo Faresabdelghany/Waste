@@ -10,7 +10,7 @@
 // none, which reads as a request that never reached the server, and a
 // refresh reads the thread again.
 import { useEffect, useRef, useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { Keyboard, StyleSheet, View } from "react-native"
 import { ChatText, PaperPlaneRight } from "phosphor-react-native"
 
 import { UNREACHABLE_STATUS, type ApiClient } from "@waste/client/client"
@@ -73,6 +73,8 @@ export function DriverRouteMessages({ routeId, timeZone }: { routeId: string; ti
         () => {
           pending.current = null
           setText("")
+          // Sent: the field lets go of the keyboard. One that kept the focus would be handed it back as any sheet above the page closed, and the page pulled down to it.
+          Keyboard.dismiss()
           setProblem(null)
           setReading((count) => count + 1)
         },
