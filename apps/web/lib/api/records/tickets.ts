@@ -116,7 +116,7 @@ export const TICKET_LINKS: ReadonlyArray<readonly [keyof TicketLinks, string, st
   ["parentTicketId", TICKET_PREFIX, "Parent ticket", isTicketRecord],
 ]
 
-/** The links an office's form names, each by a picker: the stop among its route's (M6 of #293), and the parent among the project's tickets (7.10 of #290). */
+/** The links a ticket's body may name. The office's forms ask for five of them (`TICKET_LINK_KEYS`), the stop among its route's (M6 of #293); the customer, the agreement, a shared collection point and a parent are sent only where a record carries one. */
 export const OFFICE_TICKET_LINKS = TICKET_LINKS
 
 function projectOf(projectId: string, context: MappingContext): { webId: string; name?: string; timezone?: string } {
@@ -272,9 +272,11 @@ const A_TIME = "Give the time as a date and a time"
 
 /**
  * `POST /tickets` from the office's form: the project, the case's words, its
- * kind and priority, where it came from among the office's six, when it
- * happened and when it is due on the project's clock, who works it, what it
- * is about, and the alert it answers (`alertId`, the alert's Open ticket).
+ * kind and priority, when it happened and when it is due on the project's
+ * clock, who works it, what it is about, and the alert it answers (`alertId`,
+ * the alert's Open ticket). New ticket asks for no source, team or point, so
+ * the API's own stand — `office`, the project's default team, none — and a
+ * record that carries one is sent as it reads.
  */
 export function toTicketCreateBody(record: BusinessRecord, context: MappingContext): unknown | LocalRefusal {
   const projectId = ticketProjectOf(record, context)

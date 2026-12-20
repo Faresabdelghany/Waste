@@ -7,18 +7,19 @@
 // due are the case's patch while the ticket is open; the status moves by the
 // command buttons, each offered where the domain's machine would move the
 // ticket (`offersTicketCommand`); the assignee by `assign`; the team (O30 of
-// #290) by the patch, among the active teams and None; the links, the words
-// and the point by Edit case's patch (#767); the source and the project are
-// read-only. A row the person cannot change is plain text, never a button. A
+// #290) by the patch, among the active teams and None — the one place a case
+// is handed to a team, New ticket asking for none; the links and the
+// words by Edit case's patch (#767), and the project is read-only. Beyond
+// the team, the details show what the forms ask and no more: no source, no
+// point, no customer, agreement, shared collection point or parent case,
+// whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
+// and saved on the ticket from there. A row the person cannot change is
+// plain text, never a button. A
 // patch is a line in the history, naming what it moved from what to what. A
 // link is the linked row's name with its way there where its module has
 // loaded the row, its id chip otherwise.
 // The composer writes a comment, an internal note unless said to be the
 // customer's. No attachment and no SMS: the pilot has neither (#126).
-//
-// A ticket lists its sub-tickets (7.10 of #290), the loaded tickets naming
-// it as their parent, and an open one offers New sub-ticket: New ticket on
-// its project, naming it.
 //
 // A ticket about a stop shows what the stop recorded (M6 of #293): the
 // outcome, when, where, its proofs with their photos and signatures, and the
@@ -46,28 +47,25 @@ import { useApiSession } from "@/components/platform/api-session-store"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { PATCH_RECORD } from "@/lib/api/provider-commands"
 import type { ApiClient } from "@/lib/api/client"
-import { mayOn } from "@/lib/modules/grants"
-import { moduleKeyOf } from "@/lib/modules/keys"
 import { statusLabel, webIdOf } from "@/lib/records/fields"
 import { ALERT_PREFIX, ALERTS_MODULE } from "@/lib/api/records/alerts"
 import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, createTicketRecord, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
-import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
+import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ACCESS_MODULE, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, replyWithEvidenceForm, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
-import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import { DRIVERS_MODULE } from "@/lib/data/allocations"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
-import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { NO_ONE, PROPERTIES_MODULE } from "@/lib/data/properties"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { editFieldsForm, fieldValuesAfterEdit, formValuesOfFields, shownFieldValue, typeFieldsOf } from "@/lib/data/ticket-types"
-import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, offersBookAStop } from "@/lib/data/ticket-stops"
-import { A_POINT, mapsHref, POINT_PLACEHOLDER, pointFromText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
+import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, clearancePoint, offersBookAStop } from "@/lib/data/ticket-stops"
+import { TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
+import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { cn } from "@/lib/utils"
 import { waitingSentence } from "@/lib/api/read-state"
 import type { StopEvidence, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
@@ -75,9 +73,7 @@ import type { StopTicketKind } from "@waste/domain/resolution/ticket-stops"
 import { isAutomationLine } from "@waste/domain/resolution/automation"
 import { TICKET_KINDS, TICKET_PRIORITIES, type TicketStatus } from "@waste/domain/resolution/vocabulary"
 
-import { useResolutionPickers, useTicketForm } from "./resolution-pickers"
-import { ResolutionCreateDialog } from "./resolution-surfaces"
-import { useGrants } from "@/components/platform/use-grants"
+import { useResolutionPickers } from "./resolution-pickers"
 
 const { workspaceId, moduleId } = TICKETS_MODULE
 
@@ -93,11 +89,7 @@ const LINK_MODULES: Readonly<Record<string, ModuleLocation>> = {
   pickupId: PICKUPS_MODULE,
   containerId: CONTAINERS_MODULE,
   propertyId: PROPERTIES_MODULE,
-  sharedCollectionPointId: SHARED_POINTS_MODULE,
-  customerId: CONTACTS_MODULE,
-  agreementId: AGREEMENTS_MODULE,
   driverId: DRIVERS_MODULE,
-  parentTicketId: TICKETS_MODULE,
 }
 
 const COMMAND_LABELS: Readonly<Record<TicketCommandName, string>> = {
@@ -142,7 +134,7 @@ function ticketPriorityTone(priority: string): StatusTone {
   return "neutral"
 }
 
-type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "reply" } | { kind: "book" } | { kind: "sub-ticket" }
+type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "reply" } | { kind: "book" }
 
 export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessRecord; onClose: () => void }) {
   const state = useServerModuleState(workspaceId, moduleId)
@@ -163,7 +155,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const personIn = (detail: TicketDetail, serverId: string) => ticketPersonName(detail, serverId) ?? userName(serverId)
   // The teams and the ticket types (#545 of #544) are one module's records, told apart by kind.
   const teams = useModuleRecords(TICKET_TEAMS_MODULE.workspaceId, TICKET_TEAMS_MODULE.moduleId)
-  const ticketForm = useTicketForm()
   const aboutAStop = typeof live.submittedValues?.pickupId === "string" && live.submittedValues.pickupId !== ""
   const evidenceRead = useRowHistory(workspaceId, moduleId, live, `${version + changes}:${aboutAStop}`, aboutAStop ? readEvidence : NO_EVIDENCE)
   const evidence = evidenceRead.rows === null ? undefined : evidenceRead.rows[0]
@@ -182,11 +173,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const visibility = threads.includes(chosen) ? chosen : threads[0]
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
-  // A sub-ticket is a create in this module: the create grant, and the office's alone.
   const { me } = useApiSession()
-  const grants = useGrants()
   const resolve = useServerResolver()
-  const opensTickets = threads === OFFICE_THREADS && mayOn(grants, moduleKeyOf(workspaceId, moduleId), "create")
 
   const value = (key: string) => (typeof live.submittedValues?.[key] === "string" ? (live.submittedValues[key] as string) : "")
   const projectId = value("projectId") || live.projectIds?.[0]
@@ -239,19 +227,36 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
     )
   }
 
-  /** Book a stop: the route's Add stop, naming this ticket; the ticket is read back, since it now names the stop. */
+  /**
+   * Book a stop: the route's Add stop, naming this ticket; the ticket is read back, since it now names the stop. A clearance's
+   * dialog gives the point the fly-tipping lies at (M12 of #293), the one place it is asked: the ticket is given it first,
+   * since the API books a clearance at the ticket's point alone, and a refusal of either leaves the dialog open.
+   */
   const book = (values: BusinessFormValues) => {
     const { routeId, input } = bookStopInput(values, live.id)
     if (routeId === undefined || saving) return
+    const addStop = () => {
+      setSaving(true)
+      void sendCommand(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, routeId, ADD_STOP, input).then((outcome) => {
+        setSaving(false)
+        if (outcome.kind !== "done") return
+        setOpen(null)
+        setChanges((count) => count + 1)
+        void refreshRecord(workspaceId, moduleId, live.id)
+        toast.success("Stop booked", { description: `${label} is answered by a stop on ${outcome.record.name}; its completion services the ticket.` })
+      })
+    }
+    const point = clearancePoint(values, live)
+    if (point === undefined) return addStop()
     setSaving(true)
-    void sendCommand(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, routeId, ADD_STOP, input).then((outcome) => {
-      setSaving(false)
-      if (outcome.kind !== "done") return
-      setOpen(null)
-      setChanges((count) => count + 1)
-      void refreshRecord(workspaceId, moduleId, live.id)
-      toast.success("Stop booked", { description: `${label} is answered by a stop on ${outcome.record.name}; its completion services the ticket.` })
-    })
+    whenSaved(
+      upsertRecord(workspaceId, moduleId, updateTicketRecord(live, { [TICKET_LOCATION_FIELD]: point })),
+      () => {
+        setChanges((count) => count + 1)
+        addStop()
+      },
+      () => setSaving(false),
+    )
   }
 
   const comment = () => {
@@ -273,11 +278,11 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   // Book a stop (O3c of #290): on an open ticket a stop answers, once the routes are read.
   const bookable = offeredStop(ADD_STOP) && offersBookAStop(value("kind"), status)
   const bookingWaits = bookAStopWaits(routesState)
-  const subTickets = subTicketsOf(state?.records ?? [], live.id)
-  const subTicketOffered = opensTickets && offersSubTicket(status)
+  // What the case is about, as the forms ask it: the route, the stop, the container, the property and the driver. The customer,
+  // the agreement, a shared collection point and a parent case are no rows here, whoever set them.
   const links = TICKET_LINKS.flatMap(([key, , fact]) => {
     const webId = value(key)
-    if (webId === "") return []
+    if (webId === "" || !TICKET_LINK_KEYS.includes(key)) return []
     const name = live.facts[fact] ?? webId
     // A name the store resolved is a loaded row of a switched module: the way there. An id chip has none yet.
     const module = LINK_MODULES[key]
@@ -342,9 +347,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                         {live.facts.Priority} priority
                       </StatusBadge>
                     )}
-                    <Badge variant="outline" className="rounded-full font-normal">
-                      Opened via {live.facts["Opened via"]}
-                    </Badge>
                   </div>
                 </article>
 
@@ -482,6 +484,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       )}
                     </span>
                   </Row>
+                  {/* The team the case waits with (O30 of #290): handed to another, or to none, here and nowhere else — New ticket asks for none, the project's default for the kind standing in. */}
                   <OptionRow
                     label="Team"
                     value={value("teamId") || NO_ONE}
@@ -491,17 +494,12 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     disabled={!editable || !teams.ready}
                     onPick={(teamId) => save({ teamId }, teamId === NO_ONE ? "Team cleared" : "Ticket handed to the team")}
                   />
-                  <Row label="Opened via" value={live.facts["Opened via"] ?? ""} />
                   <Row label="Project" value={live.facts.Project ?? ""} />
                 </div>
               </section>
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it is about</h3>
-                {/* Where the case is (M12 of #293): fly-tipping's point, which a clearance booked for the ticket drives to. */}
-                <div className="mt-3 border-y border-border/60" data-testid="ticket-location">
-                  <LocationRow value={value(TICKET_LOCATION_FIELD)} readOnly={!changeable} disabled={!editable} onSave={(location) => save({ [TICKET_LOCATION_FIELD]: location }, location === "" ? "Location cleared" : "Location set")} />
-                </div>
                 {links.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
                 ) : (
@@ -521,33 +519,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   </div>
                 )}
               </section>
-
-              {(subTicketOffered || subTickets.length > 0) && (
-                <section data-testid="ticket-sub-tickets">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sub-tickets</h3>
-                    {subTicketOffered && (
-                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || !pickers.readyFor(TICKET_FORM)} onClick={() => setOpen({ kind: "sub-ticket" })}>
-                        New sub-ticket
-                      </Button>
-                    )}
-                  </div>
-                  {subTickets.length === 0 ? (
-                    <p className="mt-3 text-sm text-muted-foreground">None yet.</p>
-                  ) : (
-                    <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
-                      {subTickets.map((child) => (
-                        <Row key={child.id} label={child.facts[TICKET_NUMBER_FACT] ?? "New"} value={child.name}>
-                          <Link href={workspaceHref({ workspaceId, moduleId }, child.id)} className="inline-flex min-w-0 items-center gap-1 underline-offset-4 hover:underline">
-                            <span className="truncate">{child.name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">· {child.status}</span>
-                          </Link>
-                        </Row>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
 
               {(bookable || live.facts["Booked stop"] !== undefined) && (
                 <section data-testid="ticket-booking">
@@ -659,18 +630,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           initialValueOverrides={bookStopValues(live)}
         />
       )}
-      {open?.kind === "sub-ticket" && (
-        <ResolutionCreateDialog
-          module={TICKETS_MODULE}
-          schema={ticketForm}
-          pickers={pickers}
-          open
-          onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-          initial={subTicketValues(live)}
-          make={(values, now) => createTicketRecord(values, { now })}
-          created={ticketOpened}
-        />
-      )}
       {open?.kind === "fields" && type !== undefined && (
         <BusinessRecordFormDialog
           schema={editFieldsForm(type)}
@@ -691,7 +650,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => save(values, "Ticket saved")}
           relationOptions={(field, values) => pickers.options(field, values, projectId)}
-          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description, [TICKET_LOCATION_FIELD]: value(TICKET_LOCATION_FIELD), ...Object.fromEntries(TICKET_LINK_KEYS.map((key) => [key, value(key) || NO_ONE])) }}
+          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description, ...Object.fromEntries(TICKET_LINK_KEYS.map((key) => [key, value(key) || NO_ONE])) }}
         />
       )}
     </Dialog>
@@ -915,74 +874,6 @@ function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { valu
           </div>
         </PopoverContent>
       </Popover>
-    </div>
-  )
-}
-
-/** The ticket's point (M12 of #293), opened in a maps app and set in place: typed as a map gives it, latitude then longitude, refused before it is sent where it is no point. */
-function LocationRow({ value, readOnly, disabled, onSave }: { value: string; readOnly: boolean; disabled: boolean; onSave: (location: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(value)
-  const point = pointFromText(value)
-  const unreadable = draft.trim() !== "" && pointFromText(draft) === undefined
-  return (
-    <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
-      <span className="text-muted-foreground">Location</span>
-      <span className="flex items-center justify-end gap-2">
-        {point != null && (
-          <a href={mapsHref(point)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline">
-            Open in Maps
-            <ArrowSquareOut className="h-3.5 w-3.5" />
-          </a>
-        )}
-        {readOnly ? (
-          <span className="px-2 py-1.5 font-medium tabular-nums">{value === "" ? "None" : value}</span>
-        ) : (
-          <Popover
-            open={open}
-            onOpenChange={(isOpen) => {
-              setOpen(isOpen)
-              if (isOpen) setDraft(value)
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button type="button" disabled={disabled} aria-label="Change Location" variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium tabular-nums hover:bg-accent disabled:opacity-60">
-                {value === "" ? "None" : value}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="!z-[100] w-80 space-y-2 p-3">
-              <Input aria-label="Location" placeholder={POINT_PLACEHOLDER} value={draft} onChange={(event) => setDraft(event.target.value)} />
-              <p className={cn("text-xs", unreadable ? "text-destructive" : "text-muted-foreground")}>{unreadable ? A_POINT : "Latitude, longitude, as a map gives it."}</p>
-              <div className="flex justify-end gap-2">
-                {value !== "" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setOpen(false)
-                      onSave("")
-                    }}
-                  >
-                    Clear
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={draft.trim() === "" || draft === value || unreadable}
-                  onClick={() => {
-                    setOpen(false)
-                    onSave(draft.trim())
-                  }}
-                >
-                  Save
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
-      </span>
     </div>
   )
 }

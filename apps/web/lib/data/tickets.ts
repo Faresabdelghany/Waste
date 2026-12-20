@@ -1,6 +1,7 @@
 // Tickets on the Pilot (Issue #182, slice 8 of #81, for #147): the forms
 // Operate › Tickets offers once it reads the API — the office's New ticket,
-// trimmed to what `TicketCreate` carries, the edit of a case's own words, and
+// which asks for the case and what it is about and leaves the rest of
+// `TicketCreate` to the API, the edit of a case's own words, and
 // the dialogs of the commands that say something, the reply with the stop's
 // record among them (M6 of #293) — and the list's categories, read off a row
 // for the person looking.
@@ -8,27 +9,26 @@
 // Every field id is a key the adapter reads (lib/api/records/tickets.ts):
 // the create's `toCreateBody`, a command's `toBody`. The pickers name rows by
 // web id — the project, the assignee (Users & roles), and what the ticket is
-// about, each from its switched module — and a closed list by the wire's
+// about — its route and stop, its container, its property and its driver,
+// each from its switched module — and a closed list by the wire's
 // token, shown as a person reads it.
 import { singleFilterValue, type FilterValueReaders } from "@/lib/prototype/business-filters"
 import { pickupMissed } from "@waste/domain/execution/vocabulary"
 import { DUE_BEFORE_OCCURRED, dueBeforeOccurred } from "@waste/domain/resolution/tickets"
-import { BILLABLE_RESOLUTIONS, OFFICE_TICKET_SOURCES, OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
+import { BILLABLE_RESOLUTIONS, OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { statusLabel, statusToken, webIdOf } from "@/lib/records/fields"
 import { workspaceHref } from "@/lib/data/workspace-href"
-import { AGREEMENTS_MODULE } from "./agreements"
 import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { formLabels } from "./business-form-records"
 import { PRODUCTS_MODULE } from "./commercial"
 import { CONTAINERS_MODULE, mintedRecord, ORGANISATION_MODULE } from "./containers"
-import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "./properties"
+import { NO_ONE, PROPERTIES_MODULE } from "./properties"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "./routes"
-import { TICKET_LOCATION } from "./ticket-location"
-import { TICKET_TEAMS_MODULE } from "./ticket-teams"
+import { TICKET_LOCATION, TICKET_LOCATION_FIELD } from "./ticket-location"
 import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
 
 /** Configure › Users & roles: the accounts a ticket is assigned to, where the access module is switched. */
@@ -96,7 +96,12 @@ export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName
   return rows.map((row) => ({ value: webIdOf("user", row.id), label: row.fullName }))
 }
 
-/** What a ticket may be about, field by field, each from its module: the office's nine links — the parent case among them — the stop among its route's, and whether the stop's record may answer the case. */
+/**
+ * What the office says a ticket is about, field by field, each from its module: the route, the stop among its route's, the
+ * container, the property and the driver, and whether the stop's record may answer the case. Never the customer, the agreement
+ * or a shared collection point, which the container and the property already say, nor a parent case: the wire's other four
+ * links are the consumer's and the automation's to set, and no form or details of the office's asks for or shows them.
+ */
 export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [
   { id: "routeId", label: "Route", type: "select", relation: ROUTES_MODULE },
   {
@@ -114,16 +119,16 @@ export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [
     description: "A missed collection whose driver recorded the bin was not put out is answered with that record and completed as it opens. Clear it to open the case for the office to judge.",
   },
   { id: "containerId", label: "Container", type: "select", relation: CONTAINERS_MODULE },
-  { id: "customerId", label: "Customer", type: "select", relation: CONTACTS_MODULE },
   { id: "propertyId", label: "Property", type: "select", relation: PROPERTIES_MODULE },
-  { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SHARED_POINTS_MODULE },
-  { id: "agreementId", label: "Agreement", type: "select", relation: AGREEMENTS_MODULE },
   { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE },
-  // A sub-case (7.10 of #290): a ticket of the same project, which the API holds.
-  { id: "parentTicketId", label: "Parent ticket", type: "select", relation: TICKETS_MODULE, description: "The case this one is part of; a ticket of the same project." },
 ]
 
-/** New ticket on the Pilot: `TicketCreate`, and nothing the wire has no home for — no SLA, attachment or create-time message. The picked type's fields are `ticketFormFor`'s. */
+/**
+ * New ticket on the Pilot: the case, when it happened and who works it, and what it is about. What the API settles is never
+ * asked: the source is the office for an office's account and the team the project's default for the kind, handed on from
+ * the ticket's details. Fly-tipping's
+ * point is asked where it is needed, as its clearance is booked. The picked type's fields are `ticketFormFor`'s.
+ */
 export const TICKET_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "create",
@@ -138,16 +143,10 @@ export const TICKET_FORM: BusinessFormSchema = {
     { id: "case", title: "Case", fields: [project, subject, description, ticketType, kindWithoutType, priority] },
     {
       id: "when",
-      title: "Source and timing",
-      fields: [
-        { id: "source", label: "Opened via", type: "select", defaultValue: "office", options: tokenOptions(OFFICE_TICKET_SOURCES), description: "Where the case reached the office; the Driver App's are the consumer's." },
-        { id: "occurredAt", label: "Occurred", type: "datetime", description: "When it happened, on the project's clock; now when blank." },
-        due,
-        assignee("Who works it; nobody when blank."),
-        { id: "teamId", label: "Team", type: "select", relation: TICKET_TEAMS_MODULE, description: "The team it waits with. Left blank, the project's default team for the kind; None for no team." },
-      ],
+      title: "Timing and assignee",
+      fields: [{ id: "occurredAt", label: "Occurred", type: "datetime", description: "When it happened, on the project's clock; now when blank." }, due, assignee("Who works it; nobody when blank.")],
     },
-    { id: "links", title: "What it is about", fields: [TICKET_LOCATION, ...TICKET_LINK_FIELDS] },
+    { id: "links", title: "What it is about", fields: TICKET_LINK_FIELDS },
   ],
 }
 
@@ -159,29 +158,32 @@ export function ticketFormFor(types: readonly BusinessRecord[]): BusinessFormSch
   return { ...TICKET_FORM, sections: [caseSection, { id: "type-fields", title: "Type fields", description: "What the picked type asks for.", fields }, ...rest] }
 }
 
-/** The links an open case may be moved to (#767): the office's nine, never whether the stop's record answers it, which is a create's alone. */
+/** The links an open case may be moved to (#767): the office's five, never whether the stop's record answers it, which is a create's alone. */
 const EDITED_LINK_FIELDS = TICKET_LINK_FIELDS.filter((field) => field.id !== "answerFromRecord")
 
-/** The form fields a ticket's link keys are: the record's submitted value each picker reads and writes. */
+/** The form fields a ticket's link keys are: the record's submitted value each picker reads and writes, and the links the details show. */
 export const TICKET_LINK_KEYS: readonly string[] = EDITED_LINK_FIELDS.map((field) => field.id)
 
-/** Edit case: the case's own words, its point (M12 of #293) and what it is about (#767); its kind, type, priority, due and team change in place in the details. */
+/** Edit case: the case's own words and what it is about (#767); its kind, type, priority and due change in place in the details. */
 export const TICKET_EDIT_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "action",
   recordKind: "Ticket",
   title: "Edit case",
-  description: "The subject, the description, where the case is and what it is about. The kind, type, priority, due and team change in the details; the status moves by the ticket's commands, never here.",
+  description: "The subject, the description and what the case is about. The kind, type, priority and due change in the details; the status moves by the ticket's commands, never here.",
   submitLabel: "Save",
   execution: { kind: "append-event", completionMessage: "Ticket saved." },
   sections: [
-    { id: "case", title: "Case", fields: [subject, description, TICKET_LOCATION] },
+    { id: "case", title: "Case", fields: [subject, description] },
     { id: "links", title: "What it is about", fields: EDITED_LINK_FIELDS },
   ],
 }
 
-/** The words a refusal of a ticket's body names each field by (#767): the forms' labels, a link under its wire path too (`links.pickupId` is Stop). */
-export const TICKET_LABELS = formLabels(TICKET_FORM, Object.fromEntries(TICKET_LINK_KEYS.map((key) => [`links.${key}`, key])))
+/**
+ * The words a refusal of a ticket's body names each field by (#767): the forms' labels, a link under its wire path too
+ * (`links.pickupId` is Stop), the team the details hand a case to, and the point Book a clearance saves on a fly-tipping ticket.
+ */
+export const TICKET_LABELS: Readonly<Record<string, string>> = { teamId: "Team", [TICKET_LOCATION_FIELD]: TICKET_LOCATION.label, ...formLabels(TICKET_FORM, Object.fromEntries(TICKET_LINK_KEYS.map((key) => [`links.${key}`, key]))) }
 
 /** The commands that say something, each a dialog; `start` is sent as it stands. */
 export type TicketCommandWithForm = "assign" | "wait" | "hold" | "complete" | "reject" | "reopen"
@@ -259,30 +261,6 @@ export function updateTicketRecord(record: BusinessRecord, values: BusinessFormV
 }
 
 /**
- * New sub-ticket (7.10 of #290): New ticket opened on the parent's project,
- * naming the parent, its kind and priority taken over for the office to
- * change. The words are the sub-case's own.
- */
-export function subTicketValues(parent: BusinessRecord): BusinessFormValues {
-  const value = (key: string) => (typeof parent.submittedValues?.[key] === "string" ? (parent.submittedValues[key] as string) : "")
-  const projectId = value("projectId") || parent.projectIds?.[0] || ""
-  return { projectId, parentTicketId: parent.id, ...(value("kind") === "" ? {} : { kind: value("kind") }), ...(value("priority") === "" ? {} : { priority: value("priority") }) }
-}
-
-/** The number a ticket reads by, for ordering: a row the API has not numbered yet sorts last. */
-const numberOf = (record: BusinessRecord): number => {
-  const digits = /\d+/.exec(record.facts[TICKET_NUMBER_FACT] ?? "")
-  return digits === null ? Number.POSITIVE_INFINITY : Number(digits[0])
-}
-
-export function subTicketsOf(tickets: readonly BusinessRecord[], parentWebId: string): BusinessRecord[] {
-  return tickets.filter((record) => record.submittedValues?.parentTicketId === parentWebId).sort((a, b) => numberOf(a) - numberOf(b))
-}
-
-/** A sub-ticket is opened under an open case; a closed one is reopened first. */
-export const offersSubTicket = (status: string): boolean => isOpenTicketStatus(status)
-
-/**
  * "Open" or "Closed": a ticket's status read as the switch the list opens on —
  * the row's own status, so a row the API has not answered yet (one made this
  * session, the fixtures a failed load falls back on) reads as it shows; the
@@ -299,10 +277,9 @@ export const MINE = "Mine"
  * The tickets list's categories on the Pilot (#147), read off a row for the
  * person looking: open or closed, the status, the kind, the priority, the
  * assignee — "Mine" among the values where the ticket is `/me`'s account's —
- * the team it waits with (O30 of #290) — with Open and an Assignee of
- * Unassigned, the team's queue, which anyone with the tickets grant takes
- * from — where it came from, and what its due date reads as (O4 of #290:
- * overdue, on track, met, breached or none). The configured type is no
+ * and what its due date reads as (O4 of #290: overdue, on track, met,
+ * breached or none). The team a ticket waits with and where it was opened
+ * are no categories, as they are no columns. The configured type is no
  * category: the wire has none.
  */
 export function ticketListReaders(accountId: string | null): FilterValueReaders {
@@ -312,8 +289,6 @@ export function ticketListReaders(accountId: string | null): FilterValueReaders 
     kinds: (record) => singleFilterValue(record.facts.Kind),
     priorities: (record) => singleFilterValue(record.facts.Priority),
     assignees: (record) => [...singleFilterValue(record.facts.Assignee), ...(accountId !== null && record.submittedValues?.[ASSIGNEE_ACCOUNT_KEY] === accountId ? [MINE] : [])],
-    teams: (record) => singleFilterValue(record.facts.Team),
-    sources: (record) => singleFilterValue(record.facts["Opened via"]),
     sla: (record) => singleFilterValue(record.facts[TICKET_SLA_FACT]),
   }
 }

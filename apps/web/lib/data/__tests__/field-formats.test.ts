@@ -13,14 +13,15 @@ import { getBusinessFormSchema } from "../business-form-schemas"
 import type { BusinessFormField } from "../business-form-types"
 import { A_PHONE, decimalsRefusal, formatRefusal, HOURS_EVERY_DAY, TIMES_OF_DAY, TWO_TIMES_OR_NOTHING } from "../field-formats"
 import { propertyRegisteredSentence } from "../properties"
-import { A_POINT } from "../ticket-location"
+import { A_POINT, TICKET_LOCATION } from "../ticket-location"
 import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, TICKET_FORM } from "../tickets"
 
 const fieldOf = (schema: { sections: readonly { fields: readonly BusinessFormField[] }[] }, id: string) => schema.sections.flatMap((section) => section.fields).find((field) => field.id === id)
 
 describe("a field's format", () => {
   test("a ticket's Location is latitude, longitude, told at the field in the adapter's sentence", () => {
-    assert.equal(fieldOf(TICKET_FORM, "location")?.format, "point")
+    // No form asks for it: a fly-tipping ticket's details set it, in the same format.
+    assert.equal(TICKET_LOCATION.format, "point")
     assert.equal(formatRefusal("point", "55.67610, 12.56830"), undefined)
     assert.equal(formatRefusal("point", "by the school"), A_POINT)
     assert.equal(formatRefusal("point", "95, 12"), A_POINT, "a latitude out of range")

@@ -21,7 +21,7 @@ import { ALERT_COMMAND_FORMS, ALERT_FORM, ALERT_LIST_INITIAL, alertListReaders, 
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
 import { type BusinessRecord } from "../business-modules"
 import { NO_ONE } from "../properties"
-import { createTicketRecord, MINE, offersSubTicket, opennessOf, recollectionStopOptions, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LIST_INITIAL, ticketAssigneeOptions, ticketListReaders, updateTicketRecord } from "../tickets"
+import { createTicketRecord, MINE, opennessOf, recollectionStopOptions, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LABELS, TICKET_LINK_KEYS, TICKET_LIST_INITIAL, ticketAssigneeOptions, ticketListReaders, updateTicketRecord } from "../tickets"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
@@ -78,33 +78,34 @@ describe("New ticket", () => {
     ticketTypeId: NO_ONE,
     kind: "overflow",
     priority: "high",
-    source: "email",
     occurredAt: "2026-10-01T09:15",
     dueAt: "2026-10-01T16:00",
     assigneeUserAccountId: web("configure.access"),
-    teamId: web("configure.templates"),
     routeId: web("route-studio.routes"),
     pickupId: web("route-studio.pickups"),
     answerFromRecord: false,
     containerId: web("resources.containers"),
-    customerId: web("customers.contacts"),
     propertyId: web("customers.properties"),
-    sharedCollectionPointId: web("customers.shared"),
-    agreementId: web("customers.agreements"),
     driverId: web("fleet.drivers"),
-    parentTicketId: web("operate.tickets"),
-    location: "55.6761, 12.5683",
   }
 
-  test("names exactly the fields TicketCreate carries, and every one reaches the body", () => {
+  test("names exactly the fields it asks for, and every one reaches the body", () => {
     assert.deepEqual(new Set(fieldIdsOf(TICKET_FORM)), new Set(Object.keys(filled)))
     const body = ticketAdapter.toCreateBody?.(createTicketRecord(filled, { now: 1 }), context) as Record<string, unknown>
     assert.ok(TicketCreate.safeParse(body).success, JSON.stringify(body))
-    assert.deepEqual(body.links, { routeId: ids.route, pickupId: ids.pickup, containerId: ids.container, propertyId: ids.property, sharedCollectionPointId: ids.point, customerId: ids.customer, agreementId: ids.agreement, driverId: ids.driver, parentTicketId: ids.ticket })
+    assert.deepEqual(body.links, { routeId: ids.route, pickupId: ids.pickup, containerId: ids.container, propertyId: ids.property, driverId: ids.driver })
     assert.equal(body.assigneeUserAccountId, ids.user)
-    assert.equal(body.teamId, ids.team)
     assert.equal(body.answerFromRecord, false, "the opt-out reaches the body")
-    assert.deepEqual(body.location, { type: "Point", coordinates: [12.5683, 55.6761] }, "the point reaches the body, longitude first (M12 of #293)")
+  })
+
+  /** What the office is asked on neither form, and shown on no details: the API settles it, or the container and the property already say it. */
+  const NOT_THE_OFFICES = ["source", "teamId", "location", "customerId", "sharedCollectionPointId", "agreementId", "parentTicketId"]
+
+  test("asks for nothing the API settles or another row already says: no source, team, point, customer, shared collection point, agreement or parent", () => {
+    const asked = fieldIdsOf(TICKET_FORM)
+    for (const left of NOT_THE_OFFICES) assert.ok(!asked.includes(left), `${left} is no field of New ticket`)
+    const body = ticketAdapter.toCreateBody?.(createTicketRecord(filled, { now: 1 }), context) as Record<string, unknown>
+    for (const left of ["source", "teamId", "location"]) assert.ok(!(left in body), `${left} is left to the API`)
   })
 
   test("with its required fields alone is a body too: the defaults are the API's", () => {
@@ -113,38 +114,20 @@ describe("New ticket", () => {
     assert.ok(TicketCreate.safeParse(body).success)
   })
 
-  test("the edit names the case's own words, its point and what it is about (#767), never whether the stop's record answers it", () => {
-    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description", "location", "routeId", "pickupId", "containerId", "customerId", "propertyId", "sharedCollectionPointId", "agreementId", "driverId", "parentTicketId"])
-  })
-})
-
-describe("sub-tickets (7.10 of #290)", () => {
-  const parent: BusinessRecord = { ...row(`ticket-${ids.ticket}`, "Ticket"), name: "Missed collection at Adelgade 12", status: "Open", facts: { Number: "T-1001" }, submittedValues: { projectId: projectRecord.id, status: "open", kind: "missed-collection", priority: "high" } }
-  const child = (id: string, number: string, parentTicketId: string, status = "Open"): BusinessRecord => ({ ...row(id, "Ticket"), status, facts: { Number: number }, submittedValues: { parentTicketId, status: status.toLowerCase() } })
-
-  test("New sub-ticket opens New ticket in the parent's project, naming the parent, its kind and priority taken over", () => {
-    const values = subTicketValues(parent)
-    assert.deepEqual(values, { projectId: projectRecord.id, parentTicketId: parent.id, kind: "missed-collection", priority: "high" })
-    for (const key of Object.keys(values)) assert.ok(fieldIdsOf(TICKET_FORM).includes(key), `${key} is a field of New ticket`)
-    const body = ticketAdapter.toCreateBody?.(createTicketRecord({ ...values, subject: "Replace the lock", description: "The gate's lock is broken" }, { now: 3 }), context) as Record<string, unknown>
-    assert.ok(TicketCreate.safeParse(body).success, JSON.stringify(body))
-    assert.deepEqual(body.links, { parentTicketId: ids.ticket })
+  test("the edit names the case's own words and what it is about (#767) as New ticket asks it, never whether the stop's record answers it", () => {
+    assert.deepEqual(fieldIdsOf(TICKET_EDIT_FORM), ["subject", "description", "routeId", "pickupId", "containerId", "propertyId", "driverId"])
+    for (const left of NOT_THE_OFFICES) assert.ok(!fieldIdsOf(TICKET_EDIT_FORM).includes(left), `${left} is no field of Edit case`)
   })
 
-  test("a ticket's sub-tickets are the loaded tickets naming it as their parent, by number, a row not yet numbered last", () => {
-    const later = child("ticket-b", "T-1010", parent.id)
-    const earlier = child("ticket-a", "T-1003", parent.id, "Completed")
-    const unnumbered = { ...child("operate-ticket-5", "", parent.id), facts: {} }
-    const another = child("ticket-c", "T-1004", "ticket-elsewhere")
-    assert.deepEqual(subTicketsOf([later, another, unnumbered, parent, earlier], parent.id).map((record) => record.id), ["ticket-a", "ticket-b", "operate-ticket-5"])
-    assert.deepEqual(subTicketsOf([another], parent.id), [])
+  test("the links the details show are the ones the forms ask, and an edit leaves the others as the ticket holds them", () => {
+    assert.deepEqual(TICKET_LINK_KEYS, ["routeId", "pickupId", "containerId", "propertyId", "driverId"])
+    for (const key of TICKET_LINK_KEYS) assert.ok(fieldIdsOf(TICKET_FORM).includes(key), `${key} is a field of New ticket`)
   })
 
-  test("is offered on an open case alone: a closed one is reopened first", () => {
-    assert.equal(offersSubTicket("open"), true)
-    assert.equal(offersSubTicket("in-progress"), true)
-    assert.equal(offersSubTicket("completed"), false)
-    assert.equal(offersSubTicket("rejected"), false)
+  test("a refusal names a field by its label: a link under its wire path too, and the point Book a clearance saves (M12 of #293)", () => {
+    assert.equal(TICKET_LABELS.location, "Location")
+    assert.equal(TICKET_LABELS.teamId, "Team", "the team the details hand a case to")
+    assert.equal(TICKET_LABELS["links.pickupId"], "Stop")
   })
 })
 
@@ -221,7 +204,7 @@ describe("Raise alert and the alert's dialogs", () => {
   test("Open ticket opens New ticket on the alert: its words, its severity as the priority, its links, and the alert it answers", () => {
     const alert: BusinessRecord = { ...createAlertRecord(filled, { now: 1 }), name: "Stale position", description: "No GPS for 14 minutes" }
     const values = ticketValuesOfAlert(alert)
-    assert.deepEqual(values, { projectId: projectRecord.id, subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", priority: "high", source: "office", routeId: web("route-studio.routes"), containerId: web("resources.containers"), driverId: web("fleet.drivers") })
+    assert.deepEqual(values, { projectId: projectRecord.id, subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", priority: "high", routeId: web("route-studio.routes"), containerId: web("resources.containers"), driverId: web("fleet.drivers") })
     for (const key of Object.keys(values)) assert.ok(fieldIdsOf(TICKET_FORM).includes(key), `${key} is a field of New ticket`)
     const body = ticketAdapter.toCreateBody?.(createTicketRecord(values, { now: 2, extra: { alertId: web("operate.exceptions") } }), context) as Record<string, unknown>
     assert.ok(TicketCreate.safeParse(body).success, JSON.stringify(body))
@@ -233,7 +216,7 @@ describe("Raise alert and the alert's dialogs", () => {
 describe("the lists' categories", () => {
   const ticket = (status: string, assignee: string, facts: Record<string, string> = {}): BusinessRecord => ({ ...row("ticket-x", "Ticket"), status, facts: { Kind: "Overflow", Priority: "High", Assignee: "Olivia Larsen", "Opened via": "Driver app", ...facts }, submittedValues: { status: status.toLowerCase().replace(/ /g, "-"), [ASSIGNEE_ACCOUNT_KEY]: assignee } })
 
-  test("a ticket reads as open or closed, its status, kind, priority, assignee and where it came from", () => {
+  test("a ticket reads as open or closed, its status, kind, priority and assignee, never by its team or where it was opened", () => {
     const readers = ticketListReaders(null)
     const open = ticket("On hold", ids.user)
     assert.deepEqual(readers.openness?.(open), ["Open"])
@@ -242,7 +225,7 @@ describe("the lists' categories", () => {
     assert.deepEqual(readers.statuses?.(open), ["On hold"])
     assert.deepEqual(readers.kinds?.(open), ["Overflow"])
     assert.deepEqual(readers.priorities?.(open), ["High"])
-    assert.deepEqual(readers.sources?.(open), ["Driver app"])
+    assert.deepEqual([readers.sources, readers.teams], [undefined, undefined], "no category of the list's")
     assert.deepEqual(readers.assignees?.(open), ["Olivia Larsen"], "no Mine for nobody signed in")
     assert.deepEqual(readers.sla?.(ticket("Open", "", { SLA: "Overdue" })), ["Overdue"])
     assert.deepEqual(readers.sla?.(open), [], "a row the API has not answered yet has no SLA to read")
