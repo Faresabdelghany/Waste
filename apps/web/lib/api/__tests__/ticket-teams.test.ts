@@ -149,9 +149,9 @@ describe("a ticket's team", () => {
     assert.equal(none.submittedValues?.teamId, NO_ONE)
   })
 
-  test("the list's Team category reads it: with Open and Unassigned, the team's queue", () => {
+  test("the list has no Team category: a ticket nobody works is found as Unassigned", () => {
     const readers = ticketListReaders(null)
-    assert.deepEqual(readers.teams?.(recordFrom(ticketAdapter, ticket, withTeams)), ["Container desk"])
+    assert.equal(readers.teams, undefined)
     assert.deepEqual(readers.assignees?.(recordFrom(ticketAdapter, ticket, withTeams)), ["Unassigned"])
   })
 

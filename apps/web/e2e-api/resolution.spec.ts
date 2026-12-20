@@ -46,7 +46,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await pick(form, page, "Route", `${about.label} · ${about.operatingDate} · Planned`)
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), form.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
-  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "Glass above the rim of the bank", kind: "overflow", priority: "high", source: "office", links: { routeId: about.id } })
+  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "Glass above the rim of the bank", kind: "overflow", priority: "high", links: { routeId: about.id } })
   const ticket = (await opened.json()) as ApiTicket
   await expect(toasts(page)).toContainText(`${ticket.label} is open.`)
 
@@ -219,7 +219,7 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   await expect(handOver.getByRole("textbox", { name: /^Subject/ })).toHaveValue(title)
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), handOver.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
-  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject: title, description: "No position from WH-24 for 14 minutes", kind: "other", priority: "high", source: "office", alertId: alert.id })
+  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject: title, description: "No position from WH-24 for 14 minutes", kind: "other", priority: "high", alertId: alert.id })
   const ticket = (await opened.json()) as ApiTicket
   // Told by the number the API answered, as every other ticket toast names it (#283).
   await expect(toasts(page)).toContainText(`${ticket.label} is open.`)

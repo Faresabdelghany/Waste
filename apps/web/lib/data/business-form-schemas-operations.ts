@@ -355,13 +355,13 @@ export const operationsBusinessFormSchemas = [
       "Create a scoped case for a customer request, complaint, operational deviation, or internal task. Customer-visible messages, internal comments, attachments, assignment, and automation history remain separate parts of the Ticket.",
     submitLabel: "Create ticket",
     nameField: "subject",
-    contextFieldIds: ["projectId", "ticketType", "priority", "source"],
+    contextFieldIds: ["projectId", "ticketType", "priority"],
     sections: [
       {
         id: "classification",
         title: "Classification and assignment",
         description:
-          "Validation: Project, configured Ticket type, source, and priority are required. New office Tickets start Created; later states follow the configured transition graph rather than a linear status list.",
+          "Validation: Project, configured Ticket type, and priority are required. New office Tickets start Created; later states follow the configured transition graph rather than a linear status list.",
         fields: [
           {
             id: "subject",
@@ -393,22 +393,6 @@ export const operationsBusinessFormSchemas = [
             required: true,
           },
           {
-            id: "source",
-            label: "Source",
-            type: "select",
-            required: true,
-            defaultValue: "office",
-            options: [
-              { value: "office", label: "Office" },
-              { value: "phone", label: "Phone" },
-              { value: "email", label: "Email" },
-              { value: "portal", label: "Citizen portal" },
-              { value: "driver", label: "Driver App" },
-              { value: "import", label: "Import" },
-              { value: "integration", label: "Integration" },
-            ],
-          },
-          {
             id: "priority",
             label: "Priority",
             type: "select",
@@ -421,12 +405,6 @@ export const operationsBusinessFormSchemas = [
               { value: "low", label: "Low" },
               { value: "none", label: "None" },
             ],
-          },
-          {
-            id: "assignedTeam",
-            label: "Assigned team",
-            type: "select",
-            relation: moduleAt("configure.access"),
           },
           {
             id: "assignedUser",
@@ -446,25 +424,13 @@ export const operationsBusinessFormSchemas = [
         id: "business-context",
         title: "Customer and operational context",
         description:
-          "Validation: at least one permitted customer, Property, Shared Collection Point, Container, Route, or parent Ticket relationship is required. All targets must belong to the Ticket's Project and the creator's data scope.",
+          "Validation: at least one permitted Property, Container, or Route relationship is required. All targets must belong to the Ticket's Project and the creator's data scope.",
         fields: [
           {
             id: "propertyId",
-            label: "Customer or property",
+            label: "Property",
             type: "select",
             relation: moduleAt("customers.properties"),
-          },
-          {
-            id: "sharedPointId",
-            label: "Shared collection point",
-            type: "select",
-            relation: moduleAt("customers.shared"),
-          },
-          {
-            id: "agreementId",
-            label: "Agreement",
-            type: "select",
-            relation: moduleAt("customers.agreements"),
           },
           {
             id: "containerId",
@@ -483,12 +449,6 @@ export const operationsBusinessFormSchemas = [
             label: "Stop reference",
             type: "text",
             description: "Must resolve to a stop on the selected Route.",
-          },
-          {
-            id: "parentTicketId",
-            label: "Parent ticket",
-            type: "select",
-            relation: moduleAt("operate.tickets"),
           },
           {
             id: "occurredAt",

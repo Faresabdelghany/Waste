@@ -220,10 +220,10 @@ const serviceProviderUserCategories: FilterDefinition[] = [
 ]
 
 // Tickets are filtered by the classification data every Ticket carries:
-// lifecycle Status plus the Type, Priority, and Assigned team facts. Fixture
-// tickets store them as Type/Priority/Team; tickets created through the form
-// store the field labels Ticket type/Priority/Assigned team, so both keys are
-// read. Subject and description stay free-text searchable instead.
+// lifecycle Status plus the Type and Priority facts. Fixture tickets store
+// them as Type/Priority; tickets created through the form store the field
+// labels Ticket type/Priority, so both keys are read. Subject and
+// description stay free-text searchable instead.
 const ticketCategories: FilterDefinition[] = [
   { id: "statuses", label: "Status", values: (record) => [record.status] },
   {
@@ -236,12 +236,6 @@ const ticketCategories: FilterDefinition[] = [
     id: "priorities",
     label: "Priority",
     values: (record) => singleFilterValue(record.facts.Priority),
-  },
-  {
-    id: "teams",
-    label: "Assigned team",
-    values: (record) =>
-      singleFilterValue(record.facts.Team ?? record.facts["Assigned team"]),
   },
 ]
 

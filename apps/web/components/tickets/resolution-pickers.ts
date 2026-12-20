@@ -1,12 +1,12 @@
 "use client"
 // The pickers the tickets' and the alerts' dialogs read (Issue #182, for
 // #147): the command surfaces' own (`useRelationPickers`) — the project, the
-// customer, the property, the agreement, the driver, the vehicle — and the
-// rows Resolution names beside them: the accounts a ticket is assigned to
-// (Users & roles), the routes and the re-collection's route (Route Studio),
-// the containers, the shared points, the tickets themselves — an alert's
-// ticket and a sub-ticket's parent — and the ticket teams (O30 of #290). Each reads the module the store loaded
-// and offers nothing before it has answered.
+// property, the driver, the vehicle — and the rows Resolution names beside
+// them: the accounts a ticket is assigned to (Users & roles), the routes and
+// the re-collection's route (Route Studio), the containers, the tickets
+// themselves — the one an alert is linked to — and the ticket types (#545 of
+// #544). Each reads the module the store loaded and offers nothing before it
+// has answered.
 //
 // A picker hides no row by status — a status gates a new reference and never
 // an existing one, and the API's 409 says why (#79) — but for one: the
@@ -31,15 +31,13 @@ import { useRelationPickers, type RelationPickers } from "@/components/platform/
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
-import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { isTicketTypeRecord } from "@/lib/api/records/ticket-types"
 import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketAssigneeOptions, ticketFormFor, ticketKindLabel, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
-import { AGREEMENTS_MODULE, isAgreementRecord } from "@/lib/data/agreements"
 import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { keptOptions, keptValue } from "@/lib/data/place-pickers"
-import { NO_ONE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/properties"
 import { ticketWorkProductOptions } from "@/lib/data/ticket-charges"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
@@ -123,12 +121,10 @@ export function useResolutionPickers(): RelationPickers {
   const assignees = useTicketAssignees(users.notGranted)
   const routes = useModuleRecords(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
-  const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
-  const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
   const tickets = useModuleRecords(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId)
   const pickups = useModuleRecords(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId)
   const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
-  // The ticket teams (O30 of #290) and the ticket types (#545 of #544), one module: the API's alone, so no fixture stands in for one.
+  // The ticket types (#545 of #544), kept in the teams' module: the API's alone, so no fixture stands in for one.
   const teams = useModuleRecords(TICKET_TEAMS_MODULE.workspaceId, TICKET_TEAMS_MODULE.moduleId)
   // The modules a dialog waits on. Not the stops: the re-collection's stop is
   // optional and a recollected completion's alone, so a Complete answering
@@ -138,7 +134,6 @@ export function useResolutionPickers(): RelationPickers {
     [keyOf(ACCESS_MODULE), users],
     [keyOf(ROUTES_MODULE), routes],
     [keyOf(CONTAINERS_MODULE), containers],
-    [keyOf(SHARED_POINTS_MODULE), points],
     [keyOf(TICKETS_MODULE), tickets],
     [keyOf(TICKET_TEAMS_MODULE), teams],
   ])
@@ -181,18 +176,8 @@ export function useResolutionPickers(): RelationPickers {
         return [{ value: NO_ONE, label: "None: the ticket kind's charge" }, ...ticketWorkProductOptions(products.records, projectId)]
       case "containerId":
         return optional(inProject(containers.records, projectId).map((record) => optionOf(record)))
-      case "sharedCollectionPointId":
-        return optional(inProject(points.records, projectId).map((record) => optionOf(record)))
-      case "agreementId":
-        return optional(inProject(agreements.records, projectId).filter(isAgreementRecord).map((record) => optionOf(record)))
       case "ticketId":
         return inProject(tickets.records, projectId).map(ticketOption)
-      // The case a ticket is part of (7.10 of #290): a ticket of its project, optional.
-      case "parentTicketId":
-        return optional(inProject(tickets.records, projectId).map(ticketOption))
-      // The team a new ticket waits with (O30 of #290): an active one, or None for no team; left blank, the project's default for the kind.
-      case "teamId":
-        return [{ value: NO_ONE, label: "None: no team" }, ...teams.records.filter((record) => isTicketTeamRecord(record) && record.status === "Active").map((record) => optionOf(record))]
       // The company's type of case a new ticket is of (#545 of #544), an active one, the teams' module keeping both; or None, to pick a kind for its default type.
       case "ticketTypeId":
         return [{ value: NO_ONE, label: "None: pick a kind" }, ...teams.records.filter((record) => isTicketTypeRecord(record) && record.status === "Active").map((record) => optionOf(record, typeKindSaid(record)))]

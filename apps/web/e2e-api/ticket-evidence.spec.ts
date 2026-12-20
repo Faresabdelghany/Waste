@@ -83,7 +83,7 @@ test("a missed collection against a stop recorded not-presented is answered by t
   await page.getByRole("option", { name: / · Failed$/ }).click()
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), form.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
-  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "The resident says the bin was not emptied", kind: "missed-collection", priority: "none", source: "office", links: { routeId: route.id, pickupId: missed.id } })
+  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "The resident says the bin was not emptied", kind: "missed-collection", priority: "none", links: { routeId: route.id, pickupId: missed.id } })
   const answered = (await opened.json()) as ApiTicket
   expect([answered.status, answered.resolution]).toEqual(["completed", "answered"])
   await expect(toasts(page)).toContainText(`${answered.label} was answered with the stop's record`)

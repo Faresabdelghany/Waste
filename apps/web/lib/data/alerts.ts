@@ -113,7 +113,6 @@ export function ticketValuesOfAlert(alert: BusinessRecord): BusinessFormValues {
     description: alert.description,
     kind: "other",
     priority: PRIORITY_OF_SEVERITY[value("severity")] ?? "none",
-    source: "office",
     routeId: value("routeId"),
     containerId: value("containerId"),
     driverId: value("driverId"),

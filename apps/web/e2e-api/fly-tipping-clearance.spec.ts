@@ -7,10 +7,12 @@ import { answerOf } from "./routes-support"
 import { listAll } from "./tester"
 
 // Fly-tipping cleared as a stop on a route (M12 of #293, part 2 of #400).
-// The office opens a fly-tipping ticket, sets the point it lies at on the
-// ticket's details, and books a clearance from the ticket on a dispatched
-// route: the body is the ticket, the fraction and the note, and the stop
-// stands at the ticket's point. The driver's phone shows it as a Clearance
+// The office opens a fly-tipping ticket and books a clearance from it on a
+// dispatched route, giving the point it lies at in that dialog — the one
+// place a point is asked, the details holding no row for it. The ticket is
+// given the point, then the stop is added: its body is the ticket, the
+// fraction and the note, and the stop stands at the ticket's point. The
+// driver's phone shows it as a Clearance
 // with Open in Maps over the point, and its completion services the ticket.
 // The ticket is made for the run, uniquely named and never cleaned up.
 
@@ -25,7 +27,7 @@ async function pickMatching(within: Locator, page: Page, label: string, option: 
   await page.getByRole("option", { name: option }).click()
 }
 
-test("a fly-tipping ticket's point is set on its details, a clearance is booked from it at that point, and the driver's completion services the ticket (M12 of #293)", async ({ api, browser, page }) => {
+test("a fly-tipping ticket's clearance is booked at the point its dialog asks for, saved on the ticket as it is booked, and the driver's completion services the ticket (M12 of #293)", async ({ api, browser, page }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
   const residual = (await listAll<Named>(api, "/waste-fractions")).find((row) => row.name === "Residual")
@@ -37,26 +39,22 @@ test("a fly-tipping ticket's point is set on its details, a clearance is booked 
 
   await page.goto(`/tickets?module=tickets&record=ticket-${ticket.id}`)
   const details = page.getByRole("dialog", { name: subject })
-  const location = details.getByTestId("ticket-location")
-  const change = location.getByRole("button", { name: "Change Location" })
-  await expect(change).toBeEnabled({ timeout: 30_000 })
-  await change.click()
-  await page.getByRole("textbox", { name: "Location" }).fill("55.6889, 12.5531")
-  const [patched] = await Promise.all([answerOf(page, "PATCH", `/tickets/${ticket.id}`), page.getByRole("button", { name: "Save" }).click()])
-  expect(patched.status(), await patched.text()).toBe(200)
-  expect(patched.request().postDataJSON()).toEqual({ location: { type: "Point", coordinates: [12.5531, 55.6889] } })
-  await expect(location).toContainText("55.68890, 12.55310", { timeout: 30_000 })
-  await expect(location.getByRole("link", { name: "Open in Maps" })).toHaveAttribute("href", /query=55\.6889%2C12\.5531/)
-
+  // The details hold no row for the point: Book a clearance asks for it, the one place it is needed.
   const book = details.getByTestId("ticket-booking").getByRole("button", { name: "Book a clearance" })
   await expect(book).toBeEnabled({ timeout: 30_000 })
+  await expect(details.getByTestId("ticket-location")).toHaveCount(0)
+  await expect(details.getByRole("button", { name: "Change Location" })).toHaveCount(0)
   await book.click()
   const dialog = page.getByRole("dialog", { name: "Book a clearance" })
   await pickMatching(dialog, page, "Route", new RegExp(`^${escaped(route.label)} · `))
+  await dialog.getByRole("textbox", { name: /^Location/ }).fill("55.6889, 12.5531")
   await expect(dialog.getByRole("combobox", { name: /^Service/ })).toContainText("Clearance")
   await pickMatching(dialog, page, "Waste fraction", /^Residual/)
   await dialog.getByRole("textbox", { name: /^Note/ }).fill("A mattress and two bags")
-  const [added] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/pickups`), dialog.getByRole("button", { name: "Book clearance" }).click()])
+  // The ticket is given the point first, since the API books a clearance at the ticket's point alone; then the stop is added.
+  const [patched, added] = await Promise.all([answerOf(page, "PATCH", `/tickets/${ticket.id}`), answerOf(page, "POST", `/routes/${route.id}/pickups`), dialog.getByRole("button", { name: "Book clearance" }).click()])
+  expect(patched.status(), await patched.text()).toBe(200)
+  expect(patched.request().postDataJSON()).toEqual({ location: { type: "Point", coordinates: [12.5531, 55.6889] } })
   expect(added.status(), await added.text()).toBe(201)
   expect(added.request().postDataJSON()).toEqual({ service: "clear", ticketId: ticket.id, wasteFractionId: residual?.id, note: "A mattress and two bags" })
   const clearance = (await added.json()) as AddedPickup
