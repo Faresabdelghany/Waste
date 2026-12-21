@@ -34,7 +34,7 @@
 
 # Node 22, the major .nvmrc names, on Alpine. Nothing below is Alpine's own,
 # so a Debian variant of the same major builds too.
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /repo
