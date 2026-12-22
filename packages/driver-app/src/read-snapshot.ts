@@ -15,7 +15,7 @@
 // Only storage: when a read is kept and when a kept one is shown is the
 // controller's (driver-app.ts). The factory is an argument, the browser's
 // `indexedDB` in the page and fake-indexeddb's in the tests.
-import type { DriverMe, DriverRouteDetail } from "@waste/contracts/driver-commands"
+import type { DriverMe, DriverRouteDetail, DriverRoutePath } from "@waste/contracts/driver-commands"
 
 /** The IndexedDB database's name, which the web lists among its storage keys (apps/web/lib/storage-keys.ts). */
 export const READ_SNAPSHOT_DATABASE = "waste.driver-read-snapshot"
@@ -28,7 +28,10 @@ export const SNAPSHOT_MAX_AGE_MS = 18 * 60 * 60 * 1000
 
 export type Kept<Answer> = { answer: Answer; readAt: string }
 
-export type ReadSnapshot = { me: Kept<DriverMe> | null; routes: Readonly<Record<string, Kept<DriverRouteDetail>>> }
+/** A route's answer, and its road for the map once that was read. */
+export type KeptRoute = Kept<DriverRouteDetail> & { road?: DriverRoutePath }
+
+export type ReadSnapshot = { me: Kept<DriverMe> | null; routes: Readonly<Record<string, KeptRoute>> }
 
 export const EMPTY_SNAPSHOT: ReadSnapshot = { me: null, routes: {} }
 

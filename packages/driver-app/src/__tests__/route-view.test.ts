@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, MAPS_STOPS_MAX, mapsHref, progressWithTaps, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, tapConfirmation, unreachableBanner, waitingOn, withTaps } from "../route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, keptLine, MAPS_STOPS_MAX, mapsHref, pausedSince, progressWithTaps, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, tapConfirmation, waitingOn, withTaps } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "../testing/driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -40,12 +40,12 @@ describe("the stops", () => {
   })
 
   test("say what they collect beneath the address: the container and the fraction, or at an address-only stop the office added, the fraction alone (#111)", () => {
-    assert.equal(stopCollects(pickup(1)), "BIN-91001 · Residual")
+    assert.equal(stopCollects(pickup(1)), "BIN-91001, residual")
     assert.equal(stopCollects(pickup(2, { containerId: null, origin: "office", containerLabel: null })), "Residual", "no container, no separator")
   })
 
   test("ask how full a stop was with its container named once beneath the question (M23 of #293)", () => {
-    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001 · Residual" })
+    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001, residual" })
     assert.equal(fillQuestion(pickup(2, { containerId: null, origin: "office", containerLabel: null }), 2).description, "Residual")
   })
 
@@ -120,6 +120,19 @@ describe("a route as the driver has worked it", () => {
       [["completed", null, "overflowing", true], ["skipped", "not-presented", null, false], ["completed", null, null, false]],
     )
     assert.deepEqual(worked.progress, { planned: 0, completed: 2, skipped: 1, failed: 0, total: 3, fraction: 1 })
+  })
+
+  test("adds what the driver recorded to any stop's record, once while its read and its queue both carry it", () => {
+    const weight = queued({ kind: "add-weight", body: { pickupId: pickupId(3), weightKg: 120 } })
+    const problem = queued({ kind: "report-problem", body: { pickupId: pickupId(3), reason: "safety", note: "x" } })
+    const recorded = (stops: typeof read) => stops.pickups[2].recorded.map((proof) => [proof.kind, proof.weightKg])
+    const once = withTaps(read, [weight, problem])
+    assert.deepEqual(recorded(once), [["weight", 120], ["problem", null]])
+    assert.deepEqual(recorded(withTaps(once, [weight, problem])), recorded(once))
+    assert.deepEqual(once.progress, read.progress)
+    // An API from before the record answers none.
+    const older = { ...read, pickups: read.pickups.map((stop) => ({ ...stop, recorded: undefined })) } as unknown as typeof read
+    assert.deepEqual(recorded(withTaps(older, [weight])), [["weight", 120]])
   })
 
   test("is the read itself where nothing was pressed on it, and leaves a stop the server has decided as decided", () => {
@@ -200,12 +213,14 @@ describe("what a route offers", () => {
     assert.deepEqual(routeActions(paused, paused.session, []), { start: false, pause: false, resume: true, report: true, unload: true, end: true, sending: false })
   })
 
-  test("holds pause and resume while either waits, and everything once the end waits", () => {
+  test("a pause or a resume shows from the press, the last one pressed standing, and everything is held once the end waits", () => {
     const running = routeDetail({ status: "active", session: sessionOf() })
-    const pausing = routeActions(running, running.session, [queued({ kind: "pause", body: {} })])
-    assert.equal(pausing.pause, false)
-    assert.equal(pausing.resume, false)
-    assert.equal(pausing.unload, true)
+    const pause = queued({ kind: "pause", body: {} })
+    const pausing = routeActions(running, running.session, [pause])
+    assert.deepEqual([pausing.pause, pausing.resume, pausing.unload], [false, true, true])
+    assert.equal(pausedSince(running, running.session, [pause]), pause.command.occurredAt)
+    assert.equal(pausedSince(running, { pausedAt: "2027-01-15T09:00:00.000Z" }, []), "2027-01-15T09:00:00.000Z")
+    assert.equal(pausedSince(running, { pausedAt: "2027-01-15T09:00:00.000Z" }, [pause, queued({ kind: "resume", body: {} })]), null)
     assert.deepEqual(routeActions(running, running.session, [queued({ kind: "end-route", body: {} })]), { start: false, pause: false, resume: false, report: false, unload: false, end: false, sending: true })
   })
 })
@@ -213,16 +228,10 @@ describe("what a route offers", () => {
 describe("the sentences", () => {
   test("the end-route confirm counts the planned stops no waiting outcome covers", () => {
     const detail = routeDetail({ status: "active", pickups: [pickup(1), pickup(2), pickup(3), pickup(4, { status: "completed" })] })
-    assert.equal(endRouteWarning(detail, []), "3 stops not done will be marked skipped")
-    assert.equal(endRouteWarning(detail, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "report-problem", body: { pickupId: pickupId(2), reason: "other", note: "x" } })]), "2 stops not done will be marked skipped")
-    assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1)] }), []), "1 stop not done will be marked skipped")
+    assert.equal(endRouteWarning(detail, []), "3 stops not done will be marked skipped.")
+    assert.equal(endRouteWarning(detail, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "report-problem", body: { pickupId: pickupId(2), reason: "other", note: "x" } })]), "2 stops not done will be marked skipped.")
+    assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1)] }), []), "1 stop not done will be marked skipped.")
     assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1, { status: "failed" })] }), []), "Every stop has an outcome.")
-  })
-
-  test("the banner says the server is out of reach and how much waits", () => {
-    assert.equal(unreachableBanner(0), "Can't reach the server · 0 actions waiting")
-    assert.equal(unreachableBanner(1), "Can't reach the server · 1 action waiting")
-    assert.equal(unreachableBanner(3), "Can't reach the server · 3 actions waiting")
   })
 })
 
@@ -263,10 +272,10 @@ function sessionOf() {
 }
 
 describe("a read the display cache stands in for (O25 of #290)", () => {
-  test("says it is the server's last answer and when it came, on the project's clock", () => {
-    assert.equal(keptNotice("2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Offline copy: the server's answer at 07:42. What you do now is sent when the connection returns.")
+  test("says when the server gave it, on the project's clock", () => {
+    assert.equal(keptLine("Your routes", "2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Your routes as of 07:42")
     // The project's clock, not the phone's (#781): Cairo's 10:27, where the phone set to New York said 03:27.
-    assert.equal(keptNotice("2026-12-13T08:27:00.000Z", "Africa/Cairo"), "Offline copy: the server's answer at 10:27. What you do now is sent when the connection returns.")
+    assert.equal(keptLine("Your routes", "2026-12-13T08:27:00.000Z", "Africa/Cairo"), "Your routes as of 10:27")
   })
 })
 

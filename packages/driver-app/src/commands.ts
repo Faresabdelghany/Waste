@@ -1,5 +1,5 @@
 // The Driver App's commands (Issue #145, decided on #125; O1, O2 and O8
-// of #290, M11 and M23 of #293): the driver door's seventeen kinds, each an
+// of #290, M11 and M23 of #293): the driver door's kinds, each an
 // envelope of `@waste/contracts/driver-commands`, imported as a type only, so
 // no zod reaches the browser (CLAUDE.md, contracts). The door parses each
 // body against its kind and answers a shape mistake as that command's
@@ -18,17 +18,17 @@ import type { DriverCommandKind } from "@waste/domain/execution/vocabulary"
 import type { ImageExtension } from "@waste/domain/storage-objects"
 import { ID_RANDOM_BYTES, mintId, nextId } from "@waste/domain/ids"
 
-/** The kinds the pilot's Driver App sends: every one the door takes. */
-export type PilotCommandKind = DriverCommandKind
+/** The kinds the Driver App sends: every one the door takes but a signature, which the app does not ask for. */
+export type PilotCommandKind = Exclude<DriverCommandKind, "add-signature">
 
-/** One of the seventeen, as the door takes it: `{ id, kind, routeId, occurredAt, deviceId, body }`. */
+/** One of them, as the door takes it: `{ id, kind, routeId, occurredAt, deviceId, body }`. */
 export type PilotCommand = Extract<DriverCommand, { kind: PilotCommandKind }>
 
 /** The kinds whose command names an object in Storage (O1 of #290): its bytes are put there before the command is sent, under the key the API names. */
-export const OBJECT_KINDS = ["add-photo", "add-signature"] as const
+export const OBJECT_KINDS = ["add-photo"] as const
 export type ObjectKind = (typeof OBJECT_KINDS)[number]
 
-/** A photo's or a signature's bytes as the screen made them: a JPEG photo, a PNG signature. */
+/** A photo's bytes as the screen made them. */
 export type ProofBytes = { extension: ImageExtension; contentType: string; bytes: ArrayBuffer }
 
 /** Whole kilograms as a form's field holds them, or undefined: `Number`, not `parseInt`, so "1e3" is a thousand rather than one, and "12.5" or "" no weight at all. */

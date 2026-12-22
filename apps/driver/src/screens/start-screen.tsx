@@ -1,132 +1,196 @@
-// The Driver App's start screen (#145, ADR-0014), as the web's is,
-// from
-// `GET /driver/me`: the open Session, and the routes the door bounds — ready
-// or active, or completed today — by operating date, with no date picker. A
-// ready route offers Start on its planned vehicle and trailer, changeable from
-// the project's lists the door carries (#144). Whether the driver may take
-// that vehicle, whether it is in service and whether another route is still
-// open are the server's to say: the start is sent, and a refusal comes back
-// as its sentence on the route, which stays ready. The web's install hint has
-// no place here: a native app is installed already.
-import { useState } from "react"
+// The Driver App's start screen (#145, ADR-0014), from `GET /driver/me`: the
+// routes there is something to drive on, the one underway first with how far
+// it has come. A route is opened from here and started on its own screen.
+// Before there is a day to show it says why there is none: the first read is
+// still out, it found no server and nothing kept on the phone, or the login
+// is not a driver's.
+import { useState, type ReactNode } from "react"
+import { Pressable, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
-import { ArrowClockwise, Play } from "phosphor-react-native"
+import { ArrowClockwise, CloudSlash, Truck, User } from "phosphor-react-native"
 
-import type { DriverMe } from "@waste/contracts/driver-commands"
 import type { Route } from "@waste/contracts/routes"
-import { formatShortDay } from "@waste/domain/days"
-import { progressWithTaps, routeActions, routesInDayOrder, waitingOn } from "@waste/driver-app/route-view"
-import { ROUTE_STATUS_LABELS } from "@waste/driver-app/words/route-labels"
+import { count } from "@waste/domain/text"
+import { keptLine, progressWithTaps, underway } from "@waste/driver-app/route-view"
+import { nextPlace, notADriverLine, routesToDrive, startLine, unreachableLine } from "@waste/driver-app/start-view"
+import { savedLine } from "@waste/driver-app/stop-view"
 
-import { useDriverApp, useDriverAppState } from "../providers/phone-provider"
-import { Badge, Button, Card, Divider, Row, Select, Stack, Txt, type Option } from "../ui/kit"
-import { space } from "../ui/theme"
-import { KeptNotice, progressLine, RejectionList } from "./driver-parts"
+import { useDriverAppState, useMessageOutbox, useRetry, useSession, useSessionState } from "../providers/phone-provider"
+import { ActionBar, Brand, Button, Empty, Ground, Notice, ProgressBar, RoundButton, SyncBar, Txt } from "../ui/kit"
+import { pressedStyle } from "../ui/motion"
+import { radius, space, useTheme } from "../ui/theme"
+import { AccountPage } from "./account-page"
+import { DiscardQuestion } from "./discard"
 
-/** Opens a route's screen: the web's `DriverLink` to `/driver/routes/:id`. */
 const openRoute = (id: string) => router.push({ pathname: "/routes/[id]", params: { id } })
 
-/** The start screen's content, under `DriverFrame`: nothing until the door's start screen has been read. */
 export function StartScreen() {
-  const app = useDriverApp()
+  const retry = useRetry()
   const state = useDriverAppState()
-  const me = state.me
-  if (me === null) return null
-  const open = me.openSession === null ? undefined : me.routes.find((candidate) => candidate.id === me.openSession?.routeId)
-
-  return (
-    <Stack gap={space.lg}>
-      <KeptNotice readAt={state.shownFrom.me} timeZone={me.timezone} />
-      {open === undefined ? null : (
-        <Card tone="info">
-          <Row justify="space-between" wrap={false}>
-            <Stack gap={0} style={{ flexShrink: 1 }}>
-              <Txt variant="small" muted>
-                You are on
-              </Txt>
-              <Txt variant="heading">{open.label}</Txt>
-            </Stack>
-            <Button label="Continue route" onPress={() => openRoute(open.id)} />
-          </Row>
-        </Card>
-      )}
-      <Row justify="space-between" wrap={false}>
-        <Txt variant="heading" header>
-          Your routes
-        </Txt>
-        <Button label="Refresh" icon={ArrowClockwise} variant="ghost" onPress={() => void app.retry()} />
-      </Row>
-      {me.routes.length === 0 ? (
-        <Card>
-          <Txt variant="small" muted>
-            No route is dispatched to you. When the office dispatches one, it appears here.
-          </Txt>
-        </Card>
-      ) : (
-        <Stack>
-          {routesInDayOrder(me.routes).map((candidate) => (
-            <RouteCard key={candidate.id} route={candidate} me={me} />
-          ))}
-        </Stack>
-      )}
-    </Stack>
-  )
-}
-
-function RouteCard({ route, me }: { route: Route; me: DriverMe }) {
-  const app = useDriverApp()
-  const state = useDriverAppState()
-  const waiting = waitingOn(state.waiting, route.id)
-  const actions = routeActions(route, null, state.waiting)
-  const rejections = state.rejections.filter((rejection) => rejection.routeId === route.id && rejection.pickupId === null)
-
-  return (
-    <Card accessibilityLabel={`Route ${route.label}`}>
-      <Row justify="space-between" align="flex-start" wrap={false}>
-        <Stack gap={2} style={{ flexShrink: 1 }}>
-          <Txt variant="heading" header>
-            {route.label}
-          </Txt>
-          <Txt variant="small" muted>
-            {`${formatShortDay(route.operatingDate)}${route.plannedStartTime === null ? "" : ` · starts ${route.plannedStartTime.slice(0, 5)}`}`}
-          </Txt>
-          <Txt variant="small" muted>
-            {progressLine(progressWithTaps(route, state.waiting))}
-          </Txt>
-        </Stack>
-        <Stack gap={space.xs} style={{ alignItems: "flex-end" }}>
-          <Badge label={ROUTE_STATUS_LABELS[route.status]} tone={route.status === "active" ? "info" : "neutral"} />
-          {waiting.length > 0 ? <Badge label="Sending" /> : null}
-        </Stack>
-      </Row>
-      <RejectionList rejections={rejections} onDismiss={app.dismiss} />
-      {actions.start ? <StartForm route={route} me={me} /> : null}
-      <Button label="Open route" variant={route.status === "active" ? "primary" : "outline"} onPress={() => openRoute(route.id)} />
-    </Card>
-  )
-}
-
-function StartForm({ route, me }: { route: Route; me: DriverMe }) {
-  const app = useDriverApp()
-  const vehicles = me.vehicles.filter((vehicle) => vehicle.kind !== "trailer")
-  const trailers = me.vehicles.filter((vehicle) => vehicle.kind === "trailer")
-  const planned = (id: string | null, from: typeof vehicles) => (id !== null && from.some((vehicle) => vehicle.id === id) ? id : "")
-  const [vehicleId, setVehicleId] = useState(() => planned(route.planned.vehicleId, vehicles) || (vehicles[0]?.id ?? ""))
-  const [trailerId, setTrailerId] = useState(() => planned(route.planned.trailerId, trailers))
-  const vehicleOptions: Option<string>[] = vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.label}${vehicle.id === route.planned.vehicleId ? " (planned)" : ""}` }))
-  const trailerOptions: Option<string>[] = [{ value: "", label: "No trailer" }, ...trailers.map((trailer) => ({ value: trailer.id, label: `${trailer.label}${trailer.id === route.planned.trailerId ? " (planned)" : ""}` }))]
-
-  const start = () => {
-    if (vehicleId === "") return
-    void app.tap({ kind: "start-route", routeId: route.id, body: { vehicleId, ...(trailerId === "" ? {} : { trailerId }) } })
+  const messages = useMessageOutbox()
+  const session = useSession()
+  const email = useSessionState().session?.email ?? null
+  const [busy, setBusy] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const during = (work: Promise<void>) => {
+    setBusy(true)
+    void work.finally(() => setBusy(false))
   }
+  const { me, waiting } = state
+  const refusedMessages = messages.state.unsent.filter((message) => message.refused !== null)
+  const unsent = messages.state.unsent.length - refusedMessages.length
 
+  if (state.status === "not-a-driver")
+    return (
+      <Frame foot={<Button label="Sign in as someone else" variant="main" size="bar" grow busy={busy} onPress={() => during(session.signOutOfPhone())} />}>
+        <Empty icon={User} title="This login does not drive">
+          <Txt tone="soft">{notADriverLine(email)}</Txt>
+          <Txt tone="soft">Ask the office to make it one, or sign in with the login you drive with.</Txt>
+        </Empty>
+      </Frame>
+    )
+  if (state.status === "unreachable")
+    return (
+      <Frame foot={<Button label="Try again" icon={ArrowClockwise} variant="main" size="bar" grow busy={busy} onPress={() => during(retry())} />}>
+        <Empty icon={CloudSlash} title="Can’t reach the server">
+          <Txt tone="soft">{unreachableLine(waiting.length, unsent)}</Txt>
+        </Empty>
+      </Frame>
+    )
+  if (me === null)
+    return (
+      <Frame foot={<Button label="Loading your routes" size="bar" grow busy onPress={() => undefined} />}>
+        <Title />
+        <Skeleton />
+        <Skeleton />
+      </Frame>
+    )
+
+  const refresh = (alone: boolean) => <Button label="Refresh" icon={ArrowClockwise} size="bar" grow={alone} busy={busy} onPress={() => during(retry())} />
+  const kept = state.shownFrom.me
+  const said =
+    state.refused !== null ? (
+      <SyncBar on="page" state="refused" title={`${count(waiting.length, "action")} not accepted`} action={{ label: "See it", onPress: () => setDiscarding(true) }}>
+        {state.refused}
+      </SyncBar>
+    ) : state.unreachable || kept !== null ? (
+      <SyncBar on="page" state="offline" testID={kept === null ? undefined : "offline-copy"} title="No connection" action={{ label: "Retry", onPress: () => void retry() }}>
+        {[...(kept === null ? [] : [keptLine("Your routes", kept, me.timezone)]), ...(waiting.length + unsent === 0 && kept !== null ? [] : [savedLine(waiting.length, unsent)])].join(". ")}
+      </SyncBar>
+    ) : null
+  // Told here too: its route may be the driver's to open no longer.
+  const notTaken = refusedMessages.map((message) => (
+    <Notice key={message.id} title={`Message about ${message.route} not sent: ${message.refused}`} onDismiss={() => void messages.dismiss(message.id)}>
+      {message.text}
+    </Notice>
+  ))
+  const routes = routesToDrive(me.routes, waiting)
+  const [first] = routes
+  if (first === undefined)
+    return (
+      <Frame foot={refresh(true)}>
+        {said}
+        {notTaken}
+        <Empty icon={Truck} title="No route yet">
+          <Txt tone="soft">When the office dispatches a route to you, it appears here.</Txt>
+        </Empty>
+      </Frame>
+    )
   return (
-    <>
-      <Divider />
-      <Select label="Vehicle" value={vehicleId === "" ? null : vehicleId} options={vehicleOptions} onChange={setVehicleId} />
-      {trailers.length > 0 ? <Select label="Trailer" value={trailerId} options={trailerOptions} onChange={setTrailerId} /> : null}
-      <Button label="Start route" icon={Play} disabled={vehicleId === ""} onPress={start} />
-    </>
+    <Frame
+      foot={
+        <>
+          {refresh(false)}
+          <Button label={underway(first, waiting) ? "Continue route" : `Open ${first.label}`} variant="main" size="bar" grow onPress={() => openRoute(first.id)} />
+        </>
+      }
+    >
+      <Title />
+      {said}
+        {notTaken}
+      <View accessibilityRole="list" accessibilityLabel="Your routes" style={styles.cards}>
+        {routes.map((route) => (
+          <RouteCard key={route.id} route={route} />
+        ))}
+      </View>
+      {discarding && state.refused !== null ? <DiscardQuestion onClose={() => setDiscarding(false)} /> : null}
+    </Frame>
   )
 }
+
+const Title = () => (
+  <Txt variant="address" header>
+    Your routes
+  </Txt>
+)
+
+/** What stands around the start screen: the app and its driver, and the way to their account. */
+function Frame({ children, foot }: { children: ReactNode; foot: ReactNode }) {
+  const { me } = useDriverAppState()
+  const [account, setAccount] = useState(false)
+  return (
+    <Ground
+      head={
+        <View style={styles.top}>
+          <Brand driver={me?.driver.name ?? null} />
+          <RoundButton label="Your account" icon={User} on="page" onPress={() => setAccount(true)} />
+        </View>
+      }
+      foot={<ActionBar>{foot}</ActionBar>}
+    >
+      {children}
+      {account ? <AccountPage onClose={() => setAccount(false)} /> : null}
+    </Ground>
+  )
+}
+
+function RouteCard({ route }: { route: Route }) {
+  const theme = useTheme()
+  const { me, waiting, routes } = useDriverAppState()
+  const running = underway(route, waiting)
+  const progress = progressWithTaps(route, waiting)
+  const done = progress.total - progress.planned
+  const read = routes[route.id]
+  const next = running && read?.status === "ready" ? nextPlace(read.detail, waiting, (id) => me?.unloadingStations.find((station) => station.id === id)?.name ?? "the unloading station") : null
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Route ${route.label}`} onPress={() => openRoute(route.id)} style={({ pressed }) => [styles.card, { backgroundColor: running ? theme.accentTint : theme.well }, pressedStyle(pressed)]}>
+      {running ? (
+        <Txt variant="label" tone="accent">
+          You are on
+        </Txt>
+      ) : null}
+      <Txt variant="title">{route.label}</Txt>
+      {running ? (
+        <>
+          <Txt>{`${done} of ${count(progress.total, "stop")} done`}</Txt>
+          <ProgressBar done={done} total={progress.total} track={theme.surface} />
+          {next === null ? null : (
+            <Txt>
+              {"Next: "}
+              <Txt variant="heading">{next}</Txt>
+            </Txt>
+          )}
+        </>
+      ) : (
+        <Txt tone="soft">{startLine(route, new Date(), me?.timezone)}</Txt>
+      )}
+    </Pressable>
+  )
+}
+
+function Skeleton() {
+  const theme = useTheme()
+  return (
+    <View accessible={false} style={[styles.card, { backgroundColor: theme.well }]}>
+      <View style={[styles.bone, { width: "45%", height: 26, backgroundColor: theme.line }]} />
+      <View style={[styles.bone, { width: "70%", height: 18, backgroundColor: theme.line }]} />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  cards: { gap: space.md },
+  card: { gap: space.sm, paddingTop: 18, paddingHorizontal: space.xl, paddingBottom: space.xl, borderRadius: radius.card },
+  bone: { borderRadius: radius.round },
+})

@@ -10,12 +10,13 @@ import type { ReactElement } from "react"
 import type { ApiSession } from "@waste/client/auth"
 import { BROWSER_TIMERS } from "@waste/client/timers"
 import { createDriverApp } from "@waste/driver-app/driver-app"
+import { createMessageOutbox } from "@waste/driver-app/message-outbox"
 import { commandsOf, driverMe, fakeDoor, fakeGeolocation, json, NOW, outcomes } from "@waste/driver-app/testing/driver-fixtures"
 
 import { PhoneProvider } from "../providers/phone-provider"
 import { createDriverSession, type SessionKeeper } from "../session"
 import { wirePhone } from "../wiring"
-import { memoryQueue, memorySnapshot } from "./memory-stores"
+import { memoryMessages, memoryQueue, memorySnapshot } from "./memory-stores"
 
 export const SIGNED_IN: ApiSession = { accessToken: "access-1", refreshToken: "refresh-1", expiresAt: NOW + 3_600_000, email: "mads@kystbyen.test", userId: "user-1" }
 
@@ -24,6 +25,8 @@ export type TestPhoneOptions = {
   kept?: ApiSession | null
   /** Whether the build names an API and an identity provider. */
   configured?: boolean
+  /** Whether the phone's settings keep the position from the app. */
+  positionRefused?: boolean
 }
 
 /**
@@ -33,11 +36,12 @@ export type TestPhoneOptions = {
  * answers what the test queues on `auth`, and nothing otherwise, as a phone
  * with no signal.
  */
-export function testPhone({ kept = SIGNED_IN, configured = true }: TestPhoneOptions = {}) {
+export function testPhone({ kept = SIGNED_IN, configured = true, positionRefused = false }: TestPhoneOptions = {}) {
   let stored = kept
   const keeper: SessionKeeper = { read: async () => stored, write: async (session) => void (stored = session) }
   const door = fakeDoor()
   const queue = memoryQueue()
+  const words = memoryMessages()
   const auth: Array<(call: { path: string; body: unknown }) => Response> = []
   const authCalls: Array<{ path: string; body: unknown }> = []
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -52,8 +56,10 @@ export function testPhone({ kept = SIGNED_IN, configured = true }: TestPhoneOpti
   const session = createDriverSession({ api: configured ? { baseUrl: "http://api.test" } : null, auth: configured ? { supabaseUrl: "http://auth.test", anonKey: "anon" } : null, keeper, fetch: fetchImpl, now: () => NOW, log: () => undefined })
   const position = fakeGeolocation()
   const app = createDriverApp({ openQueue: async () => queue, openSnapshot: async () => memorySnapshot(), geolocation: position.geolocation, now: () => NOW, mintDeviceId: () => "test-device", fill: (bytes) => bytes.fill(7), log: () => undefined })
-  made.push(app)
-  const phone = { session, app, resumePositions: null }
+  // On the test's own clock, which a test moves by `Date.now`.
+  const messages = createMessageOutbox({ openStore: async () => words, fill: (bytes) => bytes.fill(7), log: () => undefined })
+  made.push(app, messages)
+  const phone = { session, app, messages, resumePositions: null, positionRefused: async () => positionRefused }
   door.always("GET /driver/me", () => json(driverMe()))
   door.always("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
   return {
@@ -62,6 +68,8 @@ export function testPhone({ kept = SIGNED_IN, configured = true }: TestPhoneOpti
     app,
     door,
     queue,
+    /** What the phone's disk holds of the driver's unsent messages. */
+    words,
     position,
     /** Auth's next answers, in order. */
     auth,

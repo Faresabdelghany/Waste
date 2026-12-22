@@ -1,14 +1,14 @@
 // The route screen (#145, ADR-0014), on a phone of the test's own, as a
 // driver works it: the route read from the fake door through the real
-// controller, one stop shown at a time, every action pressed, its sheet
+// controller, one thing on the card at a time, every action pressed, its page
 // filled, and the command the door received read back — kind and body, the
 // position the fake geolocation gives a located one included. What a press
 // moves on at once, and what takes it back: Complete and its Undo, a refusal
 // that opens the stop again, an outcome that waits with no signal. And the
-// route around the stops: its list, its options, an unload on the way, its
-// end, and a route not started, paused, over or never read.
+// route around the stops: its start, its list, its options, an unload on the
+// way, a pause, and its end.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native"
-import { AppState, Linking, type AppStateStatus } from "react-native"
+import { AppState, BackHandler, Linking, type AppStateStatus } from "react-native"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { whoOf } from "@waste/client/auth"
@@ -18,16 +18,19 @@ import type { RouteMessage } from "@waste/contracts/route-messages"
 import type { Session } from "@waste/contracts/sessions"
 import type { QueueEntry } from "@waste/driver-app/command-queue"
 import type { ProofBytes } from "@waste/driver-app/commands"
-import { keptNotice, mapsHref, routeMapsHref, withTaps } from "@waste/driver-app/route-view"
-import { commandsOf, DRIVER_ID, driverMe, FRACTION_ID, json, NOW, objectKey, offline, outcomes, pickup, pickupId, PROJECT_ID, routeDetail, ROUTE_ID, settle, STATION_ID, VEHICLE_ID, type DoorCall } from "@waste/driver-app/testing/driver-fixtures"
+import { mapsHref, routeMapsHref, withTaps } from "@waste/driver-app/route-view"
+import { ENDING_NOTE } from "@waste/driver-app/stop-view"
+import { commandsOf, DRIVER_ID, driverMe, FRACTION_ID, json, objectKey, offline, outcomes, pickup, pickupId, PROJECT_ID, routeDetail, ROUTE_ID, settle, STATION_ID, TRAILER_ID, VEHICLE_ID, type DoorCall } from "@waste/driver-app/testing/driver-fixtures"
 
 import RouteRoute from "../../app/routes/[id]"
-import { takePhoto } from "../../device/photo-tools"
+import { buzzDone, buzzRefused } from "../../device/haptics"
+import { proofOf } from "../../device/photo-tools"
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
 import { DriverRouteScreen, SENDING_AFTER_MS } from "../route-screen"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: jest.fn(() => ({ id: "01950000-0000-7000-8000-000000000001" })) }))
-jest.mock("../../device/photo-tools", () => ({ takePhoto: jest.fn(), CAMERA_REFUSED: "The camera is not allowed for this app. Allow it in the phone's settings to take a photo." }))
+jest.mock("../../device/photo-tools", () => ({ proofOf: jest.fn() }))
+jest.mock("../../device/haptics", () => ({ buzzDone: jest.fn(), buzzRefused: jest.fn() }))
 jest.mock("expo-crypto", () => ({ getRandomValues: (bytes: Uint8Array) => bytes.fill(7), randomUUID: () => "00000000-0000-4000-8000-000000000000" }))
 
 /** The deployment's photo of any stop (EXPO_PUBLIC_DRIVER_STOP_PHOTOS), which a test turns on. */
@@ -87,19 +90,22 @@ const accepting = ({ body }: DoorCall) => {
 /** The route screen on a phone of the test's own, its route read as `detail` and its thread empty, once the route is shown. */
 async function shown(detail: DriverRouteDetail = active(), device: TestPhone = testPhone()) {
   taken = []
-  device.door.always(`GET ${ROUTE}`, () => json({ ...withTaps(detail, taken), ...(taken.some(({ command }) => command.kind === "end-route") ? { status: "completed" } : {}) }))
+  const has = (kind: string) => taken.some(({ command }) => command.kind === kind)
+  device.door.always(`GET ${ROUTE}`, () => json({ ...withTaps(detail, taken), ...(has("start-route") ? { status: "active", session: session() } : {}), ...(has("end-route") ? { status: "completed" } : {}) }))
   device.door.always("POST /driver/commands", accepting)
   device.door.always(`GET ${ROUTE}/messages`, () => json([]))
   device.door.always("POST /driver/uploads", uploaded)
   await renderOnPhone(<DriverRouteScreen routeId={ROUTE_ID} />, device)
-  await screen.findByRole("button", { name: /^All stops, RC-1042/ })
+  // The route's own name, on its pill or its card.
+  await screen.findByText("RC-1042")
   return device
 }
 
 const stop = (n: number) => within(screen.getByLabelText(`Stop ${n}`))
 const at = (n: number) => expect(screen.getByLabelText(`Stop ${n}`)).toBeOnTheScreen()
-/** A sheet by its title. */
-const sheet = (title: string) => within(screen.getByLabelText(title))
+/** A page by its title. */
+const page = (title: string) => within(screen.getAllByLabelText(title).at(-1)!)
+const heading = (name: string) => screen.getByRole("header", { name })
 
 /** Every command the door was sent, in order across its batches, as kind and body. */
 const sent = (device: TestPhone) => device.door.batches().flat().map((command) => [command.kind, command.body])
@@ -117,10 +123,25 @@ const gone = (name: string | RegExp) => expect(screen.queryByRole("button", { na
 const press = (name: string | RegExp) => fireEvent.press(button(name))
 const names = (scope: { getAllByRole: typeof screen.getAllByRole }) => scope.getAllByRole("button").map((node) => node.props.accessibilityLabel as string)
 
-/** Picks an option of a picker: the field, then the option in the sheet it opens. */
-const pick = async (scope: ReturnType<typeof within>, field: string, option: string) => {
-  await fireEvent.press(scope.getByRole("button", { name: field }))
-  await fireEvent.press(screen.getByRole("radio", { name: option }))
+const choose = (name: string) => fireEvent.press(screen.getByRole("radio", { name }))
+/** Types a number on the pad. */
+const digits = async (number: string) => {
+  for (const digit of number) await press(digit)
+}
+/** Takes a photo on the page the button opens, and confirms it. */
+const photograph = async (open: string, confirm: string) => {
+  await press(open)
+  await waitFor(() => expect(button("Take the photo")).toBeEnabled())
+  await press("Take the photo")
+  await waitFor(() => expect(button(confirm)).toBeEnabled())
+  await press(confirm)
+}
+const slide = () => button("Slide to end route")
+const drag = async (to: number) => {
+  await fireEvent(slide(), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 74 } } })
+  await fireEvent(slide(), "responderGrant", { nativeEvent: { pageX: 40 } })
+  await fireEvent(slide(), "responderMove", { nativeEvent: { pageX: to } })
+  await fireEvent(slide(), "responderRelease", { nativeEvent: { pageX: to } })
 }
 
 /** Completes the stop on screen, and sees the Undo. */
@@ -132,19 +153,18 @@ const complete = async (number: number) => {
 const sendNow = (device: TestPhone) => act(async () => device.app.sendHeld())
 
 const openStop = async (name: RegExp) => {
-  await press(/^All stops/)
+  await press("All stops")
   await press(name)
 }
 
-/** The office's correction, or its own sentence, on a stop already closed. */
-const CORRECT = "Ask the office to correct it."
-
-const taking = jest.mocked(takePhoto)
+const fitted = jest.mocked(proofOf)
 let opened: jest.SpiedFunction<typeof Linking.openURL>
 
 beforeEach(() => {
   mockStopPhotos = false
-  taking.mockReset()
+  fitted.mockReset().mockResolvedValue(JPEG)
+  jest.mocked(buzzDone).mockClear()
+  jest.mocked(buzzRefused).mockClear()
   opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined)
   jest.mocked(router.back).mockClear()
   jest.mocked(router.replace).mockClear()
@@ -160,17 +180,16 @@ describe("reading the route", () => {
     device.door.always(`GET ${ROUTE}`, () => json(active()))
     device.door.always(`GET ${ROUTE}/messages`, () => json([]))
     await renderOnPhone(<DriverRouteScreen routeId={ROUTE_ID} />, device)
-    expect(await screen.findByText("Loading the route…")).toBeOnTheScreen()
+    expect(await screen.findByText("Loading the route")).toBeOnTheScreen()
     answer(json(active()))
 
     expect(await screen.findByRole("header", { name: "Strandvejen 1" })).toBeOnTheScreen()
-    expect(screen.queryByText("Loading the route…")).toBeNull()
-    expect(screen.queryByText("Driver App")).toBeNull()
+    expect(screen.queryByText("Loading the route")).toBeNull()
     expect(stop(1).getByText("Stop 1 of 3")).toBeOnTheScreen()
     expect(stop(1).getByText("2100 København Ø")).toBeOnTheScreen()
     expect(stop(1).getByText("Residual")).toBeOnTheScreen()
     expect(stop(1).getByText("BIN-91001")).toBeOnTheScreen()
-    expect(button("All stops, RC-1042, 0 of 3 done")).toBeOnTheScreen()
+    expect(button("RC-1042, 0 of 3 done")).toBeOnTheScreen()
   })
 
   test("a route not read for want of a server says so", async () => {
@@ -189,7 +208,7 @@ describe("reading the route", () => {
     device.door.always(`GET ${ROUTE}`, () => new Response(JSON.stringify({ type: "about:blank", title: "Not found", status: 404, detail: "This route is no longer yours to drive" }), { status: 404, headers: { "content-type": "application/problem+json" } }))
     await renderOnPhone(<DriverRouteScreen routeId={ROUTE_ID} />, device)
     expect(await screen.findByText("This route is no longer yours to drive")).toBeOnTheScreen()
-    gone(/^All stops/)
+    gone("All stops")
     await press("Your routes")
     expect(router.back).toHaveBeenCalledTimes(1)
   })
@@ -235,18 +254,16 @@ describe("reading the route", () => {
       device.app.setSession({ who: whoOf(SIGNED_IN), client })
       await settle()
     })
-    expect(await screen.findByTestId("offline-copy")).toHaveTextContent(keptNotice(new Date(NOW).toISOString(), "Europe/Copenhagen"))
+    expect(await screen.findByTestId("offline-copy")).toHaveTextContent(/No connection.*This route as of 09:00/)
     at(1)
   })
 })
 
 describe("the stop", () => {
-  test("offers Directions, Arrived, Add and Not done, and Complete; no scan and no signature", async () => {
+  test("offers Directions, Arrived, Add and Not done, and Complete", async () => {
     await shown()
     expect(names(stop(1))).toEqual(["Directions", "Arrived", "Add", "Not done"])
     expect(button("Complete")).toBeEnabled()
-    gone("Scan container")
-    gone("Signature")
   })
 
   test("Directions hands the stop's own point to Maps; a property not yet geocoded has none", async () => {
@@ -271,10 +288,24 @@ describe("the stop", () => {
     expect(within(screen.getByLabelText("Driver instructions")).getByText("Gate code 4711\nCall 20 30 40 50")).toBeOnTheScreen()
     await press("Call 20304050")
     expect(opened).toHaveBeenLastCalledWith("tel:20304050")
-    expect(within(screen.getByLabelText("Tank")).getByText("Septic tank · 3,000 L · outlet to a soakaway")).toBeOnTheScreen()
+    expect(within(screen.getByLabelText("Tank")).getByText("Septic tank, 3000 L. Outlet to a soakaway.")).toBeOnTheScreen()
     expect(stop(1).getByText("Overflowing")).toBeOnTheScreen()
     await openStop(/^2\. /)
     expect(screen.queryByLabelText("Driver instructions")).toBeNull()
+  })
+
+  test("says the office's note for the visit, with a number to call, and only while the stop is to be done", async () => {
+    await shown(active({ pickups: [pickup(1, { service: "repair", note: "Lid hinge is broken. Call 20 30 40 50" }), pickup(2, { note: null }), pickup(3, { status: "skipped", reason: "inaccessible", note: "Moved to RC-2001" })] }))
+    expect(within(screen.getByLabelText("Note from the office")).getByText("Lid hinge is broken. Call 20 30 40 50")).toBeOnTheScreen()
+    await press("Call 20304050")
+    expect(opened).toHaveBeenLastCalledWith("tel:20304050")
+    await openStop(/^2\. /)
+    expect(screen.queryByLabelText("Note from the office")).toBeNull()
+    await press("All stops")
+    await press("1 finished stop")
+    await press(/^3\. /)
+    expect(screen.getByLabelText("Stop 3")).toBeOnTheScreen()
+    expect(screen.queryByLabelText("Note from the office")).toBeNull()
   })
 
   test("a job more than a collection says what is brought and what is taken away", async () => {
@@ -291,7 +322,8 @@ describe("Complete and its Undo", () => {
     const device = await shown()
     await complete(1)
     at(2)
-    expect(button("All stops, RC-1042, 1 of 3 done")).toBeOnTheScreen()
+    expect(buzzDone).toHaveBeenCalledTimes(1)
+    expect(button("RC-1042, 1 of 3 done")).toBeOnTheScreen()
     expect(button("Undo, stop 1 opens again")).toBeEnabled()
     await located(device)
     await act(() => settle())
@@ -312,7 +344,7 @@ describe("Complete and its Undo", () => {
     // The stop it was, not the next in order.
     at(3)
     expect(button("Complete")).toBeEnabled()
-    expect(button("All stops, RC-1042, 0 of 3 done")).toBeOnTheScreen()
+    expect(button("RC-1042, 0 of 3 done")).toBeOnTheScreen()
     await located(device)
     await act(() => settle())
     expect(device.door.batches()).toEqual([])
@@ -365,12 +397,13 @@ describe("Complete and its Undo", () => {
     expect(await screen.findByText("No connection")).toBeOnTheScreen()
     expect(screen.getByText("1 action saved on this phone")).toBeOnTheScreen()
     at(2)
-    await press(/^All stops/)
+    await press("All stops")
     await press("1 finished stop")
     await press(/^1\. /)
     expect(stop(1).getByText("Sending")).toBeOnTheScreen()
     expect(stop(1).getByText("It is saved on this phone. You can add to it once it is sent.")).toBeOnTheScreen()
-    expect(names(stop(1))).toEqual(["Directions"])
+    expect(stop(1).queryAllByRole("button")).toEqual([])
+    expect(button("Directions")).toBeEnabled()
     gone("Complete")
     await press("Go to stop 2")
     at(2)
@@ -388,7 +421,7 @@ describe("Complete and its Undo", () => {
     await located(device)
     expect(await screen.findByText("Stop 1 was not accepted")).toBeOnTheScreen()
     at(2)
-    expect(button("All stops, RC-1042, 0 of 3 done")).toBeOnTheScreen()
+    expect(button("RC-1042, 0 of 3 done")).toBeOnTheScreen()
     await press("See it")
     expect(stop(1).getByRole("alert")).toHaveTextContent("“Complete” not acceptedThe stop is already decided")
     expect(screen.queryByText("Stop 1 was not accepted")).toBeNull()
@@ -405,12 +438,15 @@ describe("Complete and its Undo", () => {
     await located(device)
     expect(await screen.findByText("1 action not accepted")).toBeOnTheScreen()
     expect(screen.getByText("The request body is invalid")).toBeOnTheScreen()
-    await press("Discard")
-    await press("Keep")
+    expect(buzzRefused).toHaveBeenCalledTimes(1)
+    await press("See it")
+    expect(heading("Discard this action?")).toBeOnTheScreen()
+    await press("Keep it")
     expect(device.queue.rows()).toHaveLength(1)
+    await press("See it")
     await press("Discard")
-    await fireEvent.press(sheet("Discard this action?").getByRole("button", { name: "Discard" }))
     await waitFor(() => expect(device.queue.rows()).toEqual([]))
+    at(1)
   })
 
   test("a send that takes its time is said", async () => {
@@ -418,8 +454,8 @@ describe("Complete and its Undo", () => {
     device.door.always("POST /driver/commands", () => new Promise<Response>(() => undefined))
     await press("Arrived")
     await located(device)
-    expect(screen.queryByText("Sending 1 action")).toBeNull()
-    expect(await screen.findByText("Sending 1 action", {}, { timeout: SENDING_AFTER_MS + 1_000 })).toBeOnTheScreen()
+    expect(screen.queryByText("Sending stop 1")).toBeNull()
+    expect(await screen.findByText("Sending stop 1", {}, { timeout: SENDING_AFTER_MS + 1_000 })).toBeOnTheScreen()
   })
 })
 
@@ -429,12 +465,12 @@ describe("a stop not done", () => {
   test("asks for Skip or Fail and a reason, neither picked beforehand, and says what they come to", async () => {
     const device = await shown()
     await press("Not done")
-    expect(sheet(NAME).getByText("Choose Skip or Fail, and a reason.")).toBeOnTheScreen()
+    expect(page(NAME).getByText("Choose Skip or Fail, and a reason.")).toBeOnTheScreen()
     expect(button("Close stop 1")).toBeDisabled()
-    await fireEvent.press(screen.getByRole("radio", { name: "Skip" }))
+    await choose("Skip")
     expect(button("Close stop 1")).toBeDisabled()
-    await fireEvent.press(screen.getByRole("radio", { name: "Not presented" }))
-    expect(sheet(NAME).getByText("The stop closes as skipped. No ticket opens.")).toBeOnTheScreen()
+    await choose("Not presented")
+    expect(page(NAME).getByText("The stop closes as skipped. No ticket opens.")).toBeOnTheScreen()
     await fireEvent.changeText(screen.getByLabelText("Note (optional)"), " Bin not at the kerb ")
     await press("Skip stop 1")
     at(2)
@@ -446,13 +482,12 @@ describe("a stop not done", () => {
 
   test("a failure says its ticket, and a photo taken goes first", async () => {
     const device = await shown()
-    taking.mockResolvedValueOnce(JPEG)
     await press("Not done")
-    await fireEvent.press(screen.getByRole("radio", { name: "Fail" }))
-    await fireEvent.press(screen.getByRole("radio", { name: "Contamination" }))
-    expect(sheet(NAME).getByText("The stop closes as failed. The office gets a high-priority ticket.")).toBeOnTheScreen()
-    await press("Take photo")
-    await screen.findByLabelText("The photo to send")
+    await choose("Fail")
+    await choose("Contamination")
+    expect(page(NAME).getByText("The stop closes as failed. The office gets a high-priority ticket.")).toBeOnTheScreen()
+    await photograph("Take photo", "Use photo")
+    expect(button("1 photo")).toBeOnTheScreen()
     await press("Fail stop 1")
     await located(device, 2)
     await waitFor(() => expect(sent(device)).toHaveLength(2))
@@ -463,21 +498,26 @@ describe("a stop not done", () => {
 })
 
 describe("adding to a stop", () => {
-  test("a weight and a note are recorded one after the other, the sheet open between them, and Complete at its foot", async () => {
+  test("a weight and a note go one after the other, each on its tile once given, and Complete at the foot", async () => {
     const device = await shown()
     await press("Add")
-    expect(names(sheet("Add to stop 1")).filter((name) => name !== "Close")).toEqual(["Weight", "Fill level", "Note", "Report a problem", "Complete stop 1"])
+    expect(heading("Add to stop 1")).toBeOnTheScreen()
+    gone("Photo")
     await press("Weight")
-    await fireEvent.changeText(screen.getByLabelText("Weight kg"), "0")
     expect(button("Record weight")).toBeDisabled()
-    await fireEvent.changeText(screen.getByLabelText("Weight kg"), "350")
-    await press("Record weight")
-    expect(await sheet("Add to stop 1").findByText("Weight recorded.")).toBeOnTheScreen()
+    await digits("0")
+    expect(button("Record weight")).toBeDisabled()
+    await digits("35")
+    await press("Delete last digit")
+    await digits("50")
+    await press("Record 350 kg")
+    await waitFor(() => expect(button("Weight")).toHaveAccessibilityValue({ text: "350 kg" }))
     await press("Note")
-    await fireEvent.changeText(sheet("A note on stop 1").getByLabelText("Note"), "Lid broken")
-    await press("Add note")
-    expect(await sheet("Add to stop 1").findByText("Note added.")).toBeOnTheScreen()
-    expect(sent(device)).toEqual([["add-weight", { pickupId: pickupId(1), weightKg: 350 }], ["add-note", { pickupId: pickupId(1), note: "Lid broken" }]])
+    expect(button("Save note")).toBeDisabled()
+    await fireEvent.changeText(screen.getByLabelText("What should the office know?"), " Lid broken ")
+    await press("Save note")
+    await waitFor(() => expect(button("Note").props.accessibilityValue).toBeDefined())
+    await waitFor(() => expect(sent(device)).toEqual([["add-weight", { pickupId: pickupId(1), weightKg: 350 }], ["add-note", { pickupId: pickupId(1), note: "Lid broken" }]]))
     await press("Complete stop 1")
     await screen.findByText("Stop 1 completed")
     at(2)
@@ -499,45 +539,45 @@ describe("adding to a stop", () => {
     await press("Add")
     gone("Fill level")
     await press("Volume")
-    await fireEvent.changeText(screen.getByLabelText("Litres pumped"), "5800")
-    await press("Record volume")
+    await digits("5800")
+    await press("Record 5800 L")
     await waitFor(() => expect(sent(device)).toEqual([["record-volume", { pickupId: pickupId(1), volumeLitres: 5800 }]]))
   })
 
-  test("a problem is reported at the stop, which stays open", async () => {
+  test("a problem asks for a reason and what happened, and leaves the stop open", async () => {
     const device = await shown()
     await press("Add")
     await press("Report a problem")
-    const form = sheet("Report a problem at stop 1")
-    await pick(form, "Reason", "Over capacity")
-    await fireEvent.changeText(form.getByLabelText("What happened"), "Lid open")
-    await fireEvent.press(form.getByRole("button", { name: "Report problem" }))
+    const form = page("Report a problem")
+    expect(form.getByText("The stop stays open. The office gets a ticket.")).toBeOnTheScreen()
+    await choose("Over capacity")
+    expect(form.getByText("Say what happened, so the office can help.")).toBeOnTheScreen()
+    expect(button("Send report")).toBeDisabled()
+    await fireEvent.changeText(form.getByLabelText("What happened", { exact: true }), " Lid open ")
+    await press("Send report")
+    // Back at the stop, not at Add.
+    expect(button("Complete")).toBeEnabled()
     await located(device)
     await waitFor(() => expect(sent(device)).toEqual([["report-problem", { pickupId: pickupId(1), reason: "capacity", note: "Lid open", ...HERE }]]))
-    expect(await sheet("Add to stop 1").findByText("Problem reported to the office.")).toBeOnTheScreen()
-    await fireEvent.press(sheet("Add to stop 1").getByRole("button", { name: "Close" }))
-    expect(button("Complete")).toBeEnabled()
   })
 
   test("a photo, where the deployment offers it", async () => {
     mockStopPhotos = true
     const device = await shown()
-    taking.mockResolvedValueOnce(JPEG)
     await press("Add")
-    await press("Photo")
-    await press("Take photo")
-    await screen.findByLabelText("The photo to send")
-    await press("Send photo")
+    await photograph("Photo", "Send photo")
+    expect(fitted).toHaveBeenCalledWith({ uri: "file:///taken.jpg", width: 1200, height: 900 })
     await located(device)
     await waitFor(() => expect(sent(device).map(([kind]) => kind)).toEqual(["add-photo"]))
+    expect(heading("Add to stop 1")).toBeOnTheScreen()
   })
 
-  test("what is added goes to the stop the sheet was opened at, whatever the office does to it meanwhile", async () => {
+  test("what is added goes to the stop the card was opened at, whatever the office does to it meanwhile", async () => {
     const device = await shown()
     await press("Add")
     device.door.always(`GET ${ROUTE}`, () => json(active({ pickups: [pickup(1, { status: "skipped", reason: "removed-by-dispatcher" }), pickup(2), pickup(3)] })))
     await act(() => device.app.refresh())
-    expect(screen.getByLabelText("Add to stop 1")).toBeOnTheScreen()
+    expect(heading("Add to stop 1")).toBeOnTheScreen()
     gone("Complete stop 1")
   })
 })
@@ -546,18 +586,18 @@ describe("a finished stop", () => {
   test("keeps what adds to its record, says who can correct it, and leads back", async () => {
     const device = await shown(active({ pickups: [pickup(1, { status: "failed", reason: "safety" }), pickup(2)], progress: { planned: 1, completed: 0, skipped: 0, failed: 1, total: 2, fraction: 0.5 } }))
     at(2)
-    await press(/^All stops/)
+    await press("All stops")
     expect(screen.getByRole("header", { name: "1 stop left" })).toBeOnTheScreen()
     await press("1 finished stop")
     await press(/^1\. /)
-    expect(stop(1).getByText(`Failed · Safety. ${CORRECT}`)).toBeOnTheScreen()
-    expect(names(stop(1))).toEqual(["Directions", "Add"])
+    expect(stop(1).getByText("The office has a ticket for this stop.")).toBeOnTheScreen()
+    expect(names(stop(1))).toEqual(["Directions", "Add", "Problem"])
     await press("Add")
     await press("Note")
-    await fireEvent.changeText(sheet("A note on stop 1").getByLabelText("Note"), "Ice on the steps")
-    await press("Add note")
+    await fireEvent.changeText(screen.getByLabelText("What should the office know?"), "Ice on the steps")
+    await press("Save note")
     await waitFor(() => expect(sent(device)).toEqual([["add-note", { pickupId: pickupId(1), note: "Ice on the steps" }]]))
-    await fireEvent.press(sheet("Add to stop 1").getByRole("button", { name: "Close" }))
+    await press("Close")
     await press("Back to stop 2")
     at(2)
   })
@@ -566,7 +606,7 @@ describe("a finished stop", () => {
 describe("the route around the stops", () => {
   test("All stops lists what is left in the order driven, with the unload visits and the jobs, and opens one", async () => {
     await shown(active({ pickups: [pickup(1, { sequence: 3, service: "wash" }), pickup(2, { sequence: 1 }), pickup(3, { sequence: 2 })], activePlan: plan([{ afterPickupId: pickupId(3), unloadingStationId: STATION_ID }]) }))
-    await press(/^All stops/)
+    await press("All stops")
     const list = within(screen.getByLabelText("Stops left"))
     expect(names(list)).toEqual(["1. Strandvejen 2", "2. Strandvejen 3", "Unload at ARC Amager", "3. Strandvejen 1"])
     expect(list.getByRole("button", { name: "1. Strandvejen 2" })).toBeSelected()
@@ -578,7 +618,7 @@ describe("the route around the stops", () => {
   test("the next stops are handed to Maps, leaving out one just completed, which is sent", async () => {
     const device = await shown()
     await complete(1)
-    await press(/^All stops/)
+    await press("All stops")
     const href = routeMapsHref(active(), device.app.store.getSnapshot().waiting)
     await press("Open next stops in Maps")
     expect(opened).toHaveBeenLastCalledWith(href)
@@ -595,10 +635,11 @@ describe("the route around the stops", () => {
     expect(opened).toHaveBeenLastCalledWith(mapsHref(driverMe().unloadingStations[0]?.location ?? null))
     device.door.always("POST /driver/commands", offline)
     await press("Record unload")
-    const form = sheet("Record an unload")
-    expect(form.getByRole("button", { name: "Unloading station" })).toHaveAccessibilityValue({ text: "ARC Amager" })
-    await fireEvent.changeText(form.getByLabelText("Net kg"), "4200")
-    await fireEvent.press(form.getByRole("button", { name: "Record unload" }))
+    expect(button("Unloading station")).toHaveAccessibilityValue({ text: "ARC Amager, planned" })
+    await press("Net, empty")
+    await digits("4200")
+    await press("Save weight")
+    await press("Record 4200 kg")
     expect(await screen.findByText("Unload saved on this phone. It is recorded as soon as the server answers.")).toBeOnTheScreen()
     at(2)
     await located(device)
@@ -608,19 +649,22 @@ describe("the route around the stops", () => {
   test("Route options name the day and the vehicle, say the position is shared, and report a problem on the route", async () => {
     const device = await shown()
     await press("Route options")
-    const options = sheet("RC-1042")
-    expect(options.getByText("Fri 15 Jan · WH-24")).toBeOnTheScreen()
-    expect(options.getByText("The office sees your position while this route runs, also when the app is not on screen.")).toBeOnTheScreen()
-    expect(names(options).filter((name) => name !== "Close")).toEqual(["Open next stops in Maps", "Record unload", "Report a problem", "Pause route", "End route"])
+    expect(heading("RC-1042")).toBeOnTheScreen()
+    expect(screen.getByText("Friday 15 January, WH-24")).toBeOnTheScreen()
+    expect(screen.getByText("The office sees your position while this route runs, also when the app is not on screen.")).toBeOnTheScreen()
+    for (const name of ["Open next stops in Maps", "Messages with the office", "Record unload", "Pause route", "End route"]) expect(button(name)).toBeEnabled()
     await press("Report a problem")
-    const form = sheet("Report a problem on the route")
-    expect(form.queryByRole("button", { name: "Take photo" })).toBeNull()
-    await fireEvent.changeText(form.getByLabelText("What happened"), "Flat tyre")
-    await fireEvent.press(form.getByRole("button", { name: "Report problem" }))
+    const form = page("Report a problem")
+    expect(form.getByText("The whole route, RC-1042")).toBeOnTheScreen()
+    gone("Take photo")
+    await choose("Inaccessible")
+    await fireEvent.changeText(form.getByLabelText("What happened", { exact: true }), "Flat tyre")
+    await press("Send report")
     await located(device)
     await waitFor(() => expect(sent(device)).toEqual([["report-problem", { reason: "inaccessible", note: "Flat tyre", ...HERE }]]))
     expect(await screen.findByText("Problem reported to the office.")).toBeOnTheScreen()
-    await press("Dismiss")
+    // Said until the driver goes on.
+    await complete(1)
     expect(screen.queryByText("Problem reported to the office.")).toBeNull()
   })
 
@@ -634,7 +678,7 @@ describe("the route around the stops", () => {
     expect(screen.queryByText(/The office sees your position/)).toBeNull()
   })
 
-  test("Pause goes after a held Complete; a paused route says so and resumes", async () => {
+  test("Pause goes after a held Complete; a paused route says since when, offers no stop, and continues", async () => {
     const device = await shown()
     await complete(1)
     device.door.always(`GET ${ROUTE}`, () => json(active({ session: session({ pausedAt: "2027-01-15T07:30:00.000Z" }) })))
@@ -643,12 +687,15 @@ describe("the route around the stops", () => {
     gone(/^Undo/)
     await located(device)
     await waitFor(() => expect(sent(device).map(([kind]) => kind)).toEqual(["complete-pickup", "pause"]))
-    expect(await screen.findByText("Route paused")).toBeOnTheScreen()
-    await press("Resume route")
+    expect(heading("Route paused")).toBeOnTheScreen()
+    expect(await screen.findByText("Since 08:30")).toBeOnTheScreen()
+    gone("Complete")
+    await waitFor(() => expect(button("Continue route")).toBeEnabled())
+    await press("Continue route")
     await waitFor(() => expect(sent(device).at(-1)).toEqual(["resume", {}]))
   })
 
-  test("a refusal of the route's own action is said on the screen until dismissed", async () => {
+  test("a refusal of the route's own action is said on the card until dismissed", async () => {
     const device = await shown()
     device.door.always("POST /driver/commands", rejecting("The route is already paused"))
     await press("Route options")
@@ -658,37 +705,31 @@ describe("the route around the stops", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  test("End route with stops still to do asks first, saying how many the end marks skipped", async () => {
+  test("End route with stops still to do says how many it closes and which come next, and takes a slide", async () => {
     const device = await shown()
-    // A sheet opened at a stop keeps the screen there, until the driver ends the route.
-    await press("Add")
-    await press("Close")
     await press("Route options")
     await press("End route")
-    expect(sheet("End this route?").getByText("3 stops not done will be marked skipped")).toBeOnTheScreen()
-    await press("Not yet")
+    expect(heading("End this route?")).toBeOnTheScreen()
+    expect(screen.getByText("3 stops not done will be marked skipped.")).toBeOnTheScreen()
+    expect(screen.getByText("Strandvejen 1")).toBeOnTheScreen()
+    // Closing it goes back to the options, which it was opened from.
+    await press("Close")
+    expect(heading("RC-1042")).toBeOnTheScreen()
     expect(device.queue.rows()).toEqual([])
     await press("End route")
-    await fireEvent.press(sheet("End this route?").getByRole("button", { name: "End route" }))
+    await drag(340)
     await located(device)
     await waitFor(() => expect(sent(device)).toEqual([["end-route", HERE]]))
-    expect(await screen.findByRole("header", { name: "Route ended" })).toBeOnTheScreen()
+    expect(heading("Route ended")).toBeOnTheScreen()
   })
 
   test("with every stop closed the route ends with a slide, the last Complete sent before it", async () => {
     const pickups = [pickup(1, { status: "skipped", reason: "inaccessible" }), pickup(2)]
     const device = await shown(active({ pickups, progress: { planned: 1, completed: 0, skipped: 1, failed: 0, total: 2, fraction: 0.5 } }))
     await complete(2)
-    expect(screen.getByRole("header", { name: "All stops closed" })).toBeOnTheScreen()
+    expect(heading("All stops closed")).toBeOnTheScreen()
     expect(screen.getByText("1 completed, 1 skipped")).toBeOnTheScreen()
     expect(screen.getByText("Not completed")).toBeOnTheScreen()
-    const slide = () => button("Slide to end route")
-    const drag = async (to: number) => {
-      await fireEvent(slide(), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 74 } } })
-      await fireEvent(slide(), "responderGrant", { nativeEvent: { pageX: 40 } })
-      await fireEvent(slide(), "responderMove", { nativeEvent: { pageX: to } })
-      await fireEvent(slide(), "responderRelease", { nativeEvent: { pageX: to } })
-    }
     expect(slide()).toBeDisabled()
     await waitFor(() => expect(slide()).toBeEnabled(), { timeout: 2_000 })
     await drag(200)
@@ -697,56 +738,159 @@ describe("the route around the stops", () => {
     gone(/^Undo/)
     await located(device, 2)
     await waitFor(() => expect(sent(device).map(([kind]) => kind)).toEqual(["complete-pickup", "end-route"]))
-    expect(screen.getByRole("header", { name: "Route ended" })).toBeOnTheScreen()
+    expect(heading("Route ended")).toBeOnTheScreen()
+    await press("Done")
+    expect(router.back).toHaveBeenCalledTimes(1)
   })
 
-  test("an end waiting on the phone says so and offers nothing more", async () => {
+  test("an end waiting on the phone says so, counts the stops left as skipped and offers nothing more", async () => {
     const device = await shown()
     device.door.always("POST /driver/commands", offline)
     await act(() => device.app.tap({ kind: "end-route", routeId: ROUTE_ID, body: {} }))
-    expect(await screen.findByText("The end is saved on this phone. It is sent as soon as the server answers.")).toBeOnTheScreen()
+    expect(heading("Route ended")).toBeOnTheScreen()
+    expect(screen.getByText(ENDING_NOTE)).toBeOnTheScreen()
+    expect(screen.getByText("3 skipped")).toBeOnTheScreen()
     gone("Complete")
-    await openStop(/^2\. /)
-    expect(names(stop(2))).toEqual(["Directions"])
-    await press("Back to the route")
-    await press("Route options")
-    gone("End route")
-    gone("Record unload")
+    gone("Route options")
   })
 
-  test("a ready route says it is started from the driver's routes; its start waiting, it is driven", async () => {
-    const device = await shown(routeDetail())
-    expect(screen.getByText("Start this route from your routes.")).toBeOnTheScreen()
-    expect(names(stop(1))).toEqual(["Directions"])
-    gone("Complete")
-    await press("Your routes")
-    expect(router.back).toHaveBeenCalledTimes(1)
-    device.door.always("POST /driver/commands", offline)
-    await act(() => device.app.tap({ kind: "start-route", routeId: ROUTE_ID, body: { vehicleId: VEHICLE_ID } }))
-    expect(button("Complete")).toBeEnabled()
-  })
-
-  test("a completed route says what became of it", async () => {
-    await shown(active({ status: "completed", session: session({ endedAt: "2027-01-15T07:59:00.000Z" }), pickups: [pickup(1, { status: "completed" }), pickup(2, { status: "skipped", reason: "route-ended" })], progress: { planned: 0, completed: 1, skipped: 1, failed: 0, total: 2, fraction: 1 } }))
-    expect(screen.getByRole("header", { name: "Route ended" })).toBeOnTheScreen()
-    expect(screen.getByText("Skipped · Route ended")).toBeOnTheScreen()
+  test("a completed route says when it ended and what became of it", async () => {
+    await shown(active({ status: "completed", session: null, sessions: [session({ endedAt: "2027-01-15T07:59:00.000Z" })], pickups: [pickup(1, { status: "completed" }), pickup(2, { status: "skipped", reason: "route-ended" })], progress: { planned: 0, completed: 1, skipped: 1, failed: 0, total: 2, fraction: 1 } }))
+    expect(heading("Route ended")).toBeOnTheScreen()
+    expect(screen.getByText(/08:59/)).toBeOnTheScreen()
+    expect(screen.getByText("1 completed")).toBeOnTheScreen()
+    expect(screen.queryByText(ENDING_NOTE)).toBeNull()
     gone("Slide to end route")
-    await press("2. Strandvejen 2")
-    expect(names(stop(2))).toEqual(["Directions"])
+  })
+
+  test("the system's back closes what the card turned into before it leaves the route", async () => {
+    const backs: Parameters<typeof BackHandler.addEventListener>[1][] = []
+    const listening = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+      backs.push(handler)
+      return { remove: () => void backs.splice(backs.indexOf(handler), 1) }
+    })
+    await shown()
+    expect(backs).toEqual([])
+    await press("All stops")
+    await act(async () => void backs.at(-1)?.({} as never))
+    at(1)
+    expect(backs).toEqual([])
+    listening.mockRestore()
+  })
+})
+
+describe("a route not begun", () => {
+  /** Presses Start route, and answers the position lookup the start carries. */
+  const start = async (device: TestPhone) => {
+    await press("Start route")
+    await located(device)
+    await waitFor(() => expect(device.door.batches()).toHaveLength(1))
+  }
+
+  test("says what it is, shows its stops, and starts on the planned vehicle with no trailer", async () => {
+    const device = await shown(routeDetail())
+    expect(screen.getByText("Ready to start")).toBeOnTheScreen()
+    expect(screen.getByText("3 stops")).toBeOnTheScreen()
+    expect(button("Vehicle")).toHaveAccessibilityValue({ text: "WH-24, planned" })
+    expect(button("Trailer")).toHaveAccessibilityValue({ text: "No trailer" })
+    await press("See stops")
+    expect(heading("3 stops")).toBeOnTheScreen()
+    await press("Close")
+    await start(device)
+    expect(sent(device)).toEqual([["start-route", { vehicleId: VEHICLE_ID, ...HERE }]])
+    at(1)
+  })
+
+  test("a trailer picked rides with the start; a planned one is picked already, until No trailer is chosen", async () => {
+    const device = await shown(routeDetail())
+    await press("Trailer")
+    await choose("TR-03")
+    await start(device)
+    expect(sent(device)).toEqual([["start-route", { vehicleId: VEHICLE_ID, trailerId: TRAILER_ID, ...HERE }]])
+    await screen.unmount()
+
+    const planned = await shown(routeDetail({ planned: { ...routeDetail().planned, trailerId: TRAILER_ID } }))
+    expect(button("Trailer")).toHaveAccessibilityValue({ text: "TR-03, planned" })
+    await press("Trailer")
+    await choose("No trailer")
+    await start(planned)
+    expect(sent(planned)).toEqual([["start-route", { vehicleId: VEHICLE_ID, ...HERE }]])
+  })
+
+  test("a planned vehicle not in the list falls to the first, and another can be picked; no trailers, no Trailer", async () => {
+    const OTHER_VEHICLE = "01950000-0000-7000-8000-0000000000e3"
+    const device = testPhone()
+    device.door.always("GET /driver/me", () =>
+      json(
+        driverMe({
+          vehicles: [
+            { id: VEHICLE_ID, kind: "powered-vehicle", requiredLicenceClass: "c", label: "WH-24" },
+            { id: OTHER_VEHICLE, kind: "powered-vehicle", requiredLicenceClass: "c", label: "WH-31" },
+          ],
+        }),
+      ),
+    )
+    await shown(routeDetail({ planned: { ...routeDetail().planned, vehicleId: "01950000-0000-7000-8000-0000000000e9" } }), device)
+    expect(button("Vehicle")).toHaveAccessibilityValue({ text: "WH-24" })
+    gone("Trailer")
+    await press("Vehicle")
+    await choose("WH-31")
+    await start(device)
+    expect(sent(device)).toEqual([["start-route", { vehicleId: OTHER_VEHICLE, ...HERE }]])
+  })
+
+  test("with no vehicle to take, Start route is disabled", async () => {
+    const device = testPhone()
+    device.door.always("GET /driver/me", () => json(driverMe({ vehicles: [] })))
+    await shown(routeDetail(), device)
+    expect(button("Start route")).toBeDisabled()
+  })
+
+  test("where the phone keeps the position from the app the driver is told first, and may start all the same", async () => {
+    const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined)
+    const device = await shown(routeDetail(), testPhone({ positionRefused: true }))
+    await press("Start route")
+    expect(await screen.findByRole("header", { name: "Turn on position" })).toBeOnTheScreen()
+    await press("Open settings")
+    expect(settings).toHaveBeenCalledTimes(1)
+    expect(device.queue.rows()).toEqual([])
+    await press("Not now")
+    await located(device)
+    await waitFor(() => expect(sent(device).map(([kind]) => kind)).toEqual(["start-route"]))
+    settings.mockRestore()
+  })
+
+  test("a start the server refused says its sentence on the card, which offers it again", async () => {
+    const device = await shown(routeDetail())
+    device.door.always("POST /driver/commands", rejecting("Another route of yours is still open"))
+    await start(device)
+    expect(await screen.findByText("Another route of yours is still open")).toBeOnTheScreen()
+    expect(button("Start route")).toBeEnabled()
+    await press("Dismiss")
+    expect(screen.queryByText("Another route of yours is still open")).toBeNull()
+  })
+
+  test("a route the office has yet to make ready offers its stops and no start", async () => {
+    await shown(routeDetail({ status: "planned" }))
+    expect(screen.getByText("Not ready to drive yet")).toBeOnTheScreen()
+    expect(button("See stops")).toBeEnabled()
+    gone("Start route")
   })
 })
 
 describe("the office's messages", () => {
   const message = (n: number, author: RouteMessage["author"]): RouteMessage => ({ id: `01950000-0000-7000-8000-00000000060${n}`, projectId: PROJECT_ID, routeId: ROUTE_ID, author, sentBy: "01950000-0000-7000-8000-000000000701", senderName: "Line Holm", driverId: null, body: `Message ${n}`, recordedAt: "2027-01-15T07:30:00.000Z" })
 
-  test("one not seen is counted on its button until its page has been opened", async () => {
+  test("one not seen is on the map and counted on its button until its page has been opened", async () => {
     const device = testPhone()
     device.door.always(`GET ${ROUTE}`, () => json(active()))
     device.door.always(`GET ${ROUTE}/messages`, () => json([message(1, "driver"), message(2, "office")]))
     await renderOnPhone(<DriverRouteScreen routeId={ROUTE_ID} />, device)
-    await fireEvent.press(await screen.findByRole("button", { name: "Messages with the office, 1 new" }))
-    expect(screen.getByText("Message 2")).toBeOnTheScreen()
-    expect(screen.getByLabelText("Message to the office")).toBeOnTheScreen()
+    expect(await screen.findByRole("button", { name: "Messages with the office, 1 new" })).toBeOnTheScreen()
+    expect(screen.getByText("Line, the office")).toBeOnTheScreen()
+    await press("Read")
+    expect(page("Messages").getByText("Message 2")).toBeOnTheScreen()
+    expect(screen.getByLabelText("Write to the office")).toBeOnTheScreen()
     await press("Close")
     expect(button("Messages with the office")).toBeOnTheScreen()
   })

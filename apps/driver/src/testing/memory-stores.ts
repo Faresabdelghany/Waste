@@ -1,7 +1,8 @@
-// The controller's two stores in memory, for tests that have no phone: a
+// The phone's stores in memory, for tests that have no phone: a
 // component's, and the wiring's. What the SQLite stores do with the same
 // calls is their own tests' (storage/__tests__).
 import type { CommandQueueStore, QueueEntry } from "@waste/driver-app/command-queue"
+import type { MessageOutboxStore, UnsentMessage } from "@waste/driver-app/message-outbox"
 import { EMPTY_SNAPSHOT, type ReadSnapshot, type ReadSnapshotStore } from "@waste/driver-app/read-snapshot"
 
 export function memoryQueue(deviceId = "test-device"): CommandQueueStore & { rows: () => QueueEntry[] } {
@@ -17,6 +18,22 @@ export function memoryQueue(deviceId = "test-device"): CommandQueueStore & { row
     },
     close: () => undefined,
     rows: () => [...rows.values()],
+  }
+}
+
+export function memoryMessages(): MessageOutboxStore & { rows: () => UnsentMessage[] } {
+  const rows = new Map<string, UnsentMessage>()
+  const inOrder = () => [...rows.values()].sort((a, b) => (a.id < b.id ? -1 : 1))
+  return {
+    list: async () => inOrder(),
+    put: async (message) => {
+      rows.set(message.id, message)
+    },
+    remove: async (id) => {
+      rows.delete(id)
+    },
+    close: () => undefined,
+    rows: inOrder,
   }
 }
 

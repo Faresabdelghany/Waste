@@ -1,206 +1,216 @@
-// The parts of the screen a driver works a route on: large enough to press
-// without looking, few enough to know where they are. Drawn from the theme
-// alone, as the kit's are, and named for a screen reader and the tests the
-// same way.
+// The parts of the screen a driver works a route on (ADR-0014): the map
+// behind, what floats on it, and the card at the foot with the one thing to
+// do next. Large enough to press without looking, few enough to know where
+// they are, and named for a screen reader and the tests as the kit's are.
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
+import { Animated, PixelRatio, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { StatusBar } from "expo-status-bar"
 import Svg, { Circle } from "react-native-svg"
-import { CaretRight, CaretDoubleRight, Check } from "phosphor-react-native"
+import { ArrowCounterClockwise, CaretDoubleRight, Check } from "phosphor-react-native"
 
-import { Txt, type Icon } from "./kit"
-import { COLUMN, radius, space, text, TOUCH, TOUCH_COMPLETE, TOUCH_MAIN, useTheme } from "./theme"
+import { CountBadge, Txt, type Icon } from "./kit"
+import { pressedStyle, useReducedMotion, useRise } from "./motion"
+import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_MAIN, TYPE, useTheme } from "./theme"
 
-/** The route screen's ground: a bar at the top, a content that scrolls, and a foot that does not, where the main button is always in the same place. */
-export function DriveScreen({ top, children, foot, scrollKey }: { top: ReactNode; children: ReactNode; foot: ReactNode; /** What the content is of: another starts at its top. */ scrollKey: string }) {
-  const theme = useTheme()
-  return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-      <View style={styles.top}>{top}</View>
-      <ScrollView key={scrollKey} style={styles.screen} contentContainerStyle={styles.content} alwaysBounceVertical={false}>
-        <View style={styles.column}>{children}</View>
-      </ScrollView>
-      <View style={[styles.foot, { borderColor: theme.border, backgroundColor: theme.background }]}>
-        <View style={styles.footColumn}>{foot}</View>
-      </View>
-    </SafeAreaView>
-  )
+/** What of the screen the map is seen through: the points covered at its top and its foot. */
+export type Covered = { top: number; bottom: number }
+
+/** The most of the screen a card takes: the top bar stays in sight, and the buttons over the card where there are any. */
+const ROOM_OVER_CARD = 72
+const ROOM_OVER_ACTS = 140
+const TALL = 0.74
+
+export type MapScreenProps = {
+  map: ReactNode
+  /** The bar at the top: a way back, the route, its options. */
+  top: ReactNode
+  /** One thing the phone has to say, on the map beneath the bar. */
+  float?: ReactNode
+  /** The buttons on the map over the card. */
+  acts?: ReactNode
+  /** The card's title and close button, which do not scroll. */
+  head?: ReactNode
+  children?: ReactNode
+  /** The card's foot, which does not scroll: the main button is always in the same place. */
+  bar?: ReactNode
+  /** A long list's card, the same height whatever is in it. */
+  tall?: boolean
+  /** What the card is of: another rises into place, and starts at its top. */
+  cardKey: string
+  onCovered: (covered: Covered) => void
 }
 
-/** A round button of one icon; `count` is said by the label too. */
-export function RoundButton({ label, icon: Glyph, count = 0, onPress }: { label: string; icon: Icon; count?: number; onPress: () => void }) {
+/** The map, and on it a card that takes the height it needs. */
+export function MapScreen({ map, top, float, acts, head, children, bar, tall = false, cardKey, onCovered }: MapScreenProps) {
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const below = useRise(cardKey, height * 0.18)
+  const covered = useRef<Covered>({ top: 0, bottom: 0 })
+  const cover = (edge: keyof Covered, points: number) => {
+    // Whole points: a card laid out again to a hair's difference moves no map.
+    const next = PixelRatio.roundToNearestPixel(Math.round(points))
+    if (covered.current[edge] === next) return
+    covered.current = { ...covered.current, [edge]: next }
+    onCovered(covered.current)
+  }
+  const most = height - insets.top - (acts === undefined ? ROOM_OVER_CARD : ROOM_OVER_ACTS)
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, { backgroundColor: pressed ? theme.muted : theme.card, borderColor: theme.border }]}>
-      <Glyph size={24} color={theme.foreground} weight="bold" />
-      {count > 0 ? (
-        <View style={[styles.count, { backgroundColor: theme.primary, borderColor: theme.background }]}>
-          <Text style={[styles.countText, { color: theme.primaryForeground }]}>{count > 9 ? "9+" : count}</Text>
+    <View style={[styles.fill, { backgroundColor: theme.map.ground }]}>
+      <StatusBar style="light" />
+      <View style={StyleSheet.absoluteFill}>{map}</View>
+      <View pointerEvents="box-none" style={[styles.over, { paddingTop: insets.top }]} onLayout={(event) => cover("top", event.nativeEvent.layout.height)}>
+        <View pointerEvents="box-none" style={styles.top}>
+          {top}
         </View>
-      ) : null}
-    </Pressable>
+        {float === undefined || float === null ? null : <View style={styles.float}>{float}</View>}
+      </View>
+      <View pointerEvents="box-none" style={styles.fill} />
+      <Animated.View pointerEvents="box-none" style={[styles.stand, { transform: [{ translateY: below }] }]} onLayout={(event) => cover("bottom", event.nativeEvent.layout.height)}>
+        {acts === undefined ? null : (
+          <View pointerEvents="box-none" style={styles.acts}>
+            {acts}
+          </View>
+        )}
+        <View style={[styles.card, FLOATS, { backgroundColor: theme.surface, maxHeight: most, paddingBottom: bar === undefined ? 0 : insets.bottom }, tall ? { height: Math.min(most, height * TALL) } : null]}>
+          {head ?? <View style={[styles.grab, { backgroundColor: theme.line }]} />}
+          <ScrollView key={cardKey} style={tall ? styles.fill : styles.scroll} contentContainerStyle={[styles.body, bar === undefined ? { paddingBottom: space.xl + insets.bottom } : null]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+          {bar}
+        </View>
+        {/* The card risen from below leaves nothing of the map under its foot. */}
+        <View style={[styles.under, { backgroundColor: theme.surface }]} />
+      </Animated.View>
+    </View>
   )
 }
 
-/** The route in the middle of the top bar: its code over how far it has come. */
-export function RoutePill({ label, code, line, onPress }: { label: string; code: string; line: string; onPress: () => void }) {
+/** The one button on the map that stands apart, at its other side. */
+export const Aside = ({ children }: { children: ReactNode }) => <View style={styles.aside}>{children}</View>
+
+/** The route in the middle of the top bar: its code over how far it has come, and a way to all its stops. */
+export function RoutePill({ code, line, onPress }: { code: string; line: string; onPress: () => void }) {
   const theme = useTheme()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? theme.muted : theme.card, borderColor: theme.border }]}>
-      <Text numberOfLines={1} style={[styles.pillCode, { color: theme.foreground }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${code}, ${line}`} accessibilityHint="All stops" onPress={onPress} style={({ pressed }) => [styles.pill, FLOATS, { backgroundColor: theme.float }, pressedStyle(pressed)]}>
+      <Txt variant="heading" numberOfLines={1}>
         {code}
-      </Text>
-      <Text numberOfLines={1} style={[styles.pillLine, { color: theme.mutedForeground }]}>
+      </Txt>
+      <Txt variant="meta" tone="soft" numberOfLines={1}>
         {line}
-      </Text>
+      </Txt>
     </Pressable>
   )
 }
 
-/** The one thing to do next. `complete` is the largest thing on the screen; `quiet` a way on that decides nothing. */
-export function MainButton({ label, icon: Glyph, onPress, disabled = false, size = "main", quiet = false }: { label: string; icon?: Icon; onPress: () => void; disabled?: boolean; size?: "main" | "complete"; quiet?: boolean }) {
-  const theme = useTheme()
-  const large = size === "complete"
-  const colour = quiet ? theme.foreground : theme.primaryForeground
+/** Where the driver is: a small line, the largest one, the rest of it, and a few words beside. */
+export function PlaceHead({ kicker, title, sub, children }: { kicker: string; title: string; sub: string | null; children?: ReactNode }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.main, { minHeight: large ? TOUCH_COMPLETE : TOUCH_MAIN, backgroundColor: quiet ? theme.card : theme.primary, borderColor: quiet ? theme.edge : theme.primary, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 }]}
-    >
-      {Glyph === undefined ? null : <Glyph size={large ? 30 : 24} color={colour} weight="bold" />}
-      <Text style={[large ? styles.completeLabel : styles.mainLabel, { color: colour }]}>{label}</Text>
-    </Pressable>
+    <View>
+      <Txt variant="label" tone="accent">
+        {kicker}
+      </Txt>
+      <Txt variant="address" header style={styles.address}>
+        {title}
+      </Txt>
+      {sub === null ? null : (
+        <Txt tone="soft" style={styles.sub}>
+          {sub}
+        </Txt>
+      )}
+      {children === undefined || children === null ? null : <View style={styles.beneath}>{children}</View>}
+    </View>
   )
 }
 
-export type TileProps = {
+export type QuickActionProps = {
   label: string
   icon: Icon
   onPress: () => void
-  /** A second line: what was given before. */
-  detail?: string
   /** The strongest of its row. */
   strong?: boolean
   /** Pressed already, and not to be pressed again. */
   done?: boolean
-  disabled?: boolean
-  wide?: boolean
+  /** How many things it has added. */
+  count?: number
 }
 
-/** A square to press, its icon over its word. */
-export function Tile({ label, icon, onPress, detail, strong = false, done = false, disabled = false, wide = false }: TileProps) {
+/** A round thing to press at a stop, its word beneath. */
+export function QuickAction({ label, icon, onPress, strong = false, done = false, count = 0 }: QuickActionProps) {
   const theme = useTheme()
   const Glyph = done ? Check : icon
-  const background = done ? theme.accentTint : strong ? theme.strong : theme.card
-  const colour = done ? theme.accentText : strong ? theme.strongForeground : theme.foreground
+  const given = done || count > 0
+  const { background, ink } = given ? { background: theme.accentTint, ink: theme.accentText } : strong ? { background: theme.strong, ink: theme.onStrong } : { background: theme.well, ink: theme.ink }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityValue={detail === undefined ? undefined : { text: detail }}
-      accessibilityState={{ disabled: disabled || done, ...(done ? { checked: true } : {}) }}
-      disabled={disabled || done}
-      onPress={onPress}
-      style={({ pressed }) => [styles.tile, wide ? styles.wide : null, { backgroundColor: background, borderColor: done ? theme.accentText : strong ? theme.strong : theme.border, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
-    >
-      <Glyph size={26} color={colour} weight="bold" />
-      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tileLabel, { color: colour }]}>
-        {label}
-      </Text>
-      {detail === undefined ? null : (
-        <Text numberOfLines={1} style={[styles.tileDetail, { color: colour }]}>
-          {detail}
-        </Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={count > 0 ? { text: `${count} added` } : undefined} accessibilityState={{ disabled: done, ...(done ? { checked: true } : {}) }} disabled={done} onPress={onPress} style={styles.quick}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.quickDot, { backgroundColor: background }, pressedStyle(pressed)]}>
+            <Glyph size={27} color={ink} weight="bold" />
+            {count > 0 ? <CountBadge count={count} /> : null}
+          </View>
+          <Txt variant="label" center>
+            {label}
+          </Txt>
+        </>
       )}
     </Pressable>
   )
 }
 
-/** A word or two beside a title: a fraction, a container, a job. `alert` is what the driver must not miss. */
-export function Chip({ label, tone = "plain" }: { label: string; tone?: "plain" | "accent" | "alert" }) {
-  const theme = useTheme()
-  const { foreground, background } = tone === "alert" ? theme.tones.destructive : tone === "accent" ? theme.tones.info : { foreground: theme.foreground, background: theme.muted }
-  return (
-    <View style={[styles.chip, { backgroundColor: background }]}>
-      <Text style={[styles.chipLabel, { color: foreground }]}>{label}</Text>
-    </View>
-  )
-}
-
-/** A row to press in a list: what leads it, its words, and what stands at its end. */
-export function PressRow({ label, detail, lead, end, tone, current = false, disabled = false, onPress }: { label: string; detail?: string; lead?: ReactNode; end?: ReactNode; tone?: "destructive"; current?: boolean; disabled?: boolean; onPress: () => void }) {
-  const theme = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={detail}
-      accessibilityState={{ disabled, ...(current ? { selected: true } : {}) }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, { backgroundColor: current ? theme.accentTint : pressed ? theme.muted : "transparent", opacity: disabled ? 0.5 : 1 }]}
-    >
-      {lead}
-      <View style={styles.rowWords}>
-        <Txt variant="label" {...(tone === undefined ? {} : { tone })}>
-          {label}
-        </Txt>
-        {detail === undefined ? null : (
-          <Txt variant="small" muted>
-            {detail}
-          </Txt>
-        )}
-      </View>
-      {end ?? <CaretRight size={18} color={theme.mutedForeground} weight="bold" />}
-    </Pressable>
-  )
-}
-
-/** A stop's place in a list: its number, or the icon of what became of it. */
-export function Marker({ number, icon: Glyph, current = false }: { number?: number; icon?: Icon; current?: boolean }) {
-  const theme = useTheme()
-  const colour = current ? theme.primaryForeground : theme.foreground
-  return <View style={[styles.marker, { backgroundColor: current ? theme.primary : theme.muted }]}>{Glyph === undefined ? <Text style={[styles.markerText, { color: colour }]}>{number}</Text> : <Glyph size={18} color={colour} weight="bold" />}</View>
-}
+export const QuickActions = ({ children }: { children: ReactNode }) => <View style={styles.quicks}>{children}</View>
 
 /** How long the Undo bar's place takes no press after the bar has gone: a thumb already on its way to Undo lands on nothing. */
 export const UNDO_SHIELD_MS = 500
-
-const RING = 21
+const FOLD_MS = 160
+const UNDO_HEIGHT = 76
+const RING = 20
 
 export type UndoBarProps = { /** What was done: "Stop 4 completed". */ line: string; /** The button's name to a screen reader: what Undo comes to. */ name: string; secondsLeft: number; seconds: number; onUndo: () => void }
 
-/** The last Complete, while it can be taken back: the seconds left, counted down in a ring. Null keeps nothing on the screen, but for the half second its place stays empty. */
+/** The last Complete, while it can be taken back: the seconds left, counted down in a ring. Gone, it folds away, and where it stood takes no press for half a second. */
 export function UndoBar({ undo }: { undo: UndoBarProps | null }) {
   const theme = useTheme()
+  const reduced = useReducedMotion()
   const open = undo !== null
   const [standing, setStanding] = useState(open)
+  const [height] = useState(() => new Animated.Value(0))
   if (open && !standing) setStanding(true)
   useEffect(() => {
     if (open || !standing) return
+    height.setValue(reduced ? 0 : UNDO_HEIGHT + space.md)
+    const fold = Animated.timing(height, { toValue: 0, duration: reduced ? 0 : FOLD_MS, useNativeDriver: false })
+    fold.start()
     const timer = setTimeout(() => setStanding(false), UNDO_SHIELD_MS)
-    return () => clearTimeout(timer)
-  }, [open, standing])
-  if (undo === null) return standing ? <View testID="undo-shield" style={styles.undoPlace} /> : null
+    return () => {
+      clearTimeout(timer)
+      fold.stop()
+    }
+  }, [open, standing, reduced, height])
+  if (undo === null)
+    return standing ? (
+      <Animated.View testID="undo-shield" style={[styles.folded, { height }]}>
+        <View style={styles.shield} />
+      </Animated.View>
+    ) : null
   const length = 2 * Math.PI * RING
   return (
     <View style={[styles.undo, { backgroundColor: theme.strong }]}>
       <View style={styles.ring} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <Svg width={48} height={48} style={StyleSheet.absoluteFill}>
-          <Circle cx={24} cy={24} r={RING} stroke={theme.strongForeground} strokeOpacity={0.25} strokeWidth={4} fill="none" />
-          <Circle cx={24} cy={24} r={RING} stroke={theme.primary} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={[length, length]} strokeDashoffset={length * (1 - undo.secondsLeft / undo.seconds)} transform="rotate(-90 24 24)" />
+          <Circle cx={24} cy={24} r={RING} stroke={theme.onStrong} strokeOpacity={0.25} strokeWidth={4} fill="none" />
+          <Circle cx={24} cy={24} r={RING} stroke={theme.onStrong} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={[length, length]} strokeDashoffset={length * (1 - undo.secondsLeft / undo.seconds)} transform="rotate(-90 24 24)" />
         </Svg>
-        <Text style={[styles.ringText, { color: theme.strongForeground }]}>{undo.secondsLeft}</Text>
+        <Text style={[TYPE.main, { color: theme.onStrong }]}>{undo.secondsLeft}</Text>
       </View>
-      <Text accessibilityLiveRegion="polite" style={[styles.undoLine, { color: theme.strongForeground }]}>
+      <Text accessibilityLiveRegion="polite" style={[TYPE.heading, styles.fill, { color: theme.onStrong }]}>
         {undo.line}
       </Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={undo.name} onPress={undo.onUndo} style={({ pressed }) => [styles.undoButton, { backgroundColor: theme.strongForeground, opacity: pressed ? 0.8 : 1 }]}>
-        <Text style={[styles.mainLabel, { color: theme.strong }]}>Undo</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={undo.name} onPress={undo.onUndo} style={({ pressed }) => [styles.undoButton, { backgroundColor: theme.surface }, pressedStyle(pressed)]}>
+        <ArrowCounterClockwise size={22} color={theme.ink} weight="bold" />
+        <Txt variant="main">Undo</Txt>
       </Pressable>
     </View>
   )
@@ -214,7 +224,7 @@ const CONFIRMS_AT = 0.85
 const RESTS_MS = 700
 
 /** A slide in place of a press, for what cannot be taken back: a thumb that lands on it by chance does nothing. A screen reader's double tap confirms it. */
-export function SlideButton({ label, onConfirm, disabled = false }: { label: string; onConfirm: () => void; disabled?: boolean }) {
+export function SlideButton({ label, onConfirm, asleep = false }: { label: string; onConfirm: () => void; asleep?: boolean }) {
   const theme = useTheme()
   const [at] = useState(() => new Animated.Value(0))
   const [width, setWidth] = useState(0)
@@ -244,13 +254,13 @@ export function SlideButton({ label, onConfirm, disabled = false }: { label: str
       accessible
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled: asleep }}
       accessibilityActions={[{ name: "activate" }]}
       onAccessibilityAction={() => {
-        if (!disabled) onConfirm()
+        if (!asleep) onConfirm()
       }}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      onStartShouldSetResponder={() => !disabled}
+      onStartShouldSetResponder={() => !asleep}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(event) => {
         from.current = event.nativeEvent.pageX
@@ -259,49 +269,45 @@ export function SlideButton({ label, onConfirm, disabled = false }: { label: str
       onResponderMove={moved}
       onResponderRelease={released}
       onResponderTerminate={back}
-      style={[styles.track, { backgroundColor: theme.accentTint, borderColor: theme.accentText, opacity: disabled ? 0.45 : 1 }]}
+      style={[styles.track, { backgroundColor: theme.strong }]}
     >
-      <Text style={[styles.trackLabel, { color: theme.foreground }]}>{label}</Text>
-      <Animated.View style={[styles.handle, { backgroundColor: theme.primary, transform: [{ translateX: at }] }]}>
-        <CaretDoubleRight size={28} color={theme.primaryForeground} weight="bold" />
+      <Txt variant="main" color={theme.onStrong} center>
+        {label}
+      </Txt>
+      <Animated.View style={[styles.handle, { backgroundColor: asleep ? theme.accentTint : theme.accent, transform: [{ translateX: at }] }]}>
+        <CaretDoubleRight size={28} color={asleep ? theme.ink : theme.onAccent} weight="bold" />
       </Animated.View>
     </View>
   )
 }
 
+const column = { width: "100%", maxWidth: COLUMN, alignSelf: "center" } as const
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  top: { flexDirection: "row", alignItems: "center", gap: space.sm, width: "100%", maxWidth: COLUMN, alignSelf: "center", paddingHorizontal: space.lg, paddingVertical: space.sm },
-  content: { flexGrow: 1, alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl },
-  column: { width: "100%", maxWidth: COLUMN, gap: space.lg },
-  foot: { alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, paddingVertical: space.md },
-  footColumn: { width: "100%", maxWidth: COLUMN, gap: space.sm },
-  round: { width: TOUCH, height: TOUCH, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  count: { position: "absolute", top: -4, right: -4, minWidth: 24, height: 24, borderRadius: radius.pill, borderWidth: 2, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  countText: { fontSize: 13, fontWeight: "700", lineHeight: 16 },
-  pill: { flex: 1, minHeight: TOUCH, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  pillCode: { fontSize: text.label, fontWeight: "700", lineHeight: 20 },
-  pillLine: { fontSize: text.small, lineHeight: 19 },
-  main: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  mainLabel: { fontSize: 19, fontWeight: "700", lineHeight: 24, textAlign: "center", flexShrink: 1 },
-  completeLabel: { fontSize: 26, fontWeight: "700", lineHeight: 32 },
-  tile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 76, minHeight: 84, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center", gap: space.xs, paddingHorizontal: space.xs, paddingVertical: space.sm },
-  wide: { flexBasis: "100%" },
-  tileLabel: { fontSize: text.small, fontWeight: "600", lineHeight: 20 },
-  tileDetail: { fontSize: text.small, lineHeight: 18 },
-  chip: { borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 5 },
-  chipLabel: { fontSize: text.small, fontWeight: "600", lineHeight: 20 },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  rowWords: { flex: 1, gap: 2 },
-  marker: { width: 36, height: 36, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  markerText: { fontSize: text.small, fontWeight: "700" },
-  undoPlace: { height: 76 },
-  undo: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 76, borderRadius: 26, paddingLeft: space.md, paddingRight: space.sm, paddingVertical: space.sm },
+  fill: { flex: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  over: { ...column },
+  top: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  float: { paddingHorizontal: space.md, paddingTop: space.xs },
+  stand: { ...column },
+  acts: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.md },
+  aside: { marginRight: "auto" },
+  card: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+  under: { position: "absolute", left: 0, right: 0, top: "100%", height: 400 },
+  grab: { alignSelf: "center", width: 44, height: 5, marginTop: 10, marginBottom: 2, borderRadius: radius.round },
+  body: { gap: space.lg, paddingTop: space.md, paddingHorizontal: space.xl, paddingBottom: space.md },
+  pill: { alignItems: "center", justifyContent: "center", minHeight: TOUCH, paddingHorizontal: 28, borderRadius: radius.round, flexShrink: 1 },
+  address: { marginTop: 2 },
+  sub: { ...TYPE.body, fontSize: 18, marginTop: 2 },
+  beneath: { marginTop: space.md },
+  quicks: { flexDirection: "row", justifyContent: "space-between", gap: space.xs },
+  quick: { flex: 1, alignItems: "center", gap: 7 },
+  quickDot: { width: TOUCH_MAIN, height: TOUCH_MAIN, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  folded: { zIndex: 1 },
+  shield: { position: "absolute", left: 0, right: 0, bottom: space.md, height: UNDO_HEIGHT },
+  undo: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: UNDO_HEIGHT, marginBottom: space.md, borderRadius: 26, paddingLeft: 14, paddingRight: space.sm, paddingVertical: space.sm },
   ring: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  ringText: { fontSize: 19, fontWeight: "700" },
-  undoLine: { flex: 1, fontSize: text.body, fontWeight: "600", lineHeight: 22 },
-  undoButton: { width: 128, height: 60, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  track: { height: 74, borderRadius: radius.lg, borderWidth: 1, justifyContent: "center" },
-  trackLabel: { fontSize: 19, fontWeight: "700", textAlign: "center", paddingLeft: HANDLE },
-  handle: { position: "absolute", left: INSET - 1, top: 5, width: HANDLE, height: 62, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  undoButton: { flexDirection: "row", gap: space.sm, minWidth: 128, minHeight: 60, paddingHorizontal: space.lg, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  track: { flex: 1, height: 74, borderRadius: radius.round, justifyContent: "center", paddingLeft: HANDLE },
+  handle: { position: "absolute", left: INSET, top: INSET, width: HANDLE, height: 62, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
 })

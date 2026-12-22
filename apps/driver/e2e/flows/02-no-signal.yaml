@@ -8,7 +8,7 @@ appId: ${APP_ID}
 - tapOn: "Arrived"
 - extendedWaitUntil: { visible: "No connection", timeout: 30000 }
 - assertVisible: "1 action saved on this phone"
-- tapOn: "All stops, .*"
+- tapOn: "All stops"
 - tapOn: "4\\. .*"
 - assertVisible: "Stop 4 of .*"
 - tapOn: "Complete"
@@ -19,6 +19,6 @@ appId: ${APP_ID}
 - stopApp
 - launchApp
 - extendedWaitUntil: { visible: "Your routes", timeout: 60000 }
-- assertVisible: "Can't reach the server · 2 actions waiting"
 - assertVisible: { id: "offline-copy" }
-- assertVisible: ${ROUTE_LABEL}
+- assertVisible: "Your routes as of .* 2 actions saved on this phone"
+- assertVisible: "Route ${ROUTE_LABEL}"

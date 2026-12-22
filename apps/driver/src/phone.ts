@@ -1,7 +1,7 @@
 // The phone the app runs on (ADR-0014): the one place the native modules are
 // named and handed to the rules that are tested without them — the session
 // over the system's keystore, the controller (@waste/driver-app/driver-app)
-// over the two SQLite stores, the system's location service and its
+// and the messages over their SQLite stores, the system's location service and its
 // randomness. One of each for the app's life, made on first use: a phone has
 // one app, one queue and one drain.
 import { nativeApplicationVersion, nativeBuildVersion } from "expo-application"
@@ -11,6 +11,7 @@ import { PermissionsAndroid, Platform } from "react-native"
 
 import { BROWSER_TIMERS } from "@waste/client/timers"
 import { createDriverApp } from "@waste/driver-app/driver-app"
+import { createMessageOutbox } from "@waste/driver-app/message-outbox"
 
 import { API_CONFIG, AUTH_CONFIG } from "./config"
 import { appVersionOf } from "./device/app-version"
@@ -20,9 +21,10 @@ import { mintDeviceId, phoneRandom } from "./device/random"
 import { createSessionKeeper } from "./device/session-keeper"
 import { createDriverSession } from "./session"
 import { COMMAND_QUEUE_FILE, openCommandQueue } from "./storage/command-queue"
+import { MESSAGE_OUTBOX_FILE, openMessageOutbox } from "./storage/message-outbox"
 import { openSql } from "./storage/open"
 import { openReadSnapshot, READ_SNAPSHOT_FILE } from "./storage/read-snapshot"
-import { PRIMARY } from "./ui/theme"
+import { ACCENT } from "./ui/theme"
 import { wirePhone, type Phone, type PhoneWiring } from "./wiring"
 
 /**
@@ -68,7 +70,7 @@ let made: ThisPhone | null = null
 
 export function thisPhone(): ThisPhone {
   if (made !== null) return made
-  const geolocation = createPhoneGeolocation({ location, feed: positionFeed, taskName: POSITION_TASK, notificationColor: PRIMARY })
+  const geolocation = createPhoneGeolocation({ location, feed: positionFeed, taskName: POSITION_TASK, notificationColor: ACCENT })
   const session = createDriverSession({ api: API_CONFIG, auth: AUTH_CONFIG, keeper: createSessionKeeper(keystore) })
   const app = createDriverApp({
     openQueue: async () => openCommandQueue(await openSql(COMMAND_QUEUE_FILE), { mintDeviceId }),
@@ -78,7 +80,8 @@ export function thisPhone(): ThisPhone {
     mintDeviceId,
     appVersion: appVersionOf(nativeApplicationVersion, nativeBuildVersion),
   })
-  const phone: Phone = { session, app, resumePositions: geolocation.resume }
+  const messages = createMessageOutbox({ openStore: async () => openMessageOutbox(await openSql(MESSAGE_OUTBOX_FILE)), fill: phoneRandom })
+  const phone: Phone = { session, app, messages, resumePositions: geolocation.resume, positionRefused: geolocation.refused }
   made = { ...phone, wiring: wirePhone(phone, BROWSER_TIMERS) }
   return made
 }

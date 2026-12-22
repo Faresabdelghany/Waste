@@ -1,514 +1,547 @@
 // The native Driver App's parts (ADR-0014): the few things every screen is
-// made of — text, a button, a card, a badge, a notice, a sheet, a field, a
-// picker — drawn from the theme alone and sized for a thumb. They carry the
-// roles and names a screen reader and the tests read, where the web's carry
-// ARIA: a button is `button` by its label, a notice `alert` or `summary`, a
-// sheet a modal view under its title.
-import { createContext, useContext, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react"
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native"
+// made of — text, a button, a chip, a note, a row, a page, a sheet — drawn
+// from the theme alone and sized for a gloved thumb. They carry the roles and
+// names a screen reader and the tests read: a button is `button` by its
+// label, a notice `alert`, a page or a sheet a modal view under its title.
+// What a form is filled in with is form.tsx, and what stands on the map
+// drive.tsx.
+import type { ComponentType, ReactNode } from "react"
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
-import { CaretDown, Check, X, type IconProps } from "phosphor-react-native"
+import { StatusBar } from "expo-status-bar"
+import { CaretDown, CaretRight, ChatText, Check, CloudArrowUp, CloudSlash, Info, Phone, Truck, Warning, X, type IconProps } from "phosphor-react-native"
 
-import { COLUMN, radius, space, text, TOUCH, TOUCH_MAIN, useTheme, type Tone } from "./theme"
+import { pressedStyle } from "./motion"
+import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_COMPLETE, TOUCH_MAIN, TYPE, useTheme, type Theme, type TypeName } from "./theme"
 
 export type Icon = ComponentType<IconProps>
 
-type TxtVariant = "address" | "title" | "heading" | "body" | "small" | "label"
-
-const TXT: Record<TxtVariant, TextStyle> = {
-  address: { fontSize: text.address, fontWeight: "700", lineHeight: 38 },
-  title: { fontSize: text.title, fontWeight: "700", lineHeight: 30 },
-  heading: { fontSize: text.heading, fontWeight: "600", lineHeight: 23 },
-  body: { fontSize: text.body, lineHeight: 24 },
-  small: { fontSize: text.small, lineHeight: 20 },
-  label: { fontSize: text.label, fontWeight: "600", lineHeight: 20 },
-}
-
 export type TxtProps = {
   children: ReactNode
-  variant?: TxtVariant
-  /** Muted text: a second line, a hint. */
-  muted?: boolean
-  tone?: Tone
-  weight?: "400" | "500" | "600"
+  variant?: TypeName
+  /** `soft` for a second line, `accent` for the line over an address, `refused` for what went wrong. */
+  tone?: "ink" | "soft" | "accent" | "refused"
+  /** A colour the ground asks for, over the tone's. */
+  color?: string
   center?: boolean
   style?: StyleProp<TextStyle>
-  /** A screen's own title: read as a heading. */
+  /** Read as a heading: a screen's own title, a part's. */
   header?: boolean
   numberOfLines?: number
   selectable?: boolean
-  testID?: string
 }
 
-export function Txt({ children, variant = "body", muted = false, tone, weight, center = false, style, header = false, numberOfLines, selectable, testID }: TxtProps) {
+export function Txt({ children, variant = "body", tone = "ink", color, center = false, style, header = false, numberOfLines, selectable }: TxtProps) {
   const theme = useTheme()
-  const color = tone !== undefined ? theme.tones[tone].foreground : muted ? theme.mutedForeground : theme.foreground
+  const tones = { ink: theme.ink, soft: theme.inkSoft, accent: theme.accentText, refused: theme.refused }
   return (
-    <Text
-      testID={testID}
-      numberOfLines={numberOfLines}
-      selectable={selectable}
-      accessibilityRole={header || variant === "title" ? "header" : undefined}
-      style={[TXT[variant], { color }, weight === undefined ? null : { fontWeight: weight }, center ? { textAlign: "center" } : null, style]}
-    >
+    <Text numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={header ? "header" : undefined} style={[TYPE[variant], { color: color ?? tones[tone] }, center ? styles.center : null, style]}>
       {children}
     </Text>
   )
 }
 
-export type ButtonVariant = "primary" | "outline" | "ghost" | "destructive" | "secondary"
+export type ButtonVariant = "soft" | "main" | "strong" | "danger" | "float"
 
 export type ButtonProps = {
-  /** What the button says; with `iconOnly`, its name to a screen reader alone. */
   label: string
+  /** Its name to a screen reader where the words on it do not say enough. */
+  name?: string
   onPress: () => void
   variant?: ButtonVariant
   icon?: Icon
-  /** Draws the icon alone, a square the size of a thumb, under the label as its name. */
-  iconOnly?: boolean
   disabled?: boolean
   /** In flight: disabled, a spinner in the icon's place. */
   busy?: boolean
-  /** One of a group of choices, and whether it is the chosen one: said to a screen reader as selected. The caller draws the chosen one in another variant. */
-  selected?: boolean
-  /** Fills its row's width; a button in a row of its own does by default. */
+  /** Takes no press for a moment, and looks it: what stands where a button just pressed stood. */
+  asleep?: boolean
+  /** `bar` stands at a screen's foot, `complete` is the largest thing on it. */
+  size?: "plain" | "bar" | "complete"
+  /** Takes what its row has left; the only one of a row takes it all. */
   grow?: boolean
-  size?: "default" | "large"
-  style?: StyleProp<ViewStyle>
   testID?: string
 }
 
-export function Button({ label, onPress, variant = "primary", icon: IconGlyph, iconOnly = false, disabled = false, busy = false, selected, grow = false, size = "default", style, testID }: ButtonProps) {
+function fills(theme: Theme, variant: ButtonVariant, pressed: boolean): { background: string; ink: string } {
+  if (variant === "main") return { background: pressed ? theme.accentPress : theme.accent, ink: theme.onAccent }
+  if (variant === "strong") return { background: theme.strong, ink: theme.onStrong }
+  if (variant === "danger") return { background: theme.refusedFill, ink: theme.onRefusedFill }
+  return { background: variant === "float" ? theme.float : theme.well, ink: theme.ink }
+}
+
+const BUTTON_HEIGHT = { plain: TOUCH, bar: TOUCH_MAIN, complete: TOUCH_COMPLETE } as const
+
+export function Button({ label, name = label, onPress, variant = "soft", icon: Glyph, disabled = false, busy = false, asleep = false, size = "plain", grow = false, testID }: ButtonProps) {
   const theme = useTheme()
   const off = disabled || busy
-  const colours: Record<ButtonVariant, { background: string; foreground: string; border: string }> = {
-    primary: { background: theme.primary, foreground: theme.primaryForeground, border: "transparent" },
-    destructive: { background: theme.destructive, foreground: theme.destructiveForeground, border: "transparent" },
-    secondary: { background: theme.secondary, foreground: theme.foreground, border: "transparent" },
-    outline: { background: theme.card, foreground: theme.foreground, border: theme.edge },
-    ghost: { background: "transparent", foreground: theme.foreground, border: "transparent" },
-  }
-  const { background, foreground, border } = colours[variant]
-  const height = size === "large" ? TOUCH_MAIN : TOUCH
+  const inkOf = (pressed: boolean) => (off ? theme.inkSoft : asleep ? theme.ink : fills(theme, variant, pressed).ink)
+  const glyphSize = size === "complete" ? 30 : 22
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
-      disabled={off}
+      accessibilityLabel={name}
+      accessibilityState={{ disabled: off || asleep, busy }}
+      disabled={off || asleep}
       onPress={onPress}
-      hitSlop={iconOnly ? 4 : undefined}
       style={({ pressed }) => [
         styles.button,
-        { minHeight: height, backgroundColor: background, borderColor: border, opacity: off ? 0.5 : pressed ? 0.8 : 1 },
-        iconOnly ? { width: height, paddingHorizontal: 0 } : null,
-        grow ? { flexGrow: 1, flexBasis: 0 } : null,
-        style,
+        { minHeight: BUTTON_HEIGHT[size], backgroundColor: off ? theme.well : asleep ? theme.accentTint : fills(theme, variant, pressed).background },
+        variant === "float" ? FLOATS : null,
+        grow ? styles.grow : null,
+        pressedStyle(pressed),
       ]}
     >
-      {busy ? <ActivityIndicator size="small" color={foreground} /> : IconGlyph === undefined ? null : <IconGlyph size={20} color={foreground} />}
-      {iconOnly ? null : <Text style={[styles.buttonLabel, { color: foreground }]}>{label}</Text>}
+      {({ pressed }) => (
+        <>
+          {busy ? <ActivityIndicator size="small" color={inkOf(pressed)} /> : Glyph === undefined ? null : <Glyph size={glyphSize} color={inkOf(pressed)} weight="bold" />}
+          <Text style={[size === "complete" ? TYPE.complete : size === "bar" ? TYPE.main : TYPE.label, styles.buttonLabel, { color: inkOf(pressed) }]}>{label}</Text>
+        </>
+      )}
     </Pressable>
   )
 }
 
-/** A bordered panel: a route, a stop, a form. */
-export function Card({ children, style, tone, testID, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: Tone; testID?: string; accessibilityLabel?: string }) {
+/** A round button of one icon. It floats on the map, stands in a well on a page, or is bare inside a field; `count` is said by the caller's label too. */
+export function RoundButton({ label, icon: Glyph, count = 0, on = "map", selected, onPress }: { label: string; icon: Icon; count?: number; on?: "map" | "page" | "note" | "field"; /** A switch, and whether it is on. */ selected?: boolean; onPress: () => void }) {
+  const theme = useTheme()
+  const background = { map: theme.float, page: theme.well, note: theme.surface, field: "transparent" }[on]
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={selected === undefined ? {} : { selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, { backgroundColor: background }, on === "map" ? FLOATS : null, pressedStyle(pressed)]}
+    >
+      <Glyph size={24} color={theme.ink} weight="bold" />
+      {count > 0 ? <CountBadge count={count} accent /> : null}
+    </Pressable>
+  )
+}
+
+/** How many, at a button's corner. */
+export function CountBadge({ count, accent = false }: { count: number; accent?: boolean }) {
   const theme = useTheme()
   return (
-    <View testID={testID} accessibilityLabel={accessibilityLabel} style={[styles.card, { backgroundColor: theme.card, borderColor: tone === undefined ? theme.border : theme.tones[tone].border }, style]}>
+    <View style={[styles.badge, { backgroundColor: accent ? theme.accent : theme.strong }]}>
+      <Text style={[TYPE.meta, styles.badgeText, { color: accent ? theme.onAccent : theme.onStrong }]}>{count > 9 ? "9+" : count}</Text>
+    </View>
+  )
+}
+
+export type ChipTone = "plain" | "alert" | "refused"
+
+/** A word or two beneath a title: a fraction, a container, a job. `alert` is what the driver must not miss. */
+export function Chip({ label, icon: Glyph, tone = "plain" }: { label: string; icon?: Icon; tone?: ChipTone }) {
+  const theme = useTheme()
+  const { background, ink } = { plain: { background: theme.well, ink: theme.ink }, alert: { background: theme.strong, ink: theme.onStrong }, refused: { background: theme.refusedFill, ink: theme.onRefusedFill } }[tone]
+  return (
+    <View style={[styles.chip, { backgroundColor: background }]}>
+      {Glyph === undefined ? null : <Glyph size={16} color={ink} weight="bold" />}
+      <Text style={[TYPE.meta, styles.chipText, { color: ink }]}>{label}</Text>
+    </View>
+  )
+}
+
+export const Chips = ({ children }: { children: ReactNode }) => <View style={styles.chips}>{children}</View>
+
+/** Something to know at this place: the caretaker's note, the tank, what became of the stop. `plain` is the quieter of the two; a number to call takes the icon's place with a button. */
+export function Note({ children, icon: Glyph = Info, plain = false, call, label, testID }: { children: string; icon?: Icon; plain?: boolean; call?: { number: string; onPress: () => void }; /** What the note is, to a screen reader. */ label?: string; testID?: string }) {
+  const theme = useTheme()
+  return (
+    <View testID={testID} accessibilityLabel={label} style={[styles.note, { backgroundColor: plain ? theme.well : theme.accentTint }]}>
+      {call === undefined ? <Glyph size={24} color={plain ? theme.ink : theme.accentText} weight="bold" /> : null}
+      <Txt style={styles.fill}>{children}</Txt>
+      {call === undefined ? null : (
+        <View style={styles.noteCall}>
+          <RoundButton label={`Call ${call.number}`} icon={Phone} on="note" onPress={call.onPress} />
+        </View>
+      )}
+    </View>
+  )
+}
+
+/** What was not accepted, where it was pressed: read out at once, and gone when dismissed. */
+export function Notice({ title, children, onDismiss }: { title: string; children?: string; onDismiss?: () => void }) {
+  const theme = useTheme()
+  return (
+    <View style={[styles.notice, { backgroundColor: theme.refusedFill }]}>
+      <Warning size={24} color={theme.onRefusedFill} weight="bold" />
+      <View accessible accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.fill}>
+        <Txt variant="heading" color={theme.onRefusedFill} style={onDismiss === undefined ? null : styles.besideDismiss}>
+          {title}
+        </Txt>
+        {children === undefined ? null : <Txt color={theme.onRefusedFill}>{children}</Txt>}
+      </View>
+      {onDismiss === undefined ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onDismiss} style={styles.dismiss}>
+          <X size={22} color={theme.onRefusedFill} weight="bold" />
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+export type SyncState = "offline" | "sending" | "refused" | "message"
+
+export type SyncBarProps = {
+  state: SyncState
+  title: string
+  children?: string
+  action?: { label: string; name?: string; onPress: () => void }
+  /** On a page it stands in a well; on the map it floats. */
+  on?: "map" | "page"
+  testID?: string
+}
+
+const SYNC_ICONS: Readonly<Record<Exclude<SyncState, "sending">, Icon>> = { offline: CloudSlash, refused: Warning, message: ChatText }
+
+/** What the phone has to say of itself, one thing at a time: no connection, a slow send, a refusal, the office's word. */
+export function SyncBar({ state, title, children, action, on = "map", testID }: SyncBarProps) {
+  const theme = useTheme()
+  const refused = state === "refused"
+  const ink = refused ? theme.onRefusedFill : theme.ink
+  const Glyph = state === "sending" ? null : SYNC_ICONS[state]
+  return (
+    <View testID={testID} style={[styles.sync, { backgroundColor: refused ? theme.refusedFill : on === "map" ? theme.float : theme.well }, on === "map" ? FLOATS : null]}>
+      {Glyph === null ? <ActivityIndicator size="small" color={ink} /> : <Glyph size={24} color={ink} weight="bold" />}
+      <View accessible accessibilityRole={refused ? "alert" : "summary"} accessibilityLiveRegion={refused ? "assertive" : "polite"} style={styles.syncWords}>
+        <Txt variant="label" color={ink}>
+          {title}
+        </Txt>
+        {children === undefined ? null : (
+          <Txt variant="meta" color={refused ? ink : theme.inkSoft} numberOfLines={3}>
+            {children}
+          </Txt>
+        )}
+      </View>
+      {action === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.name ?? action.label}
+          onPress={action.onPress}
+          style={({ pressed }) => [styles.syncAction, { backgroundColor: refused ? "#ffffff" : on === "map" ? theme.well : theme.surface }, pressedStyle(pressed)]}
+        >
+          <Txt variant="label" color={refused ? theme.onAccent : theme.ink}>
+            {action.label}
+          </Txt>
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+/** The app's mark: its truck on the accent. */
+export function Mark({ size = 44 }: { size?: number }) {
+  const theme = useTheme()
+  return (
+    <View style={[styles.mark, { width: size, height: size, backgroundColor: theme.accent }]}>
+      <Truck size={size === 44 ? 26 : 40} color={theme.onAccent} weight="bold" />
+    </View>
+  )
+}
+
+/** The app and its driver, where no route is underway. */
+export function Brand({ driver, on = "page" }: { driver: string | null; on?: "map" | "page" }) {
+  const theme = useTheme()
+  return (
+    <View style={[styles.brand, on === "map" ? [{ backgroundColor: theme.float }, FLOATS] : null]}>
+      <Mark />
+      <View style={styles.shrink}>
+        <Txt variant="heading">Driver App</Txt>
+        {driver === null ? null : (
+          <Txt variant="meta" tone="soft" numberOfLines={1}>
+            {driver}
+          </Txt>
+        )}
+      </View>
+    </View>
+  )
+}
+
+/** The circle that leads a row: an icon, or a stop's number. */
+export function Marker({ icon: Glyph, number, fill = "well" }: { icon?: Icon; number?: number; fill?: "well" | "strong" | "accent" | "refused" }) {
+  const theme = useTheme()
+  const { background, ink } = { well: { background: theme.well, ink: theme.ink }, strong: { background: theme.strong, ink: theme.onStrong }, accent: { background: theme.accent, ink: theme.onAccent }, refused: { background: theme.refusedFill, ink: theme.onRefusedFill } }[fill]
+  return (
+    <View style={[styles.marker, { backgroundColor: background }]}>
+      {Glyph === undefined ? <Text style={[TYPE.heading, styles.markerText, { color: ink }]}>{number}</Text> : <Glyph size={22} color={ink} weight="bold" />}
+    </View>
+  )
+}
+
+/** Rows under one another, a line between each two. */
+export function Rows({ children, label, choice = false }: { children: ReactNode; label?: string; /** One of the rows is picked. */ choice?: boolean }) {
+  return (
+    <View accessibilityRole={choice ? "radiogroup" : "list"} accessibilityLabel={label}>
       {children}
     </View>
   )
 }
 
-/** A status in its tone: the web's `StatusBadge`. */
-export function Badge({ label, tone = "neutral", icon: IconGlyph }: { label: string; tone?: Tone; icon?: Icon }) {
-  const { tones } = useTheme()
-  const { foreground, background, border } = tones[tone]
-  return (
-    <View style={[styles.badge, { backgroundColor: background, borderColor: border }]}>
-      {IconGlyph === undefined ? null : <IconGlyph size={14} color={foreground} />}
-      <Text style={[styles.badgeLabel, { color: foreground }]}>{label}</Text>
-    </View>
-  )
+export type RowProps = {
+  lead: ReactNode
+  title: string
+  /** Its name to a screen reader, where that is more than the title. */
+  name?: string
+  detail?: string
+  /** Beside the title: a chip. */
+  beside?: ReactNode
+  /** At the row's end; a press row without one carries a caret. */
+  end?: ReactNode
+  tone?: "ink" | "soft" | "refused"
+  /** The first row of a list has no line over it. */
+  first?: boolean
+  /** One of a choice, and whether it is the picked one. */
+  checked?: boolean
+  /** The row the screen behind shows. */
+  current?: boolean
+  /** Reads only: nothing to press. */
+  onPress?: () => void
+  disabled?: boolean
 }
 
-export type NoticeProps = {
-  tone?: Tone
-  icon?: Icon
-  title?: string
-  /** What the notice says: a string is drawn as text in the tone. Read out as one thing, so nothing pressable goes here. */
-  children?: ReactNode
-  /** The notice's buttons, under what it says. */
-  actions?: ReactNode
-  /** `alert` for what went wrong, read out at once; `status` for what the app is telling of itself; `note` for an aside. */
-  role?: "alert" | "status" | "note"
-  /** What a screen reader says in place of the notice's words: only where the words on screen would not read well aloud. */
-  label?: string
-  /** Draws a dismiss button, named `Dismiss`. */
-  onDismiss?: () => void
-  dashed?: boolean
-  testID?: string
-}
-
-/** A bordered message: a banner, a rejection, a confirmation. Its words are one element under its role — `alert`, `summary` (a status) or `text` (a note) — and its buttons stand beside them. */
-export function Notice({ tone = "neutral", icon: IconGlyph, title, children, actions, role = "status", label, onDismiss, dashed = false, testID }: NoticeProps) {
+/** One row of a list, a menu or a choice. */
+export function ListRow({ lead, title, name = title, detail, beside, end, tone = "ink", first = false, checked, current = false, onPress, disabled = false }: RowProps) {
   const theme = useTheme()
-  const { foreground, background, border } = theme.tones[tone]
-  const colour = tone === "neutral" ? theme.foreground : foreground
-  // A line alone stands level with its dismiss button, which is taller.
-  const level = title === undefined && actions === undefined && onDismiss !== undefined
-  return (
-    <View testID={testID} style={[styles.notice, level ? { alignItems: "center" } : null, { backgroundColor: tone === "neutral" ? theme.card : background, borderColor: border, borderStyle: dashed ? "dashed" : "solid" }]}>
-      {IconGlyph === undefined ? null : <IconGlyph size={20} color={tone === "neutral" ? theme.mutedForeground : foreground} style={styles.noticeIcon} />}
-      <View style={styles.noticeBody}>
-        <View accessible accessibilityRole={role === "alert" ? "alert" : role === "status" ? "summary" : "text"} accessibilityLiveRegion={role === "alert" ? "assertive" : role === "status" ? "polite" : "none"} accessibilityLabel={label} style={styles.noticeWords}>
-          {title === undefined ? null : <Text style={[TXT.label, { color: colour }]}>{title}</Text>}
-          {typeof children === "string" || typeof children === "number" ? <Text style={[TXT.body, { color: tone === "neutral" ? theme.mutedForeground : foreground }]}>{children}</Text> : children}
+  const words = (
+    <>
+      {lead}
+      <View style={styles.fill}>
+        <View style={styles.rowLine}>
+          <Txt variant="heading" tone={tone} style={styles.shrink}>
+            {title}
+          </Txt>
+          {beside}
         </View>
-        {actions === undefined ? null : <View style={styles.noticeActions}>{actions}</View>}
+        {detail === undefined ? null : (
+          <Txt variant="meta" tone="soft">
+            {detail}
+          </Txt>
+        )}
       </View>
-      {onDismiss === undefined ? null : <Button label="Dismiss" icon={X} iconOnly variant="ghost" onPress={onDismiss} />}
+      {end}
+    </>
+  )
+  const line = first ? null : { borderTopWidth: 1, borderColor: theme.line }
+  if (onPress === undefined)
+    return (
+      <View accessible accessibilityLabel={detail === undefined ? name : `${name}, ${detail}`} style={[styles.row, line]}>
+        {words}
+      </View>
+    )
+  return (
+    <Pressable
+      accessibilityRole={checked === undefined ? "button" : "radio"}
+      accessibilityLabel={name}
+      accessibilityHint={detail}
+      accessibilityState={{ disabled, ...(checked === undefined ? {} : { checked, selected: checked }), ...(current ? { selected: true } : {}) }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, line, pressed || disabled ? styles.dim : null]}
+    >
+      {words}
+    </Pressable>
+  )
+}
+
+/** A way on from a menu; with `checked`, one of a choice. */
+export function MenuRow({ icon, label, hint, checked, ...row }: { icon: Icon; label: string; hint?: string; checked?: boolean; tone?: "ink" | "refused"; first?: boolean; disabled?: boolean; onPress: () => void }) {
+  const theme = useTheme()
+  const end = checked === undefined ? <CaretRight size={20} color={theme.inkSoft} weight="bold" /> : checked ? <Check size={24} color={theme.ink} weight="bold" /> : null
+  return <ListRow lead={<Marker icon={icon} fill={checked === true ? "strong" : "well"} />} title={label} end={end} {...(hint === undefined ? {} : { detail: hint })} {...(checked === undefined ? {} : { checked })} {...row} />
+}
+
+/** What is chosen, under what it is, opening the choice. */
+export function PickerRow({ icon, label, value, placeholder, hint, first = false, onPress }: { icon: Icon; label: string; value: string | null; placeholder?: string; /** Beside the value: whose choice it was. */ hint?: string; first?: boolean; onPress: () => void }) {
+  const theme = useTheme()
+  const said = value ?? placeholder ?? ""
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: hint === undefined ? said : `${said}, ${hint}` }} onPress={onPress} style={({ pressed }) => [styles.row, first ? null : { borderTopWidth: 1, borderColor: theme.line }, pressed ? styles.dim : null]}>
+      <Marker icon={icon} />
+      <View style={styles.fill}>
+        <Txt variant="meta" tone="soft">
+          {label}
+        </Txt>
+        <View style={styles.pickerValue}>
+          <Txt variant="heading" tone={value === null ? "soft" : "ink"} style={styles.shrink}>
+            {said}
+          </Txt>
+          {hint === undefined ? null : <Txt tone="soft">{hint}</Txt>}
+        </View>
+      </View>
+      <CaretDown size={20} color={theme.inkSoft} weight="bold" />
+    </Pressable>
+  )
+}
+
+/** The foot of a screen, which does not scroll: the main button, always in the same place, and a line of what it comes to. */
+export function ActionBar({ children, note, over }: { children?: ReactNode; note?: string; /** Over the buttons: the Undo. */ over?: ReactNode }) {
+  return (
+    <View style={styles.bar}>
+      {note === undefined ? null : (
+        <Txt variant="meta" tone="soft">
+          {note}
+        </Txt>
+      )}
+      <View>
+        {over}
+        <View style={styles.barRow}>{children}</View>
+      </View>
     </View>
   )
 }
 
-/** A row of things side by side, wrapping where they do not fit. */
-export function Row({ children, gap = space.sm, align = "center", justify, wrap = true, style }: { children: ReactNode; gap?: number; align?: ViewStyle["alignItems"]; justify?: ViewStyle["justifyContent"]; wrap?: boolean; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ flexDirection: "row", alignItems: align, gap, flexWrap: wrap ? "wrap" : "nowrap" }, justify === undefined ? null : { justifyContent: justify }, style]}>{children}</View>
-}
-
-/** Things one under another. */
-export function Stack({ children, gap = space.md, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ gap }, style]}>{children}</View>
-}
-
-const ScreenEnd = createContext<(held: boolean) => void>(() => undefined)
-
-/**
- * For a screen's last part with a field of its own: while it holds the end, the
- * screen stays scrolled to it as the keyboard takes its room, so the button
- * under the field stands above the keys and not behind them.
- */
-export const useScreenEnd = (): ((held: boolean) => void) => useContext(ScreenEnd)
-
-/** A screen's ground: the safe area, the app's column, and a scroll where the content is taller than the phone. */
-export function Screen({ children, testID }: { children: ReactNode; testID?: string }) {
+/** Nothing here, and why. */
+export function Empty({ icon: Glyph, title, children }: { icon: Icon; title: string; children: ReactNode }) {
   const theme = useTheme()
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
-  const held = useRef(false)
-  const height = useRef(0)
-  const hold = (on: boolean) => {
-    held.current = on
-  }
   return (
-    <SafeAreaView testID={testID} style={[styles.screen, { backgroundColor: theme.background }]}>
+    <View style={styles.empty}>
+      <View style={[styles.emptyDot, { backgroundColor: theme.well }]}>
+        <Glyph size={40} color={theme.ink} weight="bold" />
+      </View>
+      <Txt variant="address" header>
+        {title}
+      </Txt>
+      {children}
+    </View>
+  )
+}
+
+/** How far a route has come. */
+export function ProgressBar({ done, total, track }: { done: number; total: number; track: string }) {
+  const theme = useTheme()
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Stops done" accessibilityValue={{ min: 0, max: total, now: done }} style={[styles.progress, { backgroundColor: track }]}>
+      <View style={[styles.progressDone, { width: `${total === 0 ? 0 : (done / total) * 100}%`, backgroundColor: theme.accent }]} />
+    </View>
+  )
+}
+
+export type HeadProps = {
+  title: string
+  sub?: string
+  /** Asked to close: the close button; the system's back is the page's own. */
+  onClose?: () => void
+}
+
+/** A page's or a sheet's title, with its close button. */
+export function Head({ title, sub, onClose }: HeadProps) {
+  return (
+    <View style={styles.head}>
+      <View style={styles.headWords}>
+        <Txt variant="title" header>
+          {title}
+        </Txt>
+        {sub === undefined ? null : <Txt tone="soft">{sub}</Txt>}
+      </View>
+      {onClose === undefined ? null : <RoundButton label="Close" icon={X} on="page" onPress={onClose} />}
+    </View>
+  )
+}
+
+/** A page's ground: the safe area, a head that stands, a body that scrolls and a foot that stays above the keyboard. */
+export function Ground({ head, children, foot, fixed = false }: { head?: ReactNode; children: ReactNode; foot?: ReactNode; /** The body fills the page and does not scroll. */ fixed?: boolean }) {
+  const theme = useTheme()
+  return (
+    <SafeAreaView edges={["top", "left", "right"]} style={[styles.fill, { backgroundColor: theme.surface }]}>
+      <StatusBar style="auto" />
       {/* Padding on Android too: a window drawn edge to edge is not resized for the keyboard, which would lie over the screen's foot. */}
-      <KeyboardAvoidingView style={styles.screen} behavior="padding">
-        <ScrollView
-          ref={scroll}
-          contentContainerStyle={styles.screenContent}
-          keyboardShouldPersistTaps="handled"
-          // A driver who drags the page on has done with the field: its keyboard goes, and with it the field's hold on the page's end.
-          keyboardDismissMode="on-drag"
-          // The scroll is laid out again as the keyboard comes and goes. Its end is brought back when the keyboard takes its room, and only then: a field keeps the focus after its keyboard is put away, and a page that had scrolled on would be pulled back down as the room returned.
-          onLayout={(event) => {
-            const shorter = event.nativeEvent.layout.height < height.current
-            height.current = event.nativeEvent.layout.height
-            if (held.current && shorter) scroll.current?.scrollToEnd({ animated: true })
-          }}
-        >
-          <ScreenEnd value={hold}>
-            <View style={styles.column}>{children}</View>
-          </ScreenEnd>
-        </ScrollView>
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+        <View style={styles.column}>
+          {head}
+          {fixed ? (
+            <View style={[styles.body, styles.fill]}>{children}</View>
+          ) : (
+            // A driver who drags the page on has done with the field: its keyboard goes.
+            <ScrollView style={styles.fill} contentContainerStyle={[styles.body, styles.bodyGrows]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" alwaysBounceVertical={false}>
+              {children}
+            </ScrollView>
+          )}
+          {foot === undefined ? null : <SafeAreaView edges={["bottom"]}>{foot}</SafeAreaView>}
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   )
 }
 
-/** A screen of its own over the one below, under its title, for what a driver reads and writes at length: closed by its close button or the system's back. */
-export function Page({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
-  if (!open) return null
+export type PageProps = HeadProps & { onClose: () => void; children: ReactNode; foot?: ReactNode; fixed?: boolean }
+
+/** A screen of its own over the one below, for what a driver fills in or reads. Drawn while it is open and not otherwise, so a form left behind leaves nothing for the next; one opened from another is drawn inside it. */
+export function Page({ onClose, children, foot, fixed, ...head }: PageProps) {
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Screen>
-        <View accessibilityViewIsModal accessibilityLabel={title} style={styles.page}>
-          <Row justify="space-between" wrap={false}>
-            <Txt variant="title" style={styles.pageTitle}>
-              {title}
-            </Txt>
-            <Button label="Close" icon={X} iconOnly variant="secondary" onPress={onClose} />
-          </Row>
+      <View accessibilityViewIsModal accessibilityLabel={head.title} style={styles.fill}>
+        <Ground head={<Head {...head} onClose={onClose} />} {...(foot === undefined ? {} : { foot })} {...(fixed === undefined ? {} : { fixed })}>
           {children}
-        </View>
-      </Screen>
+        </Ground>
+      </View>
     </Modal>
   )
 }
 
-export type SheetProps = {
-  open: boolean
-  /** Asked to close: the backdrop, the system's back, the close button. */
-  onClose: () => void
-  title: string
-  description?: string
-  children?: ReactNode
-  /** The sheet's buttons, drawn in a row under its content. */
-  footer?: ReactNode
-  /** False while its content takes the finger for itself: a signature drawn down the sheet is never a scroll. */
-  scrollEnabled?: boolean
-  testID?: string
-}
-
-/** A dialog: a sheet rising over the screen under its title, closed by its backdrop, its close button or the system's back. Nothing is mounted while it is closed. */
-export function Sheet({ open, onClose, title, description, children, footer, scrollEnabled = true, testID }: SheetProps) {
+/** A question over a dimmed screen, answered by its buttons, its backdrop or the system's back. */
+export function Question({ title, sub, onClose, children, foot }: { title: string; sub: string; onClose: () => void; children?: ReactNode; foot: ReactNode }) {
   const theme = useTheme()
-  if (!open) return null
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      {/* Padding on Android too, as the screen's: the sheet stands on the keyboard, its buttons in reach. */}
-      <KeyboardAvoidingView style={styles.sheetGround} behavior="padding">
-        <Pressable accessibilityLabel="Close" accessibilityRole="button" importantForAccessibility="no" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} onPress={onClose} />
-        <SafeAreaView edges={["bottom"]} testID={testID} accessibilityViewIsModal accessibilityLabel={title} style={[styles.sheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <View style={styles.sheetHead}>
-            <View style={styles.noticeBody}>
-              <Txt variant="heading" header>
-                {title}
-              </Txt>
-              {description === undefined ? null : <Txt muted>{description}</Txt>}
-            </View>
-            <Button label="Close" icon={X} iconOnly variant="ghost" onPress={onClose} />
-          </View>
-          <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled" scrollEnabled={scrollEnabled} alwaysBounceVertical={false}>
-            {children}
-          </ScrollView>
-          {footer === undefined ? null : <View style={styles.sheetFoot}>{footer}</View>}
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <View style={styles.question}>
+        <Pressable accessible={false} importantForAccessibility="no" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} onPress={onClose} />
+        <SafeAreaView edges={["bottom"]} accessibilityViewIsModal accessibilityLabel={title} style={[styles.questionCard, { backgroundColor: theme.surface }]}>
+          <Head title={title} sub={sub} />
+          {children === undefined ? null : <View style={styles.questionBody}>{children}</View>}
+          {foot}
         </SafeAreaView>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   )
 }
 
-export type FieldProps = {
-  label: string
-  value: string
-  onChangeText: (value: string) => void
-  /** A second line under the label. */
-  hint?: string
-  /** What is wrong with the value, in the tone of a refusal. */
-  error?: string | null
-  multiline?: boolean
-  placeholder?: string
-  keyboardType?: TextInputProps["keyboardType"]
-  inputMode?: TextInputProps["inputMode"]
-  autoCapitalize?: TextInputProps["autoCapitalize"]
-  autoComplete?: TextInputProps["autoComplete"]
-  textContentType?: TextInputProps["textContentType"]
-  secureTextEntry?: boolean
-  autoFocus?: boolean
-  maxLength?: number
-  editable?: boolean
-  returnKeyType?: TextInputProps["returnKeyType"]
-  onSubmitEditing?: () => void
-  onFocus?: () => void
-  onBlur?: () => void
-  testID?: string
-}
-
-/** A labelled text field, found by its label; 16-point text, which no phone zooms on. */
-export function Field({ label, value, onChangeText, hint, error = null, multiline = false, placeholder, editable = true, testID, ...input }: FieldProps) {
-  const theme = useTheme()
-  const field = useRef<ComponentRef<typeof TextInput>>(null)
-  return (
-    <View style={styles.field}>
-      {/* A press on the label goes to its field, as a web label's does; the field itself carries the name a screen reader says. */}
-      <Pressable accessible={false} disabled={!editable} onPress={() => field.current?.focus()}>
-        <Txt variant="label">{label}</Txt>
-      </Pressable>
-      {hint === undefined ? null : (
-        <Txt variant="small" muted>
-          {hint}
-        </Txt>
-      )}
-      <TextInput
-        ref={field}
-        testID={testID}
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        value={value}
-        onChangeText={onChangeText}
-        multiline={multiline}
-        editable={editable}
-        placeholder={placeholder}
-        placeholderTextColor={theme.mutedForeground}
-        autoCorrect={false}
-        textAlignVertical={multiline ? "top" : "center"}
-        style={[styles.input, { color: theme.foreground, backgroundColor: theme.card, borderColor: error === null ? theme.edge : theme.tones.destructive.foreground }, multiline ? styles.inputTall : null, editable ? null : { opacity: 0.6 }]}
-        {...input}
-      />
-      {error === null ? null : (
-        <Txt variant="small" tone="destructive">
-          {error}
-        </Txt>
-      )}
-    </View>
-  )
-}
-
-export type Option<Value extends string> = { value: Value; label: string; /** A second line: what the option is. */ detail?: string; disabled?: boolean }
-
-export type SelectProps<Value extends string> = {
-  label: string
-  value: Value | null
-  options: ReadonlyArray<Option<Value>>
-  onChange: (value: Value) => void
-  /** What the field reads with nothing chosen. */
-  placeholder?: string
-  hint?: string
-  error?: string | null
-  disabled?: boolean
-  testID?: string
-}
-
-/**
- * One of a list, as a phone picks it: the field is a button named by its
- * label and reading its choice, and pressing it opens a sheet titled by the
- * label with one `radio` row an option. A test presses the field, then the
- * option by its label.
- */
-export function Select<Value extends string>({ label, value, options, onChange, placeholder = "Choose…", hint, error = null, disabled = false, testID }: SelectProps<Value>) {
-  const theme = useTheme()
-  const [open, setOpen] = useState(false)
-  const chosen = options.find((option) => option.value === value)
-  return (
-    <View style={styles.field}>
-      {/* The label opens the choices, as a field's label takes the caret: a gloved thumb lands on either. */}
-      <Pressable accessible={false} disabled={disabled} onPress={() => setOpen(true)}>
-        <Txt variant="label">{label}</Txt>
-      </Pressable>
-      {hint === undefined ? null : (
-        <Txt variant="small" muted>
-          {hint}
-        </Txt>
-      )}
-      <Pressable
-        testID={testID}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityValue={{ text: chosen?.label ?? placeholder }}
-        accessibilityState={{ disabled, expanded: open }}
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-        style={[styles.input, styles.select, { backgroundColor: theme.card, borderColor: error === null ? theme.edge : theme.tones.destructive.foreground, opacity: disabled ? 0.5 : 1 }]}
-      >
-        <Text numberOfLines={1} style={[styles.selectValue, { color: chosen === undefined ? theme.mutedForeground : theme.foreground }]}>
-          {chosen?.label ?? placeholder}
-        </Text>
-        <CaretDown size={18} color={theme.mutedForeground} />
-      </Pressable>
-      {error === null ? null : (
-        <Txt variant="small" tone="destructive">
-          {error}
-        </Txt>
-      )}
-      <Sheet open={open} onClose={() => setOpen(false)} title={label}>
-        <View accessibilityRole="radiogroup" style={styles.options}>
-          {options.map((option) => {
-            const selected = option.value === value
-            return (
-              <Choice
-                key={option.value}
-                label={option.label}
-                {...(option.detail === undefined ? {} : { detail: option.detail })}
-                selected={selected}
-                disabled={option.disabled === true}
-                onPress={() => {
-                  setOpen(false)
-                  onChange(option.value)
-                }}
-              />
-            )
-          })}
-        </View>
-      </Sheet>
-    </View>
-  )
-}
-
-/** One of a few choices, all in sight: a `radio` row, the chosen one marked. Several go in a `radiogroup`. */
-export function Choice({ label, detail, selected, disabled = false, onPress }: { label: string; detail?: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
-  const theme = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityHint={detail}
-      accessibilityState={{ selected, checked: selected, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.option, { borderColor: selected ? theme.accentText : theme.edge, backgroundColor: selected ? theme.accentTint : pressed ? theme.muted : theme.card, opacity: disabled ? 0.5 : 1 }]}
-    >
-      <View style={styles.noticeBody}>
-        <Text style={[TXT.label, { color: theme.foreground }]}>{label}</Text>
-        {detail === undefined ? null : <Text style={[TXT.small, { color: theme.mutedForeground }]}>{detail}</Text>}
-      </View>
-      {selected ? <Check size={20} color={theme.accentText} weight="bold" /> : null}
-    </Pressable>
-  )
-}
-
-/** A tick box with its label: the whole row is the `checkbox`. */
-export function CheckRow({ label, checked, onChange, hint, disabled = false, testID }: { label: string; checked: boolean; onChange: (checked: boolean) => void; hint?: string; disabled?: boolean; testID?: string }) {
-  const theme = useTheme()
-  return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={() => onChange(!checked)} style={[styles.checkRow, { opacity: disabled ? 0.5 : 1 }]}>
-      <View style={[styles.checkBox, { borderColor: checked ? theme.primary : theme.edge, backgroundColor: checked ? theme.primary : theme.card }]}>{checked ? <Check size={16} color={theme.primaryForeground} weight="bold" /> : null}</View>
-      <View style={styles.noticeBody}>
-        <Text style={[TXT.body, { color: theme.foreground }]}>{label}</Text>
-        {hint === undefined ? null : <Text style={[TXT.small, { color: theme.mutedForeground }]}>{hint}</Text>}
-      </View>
-    </Pressable>
-  )
-}
-
-/** A thin line between two parts of a card. */
-export function Divider() {
-  const theme = useTheme()
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
-}
+/** What a sent thing waits as, wherever it is said. */
+export const WaitingIcon = CloudArrowUp
 
 const styles = StyleSheet.create({
-  button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1 },
-  buttonLabel: { fontSize: text.label, fontWeight: "600", textAlign: "center", flexShrink: 1 },
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
-  badge: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, borderWidth: 1 },
-  badgeLabel: { fontSize: text.small, fontWeight: "500", lineHeight: 20 },
-  notice: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.sm },
-  noticeIcon: { marginTop: 1 },
-  noticeBody: { flex: 1, gap: space.xs },
-  noticeWords: { gap: space.xs },
-  noticeActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.xs },
-  screen: { flex: 1 },
-  screenContent: { flexGrow: 1, alignItems: "center", paddingHorizontal: space.lg, paddingVertical: space.lg },
-  column: { width: "100%", maxWidth: COLUMN, gap: space.lg },
-  page: { gap: space.lg },
-  pageTitle: { flexShrink: 1 },
-  sheetGround: { flex: 1, justifyContent: "flex-end" },
-  sheet: { maxHeight: "90%", width: "100%", maxWidth: COLUMN, alignSelf: "center", borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderWidth: 1, borderBottomWidth: 0 },
-  sheetHead: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm },
-  sheetScroll: { flexGrow: 0 },
-  sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
-  sheetFoot: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
-  field: { gap: space.xs },
-  input: { minHeight: TOUCH, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm, fontSize: text.field },
-  inputTall: { minHeight: 96 },
-  select: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  selectValue: { flex: 1, fontSize: text.field },
-  options: { gap: space.sm },
-  option: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: TOUCH + 8, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  checkRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH },
-  checkBox: { width: 24, height: 24, borderRadius: radius.sm, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  grow: { flexGrow: 1, flexShrink: 1 },
+  center: { textAlign: "center" },
+  button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.xl, borderRadius: radius.round },
+  buttonLabel: { textAlign: "center", flexShrink: 1 },
+  round: { width: TOUCH, height: TOUCH, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", top: -4, right: -4, minWidth: 26, height: 26, borderRadius: radius.round, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  badgeText: { fontWeight: "700", lineHeight: 18 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  chip: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 30, paddingHorizontal: space.md, borderRadius: radius.round },
+  chipText: { fontWeight: "600", flexShrink: 1 },
+  note: { flexDirection: "row", gap: space.md, paddingVertical: 14, paddingHorizontal: space.lg, borderRadius: radius.control },
+  noteCall: { marginVertical: -4, marginRight: -6 },
+  notice: { flexDirection: "row", gap: space.md, padding: space.lg, borderRadius: radius.control },
+  besideDismiss: { paddingRight: 36 },
+  dismiss: { position: "absolute", top: 0, right: 0, width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  sync: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.sm, borderRadius: radius.card },
+  syncWords: { flex: 1, paddingVertical: space.xs },
+  syncAction: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.round },
+  mark: { alignItems: "center", justifyContent: "center", borderRadius: radius.round },
+  brand: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH, paddingLeft: 7, paddingRight: 22, borderRadius: radius.round, flexShrink: 1 },
+  marker: { width: 44, height: 44, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  markerText: { fontWeight: "700" },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 68, paddingVertical: 11 },
+  rowLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  pickerValue: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
+  dim: { opacity: 0.6 },
+  bar: { gap: space.md, paddingTop: space.md, paddingHorizontal: space.xl, paddingBottom: space.xl },
+  barRow: { flexDirection: "row", gap: space.sm },
+  empty: { gap: space.md, marginVertical: "auto" },
+  emptyDot: { width: 96, height: 96, borderRadius: radius.round, alignItems: "center", justifyContent: "center", marginBottom: space.sm },
+  progress: { height: 10, borderRadius: radius.round, overflow: "hidden" },
+  progressDone: { height: "100%", borderRadius: radius.round },
+  head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm, paddingTop: space.md, paddingRight: space.lg, paddingBottom: space.sm, paddingLeft: space.xl },
+  headWords: { flex: 1, gap: 2, paddingTop: space.xs },
+  column: { flex: 1, width: "100%", maxWidth: COLUMN, alignSelf: "center" },
+  body: { gap: space.lg, paddingTop: space.sm, paddingHorizontal: space.xl, paddingBottom: space.md },
+  bodyGrows: { flexGrow: 1 },
+  question: { flex: 1, justifyContent: "flex-end" },
+  questionCard: { width: "100%", maxWidth: COLUMN, alignSelf: "center", paddingTop: space.sm, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+  questionBody: { paddingHorizontal: space.xl },
 })

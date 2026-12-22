@@ -13,6 +13,7 @@ const compiled = [
   "@react-navigation/.*",
   "react-native-svg",
   "phosphor-react-native",
+  "@maplibre/.*",
   "@waste/.*",
 ].join("|")
 

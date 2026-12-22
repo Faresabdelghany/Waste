@@ -4,22 +4,21 @@
 appId: ${APP_ID}
 ---
 - launchApp
-- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+- extendedWaitUntil: { visible: "Refresh", timeout: 30000 }
 - tapOn: "Refresh"
-- scrollUntilVisible: { element: "${ROUTE_LABEL}", direction: DOWN, timeout: 60000 }
-- scrollUntilVisible: { element: "Start route", direction: DOWN }
+- scrollUntilVisible: { element: "Route ${ROUTE_LABEL}", direction: DOWN, timeout: 60000 }
+- tapOn: "Route ${ROUTE_LABEL}"
+- extendedWaitUntil: { visible: "Ready to start", timeout: 30000 }
 - tapOn: "Trailer"
 - tapOn: "${TRAILER}"
 - tapOn: "Start route"
 - tapOn: { text: "Turn on", optional: true }
-- scrollUntilVisible: { element: "Continue route", direction: UP, timeout: 30000 }
-- tapOn: "Continue route"
 - extendedWaitUntil: { visible: "Stop 1 of .*", timeout: 30000 }
 
 - tapOn: "Route options"
 - tapOn: "Pause route"
 - extendedWaitUntil: { visible: "Route paused", timeout: 30000 }
-- tapOn: "Resume route"
+- tapOn: "Continue route"
 - extendedWaitUntil: { notVisible: "Route paused", timeout: 30000 }
 
 # Stop 1: how full, then Complete from the sheet.
@@ -44,13 +43,12 @@ appId: ${APP_ID}
 # Stop 3: a problem is a reason and what happened, and the stop stays to do.
 - tapOn: "Add"
 - tapOn: "Report a problem"
-- assertVisible: "Report a problem at stop 3"
-- tapOn: "Reason"
+- assertVisible: "The stop stays open. The office gets a ticket."
 - tapOn: "Inaccessible"
-- assertVisible: { text: "Report problem", enabled: false }
+- assertVisible: "Say what happened, so the office can help."
+- assertVisible: { text: "Send report", enabled: false }
 - tapOn: "What happened"
 - inputText: "Gate locked, no key in the box"
-- tapOn: "Report problem"
-- extendedWaitUntil: { visible: "Problem reported to the office.", timeout: 30000 }
-- tapOn: { text: "Close", rightOf: "Add to stop 3" }
+- hideKeyboard
+- tapOn: "Send report"
 - assertVisible: "Stop 3 of .*"

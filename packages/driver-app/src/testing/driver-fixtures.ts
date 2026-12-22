@@ -85,6 +85,10 @@ export function pickup(n: number, overrides: Partial<DriverPickup> = {}): Driver
     bulkyItems: [],
     containerConfirmedAt: null,
     tank: null,
+    containerSize: { name: "240 L two-wheeled", volumeLitres: 240 },
+    replacementContainerSize: null,
+    fault: null,
+    recorded: [],
     ...overrides,
   }
 }

@@ -110,7 +110,7 @@ describe("the queue", () => {
   })
 })
 
-describe("a photo's or a signature's bytes", () => {
+describe("a photo's bytes", () => {
   const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0x00, 0x01, 0x80, 0x7f]).buffer
 
   test("ride beside their command and come back byte for byte", async () => {
@@ -130,11 +130,11 @@ describe("a photo's or a signature's bytes", () => {
 
   test("leave the row once Storage has them: the command put again without them keeps the key alone", async () => {
     const queue = await openCommandQueue(nodeSql(), { mintDeviceId: () => "android-a" })
-    const command = { id: "0190-a", kind: "add-signature", routeId: "route-1", occurredAt: "2027-01-15T08:00:00.000Z", deviceId: "android-a", body: { pickupId: "pickup-1", objectKey: "" } } as const
-    await queue.put(entry("android-a", "0190-a", { command, object: { extension: "png", contentType: "image/png", bytes } }))
-    await queue.put(entry("android-a", "0190-a", { command: { ...command, body: { pickupId: "pickup-1", objectKey: "company/route-1/0190-a.png" } } }))
+    const command = { id: "0190-a", kind: "add-photo", routeId: "route-1", occurredAt: "2027-01-15T08:00:00.000Z", deviceId: "android-a", body: { pickupId: "pickup-1", objectKey: "" } } as const
+    await queue.put(entry("android-a", "0190-a", { command, object: { extension: "jpg", contentType: "image/jpeg", bytes } }))
+    await queue.put(entry("android-a", "0190-a", { command: { ...command, body: { pickupId: "pickup-1", objectKey: "company/route-1/0190-a.jpg" } } }))
     const [row] = await queue.list()
     assert.equal(row?.object, undefined)
-    assert.deepEqual(row?.command.body, { pickupId: "pickup-1", objectKey: "company/route-1/0190-a.png" })
+    assert.deepEqual(row?.command.body, { pickupId: "pickup-1", objectKey: "company/route-1/0190-a.jpg" })
   })
 })

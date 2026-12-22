@@ -5,55 +5,66 @@ appId: ${APP_ID}
 ---
 - tapOn: "Route options"
 - tapOn: "Report a problem"
-- assertVisible: "Report a problem on the route"
-- tapOn: "Reason"
+- assertVisible: "The whole route, ${ROUTE_LABEL}"
 - tapOn: "Other"
 - tapOn: "What happened"
 - inputText: "Hydraulic oil leaking from the lift"
-- tapOn: "Report problem"
+- hideKeyboard
+- tapOn: "Send report"
 - extendedWaitUntil: { visible: "Problem reported to the office.", timeout: 30000 }
 
 # Weighed in and out: the net is the bridge's sum, not the driver's.
 - tapOn: "Route options"
 - tapOn: "Record unload"
-- assertVisible: "Record an unload"
-- tapOn: "Pick the station"
+- tapOn: "Unloading station"
 - tapOn: "ARC Amager"
-- tapOn: { text: "Gross kg", index: 0 }
-- inputText: "14200"
-- tapOn: { text: "Tare kg", index: 0 }
-- inputText: "12360"
-- assertVisible: "1840"
-- hideKeyboard
+- tapOn: "Gross, empty"
+- tapOn: "1"
+- tapOn: "4"
+- tapOn: "2"
+- tapOn: "0"
+- tapOn: "0"
+- tapOn: "Next, tare weight"
+- tapOn: "1"
+- tapOn: "2"
+- tapOn: "3"
+- tapOn: "6"
+- tapOn: "0"
+- assertVisible: "Net is 1840 kg"
+- tapOn: "Save weights"
+- assertVisible: "Net, 1840 kg"
 - tapOn: "Weighbridge ticket (optional)"
 - inputText: "WB-7781"
 - hideKeyboard
-- tapOn: { text: "Record unload", rightOf: "Cancel" }
-- extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
+- tapOn: "Record 1840 kg"
+- extendedWaitUntil: { visible: "Unload recorded.", timeout: 30000 }
 
 # Refused at the station.
 - tapOn: "Route options"
 - tapOn: "Record unload"
-- assertVisible: "Record an unload"
-- tapOn: "Pick the station"
+- tapOn: "Unloading station"
 - tapOn: "ARC Amager"
-- tapOn: "Net kg"
-- inputText: "900"
-- hideKeyboard
+- tapOn: "Net, empty"
+- tapOn: "9"
+- tapOn: "0"
+- tapOn: "0"
+- tapOn: "Save weight"
+- scrollUntilVisible: { element: "The station refused the load", direction: DOWN }
 - tapOn: "The station refused the load"
-- scrollUntilVisible: { element: "In the station.*", direction: DOWN }
-- tapOn: "Why it was refused"
+- scrollUntilVisible: { element: "Fraction not accepted", direction: DOWN }
 - tapOn: "Fraction not accepted"
+- scrollUntilVisible: { element: "In the station.*", direction: UP }
 - tapOn: "In the station.*"
 - inputText: "Too much plastic film"
 - hideKeyboard
-- tapOn: { text: "Record unload", rightOf: "Cancel" }
-- extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
+# The page and its button say the same: the button is the second.
+- tapOn: { text: "Record unload", index: 1 }
+- extendedWaitUntil: { visible: "Stop 3 of .*", timeout: 30000 }
 
 # The office wrote before this flow began; the driver answers.
 - tapOn: "Messages with the office, 1 new"
 - assertVisible: "${OFFICE_MESSAGE}"
-- tapOn: "Message to the office"
+- tapOn: "Write to the office"
 - inputText: "Will do. Running 20 minutes late."
 - tapOn: "Send to the office"
 - extendedWaitUntil: { visible: "Will do. Running 20 minutes late.", timeout: 30000 }
@@ -64,11 +75,12 @@ appId: ${APP_ID}
 - tapOn: "Route options"
 - tapOn: "End route"
 - assertVisible: "End this route?"
-- assertVisible: ".* stops not done will be marked skipped"
-- tapOn: "Not yet"
+- assertVisible: ".* stops not done will be marked skipped."
+- tapOn: "Close"
 - assertNotVisible: "End this route?"
 - tapOn: "End route"
-- tapOn: { text: "End route", rightOf: "Not yet" }
+# From the knob at its left to its other end.
+- swipe: { start: "12%, 93%", end: "95%, 93%", duration: 800 }
 - extendedWaitUntil: { visible: "Route ended", timeout: 30000 }
 # It says so from the press; the office reads the end once it is sent.
 - extendedWaitUntil: { notVisible: "The end is saved on this phone.*", timeout: 30000 }

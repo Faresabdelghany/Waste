@@ -1,19 +1,18 @@
 // A route's messages with the office (O24 of #290, ADR-0014), on a phone of
-// the test's own: the thread read when it shows, every 30 s and after a send;
-// a send under an id minted with the phone's randomness and kept while its
-// text is; and a phone whose token ran out with no signal, which reads as a
+// the test's own: the thread read when it shows, every 30 s and after a send,
+// under its days; a send under an id minted with the phone's randomness; one
+// that met no server, which is on the phone's disk, stands in the thread as
+// not sent and goes with the next read; and a phone whose token ran out with no signal, which reads as a
 // server out of reach until a refresh lands.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native"
 import { Keyboard } from "react-native"
 
 import type { RouteMessage } from "@waste/contracts/route-messages"
-import { mintMessageId } from "@waste/driver-app/route-messages"
+import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 import { json, NOW, offline, problem, PROJECT_ID, ROUTE_ID } from "@waste/driver-app/testing/driver-fixtures"
 
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
-import { DriverRouteMessages, useRouteThread } from "../route-messages"
-
-jest.mock("expo-crypto", () => ({ getRandomValues: (bytes: Uint8Array) => bytes.fill(7), randomUUID: () => "00000000-0000-4000-8000-000000000000" }))
+import { MessagesPage, useRouteThread } from "../route-messages"
 
 const THREAD = `/driver/routes/${ROUTE_ID}/messages`
 
@@ -30,14 +29,14 @@ const message = (n: number, overrides: Partial<RouteMessage> = {}): RouteMessage
   ...overrides,
 })
 
-/** The id a send minted at this instant carries: the phone's randomness, which the test's expo-crypto fills with sevens. */
-const idAt = (now: number) => mintMessageId(now, (bytes) => bytes.fill(7))
+/** The id a send minted at this instant carries: the phone's randomness, which the test's phone fills with sevens. */
+const idAt = (now: number) => mintId(now, new Uint8Array(ID_RANDOM_BYTES).fill(7))
 
 const reads = (device: TestPhone) => device.door.calls.filter((call) => call.method === "GET" && call.path === THREAD).length
 const sends = (device: TestPhone) => device.door.calls.filter((call) => call.method === "POST" && call.path === THREAD).map((call) => call.body)
 
 /** The thread as the route's screen shows it. */
-const Thread = () => <DriverRouteMessages routeId={ROUTE_ID} timeZone="Europe/Copenhagen" thread={useRouteThread(ROUTE_ID)} />
+const Thread = () => <MessagesPage route="RC-1042" timeZone="Europe/Copenhagen" thread={useRouteThread({ id: ROUTE_ID, label: "RC-1042" })} onClose={() => undefined} />
 
 const shown = async (device: TestPhone = testPhone()) => {
   await device.session.open()
@@ -45,7 +44,7 @@ const shown = async (device: TestPhone = testPhone()) => {
   return device
 }
 
-const box = () => screen.getByLabelText("Message to the office")
+const box = () => screen.getByLabelText("Write to the office")
 const sendButton = () => screen.getByRole("button", { name: "Send to the office" })
 
 let clock: jest.SpiedFunction<typeof Date.now>
@@ -66,12 +65,10 @@ describe("a route's messages", () => {
     expect(screen.getByText("Reading the messages…")).toBeOnTheScreen()
     answer(json([message(1), message(2, { author: "driver", senderName: "Mads Jensen", driverId: "01950000-0000-7000-8000-0000000000d1", recordedAt: "2027-01-15T07:45:00.000Z" })]))
 
-    const thread = within(await screen.findByLabelText("Messages"))
+    const thread = within(await screen.findByLabelText("Friday 15 January"))
     expect(screen.queryByText("Reading the messages…")).toBeNull()
-    expect(within(thread.getByTestId(`message-${message(1).id}`)).getByText("Office · Line Holm")).toBeOnTheScreen()
-    expect(within(thread.getByTestId(`message-${message(1).id}`)).getByText("15 Jan, 08:30")).toBeOnTheScreen()
-    expect(within(thread.getByTestId(`message-${message(2).id}`)).getByText("You")).toBeOnTheScreen()
-    expect(within(thread.getByTestId(`message-${message(2).id}`)).getByText("15 Jan, 08:45")).toBeOnTheScreen()
+    expect(within(thread.getByTestId(`message-${message(1).id}`)).getByText("Line Holm, 08:30")).toBeOnTheScreen()
+    expect(within(thread.getByTestId(`message-${message(2).id}`)).getByText("You, 08:45")).toBeOnTheScreen()
     expect(thread.getAllByText(/^Message \d$/).map((node) => node.props.children as string)).toEqual(["Message 1", "Message 2"])
   })
 
@@ -79,15 +76,14 @@ describe("a route's messages", () => {
     const device = testPhone()
     device.door.always(`GET ${THREAD}`, () => json([]))
     await shown(device)
-    expect(await screen.findByText("No message yet.")).toBeOnTheScreen()
-    expect(screen.queryByLabelText("Messages")).toBeNull()
+    expect(await screen.findByRole("header", { name: "No messages yet" })).toBeOnTheScreen()
   })
 
   test("a thread that cannot be read says the server's sentence", async () => {
     const device = testPhone()
     device.door.always(`GET ${THREAD}`, () => problem(404, "Route not found"))
     await shown(device)
-    expect(await screen.findByRole("alert")).toHaveTextContent("Route not found")
+    expect(await screen.findByText("Route not found")).toBeOnTheScreen()
     expect(screen.queryByText("Reading the messages…")).toBeNull()
   })
 
@@ -129,7 +125,7 @@ describe("a route's messages", () => {
     device.door.always(`GET ${THREAD}`, () => json([]))
     device.door.always(`POST ${THREAD}`, ({ body }) => json(message(9, { author: "driver", body: (body as { body: string }).body }), 201))
     await shown(device)
-    await screen.findByText("No message yet.")
+    await screen.findByText("No messages yet")
     device.door.always(`GET ${THREAD}`, () => json([message(9, { author: "driver", body: "Gate is locked" })]))
     await fireEvent.changeText(box(), "  Gate is locked ")
     await fireEvent.press(sendButton())
@@ -146,7 +142,7 @@ describe("a route's messages", () => {
     device.door.always(`GET ${THREAD}`, () => json([]))
     device.door.always(`POST ${THREAD}`, () => problem(409, "The route has ended"))
     await shown(device)
-    await screen.findByText("No message yet.")
+    await screen.findByText("No messages yet")
     await fireEvent.changeText(box(), "Running late")
     await fireEvent.press(sendButton())
     expect(await screen.findByRole("alert")).toHaveTextContent("Not sent: The route has ended")
@@ -165,34 +161,87 @@ describe("a route's messages", () => {
     ])
   })
 
-  test("a send with no signal says the server was not reached, and is not kept to send later", async () => {
+  test("a send with no signal stays in the thread as not sent, and goes under the same id once there is one", async () => {
     const device = testPhone()
     device.door.always(`GET ${THREAD}`, () => json([]))
     await shown(device)
-    await screen.findByText("No message yet.")
+    await screen.findByText("No messages yet")
     device.door.always(`POST ${THREAD}`, offline)
     await fireEvent.changeText(box(), "Running late")
     await fireEvent.press(sendButton())
-    expect(await screen.findByRole("alert")).toHaveTextContent("Not sent: The API could not be reached")
-    expect(box()).toHaveDisplayValue("Running late")
+    expect(await screen.findByText("Not sent yet")).toBeOnTheScreen()
+    expect(screen.getByText("Running late")).toBeOnTheScreen()
+    expect(screen.getByText("1 message saved on this phone")).toBeOnTheScreen()
+    expect(box()).toHaveDisplayValue("")
+    // One at a time: the next waits for this one, so the office reads them in order.
+    await fireEvent.changeText(box(), "Now at stop 4")
+    expect(sendButton()).toBeDisabled()
+
+    device.door.always(`POST ${THREAD}`, ({ body }) => json(message(9, { author: "driver", body: (body as { body: string }).body }), 201))
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(screen.queryByText("Not sent yet")).toBeNull())
+    expect(sends(device)).toEqual([
+      { id: idAt(NOW), body: "Running late" },
+      { id: idAt(NOW), body: "Running late" },
+    ])
+    expect(box()).toHaveDisplayValue("Now at stop 4")
     expect(sendButton()).toBeEnabled()
-    expect(device.queue.rows()).toEqual([])
   })
 
-  test("a token run out with no signal reads as the server out of reach, sends nothing, and the thread is read once a refresh lands", async () => {
+  test("one not sent is still there as the route is opened again, and one refused then gives its words back", async () => {
+    const device = testPhone()
+    device.door.always(`GET ${THREAD}`, offline)
+    device.door.always(`POST ${THREAD}`, offline)
+    await shown(device)
+    await fireEvent.changeText(box(), "Gate is locked")
+    await fireEvent.press(sendButton())
+    await screen.findByText("Not sent yet")
+    await screen.unmount()
+
+    expect(device.words.rows().map((row) => row.text)).toEqual(["Gate is locked"])
+    await shown(device)
+    expect(screen.getByText("Gate is locked")).toBeOnTheScreen()
+    device.door.always(`GET ${THREAD}`, () => json([]))
+    device.door.always(`POST ${THREAD}`, () => problem(409, "The route has ended"))
+    await fireEvent.press(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not sent: The route has ended")
+    expect(box()).toHaveDisplayValue("Gate is locked")
+    expect(screen.queryByText("Not sent yet")).toBeNull()
+    // Kept until the driver has dealt with it: the words stay in the box as the refusal goes.
+    expect(device.words.rows().map((row) => row.refused)).toEqual(["The route has ended"])
+    await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))
+    await waitFor(() => expect(device.words.rows()).toEqual([]))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(box()).toHaveDisplayValue("Gate is locked")
+  })
+
+  test("a refusal while other words stand in the box shows the words it was of", async () => {
+    const device = testPhone()
+    device.door.always(`GET ${THREAD}`, () => json([]))
+    let answer: (response: Response) => void = () => undefined
+    device.door.next(`POST ${THREAD}`, () => new Promise<Response>((resolve) => (answer = resolve)))
+    await shown(device)
+    await screen.findByText("No messages yet")
+    await fireEvent.changeText(box(), "Gate is locked")
+    await fireEvent.press(sendButton())
+    expect(await screen.findByText("Sending")).toBeOnTheScreen()
+    await fireEvent.changeText(box(), "Now at stop 4")
+    answer(problem(409, "The route has ended"))
+    const alert = await screen.findByRole("alert")
+    expect(within(alert).getByText("Not sent: The route has ended")).toBeOnTheScreen()
+    expect(within(alert).getByText("Gate is locked")).toBeOnTheScreen()
+    expect(box()).toHaveDisplayValue("Now at stop 4")
+  })
+
+  test("a token run out with no signal reads as the server out of reach, and the thread is read once a refresh lands", async () => {
     const device = testPhone({ kept: { ...SIGNED_IN, expiresAt: NOW - 1 } })
     device.door.always(`GET ${THREAD}`, () => json([message(1)]))
     await shown(device)
-    expect(await screen.findByRole("alert")).toHaveTextContent("The API could not be reached")
-    await fireEvent.changeText(box(), "Running late")
-    await fireEvent.press(sendButton())
-    expect(await screen.findByText("Not sent: The API could not be reached")).toBeOnTheScreen()
+    expect(await screen.findByText("The API could not be reached")).toBeOnTheScreen()
     expect(reads(device)).toBe(0)
-    expect(sends(device)).toEqual([])
-
     device.auth.push(() => json({ access_token: "access-2", refresh_token: "refresh-2", expires_in: 3600, user: { id: "user-1", email: "mads@kystbyen.test" } }))
     await act(() => device.session.refreshIfDue())
     expect(await screen.findByText("Message 1")).toBeOnTheScreen()
-    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByText("The API could not be reached")).toBeNull()
   })
 })

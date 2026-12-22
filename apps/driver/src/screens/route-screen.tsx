@@ -1,41 +1,53 @@
 // The Driver App's route screen (#145, ADR-0014), from
-// `GET /driver/routes/:id`: one stop at a time, the next one the driver has to
-// do, with its address largest and Complete at the foot. A press moves the
-// screen on at once (`withTaps`, @waste/driver-app/route-view): the stop shows
-// as done, the next one is at hand, and for five seconds a bar takes the
-// Complete back before it is sent. All stops opens any other, an unload the
-// active Plan makes on the way (O15 of #290) is a step of its own, and once
-// every stop is closed the route is ended with a slide. What the driver adds
-// to a stop, and what the route itself can be told, are sheets of their own
-// (route-sheets.tsx). A refusal from the server comes back on the stop it
-// names, which opens again, with a card that leads to it from wherever the
-// driver has got to. The words and the order are @waste/driver-app/stop-view's.
+// `GET /driver/routes/:id`: the route on a map, and on it a card with the one
+// thing to do next — start, the stop at hand with its address largest and
+// Complete at the foot, an unload the active Plan makes on the way (O15 of
+// #290), and once every stop is closed a slide that ends the route. A press
+// moves the screen on at once (`withTaps`, @waste/driver-app/route-view): the
+// stop shows as done, the next one is at hand, and for five seconds a bar
+// takes the Complete back before it is sent. All stops, the route's options
+// and what is added to a stop take the card's place (route-sheets.tsx), and
+// what is typed or read is a page over it all. A refusal from the server
+// comes back on the stop it names, which opens again, with a bar on the map
+// that leads to it from wherever the driver has got to. The words and the
+// order are @waste/driver-app's.
 //
 // Whatever leaves the app from here — Directions, the next stops in Maps, a
 // call — sends a held Complete first (`leave`), as the app going to the
 // background does (phone-provider.tsx).
 import { useEffect, useState, type ReactNode } from "react"
-import { Linking, StyleSheet, View } from "react-native"
+import { BackHandler, Linking } from "react-native"
 import { router } from "expo-router"
-import { ArrowDown, ArrowLeft, ArrowsDownUp, ArrowUp, Broom, CalendarPlus, ChatText, Check, CloudSlash, Couch, DotsThree, Drop, Info, MapPin, NavigationArrow, PaperPlaneTilt, Pause, Phone, Plus, Scales, SprayBottle, Warning, Wrench, XCircle } from "phosphor-react-native"
+import { ArrowLeft, ChatText, Check, CrosshairSimple, DotsThree, ListBullets, MapTrifold, Play, Scales, User } from "phosphor-react-native"
 
-import type { DriverMe, DriverPickup, DriverRouteDetail, DriverUnloadingStation } from "@waste/contracts/driver-commands"
-import { justCompleted, UNDO_SECONDS } from "@waste/driver-app/driver-app"
-import { unseenMessages } from "@waste/driver-app/route-messages"
-import { mapsHref, routeActions, stopActions, underway, withTaps, type ConfirmedTap, type StopActions } from "@waste/driver-app/route-view"
-import { doneLine, finishedNote, outcomeLine, outcomesLine, nextStep, phoneNumberIn, routeSteps, savedLine, SENDING_NOTE, splitAddress, stopChips, stopJobs, type RouteStep, type StopJob, type StopJobKind, type StopStep } from "@waste/driver-app/stop-view"
-import { tankSummary } from "@waste/driver-app/words/tank-words"
+import type { DriverMe, DriverPickup, DriverRouteDetail } from "@waste/contracts/driver-commands"
+import { timeOn } from "@waste/client/clock"
+import { formatLongDay } from "@waste/domain/days"
 import { count } from "@waste/domain/text"
+import type { ProofBytes } from "@waste/driver-app/commands"
+import { justCompleted, UNDO_SECONDS, type DriverAppController, type Tap } from "@waste/driver-app/driver-app"
+import { mapLegs, mapPins } from "@waste/driver-app/map-view"
+import { sessionRecords } from "@waste/driver-app/position-recorder"
+import { officeLine, unseenMessages } from "@waste/driver-app/route-messages"
+import { endRouteWarning, keptLine, mapsHref, pausedSince, routeActions, routeMapsHref, stopActions, tapConfirmation, underway, waitingOn, withTaps, type ConfirmedTap } from "@waste/driver-app/route-view"
+import { POSITION_OFF, POSITION_ON } from "@waste/driver-app/start-view"
+import { bringLine, discardQuestion, doneLine, nextStep, routeSteps, savedLine, sendingLine, splitAddress, stopJobs, stopLines, stopsLeft, volumeLine, weightLine, whenLine, type RouteStep, type StopStep } from "@waste/driver-app/stop-view"
+import { LITRES_MAX } from "@waste/driver-app/words/tank-words"
 
-import { useDriverApp, useDriverAppState } from "../providers/phone-provider"
-import { Chip, DriveScreen, MainButton, RoundButton, RoutePill, SlideButton, Tile, UndoBar } from "../ui/drive"
-import { Button, Card, Notice, Page, Row, Stack, Txt, type Icon } from "../ui/kit"
-import { space, useTheme } from "../ui/theme"
-import { NotDoneDialog, UnloadDialog } from "./driver-dialogs"
-import { DiscardDialog, DriverFrame } from "./driver-frame"
-import { KeptNotice, RejectionList, TapConfirmation } from "./driver-parts"
-import { DriverRouteMessages, useRouteThread } from "./route-messages"
-import { AddSheet, RouteOptionsSheet, StopRow, StopsSheet, withPhoto } from "./route-sheets"
+import { buzzDone } from "../device/haptics"
+import { useDriverApp, useDriverAppState, useMessageOutbox, usePositionRefused, useRetry } from "../providers/phone-provider"
+import { Aside, MapScreen, RoutePill, SlideButton, UndoBar, type Covered } from "../ui/drive"
+import { ActionBar, Brand, Button, Empty, Ground, Head, Note, RoundButton, SyncBar, Txt } from "../ui/kit"
+import { RouteMap } from "../ui/route-map"
+import { AccountPage } from "./account-page"
+import { DiscardBar, DiscardRows } from "./discard"
+import { PhotoPage } from "./photo-page"
+import { ClosedContent, DirectionsIcon, EndedContent, missedOf, PausedContent, ReadyContent, Rejections, StopContent, UnloadContent, type StopWords } from "./route-content"
+import { MessagesPage, useRouteThread } from "./route-messages"
+import { AddBody, EndBody, OptionsBody, StopsBody, VehiclesBody, type Addition } from "./route-sheets"
+import { StartScreen } from "./start-screen"
+import { FillPage, NotDonePage, NotePage, NumberPage, ProblemPage, WEIGHT_MAX_KG } from "./stop-pages"
+import { UnloadPage } from "./unload-page"
 
 /** Back to the start screen, the way the driver came where there is one. */
 function toYourRoutes() {
@@ -52,456 +64,600 @@ function useLeave(): (url: string) => void {
   }
 }
 
-/** The route as the door last answered it; until it has, the frame says why there is none. */
+/** A photo taken with a stop's exception goes first, then the exception: the queue sends in the order of the taps. */
+async function withPhoto(app: DriverAppController, photo: ProofBytes | null, routeId: string, pickupId: string, then: Tap): Promise<void> {
+  if (photo !== null) await app.tap({ kind: "add-photo", routeId, body: { pickupId }, object: photo })
+  await app.tap(then)
+}
+
+/** The route as the door last answered it; until it has, why there is none. */
 export function DriverRouteScreen({ routeId }: { routeId: string }) {
   const app = useDriverApp()
   const state = useDriverAppState()
   useEffect(() => app.watchRoute(routeId), [app, routeId])
   const read = state.routes[routeId]
-  if (state.status === "ready" && state.me !== null && read?.status === "ready") return <RouteView key={routeId} read={read.detail} me={state.me} />
+  if (state.status !== "ready" || state.me === null) return <StartScreen />
+  if (read?.status === "ready") return <RouteView key={routeId} read={read.detail} me={state.me} />
   return (
-    <DriverFrame>
-      <Button label="Your routes" icon={ArrowLeft} variant="ghost" style={styles.back} onPress={toYourRoutes} />
+    <Ground
+      foot={
+        <ActionBar>
+          <Button label="Your routes" icon={ArrowLeft} variant="main" size="bar" grow onPress={toYourRoutes} />
+        </ActionBar>
+      }
+    >
       {read?.status === "missing" ? (
-        <Card>
-          <Txt variant="small">{read.sentence}</Txt>
-        </Card>
+        <Empty icon={MapTrifold} title="No such route">
+          <Txt tone="soft">{read.sentence}</Txt>
+        </Empty>
       ) : (
-        <Txt variant="small" muted center style={styles.loading}>
-          {state.unreachable ? "The route could not be read yet." : "Loading the route…"}
-        </Txt>
+        <Empty icon={MapTrifold} title={state.unreachable ? "No connection" : "Loading the route"}>
+          {state.unreachable ? <Txt tone="soft">The route could not be read yet.</Txt> : null}
+        </Empty>
       )}
-    </DriverFrame>
+    </Ground>
   )
 }
 
 /** The last message shown to the driver of each route, for as long as the app runs: a route opened again counts none of them as new. */
 const seenMessages = new Map<string, string>()
 
-/** A tap confirmed where it was made: at its stop, or anywhere on the route for one of the route's own. */
-type ConfirmedAt = ConfirmedTap & { pickupId: string | null }
+/** What stands in the card in place of the step at hand. */
+type Sheet = "stops" | "options" | "add" | "end" | "vehicle" | "trailer" | "see-stops" | "position" | "discard"
+/** What stands over it all. */
+type PageOf = Addition | "not-done" | "route-problem" | "unload" | "messages" | "account"
+
+/** The card on the map: what it is of, its head where it has one of its own, and its foot. */
+type Card = { key: string; head?: ReactNode; body: ReactNode; bar?: ReactNode; /** With the buttons on the map over it. */ acts?: boolean; tall?: boolean }
 
 function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   const app = useDriverApp()
   const state = useDriverAppState()
   const leave = useLeave()
-  const thread = useRouteThread(read.id)
+  const positionRefused = usePositionRefused()
+  const thread = useRouteThread(read)
   const [seenId, setSeenId] = useState(() => seenMessages.get(read.id))
-  const [sheet, setSheet] = useState<"stops" | "options" | "messages" | "add" | "not-done" | "unload" | "discard" | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [page, setPage] = useState<PageOf | null>(null)
   // The step the driver opened from the list; without one, the next still to do.
   const [opened, setOpened] = useState<string | null>(null)
-  const [confirmed, setConfirmed] = useState<ConfirmedAt | null>(null)
+  const [confirmed, setConfirmed] = useState<ConfirmedTap | null>(null)
+  const [covered, setCovered] = useState<Covered>({ top: 0, bottom: 0 })
+  const [centred, setCentred] = useState(0)
 
-  const detail = withTaps(read, state.waiting)
-  const steps = routeSteps(detail, state.waiting)
+  const vehicles = me.vehicles.filter((vehicle) => vehicle.kind !== "trailer")
+  const trailers = me.vehicles.filter((vehicle) => vehicle.kind === "trailer")
+  const plannedOf = (id: string | null, from: typeof vehicles) => (id !== null && from.some((vehicle) => vehicle.id === id) ? id : "")
+  const [vehicleId, setVehicleId] = useState(() => plannedOf(read.planned.vehicleId, vehicles) || (vehicles[0]?.id ?? ""))
+  const [trailerId, setTrailerId] = useState(() => plannedOf(read.planned.trailerId, trailers))
+
+  const { waiting } = state
+  const detail = withTaps(read, waiting)
+  const steps = routeSteps(detail, waiting)
   const jobs = stopJobs(detail.pickups)
-  // A refused stop is open again, but the driver has driven on: the card leads back to it, and the screen stays where it is.
+  const stationOf = (id: string) => me.unloadingStations.find((candidate) => candidate.id === id)
+  const outcomeWaits = (pickupId: string) => stopActions(detail, { id: pickupId, status: "planned", arrivedAt: null }, waiting).sending
+  const words: StopWords = { jobs, lines: stopLines(detail.pickups, jobs), stationName: (id) => stationOf(id)?.name ?? "the unloading station", sending: outcomeWaits }
+  // A refused stop is open again, but the driver has driven on: the bar leads back to it, and the screen stays where it is.
   const refused = new Set(state.rejections.flatMap((rejection) => (rejection.routeId === read.id && rejection.pickupId !== null ? [rejection.pickupId] : [])))
   const next = nextStep(steps, refused)
-  const step = steps.find((candidate) => candidate.key === opened) ?? next
-  const actions = routeActions(read, read.session, state.waiting)
-  const running = underway(read, state.waiting) && actions.end
+  const actions = routeActions(read, read.session, waiting)
+  const running = underway(read, waiting) && actions.end
+  const over = !running && (read.status !== "ready" && read.status !== "planned")
+  const step = running ? (steps.find((candidate) => candidate.key === opened) ?? next) : null
+  const paused = running ? pausedSince(read, read.session, waiting) : null
   const undo = state.undo?.routeId === read.id ? state.undo : null
   // What stands where Complete stood takes no press for a second: a double tap closes one stop.
   const held = justCompleted(undo)
   const unseen = unseenMessages(thread.messages ?? [], seenId)
   const numberOf = (pickupId: string | null) => steps.find((candidate): candidate is StopStep => candidate.kind === "stop" && candidate.key === pickupId)?.number
-  const sending = (pickupId: string) => stopActions(detail, { id: pickupId, status: "planned", arrivedAt: null }, state.waiting).sending
-  const stationOf = (id: string) => me.unloadingStations.find((candidate) => candidate.id === id)
+  const maps = routeMapsHref(detail, waiting)
+
   const close = () => setSheet(null)
-  const closing = (open: boolean) => {
-    if (!open) close()
-  }
-  /** Stays at the stop whatever the office does to the route meanwhile: what a form adds goes to the stop it was opened at. */
-  const openAt = (stop: DriverPickup, form: "add" | "not-done") => {
-    setOpened(stop.id)
-    setSheet(form)
-  }
+  const closePage = () => setPage(null)
+  /** To the step at hand, with nothing over it. */
   const goOn = () => {
     setSheet(null)
+    setPage(null)
     setOpened(null)
     setConfirmed(null)
+  }
+  const open = (key: string) => {
+    goOn()
+    setOpened(key)
+  }
+  /** Stays at the stop whatever the office does to the route meanwhile: what a page adds goes to the stop it was opened at. */
+  const at = (stop: DriverPickup, what: () => void) => () => {
+    setOpened(stop.id)
+    what()
   }
   const complete = (stop: DriverPickup) => {
     if (held) return
     void app.complete(read.id, stop.id)
+    buzzDone()
     goOn()
   }
-  const showMessages = () => {
+  const closeMessages = () => {
     const last = thread.messages?.at(-1)?.id
     if (last !== undefined) seenMessages.set(read.id, last)
     setSeenId(last)
+    closePage()
+  }
+  const start = () => {
+    setSheet(null)
+    void app.tap({ kind: "start-route", routeId: read.id, body: { vehicleId, ...(trailerId === "" ? {} : { trailerId }) } })
+  }
+  /** Where the phone's settings keep the position from the app the driver is told before the route starts; it starts all the same if they go on. */
+  const begin = () => {
+    if (vehicleId === "") return
+    void positionRefused().then((off) => {
+      if (off) setSheet("position")
+      else start()
+    })
+  }
+  const endRoute = () => {
+    goOn()
+    void app.tap({ kind: "end-route", routeId: read.id, body: {} })
+  }
+  const resume = () => {
+    goOn()
+    void app.tap({ kind: "resume", routeId: read.id, body: {} })
   }
 
-  // Not begun, or underway, the route shows a step, or its end once there is none left; ended, what became of it, and any stop the driver opens.
-  const begun = read.status !== "ready" && read.status !== "planned"
-  const over = begun && !running
-  const shown = over && opened === null ? null : step
-  const station = shown?.kind === "unload" ? stationOf(shown.unloadingStationId) : undefined
-  const lists = { jobs, sending, onOpen: setOpened }
+  // The system's back closes what the card turned into before it leaves the route.
+  const covering = sheet !== null
+  useEffect(() => {
+    if (!covering) return
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSheet(null)
+      return true
+    })
+    return () => back.remove()
+  }, [covering])
 
   const undoNumber = undo === null ? undefined : numberOf(undo.pickupId)
-  // A refusal at a stop the driver has left: the card leads back to it.
-  const elsewhere = state.rejections.find((rejection) => rejection.routeId === read.id && rejection.pickupId !== null && rejection.pickupId !== shown?.key)
-  return (
-    <>
-      <DriveScreen
-        scrollKey={shown?.key ?? "end"}
-        top={
-          <>
-            <RoundButton label="Back to your routes" icon={ArrowLeft} onPress={toYourRoutes} />
-            <RoutePill label={`All stops, ${read.label}, ${doneLine(detail.progress)}`} code={read.label} line={doneLine(detail.progress)} onPress={() => setSheet("stops")} />
-            <RoundButton label={`Messages with the office${unseen === 0 ? "" : `, ${unseen} new`}`} icon={ChatText} count={unseen} onPress={() => setSheet("messages")} />
-            <RoundButton label="Route options" icon={DotsThree} onPress={() => setSheet("options")} />
-          </>
-        }
-        foot={
-          <>
-            {/* One thing at a time over the main button: the Undo while it can be pressed, else what the phone has to say. */}
-            {undo === null ? <SyncCard elsewhere={elsewhere === undefined ? null : { number: numberOf(elsewhere.pickupId), open: () => setOpened(elsewhere.pickupId) }} onDiscard={() => setSheet("discard")} /> : null}
-            <UndoBar
-              undo={
-                undo === null
-                  ? null
-                  : {
-                      line: `Stop ${undoNumber} completed`,
-                      name: `Undo, stop ${undoNumber} opens again`,
-                      secondsLeft: undo.secondsLeft,
-                      seconds: UNDO_SECONDS,
-                      onUndo: () => {
-                        const pickupId = app.undo()
-                        if (pickupId !== null) setOpened(pickupId)
-                      },
-                    }
-              }
-            />
-            {shown?.kind === "stop" ? (
-              <StopBar actions={stopActions(detail, shown.stop, state.waiting)} started={running || begun} ready={read.status === "ready"} next={running ? next : null} held={held} onComplete={() => complete(shown.stop)} onBack={() => setOpened(null)} />
-            ) : shown?.kind === "unload" ? (
-              running ? <MainButton label="Record unload" icon={Scales} disabled={held} onPress={() => setSheet("unload")} /> : null
-            ) : over ? (
-              <MainButton label="Your routes" icon={ArrowLeft} quiet onPress={toYourRoutes} />
-            ) : running ? (
-              <>
-                <Txt variant="small" muted center>
-                  The office stops seeing your position.
-                </Txt>
-                <SlideButton label="Slide to end route" disabled={held} onConfirm={() => void app.tap({ kind: "end-route", routeId: read.id, body: {} })} />
-              </>
-            ) : null}
-          </>
-        }
-      >
-        <KeptNotice readAt={state.shownFrom.routes[read.id]} timeZone={read.timezone} />
-        {read.session?.pausedAt != null && running ? (
-          <Notice role="status" icon={Pause} title="Route paused" actions={<Button label="Resume route" variant="outline" disabled={!actions.resume} onPress={() => void app.tap({ kind: "resume", routeId: read.id, body: {} })} />}>
-            The office does not see your position.
-          </Notice>
-        ) : null}
-        <RejectionList rejections={state.rejections.filter((rejection) => rejection.routeId === read.id && rejection.pickupId === null)} onDismiss={app.dismiss} />
-        {confirmed?.pickupId === null ? <TapConfirmation tap={confirmed} onDismiss={() => setConfirmed(null)} /> : null}
-        {shown?.kind === "stop" ? (
-          <StopContent
-            step={shown}
-            total={detail.progress.total}
-            job={jobs.get(shown.key)}
-            actions={stopActions(detail, shown.stop, state.waiting)}
-            rejections={<RejectionList rejections={state.rejections.filter((rejection) => rejection.pickupId === shown.key)} onDismiss={app.dismiss} />}
-            confirmation={confirmed?.pickupId === shown.key ? <TapConfirmation tap={confirmed} onDismiss={() => setConfirmed(null)} /> : null}
-            onArrived={() => void app.tap({ kind: "arrive", routeId: read.id, body: { pickupId: shown.key } })}
-            onAdd={() => openAt(shown.stop, "add")}
-            onNotDone={() => openAt(shown.stop, "not-done")}
-            leave={leave}
-          />
-        ) : shown?.kind === "unload" ? (
-          <UnloadContent station={station} later={stopsOf(steps.slice(steps.indexOf(shown) + 1)).filter((candidate) => !candidate.done)} leave={leave} {...lists} />
-        ) : (
-          <EndContent
-            route={read.label}
-            title={!over ? "All stops closed" : read.status === "cancelled" ? "Route cancelled" : "Route ended"}
-            line={outcomesLine(detail.progress)}
-            unsent={actions.sending}
-            missed={stopsOf(steps).filter((candidate) => candidate.stop.status === "skipped" || candidate.stop.status === "failed")}
-            {...lists}
-          />
-        )}
-      </DriveScreen>
+  const undoBar = (
+    <UndoBar
+      undo={
+        undo === null
+          ? null
+          : {
+              line: `Stop ${undoNumber} completed`,
+              name: `Undo, stop ${undoNumber} opens again`,
+              secondsLeft: undo.secondsLeft,
+              seconds: UNDO_SECONDS,
+              onUndo: () => {
+                const pickupId = app.undo()
+                if (pickupId !== null) open(pickupId)
+              },
+            }
+      }
+    />
+  )
+  const startButton = <Button label="Start route" icon={Play} variant="main" size="bar" grow disabled={vehicleId === ""} onPress={begin} />
+  const slide = <SlideButton label="Slide to end route" asleep={held} onConfirm={endRoute} />
+  const NOT_SEEN = "The office stops seeing your position."
 
-      <StopsSheet open={sheet === "stops"} onClose={close} detail={detail} steps={steps} jobs={jobs} stationName={(id) => stationOf(id)?.name ?? "the unloading station"} current={shown?.key ?? null} sending={sending} onOpenStep={setOpened} leave={leave} />
-      <RouteOptionsSheet open={sheet === "options"} onClose={close} detail={detail} me={me} onConfirmed={(tap) => setConfirmed({ ...tap, pickupId: null })} onEnd={goOn} leave={leave} />
-      <Page
-        open={sheet === "messages"}
-        onClose={() => {
-          showMessages()
-          close()
-        }}
-        title="Messages with the office"
-      >
-        <DriverRouteMessages routeId={read.id} timeZone={read.timezone} thread={thread} />
-      </Page>
-      <DiscardDialog open={sheet === "discard"} onOpenChange={closing} />
-      <UnloadDialog
-        open={sheet === "unload"}
-        onOpenChange={closing}
-        me={me}
-        route={detail}
-        onConfirm={(body) => {
-          setOpened(null)
-          void app.tap({ kind: "record-unload", routeId: read.id, body }).then((commandId) => setConfirmed({ commandId, kind: "record-unload", pickupId: null }))
-        }}
-      />
-      {step?.kind === "stop" ? (
+  const confirmation = confirmed === null ? null : tapConfirmation(confirmed, waiting, state.rejections)
+  const said = (
+    <>
+      <Rejections rejections={state.rejections.filter((rejection) => rejection.routeId === read.id && rejection.pickupId === null)} onDismiss={app.dismiss} />
+      {confirmation === null ? null : (
+        <Note plain icon={Check}>
+          {confirmation}
+        </Note>
+      )}
+    </>
+  )
+  const stop = step?.kind === "stop" ? step : null
+  const stopCan = stop === null ? null : stopActions(detail, stop.stop, waiting)
+  const stopRefusals = stop === null ? [] : state.rejections.filter((rejection) => rejection.pickupId === stop.key)
+  const starts = read.plannedStartTime === null ? "" : `, starts ${read.plannedStartTime.slice(0, 5)}`
+  const vehicleOf = (id: string) => me.vehicles.find((vehicle) => vehicle.id === id)?.label
+
+  let card: Card
+  if (sheet === "stops" && running)
+    card = {
+      key: "stops",
+      tall: true,
+      head: <Head title={stopsLeft(detail.progress)} onClose={close} />,
+      body: <StopsBody steps={steps} words={words} current={next?.key ?? null} onOpen={open} />,
+      ...(maps === null
+        ? {}
+        : {
+            bar: (
+              <ActionBar>
+                <Button label="Open next stops in Maps" icon={MapTrifold} size="bar" grow onPress={() => leave(maps)} />
+              </ActionBar>
+            ),
+          }),
+    }
+  else if (sheet === "options" && running)
+    card = {
+      key: "options",
+      head: <Head title={read.label} sub={[formatLongDay(read.operatingDate), vehicleOf(read.session?.vehicleId ?? vehicleId)].filter((part) => part !== undefined).join(", ")} onClose={close} />,
+      body: (
+        <OptionsBody
+          actions={actions}
+          left={detail.progress.planned}
+          records={sessionRecords(read, me.driver.id)}
+          unseen={unseen}
+          onMaps={maps === null ? null : () => leave(maps)}
+          onMessages={() => setPage("messages")}
+          onUnload={() => setPage("unload")}
+          onProblem={() => setPage("route-problem")}
+          onPause={() => {
+            goOn()
+            void app.tap({ kind: "pause", routeId: read.id, body: {} })
+          }}
+          onResume={resume}
+          onEnd={() => setSheet("end")}
+        />
+      ),
+    }
+  else if (sheet === "end" && running)
+    card = { key: "end-early", head: <Head title="End this route?" sub={endRouteWarning(read, waiting)} onClose={() => setSheet("options")} />, body: <EndBody steps={steps} words={words} />, bar: <ActionBar note={NOT_SEEN}>{slide}</ActionBar> }
+  else if (sheet === "discard" && state.refused !== null)
+    card = { key: "discard", head: <Head {...discardQuestion(waiting.length)} onClose={close} />, body: <DiscardRows />, bar: <DiscardBar onClose={close} /> }
+  else if (sheet === "add" && stop !== null && stopCan !== null)
+    card = {
+      key: `add-${stop.key}`,
+      head: <Head title={`Add to stop ${stop.number}`} sub={[splitAddress(stop.stop.address).street, ...(stop.stop.status === "planned" ? [] : [stop.stop.status])].join(", ")} onClose={close} />,
+      body: <AddBody stop={stop.stop} actions={stopCan} onAdd={setPage} />,
+      ...(stopCan.outcome
+        ? {
+            bar: (
+              <ActionBar>
+                <Button label={`Complete stop ${stop.number}`} icon={Check} variant="main" size="complete" grow asleep={held} onPress={() => complete(stop.stop)} />
+              </ActionBar>
+            ),
+          }
+        : {}),
+    }
+  else if ((sheet === "vehicle" || sheet === "trailer") && actions.start)
+    card = {
+      key: sheet,
+      head: <Head title={sheet === "vehicle" ? "Vehicle" : "Trailer"} sub={`For ${read.label}`} onClose={close} />,
+      body: (
+        <VehiclesBody
+          trailer={sheet === "trailer"}
+          vehicles={sheet === "vehicle" ? vehicles : trailers}
+          picked={sheet === "vehicle" ? vehicleId : trailerId}
+          planned={sheet === "vehicle" ? read.planned.vehicleId : read.planned.trailerId}
+          onPick={(id) => {
+            if (sheet === "vehicle") setVehicleId(id)
+            else setTrailerId(id)
+            close()
+          }}
+        />
+      ),
+    }
+  else if (sheet === "see-stops" && !running && !over)
+    card = { key: "see-stops", tall: true, head: <Head title={count(detail.progress.total, "stop")} sub={`${read.label}${starts}`} onClose={close} />, body: <StopsBody steps={steps} words={words} current={null} />, ...(actions.start ? { bar: <ActionBar>{startButton}</ActionBar> } : {}) }
+  else if (sheet === "position" && actions.start)
+    card = {
+      key: "position",
+      head: <Head title="Turn on position" onClose={close} />,
+      body: <Txt tone="soft">{POSITION_OFF}</Txt>,
+      bar: (
+        <ActionBar>
+          <Button label="Not now" size="bar" onPress={start} />
+          <Button label="Open settings" variant="main" size="bar" grow onPress={() => void Linking.openSettings().catch(() => undefined)} />
+        </ActionBar>
+      ),
+    }
+  else if (over) {
+    // The door names a session here only while it is open: one that has ended is among the route's sessions.
+    const ended = waitingOn(waiting, read.id).findLast((entry) => entry.command.kind === "end-route")?.command.occurredAt ?? read.sessions.findLast((session) => session.endedAt !== null)?.endedAt ?? null
+    // An end still to be sent closes the stops left as skipped, as the server will.
+    const { progress } = detail
+    const closed = actions.sending ? { ...progress, planned: 0, skipped: progress.skipped + progress.planned } : progress
+    card = {
+      key: "ended",
+      body: <EndedContent route={read.label} cancelled={read.status === "cancelled"} when={whenLine(read.operatingDate, ended === null ? null : timeOn(ended, read.timezone))} progress={closed} unsent={actions.sending} />,
+      bar: (
+        <ActionBar>
+          <Button label="Done" variant="main" size="bar" grow onPress={toYourRoutes} />
+        </ActionBar>
+      ),
+    }
+  } else if (!running)
+    card = {
+      key: "ready",
+      body: (
         <>
-          <AddSheet
-            open={sheet === "add"}
-            onClose={close}
-            step={step}
-            actions={stopActions(detail, step.stop, state.waiting)}
-            confirmed={confirmed?.pickupId === step.key ? confirmed : null}
-            onConfirmed={(tap) => setConfirmed(tap === null ? null : { ...tap, pickupId: step.key })}
-            onComplete={() => complete(step.stop)}
-            held={held}
-          />
-          <NotDoneDialog
-            open={sheet === "not-done"}
-            onOpenChange={closing}
-            number={step.number}
-            description={splitAddress(step.stop.address).street}
-            onConfirm={(as, reason, note, photo) => {
-              const pickupId = step.key
-              void withPhoto(app, photo, read.id, pickupId, { kind: as === "skip" ? "skip-pickup" : "fail-pickup", routeId: read.id, body: { pickupId, reason, ...(note === undefined ? {} : { note }) } })
-              goOn()
-            }}
+          {said}
+          <ReadyContent
+            route={read.label}
+            when={whenLine(read.operatingDate, read.plannedStartTime)}
+            stops={count(detail.progress.total, "stop")}
+            ready={read.status === "ready"}
+            bring={bringLine(detail.pickups, jobs)}
+            vehicle={{ label: vehicleOf(vehicleId) ?? null, planned: vehicleId !== "" && vehicleId === read.planned.vehicleId }}
+            trailer={trailers.length === 0 ? null : { label: vehicleOf(trailerId) ?? "No trailer", planned: trailerId !== "" && trailerId === read.planned.trailerId }}
+            onVehicle={() => setSheet("vehicle")}
+            onTrailer={() => setSheet("trailer")}
           />
         </>
-      ) : null}
-    </>
-  )
-}
+      ),
+      bar: (
+        <ActionBar {...(actions.start ? { note: POSITION_ON } : {})}>
+          <Button label="See stops" size="bar" grow={!actions.start} onPress={() => setSheet("see-stops")} />
+          {actions.start ? startButton : null}
+        </ActionBar>
+      ),
+    }
+  else if (paused !== null && opened === null)
+    card = {
+      key: "paused",
+      body: (
+        <>
+          {said}
+          <PausedContent route={read.label} since={timeOn(paused, read.timezone)} next={next} words={words} />
+        </>
+      ),
+      bar: (
+        <ActionBar over={undoBar}>
+          <Button label="Continue route" icon={Play} variant="main" size="bar" grow asleep={held} onPress={resume} />
+        </ActionBar>
+      ),
+    }
+  else if (stop !== null && stopCan !== null)
+    card = {
+      key: stop.key,
+      acts: stopRefusals.length === 0,
+      body: (
+        <>
+          {said}
+          <StopContent
+            step={stop}
+            total={detail.progress.total}
+            job={jobs.get(stop.key)}
+            actions={stopCan}
+            rejections={stopRefusals}
+            onDismiss={app.dismiss}
+            onArrived={() => void app.tap({ kind: "arrive", routeId: read.id, body: { pickupId: stop.key } })}
+            onAdd={at(stop.stop, () => setSheet("add"))}
+            onNotDone={at(stop.stop, () => setPage("not-done"))}
+            onProblem={at(stop.stop, () => setPage("problem"))}
+            leave={leave}
+          />
+        </>
+      ),
+      bar: (
+        <ActionBar over={undoBar}>
+          {stopCan.outcome ? (
+            <Button label="Complete" icon={Check} variant="main" size="complete" grow asleep={held} onPress={() => complete(stop.stop)} />
+          ) : (
+            <>
+              {stopCan.sending ? <DirectionsButton stop={stop.stop} leave={leave} /> : null}
+              <Button label={wayOn(next, stopCan.sending)} variant="main" size="bar" grow asleep={held} onPress={goOn} />
+            </>
+          )}
+        </ActionBar>
+      ),
+    }
+  else if (step?.kind === "unload")
+    card = {
+      key: step.key,
+      acts: true,
+      body: (
+        <>
+          {said}
+          <UnloadContent step={step} station={stationOf(step.unloadingStationId)} next={steps.slice(steps.indexOf(step) + 1).find((later): later is StopStep => later.kind === "stop" && !later.done)} words={words} onOpen={open} leave={leave} />
+        </>
+      ),
+      bar: (
+        <ActionBar over={undoBar}>
+          <Button label="Record unload" icon={Scales} variant="main" size="bar" grow asleep={held} onPress={() => setPage("unload")} />
+        </ActionBar>
+      ),
+    }
+  else
+    card = {
+      key: "closed",
+      body: (
+        <>
+          {said}
+          <ClosedContent route={read.label} progress={detail.progress} missed={missedOf(steps)} words={words} onOpen={open} />
+        </>
+      ),
+      bar: (
+        <ActionBar note={NOT_SEEN} over={undoBar}>
+          {slide}
+        </ActionBar>
+      ),
+    }
 
-const stopsOf = (steps: readonly RouteStep[]): StopStep[] => steps.filter((step): step is StopStep => step.kind === "stop")
-
-/** The one thing to do at a stop, or the way back from one there is nothing left to do at. */
-function StopBar({ actions, started, ready, next, held, onComplete, onBack }: { actions: StopActions; started: boolean; ready: boolean; next: RouteStep | null; held: boolean; onComplete: () => void; onBack: () => void }) {
-  if (actions.outcome) return <MainButton label="Complete" icon={Check} size="complete" disabled={held} onPress={onComplete} />
-  if (started) return <MainButton label={next === null ? "Back to the route" : next.kind === "unload" ? "Back to the unload" : `${actions.sending ? "Go" : "Back"} to stop ${next.number}`} quiet onPress={onBack} />
+  // A refusal at a stop the driver has left: the bar leads back to it.
+  const elsewhere = state.rejections.find((rejection) => rejection.routeId === read.id && rejection.pickupId !== null && rejection.pickupId !== step?.key)
+  const wrote = unseen === 0 ? undefined : thread.messages?.findLast((message) => message.author === "office")
+  const heading = step !== null && !step.done ? step.key : (next?.key ?? null)
+  const lookedAt = step !== null && step.done ? step.key : null
+  const pins = mapPins(steps, me.unloadingStations, { heading: running ? heading : null, opened: lookedAt, sending: outcomeWaits, refused })
+  const route = { code: read.label, line: doneLine(detail.progress) }
   return (
     <>
-      <Txt variant="small" muted center>
-        {ready ? "Start this route from your routes." : "This route is not ready to drive yet."}
-      </Txt>
-      <MainButton label="Your routes" icon={ArrowLeft} quiet onPress={toYourRoutes} />
+      <MapScreen
+        map={<RouteMap pins={pins} legs={mapLegs(state.roads[read.id], steps, running ? heading : null, over)} at={pins.find((pin) => pin.key === step?.key)?.at ?? null} viewKey={step?.key ?? "all"} centred={centred} covered={covered} />}
+        onCovered={setCovered}
+        cardKey={card.key}
+        tall={card.tall === true}
+        top={
+          running ? (
+            <>
+              <RoundButton label="Back to your routes" icon={ArrowLeft} onPress={toYourRoutes} />
+              <RoutePill {...route} onPress={() => setSheet(sheet === "stops" ? null : "stops")} />
+              <RoundButton label="Route options" icon={DotsThree} onPress={() => setSheet("options")} />
+            </>
+          ) : (
+            <>
+              {over ? <Brand on="map" driver={me.driver.name} /> : <RoundButton label="Back to your routes" icon={ArrowLeft} onPress={toYourRoutes} />}
+              <RoundButton label="Your account" icon={User} onPress={() => setPage("account")} />
+            </>
+          )
+        }
+        // One thing at a time: nothing while the Undo can be pressed, or while the card is of something else.
+        float={
+          undo !== null || sheet !== null ? null : (
+            <SyncCard
+              routeId={read.id}
+              timeZone={read.timezone}
+              numberOf={numberOf}
+              elsewhere={elsewhere === undefined ? null : { number: numberOf(elsewhere.pickupId), open: () => elsewhere.pickupId !== null && open(elsewhere.pickupId) }}
+              message={wrote === undefined ? null : { from: officeLine(wrote), text: wrote.body, read: () => setPage("messages") }}
+              unsentRefused={thread.refused !== null}
+              onMessages={() => setPage("messages")}
+              onDiscard={() => setSheet("discard")}
+            />
+          )
+        }
+        {...(card.acts === true
+          ? {
+              acts: (
+                <>
+                  <Aside>
+                    <RoundButton label={`Messages with the office${unseen === 0 ? "" : `, ${unseen} new`}`} icon={ChatText} count={unseen} onPress={() => setPage("messages")} />
+                  </Aside>
+                  <RoundButton label="Centre on me" icon={CrosshairSimple} onPress={() => setCentred(centred + 1)} />
+                  <Button label="All stops" icon={ListBullets} variant="float" onPress={() => setSheet("stops")} />
+                </>
+              ),
+            }
+          : {})}
+        {...(card.head === undefined ? {} : { head: card.head })}
+        {...(card.bar === undefined ? {} : { bar: card.bar })}
+      >
+        {card.body}
+      </MapScreen>
+
+      {page === "account" ? <AccountPage onClose={closePage} /> : null}
+      {page === "messages" ? <MessagesPage route={read.label} timeZone={read.timezone} thread={thread} onClose={closeMessages} /> : null}
+      {page === "unload" ? (
+        <UnloadPage
+          me={me}
+          route={detail}
+          stationId={step?.kind === "unload" ? step.unloadingStationId : undefined}
+          onClose={closePage}
+          onConfirm={(body) => {
+            goOn()
+            void app.tap({ kind: "record-unload", routeId: read.id, body }).then((commandId) => setConfirmed({ commandId, kind: "record-unload" }))
+          }}
+        />
+      ) : null}
+      {page === "route-problem" ? (
+        <ProblemPage
+          of={{ route: read.label }}
+          onClose={closePage}
+          onConfirm={(reason, note) => {
+            goOn()
+            void app.tap({ kind: "report-problem", routeId: read.id, body: { reason, note } }).then((commandId) => setConfirmed({ commandId, kind: "report-problem" }))
+          }}
+        />
+      ) : null}
+      {stop === null || page === null ? null : <StopPages page={page} step={stop} onClose={closePage} onReported={() => setSheet(null)} onClosed={goOn} />}
     </>
   )
 }
 
-/** What a list of the route's stops needs to say of each, and to open one. */
-type Lists = { jobs: ReadonlyMap<string, StopJob>; sending: (pickupId: string) => boolean; onOpen: (pickupId: string) => void }
-
-/** An unload visit the active Plan makes on the way (O15 of #290): the vehicle is full here, so it empties at the station and goes on. */
-function UnloadContent({ station, later, leave, ...lists }: Lists & { station: DriverUnloadingStation | undefined; later: readonly StopStep[]; leave: (url: string) => void }) {
-  const maps = station === undefined ? null : mapsHref(station.location)
-  return (
-    <View accessibilityLabel="Unload on the way" style={styles.parts}>
-      <Heading kicker="Unload" title={station?.name ?? "The unloading station"} sub={`The vehicle is full. Empty it here${later.length === 0 ? "." : `, then go on to stop ${later[0].number}.`}`} />
-      {maps === null ? null : <Button label="Directions" icon={NavigationArrow} size="large" variant="outline" onPress={() => leave(maps)} />}
-      {later.length === 0 ? null : <StopList label="Next" steps={later.slice(0, 3)} {...lists} />}
-    </View>
-  )
+/** What the driver tells a stop, each on a page over the card it was opened from. */
+function StopPages({ page, step: { stop, number }, onClose, onReported, onClosed }: { page: PageOf; step: StopStep; onClose: () => void; onReported: () => void; onClosed: () => void }) {
+  const app = useDriverApp()
+  const { routeId, id: pickupId } = stop
+  const add = (tap: Tap) => {
+    onClose()
+    void app.tap(tap)
+  }
+  if (page === "weight") return <NumberPage title="Weight" sub={weightLine(stop, number)} unit="kg" max={WEIGHT_MAX_KG} onClose={onClose} onConfirm={(weightKg) => add({ kind: "add-weight", routeId, body: { pickupId, weightKg } })} />
+  if (page === "volume") return <NumberPage title="Volume" sub={volumeLine(stop, number)} unit="L" max={LITRES_MAX} onClose={onClose} onConfirm={(volumeLitres) => add({ kind: "record-volume", routeId, body: { pickupId, volumeLitres } })} />
+  if (page === "fill") return <FillPage stop={stop} number={number} onClose={onClose} onConfirm={(fill) => add({ kind: "record-fill", routeId, body: { pickupId, fill } })} />
+  if (page === "note") return <NotePage stop={stop} number={number} onClose={onClose} onConfirm={(note) => add({ kind: "add-note", routeId, body: { pickupId, note } })} />
+  if (page === "photo") return <PhotoPage title={`Photo of stop ${number}`} sub={splitAddress(stop.address).street} confirm="Send photo" onClose={onClose} onPhoto={(photo) => add({ kind: "add-photo", routeId, body: { pickupId }, object: photo })} />
+  if (page === "problem")
+    return (
+      <ProblemPage
+        of={{ stop, number }}
+        onClose={onClose}
+        onConfirm={(reason, note, photo) => {
+          onClose()
+          onReported()
+          void withPhoto(app, photo, routeId, pickupId, { kind: "report-problem", routeId, body: { pickupId, reason, note } })
+        }}
+      />
+    )
+  if (page === "not-done")
+    return (
+      <NotDonePage
+        stop={stop}
+        number={number}
+        onClose={onClose}
+        onConfirm={(as, reason, note, photo) => {
+          onClosed()
+          void withPhoto(app, photo, routeId, pickupId, { kind: as === "skip" ? "skip-pickup" : "fail-pickup", routeId, body: { pickupId, reason, ...(note === undefined ? {} : { note }) } })
+        }}
+      />
+    )
+  return null
 }
 
-/** Every stop closed, or the route itself: how it went, and what was not collected. */
-function EndContent({ route, title, line, unsent, missed, ...lists }: Lists & { route: string; title: string; line: string; /** Its end waits to be sent. */ unsent: boolean; missed: readonly StopStep[] }) {
-  return (
-    <View style={styles.parts}>
-      <Heading kicker={route} title={title} sub={line} />
-      {unsent ? (
-        <Notice role="status" icon={PaperPlaneTilt}>
-          The end is saved on this phone. It is sent as soon as the server answers.
-        </Notice>
-      ) : null}
-      {missed.length === 0 ? null : <StopList label="Not completed" steps={missed} {...lists} />}
-    </View>
-  )
-}
-
-/** A few of the route's stops, each a way to it. */
-function StopList({ label, steps, jobs, sending, onOpen }: Lists & { label: string; steps: readonly StopStep[] }) {
-  return (
-    <Stack gap={space.xs}>
-      <Txt variant="heading" header>
-        {label}
-      </Txt>
-      <Card style={styles.list}>
-        {steps.map((step) => (
-          <StopRow key={step.key} step={step} job={jobs.get(step.key)} sending={sending(step.key)} onPress={() => onOpen(step.key)} />
-        ))}
-      </Card>
-    </Stack>
-  )
-}
-
-/** Where the driver is: a small line, the largest one, and the rest of it. */
-function Heading({ kicker, title, sub }: { kicker: string; title: string; sub: string | null }) {
-  return (
-    <Stack gap={space.xs}>
-      <Txt variant="label" muted>
-        {kicker}
-      </Txt>
-      <Txt variant="address" header>
-        {title}
-      </Txt>
-      {sub === null ? null : <Txt muted>{sub}</Txt>}
-    </Stack>
-  )
-}
-
-/** A job of more items than this stands under the actions, which it would push off the screen. */
-const ITEMS_ABOVE = 6
-
-type StopContentProps = {
-  step: StopStep
-  total: number
-  job: StopJob | undefined
-  actions: StopActions
-  rejections: ReactNode
-  confirmation: ReactNode
-  onArrived: () => void
-  onAdd: () => void
-  onNotDone: () => void
-  leave: (url: string) => void
-}
-
-function StopContent({ step: { stop, number }, total, job, actions, rejections, confirmation, onArrived, onAdd, onNotDone, leave }: StopContentProps) {
-  const { street, place } = splitAddress(stop.address)
+function DirectionsButton({ stop, leave }: { stop: DriverPickup; leave: (url: string) => void }) {
   const maps = mapsHref(stop.location)
-  const open = stop.status === "planned"
-  const jobCard = job === undefined ? null : <JobCard job={job} />
-  const long = (job?.items.length ?? 0) > ITEMS_ABOVE
-  return (
-    <View accessibilityLabel={`Stop ${number}`} style={styles.parts}>
-      <Stack gap={space.md}>
-        <Heading kicker={`Stop ${number} of ${total}`} title={street} sub={place} />
-        <Row>
-          {stopChips(stop, job).map((chip) => (
-            <Chip key={chip.label} label={chip.label} tone={chip.alert ? "alert" : "plain"} />
-          ))}
-          {actions.sending ? <Chip label="Sending" tone="accent" /> : null}
-        </Row>
-      </Stack>
-      {rejections}
-      {open ? null : (
-        <Notice role="status" icon={stop.status === "completed" ? Check : XCircle} {...(actions.sending ? { title: outcomeLine(stop) } : {})}>
-          {actions.sending ? SENDING_NOTE : finishedNote(stop)}
-        </Notice>
-      )}
-      {confirmation}
-      {long ? null : jobCard}
-      <View style={styles.actions}>
-        {maps === null ? null : <Tile label="Directions" icon={NavigationArrow} strong onPress={() => leave(maps)} />}
-        {actions.arrive || (open && actions.outcome) ? <Tile label="Arrived" icon={MapPin} done={!actions.arrive} onPress={onArrived} /> : null}
-        {actions.report ? <Tile label="Add" icon={Plus} onPress={onAdd} /> : null}
-        {actions.outcome ? <Tile label="Not done" icon={XCircle} onPress={onNotDone} /> : null}
-      </View>
-      {/* Truthy, not non-null: an API from before the field answers none at all, and an empty note is worse than none. */}
-      {stop.driverInstructions ? <DriverNote text={stop.driverInstructions} leave={leave} /> : null}
-      {/* Truthy, not non-null: an API from before the tank register answers none at all (M11 of #293). */}
-      {stop.tank ? (
-        <View accessibilityLabel="Tank">
-          <Notice role="note" icon={Drop}>
-            {tankSummary(stop.tank)}
-          </Notice>
-        </View>
-      ) : null}
-      {long ? jobCard : null}
-    </View>
-  )
+  return maps === null ? null : <Button label="Directions" icon={DirectionsIcon} size="bar" onPress={() => leave(maps)} />
 }
 
-/** The place's instructions to the driver, in full, with a button to call the number they hold. */
-function DriverNote({ text, leave }: { text: string; leave: (url: string) => void }) {
-  const number = phoneNumberIn(text)
-  return (
-    <View accessibilityLabel="Driver instructions">
-      <Notice role="note" icon={Info} {...(number === null ? {} : { actions: <Button label={`Call ${number}`} icon={Phone} variant="outline" onPress={() => leave(`tel:${number}`)} /> })}>
-        {text}
-      </Notice>
-    </View>
-  )
-}
-
-const JOB_ICONS: Readonly<Record<StopJobKind, Icon>> = { deliver: ArrowDown, remove: ArrowUp, swap: ArrowsDownUp, repair: Wrench, wash: SprayBottle, bulky: Couch, clear: Broom, extra: CalendarPlus }
-
-/** What the stop is for where it is more than its collection. */
-function JobCard({ job }: { job: StopJob }) {
-  const theme = useTheme()
-  const Glyph = JOB_ICONS[job.kind]
-  return (
-    <Card tone="info" accessibilityLabel="Job">
-      <Row wrap={false} gap={space.md}>
-        <Glyph size={26} color={theme.accentText} weight="bold" />
-        <Txt variant="heading" header style={styles.shrink}>
-          {job.title}
-        </Txt>
-      </Row>
-      {job.rows.map((row) => (
-        <Row key={row.label} justify="space-between" wrap={false}>
-          <Txt muted>{row.label}</Txt>
-          <Txt weight="600" style={styles.shrink}>
-            {row.value}
-          </Txt>
-        </Row>
-      ))}
-      {job.items.map((item, index) => (
-        <Txt key={index}>{item}</Txt>
-      ))}
-    </Card>
-  )
-}
+/** From a stop there is nothing left to do at to the step at hand. */
+const wayOn = (next: RouteStep | null, forward: boolean): string => (next === null ? "Back to the route" : `${forward ? "Go" : "Back"} to ${next.kind === "unload" ? "the unload" : `stop ${next.number}`}`)
 
 /** How long a send takes before the driver is told of it: most are over sooner, and a card that comes and goes at every tap is noise. */
 export const SENDING_AFTER_MS = 2_000
 
-/** What the phone has to say over the main button: a refusal first, then no signal, then a send that takes its time. */
-function SyncCard({ elsewhere, onDiscard }: { elsewhere: { number: number | undefined; open: () => void } | null; onDiscard: () => void }) {
-  const app = useDriverApp()
-  const state = useDriverAppState()
-  const waiting = state.waiting.length
-  if (state.refused !== null)
-    return (
-      <Notice tone="destructive" role="alert" icon={Warning} title={`${count(waiting, "action")} not accepted`} actions={<Button label="Discard" variant="outline" onPress={onDiscard} />}>
-        {state.refused}
-      </Notice>
-    )
-  if (elsewhere !== null) return <Notice tone="destructive" role="alert" icon={Warning} title={elsewhere.number === undefined ? "A stop was not accepted" : `Stop ${elsewhere.number} was not accepted`} actions={<Button label="See it" variant="outline" onPress={elsewhere.open} />} />
-  if (state.unreachable)
-    return (
-      <Notice role="status" icon={CloudSlash} title="No connection" actions={<Button label="Retry" variant="outline" onPress={() => void app.retry()} />}>
-        {savedLine(waiting)}
-      </Notice>
-    )
-  return waiting === 0 ? null : <SlowSend waiting={waiting} />
+type SyncCardProps = {
+  routeId: string
+  timeZone: string | undefined
+  numberOf: (pickupId: string) => number | undefined
+  elsewhere: { number: number | undefined; open: () => void } | null
+  /** The office's last word, not read yet. */
+  message: { from: string; text: string; read: () => void } | null
+  /** Whether the server would not take a word of the driver's on this route. */
+  unsentRefused: boolean
+  onMessages: () => void
+  onDiscard: () => void
 }
 
-function SlowSend({ waiting }: { waiting: number }) {
+/** What the phone has to say on the map: a refusal first, then no signal, then the office's word, then a send that takes its time. */
+function SyncCard({ routeId, timeZone, numberOf, elsewhere, message, unsentRefused, onMessages, onDiscard }: SyncCardProps) {
+  const retry = useRetry()
+  const { waiting, refused, unreachable, shownFrom } = useDriverAppState()
+  const unsent = useMessageOutbox().state.unsent.filter((message) => message.refused === null).length
+  if (refused !== null)
+    return (
+      <SyncBar state="refused" title={`${count(waiting.length, "action")} not accepted`} action={{ label: "See it", onPress: onDiscard }}>
+        {refused}
+      </SyncBar>
+    )
+  if (elsewhere !== null) return <SyncBar state="refused" title={elsewhere.number === undefined ? "A stop was not accepted" : `Stop ${elsewhere.number} was not accepted`} action={{ label: "See it", onPress: elsewhere.open }} />
+  if (unsentRefused) return <SyncBar state="refused" title="A message was not accepted" action={{ label: "See it", onPress: onMessages }} />
+  const kept = shownFrom.routes[routeId]
+  if (unreachable || kept !== undefined)
+    return (
+      <SyncBar state="offline" title="No connection" testID={kept === undefined ? undefined : "offline-copy"} action={{ label: "Retry", onPress: () => void retry() }}>
+        {waiting.length + unsent === 0 && kept !== undefined ? keptLine("This route", kept, timeZone) : savedLine(waiting.length, unsent)}
+      </SyncBar>
+    )
+  if (message !== null)
+    return (
+      <SyncBar state="message" title={message.from} action={{ label: "Read", onPress: message.read }}>
+        {message.text}
+      </SyncBar>
+    )
+  return waiting.length === 0 ? null : <SlowSend line={sendingLine(waiting, numberOf)} />
+}
+
+function SlowSend({ line }: { line: string }) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SENDING_AFTER_MS)
     return () => clearTimeout(timer)
   }, [])
-  if (!slow) return null
-  return (
-    <Notice role="status" icon={PaperPlaneTilt}>
-      {`Sending ${count(waiting, "action")}`}
-    </Notice>
-  )
+  return slow ? <SyncBar state="sending" title={line} /> : null
 }
-
-const styles = StyleSheet.create({
-  back: { alignSelf: "flex-start" },
-  loading: { paddingVertical: space.xxl },
-  shrink: { flexShrink: 1 },
-  parts: { gap: space.lg },
-  actions: { flexDirection: "row", gap: space.sm },
-  list: { padding: space.xs, gap: 0 },
-})

@@ -1,24 +1,19 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { DriverRouteMessageCreate } from "@waste/contracts/route-messages"
+import type { RouteMessage } from "@waste/contracts/route-messages"
 import { ROUTE_MESSAGE_BODY_MAX } from "@waste/domain/execution/route-messages"
 
-import { authorLine, mintMessageId, sendable, sentAt, unseenMessages } from "../route-messages"
+import { authorLine, messageDays, officeLine, sendable, sentAt, unseenMessages } from "../route-messages"
 
 describe("a route's messages on the Driver App (O24 of #290)", () => {
-  test("a message's id is minted on the device as the API takes it", () => {
-    const id = mintMessageId(Date.UTC(2026, 9, 29, 6, 0), (bytes) => bytes.fill(7))
-    assert.ok(DriverRouteMessageCreate.safeParse({ id, body: "Running late" }).success, id)
-    assert.notEqual(mintMessageId(), mintMessageId())
-  })
-
   test("a text is sent when it says something within the bound, and the thread names the office's and the driver's own", () => {
     assert.equal(sendable("   "), false)
     assert.equal(sendable("x".repeat(ROUTE_MESSAGE_BODY_MAX + 1)), false)
     assert.equal(sendable(" On my way "), true)
     assert.equal(authorLine({ author: "driver", senderName: "Mads Jensen" }), "You")
-    assert.equal(authorLine({ author: "office", senderName: "Olivia Larsen" }), "Office · Olivia Larsen")
+    assert.equal(authorLine({ author: "office", senderName: "Olivia Larsen" }), "Olivia Larsen")
+    assert.equal(officeLine({ senderName: "Olivia Larsen" }), "Olivia, the office")
   })
 
   test("the office's messages are new until they are shown, or the driver has answered after them", () => {
@@ -31,7 +26,13 @@ describe("a route's messages on the Driver App (O24 of #290)", () => {
 
   test("a message tells when it was sent on the route's project's clock, never the phone's (#781)", () => {
     // 08:30 UTC: 10:30 in Cairo, whatever the phone's own timezone.
-    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "Africa/Cairo"), "13 Dec, 10:30")
-    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "America/New_York"), "13 Dec, 03:30")
+    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "Africa/Cairo"), "10:30")
+    assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "America/New_York"), "03:30")
+  })
+
+  test("the thread is read under its days, on the project's clock", () => {
+    const thread = ["2026-12-19T21:30:00.000Z", "2026-12-19T22:30:00.000Z", "2026-12-20T08:00:00.000Z"].map((recordedAt) => ({ recordedAt }) as RouteMessage)
+    assert.deepEqual(messageDays(thread, "Africa/Cairo").map((day) => [day.label, day.messages.length]), [["Saturday 19 December", 1], ["Sunday 20 December", 2]])
+    assert.deepEqual(messageDays([], "Africa/Cairo"), [])
   })
 })
