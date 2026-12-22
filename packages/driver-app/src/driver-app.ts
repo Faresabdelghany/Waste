@@ -1,6 +1,6 @@
 // The Driver App apart from React (Issue #145, decided on #125): what the
 // screens show and the Command Queue behind them, as one controller the
-// provider (components/waste/driver/driver-app-provider.tsx) holds and its
+// provider (apps/driver/src/providers/phone-provider.tsx) holds and its
 // tests drive over a scripted door and fake-indexeddb — the way session.ts
 // is to the sign-in.
 //

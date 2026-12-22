@@ -91,8 +91,8 @@ describe("an address naming a module that moved", () => {
   test("leads where the module is now, its record along where it still has records", () => {
     assert.equal(migrateLegacyHref("/operate?module=live&record=route-1"), "/route-studio?module=routes&record=route-1")
     assert.equal(migrateLegacyHref("/?module=live"), "/route-studio?module=routes")
-    assert.equal(migrateLegacyHref("/operate?module=driver-app&record=route-1"), "/driver")
-    assert.equal(migrateLegacyHref("/?module=driver-app"), "/driver")
+    assert.equal(migrateLegacyHref("/operate?module=driver-app&record=route-1"), "/operate")
+    assert.equal(migrateLegacyHref("/?module=driver-app"), "/operate")
     assert.equal(migrateLegacyHref("/route-studio?module=history&record=pickup-1"), "/route-studio?module=pickups")
     assert.equal(migrateLegacyHref("/customers?module=inbox"), "/customers")
     assert.equal(migrateLegacyHref("/plan?module=areas&record=area-1"), "/settings?pane=areas&record=area-1")

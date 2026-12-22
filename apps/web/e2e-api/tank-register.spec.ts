@@ -1,8 +1,9 @@
 import type { APIRequestContext } from "@playwright/test"
 
-import { dayIn, dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { expect, freshContext, signIn, test } from "./fixtures"
+import { dayIn, dispatchedRouteFor } from "./dispatched-route"
+import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
+import { uniqueName } from "./env"
+import { expect, test } from "./fixtures"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // Septic-tank emptying on the API (M11 of #293). The office's run: a house of
@@ -108,29 +109,17 @@ test("a driver's stop at a tank names the tank, and the litres recorded there ar
     standing[0] ??
     (await made<Tank>(api, "/tank-installations", { propertyId: first.propertyId, containerId: first.containerId, kind: "septic-tank", volumeLitres: 3000, outlet: "soakaway", emptyingIntervalMonths: 12, validFrom: route.serviceDate }))
 
-  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
   try {
-    const page = await context.newPage()
-    await signIn(page, SEEDED_DRIVER.email, E2E.loginPassword)
-    await expect(page).toHaveURL(/\/driver$/)
-    const card = page.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await card.getByRole("link", { name: "Open route" }).click()
-
-    const stop = page.getByRole("article", { name: "Stop 1", exact: true })
-    await expect(stop.getByRole("note", { name: "Tank" })).toHaveText("Septic tank · 3,000 L · outlet to a soakaway")
-    await stop.getByRole("button", { name: "Volume" }).click()
-    const dialog = page.getByRole("dialog")
-    await dialog.getByLabel("Litres pumped").fill("2800")
-    await dialog.getByRole("button", { name: "Record volume" }).click()
-    await expect(dialog).toBeHidden()
+    await asSeededDriver(browser, async (door) => {
+      const shown = (await driverRoute(door, route.id)).pickups.find((pickup) => pickup.id === first.id)
+      expect(shown?.tank).toEqual({ kind: "septic-tank", volumeLitres: 3000, outlet: "soakaway" })
+      await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId }], ["record-volume", { pickupId: first.id, volumeLitres: 2800 }]])
+    })
 
     await expect
       .poll(async () => (await listAll<Receipt>(api, `/routes/${route.id}/commands`)).filter((receipt) => receipt.kind === "record-volume" && receipt.pickupId === first.id).map((receipt) => [receipt.outcome, receipt.body.volumeLitres]), { timeout: 30_000 })
       .toEqual([["applied", 2800]])
   } finally {
-    await context.close()
     await api.post(`/routes/${route.id}/cancel`, { data: { reasonCode: "other", reason: "Tank scenario done" } })
     // The seed's routes plan the container as before: the tank ends the day after.
     await api.patch(`/tank-installations/${tank.id}`, { data: { validTo: daysAfter(tank.validFrom, 1) } })

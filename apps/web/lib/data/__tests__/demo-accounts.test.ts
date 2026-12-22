@@ -11,7 +11,7 @@ const homeOf = (id: string) => DEMO_ACCOUNTS.find((account) => account.id === id
 
 describe("the demo accounts' homes", () => {
   test("the operator lands on operations and the provider's manager on its workspace, as on the Pilot", () => {
-    assert.equal(homeOf("olivia-larsen"), landingOf({ driver: null, serviceProvider: null }))
-    assert.equal(homeOf("lars-mikkelsen"), landingOf({ driver: null, serviceProvider: { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" } }))
+    assert.equal(homeOf("olivia-larsen"), landingOf({ serviceProvider: null }))
+    assert.equal(homeOf("lars-mikkelsen"), landingOf({ serviceProvider: { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" } }))
   })
 })

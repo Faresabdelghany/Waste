@@ -1,8 +1,9 @@
 import type { APIRequestContext } from "@playwright/test"
 
 import { dayIn, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { accessTokenOf, apiAs, chainLanded, expect, freshContext, problemOf, signIn, test } from "./fixtures"
+import { seededDriverDoor } from "./driver-door"
+import { uniqueName } from "./env"
+import { chainLanded, expect, problemOf, test } from "./fixtures"
 import { answerOf, openRoute, pick, routeCommand, toasts } from "./routes-support"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
@@ -102,24 +103,15 @@ test("a place's bulky days come from its area's schedule; a booking takes the da
   const dispatched = await api.post(`/routes/${route.id}/dispatch`)
   expect(dispatched.status(), await dispatched.text()).toBe(200)
 
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const token = await accessTokenOf(context)
-    if (token === null) throw new Error("the driver's browser holds no API session")
-    const asDriver = await apiAs(token)
-    try {
-      const read = await asDriver.get(`/driver/routes/${route.id}`)
-      expect(read.status(), await read.text()).toBe(200)
-      const pickups = ((await read.json()) as { pickups: DriverStop[] }).pickups
-      const card = pickups.find((pickup) => pickup.id === stop.id)
-      expect(card).toMatchObject({ service: "bulky", containerId: null, propertyId: property.id, bulkyBookingId: booking.id, bulkyItems: body.items })
-    } finally {
-      await asDriver.dispose()
-    }
+    const read = await asDriver.get(`/driver/routes/${route.id}`)
+    expect(read.status(), await read.text()).toBe(200)
+    const pickups = ((await read.json()) as { pickups: DriverStop[] }).pickups
+    const card = pickups.find((pickup) => pickup.id === stop.id)
+    expect(card).toMatchObject({ service: "bulky", containerId: null, propertyId: property.id, bulkyBookingId: booking.id, bulkyItems: body.items })
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
 })
 

@@ -10,9 +10,9 @@
 import type { Locator, Page } from "@playwright/test"
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E } from "./env"
-import { accessTokenOf, apiAs, expect, freshContext, signIn, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { seededDriverDoor } from "./driver-door"
+import { expect, test } from "./fixtures"
 import { answerOf, pick, toasts } from "./routes-support"
 import { listAll } from "./tester"
 
@@ -81,24 +81,17 @@ test("a stop's fill estimate: the driver records how full the container was, and
   const { route } = await dispatchedRouteFor(api)
   const vehicleId = route.planned.vehicleId ?? fail(`${route.label} has no vehicle`)
   const stop = route.pickups[0] ?? fail(`${route.label} has no stop`)
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const asDriver = await apiAs((await accessTokenOf(context)) ?? fail("the driver's browser holds no API session"))
-    try {
-      const started = new Date().toISOString()
-      const envelope = (kind: string, body: unknown, occurredAt: string) => ({ id: commandId(), kind, routeId: route.id, occurredAt, deviceId: "e2e-inspections", body })
-      const sent = await asDriver.post("/driver/commands", {
-        data: { commands: [envelope("start-route", { vehicleId }, started), envelope("record-fill", { pickupId: stop.id, fill: "overflowing" }, new Date(Date.parse(started) + 1_000).toISOString())] },
-      })
-      expect(sent.status()).toBe(200)
-      expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied"])
-    } finally {
-      await asDriver.dispose()
-    }
+    const started = new Date().toISOString()
+    const envelope = (kind: string, body: unknown, occurredAt: string) => ({ id: commandId(), kind, routeId: route.id, occurredAt, deviceId: "e2e-inspections", body })
+    const sent = await asDriver.post("/driver/commands", {
+      data: { commands: [envelope("start-route", { vehicleId }, started), envelope("record-fill", { pickupId: stop.id, fill: "overflowing" }, new Date(Date.parse(started) + 1_000).toISOString())] },
+    })
+    expect(sent.status()).toBe(200)
+    expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied"])
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
   try {
     await page.goto(`/route-studio?module=pickups&record=pickup-${stop.id}`)

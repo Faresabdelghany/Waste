@@ -44,7 +44,6 @@ The office works in role- and domain-oriented workspaces, each rendered through 
 
 Restricted and public surfaces sit alongside the office's workspaces:
 
-- `/driver` — the Driver App
 - `/portal` — customer portal
 - `/service-provider-workspace` — external service provider workspace
 - `/p/<slug>/…` — public pages that need no sign-in: the collection calendar and the drop-off points

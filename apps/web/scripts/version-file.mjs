@@ -1,6 +1,6 @@
 // Which commit this web build is (#791), as a static file: public/version.json,
-// `{"commit": "<40 hex digits>" | null}`, from the same
-// `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` lib/driver/app-version.ts bakes in. The
+// `{"commit": "<40 hex digits>" | null}`, from the
+// `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` Vercel sets for the build. The
 // Pilot drift check (.github/workflows/pilot-drift.yml, apps/pilot/src/drift.ts)
 // reads it beside the API's `build.commit` on /healthz. A static file and not
 // a route, so the deployment traces nothing for it (#788). The `build` script

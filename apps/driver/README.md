@@ -1,6 +1,6 @@
 # The native Driver App
 
-The Driver App for Android and iOS (ADR-0014): the same driver door, commands and screens as the web's `/driver`, on a phone's own storage, camera and location service. `CLAUDE.md` beside this file is the map of the code; this is how to run, build and ship it.
+The Driver App for Android and iOS (ADR-0014): over the API's driver door, on a phone's own storage, camera and location service. `CLAUDE.md` beside this file is the map of the code; this is how to run, build and ship it.
 
 ## What it needs
 

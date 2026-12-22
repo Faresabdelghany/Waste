@@ -23,3 +23,11 @@ The app records a Route's positions with the screen off. #344 decided that posit
 - A build, a store listing and a release train exist beside the web's. A driver's phone runs the version it installed, so the door must keep answering commands of builds still in the field: a command body is changed additively.
 - Android's foreground-service-location declaration and iOS's background-location review are obligations of each store submission, in the words the app shows the driver.
 - iOS is built on a Mac with Xcode or on EAS; the repository's CI builds neither platform's binary yet.
+
+## Amendment, 2026-12-22: the web's Driver App is removed
+
+The web's Driver App does not stay. Each screen had to be built twice, and the redesign of the app would have been built twice too. `apps/driver` is the only Driver App. The web has no page for a driver and opens no session for an account that could only drive; `/login` sends them to the phone app, which signs in with the same account. The driver door, its commands and `@waste/driver-app` are unchanged.
+
+- A phone that cannot install the app has no way to drive a Route, and the office no longer has a page that shows what a driver sees.
+- Actions a phone had queued in the web's Driver App and not sent are not sent any more: every driver opens it with a connection, until nothing waits, before the release that removes it.
+- `apps/web/public/driver-sw.js` stays as a worker that removes itself, for phones that still run the old one.

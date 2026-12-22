@@ -1,6 +1,6 @@
 // What ties the phone's session to the Driver App's controller (ADR-0014),
 // apart from React: the web's provider does this in effects over the office's
-// session store (apps/web/components/waste/driver/driver-app-provider.tsx);
+// session store;
 // a phone has one app and one session, so it is said once, here, and tested
 // without a screen.
 //

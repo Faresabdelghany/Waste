@@ -1,5 +1,5 @@
-// The Driver App's photos and signatures (O1 of #290), as the web's
-// (apps/web/components/waste/driver/driver-proof-dialogs.tsx): the photo
+// The Driver App's photos and signatures (O1 of #290), as the web's:
+// the photo
 // field an exception's form carries — the system's camera, the picture drawn
 // to fit and shown before it is sent (device/photo-tools.ts) — a photo of a
 // stop on its own where the deployment turns it on, and the signature pad,
