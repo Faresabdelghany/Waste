@@ -28,7 +28,7 @@ appId: ${APP_ID}
 - assertVisible: "How full was stop 1.*"
 - tapOn: "Three quarters full"
 - extendedWaitUntil: { visible: "Three quarters full", timeout: 30000 }
-- tapOn: "Complete stop 1"
+- tapOn: { text: "Complete stop 1", waitToSettleTimeoutMs: 500 }
 - assertVisible: "Stop 1 completed"
 
 # Stop 2: failed, which sends stop 1 first.

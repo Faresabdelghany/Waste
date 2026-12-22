@@ -44,11 +44,12 @@ appId: ${APP_ID}
 - tapOn: "Save note"
 - extendedWaitUntil: { notVisible: "What should the office know?", timeout: 30000 }
 - tapOn: "Close"
-- tapOn: "Complete"
-- tapOn: "Undo, stop 1 opens again"
+# The moving map can keep Maestro waiting for a still screen past the Undo's five seconds.
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
+- tapOn: { text: "Undo, stop 1 opens again", waitToSettleTimeoutMs: 200, retryTapIfNoChange: false }
 - assertVisible: "Stop 1 of .*"
 - extendedWaitUntil: { notVisible: { id: "undo-shield" }, timeout: 5000 }
-- tapOn: "Complete"
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
 - assertVisible: "Stop 1 completed"
 - assertVisible: "Stop 2 of .*"
 

@@ -11,7 +11,7 @@ appId: ${APP_ID}
 - tapOn: "All stops"
 - tapOn: "4\\. .*"
 - assertVisible: "Stop 4 of .*"
-- tapOn: "Complete"
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
 - assertVisible: "Stop 4 completed"
 # The five seconds are up: the card is back over the main button.
 - extendedWaitUntil: { visible: "2 actions saved on this phone", timeout: 15000 }
