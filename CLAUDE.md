@@ -14,13 +14,13 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 
 The target backend is described in `docs/architecture/backend-architecture.md`, decisions are in `docs/adr/`, and the glossary is `CONTEXT.md`. The target is ahead of the code: PowerSync, Valhalla and the PyVRP sidecar it draws are not in this repository. What is built is the Pilot (ADR-0008, ADR-0009), where roads come through `@waste/routing` and the Driver App is two surfaces over one controller (ADR-0014): a page of `apps/web`, and `apps/driver`.
 
-This file, and the `CLAUDE.md` in `apps/web`, `apps/site`, `apps/api`, `apps/worker` and `packages/db`, is a **map**: where things live, how to run them, and the rules you would get wrong from reading the code alone. The nested files load when you read files in their directory. Each line costs context in every session, so add a rule only when it would otherwise be rediscovered the hard way. Leave behaviour, counts and history to the code, its tests and `git log`.
+This file, and the `CLAUDE.md` in `apps/web`, `apps/site`, `apps/api`, `apps/worker`, `apps/driver` and `packages/db`, is a **map**: where things live, how to run them, and the rules you would get wrong from reading the code alone. The nested files load when you read files in their directory. Each line costs context in every session, so add a rule only when it would otherwise be rediscovered the hard way. Leave behaviour, counts and history to the code, its tests and `git log`.
 
 ## How the apps meet
 
 - The web runs in two modes. Without `NEXT_PUBLIC_WASTE_API_URL` it is the fixture prototype with no sign-in, which is how local development and `pnpm test:e2e` run. With it, a person signs in through Supabase Auth and the modules in `SERVER_MODULES` (`apps/web/lib/api/records/modules.ts`) read the API, through the `/waste-api` proxy on the web's own origin.
 - The tenant is the Company. A token names it, the API's guard opens each request's transaction under it as `wms_api`, and every statement is fenced by company, with RLS behind it, and by the caller's Projects. Migrations run as the owner, `wms_worker` reads across companies for the worker's sweeps, and `wms_public` reads for the public door.
-- The API has three doors: the office's routes, each under a grant; the driver door (`/driver/*`), whose commands carry an id minted on the device and are idempotent (ADR-0004); and the public door (`/public/:slug/…`, ADR-0010), which takes no token.
+- The API has four doors: the office's routes, each under a grant; the driver door (`/driver/*`), whose commands carry an id minted on the device and are idempotent (ADR-0004); the portal door (`/portal/*`, ADR-0013), for a Customer's Portal Account; and the public door (`/public/:slug/…`, ADR-0010), which takes no token.
 - The API runs no pg-boss. It sends a job inside the request's transaction through `@waste/db/jobs`, and news for another context goes into the outbox, which the worker relays to each consumer's queue.
 
 ## Commands
