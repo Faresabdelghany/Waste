@@ -3,8 +3,7 @@
 # with the office in both directions, and the end with stops still to do.
 appId: ${APP_ID}
 ---
-# To the top of the page: the route's card says what became of a tap above its buttons.
-- scrollUntilVisible: { element: "Sign out", direction: UP, timeout: 90000, speed: 80 }
+- tapOn: "Route options"
 - tapOn: "Report a problem"
 - assertVisible: "Report a problem on the route"
 - tapOn: "Reason"
@@ -15,6 +14,7 @@ appId: ${APP_ID}
 - extendedWaitUntil: { visible: "Problem reported to the office.", timeout: 30000 }
 
 # Weighed in and out: the net is the bridge's sum, not the driver's.
+- tapOn: "Route options"
 - tapOn: "Record unload"
 - assertVisible: "Record an unload"
 - tapOn: "Pick the station"
@@ -32,6 +32,7 @@ appId: ${APP_ID}
 - extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
 
 # Refused at the station.
+- tapOn: "Route options"
 - tapOn: "Record unload"
 - assertVisible: "Record an unload"
 - tapOn: "Pick the station"
@@ -50,7 +51,7 @@ appId: ${APP_ID}
 - extendedWaitUntil: { notVisible: "Record an unload", timeout: 30000 }
 
 # The office wrote before this flow began; the driver answers.
-- scrollUntilVisible: { element: "Message to the office", direction: DOWN, timeout: 90000, speed: 80 }
+- tapOn: "Messages with the office, 1 new"
 - assertVisible: "${OFFICE_MESSAGE}"
 - tapOn: "Message to the office"
 - inputText: "Will do. Running 20 minutes late."
@@ -58,7 +59,9 @@ appId: ${APP_ID}
 - extendedWaitUntil: { visible: "Will do. Running 20 minutes late.", timeout: 30000 }
 
 # The end, with stops still to do: declined once, then meant.
-- scrollUntilVisible: { element: "End route", direction: UP, timeout: 90000, speed: 80 }
+- tapOn: "Close"
+- assertVisible: "Messages with the office"
+- tapOn: "Route options"
 - tapOn: "End route"
 - assertVisible: "End this route?"
 - assertVisible: ".* stops not done will be marked skipped"
@@ -66,4 +69,6 @@ appId: ${APP_ID}
 - assertNotVisible: "End this route?"
 - tapOn: "End route"
 - tapOn: { text: "End route", rightOf: "Not yet" }
-- extendedWaitUntil: { visible: "Completed", timeout: 30000 }
+- extendedWaitUntil: { visible: "Route ended", timeout: 30000 }
+# It says so from the press; the office reads the end once it is sent.
+- extendedWaitUntil: { notVisible: "The end is saved on this phone.*", timeout: 30000 }

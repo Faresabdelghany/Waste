@@ -12,7 +12,7 @@ import { driverMe, FRACTION_ID, pickup, routeDetail, STATION_ID } from "@waste/d
 import { dataUrlOf } from "../../device/base64"
 import { CAMERA_REFUSED, takePhoto } from "../../device/photo-tools"
 import { Button, Select } from "../../ui/kit"
-import { EndRouteDialog, FillDialog, NativeSelect, NoteDialog, ReasonDialog, UnloadDialog, VolumeDialog, WEIGHT_MAX_KG, WeightDialog } from "../driver-dialogs"
+import { EndRouteDialog, FillDialog, NativeSelect, NotDoneDialog, NoteDialog, ProblemDialog, UnloadDialog, VolumeDialog, WEIGHT_MAX_KG, WeightDialog } from "../driver-dialogs"
 
 jest.mock("../../device/photo-tools", () => ({ takePhoto: jest.fn(), CAMERA_REFUSED: "The camera is not allowed for this app. Allow it in the phone's settings to take a photo." }))
 
@@ -48,57 +48,32 @@ const choose = async (field: string, option: string) => {
 }
 const typed = (label: string) => screen.getByLabelText(label).props.value as string
 
-describe("ReasonDialog", () => {
-  const reasonDialog = (overrides: Partial<Parameters<typeof ReasonDialog>[0]> = {}) => {
+describe("ProblemDialog", () => {
+  const problemDialog = (overrides: Partial<Parameters<typeof ProblemDialog>[0]> = {}) => {
     const confirmed = jest.fn()
     const changed = jest.fn()
     const ui = (
       <Host
         changed={changed}
-        dialog={(open, onOpenChange) => <ReasonDialog open={open} onOpenChange={onOpenChange} title="Skip stop 2" description="Strandvejen 2" confirm="Skip stop" noteRequired={false} takesPhoto={false} onConfirm={confirmed} {...overrides} />}
+        dialog={(open, onOpenChange) => <ProblemDialog open={open} onOpenChange={onOpenChange} title="Report a problem at stop 2" description="Strandvejen 2" takesPhoto={false} onConfirm={confirmed} {...overrides} />}
       />
     )
     return { confirmed, changed, ui }
   }
 
-  test("shows its title, the first reason and an optional note, and confirms the reason alone", async () => {
-    const { confirmed, changed, ui } = reasonDialog()
+  test("offers the six reasons in the driver's words, the first picked, and no photo where none is read", async () => {
+    const { ui } = problemDialog()
     await render(ui)
-    expect(screen.getByRole("header", { name: "Skip stop 2" })).toBeOnTheScreen()
     expect(screen.getByText("Strandvejen 2")).toBeOnTheScreen()
     expect(button("Reason")).toHaveAccessibilityValue({ text: "Inaccessible" })
-    expect(screen.getByLabelText("Note (optional)")).toBeOnTheScreen()
-    expect(screen.queryByText("Photo (optional)")).toBeNull()
     expect(screen.queryByRole("button", { name: "Take photo" })).toBeNull()
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("inaccessible", undefined, null)
-    expect(changed).toHaveBeenCalledWith(false)
-    expect(screen.queryByRole("header", { name: "Skip stop 2" })).toBeNull()
-  })
-
-  test("offers the six reasons in the driver's words and sends the one picked, with the note trimmed", async () => {
-    const { confirmed, ui } = reasonDialog()
-    await render(ui)
     await press("Reason")
     expect(screen.getAllByRole("radio").map((option) => option.props.accessibilityLabel)).toEqual(["Inaccessible", "Contamination", "Not presented", "Over capacity", "Safety", "Other"])
-    await fireEvent.press(screen.getByRole("radio", { name: "Over capacity" }))
-    await type("Note (optional)", "  Two bags beside the bin  ")
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("capacity", "Two bags beside the bin", null)
-  })
-
-  test("a note left blank is sent as none", async () => {
-    const { confirmed, ui } = reasonDialog()
-    await render(ui)
-    await type("Note (optional)", "   ")
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("inaccessible", undefined, null)
   })
 
   test("a problem asks what happened, and holds its confirm until it is said", async () => {
-    const { confirmed, changed, ui } = reasonDialog({ title: "Report a problem", description: undefined, confirm: "Report problem", noteRequired: true })
+    const { confirmed, changed, ui } = problemDialog()
     await render(ui)
-    expect(screen.queryByLabelText("Note (optional)")).toBeNull()
     expect(button("Report problem")).toBeDisabled()
     await type("What happened", "   ")
     expect(button("Report problem")).toBeDisabled()
@@ -113,86 +88,124 @@ describe("ReasonDialog", () => {
   })
 
   test("takes a photo, shows it, and sends it with the reason", async () => {
-    const { confirmed, ui } = reasonDialog({ takesPhoto: true })
+    const { confirmed, ui } = problemDialog({ takesPhoto: true })
     camera.mockResolvedValueOnce(PHOTO)
     await render(ui)
+    await type("What happened", "Gate locked")
     expect(screen.getByText("Photo (optional)")).toBeOnTheScreen()
     await press("Take photo")
     expect(camera).toHaveBeenCalledTimes(1)
     expect(screen.getByLabelText("The photo to send")).toHaveProp("source", { uri: dataUrlOf(PHOTO) })
     expect(screen.queryByRole("button", { name: "Take photo" })).toBeNull()
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("inaccessible", undefined, PHOTO)
+    await press("Report problem")
+    expect(confirmed).toHaveBeenCalledWith("inaccessible", "Gate locked", PHOTO)
   })
 
   test("Remove photo takes the photo away, and the form goes without one", async () => {
-    const { confirmed, ui } = reasonDialog({ takesPhoto: true })
+    const { confirmed, ui } = problemDialog({ takesPhoto: true })
     camera.mockResolvedValueOnce(PHOTO)
     await render(ui)
+    await type("What happened", "Gate locked")
     await press("Take photo")
     await press("Remove photo")
     expect(screen.queryByLabelText("The photo to send")).toBeNull()
     expect(button("Take photo")).toBeEnabled()
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("inaccessible", undefined, null)
+    await press("Report problem")
+    expect(confirmed).toHaveBeenCalledWith("inaccessible", "Gate locked", null)
   })
 
   test("while the photo is prepared the form waits, and a camera closed with none taken leaves no photo", async () => {
-    const { confirmed, ui } = reasonDialog({ takesPhoto: true })
+    const { confirmed, ui } = problemDialog({ takesPhoto: true })
     let answer: (photo: ProofBytes | null) => void = () => undefined
     camera.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
     await render(ui)
+    await type("What happened", "Gate locked")
     await press("Take photo")
     expect(screen.getByText("Preparing the photo…")).toBeOnTheScreen()
     expect(button("Take photo")).toBeDisabled()
-    expect(button("Skip stop")).toBeDisabled()
-    await press("Skip stop")
+    expect(button("Report problem")).toBeDisabled()
+    await press("Report problem")
     expect(confirmed).not.toHaveBeenCalled()
     await act(async () => answer(null))
     expect(screen.queryByText("Preparing the photo…")).toBeNull()
     expect(screen.queryByLabelText("The photo to send")).toBeNull()
     expect(screen.queryByRole("alert")).toBeNull()
-    expect(button("Skip stop")).toBeEnabled()
+    expect(button("Report problem")).toBeEnabled()
   })
 
   test("a camera the phone refuses is told in the camera's sentence, and the form still goes", async () => {
-    const { confirmed, ui } = reasonDialog({ takesPhoto: true })
+    const { confirmed, ui } = problemDialog({ takesPhoto: true })
     camera.mockRejectedValueOnce(new Error(CAMERA_REFUSED))
     await render(ui)
+    await type("What happened", "Gate locked")
     await press("Take photo")
     expect(screen.getByRole("alert")).toHaveTextContent(CAMERA_REFUSED)
     camera.mockResolvedValueOnce(PHOTO)
     await press("Take photo")
     expect(screen.queryByRole("alert")).toBeNull()
-    await press("Skip stop")
-    expect(confirmed).toHaveBeenCalledWith("inaccessible", undefined, PHOTO)
+    await press("Report problem")
+    expect(confirmed).toHaveBeenCalledWith("inaccessible", "Gate locked", PHOTO)
   })
 
   test("a failure that is no sentence is told as an unreadable photo", async () => {
-    const { ui } = reasonDialog({ takesPhoto: true })
+    const { ui } = problemDialog({ takesPhoto: true })
     camera.mockRejectedValueOnce("no picture")
     await render(ui)
+    await type("What happened", "Gate locked")
     await press("Take photo")
     expect(screen.getByRole("alert")).toHaveTextContent("This photo could not be read; take another")
   })
 
   test("Cancel closes the form and the next opening starts afresh", async () => {
-    const { confirmed, changed, ui } = reasonDialog({ takesPhoto: true })
+    const { confirmed, changed, ui } = problemDialog({ takesPhoto: true })
     camera.mockResolvedValueOnce(PHOTO)
     await render(ui)
     await choose("Reason", "Other")
-    await type("Note (optional)", "Gate locked")
+    await type("What happened", "Gate locked")
     await press("Take photo")
     await press("Cancel")
     expect(changed).toHaveBeenLastCalledWith(false)
-    expect(screen.queryByRole("header", { name: "Skip stop 2" })).toBeNull()
+    expect(screen.queryByRole("header", { name: "Report a problem at stop 2" })).toBeNull()
     await press("Open")
     expect(button("Reason")).toHaveAccessibilityValue({ text: "Inaccessible" })
-    expect(typed("Note (optional)")).toBe("")
+    expect(typed("What happened")).toBe("")
     expect(screen.queryByLabelText("The photo to send")).toBeNull()
     await press("Close")
     expect(changed).toHaveBeenLastCalledWith(false)
     expect(confirmed).not.toHaveBeenCalled()
+  })
+})
+
+describe("NotDoneDialog", () => {
+  const dialog = () => {
+    const confirmed = jest.fn()
+    return { confirmed, ui: <Host changed={jest.fn()} dialog={(open, onOpenChange) => <NotDoneDialog open={open} onOpenChange={onOpenChange} number={2} description="Strandvejen 2" onConfirm={confirmed} />} /> }
+  }
+  const choice = (name: string) => screen.getByRole("radio", { name })
+
+  test("picks nothing for the driver, and waits for Skip or Fail and a reason", async () => {
+    const { confirmed, ui } = dialog()
+    await render(ui)
+    for (const option of screen.getAllByRole("radio")) expect(option).not.toBeChecked()
+    await fireEvent.press(choice("Over capacity"))
+    expect(button("Close stop 2")).toBeDisabled()
+    await fireEvent.press(choice("Skip"))
+    await fireEvent.press(choice("Fail"))
+    expect(choice("Skip")).not.toBeChecked()
+    await type("Note (optional)", "   ")
+    await press("Fail stop 2")
+    expect(confirmed).toHaveBeenCalledWith("fail", "capacity", undefined, null)
+  })
+
+  test("closed and opened again, it starts afresh", async () => {
+    const { ui } = dialog()
+    await render(ui)
+    await fireEvent.press(choice("Skip"))
+    await type("Note (optional)", "Gate locked")
+    await press("Close")
+    await press("Open")
+    expect(choice("Skip")).not.toBeChecked()
+    expect(typed("Note (optional)")).toBe("")
   })
 })
 

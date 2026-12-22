@@ -1,7 +1,7 @@
-// The Driver App's forms (ADR-0014), as the web's are:
-// what a skip, a
-// failure and a problem ask for — one of the driver's six reasons and a note,
-// which a problem requires, and a photo if the driver takes one — a stop's
+// The Driver App's forms (ADR-0014): what a stop that was not done asks for —
+// skipped or failed, neither picked beforehand since only one opens a ticket,
+// and one of the driver's six reasons — what a problem does, with the note it
+// must carry, each with a photo if the driver takes one; a stop's
 // note, its weight, its fill level and its litres, an unload's station,
 // fraction and weights, and the end of a route behind a confirm that counts
 // the stops still to do. Each is a sheet; a picker is the kit's Select, which
@@ -20,11 +20,12 @@ import { PARAGRAPH_MAX } from "@waste/domain/text"
 import { wholeKilograms, type PilotBody, type ProofBytes } from "@waste/driver-app/commands"
 import { plannedStation, routeFraction, unloadStations } from "@waste/driver-app/unload-choices"
 import { FILL_OPTIONS } from "@waste/driver-app/words/fill-levels"
+import { NOT_DONE } from "@waste/driver-app/stop-view"
 import { DRIVER_REASON_LABELS } from "@waste/driver-app/words/route-labels"
 import { litresOf } from "@waste/driver-app/words/tank-words"
 import { REFUSAL_LABELS } from "@waste/driver-app/words/unload-refusals"
 
-import { Button, CheckRow, Field, Notice, Row, Select, Sheet } from "../ui/kit"
+import { Button, CheckRow, Choice, Field, Notice, Row, Select, Sheet, Txt } from "../ui/kit"
 import { space } from "../ui/theme"
 import { PhotoField } from "./proof-dialogs"
 
@@ -33,35 +34,91 @@ export { Select as NativeSelect } from "../ui/kit"
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
-type ReasonProps = {
+type ProblemProps = {
   title: string
   description?: string
-  confirm: string
-  noteRequired: boolean
-  /** Whether the form takes a photo: a stop's exception does, which the stop's details show; the route's own problem does not, since no office surface reads a photo of a route. */
+  /** Whether the form takes a photo: a stop's does, which the stop's details show; the route's own problem does not, since no office surface reads a photo of a route. */
   takesPhoto: boolean
-  onConfirm: (reason: DriverPickupReason, note: string | undefined, photo: ProofBytes | null) => void
+  onConfirm: (reason: DriverPickupReason, note: string, photo: ProofBytes | null) => void
 }
 
 const REASON_OPTIONS = DRIVER_PICKUP_REASONS.map((value) => ({ value, label: DRIVER_REASON_LABELS[value] }))
 
-/** Skip, fail or report a problem: a reason, a note that a problem must carry, and a photo of what the driver found. */
-export function ReasonDialog({ open, onOpenChange, ...form }: DialogProps & ReasonProps) {
-  // Mounted with each opening: a cancelled form, or a photo still being prepared when it closed, leaves nothing for the next.
+export type NotDoneAs = keyof typeof NOT_DONE
+
+/** Closes a stop that was not collected: skipped or failed, why, and a note and a photo of what the driver found. The button waits for both choices and says what they come to. */
+export function NotDoneDialog({ open, onOpenChange, ...form }: DialogProps & NotDoneProps) {
+  // Mounted with each opening, as the problem's is.
   if (!open) return null
-  return <ReasonForm {...form} onClose={() => onOpenChange(false)} />
+  return <NotDoneForm {...form} onClose={() => onOpenChange(false)} />
 }
 
-function ReasonForm({ title, description, confirm, noteRequired, takesPhoto, onConfirm, onClose }: ReasonProps & { onClose: () => void }) {
+type NotDoneProps = { number: number; description: string; onConfirm: (as: NotDoneAs, reason: DriverPickupReason, note: string | undefined, photo: ProofBytes | null) => void }
+
+function NotDoneForm({ number, description, onConfirm, onClose }: NotDoneProps & { onClose: () => void }) {
+  const [as, setAs] = useState<NotDoneAs | null>(null)
+  const [reason, setReason] = useState<DriverPickupReason | null>(null)
+  const [note, setNote] = useState("")
+  const [photo, setPhoto] = useState<ProofBytes | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const chosen = as !== null && reason !== null
+  const submit = () => {
+    if (!chosen || preparing) return
+    const text = note.trim()
+    onConfirm(as, reason, text === "" ? undefined : text, photo)
+    onClose()
+  }
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`Stop ${number} not done`}
+      description={description}
+      footer={
+        <View style={styles.foot}>
+          <Txt variant="small" muted center>
+            {chosen ? NOT_DONE[as].means : "Choose Skip or Fail, and a reason."}
+          </Txt>
+          <Button label={chosen ? `${NOT_DONE[as].title} stop ${number}` : `Close stop ${number}`} size="large" onPress={submit} disabled={!chosen || preparing} />
+        </View>
+      }
+    >
+      <View accessibilityRole="radiogroup" accessibilityLabel="Skip or fail" style={styles.choices}>
+        {(["skip", "fail"] as const).map((value) => (
+          <Choice key={value} label={NOT_DONE[value].title} detail={NOT_DONE[value].detail} selected={as === value} onPress={() => setAs(value)} />
+        ))}
+      </View>
+      <Txt variant="heading" header>
+        Reason
+      </Txt>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Reason" style={styles.choices}>
+        {REASON_OPTIONS.map((option) => (
+          <Choice key={option.value} label={option.label} selected={reason === option.value} onPress={() => setReason(option.value)} />
+        ))}
+      </View>
+      <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={PARAGRAPH_MAX} />
+      <PhotoField photo={photo} onPhoto={setPhoto} onPreparing={setPreparing} />
+    </Sheet>
+  )
+}
+
+/** Report a problem: a reason, a note that a problem must carry, and a photo of what the driver found. */
+export function ProblemDialog({ open, onOpenChange, ...form }: DialogProps & ProblemProps) {
+  // Mounted with each opening: a cancelled form, or a photo still being prepared when it closed, leaves nothing for the next.
+  if (!open) return null
+  return <ProblemForm {...form} onClose={() => onOpenChange(false)} />
+}
+
+function ProblemForm({ title, description, takesPhoto, onConfirm, onClose }: ProblemProps & { onClose: () => void }) {
   const [reason, setReason] = useState<DriverPickupReason>(DRIVER_PICKUP_REASONS[0])
   const [note, setNote] = useState("")
   const [photo, setPhoto] = useState<ProofBytes | null>(null)
   const [preparing, setPreparing] = useState(false)
   const text = note.trim()
-  const unsaid = noteRequired && text === ""
+  const unsaid = text === ""
   const submit = () => {
     if (preparing || unsaid) return
-    onConfirm(reason, text === "" ? undefined : text, photo)
+    onConfirm(reason, text, photo)
     onClose()
   }
   return (
@@ -73,12 +130,12 @@ function ReasonForm({ title, description, confirm, noteRequired, takesPhoto, onC
       footer={
         <>
           <Button label="Cancel" variant="outline" onPress={onClose} />
-          <Button label={confirm} onPress={submit} disabled={preparing || unsaid} />
+          <Button label="Report problem" onPress={submit} disabled={preparing || unsaid} />
         </>
       }
     >
       <Select label="Reason" value={reason} options={REASON_OPTIONS} onChange={setReason} />
-      <Field label={noteRequired ? "What happened" : "Note (optional)"} value={note} onChangeText={setNote} multiline maxLength={PARAGRAPH_MAX} />
+      <Field label="What happened" value={note} onChangeText={setNote} multiline maxLength={PARAGRAPH_MAX} />
       {takesPhoto ? <PhotoField photo={photo} onPhoto={setPhoto} onPreparing={setPreparing} /> : null}
     </Sheet>
   )
@@ -324,6 +381,8 @@ export function VolumeDialog({ open, onOpenChange, title, description, onConfirm
 
 const styles = StyleSheet.create({
   half: { flex: 1 },
+  foot: { flex: 1, gap: space.sm },
+  choices: { gap: space.sm },
   levels: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   level: { flexBasis: "45%", flexGrow: 1 },
 })

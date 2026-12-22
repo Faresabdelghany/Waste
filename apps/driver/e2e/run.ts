@@ -124,13 +124,7 @@ async function officeReadsTheSecond(routeId: string): Promise<void> {
 
   const { proofs } = await office.read<{ proofs: Proof[] }>(`/pickups/${first.id}`)
   const kinds = proofs.map((proof) => proof.kind)
-  // The scan is the arrival: the two codes the door refused left nothing behind.
-  must(kinds.filter((kind) => kind === "arrival").length === 1, `stop 1 holds ${kinds.filter((kind) => kind === "arrival").length} arrivals for one accepted scan`)
-  for (const kind of ["signature", "completion"]) must(kinds.includes(kind), `stop 1 holds no ${kind}: ${kinds.join(", ")}`)
-  const { items: objects } = await office.read<{ items: Array<{ url: string | null }> }>(`/pickups/${first.id}/proof-objects`)
-  must(objects.length === 1 && objects[0]?.url != null, `stop 1 holds ${objects.length} stored object(s), not its one signature`)
-  const drawn = await fetch(objects[0]?.url ?? "")
-  must(drawn.ok && drawn.headers.get("content-type") === "image/png" && (await drawn.arrayBuffer()).byteLength > 500, "the stored signature is not a drawn PNG")
+  for (const kind of ["arrival", "completion"]) must(kinds.filter((candidate) => candidate === kind).length === 1, `stop 1 holds ${kinds.join(", ")}, not one ${kind}`)
 
   const tickets = (await office.read<{ items: Array<{ description: string; links: { pickupId: string | null } }> }>(`/tickets?routeId=${routeId}&limit=50`)).items
   const ticketed = (pickupId: string | null, words: string): boolean => tickets.some((ticket) => (ticket.links.pickupId ?? null) === pickupId && ticket.description.includes(words))
@@ -176,13 +170,10 @@ async function main(): Promise<void> {
     const second = prepare()
     console.log(`\nRoute ${second.label} is dispatched to the driver, ${second.stops} stops`)
     const office = await door(ADMIN)
-    const labels = inOrder(await office.read<OfficeRoute>(`/routes/${second.routeId}`)).map((stop) => stop.containerLabel)
-    const [first, next, third] = labels
-    if (first == null || next == null || third == null) throw new Error("the second route's first three stops are not each a container's")
     const trailer = (await (await door(DRIVER)).read<{ vehicles: Array<{ kind: string; label: string }> }>("/driver/me")).vehicles.find((vehicle) => vehicle.kind === "trailer")
     if (trailer === undefined) throw new Error("the driver's project has no trailer to start a route with")
     await office.write(`/routes/${second.routeId}/messages`, { body: OFFICE_MESSAGE })
-    const more = { ...values, ROUTE_LABEL: second.label, STOP_1: first, STOP_2: next, STOP_3: third, TRAILER: trailer.label, OFFICE_MESSAGE }
+    const more = { ...values, ROUTE_LABEL: second.label, TRAILER: trailer.label, OFFICE_MESSAGE }
     flow("05-proof-and-exceptions.yaml", more)
     flow("06-route-and-office.yaml", more)
     await officeReadsTheSecond(second.routeId)

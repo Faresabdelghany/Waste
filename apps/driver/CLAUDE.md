@@ -6,12 +6,14 @@ The native Driver App (ADR-0014): Expo (SDK 58, expo-router, New Architecture, R
 
 - `src/phone.ts` is the only module that names the native modules and hands them to the rules: the session over the keystore, the controller over the two SQLite stores, the location service, the randomness. `src/wiring.ts` keeps the session and the controller in step (token refresh on a clock, waking, the open session's route watched from every screen, sign-out). `src/session.ts` is the phone's session: the web's rules, no tabs, and a refresh Auth could not answer ends nothing.
 - `src/storage/` — the Command Queue and the display cache as SQLite, behind `Sql` (`sql.ts`), which runs a connection's statements one at a time. `src/device/` — one adapter a native module: positions (`geolocation.ts`, the task in `position-task.ts`), photos, the signature drawn in JavaScript (`signature.ts`, `png.ts`), the keystore.
-- `src/screens/` — one file a screen. `src/ui/kit.tsx` and `theme.ts` are the only parts and colours a screen uses. `src/app/` is expo-router's routes, each a line or two.
+- `src/screens/` — one file a screen. `src/ui/kit.tsx`, `drive.tsx` (the large parts of the route screen) and `theme.ts` are the only parts and colours a screen uses. `src/app/` is expo-router's routes, each a line or two.
 
 ## Rules
 
-- Copy and rules a screen needs live in `@waste/driver-app/route-view` and its neighbours, never in a screen.
-- Nothing is shown that the server has not answered: no local `decide`.
+- Copy and rules a screen needs live in `@waste/driver-app/route-view`, `stop-view` and their neighbours, never in a screen.
+- What the driver presses at a stop shows at once (`withTaps`) and a rejection takes it off again; nothing on the phone judges a press: no local `decide`.
+- Complete is held on the phone for its Undo, since the server never opens a completed stop again. Whatever leaves the app from a screen calls `sendHeld` first, and the provider does when the app goes to the background.
+- A sheet opened from a sheet is drawn inside it: a phone is not asked to raise one modal while another falls, which iOS drops.
 - The contracts are imported as types only; ESLint refuses `zod` and every server-only package here.
 - Hermes has no `crypto` global: ids are minted through `device/random.ts`, handed to the controller as `fill` and `mintDeviceId`.
 - Positions run under the "while using the app" permission alone, as a foreground service on Android and the location background mode on iOS; the app never asks for "all the time", the microphone or the photo library (`app.config.ts` blocks what a library's manifest would add).

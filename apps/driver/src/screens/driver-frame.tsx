@@ -1,5 +1,5 @@
-// The Driver App's frame (#145, ADR-0014): what stands around and in front
-// of both screens, as the web's does. The header names the app and the driver and offers
+// The Driver App's frame (#145, ADR-0014): what stands around the start
+// screen, and in front of both screens until there is a day to show. The header names the app and the driver and offers
 // Change password and Sign out. A login the door does not take shows the
 // door's sentence; a first read that found no server, with nothing kept on
 // the phone, shows only the count of what waits and Retry. Once the start
@@ -28,7 +28,7 @@ export function DriverFrame({ children }: { children: ReactNode }) {
     <Screen>
       <Row justify="space-between" wrap={false}>
         <Row gap={8} wrap={false} style={{ flexShrink: 1 }}>
-          <Truck size={26} color={theme.primary} weight="duotone" />
+          <Truck size={26} color={theme.accentText} weight="duotone" />
           <Stack gap={0} style={{ flexShrink: 1 }}>
             <Txt variant="label" weight="600">
               Driver App
@@ -131,25 +131,34 @@ function DriverBanner() {
           {state.refused}
         </Notice>
       )}
-      <Sheet
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title="Discard waiting actions?"
-        description={`${count === 1 ? "The action waiting on this phone" : `The ${count} actions waiting on this phone`} will never reach the server. This cannot be undone.`}
-        footer={
-          <>
-            <Button label="Keep them" variant="outline" onPress={() => setConfirming(false)} />
-            <Button
-              label="Discard"
-              variant="destructive"
-              onPress={() => {
-                setConfirming(false)
-                void app.discardWaiting()
-              }}
-            />
-          </>
-        }
-      />
+      <DiscardDialog open={confirming} onOpenChange={setConfirming} />
     </>
+  )
+}
+
+/** Empties the queue of what the server refuses whole, behind a confirm: the only way a person does. */
+export function DiscardDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const app = useDriverApp()
+  const count = useDriverAppState().waiting.length
+  return (
+    <Sheet
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title={count === 1 ? "Discard this action?" : `Discard ${count} actions?`}
+      description={`${count === 1 ? "It" : "They"} will never be sent. This cannot be undone.`}
+      footer={
+        <>
+          <Button label="Keep" variant="outline" onPress={() => onOpenChange(false)} />
+          <Button
+            label="Discard"
+            variant="destructive"
+            onPress={() => {
+              onOpenChange(false)
+              void app.discardWaiting()
+            }}
+          />
+        </>
+      }
+    />
   )
 }

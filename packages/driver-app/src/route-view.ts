@@ -7,27 +7,77 @@
 // server will refuse is still offered and its sentence shown when it comes
 // back (no local `decide`, ADR-0004).
 //
-// One reading goes past the last read, and only to offer, never to show: a
-// start waiting in the queue counts as the route underway, so a driver who
-// started out of reach can go on recording stops, which the server then
-// judges in order behind the start.
+// Two readings go past the last read. A start waiting in the queue counts as
+// the route underway, so a driver who started out of reach can go on
+// recording stops, which the server then judges in order behind the start.
+// And what the driver pressed at a stop is shown as pressed (`withTaps`): the
+// stop done, the count up, the next stop at hand, with nothing to wait for. It
+// is the press that is shown, not a judgement of it, and a rejection takes it
+// off again.
 import type { DriverPickup, DriverRouteDetail } from "@waste/contracts/driver-commands"
 import type { FlatPoint } from "@waste/contracts/geojson"
 import type { ActivePlan } from "@waste/contracts/plans"
 import type { Route } from "@waste/contracts/routes"
 import type { Session } from "@waste/contracts/sessions"
-import { extraEmptyings } from "@waste/domain/execution/services"
+import { progressOf } from "@waste/domain/execution/progress"
+import type { FillLevel, PickupReason, PickupStatus } from "@waste/domain/execution/vocabulary"
 import { count } from "@waste/domain/text"
 import { stopsInOrder } from "@waste/domain/execution/routes"
 
-import { itemsSentence, PICKUP_SERVICE_LABELS } from "./words/pickup-services"
 import type { QueueEntry } from "./command-queue"
 import { pickupIdOf, type PilotCommandKind } from "./commands"
 
-const OUTCOMES: readonly PilotCommandKind[] = ["complete-pickup", "skip-pickup", "fail-pickup"]
+/** What each outcome's command leaves a stop as. */
+const OUTCOME_STATUS: Partial<Record<PilotCommandKind, PickupStatus>> = { "complete-pickup": "completed", "skip-pickup": "skipped", "fail-pickup": "failed" }
+
+/** The commands that decide a stop. */
+export const OUTCOMES = Object.keys(OUTCOME_STATUS) as readonly PilotCommandKind[]
 
 export function waitingOn(waiting: readonly QueueEntry[], routeId: string): QueueEntry[] {
   return waiting.filter((entry) => entry.command.routeId === routeId)
+}
+
+/**
+ * A route as the driver has worked it: the server's read with what they
+ * pressed since laid over it, in the order pressed — an outcome on a stop
+ * still to do, an arrival, a fill level — and its count to match. A stop the
+ * read has decided already stands as read.
+ */
+export function withTaps<Read extends Pick<DriverRouteDetail, "id" | "pickups" | "progress">>(route: Read, taps: readonly Pick<QueueEntry, "command">[]): Read {
+  const byStop = new Map<string, Pick<QueueEntry, "command">["command"][]>()
+  for (const { command } of taps) {
+    const pickupId = pickupIdOf(command)
+    if (command.routeId === route.id && pickupId !== null) byStop.set(pickupId, [...(byStop.get(pickupId) ?? []), command])
+  }
+  if (byStop.size === 0) return route
+  const pickups = route.pickups.map((read) =>
+    (byStop.get(read.id) ?? []).reduce((stop, { kind, occurredAt, body }): DriverPickup => {
+      if (kind === "record-fill") return { ...stop, fill: (body as { fill: FillLevel }).fill }
+      if (stop.status !== "planned") return stop
+      if (kind === "arrive") return { ...stop, arrivedAt: stop.arrivedAt ?? occurredAt }
+      const status = OUTCOME_STATUS[kind]
+      return status === undefined ? stop : { ...stop, status, reason: (body as { reason?: PickupReason }).reason ?? null, outcomeAt: occurredAt }
+    }, read),
+  )
+  const counts = { ...route.progress }
+  for (const [index, stop] of pickups.entries()) {
+    if (stop.status === route.pickups[index].status) continue
+    counts.planned -= 1
+    counts[stop.status] += 1
+  }
+  return { ...route, pickups, progress: progressOf(counts) }
+}
+
+/** A route's count in the start screen's list, which carries no stops, with the outcomes that wait to be sent counted as made. */
+export function progressWithTaps(route: Pick<Route, "id" | "progress">, waiting: readonly QueueEntry[]): Route["progress"] {
+  const counts = { ...route.progress }
+  for (const { command } of waitingOn(waiting, route.id)) {
+    const status = OUTCOME_STATUS[command.kind]
+    if (status === undefined || counts.planned === 0) continue
+    counts.planned -= 1
+    counts[status] += 1
+  }
+  return progressOf(counts)
 }
 
 const waits = (waiting: readonly QueueEntry[], routeId: string, kinds: readonly PilotCommandKind[]): boolean => waitingOn(waiting, routeId).some((entry) => kinds.includes(entry.command.kind))
@@ -61,31 +111,6 @@ export function stopCollects(stop: Pick<DriverPickup, "containerLabel" | "wasteF
 /** The fill estimate's question (M23 of #293): the stop by its number, beneath it what the stop collects, its container named once. */
 export function fillQuestion(stop: Pick<DriverPickup, "containerLabel" | "wasteFractionName">, number: number): { title: string; description: string } {
   return { title: `How full was stop ${number}?`, description: stopCollects(stop) }
-}
-
-/** What an office emptying of a container generation's plan empties on the route as well is: a second visit the office asked for. */
-export const EXTRA_EMPTYING = "Extra emptying"
-
-/**
- * What each of a route's stops is for, beside its status, where it is more
- * than its collection (O3 of #290): a work order by its service — a swap with
- * the container the driver brings, by its label (O3b), a bulky collection
- * with the items the driver takes away (O11) — an extra emptying by
- * the domain's one rule (`extraEmptyings`), read once for the route; a
- * collection is not in the map. A stop read from an API before the service is
- * a collection.
- */
-export function stopServices(stops: readonly DriverPickup[]): ReadonlyMap<string, string> {
-  const extra = extraEmptyings(stops)
-  const labels = new Map<string, string>()
-  for (const stop of stops) {
-    const service = stop.service ?? "empty"
-    if (service === "swap" && stop.replacementContainerLabel != null) labels.set(stop.id, `${PICKUP_SERVICE_LABELS.swap} for ${stop.replacementContainerLabel}`)
-    else if (service === "bulky" && (stop.bulkyItems?.length ?? 0) > 0) labels.set(stop.id, `${PICKUP_SERVICE_LABELS.bulky}: ${itemsSentence(stop.bulkyItems)}`)
-    else if (service !== "empty") labels.set(stop.id, PICKUP_SERVICE_LABELS[service])
-    else if (extra.has(stop.id)) labels.set(stop.id, EXTRA_EMPTYING)
-  }
-  return labels
 }
 
 /** A point as Maps reads it: latitude, then longitude. */
@@ -127,10 +152,10 @@ export function routeMapsHref(route: Pick<DriverRouteDetail, "id" | "pickups">, 
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(destination)}${waypoints.length > 0 ? `&waypoints=${encodeURIComponent(waypoints.join("|"))}` : ""}`
 }
 
-const underway = (route: Pick<Route, "id" | "status">, waiting: readonly QueueEntry[]): boolean => route.status === "active" || (route.status === "ready" && waits(waiting, route.id, ["start-route"]))
+export const underway = (route: Pick<Route, "id" | "status">, waiting: readonly QueueEntry[]): boolean => route.status === "active" || (route.status === "ready" && waits(waiting, route.id, ["start-route"]))
 
 export type StopActions = {
-  /** One of the stop's commands waits: the stop shows "Sending" and offers nothing more. */
+  /** The stop's outcome waits to be sent: it says so and offers nothing more. What only adds to its record — a weight, an arrival — holds nothing back. */
   sending: boolean
   /** "Arrived", once, on a stop still to do: the door keeps the first arrival's instant and only adds a proof for another. */
   arrive: boolean
@@ -141,9 +166,11 @@ export type StopActions = {
 }
 
 export function stopActions(route: Pick<Route, "id" | "status">, stop: Pick<DriverPickup, "id" | "status" | "arrivedAt">, waiting: readonly QueueEntry[]): StopActions {
-  const sending = waitingOn(waiting, route.id).some((entry) => pickupIdOf(entry.command) === stop.id)
+  const own = waitingOn(waiting, route.id).filter((entry) => pickupIdOf(entry.command) === stop.id)
+  const sending = own.some((entry) => OUTCOMES.includes(entry.command.kind))
   const open = underway(route, waiting) && !waits(waiting, route.id, ["end-route"]) && !sending
-  return { sending, arrive: open && stop.status === "planned" && stop.arrivedAt === null, outcome: open && stop.status === "planned", report: open }
+  const arrived = stop.arrivedAt !== null || own.some((entry) => entry.command.kind === "arrive")
+  return { sending, arrive: open && stop.status === "planned" && !arrived, outcome: open && stop.status === "planned", report: open }
 }
 
 export type RouteActions = {
@@ -206,12 +233,18 @@ export function routesInDayOrder<Item extends Pick<Route, "operatingDate" | "pla
   return [...routes].sort((a, b) => a.operatingDate.localeCompare(b.operatingDate) || (a.plannedStartTime ?? "").localeCompare(b.plannedStartTime ?? "") || a.number - b.number)
 }
 
-/** A tap whose answer changes nothing the screen shows — a problem reported, an unload recorded — so the screen confirms it by its command's id. */
-export type ConfirmedTap = { commandId: string; kind: "report-problem" | "record-unload" }
+/** A tap whose answer changes nothing the screen shows — a problem reported, an unload recorded, what adds to a stop's record — so the screen confirms it by its command's id. */
+export type ConfirmedTap = { commandId: string; kind: "report-problem" | "record-unload" | "add-weight" | "add-note" | "add-photo" | "record-volume" }
+
+const SENT_LATER = "It is sent as soon as the server answers."
 
 const CONFIRMED: Record<ConfirmedTap["kind"], { waiting: string; done: string }> = {
   "report-problem": { waiting: "Problem saved on this phone. It goes to the office as soon as the server answers.", done: "Problem reported to the office." },
   "record-unload": { waiting: "Unload saved on this phone. It is recorded as soon as the server answers.", done: "Unload recorded." },
+  "add-weight": { waiting: `Weight saved on this phone. ${SENT_LATER}`, done: "Weight recorded." },
+  "add-note": { waiting: `Note saved on this phone. ${SENT_LATER}`, done: "Note added." },
+  "add-photo": { waiting: `Photo saved on this phone. ${SENT_LATER}`, done: "Photo added." },
+  "record-volume": { waiting: `Volume saved on this phone. ${SENT_LATER}`, done: "Volume recorded." },
 }
 
 /**

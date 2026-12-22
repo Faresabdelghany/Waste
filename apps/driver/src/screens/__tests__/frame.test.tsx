@@ -70,8 +70,8 @@ describe("the Driver App's frame", () => {
     expect(screen.getByText("The batch is not one this door takes")).toBeOnTheScreen()
 
     await fireEvent.press(screen.getByRole("button", { name: "Discard waiting actions" }))
-    expect(screen.getByText("The action waiting on this phone will never reach the server. This cannot be undone.")).toBeOnTheScreen()
-    await fireEvent.press(screen.getByRole("button", { name: "Keep them" }))
+    expect(screen.getByText("It will never be sent. This cannot be undone.")).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole("button", { name: "Keep" }))
     expect(device.queue.rows()).toHaveLength(1)
 
     await fireEvent.press(screen.getByRole("button", { name: "Discard waiting actions" }))

@@ -1,12 +1,11 @@
-// What both screens say the same way (ADR-0014), as the web's parts do:
-// a tap confirmed, the
-// server's rejections, a read the display cache stands in for, and a route's
+// What both screens say the same way (ADR-0014): a tap confirmed, the server's rejections, a read the display cache stands in for, and a route's
 // progress in words.
 import { CheckCircle, ClockCounterClockwise } from "phosphor-react-native"
 
 import type { RouteProgress } from "@waste/contracts/routes"
 import { count } from "@waste/domain/text"
 import type { Rejection } from "@waste/driver-app/driver-app"
+import { rejectionTitle } from "@waste/driver-app/stop-view"
 import { keptNotice, tapConfirmation, type ConfirmedTap } from "@waste/driver-app/route-view"
 
 import { useDriverAppState } from "../providers/phone-provider"
@@ -30,7 +29,7 @@ export function RejectionList({ rejections, onDismiss }: { rejections: readonly 
   return (
     <Stack gap={8}>
       {rejections.map((rejection) => (
-        <Notice key={rejection.commandId} tone="destructive" role="alert" onDismiss={() => onDismiss(rejection.commandId)}>
+        <Notice key={rejection.commandId} tone="destructive" role="alert" title={rejectionTitle(rejection.kind)} onDismiss={() => onDismiss(rejection.commandId)}>
           {rejection.sentence}
         </Notice>
       ))}

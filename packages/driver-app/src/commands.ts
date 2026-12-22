@@ -40,7 +40,7 @@ export function wholeKilograms(value: string): number | undefined {
 export type PilotBody<Kind extends PilotCommandKind> = Extract<PilotCommand, { kind: Kind }>["body"]
 
 /** The stop a command names, or null for a route-level one. */
-export function pickupIdOf(command: Pick<PilotCommand, "kind" | "body">): string | null {
+export function pickupIdOf(command: { kind: PilotCommandKind; body: object }): string | null {
   const pickupId = (command.body as { pickupId?: unknown }).pickupId
   return typeof pickupId === "string" ? pickupId : null
 }

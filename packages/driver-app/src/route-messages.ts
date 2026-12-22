@@ -29,3 +29,9 @@ export const authorLine = (message: Pick<RouteMessage, "author" | "senderName">)
 
 /** When a message was sent, on the route's project's clock (#781), as the office's thread tells it: `13 Dec, 10:30`. */
 export const sentAt = (message: Pick<RouteMessage, "recordedAt">, timeZone: string | undefined): string => dayAndTimeOn(message.recordedAt, timeZone)
+
+/** The office's messages the driver has not seen: those after the last one shown to them, or after their own last word where none has been. */
+export function unseenMessages(thread: readonly Pick<RouteMessage, "id" | "author">[], seenId: string | undefined): number {
+  const seen = thread.findLastIndex((message) => message.id === seenId || message.author === "driver")
+  return thread.length - 1 - seen
+}

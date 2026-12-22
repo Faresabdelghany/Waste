@@ -46,7 +46,7 @@ export function SignInScreen() {
   return (
     <Screen>
       <Row gap={8}>
-        <Truck size={28} color={theme.primary} weight="duotone" />
+        <Truck size={28} color={theme.accentText} weight="duotone" />
         <Txt variant="heading">Driver App</Txt>
       </Row>
       <Card>

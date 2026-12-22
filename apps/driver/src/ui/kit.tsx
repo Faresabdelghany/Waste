@@ -9,18 +9,19 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, 
 import { SafeAreaView } from "react-native-safe-area-context"
 import { CaretDown, Check, X, type IconProps } from "phosphor-react-native"
 
-import { COLUMN, radius, space, text, TOUCH, useTheme, type Tone } from "./theme"
+import { COLUMN, radius, space, text, TOUCH, TOUCH_MAIN, useTheme, type Tone } from "./theme"
 
 export type Icon = ComponentType<IconProps>
 
-type TxtVariant = "title" | "heading" | "body" | "small" | "label"
+type TxtVariant = "address" | "title" | "heading" | "body" | "small" | "label"
 
 const TXT: Record<TxtVariant, TextStyle> = {
-  title: { fontSize: text.title, fontWeight: "600", lineHeight: 28 },
-  heading: { fontSize: text.heading, fontWeight: "600", lineHeight: 24 },
-  body: { fontSize: text.body, lineHeight: 21 },
-  small: { fontSize: text.small, lineHeight: 18 },
-  label: { fontSize: text.body, fontWeight: "500", lineHeight: 21 },
+  address: { fontSize: text.address, fontWeight: "700", lineHeight: 38 },
+  title: { fontSize: text.title, fontWeight: "700", lineHeight: 30 },
+  heading: { fontSize: text.heading, fontWeight: "600", lineHeight: 23 },
+  body: { fontSize: text.body, lineHeight: 24 },
+  small: { fontSize: text.small, lineHeight: 20 },
+  label: { fontSize: text.label, fontWeight: "600", lineHeight: 20 },
 }
 
 export type TxtProps = {
@@ -81,14 +82,14 @@ export function Button({ label, onPress, variant = "primary", icon: IconGlyph, i
   const theme = useTheme()
   const off = disabled || busy
   const colours: Record<ButtonVariant, { background: string; foreground: string; border: string }> = {
-    primary: { background: theme.dark ? "#1d5bdc" : theme.primary, foreground: theme.primaryForeground, border: "transparent" },
+    primary: { background: theme.primary, foreground: theme.primaryForeground, border: "transparent" },
     destructive: { background: theme.destructive, foreground: theme.destructiveForeground, border: "transparent" },
     secondary: { background: theme.secondary, foreground: theme.foreground, border: "transparent" },
-    outline: { background: theme.card, foreground: theme.foreground, border: theme.border },
+    outline: { background: theme.card, foreground: theme.foreground, border: theme.edge },
     ghost: { background: "transparent", foreground: theme.foreground, border: "transparent" },
   }
   const { background, foreground, border } = colours[variant]
-  const height = size === "large" ? 52 : TOUCH
+  const height = size === "large" ? TOUCH_MAIN : TOUCH
   return (
     <Pressable
       testID={testID}
@@ -157,8 +158,10 @@ export function Notice({ tone = "neutral", icon: IconGlyph, title, children, act
   const theme = useTheme()
   const { foreground, background, border } = theme.tones[tone]
   const colour = tone === "neutral" ? theme.foreground : foreground
+  // A line alone stands level with its dismiss button, which is taller.
+  const level = title === undefined && actions === undefined && onDismiss !== undefined
   return (
-    <View testID={testID} style={[styles.notice, { backgroundColor: tone === "neutral" ? theme.card : background, borderColor: border, borderStyle: dashed ? "dashed" : "solid" }]}>
+    <View testID={testID} style={[styles.notice, level ? { alignItems: "center" } : null, { backgroundColor: tone === "neutral" ? theme.card : background, borderColor: border, borderStyle: dashed ? "dashed" : "solid" }]}>
       {IconGlyph === undefined ? null : <IconGlyph size={20} color={tone === "neutral" ? theme.mutedForeground : foreground} style={styles.noticeIcon} />}
       <View style={styles.noticeBody}>
         <View accessible accessibilityRole={role === "alert" ? "alert" : role === "status" ? "summary" : "text"} accessibilityLiveRegion={role === "alert" ? "assertive" : role === "status" ? "polite" : "none"} accessibilityLabel={label} style={styles.noticeWords}>
@@ -223,6 +226,26 @@ export function Screen({ children, testID }: { children: ReactNode; testID?: str
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  )
+}
+
+/** A screen of its own over the one below, under its title, for what a driver reads and writes at length: closed by its close button or the system's back. */
+export function Page({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  if (!open) return null
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <Screen>
+        <View accessibilityViewIsModal accessibilityLabel={title} style={styles.page}>
+          <Row justify="space-between" wrap={false}>
+            <Txt variant="title" style={styles.pageTitle}>
+              {title}
+            </Txt>
+            <Button label="Close" icon={X} iconOnly variant="secondary" onPress={onClose} />
+          </Row>
+          {children}
+        </View>
+      </Screen>
+    </Modal>
   )
 }
 
@@ -323,7 +346,7 @@ export function Field({ label, value, onChangeText, hint, error = null, multilin
         placeholderTextColor={theme.mutedForeground}
         autoCorrect={false}
         textAlignVertical={multiline ? "top" : "center"}
-        style={[styles.input, { color: theme.foreground, backgroundColor: theme.card, borderColor: error === null ? theme.border : theme.tones.destructive.foreground }, multiline ? styles.inputTall : null, editable ? null : { opacity: 0.6 }]}
+        style={[styles.input, { color: theme.foreground, backgroundColor: theme.card, borderColor: error === null ? theme.edge : theme.tones.destructive.foreground }, multiline ? styles.inputTall : null, editable ? null : { opacity: 0.6 }]}
         {...input}
       />
       {error === null ? null : (
@@ -379,7 +402,7 @@ export function Select<Value extends string>({ label, value, options, onChange, 
         accessibilityState={{ disabled, expanded: open }}
         disabled={disabled}
         onPress={() => setOpen(true)}
-        style={[styles.input, styles.select, { backgroundColor: theme.card, borderColor: error === null ? theme.border : theme.tones.destructive.foreground, opacity: disabled ? 0.5 : 1 }]}
+        style={[styles.input, styles.select, { backgroundColor: theme.card, borderColor: error === null ? theme.edge : theme.tones.destructive.foreground, opacity: disabled ? 0.5 : 1 }]}
       >
         <Text numberOfLines={1} style={[styles.selectValue, { color: chosen === undefined ? theme.mutedForeground : theme.foreground }]}>
           {chosen?.label ?? placeholder}
@@ -396,24 +419,17 @@ export function Select<Value extends string>({ label, value, options, onChange, 
           {options.map((option) => {
             const selected = option.value === value
             return (
-              <Pressable
+              <Choice
                 key={option.value}
-                accessibilityRole="radio"
-                accessibilityLabel={option.label}
-                accessibilityState={{ selected, checked: selected, disabled: option.disabled === true }}
+                label={option.label}
+                {...(option.detail === undefined ? {} : { detail: option.detail })}
+                selected={selected}
                 disabled={option.disabled === true}
                 onPress={() => {
                   setOpen(false)
                   onChange(option.value)
                 }}
-                style={({ pressed }) => [styles.option, { borderColor: selected ? theme.primary : theme.border, backgroundColor: pressed ? theme.muted : theme.card, opacity: option.disabled === true ? 0.5 : 1 }]}
-              >
-                <View style={styles.noticeBody}>
-                  <Text style={[TXT.label, { color: theme.foreground }]}>{option.label}</Text>
-                  {option.detail === undefined ? null : <Text style={[TXT.small, { color: theme.mutedForeground }]}>{option.detail}</Text>}
-                </View>
-                {selected ? <Check size={20} color={theme.primary} weight="bold" /> : null}
-              </Pressable>
+              />
             )
           })}
         </View>
@@ -422,12 +438,34 @@ export function Select<Value extends string>({ label, value, options, onChange, 
   )
 }
 
+/** One of a few choices, all in sight: a `radio` row, the chosen one marked. Several go in a `radiogroup`. */
+export function Choice({ label, detail, selected, disabled = false, onPress }: { label: string; detail?: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityHint={detail}
+      accessibilityState={{ selected, checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, { borderColor: selected ? theme.accentText : theme.edge, backgroundColor: selected ? theme.accentTint : pressed ? theme.muted : theme.card, opacity: disabled ? 0.5 : 1 }]}
+    >
+      <View style={styles.noticeBody}>
+        <Text style={[TXT.label, { color: theme.foreground }]}>{label}</Text>
+        {detail === undefined ? null : <Text style={[TXT.small, { color: theme.mutedForeground }]}>{detail}</Text>}
+      </View>
+      {selected ? <Check size={20} color={theme.accentText} weight="bold" /> : null}
+    </Pressable>
+  )
+}
+
 /** A tick box with its label: the whole row is the `checkbox`. */
 export function CheckRow({ label, checked, onChange, hint, disabled = false, testID }: { label: string; checked: boolean; onChange: (checked: boolean) => void; hint?: string; disabled?: boolean; testID?: string }) {
   const theme = useTheme()
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={() => onChange(!checked)} style={[styles.checkRow, { opacity: disabled ? 0.5 : 1 }]}>
-      <View style={[styles.checkBox, { borderColor: checked ? theme.primary : theme.border, backgroundColor: checked ? theme.primary : theme.card }]}>{checked ? <Check size={16} color={theme.primaryForeground} weight="bold" /> : null}</View>
+      <View style={[styles.checkBox, { borderColor: checked ? theme.primary : theme.edge, backgroundColor: checked ? theme.primary : theme.card }]}>{checked ? <Check size={16} color={theme.primaryForeground} weight="bold" /> : null}</View>
       <View style={styles.noticeBody}>
         <Text style={[TXT.body, { color: theme.foreground }]}>{label}</Text>
         {hint === undefined ? null : <Text style={[TXT.small, { color: theme.mutedForeground }]}>{hint}</Text>}
@@ -444,10 +482,10 @@ export function Divider() {
 
 const styles = StyleSheet.create({
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: 1 },
-  buttonLabel: { fontSize: text.body, fontWeight: "600", textAlign: "center", flexShrink: 1 },
+  buttonLabel: { fontSize: text.label, fontWeight: "600", textAlign: "center", flexShrink: 1 },
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.md },
   badge: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, borderWidth: 1 },
-  badgeLabel: { fontSize: text.small, fontWeight: "500", lineHeight: 18 },
+  badgeLabel: { fontSize: text.small, fontWeight: "500", lineHeight: 20 },
   notice: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: space.sm },
   noticeIcon: { marginTop: 1 },
   noticeBody: { flex: 1, gap: space.xs },
@@ -456,8 +494,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   screenContent: { flexGrow: 1, alignItems: "center", paddingHorizontal: space.lg, paddingVertical: space.lg },
   column: { width: "100%", maxWidth: COLUMN, gap: space.lg },
+  page: { gap: space.lg },
+  pageTitle: { flexShrink: 1 },
   sheetGround: { flex: 1, justifyContent: "flex-end" },
-  sheet: { maxHeight: "90%", width: "100%", maxWidth: COLUMN, alignSelf: "center", borderTopLeftRadius: radius.lg * 1.5, borderTopRightRadius: radius.lg * 1.5, borderWidth: 1, borderBottomWidth: 0 },
+  sheet: { maxHeight: "90%", width: "100%", maxWidth: COLUMN, alignSelf: "center", borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderWidth: 1, borderBottomWidth: 0 },
   sheetHead: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm },
   sheetScroll: { flexGrow: 0 },
   sheetContent: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },

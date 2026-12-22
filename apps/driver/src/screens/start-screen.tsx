@@ -15,7 +15,7 @@ import { ArrowClockwise, Play } from "phosphor-react-native"
 import type { DriverMe } from "@waste/contracts/driver-commands"
 import type { Route } from "@waste/contracts/routes"
 import { formatShortDay } from "@waste/domain/days"
-import { routeActions, routesInDayOrder, waitingOn } from "@waste/driver-app/route-view"
+import { progressWithTaps, routeActions, routesInDayOrder, waitingOn } from "@waste/driver-app/route-view"
 import { ROUTE_STATUS_LABELS } from "@waste/driver-app/words/route-labels"
 
 import { useDriverApp, useDriverAppState } from "../providers/phone-provider"
@@ -91,7 +91,7 @@ function RouteCard({ route, me }: { route: Route; me: DriverMe }) {
             {`${formatShortDay(route.operatingDate)}${route.plannedStartTime === null ? "" : ` · starts ${route.plannedStartTime.slice(0, 5)}`}`}
           </Txt>
           <Txt variant="small" muted>
-            {progressLine(route.progress)}
+            {progressLine(progressWithTaps(route, state.waiting))}
           </Txt>
         </Stack>
         <Stack gap={space.xs} style={{ alignItems: "flex-end" }}>

@@ -11,7 +11,7 @@ import { mintMessageId } from "@waste/driver-app/route-messages"
 import { json, NOW, offline, problem, PROJECT_ID, ROUTE_ID } from "@waste/driver-app/testing/driver-fixtures"
 
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
-import { DriverRouteMessages } from "../route-messages"
+import { DriverRouteMessages, useRouteThread } from "../route-messages"
 
 jest.mock("expo-crypto", () => ({ getRandomValues: (bytes: Uint8Array) => bytes.fill(7), randomUUID: () => "00000000-0000-4000-8000-000000000000" }))
 
@@ -36,9 +36,12 @@ const idAt = (now: number) => mintMessageId(now, (bytes) => bytes.fill(7))
 const reads = (device: TestPhone) => device.door.calls.filter((call) => call.method === "GET" && call.path === THREAD).length
 const sends = (device: TestPhone) => device.door.calls.filter((call) => call.method === "POST" && call.path === THREAD).map((call) => call.body)
 
+/** The thread as the route's screen shows it. */
+const Thread = () => <DriverRouteMessages routeId={ROUTE_ID} timeZone="Europe/Copenhagen" thread={useRouteThread(ROUTE_ID)} />
+
 const shown = async (device: TestPhone = testPhone()) => {
   await device.session.open()
-  await renderOnPhone(<DriverRouteMessages routeId={ROUTE_ID} timeZone="Europe/Copenhagen" />, device)
+  await renderOnPhone(<Thread />, device)
   return device
 }
 
@@ -60,7 +63,6 @@ describe("a route's messages", () => {
     let answer: (response: Response) => void = () => undefined
     device.door.next(`GET ${THREAD}`, () => new Promise<Response>((resolve) => (answer = resolve)))
     await shown(device)
-    expect(screen.getByRole("header", { name: "Messages with the office" })).toBeOnTheScreen()
     expect(screen.getByText("Reading the messages…")).toBeOnTheScreen()
     answer(json([message(1), message(2, { author: "driver", senderName: "Mads Jensen", driverId: "01950000-0000-7000-8000-0000000000d1", recordedAt: "2027-01-15T07:45:00.000Z" })]))
 

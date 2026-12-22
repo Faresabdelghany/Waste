@@ -1,7 +1,8 @@
-// A route's messages on the Driver App's route screen (O24 of #290,
-// ADR-0014), as the web's are: the thread with the office, oldest first, read
-// when the screen opens, every 30 s while it shows, and after each send; and
-// the driver's box. A send keeps its id, minted with the phone's randomness,
+// A route's messages on the Driver App (O24 of #290, ADR-0014): the thread
+// with the office, oldest first, read when the route's screen opens, every
+// 30 s while it shows, and after each send — by the route's screen
+// (`useRouteThread`), whose button says when the office has written — and the
+// driver's box, on a page of its own. A send keeps its id, minted with the phone's randomness,
 // while its text is unchanged, so a send tried again after a lost answer is
 // the same message, never a second. The rules are
 // @waste/driver-app/route-messages's. The client is the session's at the
@@ -10,7 +11,7 @@
 // refresh reads the thread again.
 import { useEffect, useRef, useState } from "react"
 import { Keyboard, StyleSheet, View } from "react-native"
-import { ChatText, PaperPlaneRight } from "phosphor-react-native"
+import { PaperPlaneRight } from "phosphor-react-native"
 
 import { UNREACHABLE_STATUS, type ApiClient } from "@waste/client/client"
 import { ApiProblem, problemOfError, problemSentence, unansweredProblem } from "@waste/client/problem"
@@ -28,27 +29,30 @@ const THREAD_POLL_MS = 30_000
 const withClient = <Answer,>(client: ApiClient | null, call: (client: ApiClient) => Promise<Answer>): Promise<Answer> =>
   client === null ? Promise.reject(new ApiProblem(unansweredProblem(UNREACHABLE_STATUS))) : call(client)
 
-/** `timeZone` is the route's project's clock, which each message's time is told on (#781). */
-export function DriverRouteMessages({ routeId, timeZone }: { routeId: string; timeZone: string | undefined }) {
-  const theme = useTheme()
-  const holdEnd = useScreenEnd()
+export type RouteThread = {
+  /** The thread as last read, null until then. */
+  messages: RouteMessage[] | null
+  /** Why the last read came to nothing. */
+  problem: string | null
+  /** Reads it again. */
+  read: () => void
+}
+
+/** The route's thread, kept read for as long as the screen that asks for it is shown. */
+export function useRouteThread(routeId: string): RouteThread {
   const { client: clientOf } = useSession()
   // The session itself: a sign-in or a refresh reads the thread again, as the web's client does.
   const { session } = useSessionState()
-  const [thread, setThread] = useState<RouteMessage[] | null>(null)
+  const [messages, setMessages] = useState<RouteMessage[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [reading, setReading] = useState(0)
-  const [text, setText] = useState("")
-  const [sending, setSending] = useState(false)
-  // The send in flight or last refused: its id is kept while its text is.
-  const pending = useRef<{ id: string; text: string } | null>(null)
 
   useEffect(() => {
     let current = true
     withClient(session === null ? null : clientOf(), (client) => readDriverRouteMessages(client, routeId)).then(
-      (messages) => {
+      (answer) => {
         if (!current) return
-        setThread(messages)
+        setMessages(answer)
         setProblem(null)
       },
       (error: unknown) => current && setProblem(problemSentence(problemOfError(error))),
@@ -61,6 +65,22 @@ export function DriverRouteMessages({ routeId, timeZone }: { routeId: string; ti
     const timer = setInterval(() => setReading((count) => count + 1), THREAD_POLL_MS)
     return () => clearInterval(timer)
   }, [])
+  return { messages, problem, read: () => setReading((count) => count + 1) }
+}
+
+/** The thread and the driver's box. `timeZone` is the route's project's clock, which each message's time is told on (#781). */
+export function DriverRouteMessages({ routeId, timeZone, thread: { messages: thread, problem: unread, read } }: { routeId: string; timeZone: string | undefined; thread: RouteThread }) {
+  const theme = useTheme()
+  const holdEnd = useScreenEnd()
+  const { client: clientOf } = useSession()
+  const [unsent, setUnsent] = useState<string | null>(null)
+  const [text, setText] = useState("")
+  const [sending, setSending] = useState(false)
+  // The send in flight or last refused: its id is kept while its text is.
+  const pending = useRef<{ id: string; text: string } | null>(null)
+  // A thread read since says the server is back: the refusal of a send before it is over.
+  const [readAtRefusal, setReadAtRefusal] = useState(thread)
+  const problem = (readAtRefusal === thread ? unsent : null) ?? unread
 
   const send = () => {
     if (!sendable(text)) return
@@ -74,22 +94,19 @@ export function DriverRouteMessages({ routeId, timeZone }: { routeId: string; ti
           setText("")
           // Sent: the field lets go of the keyboard. One that kept the focus would be handed it back as any sheet above the page closed, and the page pulled down to it.
           Keyboard.dismiss()
-          setProblem(null)
-          setReading((count) => count + 1)
+          setUnsent(null)
+          read()
         },
-        (error: unknown) => setProblem(`Not sent: ${problemSentence(problemOfError(error))}`),
+        (error: unknown) => {
+          setReadAtRefusal(thread)
+          setUnsent(`Not sent: ${problemSentence(problemOfError(error))}`)
+        },
       )
       .finally(() => setSending(false))
   }
 
   return (
-    <Card accessibilityLabel="Messages with the office">
-      <Row gap={space.sm} wrap={false}>
-        <ChatText size={20} color={theme.foreground} />
-        <Txt variant="label" weight="600" header>
-          Messages with the office
-        </Txt>
-      </Row>
+    <Card>
       {thread === null && problem === null ? (
         <Txt variant="small" muted>
           Reading the messages…

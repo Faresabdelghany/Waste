@@ -23,6 +23,8 @@ export function PhoneProvider({ phone, children }: { phone: ProvidedPhone; child
     const stop = phone.wiring.start()
     const state = AppState.addEventListener("change", (next) => {
       if (next === "active") void phone.wiring.woke()
+      // The driver left the app, for the maps or a locked phone: a Complete held for its Undo goes now, since the phone may stop the app's clock. Not on "inactive", which a glance at the notifications is on iOS.
+      if (next === "background") phone.app.sendHeld()
     })
     // The network back is the phone's `online` event: only its coming, never its going, which the next request finds out.
     let reachable: boolean | null = null

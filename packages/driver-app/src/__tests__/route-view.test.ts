@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, tapConfirmation, unreachableBanner, waitingOn } from "../route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, MAPS_STOPS_MAX, mapsHref, progressWithTaps, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, tapConfirmation, unreachableBanner, waitingOn, withTaps } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "../testing/driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -49,40 +49,9 @@ describe("the stops", () => {
     assert.equal(fillQuestion(pickup(2, { containerId: null, origin: "office", containerLabel: null }), 2).description, "Residual")
   })
 
-  test("say what they are for where it is more than their collection, read once for the route: a work order by its service, an office emptying beside generation's emptying of the container its extra emptying (O3 of #290)", () => {
-    const collected = pickup(1)
-    const extra = pickup(4, { containerId: collected.containerId, origin: "office" })
-    const repair = pickup(5, { containerId: collected.containerId, origin: "office", service: "repair" })
-    const wash = pickup(6, { origin: "office", service: "wash" })
-    const alone = pickup(7, { origin: "office" })
-    const addressOnly = pickup(8, { containerId: null, origin: "office", containerLabel: null })
-    const older = { ...pickup(9), service: undefined } as unknown as typeof collected
-    const labels = stopServices([collected, pickup(2), extra, repair, wash, alone, addressOnly, older])
-    assert.deepEqual(Object.fromEntries(labels), { [extra.id]: EXTRA_EMPTYING, [repair.id]: "Repair", [wash.id]: "Wash" }, "a collection, the office's emptying of a container no other stop empties, an address-only stop and a stop from before the service say nothing more")
-    assert.equal(EXTRA_EMPTYING, "Extra emptying")
-    // Beside a stop the dispatcher took off, the office's emptying is the collection.
-    const removed = pickup(1, { status: "skipped", reason: "removed-by-dispatcher" })
-    assert.equal(stopServices([removed, extra]).has(extra.id), false)
-  })
-
-  test("say a bulky collection with the items the driver takes away (O11 of #290)", () => {
-    const bulky = pickup(1, { containerId: null, containerLabel: null, origin: "office", service: "bulky", bulkyBookingId: "01950000-0000-7000-8000-000000000901", bulkyItems: [{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }] })
-    const listless = pickup(2, { containerId: null, containerLabel: null, origin: "office", service: "bulky", bulkyBookingId: "01950000-0000-7000-8000-000000000902" })
-    assert.deepEqual(Object.fromEntries(stopServices([bulky, listless])), { [bulky.id]: "Bulky collection: Sofa · 2 × Chair", [listless.id]: "Bulky collection" })
-  })
-
-  test("say a delivery, a removal, and a swap with the container the driver brings, by its label (O3b of #290)", () => {
-    const delivery = pickup(1, { origin: "office", service: "deliver" })
-    const removal = pickup(2, { origin: "office", service: "remove" })
-    const swap = pickup(3, { origin: "office", service: "swap", replacementContainerLabel: "BIN-7" })
-    const older = pickup(4, { origin: "office", service: "swap" })
-    assert.deepEqual(Object.fromEntries(stopServices([delivery, removal, swap, older])), { [delivery.id]: "Delivery", [removal.id]: "Removal", [swap.id]: "Swap for BIN-7", [older.id]: "Swap" }, "a swap read without its replacement's label says Swap alone")
-  })
-
-  test("say a clearance of fly-tipping, at its point with no container: the fraction it collects, Open in Maps over the point, and the outcomes of any stop (M12 of #293)", () => {
+  test("offer a clearance of fly-tipping, at its point with no container, as any stop (M12 of #293)", () => {
     const point = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
     const clearance = pickup(1, { containerId: null, containerLabel: null, origin: "office", service: "clear", address: "55.67610, 12.56830", location: point })
-    assert.deepEqual(Object.fromEntries(stopServices([clearance])), { [clearance.id]: "Clearance" })
     assert.equal(stopCollects(clearance), "Residual", "no container, no separator")
     assert.equal(mapsHref(clearance.location), "https://www.google.com/maps/search/?api=1&query=55.6761%2C12.5683")
     const active = routeDetail({ status: "active", pickups: [clearance] })
@@ -106,10 +75,15 @@ describe("what a stop offers", () => {
     assert.deepEqual(stopActions(active, pickup(1, { status: "completed" }), []), { sending: false, arrive: false, outcome: false, report: true })
   })
 
-  test("nothing while one of its commands waits: it is sending", () => {
+  test("nothing while its outcome waits: it is sending", () => {
     const waiting = [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } })]
     assert.deepEqual(stopActions(active, active.pickups[0], waiting), { sending: true, arrive: false, outcome: false, report: false })
     assert.deepEqual(stopActions(active, active.pickups[1], waiting), { sending: false, arrive: true, outcome: true, report: true }, "another stop is untouched")
+  })
+
+  test("everything but a second arrival while what only adds to its record waits: a weight sent slowly never keeps the driver from completing", () => {
+    const waiting = [queued({ kind: "arrive", body: { pickupId: pickupId(1) } }), queued({ kind: "add-weight", body: { pickupId: pickupId(1), weightKg: 120 } })]
+    assert.deepEqual(stopActions(active, active.pickups[0], waiting), { sending: false, arrive: false, outcome: true, report: true })
   })
 
   test("nothing on a route not yet started, unless its start is waiting to be sent", () => {
@@ -133,6 +107,35 @@ describe("what a stop offers", () => {
   test("a note and a weight go with a problem: on any stop of a route underway, decided or not", () => {
     const decided = stopActions(active, pickup(1, { status: "completed" }), [])
     assert.equal(decided.report, true, "a weight is often read as the bin is emptied, after the outcome")
+  })
+})
+
+describe("a route as the driver has worked it", () => {
+  const read = routeDetail({ status: "active", pickups: [pickup(1), pickup(2), pickup(3, { status: "completed" })], progress: { planned: 2, completed: 1, skipped: 0, failed: 0, total: 3, fraction: 1 / 3 } })
+
+  test("shows each stop as pressed and counts it, with nothing to wait for", () => {
+    const worked = withTaps(read, [queued({ kind: "arrive", body: { pickupId: pickupId(1) } }), queued({ kind: "record-fill", body: { pickupId: pickupId(1), fill: "overflowing" } }), queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "skip-pickup", body: { pickupId: pickupId(2), reason: "not-presented" } })])
+    assert.deepEqual(
+      worked.pickups.map((stop) => [stop.status, stop.reason, stop.fill, stop.arrivedAt !== null]),
+      [["completed", null, "overflowing", true], ["skipped", "not-presented", null, false], ["completed", null, null, false]],
+    )
+    assert.deepEqual(worked.progress, { planned: 0, completed: 2, skipped: 1, failed: 0, total: 3, fraction: 1 })
+  })
+
+  test("is the read itself where nothing was pressed on it, and leaves a stop the server has decided as decided", () => {
+    assert.equal(withTaps(read, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) }, routeId: "another-route" }), queued({ kind: "pause", body: {} })]), read)
+    const worked = withTaps(read, [queued({ kind: "fail-pickup", body: { pickupId: pickupId(3), reason: "safety" } })])
+    assert.equal(worked.pickups[2].status, "completed")
+    assert.deepEqual(worked.progress, read.progress)
+  })
+})
+
+describe("the start screen's count", () => {
+  test("counts an outcome that waits to be sent as made, and nothing else", () => {
+    const listed = route({ progress: { planned: 1, completed: 2, skipped: 0, failed: 0, total: 3, fraction: 2 / 3 } })
+    const note = queued({ kind: "add-note", body: { pickupId: pickupId(3), note: "x" } })
+    assert.deepEqual(progressWithTaps(listed, [note]), listed.progress)
+    assert.deepEqual(progressWithTaps(listed, [note, queued({ kind: "fail-pickup", body: { pickupId: pickupId(3), reason: "other" } })]), { planned: 0, completed: 2, skipped: 0, failed: 1, total: 3, fraction: 1 })
   })
 })
 
