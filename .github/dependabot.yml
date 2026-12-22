@@ -1,0 +1,12 @@
+# Dependabot moves one thing: the digest the Pilot's image pins its Node base by
+# (apps/pilot/Dockerfile). A pinned digest takes no security patch by itself.
+# Node's major is .nvmrc's to change, with everything image.test.ts holds to it.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /apps/pilot
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
