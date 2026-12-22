@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { describe, test } from "node:test"
 
+import { turboTaskEnv } from "@waste/tooling/turbo"
+
 import { apiCommitOf, type Commits, differenceBetween, DRIFT_INTERVAL_MS, DRIFT_TIMEOUT_MS, judge, noneTheWebs, onlyUnreleased, watchDrift, webCommitOf } from "../drift"
 
 const A = "a".repeat(40)
@@ -16,6 +18,10 @@ describe("the Pilot drift check", () => {
     assert.deepEqual(apiCommitOf(200, health(B)), { commit: B })
     assert.match((apiCommitOf(200, health(null)) as { problem: string }).problem, /names no build/)
     assert.match((apiCommitOf(502, null) as { problem: string }).problem, /answered 502/)
+  })
+
+  test("the web's build is cached by its commit: a push that leaves the web's files alone would otherwise replay the last build, version.json included", () => {
+    assert.ok(turboTaskEnv("@waste/web#build").includes("NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA"))
   })
 
   test("takes a difference only in what CI ignores as the same build", () => {
