@@ -1,7 +1,6 @@
 // A signature as the phone makes it (O1 of #290, ADR-0014): the strokes a
 // customer drew on the pad, drawn again in plain JavaScript onto a white
-// sheet and sent as the PNG the web's canvas makes (apps/web/lib/driver/
-// driver-proof-dialogs.tsx) — the same ink, the same paper, the same pen's width — so
+// sheet and sent as the PNG the web's canvas made — the same ink, the same paper, the same pen's width — so
 // the office reads one kind of signature whichever surface took it. The pad
 // on the screen draws the same strokes as vectors; nothing native is
 // captured.

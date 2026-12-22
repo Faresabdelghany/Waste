@@ -49,7 +49,7 @@ describe("the module manifest", () => {
       ["service-providers.service-provider-workspace", "/service-provider-workspace"],
       ["configure.control-center", "/control-center"],
     ])
-    assert.deepEqual(Object.entries(MODULES).flatMap(([key, spec]) => (spec.shown === "app" ? [[key, spec.deepLink]] : [])), [["operate.driver-app", "/driver"]])
+    assert.deepEqual(Object.entries(MODULES).flatMap(([key, spec]) => (spec.shown === "app" ? [[key, spec.deepLink]] : [])), [["operate.driver-app", undefined]])
   })
 
   test("keeps a module shown nowhere as a grant alone: Route Studio's live tracking", () => {

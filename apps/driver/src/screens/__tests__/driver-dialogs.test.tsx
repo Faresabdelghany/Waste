@@ -1,5 +1,5 @@
-// The Driver App's forms on the phone (ADR-0014), as the web's are
-// (apps/web/components/waste/driver/driver-dialogs.tsx): what each sheet
+// The Driver App's forms on the phone (ADR-0014), as the web's are:
+// what each sheet
 // shows, what holds its confirm back, the exact values it hands on, and what
 // a cancel keeps or forgets. The camera is scripted per test; nothing else is
 // stood in for.

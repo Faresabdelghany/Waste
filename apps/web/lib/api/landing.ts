@@ -3,25 +3,19 @@
 // (components/auth/login-view.tsx) ask these, so what they do is tested here
 // and not in a browser.
 //
-//   the landing — `/me` decides it (`Me.driver`, `Me.serviceProvider`): a
-//                 driver lands on the driver's app, a Service Provider's
-//                 account on its workspace (#291 slice 23), everyone else on
-//                 the office's pages; never a probe of the driver door.
-//                 A provider's driver is a driver first: the phone is where
-//                 the work is. An account of the Driver role lands on the
-//                 driver's app even before a Driver names its Login, where
-//                 the app says why there is nothing to drive, never on an
-//                 office page it views nothing of. The office lands on
-//                 operations where its role
+//   the landing — `/me` decides it (`Me.serviceProvider`): a
+//                 Service Provider's account lands on its workspace (#291
+//                 slice 23), everyone else on the office's pages. A driver
+//                 has no landing: their work is the phone app's, and the
+//                 session ends before this is asked (phone-only.ts). The
+//                 office lands on operations where its role
 //                 views anything there, else on the sidebar's first page it
 //                 views anything on that is not the Dashboard — a page of
 //                 reports is no place to start work, so it is the landing
 //                 only of a role that views nothing else — and on
 //                 operations, which says it may view nothing, where it views
-//                 nothing at all. `/driver` is
-//                 the Driver App (#145, components/waste/driver/),
-//                 `/service-provider-workspace` the provider's restricted
-//                 shell;
+//                 nothing at all. `/service-provider-workspace` is the
+//                 provider's restricted shell;
 //   the gate    — with the adapter on, every page but /login and the public
 //                 pages under /p/ (ADR-0010: a published project's, for
 //                 anyone, no account) needs a session:
@@ -36,7 +30,6 @@
 //                 `/me`, not on the page the last person left.
 import type { Me } from "@waste/contracts/me"
 import type { ModuleKey } from "@waste/domain/access/modules"
-import type { SystemRoleKey } from "@waste/domain/access/system-roles"
 
 import { DASHBOARD, navItems, type NavItem, type NavItemId } from "../data/sidebar"
 import { PERFORMANCE_MODULE } from "../insight/dashboard"
@@ -59,8 +52,8 @@ export const isPublicPath = (pathname: string): boolean => pathname.startsWith(P
 
 export const OFFICE_LANDING = "/operate"
 
-/** What the landing reads of `/me`: the driver, the provider, and the role's key and grants, each read defensively. */
-export type LandingFacts = Pick<Me, "driver" | "serviceProvider"> & { role?: (Pick<Me["role"], "key"> & { grants?: Grants }) | null }
+/** What the landing reads of `/me`: the provider, and the role's key and grants, each read defensively. */
+export type LandingFacts = Pick<Me, "serviceProvider"> & { role?: (Pick<Me["role"], "key"> & { grants?: Grants }) | null }
 
 /** Whether a role views anything on an office page: the Dashboard's Performance, or one of the modules a workspace's page shows. */
 function viewsPage(id: NavItemId, viewed: ReadonlySet<ModuleKey>): boolean {
@@ -81,24 +74,18 @@ export function viewsNavItem(grants: Grants | null): (item: Pick<NavItem, "id">)
   return (item) => viewsPage(item.id, viewed)
 }
 
-/** The seeded role whose accounts land on the Driver App, even before a Driver names their Login: its page says why there is nothing to drive. */
-export const DRIVER_ROLE: SystemRoleKey = "driver"
-
 /**
  * Where a signed-in person lands when they were going nowhere in particular:
- * a driver on the Driver App, then a Service Provider's account on its
- * workspace, then an account of the Driver role on the Driver App too,
- * then the office on
+ * a Service Provider's account on its workspace, the office on
  * operations where its role views anything there, else on the sidebar's
  * first page it views anything on, the Dashboard last of them, else on
- * operations, whose page says it may view nothing. A body with no `driver`, no `serviceProvider` or no `role`
- * at all — an API from before it — is no driver's and no provider's, and one with no grants lands the office on operations: `/me`
+ * operations, whose page says it may view nothing. A body with no
+ * `serviceProvider` or no `role` at all — an API from before it — is no
+ * provider's, and one with no grants lands the office on operations: `/me`
  * is read as a type and not checked, so the facts are read defensively.
  */
 export function landingOf(me: LandingFacts): string {
-  if (me.driver?.id !== undefined) return "/driver"
   if (me.serviceProvider?.id !== undefined) return PROVIDER_WORKSPACE_PATH
-  if (me.role?.key === DRIVER_ROLE) return "/driver"
   const grants = me.role?.grants
   if (grants === undefined) return OFFICE_LANDING
   const viewed = viewedModules(grants)
@@ -143,33 +130,18 @@ export function afterSignIn(me: LandingFacts, next: string | null | undefined): 
 /** The office's pages a Service Provider's account still reaches: its account's settings, which its account menu opens. */
 const PROVIDER_REACHES = ["/settings"] as const
 
-/** The Driver App, where an account whose landing it is stays: its start screen and a route's. */
-const DRIVER_APP_PATH = "/driver"
-
 const under = (pathname: string, path: string): boolean => pathname === path || pathname.startsWith(`${path}/`)
 
 /**
- * Where an account whose landing is a surface of its own is sent from a page
- * that is not its own, which would otherwise draw the office's sidebar around
- * a refusal and ask the office's endpoints what the account may not read:
- * a Service Provider's account to its workspace (#704), and an account that
- * lands on the Driver App — a driver, a provider's driver, an account of the
- * Driver role — to the Driver App (#710), by `landingOf`. Null where it may
- * stay — its own surface, a provider's settings, a provider's driver's
- * workspace too, /login, the public pages — and for everyone else: the office,
- * and anyone before /me has answered.
+ * Where a Service Provider's account is sent from a page that is not its own,
+ * which would otherwise draw the office's sidebar around a refusal and ask
+ * the office's endpoints what the account may not read (#704). Null where it
+ * may stay — its workspace, its settings, /login, the public pages — and for
+ * everyone else: the office, and anyone before /me has answered.
  */
 export function landingRedirectOf(me: LandingFacts | null, pathname: string): string | null {
-  if (me === null) return null
+  if (me === null || me.serviceProvider?.id === undefined) return null
   if (pathname === SIGN_IN_PATH || isPublicPath(pathname)) return null
-  const landing = landingOf(me)
-  const provider = me.serviceProvider?.id !== undefined
-  if (landing === DRIVER_APP_PATH) {
-    if (under(pathname, DRIVER_APP_PATH)) return null
-    if (provider && under(pathname, PROVIDER_WORKSPACE_PATH)) return null
-    return DRIVER_APP_PATH
-  }
-  if (landing !== PROVIDER_WORKSPACE_PATH) return null
   if (under(pathname, PROVIDER_WORKSPACE_PATH)) return null
   if (PROVIDER_REACHES.some((path) => under(pathname, path))) return null
   return PROVIDER_WORKSPACE_PATH

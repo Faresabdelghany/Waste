@@ -51,15 +51,6 @@ export const API_SESSION_STORAGE_KEY = "waste.api-session.v1"
 /** The API session's tab-scoped half, in sessionStorage: the refresh token, the one long-lived credential (Issue #81; api-session-store.tsx says why it is kept apart). Never carried a legacy name. */
 export const API_REFRESH_TOKEN_STORAGE_KEY = "waste.api-session.refresh-token.v1"
 
-/** That this phone's driver dismissed the Driver App's install hint on its start screen (#145, components/waste/driver/driver-install-hint.tsx), as `true`. Never carried a legacy name. */
-export const DRIVER_INSTALL_HINT_STORAGE_KEY = "waste.driver.install-hint.v1"
-
-/** The Driver App's Command Queue, an IndexedDB database with two stores, the installation id and the queue (Issue #145, @waste/driver-app/command-queue, which names it). Never carried a legacy name. */
-export { COMMAND_QUEUE_DATABASE as DRIVER_COMMAND_QUEUE_DATABASE } from "@waste/driver-app/command-queue"
-
-/** The Driver App's display cache (O25 of #290): the door's last answers per login, an IndexedDB database with one store (@waste/driver-app/read-snapshot, which names it). Never carried a legacy name. */
-export { READ_SNAPSHOT_DATABASE as DRIVER_READ_SNAPSHOT_DATABASE } from "@waste/driver-app/read-snapshot"
-
 /** The project the office's sidebar switcher narrows the lists to, as `{ userId, projectId }` per login (lib/data/project-choice.ts); none kept is every project. Never carried a legacy name. */
 export const PROJECT_CHOICE_STORAGE_KEY = "waste.project-choice.v1"
 
@@ -104,7 +95,7 @@ export const LEGACY_STORAGE_KEYS: Readonly<
  * every key constant to a `LEGACY_STORAGE_KEYS` entry accepts a key here
  * instead, so a key added without deciding either way still fails it.
  */
-export const STORAGE_KEYS_WITHOUT_A_LEGACY_NAME: readonly string[] = [API_SESSION_STORAGE_KEY, API_REFRESH_TOKEN_STORAGE_KEY, DRIVER_INSTALL_HINT_STORAGE_KEY, PROJECT_CHOICE_STORAGE_KEY]
+export const STORAGE_KEYS_WITHOUT_A_LEGACY_NAME: readonly string[] = [API_SESSION_STORAGE_KEY, API_REFRESH_TOKEN_STORAGE_KEY, PROJECT_CHOICE_STORAGE_KEY]
 
 /**
  * The keys to try for one store, current first. `readPersisted` walks this

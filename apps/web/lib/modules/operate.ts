@@ -104,7 +104,7 @@ export const OPERATE = workspaceSpec("operate", {
       ],
     },
     // Retained as a data contract for route evidence and existing schemas, but
-    // omitted from office navigation and public routing: the Driver App is /driver.
+    // omitted from office navigation and public routing: the Driver App is the phone's, apps/driver.
     "driver-app": {
       shown: "app",
       label: "Driver App",
@@ -114,7 +114,6 @@ export const OPERATE = workspaceSpec("operate", {
       contextLabel: "Assigned route · vehicle",
       valueLabel: "Sync and evidence",
       primaryAction: "Open driver session",
-      deepLink: "/driver",
       lifecycle: ["Assigned", "Downloaded", "Active", "On break", "Awaiting sync", "Completed"],
       rules: [
         "Drivers see only assigned routes and the minimum customer and access information needed to perform the work.",

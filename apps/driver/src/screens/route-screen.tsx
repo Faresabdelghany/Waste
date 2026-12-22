@@ -1,5 +1,5 @@
-// The Driver App's route screen (#145, ADR-0014), as the web's is
-// (apps/web/components/waste/driver/driver-route-screen.tsx), from
+// The Driver App's route screen (#145, ADR-0014), as the web's is,
+// from
 // `GET /driver/routes/:id`: the stops in the order they are driven (the
 // Plan's `sequence` where there is one, else `position`), with the Plan's
 // unload visits on the way between them (O15 of #290), each with its address,

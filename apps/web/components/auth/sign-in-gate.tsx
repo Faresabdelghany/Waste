@@ -6,7 +6,7 @@
 // renders without a session: nothing is drawn until the browser's session has
 // been read, so fixture data never flashes, and a visitor without one is sent
 // to /login, carrying where they were going unless their session ended by a
-// sign-out or a refusal, and a Service Provider's account or a driver's on an
+// sign-out or a refusal, and a Service Provider's account on an
 // office page is sent to its own landing (lib/api/landing.ts holds the rules
 // and their tests). A portal session (#382) is kept to the portal's pages
 // (lib/api/portal-session.ts), and a visitor to them signs in at the
@@ -34,7 +34,7 @@ function PilotGate({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const gate = gateOf({ configured: true, hydrated, signedIn: session !== null }, pathname)
-  // A portal session (#382) lives under /portal alone, and a Service Provider's account or a driver's on an office page goes to its own landing (#704, #710); a portal session has no /me, so the second never sends it.
+  // A portal session (#382) lives under /portal alone, and a Service Provider's account on an office page goes to its own landing (#704); a portal session has no /me, so the second never sends it.
   const elsewhere = gate === "show" && session !== null ? (portalRedirectOf(portal, pathname) ?? landingRedirectOf(me, pathname)) : null
 
   useEffect(() => {

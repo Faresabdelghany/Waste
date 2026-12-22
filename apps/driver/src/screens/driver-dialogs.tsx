@@ -1,5 +1,5 @@
-// The Driver App's forms (ADR-0014), as the web's are
-// (apps/web/components/waste/driver/driver-dialogs.tsx): what a skip, a
+// The Driver App's forms (ADR-0014), as the web's are:
+// what a skip, a
 // failure and a problem ask for — one of the driver's six reasons and a note,
 // which a problem requires, and a photo if the driver takes one — a stop's
 // note, its weight, its fill level and its litres, an unload's station,

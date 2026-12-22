@@ -9,7 +9,7 @@ import { isPublicPath } from "@/lib/api/landing"
 
 // An address no page answers, and a page's own notFound(). A public page under
 // `/p/` keeps the plain sentence a visitor has always read there and offers no
-// way into the office; the Driver App's way back is its own start screen.
+// way into the office.
 export default function NotFound() {
   const pathname = usePathname() ?? ""
   if (isPublicPath(pathname)) {
@@ -22,7 +22,6 @@ export default function NotFound() {
       </main>
     )
   }
-  const driver = pathname === "/driver" || pathname.startsWith("/driver/")
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border bg-background shadow-2xl">
@@ -33,7 +32,7 @@ export default function NotFound() {
           <h1 className="mt-2 text-xl font-semibold">There is no page at this address</h1>
           <p className="text-sm text-muted-foreground">The link may be old or mistyped.</p>
           <Button asChild className="mt-6">
-            <Link href={driver ? "/driver" : "/"}>{driver ? "Back to your routes" : "Back to Waste"}</Link>
+            <Link href="/">Back to Waste</Link>
           </Button>
         </div>
       </div>

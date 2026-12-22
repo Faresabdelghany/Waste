@@ -50,7 +50,7 @@ const FORMER = {
   capacity: (value: number) => `${value.toLocaleString("en-GB")} kg`,
   /** generation.ts's counted, and the hand-spelled plurals. */
   counted: (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`,
-  /** lib/driver/route-view.ts's stopsInOrder. */
+  /** @waste/driver-app/route-view's stopsInOrder. */
   driverOrder: <Stop extends { position: number; sequence?: number | null }>(stops: readonly Stop[]) =>
     [...stops].sort((a, b) => (a.sequence ?? a.position) - (b.sequence ?? b.position) || a.position - b.position),
   /** components/waste/route-map-panel.tsx's order. */

@@ -1,8 +1,9 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { expect, freshContext, signIn, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
+import { uniqueName } from "./env"
+import { expect, test } from "./fixtures"
 import { answerOf } from "./routes-support"
 import { listAll } from "./tester"
 
@@ -12,8 +13,8 @@ import { listAll } from "./tester"
 // place a point is asked, the details holding no row for it. The ticket is
 // given the point, then the stop is added: its body is the ticket, the
 // fraction and the note, and the stop stands at the ticket's point. The
-// driver's phone shows it as a Clearance
-// with Open in Maps over the point, and its completion services the ticket.
+// driver door gives the phone the clearance at that point, and its completion
+// services the ticket.
 // The ticket is made for the run, uniquely named and never cleaned up.
 
 type Named = { id: string; name: string }
@@ -61,27 +62,11 @@ test("a fly-tipping ticket's clearance is booked at the point its dialog asks fo
   expect({ service: clearance.service, containerId: clearance.containerId, propertyId: clearance.propertyId, location: clearance.location }).toEqual({ service: "clear", containerId: null, propertyId: null, location: { type: "Point", coordinates: [12.5531, 55.6889] } })
   await expect(details.getByTestId("ticket-booking")).toContainText("Booked stop", { timeout: 30_000 })
 
-  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
-  try {
-    const phone = await context.newPage()
-    await signIn(phone, SEEDED_DRIVER.email, E2E.loginPassword)
-    await expect(phone).toHaveURL(/\/driver$/)
-    const card = phone.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await phone.goto(`/driver/routes/${route.id}`)
-    const clearCard = phone.getByRole("article").filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Clearance$/ }) })
-    await expect(clearCard).toHaveCount(1, { timeout: 30_000 })
-    await expect(clearCard).toContainText("55.68890, 12.55310")
-    await expect(clearCard.getByRole("link", { name: /Open in Maps/ })).toHaveAttribute("href", /query=55\.6889%2C12\.5531/)
-    await clearCard.getByRole("button", { name: "Complete" }).click()
-    await expect(clearCard.getByText("Completed", { exact: true })).toBeVisible()
-    await phone.getByRole("button", { name: "End route" }).click()
-    await phone.getByRole("dialog").getByRole("button", { name: "End route" }).click()
-    await expect(phone.getByRole("region", { name: `Route ${route.label}` }).getByText("Completed", { exact: true })).toBeVisible()
-  } finally {
-    await context.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const shown = (await driverRoute(door, route.id)).pickups.filter((pickup) => pickup.service === "clear")
+    expect(shown.map(({ id, location }) => ({ id, location }))).toEqual([{ id: clearance.id, location: { type: "Point", coordinates: [12.5531, 55.6889] } }])
+    await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId }], ["complete-pickup", { pickupId: clearance.id }], ["end-route", {}]])
+  })
 
   const after = await api.get(`/tickets/${ticket.id}`)
   expect(after.status()).toBe(200)

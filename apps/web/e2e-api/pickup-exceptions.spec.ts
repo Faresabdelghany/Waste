@@ -1,8 +1,9 @@
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { accessTokenOf, apiAs, expect, freshContext, signIn, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { seededDriverDoor } from "./driver-door"
+import { uniqueName } from "./env"
+import { expect, test } from "./fixtures"
 import { answerOf, pick, toasts } from "./routes-support"
 import { listAll } from "./tester"
 
@@ -56,28 +57,19 @@ test("the office charges a coded contamination by a rule in Settings, tags the s
   const code = (await madeCode.json()) as Code
 
   try {
-    const context = await freshContext(browser)
+    const asDriver = await seededDriverDoor(browser)
     try {
-      const driverPage = await context.newPage()
-      await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-      const token = await accessTokenOf(context)
-      if (token === null) throw new Error("the driver's browser holds no API session")
-      const asDriver = await apiAs(token)
-      try {
-        const start = Date.now() - 60_000
-        const commands = [
-          commandOf("start-route", route.id, { vehicleId: route.planned.vehicleId }, new Date(start)),
-          commandOf("fail-pickup", route.id, { pickupId: stop.id, reason: "contamination" }, new Date(start + 1_000)),
-          commandOf("end-route", route.id, {}, new Date(start + 2_000)),
-        ]
-        const sent = await asDriver.post("/driver/commands", { data: { commands } })
-        expect(sent.status(), await sent.text()).toBe(200)
-        expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied", "applied"])
-      } finally {
-        await asDriver.dispose()
-      }
+      const start = Date.now() - 60_000
+      const commands = [
+        commandOf("start-route", route.id, { vehicleId: route.planned.vehicleId }, new Date(start)),
+        commandOf("fail-pickup", route.id, { pickupId: stop.id, reason: "contamination" }, new Date(start + 1_000)),
+        commandOf("end-route", route.id, {}, new Date(start + 2_000)),
+      ]
+      const sent = await asDriver.post("/driver/commands", { data: { commands } })
+      expect(sent.status(), await sent.text()).toBe(200)
+      expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied", "applied"])
     } finally {
-      await context.close()
+      await asDriver.dispose()
     }
 
     const project = (await (await api.get(`/projects/${route.projectId}`)).json()) as { id: string; name: string }

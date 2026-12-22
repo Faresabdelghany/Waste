@@ -51,16 +51,18 @@ import {
 import { get, UNREACHABLE_STATUS, type ApiClient } from "./client"
 import type { ApiConfig, AuthConfig } from "./config"
 import { ApiProblem, genericProblem, isAccountRefusal, isUnanswered, problemOfError, problemSentence, type Problem } from "./problem"
+import { PHONE_ONLY_SENTENCE, PhoneOnlyAccount, worksOnThePhoneAlone } from "./phone-only"
 import { isPortalSession } from "./portal-session"
 import { readStoredSession, writeStoredSession } from "./session-storage"
 
 /**
  * How the last session ended: the person signed out; the account was
- * refused — by the API (`NO_ACTIVE_ACCOUNT`) or by Auth at a refresh, `by`
- * says which — with the sentence /login shows; or it ran out with nobody
+ * refused — by the API (`NO_ACTIVE_ACCOUNT`), by Auth at a refresh, or by
+ * the web itself, which has no page for a driver (phone-only.ts); `by` says
+ * which — with the sentence /login shows; or it ran out with nobody
  * able to refresh it.
  */
-export type SessionEnding = { reason: "signed-out" } | { reason: "refused"; detail: string; by: "api" | "auth" } | { reason: "expired" }
+export type SessionEnding = { reason: "signed-out" } | { reason: "refused"; detail: string; by: "api" | "auth" | "web" } | { reason: "expired" }
 
 export type SessionState = {
   session: ApiSession | null
@@ -141,7 +143,8 @@ export type ApiSessionController = {
   /**
    * `GET /me` for the open session, kept in the state as `me`; one read in
    * flight per person, shared. An account refusal ends the session before
-   * the promise rejects with it. A portal session (#382) has no office
+   * the promise rejects with it, and so does an account whose work is the
+   * phone app's alone (`PhoneOnlyAccount`). A portal session (#382) has no office
    * account: it is refused here without asking, and reads `/portal/me`.
    */
   loadMe: () => Promise<Me>
@@ -294,6 +297,12 @@ export function createApiSession({ api, auth, fetch: doFetch, now = Date.now }: 
       if (meInFlight !== null && meInFlight.who === who) return meInFlight.read
       const read = get<Me>(client, "/me").then(
         (me) => {
+          if (worksOnThePhoneAlone(me)) {
+            endWhen((current) => whoOf(current) === who, { reason: "refused", detail: PHONE_ONLY_SENTENCE, by: "web" })
+            // This tab's session alone (`scope=local`), so the phone stays signed in.
+            if (auth !== null) void revokeSession(auth, session.accessToken, authOptions)
+            throw new PhoneOnlyAccount()
+          }
           store.set((state) => (state.session !== null && whoOf(state.session) === who ? { ...state, me, meProblem: null } : state))
           return me
         },

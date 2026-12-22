@@ -1,6 +1,6 @@
 // The Driver App's provider (ADR-0014): the phone's session and controller
-// for every screen under it, as the web's two providers hand theirs
-// (apps/web/components/waste/driver/driver-app-provider.tsx). Nothing here
+// for every screen under it, as the web's two providers hand theirs.
+// Nothing here
 // decides anything: the session and the controller hold the rules, the
 // wiring (wiring.ts) keeps them in step, and a screen reads their state
 // through `useSyncExternalStore`. The app hands it the phone it runs on

@@ -17,8 +17,7 @@ import type { ModuleIdOf, ModuleLocation, WorkspaceId } from "./keys"
  * Where the office shows a module: a tab of its workspace's page, under the
  * page's More, a surface of its own and not its workspace's page (the module's
  * `deepLink`: the citizen portal, a provider's own workspace, Control Center),
- * an app of its own, which its records open too (the Driver App's
- * `deepLink`), or a Settings pane. A pane's module whose records are kept
+ * an app of its own, which is not on the web (the Driver App), or a Settings pane. A pane's module whose records are kept
  * on other panes by their kind names where a record opens (`opens`). A
  * `grant` module is shown nowhere: its key is a grant alone, governing what
  * other surfaces read (a route's track and estimates on the route's page),
@@ -144,7 +143,7 @@ export type ModuleSpec = {
   contextLabel: string
   valueLabel: string
   primaryAction: string
-  /** The surface of its own a module shown `elsewhere` or as an `app` opens: its workspace offers a link there. */
+  /** The surface of its own a module shown `elsewhere` opens: its workspace offers a link there. */
   deepLink?: string
   /**
    * The page a module is, where its workspace's page does not show it:

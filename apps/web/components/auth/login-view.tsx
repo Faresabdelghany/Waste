@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { SignInRefused } from "@/lib/api/auth"
 import { afterSignIn, carriesNext, SIGN_IN_PATH } from "@/lib/api/landing"
 import { isAccountRefusal, isApiProblem, problemSentence } from "@/lib/api/problem"
+import { PhoneOnlyAccount } from "@/lib/api/phone-only"
 import { whoOf } from "@/lib/api/session"
 import { DEMO_ACCOUNTS } from "@/lib/data/demo-accounts"
 
@@ -23,8 +24,7 @@ import { DEMO_ACCOUNTS } from "@/lib/data/demo-accounts"
 const FIXTURE_SIGNED_IN_HOME = DEMO_ACCOUNTS[0].homePath
 
 // Two faces. With the adapter on — the Pilot (Issue #150) — the password form
-// is all there is: the person lands where `/me` says (a driver on the
-// driver's app, a Service Provider's account on its workspace, everyone else
+// is all there is: the person lands where `/me` says (a Service Provider's account on its workspace, everyone else
 // on operations) or back on the page the gate
 // sent them from (`?next=`), and a session the account's refusal ended is
 // explained here in the words of whoever refused it. With the adapter off,
@@ -213,8 +213,9 @@ export function LoginView() {
   )
 }
 
-/** What the card says when `/me` could not be read; nothing for an account refusal, which ends the session and is said above the form. */
+/** What the card says when `/me` could not be read; nothing for an account refusal or a driver's account, which ends the session and is said above the form. */
 function landingFailure(caught: unknown): string {
+  if (caught instanceof PhoneOnlyAccount) return ""
   if (isApiProblem(caught)) return isAccountRefusal(caught.problem) ? "" : problemSentence(caught.problem)
   return "Waste could not read your account"
 }

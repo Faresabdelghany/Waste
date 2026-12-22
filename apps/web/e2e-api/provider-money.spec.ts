@@ -1,9 +1,10 @@
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test"
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
-import { accessTokenOf, apiAs, expect, freshContext, signIn, test } from "./fixtures"
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
+import { seededDriverDoor } from "./driver-door"
+import { expect, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { uniqueName } from "./env"
 import { listAll } from "./tester"
 
 // Slice 11 (#186, for #148): the Price Engine's provider-money chain on the
@@ -49,22 +50,13 @@ const copenhagenClock = (instant: Date) => new Intl.DateTimeFormat("sv-SE", { ti
 /** The seeded driver starts the dispatched route, so the office may capture a weighbridge ticket on it. */
 async function startedByTheDriver(browser: Browser, route: { id: string; planned: { vehicleId: string | null } }, deviceId: string) {
   if (route.planned.vehicleId === null) throw new Error(`route ${route.id} was dispatched with no vehicle`)
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const token = await accessTokenOf(context)
-    if (token === null) throw new Error("the driver's browser holds no API session")
-    const asDriver = await apiAs(token)
-    try {
-      const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId, body: { vehicleId: route.planned.vehicleId } }] } })
-      expect(started.status()).toBe(200)
-      expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
-    } finally {
-      await asDriver.dispose()
-    }
+    const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId, body: { vehicleId: route.planned.vehicleId } }] } })
+    expect(started.status()).toBe(200)
+    expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
 }
 
@@ -403,22 +395,13 @@ test("Weight review: an unload captured on a running route opens in the desk's q
   if (route.planned.vehicleId === null) throw new Error(`${route.label} was dispatched with no vehicle`)
 
   // The driver starts the route, so the office may capture the weighbridge ticket on it.
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const token = await accessTokenOf(context)
-    if (token === null) throw new Error("the driver's browser holds no API session")
-    const asDriver = await apiAs(token)
-    try {
-      const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId: "e2e-weights", body: { vehicleId: route.planned.vehicleId } }] } })
-      expect(started.status()).toBe(200)
-      expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
-    } finally {
-      await asDriver.dispose()
-    }
+    const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId: "e2e-weights", body: { vehicleId: route.planned.vehicleId } }] } })
+    expect(started.status()).toBe(200)
+    expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
 
   try {
