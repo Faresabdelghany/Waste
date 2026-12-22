@@ -1,6 +1,5 @@
 // The Driver App's frame (#145, ADR-0014): what stands around and in front
-// of both screens, as the web's does (apps/web/components/waste/driver/
-// driver-frame.tsx). The header names the app and the driver and offers
+// of both screens, as the web's does. The header names the app and the driver and offers
 // Change password and Sign out. A login the door does not take shows the
 // door's sentence; a first read that found no server, with nothing kept on
 // the phone, shows only the count of what waits and Retry. Once the start

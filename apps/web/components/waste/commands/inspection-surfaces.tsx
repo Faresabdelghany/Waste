@@ -18,7 +18,7 @@ import { useCommandRunner, useModuleReady } from "@/components/platform/use-comm
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { addInspectionPhoto, CLOSE_INSPECTION, inspectionPhotoLinks } from "@/lib/api/records/inspections"
 import { inspectionOpen, INSPECTIONS_MODULE } from "@/lib/data/inspections"
-import { photoOf } from "@/lib/driver/proof-images"
+import { photoOf } from "@/lib/photo-bytes"
 import { waitingSentence } from "@/lib/api/read-state"
 
 export function InspectionSurface({ record }: RowSurfaceProps) {

@@ -1,5 +1,5 @@
-// What both screens say the same way (ADR-0014), as the web's parts do
-// (apps/web/components/waste/driver/driver-parts.tsx): a tap confirmed, the
+// What both screens say the same way (ADR-0014), as the web's parts do:
+// a tap confirmed, the
 // server's rejections, a read the display cache stands in for, and a route's
 // progress in words.
 import { CheckCircle, ClockCounterClockwise } from "phosphor-react-native"

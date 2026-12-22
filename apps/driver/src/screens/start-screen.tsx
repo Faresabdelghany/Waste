@@ -1,5 +1,5 @@
-// The Driver App's start screen (#145, ADR-0014), as the web's is
-// (apps/web/components/waste/driver/driver-start-screen.tsx), from
+// The Driver App's start screen (#145, ADR-0014), as the web's is,
+// from
 // `GET /driver/me`: the open Session, and the routes the door bounds — ready
 // or active, or completed today — by operating date, with no date picker. A
 // ready route offers Start on its planned vehicle and trailer, changeable from

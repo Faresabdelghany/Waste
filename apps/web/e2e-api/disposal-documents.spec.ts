@@ -11,9 +11,10 @@ import { readFile } from "node:fs/promises"
 import type { Browser, Page } from "@playwright/test"
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { accessTokenOf, apiAs, expect, freshContext, signIn, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { seededDriverDoor } from "./driver-door"
+import { uniqueName } from "./env"
+import { expect, test } from "./fixtures"
 
 type Fraction = { id: string; name: string; wasteCode: string | null; hazardous: boolean }
 type Station = { id: string; name: string }
@@ -29,20 +30,13 @@ const answerOf = (page: Page, method: string, path: RegExp) =>
 /** The seeded driver starts the dispatched route, so the office may capture a weighbridge ticket on it. */
 async function startedByTheDriver(browser: Browser, route: { id: string; planned: { vehicleId: string | null } }) {
   const vehicleId = route.planned.vehicleId ?? fail(`route ${route.id} was dispatched with no vehicle`)
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const asDriver = await apiAs((await accessTokenOf(context)) ?? fail("the driver's browser holds no API session"))
-    try {
-      const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId: "e2e-transfer-note", body: { vehicleId } }] } })
-      expect(started.status()).toBe(200)
-      expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
-    } finally {
-      await asDriver.dispose()
-    }
+    const started = await asDriver.post("/driver/commands", { data: { commands: [{ id: mintId(Date.now(), crypto.getRandomValues(new Uint8Array(ID_RANDOM_BYTES))), kind: "start-route", routeId: route.id, occurredAt: new Date().toISOString(), deviceId: "e2e-transfer-note", body: { vehicleId } }] } })
+    expect(started.status()).toBe(200)
+    expect(((await started.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied"])
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
 }
 

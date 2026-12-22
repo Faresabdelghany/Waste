@@ -1,5 +1,5 @@
-// Scan container (O19 of #290), as the web's dialog
-// (apps/web/components/waste/driver/driver-scan-dialog.tsx): the code read
+// Scan container (O19 of #290), as the web's dialog:
+// the code read
 // off a bin — by the phone's camera where the driver allows it, else typed
 // off the label or a hand-held RFID reader's screen — asked of the door, and
 // the door's answer said. A code naming this stop's container sends the

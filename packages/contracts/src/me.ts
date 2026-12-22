@@ -15,7 +15,8 @@
 // the full Project is `organisation.ts`'s, the full User and Role are
 // `access.ts`'s (slices 4 and 5), the full Driver `fleet.ts`'s. The frontend
 // reads this once after sign-in to draw the sidebar and the permission gates,
-// and to land the person: a driver on `/driver`, everyone else on `/operate`.
+// and to land the person: a provider's account on its workspace, the office on its
+// pages. The web refuses an account that could only drive (ADR-0014).
 // A change to a grant or a project shows on the next call, since nothing here
 // is cached server-side.
 import * as z from "zod"
@@ -94,8 +95,8 @@ export const Me = z.object({
   serviceProvider: MeServiceProvider.nullable(),
   /**
    * The active driver profile whose `user_account_id` is this account; null
-   * when there is none, or when it is `inactive` or `suspended`. The web
-   * lands a driver on `/driver` by this fact, never by a grant.
+   * when there is none, or when it is `inactive` or `suspended`. Told for
+   * the surfaces that need it; the web signs nobody in or out by it.
    */
   driver: MeDriver.nullable(),
 })

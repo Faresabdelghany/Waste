@@ -1,4 +1,5 @@
 import { dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
+import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
 import { E2E, uniqueName } from "./env"
 import { expect, freshContext, signIn, test } from "./fixtures"
 import { answerOf, dispatchFromPage, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
@@ -19,8 +20,8 @@ type Container = { id: string; label: string }
 type Pickup = { id: string; status: string; reason: string | null; note: string | null }
 type LiveRoute = { id: string }
 
-/** Where the driver's phone stands, so every located command says it stood there. */
-const POSITION = { latitude: 55.6867, longitude: 12.5701, accuracy: 12 }
+/** Where the driver's phone stands, as a located command says it. */
+const STOOD = { location: { type: "Point", coordinates: [12.5701, 55.6867] }, accuracyM: 12 }
 
 const labels = async (api: Parameters<typeof listAll>[0]) => new Map((await listAll<Container>(api, "/containers")).map((container) => [container.id, container.label]))
 
@@ -234,21 +235,10 @@ test("a route's page reads what the driver's device reports, the old Live Operat
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
 
-  const phone = await freshContext(browser, { viewport: { width: 390, height: 844 }, geolocation: POSITION, permissions: ["geolocation"] })
-  try {
-    const driverPage = await phone.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const card = driverPage.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await card.getByRole("link", { name: "Open route" }).click()
-    const stop = driverPage.getByRole("article", { name: "Stop 1", exact: true })
-    await stop.getByRole("button", { name: "Complete" }).click()
-    await expect(stop.getByText("Completed", { exact: true })).toBeVisible()
-    await expect(driverPage.getByText("Sending")).toHaveCount(0)
-  } finally {
-    await phone.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const [first] = (await driverRoute(door, route.id)).pickups
+    await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId, ...STOOD }], ["complete-pickup", { pickupId: first.id, ...STOOD }]])
+  })
 
   // What the device did, as the API stamped it: the session's start on the project's clock is what the route's page shows.
   // Live Operations is gone from Route Studio: its old address, a route named, opens that route's page in Routes.

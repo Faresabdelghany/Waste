@@ -1,6 +1,5 @@
 // A route's messages on the Driver App's route screen (O24 of #290,
-// ADR-0014), as the web's are (apps/web/components/waste/driver/
-// driver-route-messages.tsx): the thread with the office, oldest first, read
+// ADR-0014), as the web's are: the thread with the office, oldest first, read
 // when the screen opens, every 30 s while it shows, and after each send; and
 // the driver's box. A send keeps its id, minted with the phone's randomness,
 // while its text is unchanged, so a send tried again after a lost answer is

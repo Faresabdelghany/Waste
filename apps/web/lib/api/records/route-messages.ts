@@ -3,7 +3,7 @@
 // the office's send, `POST /routes/:id/messages`. The answer is the message,
 // not the route, so the send is the client's and the route stays as it is;
 // the thread is read again after it. The driver's side is the Driver App's
-// (lib/driver/route-messages.ts).
+// (apps/driver).
 import type { RouteMessage } from "@waste/contracts/route-messages"
 import { routeMessageIssue } from "@waste/domain/execution/route-messages"
 

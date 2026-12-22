@@ -4,7 +4,7 @@
 // `PHOTO_QUALITIES` that brings it under the bucket's bound (the domain's
 // `PROOF_OBJECT_MAX_BYTES`) — a few hundred kilobytes. How it is drawn and
 // encoded is each surface's own: the browser's canvas
-// (apps/web/lib/driver/proof-images.ts), the phone's image tools
+// (apps/web/lib/photo-bytes.ts, for an inspection), the phone's image tools
 // (apps/driver/src/device/photo.ts).
 
 /** The longest edge a photo is sent with, in pixels. */
