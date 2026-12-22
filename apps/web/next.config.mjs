@@ -43,6 +43,9 @@ const nextConfig = {
     // Failed navigations, prefetches and Server Actions stay pending and
     // retry when the connection returns instead of throwing (#51).
     useOffline: true,
+    // No upgrade notice may stop an agent's dev server or build: security
+    // upgrades of Next arrive as pull requests of their own.
+    agentUpgrade: false,
   },
   images: {
     unoptimized: true,
