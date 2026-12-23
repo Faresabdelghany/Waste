@@ -307,7 +307,7 @@ export function LayersPanel({
               <Button
                 variant="unstyled"
                 type="button"
-                className="text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+                className="text-primary-text hover:underline disabled:text-muted-foreground disabled:no-underline"
                 onClick={onShowAllAreas}
                 disabled={drawable.length === 0 || enabled === drawable.length}
               >
@@ -317,7 +317,7 @@ export function LayersPanel({
               <Button
                 variant="unstyled"
                 type="button"
-                className="text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
+                className="text-primary-text hover:underline disabled:text-muted-foreground disabled:no-underline"
                 onClick={onHideAllAreas}
                 disabled={enabled === 0}
               >

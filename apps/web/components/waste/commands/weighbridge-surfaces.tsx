@@ -15,6 +15,7 @@ import { useModuleRecords, useServerModuleState } from "@/components/platform/bu
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { ranRoutes } from "@/components/waste/commands/provider-money-surfaces"
 import { useCommandRunner, useModuleReady } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { DISMISS_TICKET, MATCH_TICKET, ticketCommandsOffered } from "@/lib/api/records/weighbridge"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -59,10 +60,8 @@ export function WeighbridgeTicketSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-3" data-testid="weighbridge-ticket-commands">
-      <h3 className="text-sm font-semibold">Weighbridge ticket</h3>
+    <PanelCommands title="Weighbridge ticket" testId="weighbridge-ticket-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("tickets", "their commands follow")}</p>}
-      {offered.length === 0 && moduleReady && <p className="text-sm text-muted-foreground">{record.description}</p>}
       <div className="flex flex-wrap gap-2">
         {offered.map((name) => (
           <Button key={name} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen(name)}>
@@ -79,6 +78,6 @@ export function WeighbridgeTicketSurface({ record }: RowSurfaceProps) {
           relationOptions={(field) => field.options ?? []}
         />
       )}
-    </section>
+    </PanelCommands>
   )
 }

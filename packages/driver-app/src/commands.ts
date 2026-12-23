@@ -31,10 +31,22 @@ export type ObjectKind = (typeof OBJECT_KINDS)[number]
 /** A photo's bytes as the screen made them. */
 export type ProofBytes = { extension: ImageExtension; contentType: string; bytes: ArrayBuffer }
 
-/** Whole kilograms as a form's field holds them, or undefined: `Number`, not `parseInt`, so "1e3" is a thousand rather than one, and "12.5" or "" no weight at all. */
-export function wholeKilograms(value: string): number | undefined {
-  const parsed = Number(value)
-  return value.trim() !== "" && Number.isInteger(parsed) ? parsed : undefined
+/** The kilograms or litres typed on the pad as the door takes them, or undefined where nothing is: whole, "120,5" read off a scale being 121. What is sent is what the page then shows. */
+export function wholeAmount(typed: string): number | undefined {
+  return typed === "" ? undefined : Math.round(Number(typed.replace(",", ".")))
+}
+
+/** The digits a scale gives after the comma. */
+const DECIMALS = 2
+
+/** What the pad holds after one more key: no zero in front, one comma, and no more than `digits` digits before it. */
+export function typeKey(typed: string, key: string, digits: number): string {
+  if (key === "del") return typed.slice(0, -1)
+  const [whole = "", decimals] = typed.split(",")
+  if (key === ",") return decimals === undefined ? `${whole === "" ? "0" : whole},` : typed
+  if (decimals !== undefined) return decimals.length < DECIMALS ? `${typed}${key}` : typed
+  if (whole === "0") return key
+  return whole.length < digits ? `${typed}${key}` : typed
 }
 
 export type PilotBody<Kind extends PilotCommandKind> = Extract<PilotCommand, { kind: Kind }>["body"]

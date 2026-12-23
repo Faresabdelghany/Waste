@@ -99,7 +99,7 @@ export function PortalsSettingsOnApi() {
                             <p className="text-sm">Published at /p/{slug}</p>
                             <div className="flex flex-wrap gap-x-3 gap-y-1">
                               {publicPagesOf(slug).map((page) => (
-                                <a key={page.href} className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline" href={page.href} target="_blank" rel="noreferrer">
+                                <a key={page.href} className="inline-flex items-center gap-1 text-xs text-primary-text underline-offset-4 hover:underline" href={page.href} target="_blank" rel="noreferrer">
                                   {page.label}
                                   <ArrowSquareOut className="h-3 w-3" />
                                 </a>
@@ -158,7 +158,7 @@ function PublishDialog({ project, saving, onClose, onPublish }: { project: Busin
               <span>/p/</span>
               <Input id="portal-slug" className="h-8" value={slug} onChange={(event) => setSlug(event.target.value.trim())} aria-invalid={refusal !== null} />
             </div>
-            {refusal !== null && <p className="text-xs text-destructive">{refusal}</p>}
+            {refusal !== null && <p className="text-xs text-destructive-foreground">{refusal}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -235,7 +235,7 @@ function BrandingDialog({ project, onClose }: { project: BusinessRecord; onClose
             <div className="grid gap-1.5">
               <Label htmlFor="branding-color">Brand colour</Label>
               <Input id="branding-color" placeholder="#1f6f3f" value={form.brandColor} aria-invalid={colorRefusal !== null} onChange={(event) => setForm({ ...form, brandColor: event.target.value })} />
-              {colorRefusal !== null ? <p className="text-xs text-destructive">{colorRefusal}</p> : contrast !== null && <p className="text-xs text-muted-foreground">{contrast}</p>}
+              {colorRefusal !== null ? <p className="text-xs text-destructive-foreground">{colorRefusal}</p> : contrast !== null && <p className="text-xs text-muted-foreground">{contrast}</p>}
               {contrast !== null && colorRefusal === null && (
                 <div className="rounded-md px-3 py-2 text-sm font-medium" style={{ backgroundColor: form.brandColor.trim(), color: "#ffffff" }} data-testid="branding-preview">
                   {project.name}
@@ -245,12 +245,12 @@ function BrandingDialog({ project, onClose }: { project: BusinessRecord; onClose
             <div className="grid gap-1.5">
               <Label htmlFor="branding-logo">Logo address</Label>
               <Input id="branding-logo" placeholder="https://kk.dk/logo.svg" value={form.logoUrl} aria-invalid={logoRefusal !== null} onChange={(event) => setForm({ ...form, logoUrl: event.target.value })} />
-              {logoRefusal !== null && <p className="text-xs text-destructive">{logoRefusal}</p>}
+              {logoRefusal !== null && <p className="text-xs text-destructive-foreground">{logoRefusal}</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="branding-statement">Accessibility statement address</Label>
               <Input id="branding-statement" placeholder="https://was.digst.dk/…" value={form.accessibilityStatementUrl} aria-invalid={statementRefusal !== null} onChange={(event) => setForm({ ...form, accessibilityStatementUrl: event.target.value })} />
-              {statementRefusal !== null && <p className="text-xs text-destructive">{statementRefusal}</p>}
+              {statementRefusal !== null && <p className="text-xs text-destructive-foreground">{statementRefusal}</p>}
             </div>
           </div>
           <DialogFooter>

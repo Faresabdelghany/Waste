@@ -115,7 +115,7 @@ export function AddBody({ stop, actions, onAdd }: { stop: DriverPickup; actions:
 export function VehiclesBody({ vehicles, trailer = false, picked, planned, onPick }: { vehicles: DriverMe["vehicles"]; trailer?: boolean; picked: string; planned: string | null; onPick: (id: string) => void }) {
   return (
     <Rows choice label={trailer ? "Trailer" : "Vehicle"}>
-      {trailer ? <MenuRow first icon={Prohibit} label="No trailer" checked={picked === ""} onPress={() => onPick("")} /> : null}
+      {trailer ? <MenuRow first icon={Prohibit} label="No trailer" {...(planned === null ? { hint: "Planned by the office" } : {})} checked={picked === ""} onPress={() => onPick("")} /> : null}
       {vehicles.map((vehicle, index) => (
         <MenuRow key={vehicle.id} first={!trailer && index === 0} icon={trailer ? TruckTrailer : Truck} label={vehicle.label} {...(vehicle.id === planned ? { hint: "Planned by the office" } : {})} checked={vehicle.id === picked} onPress={() => onPick(vehicle.id)} />
       ))}

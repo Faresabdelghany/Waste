@@ -34,6 +34,7 @@ import { useCommercialPickers, useCommercialResolver } from "@/components/waste/
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { useModuleReady } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { dayIn } from "@/lib/format/clock"
 import { explainPrice, explainQuery } from "@/lib/api/records/pricing"
@@ -240,8 +241,7 @@ export function PriceRowCommandsSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="price-row-commands">
-      <h3 className="text-sm font-semibold">Price row</h3>
+    <PanelCommands title="Price row" testId="price-row-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("price rows", "the edit follows")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(schema)} onClick={() => setOpened(formValuesOf(schema, record))}>
@@ -250,7 +250,7 @@ export function PriceRowCommandsSurface({ record }: RowSurfaceProps) {
         <ExplainPrice initial={rowQuestion(record)} />
       </div>
       {opened !== null && <BusinessRecordFormDialog schema={schema} open onOpenChange={(isOpen) => !isOpen && setOpened(null)} onSubmit={save} relationOptions={(field, values) => pickers.options(field, values, undefined, opened)} initialValueOverrides={opened} />}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -259,14 +259,13 @@ export function ProductCommandsSurface({ record }: RowSurfaceProps) {
   const project = record.projectIds?.[0]
   const defaultList = rows?.records.find((row) => isPriceListRecord(row) && row.submittedValues?.isDefault === true && (project === undefined || row.projectIds?.includes(project)))
   return (
-    <section className="space-y-3" data-testid="product-commands">
-      <h3 className="text-sm font-semibold">Product</h3>
+    <PanelCommands title="Product" testId="product-commands">
       <div className="flex flex-wrap gap-2">
         <ExplainPrice initial={{ productId: record.id, ...(defaultList === undefined ? {} : { priceListId: defaultList.id }) }} />
         <Button variant="outline" size="sm" asChild>
           <Link href={settingsHref("commercial-products")}>Edit in Settings</Link>
         </Button>
       </div>
-    </section>
+    </PanelCommands>
   )
 }

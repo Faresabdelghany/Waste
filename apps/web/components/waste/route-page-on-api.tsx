@@ -161,7 +161,7 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
                       row.href === undefined ? (
                         <span className="block min-w-0 break-words">{row.value}</span>
                       ) : (
-                        <Link href={row.href} className="block min-w-0 break-words text-primary underline-offset-4 hover:underline">
+                        <Link href={row.href} className="block min-w-0 break-words text-primary-text underline-offset-4 hover:underline">
                           {row.value}
                         </Link>
                       )

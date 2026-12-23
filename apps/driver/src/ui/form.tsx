@@ -2,11 +2,12 @@
 // for words, a pad for a number so that no small keyboard is met with a glove
 // on, a choice of a few things all in sight, a tick, and how full a bin was.
 import { useRef, useState, type ComponentRef } from "react"
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native"
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native"
 import Svg, { Path } from "react-native-svg"
 import { Backspace, Check, Eye, EyeSlash, Warning } from "phosphor-react-native"
 
 import type { FillLevel } from "@waste/domain/execution/vocabulary"
+import { typeKey } from "@waste/driver-app/commands"
 import { FILL_OPTIONS } from "@waste/driver-app/words/fill-levels"
 
 import { RoundButton, Txt, type Icon } from "./kit"
@@ -55,9 +56,11 @@ export function TextField({ label, value, onChangeText, optional = false, error 
           onChangeText={onChangeText}
           multiline={lines !== undefined}
           autoCorrect={false}
+          cursorColor={theme.ink}
+          selectionColor={theme.accent}
           secureTextEntry={secret && !shown}
           textAlignVertical={lines === undefined ? "center" : "top"}
-          style={[TYPE.body, styles.typed, { color: theme.ink }, lines === undefined ? styles.oneLine : { minHeight: lines * TYPE.body.lineHeight + 30 }]}
+          style={[TYPE.body, styles.typed, { color: theme.ink }, lines === undefined ? styles.oneLine : { minHeight: lines * TYPE.body.lineHeight + 30 }, secret && !shown ? styles.dots : null]}
           {...input}
         />
         {secret ? <RoundButton label={shown ? "Hide password" : "Show password"} icon={shown ? EyeSlash : Eye} on="field" onPress={() => setShown(!shown)} /> : null}
@@ -87,6 +90,8 @@ export function MessageField({ label, value, onChangeText }: { label: string; va
       multiline
       autoCapitalize="sentences"
       textAlignVertical="center"
+      cursorColor={theme.ink}
+      selectionColor={theme.accent}
       style={[TYPE.body, styles.message, { color: theme.ink, backgroundColor: theme.surface, borderColor: theme.edge }]}
     />
   )
@@ -115,7 +120,7 @@ export function Choices<Value extends string>({ label, options, value, onChange 
             onPress={() => onChange(option.value)}
             style={({ pressed }) => [styles.choice, card ? styles.choiceCard : styles.choicePill, { backgroundColor: picked ? theme.strong : "transparent", borderColor: picked ? theme.strong : theme.edge }, pressedStyle(pressed)]}
           >
-            <View style={styles.choiceLine}>
+            <View style={[styles.choiceLine, card ? null : styles.choiceLineWide]}>
               {picked ? <Check size={card ? 20 : 18} color={ink} weight="bold" /> : null}
               <Txt variant={card ? "heading" : "label"} color={ink} center={!card} style={styles.shrink}>
                 {option.label}
@@ -161,7 +166,8 @@ export function NumberField({ label, unit, value, sum = false, onPress }: { labe
         onPress={onPress}
         style={[styles.numberBox, { backgroundColor: sum ? theme.well : theme.surface, borderColor: sum ? theme.well : theme.edge }]}
       >
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[TYPE.title, { color: theme.ink }]}>
+        {/* Five digits have the room they ask for; a sixth is drawn a little smaller. */}
+        <Text numberOfLines={1} adjustsFontSizeToFit={value.length > 5} maxFontSizeMultiplier={1.1} style={[TYPE.title, styles.digits, { color: theme.ink }]}>
           {value}
         </Text>
       </Pressable>
@@ -173,38 +179,33 @@ const KEYS = [
   ["1", "2", "3"],
   ["4", "5", "6"],
   ["7", "8", "9"],
-  ["", "0", "del"],
+  [",", "0", "del"],
 ] as const
+const KEY_NAMES: Readonly<Record<string, string>> = { ",": "Comma", del: "Delete last digit" }
 
-/** A whole number, typed on keys the size of a thumb. It holds its digits as typed, no more of them than `digits`. */
+/** A number as a scale shows it, typed on keys the size of a thumb, with no more than `digits` digits before the comma. */
 export function Keypad({ value, unit, digits, onChange }: { value: string; unit: string; digits: number; onChange: (value: string) => void }) {
   const theme = useTheme()
-  const press = (key: string) => {
-    if (key === "del") return onChange(value.slice(0, -1))
-    if (value.length < digits) onChange(value === "0" ? key : `${value}${key}`)
-  }
   return (
     <View style={styles.pad}>
       <View accessible accessibilityLabel={`${value === "" ? "0" : value} ${unit}`} accessibilityLiveRegion="polite" style={styles.figure}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[TYPE.figure, styles.shrink, { color: theme.ink }]}>
-          {value === "" ? "0" : value}
-        </Text>
-        <Txt variant="title" tone="soft">
-          {unit}
-        </Txt>
+        <View style={styles.figureLine}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[TYPE.figure, styles.shrink, { color: theme.ink }]}>
+            {value === "" ? "0" : value}
+          </Text>
+          <Txt variant="title" tone="soft">
+            {unit}
+          </Txt>
+        </View>
       </View>
       <View style={styles.keys}>
         {KEYS.map((row) => (
           <View key={row.join()} style={styles.keyRow}>
-            {row.map((key) =>
-              key === "" ? (
-                <View key="none" style={styles.key} />
-              ) : (
-                <Pressable key={key} accessibilityRole="button" accessibilityLabel={key === "del" ? "Delete last digit" : key} onPress={() => press(key)} style={({ pressed }) => [styles.key, { backgroundColor: pressed ? theme.line : theme.well }]}>
-                  {key === "del" ? <Backspace size={28} color={theme.ink} weight="bold" /> : <Txt variant="title">{key}</Txt>}
-                </Pressable>
-              ),
-            )}
+            {row.map((key) => (
+              <Pressable key={key} accessibilityRole="button" accessibilityLabel={KEY_NAMES[key] ?? key} onPress={() => onChange(typeKey(value, key, digits))} style={({ pressed }) => [styles.key, { backgroundColor: pressed ? theme.line : theme.well }]}>
+                {key === "del" ? <Backspace size={28} color={theme.ink} weight="bold" /> : <Txt variant="title">{key}</Txt>}
+              </Pressable>
+            ))}
           </View>
         ))}
       </View>
@@ -249,7 +250,7 @@ export function FillPicker({ value, onPick }: { value: FillLevel | null; onPick:
                 style={({ pressed }) => [styles.fill, { backgroundColor: picked ? theme.strong : theme.well }, pressedStyle(pressed)]}
               >
                 <Bin level={HEIGHTS[option.value]} colour={ink} />
-                <Txt variant="heading" color={ink} center>
+                <Txt variant="heading" color={ink} center style={styles.fillLabel}>
                   {option.label}
                 </Txt>
               </Pressable>
@@ -294,28 +295,35 @@ const styles = StyleSheet.create({
   field: { gap: 7 },
   input: { flexDirection: "row", alignItems: "center", minHeight: 58, borderRadius: radius.control, overflow: "hidden" },
   typed: { flex: 1, paddingHorizontal: space.lg, paddingVertical: 15 },
+  dots: { letterSpacing: 2 },
   oneLine: { paddingVertical: 0, minHeight: 55 },
-  message: { flex: 1, minHeight: 66, maxHeight: 150, paddingHorizontal: space.lg, paddingVertical: 19, borderWidth: 1.5, borderRadius: radius.control },
+  message: { flex: 1, minHeight: 58, maxHeight: 129, paddingHorizontal: space.lg, paddingVertical: 15, borderWidth: 1.5, borderRadius: radius.control },
   error: { flexDirection: "row", alignItems: "center", gap: 6 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   choice: { flexBasis: "46%", flexGrow: 1, borderWidth: 1.5 },
   choicePill: { minHeight: 60, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm, borderRadius: radius.round },
   choiceCard: { gap: 2, paddingVertical: 14, paddingHorizontal: space.lg, borderRadius: radius.control },
   choiceLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  choiceLineWide: { gap: space.sm },
   check: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH },
   box: { width: 32, height: 32, borderWidth: 2, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   number: { flex: 1, gap: 7 },
+  digits: { fontVariant: ["tabular-nums"] },
   numberBox: { minHeight: 66, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs, borderWidth: 1.5, borderRadius: radius.control },
   pad: { flex: 1 },
-  figure: { flex: 1, flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: space.sm, minHeight: 90, paddingTop: space.xl },
-  keys: { gap: space.sm },
-  keyRow: { flexDirection: "row", gap: space.sm },
-  key: { flex: 1, minHeight: 76, alignItems: "center", justifyContent: "center", borderRadius: radius.control },
-  fills: { flex: 1, gap: space.sm, paddingBottom: space.xl },
+  figure: { flexGrow: 1, justifyContent: "center", minHeight: 90 },
+  // The figure's letter spacing draws the unit three nearer, but Android leaves it off the last digit.
+  figureLine: { flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: Platform.OS === "android" ? space.sm - 3 : space.sm },
+  keys: { flexShrink: 1, gap: space.sm },
+  // As tall as a thumb likes, and lower on a phone with no room for four of them.
+  keyRow: { flexDirection: "row", gap: space.sm, height: 84, minHeight: TOUCH, flexShrink: 1 },
+  key: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: radius.control },
+  fills: { flex: 1, gap: space.sm },
   fillRow: { flex: 1, flexDirection: "row", gap: space.sm },
   fill: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: space.sm, borderRadius: radius.control },
+  fillLabel: { lineHeight: 22 },
   tile: { flexBasis: "46%", flexGrow: 1, minHeight: 100, alignItems: "center", justifyContent: "center", gap: space.sm, padding: space.sm, borderRadius: radius.control },
   tileWide: { flexBasis: "100%", flexDirection: "row", gap: space.md, minHeight: 72 },
   tileWords: { alignItems: "center", gap: 2 },
-  tileLine: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
+  tileLine: { flexDirection: "row", alignItems: "baseline", gap: space.md },
 })

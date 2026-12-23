@@ -14,8 +14,8 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRelationPickers, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import { allocationCommandsOffered, allocationEventWords, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, VEHICLE_PLANNING_MODULE } from "@/lib/api/records/allocations"
 import { shownOn } from "@/lib/format/clock"
 import { ALLOCATE_FORM, VEHICLES_MODULE, allocationChangeForm, allocationFormValues, changedAllocationRecord, createAllocationRecord, RELEASE_FORM } from "@/lib/data/allocations"
@@ -83,40 +83,38 @@ export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-4" data-testid="allocation-commands">
-      <h3 className="text-sm font-semibold">Allocation commands</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("allocations", "their commands follow")}</p>}
-      {offered.length === 0 ? (
-        <p className="text-sm text-muted-foreground">A released allocation does not change; allocate anew.</p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {offered.includes("change") && (
-            <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(changeForm)} onClick={() => setOpen({ kind: "change", schema: changeForm, values: allocationFormValues(record) })}>
-              Change
-            </Button>
-          )}
-          {offered.includes(CONFIRM_ALLOCATION) && (
-            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => command(CONFIRM_ALLOCATION)}>
-              Confirm
-            </Button>
-          )}
-          {offered.includes(RELEASE_ALLOCATION) && (
-            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen({ kind: "release" })}>
-              Release
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">History</h4>
-        <ReadRows read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => `${shownOn(event.recordedAt, timezone)} · ${allocationEventWords(event)}`} />
-      </div>
+    <>
+      <PanelCommands title="Allocation commands" testId="allocation-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("allocations", "their commands follow")}</p>}
+        {offered.length === 0 ? (
+          <p className="text-sm text-muted-foreground">A released allocation does not change; allocate anew.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {offered.includes("change") && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(changeForm)} onClick={() => setOpen({ kind: "change", schema: changeForm, values: allocationFormValues(record) })}>
+                Change
+              </Button>
+            )}
+            {offered.includes(CONFIRM_ALLOCATION) && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => command(CONFIRM_ALLOCATION)}>
+                Confirm
+              </Button>
+            )}
+            {offered.includes(RELEASE_ALLOCATION) && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen({ kind: "release" })}>
+                Release
+              </Button>
+            )}
+          </div>
+        )}
+      </PanelCommands>
+      <PanelRows title="Allocation history" read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => `${shownOn(event.recordedAt, timezone)} · ${allocationEventWords(event)}`} />
       {open?.kind === "change" && (
         <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={change} relationOptions={pickers.options} initialValueOverrides={open.values} fieldNotices={vehicleNotices} />
       )}
       {open?.kind === "release" && (
         <BusinessRecordFormDialog schema={RELEASE_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => command(RELEASE_ALLOCATION, values)} relationOptions={pickers.options} />
       )}
-    </section>
+    </>
   )
 }

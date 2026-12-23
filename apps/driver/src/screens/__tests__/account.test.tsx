@@ -1,6 +1,7 @@
 // The driver's account (ADR-0014), opened from the start screen on a phone of
 // the test's own: whose login it is, a new password and the sign-out.
 import { fireEvent, screen, waitFor } from "@testing-library/react-native"
+import { Linking } from "react-native"
 
 import { json } from "@waste/driver-app/testing/driver-fixtures"
 
@@ -19,6 +20,14 @@ describe("the driver's account", () => {
   test("names the driver and their login", async () => {
     await shown()
     expect(screen.getByText("mads@kystbyen.test")).toBeOnTheScreen()
+  })
+
+  test("names the map's makers, each with the way to its licence", async () => {
+    const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined)
+    await shown()
+    await fireEvent.press(screen.getByRole("link", { name: "© OpenStreetMap contributors" }))
+    expect(opened).toHaveBeenLastCalledWith("https://www.openstreetmap.org/copyright")
+    expect(screen.getByRole("link", { name: "© OpenMapTiles" })).toBeOnTheScreen()
   })
 
   test("Sign out asks first, then forgets the driver's day and ends the session on the phone", async () => {

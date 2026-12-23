@@ -246,7 +246,7 @@ function ProjectDialog({
           aria-invalid={refusal !== undefined}
           onChange={(event) => set(field, event.target.value)}
         />
-        {refusal !== undefined && <p className="text-xs text-destructive">{refusal}</p>}
+        {refusal !== undefined && <p className="text-xs text-destructive-foreground">{refusal}</p>}
       </Field>
     )
   }
@@ -316,7 +316,7 @@ function ProjectDialog({
                   </div>
                 ))}
               </div>
-              {refusals.weekend !== undefined && <p className="text-xs text-destructive">{refusals.weekend}</p>}
+              {refusals.weekend !== undefined && <p className="text-xs text-destructive-foreground">{refusals.weekend}</p>}
             </fieldset>
             <Field label="Holiday list" note="Without one, the project rests on its weekend only." wide>
               <Select value={draft.holidayList ?? NO_LIST} onValueChange={(value) => set("holidayList", value === NO_LIST ? null : value)}>
@@ -337,7 +337,7 @@ function ProjectDialog({
           <DialogSection title="Invoicing and weighing">
             <Field label="Payment terms (days)">
               <Input aria-label="Payment terms (days)" inputMode="numeric" value={draft.paymentTermsDays} aria-invalid={termsRefusal !== undefined} onChange={(event) => set("paymentTermsDays", event.target.value)} />
-              {termsRefusal !== undefined && <p className="text-xs text-destructive">{termsRefusal}</p>}
+              {termsRefusal !== undefined && <p className="text-xs text-destructive-foreground">{termsRefusal}</p>}
             </Field>
             <Field label="Payment reference" note={hasCreditor ? undefined : "A FIK scheme needs the company's FIK creditor number, set in Finance & invoicing."}>
               <Select value={draft.paymentReferenceScheme} onValueChange={(value) => set("paymentReferenceScheme", value as PaymentReferenceScheme)}>
@@ -355,7 +355,7 @@ function ProjectDialog({
             </Field>
             <Field label="Weight tolerance (%)" note="How far a weighbridge's net may differ from what the stops weighed on board.">
               <Input aria-label="Weight tolerance (%)" inputMode="numeric" value={draft.weightTolerancePercent} aria-invalid={toleranceRefusal !== undefined} onChange={(event) => set("weightTolerancePercent", event.target.value)} />
-              {toleranceRefusal !== undefined && <p className="text-xs text-destructive">{toleranceRefusal}</p>}
+              {toleranceRefusal !== undefined && <p className="text-xs text-destructive-foreground">{toleranceRefusal}</p>}
             </Field>
             <div className="flex items-start justify-between gap-4">
               <Label htmlFor="project-hold">Hold hires and jobs for review</Label>

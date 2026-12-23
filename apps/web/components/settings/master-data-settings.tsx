@@ -288,7 +288,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
                     {kind === "waste-fraction" && (
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         <span className="font-mono">{record.facts["Waste code"] ?? "—"}</span>
-                        {record.facts.Hazardous === "Yes" && <span className="ml-2 font-medium text-destructive">Hazardous</span>}
+                        {record.facts.Hazardous === "Yes" && <span className="ml-2 font-medium text-destructive-foreground">Hazardous</span>}
                       </TableCell>
                     )}
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{scope}</TableCell>

@@ -45,8 +45,9 @@ import { useCommercialPickers, useCommercialResolver } from "@/components/waste/
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ExplainPrice } from "@/components/waste/commands/pricing-surfaces"
-import { ReadRows } from "@/components/waste/commands/read-rows"
+import { ReadRows } from "@/components/platform/read-rows"
 import { useCommandRunner, useModuleReady, useOpenRecord, useRecordsByServerId, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelList, PanelRows } from "@/components/platform/record-panel"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { moduleKeyOf } from "@/lib/modules/keys"
@@ -143,8 +144,7 @@ export function EventCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-3" data-testid="event-commands">
-      <h3 className="text-sm font-semibold">Event commands</h3>
+    <PanelCommands title="Event commands" testId="event-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("events", "their commands follow")}</p>}
       <div className="flex flex-wrap gap-2">
         {offered.map((name) => (
@@ -158,7 +158,7 @@ export function EventCommandsSurface({ record }: RowSurfaceProps) {
       {open !== null && offered.includes(open) && (
         <BusinessRecordFormDialog schema={EVENT_COMMAND_FORMS[open]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => send(open, values)} relationOptions={(field, values) => pickers.options(field, values, record.projectIds?.[0], {})} />
       )}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -380,31 +380,22 @@ export function BillingRunSurface({ record }: RowSurfaceProps) {
   const run = read.rows?.[0]
   const rowsOf = <T,>(rows: readonly T[] | undefined) => ({ rows: rows === undefined ? null : [...rows], problem: read.problem })
   return (
-    <section className="space-y-4" data-testid="billing-run-commands">
-      <h3 className="text-sm font-semibold">Billing run</h3>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Totals per currency</h4>
-        <ReadRows read={rowsOf(run === undefined ? undefined : totalsByCurrency(run.invoices))} label="Reading the run…" empty="No invoice, so no total." testId="run-totals" line={(total) => `${total.currency}: ${formatMinor(total.netMinor, total.currency)} + VAT ${formatMinor(total.vatMinor, total.currency)}`} />
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Excluded customers</h4>
-        <ReadRows read={rowsOf(run?.detail.exclusions)} label="Reading the run…" empty="None: no payer was skipped." testId="run-exclusions" line={(exclusion) => `${customerName(exclusion.customerId)} · ${exclusionWords(exclusion)}`} />
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Invoices issued</h4>
-        <ReadRows
-          read={rowsOf(run?.invoices)}
-          label="Reading the run…"
-          empty="None issued."
-          testId="run-invoices"
-          line={(invoice) => (
-            <Button type="button" variant="unstyled" className="text-left underline-offset-2 hover:underline" onClick={() => openInvoice(webIdOf(INVOICE_PREFIX, invoice.id))}>
-              {invoice.label} · {customerName(invoice.customerId)} · {formatMinor(invoice.grossMinor, invoice.currency)}
-            </Button>
-          )}
-        />
-      </div>
-    </section>
+    <div className="space-y-8 empty:hidden" data-testid="billing-run-commands">
+      <PanelRows title="Totals per currency" read={rowsOf(run === undefined ? undefined : totalsByCurrency(run.invoices))} label="Reading the run…" empty="No invoice, so no total." testId="run-totals" line={(total) => `${total.currency}: ${formatMinor(total.netMinor, total.currency)} + VAT ${formatMinor(total.vatMinor, total.currency)}`} />
+      <PanelRows title="Excluded customers" read={rowsOf(run?.detail.exclusions)} label="Reading the run…" empty="None: no payer was skipped." testId="run-exclusions" line={(exclusion) => `${customerName(exclusion.customerId)} · ${exclusionWords(exclusion)}`} />
+      <PanelRows
+        title="Invoices issued"
+        read={rowsOf(run?.invoices)}
+        label="Reading the run…"
+        empty="None issued."
+        testId="run-invoices"
+        line={(invoice) => (
+          <Button type="button" variant="unstyled" className="text-left underline-offset-2 hover:underline" onClick={() => openInvoice(webIdOf(INVOICE_PREFIX, invoice.id))}>
+            {invoice.label} · {customerName(invoice.customerId)} · {formatMinor(invoice.grossMinor, invoice.currency)}
+          </Button>
+        )}
+      />
+    </div>
   )
 }
 
@@ -501,25 +492,25 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="invoice-commands">
-      <h3 className="text-sm font-semibold">{isInvoice ? "Invoice" : "Credit note"}</h3>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={busy || detail === undefined} onClick={() => void download()}>
-          Download PDF
-        </Button>
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || detail.delivery === "sending"} onClick={() => void sendAgain()}>
-          {neverSent ? "Send" : "Send again"}
-        </Button>
-        {isInvoice && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || record.status === "Credited"} onClick={() => void openCredit()}>
-            New credit note
+    <>
+      <PanelCommands title={isInvoice ? "Invoice" : "Credit note"} testId="invoice-commands">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={busy || detail === undefined} onClick={() => void download()}>
+            Download PDF
           </Button>
-        )}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Lines</h4>
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || detail.delivery === "sending"} onClick={() => void sendAgain()}>
+            {neverSent ? "Send" : "Send again"}
+          </Button>
+          {isInvoice && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy || detail === undefined || record.status === "Credited"} onClick={() => void openCredit()}>
+              New credit note
+            </Button>
+          )}
+        </div>
+      </PanelCommands>
+      <PanelList title="Lines">
         {read.problem !== null ? (
-          <p className="text-sm text-destructive">{read.problem}</p>
+          <p className="text-sm text-destructive-foreground">{read.problem}</p>
         ) : detail === undefined ? (
           <p className="text-sm text-muted-foreground">Reading the document…</p>
         ) : (
@@ -552,20 +543,13 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
             </Table>
           </div>
         )}
-      </div>
+      </PanelList>
       {isInvoice && (
-        <div className="space-y-2">
-          <h4 className="text-xs font-medium text-muted-foreground">Credit notes</h4>
-          <ReadRows read={{ rows: detail === undefined ? (read.rows === null ? null : []) : detail.creditNotes, problem: read.problem }} label="Reading the document…" empty="No credit note yet." testId="invoice-credit-notes" line={(note) => `${note.label} · ${note.issuedOn} · ${money(note.grossMinor)}`} />
-        </div>
+        <PanelRows title="Credit notes" read={{ rows: detail === undefined ? (read.rows === null ? null : []) : detail.creditNotes, problem: read.problem }} label="Reading the document…" empty="No credit note yet." testId="invoice-credit-notes" line={(note) => `${note.label} · ${note.issuedOn} · ${money(note.grossMinor)}`} />
       )}
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">E-mails</h4>
-        <ReadRows read={deliveries} label="Reading the e-mails…" empty="Not e-mailed yet." testId="invoice-deliveries" line={deliveryLine} />
-      </div>
+      <PanelRows title="E-mails" read={deliveries} label="Reading the e-mails…" empty="Not e-mailed yet." testId="invoice-deliveries" line={deliveryLine} />
       {isInvoice && record.facts.Payment !== undefined && (
-        <div className="space-y-2">
-          <h4 className="text-xs font-medium text-muted-foreground">Payments</h4>
+        <PanelList title="Payments" empty={payments.rows?.length === 0 ? "No payment yet." : null}>
           <p className="text-sm" data-testid="invoice-payment-standing">
             {record.facts.Payment}: {record.facts.Paid} paid, {record.facts.Outstanding} outstanding.
           </p>
@@ -580,11 +564,11 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
               </Button>
             )}
           />
-        </div>
+        </PanelList>
       )}
       {credit !== null && (
         <BusinessRecordFormDialog schema={creditNoteForm(record, credit.detail, credit.remaining)} open onOpenChange={(isOpen) => !isOpen && setCredit(null)} onSubmit={issue} relationOptions={(field) => field.options ?? []} />
       )}
-    </section>
+    </>
   )
 }

@@ -207,7 +207,7 @@ function RuleDialogForm({
   const { rule, form } = editing
   // The outcome, reason, code and start are the rule's key: an edit moves the rest.
   const keyed = rule !== null
-  const message = (field: keyof RuleForm) => (refusal?.field === field ? <p className="text-xs text-destructive">{refusal.message}</p> : null)
+  const message = (field: keyof RuleForm) => (refusal?.field === field ? <p className="text-xs text-destructive-foreground">{refusal.message}</p> : null)
   // A step whose product is not among the options (a role that reads no products) still shows by its id.
   const stepOptions = (id: string) => (id === "" || products.some((candidate) => candidate.id === id) ? products : [...products, { id, name: productName(id) } as Product])
 

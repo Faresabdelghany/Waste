@@ -12,6 +12,7 @@ import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 import { json, NOW, offline, problem, PROJECT_ID, ROUTE_ID } from "@waste/driver-app/testing/driver-fixtures"
 
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
+import { LIGHT } from "../../ui/theme"
 import { MessagesPage, useRouteThread } from "../route-messages"
 
 const THREAD = `/driver/routes/${ROUTE_ID}/messages`
@@ -67,9 +68,28 @@ describe("a route's messages", () => {
 
     const thread = within(await screen.findByLabelText("Friday 15 January"))
     expect(screen.queryByText("Reading the messages…")).toBeNull()
-    expect(within(thread.getByTestId(`message-${message(1).id}`)).getByText("Line Holm, 08:30")).toBeOnTheScreen()
-    expect(within(thread.getByTestId(`message-${message(2).id}`)).getByText("You, 08:45")).toBeOnTheScreen()
+    const office = thread.getByTestId(`message-${message(1).id}`)
+    expect(within(office).getByText("Line Holm")).toBeOnTheScreen()
+    expect(within(office).getByText("08:30")).toBeOnTheScreen()
+    const mine = thread.getByTestId(`message-${message(2).id}`)
+    expect(within(mine).getByText("You")).toBeOnTheScreen()
+    expect(within(mine).getByText("08:45")).toBeOnTheScreen()
     expect(thread.getAllByText(/^Message \d$/).map((node) => node.props.children as string)).toEqual(["Message 1", "Message 2"])
+  })
+
+  test("the driver's own message is dark and the office's is not, each opening with who wrote it and when", async () => {
+    const device = testPhone()
+    device.door.always(`GET ${THREAD}`, () => json([message(1), message(2, { author: "driver", senderName: "Mads Jensen" })]))
+    await shown(device)
+    const texts = (bubble: ReturnType<typeof screen.getByTestId>) => within(bubble).getAllByText(/./).map((node) => node.props.children as string)
+    const office = await screen.findByTestId(`message-${message(1).id}`)
+    expect(texts(office)).toEqual(["Line Holm", "08:30", "Message 1"])
+    expect(office).toHaveStyle({ backgroundColor: LIGHT.well })
+    expect(within(office).getByText("Message 1")).toHaveStyle({ color: LIGHT.ink })
+    const mine = screen.getByTestId(`message-${message(2).id}`)
+    expect(texts(mine)).toEqual(["You", "08:30", "Message 2"])
+    expect(mine).toHaveStyle({ backgroundColor: LIGHT.strong })
+    for (const text of ["You", "08:30", "Message 2"]) expect(within(mine).getByText(text)).toHaveStyle({ color: LIGHT.onStrong })
   })
 
   test("an empty thread says so", async () => {
@@ -169,9 +189,10 @@ describe("a route's messages", () => {
     device.door.always(`POST ${THREAD}`, offline)
     await fireEvent.changeText(box(), "Running late")
     await fireEvent.press(sendButton())
-    expect(await screen.findByText("Not sent yet")).toBeOnTheScreen()
-    expect(screen.getByText("Running late")).toBeOnTheScreen()
-    expect(screen.getByText("1 message saved on this phone")).toBeOnTheScreen()
+    expect(await screen.findByText("Saved on this phone")).toBeOnTheScreen()
+    const unsent = within(screen.getByTestId(`message-${idAt(NOW)}`))
+    expect(unsent.getAllByText(/./).map((node) => node.props.children as string)).toEqual(["You", "09:00", "Running late", "Saved on this phone"])
+    expect(screen.getByText("1 message saved")).toBeOnTheScreen()
     expect(box()).toHaveDisplayValue("")
     // One at a time: the next waits for this one, so the office reads them in order.
     await fireEvent.changeText(box(), "Now at stop 4")
@@ -179,7 +200,7 @@ describe("a route's messages", () => {
 
     device.door.always(`POST ${THREAD}`, ({ body }) => json(message(9, { author: "driver", body: (body as { body: string }).body }), 201))
     await fireEvent.press(screen.getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(screen.queryByText("Not sent yet")).toBeNull())
+    await waitFor(() => expect(screen.queryByText("Saved on this phone")).toBeNull())
     expect(sends(device)).toEqual([
       { id: idAt(NOW), body: "Running late" },
       { id: idAt(NOW), body: "Running late" },
@@ -195,7 +216,7 @@ describe("a route's messages", () => {
     await shown(device)
     await fireEvent.changeText(box(), "Gate is locked")
     await fireEvent.press(sendButton())
-    await screen.findByText("Not sent yet")
+    await screen.findByText("Saved on this phone")
     await screen.unmount()
 
     expect(device.words.rows().map((row) => row.text)).toEqual(["Gate is locked"])
@@ -206,7 +227,7 @@ describe("a route's messages", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("Not sent: The route has ended")
     expect(box()).toHaveDisplayValue("Gate is locked")
-    expect(screen.queryByText("Not sent yet")).toBeNull()
+    expect(screen.queryByText("Saved on this phone")).toBeNull()
     // Kept until the driver has dealt with it: the words stay in the box as the refusal goes.
     expect(device.words.rows().map((row) => row.refused)).toEqual(["The route has ended"])
     await fireEvent.press(screen.getByRole("button", { name: "Dismiss" }))

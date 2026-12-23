@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { ID_RANDOM_BYTES, MAX_UNIX_MILLIS, mintId, nextId } from "../ids"
+import { ID_RANDOM_BYTES, MAX_UNIX_MILLIS, mintedAt, mintId, nextId } from "../ids"
 
 /**
  * The shape RFC 9562 prints: 8-4-4-4-12 lowercase hex, `7` where the version
@@ -108,6 +108,11 @@ describe("nextId", () => {
     }
     assert.throws(() => nextId(mintId(at, bytes(0)), -1, bytes(0)), /millisecond/i)
     assert.throws(() => nextId(mintId(at, bytes(0)), at, new Uint8Array(4)), /10 random bytes/)
+  })
+
+  test("an id says when it was minted", () => {
+    assert.equal(mintedAt(mintId(at, bytes(0xff))), at)
+    assert.throws(() => mintedAt("nonsense"), /version 7/)
   })
 
   test("an uppercase id is read and answered in lowercase", () => {

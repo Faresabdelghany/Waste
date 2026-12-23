@@ -35,7 +35,7 @@ const answerOf = (page: Page, method: string, path: RegExp) => page.waitForRespo
 /** A dialog by its heading: the details sheet and a form dialog may both be open. */
 const dialogTitled = (page: Page, title: string) => page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: title, exact: true }) })
 
-const factOf = (details: Locator, label: string) => details.getByText(label, { exact: true }).locator("xpath=../..")
+const factOf = (details: Locator, label: string) => details.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("xpath=..")
 
 /** One command as the Driver App queues it. */
 const commandOf = (kind: string, routeId: string, body: Record<string, unknown>, at: Date) => ({

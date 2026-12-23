@@ -218,7 +218,7 @@ function FrequencyToggles({ draft, setDraft }: Pick<VariantProps, "draft" | "set
           className={cn(
             "rounded-md border px-3 py-1.5 text-xs font-medium",
             draft.frequency === value
-              ? "border-primary bg-primary/10 text-primary"
+              ? "border-primary bg-primary/10 text-primary-text"
               : "border-border text-muted-foreground hover:border-primary/50",
           )}
         >
@@ -249,7 +249,7 @@ function DatePreview({ draft, count = 6, className }: { draft: SchemeDraft; coun
         dates.map((d) => (
           <span
             key={d.toISOString()}
-            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary"
+            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary-text"
           >
             {fmtDate(d)}
           </span>
@@ -344,7 +344,7 @@ function ContainerPicker({
         >
           {allVisiblePicked ? "Clear filtered" : `Add all filtered (${filtered.length})`}
         </Button>
-        <span className="ml-auto text-xs font-semibold text-primary">
+        <span className="ml-auto text-xs font-semibold text-primary-text">
           {picked.length} picked
         </span>
       </div>
@@ -393,7 +393,7 @@ function ContainerPicker({
 function CreatedPanel({ draft, onClose }: { draft: SchemeDraft; onClose: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary-text">
         <Check className="size-6" />
       </div>
       <div className="text-lg font-semibold">“{draft.name || "Untitled scheme"}” looks ready</div>
@@ -447,7 +447,7 @@ function ContainersStep(props: Pick<VariantProps, "draft" | "setDraft" | "contai
             className={cn(
               "rounded-md border px-3 py-1.5 text-xs font-medium",
               draft.sameAllDays
-                ? "border-primary bg-primary/10 text-primary"
+                ? "border-primary bg-primary/10 text-primary-text"
                 : "border-border text-muted-foreground hover:border-primary/50",
             )}
           >
@@ -459,7 +459,7 @@ function ContainersStep(props: Pick<VariantProps, "draft" | "setDraft" | "contai
             className={cn(
               "rounded-md border px-3 py-1.5 text-xs font-medium",
               !draft.sameAllDays
-                ? "border-primary bg-primary/10 text-primary"
+                ? "border-primary bg-primary/10 text-primary-text"
                 : "border-border text-muted-foreground hover:border-primary/50",
             )}
           >
@@ -718,7 +718,7 @@ function VariantAStepper(props: VariantProps) {
                           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
                           <div>{value}</div>
                         </div>
-                        <Button variant="unstyled" type="button" onClick={() => goTo(target as number)} className="text-xs font-medium text-primary">
+                        <Button variant="unstyled" type="button" onClick={() => goTo(target as number)} className="text-xs font-medium text-primary-text">
                           Edit
                         </Button>
                       </div>
@@ -867,7 +867,7 @@ function VariantBFlatForm(props: VariantProps) {
                 <FieldLabel>Readiness</FieldLabel>
                 <ul className="space-y-1.5 text-xs">
                   {issues.length === 0 ? (
-                    <li className="font-medium text-primary">All checks pass — ready to create.</li>
+                    <li className="font-medium text-primary-text">All checks pass — ready to create.</li>
                   ) : (
                     issues.map((i) => (
                       <li key={i} className="text-muted-foreground">○ {i}</li>

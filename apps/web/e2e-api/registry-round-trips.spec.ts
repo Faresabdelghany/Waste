@@ -276,7 +276,7 @@ test("Customers: created in the browser with Location, read back, moved to Inact
   // API asks nothing the wire does not take (#251).
   const sheet = page.getByRole("dialog")
   await expect(sheet.getByRole("heading", { name })).toBeVisible()
-  await sheet.getByRole("button", { name: "Inactive" }).click()
+  await sheet.getByRole("button", { name: /^Deactivate / }).click()
   const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Inactive" }) })
   const [patched] = await Promise.all([answerOf(page, "PATCH", location), governed.getByRole("button", { name: "Confirm inactive" }).click()])
   expect(patched.status()).toBe(200)
@@ -406,7 +406,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // Its sheet opened on the new row; Active is the lifecycle move the wire spells from a draft, behind the governed dialog.
   const sheet = page.getByRole("dialog")
   await expect(sheet.getByRole("heading", { name: new RegExp(`^${number}`) })).toBeVisible()
-  await sheet.getByRole("button", { name: "Active", exact: true }).click()
+  await sheet.getByRole("button", { name: "Activate agreement" }).click()
   const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Active" }) })
   // The status is all the body takes (#251), and no effective date is offered; a reason, not required, rides in the change-reason header for the API's audit log (#291), and the browser promises no audit row of its own.
   await expect(governed.getByLabel("Decision or action reason")).toHaveCount(0)
@@ -424,6 +424,8 @@ test("Agreements: created in the browser with Location, signed, its subscription
 
   // The sheet's History reads the audit log once the move has landed (#291): the move by the tester, with the reason, above the agreement's create.
   const history = page.getByRole("dialog").getByRole("region", { name: "History" })
+  // Closed until asked for, its summary telling how much there is.
+  await history.getByText(/changes · latest /).click()
   const moved = history.getByRole("listitem").filter({ hasText: `Reason: ${reason}` })
   await expect(moved).toBeVisible()
   await expect(moved.getByRole("definition")).toHaveText(["Draft → Active"])
@@ -474,7 +476,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // Cancelled is the wire's third status, offered from a running agreement and patched like the first move; the subscription under it stands (#79: a status gates a new reference, never an existing one).
   await openAgreementsLoaded(page)
   await (await rowNamed(page, `${number} · ${customer.name}`)).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Cancelled", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /^Cancel (agreement|subscription)$/ }).click()
   const cancelling = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Cancelled" }) })
   const [cancelled] = await Promise.all([answerOf(page, "PATCH", location), cancelling.getByRole("button", { name: "Confirm cancelled" }).click()])
   expect(cancelled.status()).toBe(200)
@@ -631,7 +633,7 @@ test("Properties: created in the browser with its owner and its point, read back
   // Each party holds its role from a day (#374); who, and as what, is what the form wrote.
   expect(read.parties.map(({ customerId, role }) => ({ customerId, role })).sort(byParty)).toEqual([{ customerId: owner.id, role: "owner" }, { customerId: tenant.id, role: "tenant" }].sort(byParty))
 
-  await sheet.getByRole("button", { name: "Inactive", exact: true }).click()
+  await sheet.getByRole("button", { name: "Deactivate property" }).click()
   const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Inactive" }) })
   const [deactivated] = await Promise.all([answerOf(page, "PATCH", `/properties/${property.id}`), governed.getByRole("button", { name: "Confirm inactive" }).click()])
   expect(deactivated.status()).toBe(200)
@@ -789,7 +791,7 @@ test("Shared points: planned in the browser open with its members, read back, it
   // A subscription at the point, made through the API while it is open, which #79 lets it take; then Closed, the lifecycle's move.
   const subscribed = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, sharedCollectionPointId: point.id, validFrom: "2026-10-01", validTo: "2027-01-01" } })
   expect(subscribed.status(), "POST /agreements/:id/subscriptions").toBe(201)
-  await sheet.getByRole("button", { name: "Closed", exact: true }).click()
+  await sheet.getByRole("button", { name: /^Close shared / }).click()
   const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Closed" }) })
   const [closed] = await Promise.all([answerOf(page, "PATCH", `/shared-collection-points/${point.id}`), governed.getByRole("button", { name: "Confirm closed" }).click()])
   expect(closed.status()).toBe(200)

@@ -25,7 +25,7 @@ export const statusToneClasses: Record<StatusTone, string> = {
   destructive: "bg-destructive/10 text-destructive-foreground",
   info: "bg-info/10 text-info-foreground",
   highlight: "bg-highlight/10 text-highlight-foreground",
-  primary: "bg-primary/10 text-primary",
+  primary: "bg-primary/10 text-primary-text",
 }
 
 /** The border of each tone, for an outlined badge or surface. */

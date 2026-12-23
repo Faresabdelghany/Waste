@@ -2,27 +2,26 @@
 // start, else none (#759) — the fraction it takes, and the weighbridge's
 // figures, typed on a pad one after the other. A station that gives a net
 // alone has it typed in the net's place. A load the station turned away (O9
-// of #290) says why, the note then being the station's words.
+// of #290) says why in the note.
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { Recycle, Warehouse } from "phosphor-react-native"
 
 import type { DriverMe, DriverRouteDetail } from "@waste/contracts/driver-commands"
-import { UNLOAD_REFUSAL_REASONS, type UnloadRefusalReason } from "@waste/domain/execution/vocabulary"
 import { PARAGRAPH_MAX } from "@waste/domain/text"
-import { wholeKilograms, type PilotBody } from "@waste/driver-app/commands"
-import { netOf, plannedStation, routeFraction, tareLine, unloadMissing, unloadStations, type UnloadWeights } from "@waste/driver-app/unload-choices"
-import { REFUSAL_LABELS } from "@waste/driver-app/words/unload-refusals"
+import { wholeAmount, type PilotBody } from "@waste/driver-app/commands"
+import { netOf, plannedStation, refusalOf, routeFraction, tareLine, unloadMissing, unloadStations, type UnloadWeights } from "@waste/driver-app/unload-choices"
 
-import { CheckRow, Choices, Keypad, NumberField, TextField } from "../ui/form"
-import { ActionBar, Button, MenuRow, Page, PickerRow, Rows, Txt } from "../ui/kit"
+import { CheckRow, Keypad, NumberField, TextField } from "../ui/form"
+import { ActionBar, Button, MenuRow, Page, PickerRow, Rows } from "../ui/kit"
 import { space } from "../ui/theme"
 
 export type UnloadBody = Omit<PilotBody<"record-unload">, "location" | "accuracyM">
 
-const REFUSALS = UNLOAD_REFUSAL_REASONS.map((value) => ({ value, label: REFUSAL_LABELS[value] }))
 /** No vehicle's load has more digits, in kilograms. */
 const DIGITS = 6
+/** A figure of the weighbridge's as it is sent. */
+const shownWeight = (typed: string): string => String(wholeAmount(typed) ?? "")
 
 export type UnloadPageProps = {
   me: DriverMe
@@ -44,7 +43,6 @@ export function UnloadPage({ me, route, stationId: visited, onConfirm, onClose }
   const [ticket, setTicket] = useState("")
   const [note, setNote] = useState("")
   const [refused, setRefused] = useState(false)
-  const [reason, setReason] = useState<UnloadRefusalReason | null>(null)
   const [over, setOver] = useState<"station" | "fraction" | keyof UnloadWeights | null>(null)
   const back = () => setOver(null)
 
@@ -55,7 +53,7 @@ export function UnloadPage({ me, route, stationId: visited, onConfirm, onClose }
   const net = netOf(weights)
   const paired = weights.gross !== "" || weights.tare !== ""
   const words = note.trim()
-  const missing = unloadMissing({ station: station !== undefined, weighed: net !== undefined, refusal: !refused ? null : reason === null ? "unpicked" : reason === "other" && words === "" ? "wordless" : null })
+  const missing = unloadMissing({ station: station !== undefined, weighed: net !== undefined })
 
   const submit = () => {
     if (missing !== null || station === undefined || fraction === undefined || net === undefined) return
@@ -63,10 +61,9 @@ export function UnloadPage({ me, route, stationId: visited, onConfirm, onClose }
       unloadingStationId: station.id,
       wasteFractionId: fraction.id,
       netKg: net,
-      ...(paired ? { grossKg: wholeKilograms(weights.gross), tareKg: wholeKilograms(weights.tare) } : {}),
+      ...(paired ? { grossKg: wholeAmount(weights.gross), tareKg: wholeAmount(weights.tare) } : {}),
       ...(ticket.trim() === "" ? {} : { weighbridgeTicket: ticket.trim() }),
-      ...(words === "" || refused ? {} : { note: words }),
-      ...(refused && reason !== null ? { refusal: { reason, ...(words === "" ? {} : { note: words }) } } : {}),
+      ...(refused ? { refusal: refusalOf(words) } : words === "" ? {} : { note: words }),
     })
   }
 
@@ -85,19 +82,13 @@ export function UnloadPage({ me, route, stationId: visited, onConfirm, onClose }
         <PickerRow icon={Recycle} label="Waste fraction" value={fraction?.name ?? null} placeholder="Pick the fraction" onPress={() => setOver("fraction")} />
       </View>
       <View style={styles.weights}>
-        <NumberField label="Gross" unit="kg" value={weights.gross} onPress={() => setOver("gross")} />
-        <NumberField label="Tare" unit="kg" value={weights.tare} onPress={() => setOver("tare")} />
-        <NumberField label="Net" unit="kg" sum={paired} value={net === undefined ? "" : String(net)} {...(paired ? {} : { onPress: () => setOver("net") })} />
+        <NumberField label="Gross" unit="kg" value={shownWeight(weights.gross)} onPress={() => setOver("gross")} />
+        <NumberField label="Tare" unit="kg" value={shownWeight(weights.tare)} onPress={() => setOver("tare")} />
+        <NumberField label="Net" unit="kg" sum value={net === undefined ? "" : String(net)} {...(paired ? {} : { onPress: () => setOver("net") })} />
       </View>
       <TextField label="Weighbridge ticket" optional value={ticket} onChangeText={setTicket} />
-      <TextField label={refused ? "In the station’s words" : "Note"} optional={!(refused && reason === "other")} value={note} onChangeText={setNote} lines={2} maxLength={PARAGRAPH_MAX} autoCapitalize="sentences" />
+      <TextField label="Note" optional value={note} onChangeText={setNote} lines={net === undefined ? 1 : 2} maxLength={PARAGRAPH_MAX} autoCapitalize="sentences" />
       <CheckRow label="The station refused the load" checked={refused} onChange={setRefused} />
-      {refused ? (
-        <View style={styles.part}>
-          <Txt variant="label">Why it was refused</Txt>
-          <Choices label="Why it was refused" options={REFUSALS} value={reason} onChange={setReason} />
-        </View>
-      ) : null}
 
       {over === "station" ? (
         <Page title="Unloading station" onClose={back}>
@@ -108,7 +99,7 @@ export function UnloadPage({ me, route, stationId: visited, onConfirm, onClose }
                 first={index === 0}
                 icon={Warehouse}
                 label={candidate.name}
-                {...(candidate.id === own ? { hint: "Planned by the office" } : {})}
+                {...(candidate.id === at ? { hint: "Planned by the office" } : {})}
                 checked={candidate.id === station?.id}
                 onPress={() => {
                   setPicked(candidate.id)
@@ -150,7 +141,7 @@ type WeightPageProps = { of: keyof UnloadWeights; station: string | undefined; w
 function WeightPage({ of, station, weights, onChange, onTurn }: WeightPageProps) {
   const value = weights[of]
   const type = (next: string) => onChange(of === "net" ? { ...weights, net: next } : { ...weights, net: "", [of]: next })
-  const empty = (wholeKilograms(value) ?? 0) < 1
+  const empty = (wholeAmount(value) ?? 0) < 1
   const sub = of === "tare" ? (tareLine(weights.gross, value) ?? station) : station
   return (
     <Page
@@ -176,5 +167,4 @@ function WeightPage({ of, station, weights, onChange, onTurn }: WeightPageProps)
 
 const styles = StyleSheet.create({
   weights: { flexDirection: "row", gap: space.sm },
-  part: { gap: space.sm },
 })

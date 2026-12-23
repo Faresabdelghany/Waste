@@ -38,5 +38,38 @@ export function useRise(key: string, from: number): Animated.Value {
   return below
 }
 
+/** How much of itself what stands in for a thing still being read shows: it comes and goes, slowly. */
+export function usePulse(): Animated.Value {
+  const reduced = useReducedMotion()
+  const [shown] = useState(() => new Animated.Value(1))
+  useEffect(() => {
+    if (reduced) return
+    const half = (toValue: number) => Animated.timing(shown, { toValue, duration: 1_400, easing: Easing.inOut(Easing.ease), useNativeDriver: true })
+    const pulse = Animated.loop(Animated.sequence([half(0.55), half(1)]))
+    pulse.start()
+    return () => {
+      pulse.stop()
+      shown.setValue(1)
+    }
+  }, [reduced, shown])
+  return shown
+}
+
+/** A turn a second, for what is on its way; it stands where motion is reduced. */
+export function useSpin(): Animated.AnimatedInterpolation<string> {
+  const reduced = useReducedMotion()
+  const [turn] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    if (reduced) return
+    const spin = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 1_000, easing: Easing.linear, useNativeDriver: true }))
+    spin.start()
+    return () => {
+      spin.stop()
+      turn.setValue(0)
+    }
+  }, [reduced, turn])
+  return turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] })
+}
+
 /** A pressed thing as drawn: a little smaller. */
 export const pressedStyle = (pressed: boolean) => (pressed ? { transform: [{ scale: 0.97 }] } : null)

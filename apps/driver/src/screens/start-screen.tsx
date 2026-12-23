@@ -5,9 +5,9 @@
 // still out, it found no server and nothing kept on the phone, or the login
 // is not a driver's.
 import { useState, type ReactNode } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
+import { Animated, Pressable, StyleSheet, View } from "react-native"
 import { router } from "expo-router"
-import { ArrowClockwise, CloudSlash, Truck, User } from "phosphor-react-native"
+import { ArrowClockwise, CaretRight, CloudSlash, MapTrifold, User } from "phosphor-react-native"
 
 import type { Route } from "@waste/contracts/routes"
 import { count } from "@waste/domain/text"
@@ -17,7 +17,7 @@ import { savedLine } from "@waste/driver-app/stop-view"
 
 import { useDriverAppState, useMessageOutbox, useRetry, useSession, useSessionState } from "../providers/phone-provider"
 import { ActionBar, Brand, Button, Empty, Ground, Notice, ProgressBar, RoundButton, SyncBar, Txt } from "../ui/kit"
-import { pressedStyle } from "../ui/motion"
+import { pressedStyle, usePulse } from "../ui/motion"
 import { radius, space, useTheme } from "../ui/theme"
 import { AccountPage } from "./account-page"
 import { DiscardQuestion } from "./discard"
@@ -45,7 +45,7 @@ export function StartScreen() {
       <Frame foot={<Button label="Sign in as someone else" variant="main" size="bar" grow busy={busy} onPress={() => during(session.signOutOfPhone())} />}>
         <Empty icon={User} title="This login does not drive">
           <Txt tone="soft">{notADriverLine(email)}</Txt>
-          <Txt tone="soft">Ask the office to make it one, or sign in with the login you drive with.</Txt>
+          <Txt>Ask the office to make it one, or sign in with the login you drive with.</Txt>
         </Empty>
       </Frame>
     )
@@ -61,8 +61,10 @@ export function StartScreen() {
     return (
       <Frame foot={<Button label="Loading your routes" size="bar" grow busy onPress={() => undefined} />}>
         <Title />
-        <Skeleton />
-        <Skeleton />
+        <View style={styles.cards}>
+          <Skeleton />
+          <Skeleton />
+        </View>
       </Frame>
     )
 
@@ -91,7 +93,7 @@ export function StartScreen() {
       <Frame foot={refresh(true)}>
         {said}
         {notTaken}
-        <Empty icon={Truck} title="No route yet">
+        <Empty icon={MapTrifold} title="No route yet">
           <Txt tone="soft">When the office dispatches a route to you, it appears here.</Txt>
         </Empty>
       </Frame>
@@ -107,7 +109,7 @@ export function StartScreen() {
     >
       <Title />
       {said}
-        {notTaken}
+      {notTaken}
       <View accessibilityRole="list" accessibilityLabel="Your routes" style={styles.cards}>
         {routes.map((route) => (
           <RouteCard key={route.id} route={route} />
@@ -119,7 +121,7 @@ export function StartScreen() {
 }
 
 const Title = () => (
-  <Txt variant="address" header>
+  <Txt variant="address" header style={styles.title}>
     Your routes
   </Txt>
 )
@@ -153,21 +155,26 @@ function RouteCard({ route }: { route: Route }) {
   const read = routes[route.id]
   const next = running && read?.status === "ready" ? nextPlace(read.detail, waiting, (id) => me?.unloadingStations.find((station) => station.id === id)?.name ?? "the unloading station") : null
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Route ${route.label}`} onPress={() => openRoute(route.id)} style={({ pressed }) => [styles.card, { backgroundColor: running ? theme.accentTint : theme.well }, pressedStyle(pressed)]}>
-      {running ? (
-        <Txt variant="label" tone="accent">
-          You are on
-        </Txt>
-      ) : null}
-      <Txt variant="title">{route.label}</Txt>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Route ${route.label}`} onPress={() => openRoute(route.id)} style={({ pressed }) => [styles.card, running ? styles.cardRunning : null, { backgroundColor: running ? theme.accentTint : theme.well }, pressedStyle(pressed)]}>
+      <View style={styles.number}>
+        <View style={styles.shrink}>
+          {running ? (
+            <Txt variant="label" tone="accent">
+              You are on
+            </Txt>
+          ) : null}
+          <Txt variant={running ? "address" : "title"}>{route.label}</Txt>
+        </View>
+        <CaretRight size={24} color={theme.ink} weight="bold" />
+      </View>
       {running ? (
         <>
-          <Txt>{`${done} of ${count(progress.total, "stop")} done`}</Txt>
+          <Txt variant="label">{`${done} of ${count(progress.total, "stop")} done`}</Txt>
           <ProgressBar done={done} total={progress.total} track={theme.surface} />
           {next === null ? null : (
             <Txt>
               {"Next: "}
-              <Txt variant="heading">{next}</Txt>
+              <Txt style={styles.next}>{next}</Txt>
             </Txt>
           )}
         </>
@@ -180,10 +187,11 @@ function RouteCard({ route }: { route: Route }) {
 
 function Skeleton() {
   const theme = useTheme()
+  const opacity = usePulse()
   return (
     <View accessible={false} style={[styles.card, { backgroundColor: theme.well }]}>
-      <View style={[styles.bone, { width: "45%", height: 26, backgroundColor: theme.line }]} />
-      <View style={[styles.bone, { width: "70%", height: 18, backgroundColor: theme.line }]} />
+      <Animated.View style={[styles.bone, styles.boneNumber, { backgroundColor: theme.line, opacity }]} />
+      <Animated.View style={[styles.bone, styles.boneLine, { backgroundColor: theme.line, opacity }]} />
     </View>
   )
 }
@@ -192,5 +200,12 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   cards: { gap: space.md },
   card: { gap: space.sm, paddingTop: 18, paddingHorizontal: space.xl, paddingBottom: space.xl, borderRadius: radius.card },
+  title: { marginTop: space.sm },
+  cardRunning: { gap: space.md, paddingBottom: 22 },
+  next: { fontWeight: "700" },
+  number: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  shrink: { flexShrink: 1 },
   bone: { borderRadius: radius.round },
+  boneNumber: { width: "60%", height: 36, marginTop: space.xs, marginBottom: space.md },
+  boneLine: { width: "80%", height: 18 },
 })

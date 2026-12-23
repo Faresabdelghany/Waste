@@ -33,6 +33,7 @@ import { CONTACTS_MODULE, PROPERTIES_MODULE } from "@/lib/data/properties"
 import { moveBodyOf, moveOffered, moveReview, movingOutOf, type MoveTyped } from "@/lib/data/property-moves"
 import { moveProperty } from "@/lib/api/property-details"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelCommands } from "@/components/platform/record-panel"
 
 /** The select's token for the incoming customer as the payer: a select holds no empty value. */
 const INCOMING_PAYS = "incoming"
@@ -43,14 +44,13 @@ export function MovePropertySection({ record }: { record: BusinessRecord }) {
   const [open, setOpen] = useState(false)
   if (!moveOffered(grants)) return null
   return (
-    <section className="space-y-2" data-testid="property-move" aria-label="Move">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Move</h3>
+    <PanelCommands title="Move" testId="property-move">
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <ArrowsLeftRight className="h-4 w-4" />
         Move occupant…
       </Button>
       {open && <MoveDialog record={record} onClose={() => setOpen(false)} />}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -189,7 +189,7 @@ function MoveDialog({ record, onClose }: { record: BusinessRecord; onClose: () =
                 <p className="text-sm font-medium">Charges left past the day — the move reprices none:</p>
                 <ul className="space-y-1 text-sm">
                   {told.charges.map((charge) => (
-                    <li key={charge.id} className={charge.invoiced ? "text-destructive" : "text-muted-foreground"}>
+                    <li key={charge.id} className={charge.invoiced ? "text-destructive-foreground" : "text-muted-foreground"}>
                       {charge.label} — {charge.advice}
                     </li>
                   ))}

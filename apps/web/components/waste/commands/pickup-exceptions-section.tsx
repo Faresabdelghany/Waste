@@ -19,6 +19,7 @@ import { chargeSentence, exceptionSentence, historyReadable, historySummary, typ
 import { placePickupExceptions } from "@/lib/api/property-details"
 import { readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelList } from "@/components/platform/record-panel"
 
 const READS: Readonly<Record<ExceptionPlace, ReturnType<typeof placePickupExceptions>>> = {
   property: placePickupExceptions("property"),
@@ -36,8 +37,7 @@ export function PickupExceptionsSection({ record, module, place }: { record: Bus
   const read = history.rows?.[0] ?? null
 
   return (
-    <section className="space-y-2" data-testid="pickup-exceptions" aria-label="Pickup exceptions">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pickup exceptions</h3>
+    <PanelList title="Pickup exceptions" testId="pickup-exceptions" empty={readable && history.problem === null && read?.items.length === 0 ? historySummary(read) : null}>
       {read === null || !readable || history.problem !== null ? (
         <p className="text-sm text-muted-foreground">{readSentence({ viewed: readable, problem: history.problem, answered: read !== null }, "pickup exceptions")}</p>
       ) : (
@@ -67,7 +67,7 @@ export function PickupExceptionsSection({ record, module, place }: { record: Bus
           )}
         </>
       )}
-    </section>
+    </PanelList>
   )
 }
 

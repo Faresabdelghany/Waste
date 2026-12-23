@@ -70,13 +70,13 @@ export function PortalSignIn() {
         </div>
 
         {refusal !== null && (
-          <p role="alert" className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+          <p role="alert" className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-foreground">
             {refusal}
           </p>
         )}
 
         {!apiConfigured || !passwordSignInAvailable ? (
-          <p role="alert" className="mt-6 text-sm text-destructive">
+          <p role="alert" className="mt-6 text-sm text-destructive-foreground">
             The portal&apos;s sign-in is not configured here.
           </p>
         ) : hydrated && session !== null && !portal ? (
@@ -97,7 +97,7 @@ export function PortalSignIn() {
               <Input id="portal-email" name="email" type="email" autoComplete="email" required />
             </div>
             {error && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-foreground">
                 {error}
               </p>
             )}

@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { RouteMessage } from "@waste/contracts/route-messages"
+import { mintId } from "@waste/domain/ids"
 import { ROUTE_MESSAGE_BODY_MAX } from "@waste/domain/execution/route-messages"
 
-import { authorLine, messageDays, officeLine, sendable, sentAt, unseenMessages } from "../route-messages"
+import { authorLine, messageDays, officeLine, sendable, sentAt, unseenMessages, writtenAt } from "../route-messages"
 
 describe("a route's messages on the Driver App (O24 of #290)", () => {
   test("a text is sent when it says something within the bound, and the thread names the office's and the driver's own", () => {
@@ -28,6 +29,8 @@ describe("a route's messages on the Driver App (O24 of #290)", () => {
     // 08:30 UTC: 10:30 in Cairo, whatever the phone's own timezone.
     assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "Africa/Cairo"), "10:30")
     assert.equal(sentAt({ recordedAt: "2026-12-13T08:30:00.000Z" }, "America/New_York"), "03:30")
+    const id = mintId(Date.parse("2026-12-13T08:30:00.000Z"), new Uint8Array(10))
+    assert.equal(writtenAt({ id }, "Africa/Cairo"), "10:30", "and one still on the phone by its id")
   })
 
   test("the thread is read under its days, on the project's clock", () => {

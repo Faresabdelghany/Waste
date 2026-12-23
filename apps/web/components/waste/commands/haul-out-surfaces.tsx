@@ -20,9 +20,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { StationBalesSection } from "@/components/waste/commands/commodity-surfaces"
 import { useModuleReady, useProjectTimezoneOf, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { PanelRows } from "@/components/platform/record-panel"
 import { projectWebIdOf } from "@/lib/api/records/me-projects"
 import { dayAndTimeOn, wallClockIn } from "@/lib/format/clock"
 import { actOnStation, ADJUST_STOCK, CANCEL_LOAD, DISPUTE_LOAD, loadLine, RECEIVE_LOAD, RECONCILE_LOAD, SEND_LOAD, stationLoads, stationStock, stockLine } from "@/lib/api/records/haul-out"
@@ -112,19 +112,20 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="transfer-station">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Stock</h3>
-        <div className="flex gap-2">
+    <>
+      <PanelRows
+        title="Stock"
+        sectionTestId="transfer-station"
+        actions={
+          <>
           <Button variant="outline" size="sm" disabled={!moduleReady || busy || !organisation.ready || !master.ready} onClick={() => setAdjusting(adjustDraft(projects[0]?.value ?? ""))}>
             Adjust stock
           </Button>
           <Button variant="outline" size="sm" disabled={!moduleReady || busy || !organisation.ready || !master.ready} onClick={() => setSending(sendDraft(projects[0]?.value ?? "", nowOn(projects[0]?.timezone)))}>
             Send a load
           </Button>
-        </div>
-      </div>
-      <ReadRows
+          </>
+        }
         read={stock}
         label="Reading what the station holds…"
         empty="Nothing tipped here, sent on or adjusted yet."
@@ -139,8 +140,8 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
         )}
       />
       <StationBalesSection record={record} version={version} />
-      <h3 className="text-sm font-semibold">Outbound loads</h3>
-      <ReadRows
+      <PanelRows
+        title="Outbound loads"
         read={loads}
         label="Reading the loads sent on…"
         empty="No load has left this station yet."
@@ -266,6 +267,6 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   )
 }

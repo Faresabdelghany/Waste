@@ -22,6 +22,7 @@ import { useModuleRecords, useServerModuleState, useServerResolver } from "@/com
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { useCommandRunner, useModuleReady, useRelationPickers, type RelationPickers } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { unloadingStationAdapter } from "@/lib/api/records/places"
 import {
@@ -148,10 +149,8 @@ export function ScaleHouseRowSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-3" data-testid="scale-house-commands">
-      <h3 className="text-sm font-semibold">{tare ? "Registered tare" : "Scale ticket"}</h3>
+    <PanelCommands title={tare ? "Registered tare" : "Scale ticket"} testId="scale-house-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("window", "its commands follow", { is: true })}</p>}
-      {offered.length === 0 && moduleReady && <p className="text-sm text-muted-foreground">{record.description}</p>}
       <div className="flex flex-wrap gap-2">
         {offered.map((name) => (
           <Button key={name} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (forms[name] === undefined ? send(name, undefined) : setOpen(name))}>
@@ -169,7 +168,7 @@ export function ScaleHouseRowSurface({ record }: RowSurfaceProps) {
           relationOptions={(field) => field.options ?? []}
         />
       )}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -199,7 +198,7 @@ function AmountDue({ record }: RowSurfaceProps) {
       <Button variant="outline" size="sm" disabled={read.status === "reading"} onClick={ask}>
         {answer === null ? "Amount due" : "Read again"}
       </Button>
-      {read.status === "refused" && <p className="text-sm text-destructive">{read.sentence}</p>}
+      {read.status === "refused" && <p className="text-sm text-destructive-foreground">{read.sentence}</p>}
       {answer !== null && (
         <div className="space-y-1 text-sm">
           {answer.lines.map((line, index) => (

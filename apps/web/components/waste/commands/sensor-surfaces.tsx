@@ -21,12 +21,11 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useProjectTimezone, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelList, PanelRows } from "@/components/platform/record-panel"
 import { dayAndTimeOn, wallClockIn } from "@/lib/format/clock"
 import { CHANGE_PAIRING, PAIR_SENSOR, readingLine, sensorReadings, SENSORS_MODULE } from "@/lib/api/records/sensors"
 import { changeDraft, pairableContainers, pairDraft, pairOffered } from "@/lib/data/sensors"
-import { waitingSentence } from "@/lib/api/read-state"
 
 const CONTAINERS = moduleAt("resources.containers")
 
@@ -59,24 +58,30 @@ export function SensorPairingSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="sensor-pairing">
-      <h3 className="text-sm font-semibold">Container</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("sensors", "their pairings follow")}</p>}
-      <p className="text-sm">{record.facts.Container ?? "Not paired today"}</p>
-      <div className="flex flex-wrap gap-2">
-        {pairOffered(record) && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || busy || !containers.ready} onClick={() => setPairing(pairDraft(today))}>
-            Pair with a container
-          </Button>
-        )}
-        {paired && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setChanging(changeDraft(record))}>
-            Change pairing
-          </Button>
-        )}
-      </div>
-      <h3 className="text-sm font-semibold">Readings</h3>
-      <ReadRows
+    <>
+      <PanelList
+        title="Container"
+        testId="sensor-pairing"
+        actions={
+          <>
+            {pairOffered(record) && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy || !containers.ready} onClick={() => setPairing(pairDraft(today))}>
+                Pair with a container
+              </Button>
+            )}
+            {paired && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setChanging(changeDraft(record))}>
+                Change pairing
+              </Button>
+            )}
+          </>
+        }
+        empty={paired ? null : "Not paired today."}
+      >
+        <p className="text-sm">{record.facts.Container}</p>
+      </PanelList>
+      <PanelRows
+        title="Readings"
         read={readings}
         label="Reading what the sensor sent…"
         empty="No reading received yet."
@@ -166,6 +171,6 @@ export function SensorPairingSurface({ record }: RowSurfaceProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   )
 }

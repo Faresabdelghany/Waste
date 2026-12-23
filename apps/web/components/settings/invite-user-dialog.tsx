@@ -186,7 +186,7 @@ export function InviteUserDialog({
               onProviderId={setProviderId}
             />
             {refusal && (
-              <p role="alert" className="text-sm text-destructive sm:col-span-2">
+              <p role="alert" className="text-sm text-destructive-foreground sm:col-span-2">
                 {refusal}
               </p>
             )}

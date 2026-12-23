@@ -53,8 +53,8 @@ import { ApplyIndexDialog } from "@/components/waste/commands/apply-index-dialog
 import { useCommercialPickers } from "@/components/waste/commands/commercial-pickers"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useProjectRecords, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames, type RelationPickers } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelList, PanelRows } from "@/components/platform/record-panel"
 import type { ApiClient } from "@/lib/api/client"
 import { statusLabel, typed } from "@/lib/records/fields"
 import { indexProviderPrices } from "@/lib/api/records/indexation"
@@ -196,10 +196,10 @@ export function ServiceAreaCommandsSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="service-area-commands">
-      <h3 className="text-sm font-semibold">{isAssignment ? "Assignment" : "Service area"}</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("service areas", "their actions follow")}</p>}
-      {isAssignment ? (
+    <>
+      <PanelCommands title={isAssignment ? "Assignment" : "Service area"} testId="service-area-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("service areas", "their actions follow")}</p>}
+        {isAssignment ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => end(record)}>
             End or note
@@ -211,8 +211,7 @@ export function ServiceAreaCommandsSurface({ record }: RowSurfaceProps) {
             </Button>
           )}
         </div>
-      ) : (
-        <>
+        ) : (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(serviceAreaEditForm(record))} onClick={() => setDialog({ kind: "edit", values: formValuesOf(serviceAreaEditForm(record), record) })}>
               Edit service area
@@ -221,39 +220,39 @@ export function ServiceAreaCommandsSurface({ record }: RowSurfaceProps) {
               Add assignment
             </Button>
           </div>
-          <div className="space-y-2">
-            <h4 className="text-xs font-medium text-muted-foreground">Assignments</h4>
-            <ReadRows
-              read={{ rows: state === null ? null : assignments, problem: null }}
-              label="Reading the assignments…"
-              empty="Not awarded yet: add an assignment."
-              testId="service-area-assignments"
-              line={(assignment) => (
-                <div className="flex items-center justify-between gap-3">
-                  <span>
-                    {assignment.facts["Service provider"] ?? assignment.name} · {assignment.value} · {assignment.status}
-                  </span>
-                  <span className="flex gap-1">
-                    {assignment.status !== "Expired" && (
-                      <Button variant="ghost" size="sm" disabled={!moduleReady || busy} onClick={() => setIndexing({ kind: "award", webId: assignment.id })}>
-                        Apply index
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" disabled={!moduleReady || busy} onClick={() => end(assignment)}>
-                      End or note
-                    </Button>
-                  </span>
-                </div>
-              )}
-            />
-          </div>
-        </>
+        )}
+      </PanelCommands>
+      {!isAssignment && (
+        <PanelRows
+          title="Assignments"
+          read={{ rows: state === null ? null : assignments, problem: null }}
+          label="Reading the assignments…"
+          empty="Not awarded yet: add an assignment."
+          testId="service-area-assignments"
+          line={(assignment) => (
+            <div className="flex items-center justify-between gap-3">
+              <span>
+                {assignment.facts["Service provider"] ?? assignment.name} · {assignment.value} · {assignment.status}
+              </span>
+              <span className="flex gap-1">
+                {assignment.status !== "Expired" && (
+                  <Button variant="ghost" size="sm" disabled={!moduleReady || busy} onClick={() => setIndexing({ kind: "award", webId: assignment.id })}>
+                    Apply index
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" disabled={!moduleReady || busy} onClick={() => end(assignment)}>
+                  End or note
+                </Button>
+              </span>
+            </div>
+          )}
+        />
       )}
       {dialog !== null && schema !== null && (
         <BusinessRecordFormDialog schema={schema} open onOpenChange={(isOpen) => !isOpen && setDialog(null)} onSubmit={submit} relationOptions={(field, values) => pickers.options(field, values, project, opened)} initialValueOverrides={opened} />
       )}
       {indexing !== null && <ProviderApplyIndex initial={indexing} onClose={() => setIndexing(null)} />}
-    </section>
+    </>
   )
 }
 
@@ -411,8 +410,7 @@ export function ProviderPriceCommandsSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="provider-price-commands">
-      <h3 className="text-sm font-semibold">Service provider price</h3>
+    <PanelCommands title="Service provider price" testId="provider-price-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("prices", "their actions follow")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(edit)} onClick={() => setDialog("edit")}>
@@ -430,7 +428,7 @@ export function ProviderPriceCommandsSurface({ record }: RowSurfaceProps) {
       {dialog !== null && (dialog === "edit" || indexOffered) && (
         <BusinessRecordFormDialog schema={dialog === "edit" ? edit : INDEX_FORM} open onOpenChange={(isOpen) => !isOpen && setDialog(null)} onSubmit={submit} relationOptions={(field, values) => pickers.options(field, values, record.projectIds?.[0], opened)} initialValueOverrides={opened} />
       )}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -503,27 +501,29 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
       toast.success(COMMAND_DONE[name], { description: `${outcome.record.name}: ${outcome.record.value}.` })
     })
 
+  // What an empty list says: why the settlement holds no line, and when its statement comes.
+  const noLines = read.problem !== null || settlement === undefined || settlement.detail.lines.length > 0 ? null : settlement.history.length > 0 ? "No event of the provider's in the period." : offered.includes("calculate") ? "Not calculated yet: Calculate prices the provider's events in the period." : "Not calculated yet."
+  const noStatements = read.problem !== null || settlement === undefined || settlement.statements.length > 0 ? null : record.submittedValues?.status === "closed" ? "None yet: the statement is issued shortly after the close." : "None yet: closing the settlement issues its statement."
+
   return (
-    <section className="space-y-4" data-testid="settlement-commands">
-      <h3 className="text-sm font-semibold">Settlement</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("settlements", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        {offered.map((name) => (
-          <Button key={name} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (name === "calculate" ? send(name) : setAsking(name))}>
-            {COMMAND_LABELS[name]}
-          </Button>
-        ))}
-      </div>
-      {/* Why a command the status moves by waits for the day: the API's own sentence (#260). */}
-      {heldBack !== undefined && <p className="text-sm text-muted-foreground" data-testid="settlement-held-back">{heldBack}.</p>}
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Lines</h4>
+    <>
+      <PanelCommands title="Settlement" testId="settlement-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("settlements", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {offered.map((name) => (
+            <Button key={name} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (name === "calculate" ? send(name) : setAsking(name))}>
+              {COMMAND_LABELS[name]}
+            </Button>
+          ))}
+        </div>
+        {/* Why a command the status moves by waits for the day: the API's own sentence (#260). */}
+        {heldBack !== undefined && <p className="text-sm text-muted-foreground" data-testid="settlement-held-back">{heldBack}.</p>}
+      </PanelCommands>
+      <PanelList title="Lines" empty={noLines}>
         {read.problem !== null ? (
-          <p className="text-sm text-destructive">{read.problem}</p>
+          <p className="text-sm text-destructive-foreground">{read.problem}</p>
         ) : settlement === undefined ? (
           <p className="text-sm text-muted-foreground">Reading the settlement…</p>
-        ) : settlement.detail.lines.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{settlement.history.length > 0 ? "No event of the provider's in the period." : offered.includes("calculate") ? "Not calculated yet: Calculate prices the provider's events in the period." : "Not calculated yet."}</p>
         ) : (
           <div className="overflow-auto rounded-lg border border-border/60">
             <Table data-testid="settlement-lines">
@@ -544,7 +544,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
                       <TableCell className="text-sm">{event.name}</TableCell>
                       <TableCell className="text-sm">{event.route ?? "—"}</TableCell>
                       <TableCell className="text-sm">{line.quantity}</TableCell>
-                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive">No provider price on its day</span> : `${money(line.unitPriceMinor)} · ${priceName(line.serviceProviderPriceId)}`}</TableCell>
+                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive-foreground">No provider price on its day</span> : `${money(line.unitPriceMinor)} · ${priceName(line.serviceProviderPriceId)}`}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm">{money(line.netMinor)}</TableCell>
                     </TableRow>
                   )
@@ -553,13 +553,10 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
             </Table>
           </div>
         )}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Statements</h4>
+      </PanelList>
+      <PanelList title="Statements" empty={noStatements}>
         {read.problem !== null ? null : settlement === undefined ? (
           <p className="text-sm text-muted-foreground">Reading the statements…</p>
-        ) : settlement.statements.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{record.submittedValues?.status === "closed" ? "None yet: the statement is issued shortly after the close." : "None yet: closing the settlement issues its statement."}</p>
         ) : (
           <ul className="space-y-1" data-testid="settlement-statements">
             {settlement.statements.map((statement) => (
@@ -572,17 +569,15 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
             ))}
           </ul>
         )}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">History</h4>
-        <ReadRows
-          read={{ rows: settlement === undefined ? null : settlement.history, problem: read.problem }}
-          label="Reading the history…"
-          empty="Nothing yet: it was opened."
-          testId="settlement-history"
-          line={(event) => `${statusLabel(event.kind)} · ${shownOn(event.recordedAt, timezoneOf(record.projectIds?.[0]))} · ${event.lineCount} line${event.lineCount === 1 ? "" : "s"}, ${money(event.netMinor)} · ${userName(event.recordedBy)}${event.reason === null ? "" : ` — ${event.reason}`}`}
-        />
-      </div>
+      </PanelList>
+      <PanelRows
+        title="Calculations"
+        read={{ rows: settlement === undefined ? null : settlement.history, problem: read.problem }}
+        label="Reading the history…"
+        empty="Nothing yet: it was opened."
+        testId="settlement-history"
+        line={(event) => `${statusLabel(event.kind)} · ${shownOn(event.recordedAt, timezoneOf(record.projectIds?.[0]))} · ${event.lineCount} line${event.lineCount === 1 ? "" : "s"}, ${money(event.netMinor)} · ${userName(event.recordedBy)}${event.reason === null ? "" : ` — ${event.reason}`}`}
+      />
       {/* Each asked only while the machine still moves the settlement by it: a re-read, the day's turn or another desk may have moved it since. */}
       {asking === "reopen" && offered.includes("reopen") && <BusinessRecordFormDialog schema={REOPEN_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(null)} onSubmit={(values) => send("reopen", values)} relationOptions={(field) => field.options ?? []} />}
       {asking === "close" && offered.includes("close") && (
@@ -606,7 +601,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }
 
@@ -650,8 +645,7 @@ export function WeightReviewSurface({ record }: RowSurfaceProps) {
 
   return (
     <>
-      <section className="space-y-3" data-testid="weight-review-commands">
-        <h3 className="text-sm font-semibold">Weight review</h3>
+      <PanelCommands title="Weight review" testId="weight-review-commands">
         {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("weights", "their reviews follow")}</p>}
         {correction !== undefined && <p className="text-sm text-muted-foreground">Corrected by {correction}: review that one.</p>}
         {duplicate !== undefined && (
@@ -667,7 +661,7 @@ export function WeightReviewSurface({ record }: RowSurfaceProps) {
           ))}
         </div>
         {open !== null && <BusinessRecordFormDialog schema={WEIGHT_REVIEW_FORMS[open]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => send(open, values)} relationOptions={(field) => field.options ?? []} />}
-      </section>
+      </PanelCommands>
       <TransferNote record={record} />
     </>
   )
@@ -719,20 +713,15 @@ function TransferNote({ record }: { record: BusinessRecord }) {
   }
 
   return (
-    <section className="space-y-2" data-testid="transfer-note">
-      <h3 className="text-sm font-semibold">Transfer note</h3>
-      {withheld !== null ? (
-        <p className="text-sm text-muted-foreground">{withheld}</p>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={serverId === undefined || client === null || busy} onClick={() => void read()}>
-            Read transfer note
-          </Button>
-          <Button variant="outline" size="sm" disabled={serverId === undefined || client === null || busy} onClick={() => void download()}>
-            Download PDF
-          </Button>
-        </div>
-      )}
-    </section>
+    <PanelList title="Transfer note" testId="transfer-note" empty={withheld}>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" disabled={serverId === undefined || client === null || busy} onClick={() => void read()}>
+          Read transfer note
+        </Button>
+        <Button variant="outline" size="sm" disabled={serverId === undefined || client === null || busy} onClick={() => void download()}>
+          Download PDF
+        </Button>
+      </div>
+    </PanelList>
   )
 }

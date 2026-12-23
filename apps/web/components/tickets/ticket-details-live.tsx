@@ -353,7 +353,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <section className="space-y-3" aria-label="History">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">History</h3>
                   {reads.problem !== null ? (
-                    <p className="text-sm text-destructive">{reads.problem}</p>
+                    <p className="text-sm text-destructive-foreground">{reads.problem}</p>
                   ) : detail === undefined ? (
                     <p className="text-sm text-muted-foreground">Reading the ticket&apos;s history…</p>
                   ) : (
@@ -554,7 +554,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     )}
                   </div>
                   {evidenceRead.problem !== null ? (
-                    <p className="mt-3 text-sm text-destructive">{evidenceRead.problem}</p>
+                    <p className="mt-3 text-sm text-destructive-foreground">{evidenceRead.problem}</p>
                   ) : evidence === undefined ? (
                     <p className="mt-3 text-sm text-muted-foreground">Reading what the stop recorded…</p>
                   ) : evidence === null ? (
@@ -842,7 +842,7 @@ function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { valu
         <PopoverContent align="end" className="!z-[100] w-72 space-y-2 p-3">
           <Input type="datetime-local" aria-label="Due" aria-invalid={early || undefined} aria-describedby={early ? "ticket-due-error" : undefined} value={draft} onChange={(event) => setDraft(event.target.value)} />
           {early && (
-            <p id="ticket-due-error" className="text-xs text-destructive">
+            <p id="ticket-due-error" className="text-xs text-destructive-foreground">
               {DUE_BEFORE_OCCURRED}
             </p>
           )}

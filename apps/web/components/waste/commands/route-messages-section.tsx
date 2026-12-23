@@ -78,7 +78,7 @@ export function RouteMessagesSection({ record, timezone, canSend }: { record: Bu
       {canSend && (
         <div className="space-y-1.5">
           <Textarea aria-label="Message to the driver" rows={2} value={draft} aria-invalid={refusal !== null} onChange={(event) => setDraft(event.target.value)} placeholder="Write to the driver" />
-          {refusal !== null && <p className="text-xs text-destructive">{refusal}</p>}
+          {refusal !== null && <p className="text-xs text-destructive-foreground">{refusal}</p>}
           <div className="flex justify-end">
             <Button size="sm" disabled={sending || draftRefusal(draft) !== null || serverId === undefined} onClick={send}>
               <PaperPlaneRight className="h-4 w-4" />

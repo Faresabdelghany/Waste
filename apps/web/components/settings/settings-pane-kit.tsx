@@ -35,7 +35,7 @@ export function Field({
     <div className={cn("grid content-start gap-2", wide && "sm:col-span-2")}>
       <Label>
         {label}
-        {required && <span className="ml-1 text-destructive">*</span>}
+        {required && <span className="ml-1 text-destructive-foreground">*</span>}
       </Label>
       {children}
       {note && <p className="text-xs leading-5 text-muted-foreground">{note}</p>}

@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useModuleReady, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelRows } from "@/components/platform/record-panel"
 import type { ApiClient } from "@/lib/api/client"
 import {
   awayLine,
@@ -35,7 +35,6 @@ import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import { ABSENCE_FORM, UNAVAILABILITY_FORM } from "@/lib/data/availability"
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { ModuleLocation } from "@/lib/data/business-modules"
-import { waitingSentence } from "@/lib/api/read-state"
 
 type AwayKind = {
   module: ModuleLocation
@@ -112,13 +111,15 @@ function AwaySurface({ record, kind }: RowSurfaceProps & { kind: AwayKind }) {
   }
 
   return (
-    <section className="space-y-4" data-testid={kind.testId}>
-      <h3 className="text-sm font-semibold">{kind.heading}</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("rows", "what they are away for follows")}</p>}
-      <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen(true)}>
-        {kind.form.submitLabel}
-      </Button>
-      <ReadRows
+    <>
+      <PanelRows
+        title={kind.heading}
+        sectionTestId={kind.testId}
+        actions={
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen(true)}>
+            {kind.form.submitLabel}
+          </Button>
+        }
         read={periods}
         label="Reading the periods…"
         empty={kind.empty}
@@ -133,7 +134,7 @@ function AwaySurface({ record, kind }: RowSurfaceProps & { kind: AwayKind }) {
         )}
       />
       {open && <BusinessRecordFormDialog schema={kind.form} open onOpenChange={(isOpen) => !isOpen && setOpen(false)} onSubmit={submit} relationOptions={(field) => field.options ?? []} submitting={busy} />}
-    </section>
+    </>
   )
 }
 

@@ -1,8 +1,10 @@
 import Link from "next/link"
 import { PillLink } from "@/components/pill-link"
 import { RoundHero } from "@/components/round-hero"
-import { Specimen } from "@/components/specimens"
+import { ScreenShot } from "@/components/screen-shot"
+import { DriverPhoneExample } from "@/components/specimens"
 import { featureBySlug, lifecycle } from "@/lib/features"
+import { sampleCompany, screens } from "@/lib/screens"
 
 const people = [
   {
@@ -141,7 +143,7 @@ export default function HomePage() {
           </Link>
         </div>
         <div className="phone">
-          <Specimen name="execution" />
+          <DriverPhoneExample />
         </div>
       </section>
 
@@ -170,6 +172,22 @@ export default function HomePage() {
               )
             })}
           </ol>
+        </div>
+      </section>
+
+      <section className="wrap section" aria-labelledby="product-title">
+        <div className="section__head">
+          <p className="kicker">In the product</p>
+          <h2 id="product-title" className="barred">
+            The office sees the round as it runs
+          </h2>
+          <p>
+            Route RC-1002 while its driver works it: three stops done, one failed and a Ticket already open for it.
+            Captured from Waste, signed in to {sampleCompany}, the sample company.
+          </p>
+        </div>
+        <div className="ground ground--wide ground--forest">
+          <ScreenShot screen={screens.route} />
         </div>
       </section>
 

@@ -8,7 +8,7 @@ import { describe, test } from "node:test"
 import { COMMAND_BODIES } from "@waste/contracts/driver-commands"
 import { DRIVER_COMMAND_KINDS } from "@waste/domain/execution/vocabulary"
 
-import { createCommandIds, OBJECT_KINDS, pickupIdOf, wholeKilograms } from "../commands"
+import { createCommandIds, OBJECT_KINDS, pickupIdOf, typeKey, wholeAmount } from "../commands"
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -20,12 +20,17 @@ describe("the pilot's commands", () => {
     )
   })
 
-  test("carry a weight in whole kilograms as typed: an exponent is its number, a fraction or a blank no weight", () => {
-    assert.equal(wholeKilograms("212"), 212)
-    assert.equal(wholeKilograms("1e3"), 1000, "a number input lets an exponent through; parseInt would read 1")
-    assert.equal(wholeKilograms("12.5"), undefined)
-    assert.equal(wholeKilograms(""), undefined)
-    assert.equal(wholeKilograms("  "), undefined)
+  test("carry a weight to the nearest whole kilogram, and none where nothing was typed", () => {
+    for (const [typed, whole] of [["212", 212], ["120,4", 120], ["120,5", 121], ["99999,9", 100_000], ["12,", 12], ["0,4", 0], ["", undefined]] as const) assert.equal(wholeAmount(typed), whole, typed)
+  })
+
+  test("are typed key by key: no zero in front, one comma, two digits after it, and only so many before", () => {
+    const type = (keys: readonly string[]) => keys.reduce((typed, key) => typeKey(typed, key, 3), "")
+    assert.equal(type(["0", "1", "2", "3", "4"]), "123")
+    assert.equal(type(["1", "2", "3", ",", "4", ",", "5", "6"]), "123,45")
+    assert.equal(type([",", "5"]), "0,5")
+    assert.equal(type(["1", ",", "5", "del", "del", "2"]), "12")
+    assert.equal(type(["del"]), "")
   })
 
   test("a command names its stop by the body's pickup id, and a route-level one names none", () => {

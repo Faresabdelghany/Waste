@@ -70,7 +70,7 @@ function useRead<T>(client: ApiClient | null, key: string, load: (client: ApiCli
 }
 
 function PricesCard({ prices, awards }: { prices: Read<ServiceProviderPriceStanding[]>; awards: ReadonlyMap<string, string> }) {
-  if (prices.problem !== null) return <p className="text-sm text-destructive">{prices.problem}</p>
+  if (prices.problem !== null) return <p className="text-sm text-destructive-foreground">{prices.problem}</p>
   if (prices.rows === null) return <p className="text-sm text-muted-foreground">Reading your prices…</p>
   const all = prices.rows
   const today = all[0]?.readOn
@@ -144,7 +144,7 @@ function SettlementLines({ settlement, award }: { settlement: Settlement; award:
   return (
     <TableCard summary={`${award} · ${period} · ${settlementStanding(settlement)}`} testId="settlement-work">
       {work.problem !== null ? (
-        <p className="px-4 py-3 text-sm text-destructive">{work.problem}</p>
+        <p className="px-4 py-3 text-sm text-destructive-foreground">{work.problem}</p>
       ) : work.rows === null ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">Reading the settlement&rsquo;s lines…</p>
       ) : (
@@ -210,7 +210,7 @@ function SettlementLines({ settlement, award }: { settlement: Settlement; award:
 
 function SettlementsCard({ settlements, awards }: { settlements: Read<Settlement[]>; awards: ReadonlyMap<string, string> }) {
   const [chosen, setChosen] = useState<string | null>(null)
-  if (settlements.problem !== null) return <p className="text-sm text-destructive">{settlements.problem}</p>
+  if (settlements.problem !== null) return <p className="text-sm text-destructive-foreground">{settlements.problem}</p>
   if (settlements.rows === null) return <p className="text-sm text-muted-foreground">Reading your settlements…</p>
   const rows = settlementsLatestFirst(settlements.rows)
   const shown = rows.find((row) => row.id === chosen) ?? rows[0]

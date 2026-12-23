@@ -38,7 +38,7 @@ export function ImportRuns({ version, projects }: { version: number; projects: r
   return (
     <ReportCard title="Recent imports" loading={read.loading && runs !== null} testId="import-runs">
       {runs !== null && read.problem !== null && (
-        <p role="alert" className="border-b border-border/70 px-4 py-2 text-xs text-destructive">
+        <p role="alert" className="border-b border-border/70 px-4 py-2 text-xs text-destructive-foreground">
           The list was not read again: {problemSentence(read.problem)}
         </p>
       )}

@@ -85,7 +85,7 @@ export function IntegrationsSettingsOnApi() {
                 <div className="flex flex-wrap items-center gap-3">
                   <State tone={row.tone} value={row.state} />
                   {row.id === "imports" && (
-                    <Link href="/improve/imports" className="text-xs text-primary underline-offset-4 hover:underline">
+                    <Link href="/improve/imports" className="text-xs text-primary-text underline-offset-4 hover:underline">
                       Open imports
                     </Link>
                   )}

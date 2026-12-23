@@ -372,7 +372,7 @@ export function BusinessFilterPopover({
           <Funnel className="h-4 w-4" />
           Filter
           {activeCount > 0 && (
-            <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-medium text-primary">
+            <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-medium text-primary-text">
               {activeCount}
             </span>
           )}
@@ -468,7 +468,7 @@ export function BusinessFilterPopover({
                 variant="unstyled"
                 type="button"
                 onClick={clear}
-                className="text-xs font-medium text-primary hover:underline"
+                className="text-xs font-medium text-primary-text hover:underline"
               >
                 Clear all
               </Button>

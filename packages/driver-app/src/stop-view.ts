@@ -5,8 +5,8 @@
 // the next stop is at hand from the press. Pure, as route-view is.
 import type { ContainerSize, DriverPickup, DriverRouteDetail } from "@waste/contracts/driver-commands"
 import type { RouteProgress } from "@waste/contracts/routes"
-import { extraEmptyings } from "@waste/domain/execution/services"
-import { DRIVER_PICKUP_REASONS, type AddedProofKind } from "@waste/domain/execution/vocabulary"
+import { empties, extraEmptyings } from "@waste/domain/execution/services"
+import { CLOSING_REASONS, DRIVER_PICKUP_REASONS, type AddedProofKind } from "@waste/domain/execution/vocabulary"
 import { formatLongDay } from "@waste/domain/days"
 import { count } from "@waste/domain/text"
 
@@ -35,6 +35,9 @@ function decidedAt(stop: Pick<DriverPickup, "status" | "reason" | "outcomeAt">):
   const byDriver = stop.status === "completed" || (DRIVER_PICKUP_REASONS as readonly (string | null)[]).includes(stop.reason)
   return stop.status !== "planned" && byDriver && stop.outcomeAt !== null ? Date.parse(stop.outcomeAt) : null
 }
+
+/** Whether the driver has been on to a step: not where the route's end closed the stop, unseen. */
+export const wentTo = (step: RouteStep): boolean => step.done && (step.kind === "unload" || step.stop.status !== "skipped" || !(CLOSING_REASONS as readonly (string | null)[]).includes(step.stop.reason))
 
 /**
  * The route's stops and the active Plan's unload visits, in the order driven,
@@ -95,9 +98,19 @@ export function phoneNumberIn(note: string): string | null {
   return null
 }
 
+/** A note to the driver as it is read, and the number in it to call. The number goes from the words where it stands by itself after them: the button beside them is that number. */
+export function noteToDriver(note: string): { text: string; call: string | null } {
+  const call = phoneNumberIn(note)
+  const words = note.trimEnd()
+  const last = call === null ? undefined : [...words.matchAll(PHONE_NUMBER)].at(-1)
+  if (last === undefined || last[0].replaceAll(" ", "") !== call || last.index + last[0].length !== words.length) return { text: note, call }
+  const before = words.slice(0, last.index).trimEnd()
+  return { text: /[.!?]$/.test(before) ? before : note, call }
+}
+
 export type StopJobKind = "deliver" | "remove" | "swap" | "repair" | "wash" | "bulky" | "clear" | "extra"
 /** What a stop asks for beyond its collection: as a title, as a word beside it in a list, and what is brought, taken away or worked on. */
-export type StopJob = { kind: StopJobKind; title: string; chip: string; rows: { label: string; value: string }[]; /** A bulky collection's, one a line. */ items: string[]; /** What is broken, on a repair booked for a ticket. */ fault: string | null }
+export type StopJob = { kind: StopJobKind; title: string; chip: string; rows: { label: string; value: string }[]; /** A work order that names no container. */ noContainer: boolean; /** A bulky collection's, one a line. */ items: string[]; /** What is broken, on a repair booked for a ticket. */ fault: string | null }
 
 const JOB_WORDS: Readonly<Record<StopJobKind, { title: string; chip: string }>> = {
   deliver: { title: "Deliver a container", chip: "Deliver" },
@@ -124,17 +137,17 @@ export function stopJobs(stops: readonly DriverPickup[]): ReadonlyMap<string, St
     const service = stop.service ?? "empty"
     const kind = service !== "empty" ? service : extra.has(stop.id) ? "extra" : null
     if (kind === null) continue
-    const label = stop.containerLabel ?? NO_CONTAINER
+    const label = stop.containerLabel
     const rows: StopJob["rows"] = []
-    if (kind === "deliver") rows.push({ label: "Bring", value: label })
+    if (kind === "deliver" && label !== null) rows.push({ label: "Bring", value: label })
     if (kind === "swap" && stop.replacementContainerLabel != null) rows.push({ label: "Bring", value: stop.replacementContainerLabel })
-    if (kind === "swap" || kind === "remove") rows.push({ label: "Take away", value: label })
-    if (kind === "repair" || kind === "wash" || kind === "extra") rows.push({ label: "Container", value: label })
+    if ((kind === "swap" || kind === "remove") && label !== null) rows.push({ label: "Take away", value: label })
+    if ((kind === "repair" || kind === "wash" || kind === "extra") && label !== null) rows.push({ label: "Container", value: label })
     // The size of what is handled: a swap's is the one brought. A repair and an API from before the sizes say none.
     const size = kind === "swap" ? stop.replacementContainerSize : kind === "repair" ? null : stop.containerSize
     if (size != null) rows.push({ label: "Size", value: sizeLine(size, stop.wasteFractionName) })
-    const items = kind === "bulky" ? (stop.bulkyItems ?? []).map((item) => (item.quantity === 1 ? item.description : `${item.quantity} × ${item.description}`)) : []
-    jobs.set(stop.id, { kind, ...JOB_WORDS[kind], rows, items, fault: kind === "repair" ? (stop.fault ?? null) : null })
+    const items = kind === "bulky" ? (stop.bulkyItems ?? []).map((item) => `${item.quantity} ${item.description}`) : []
+    jobs.set(stop.id, { kind, ...JOB_WORDS[kind], rows, noContainer: label === null, items, fault: kind === "repair" ? (stop.fault ?? null) : null })
   }
   return jobs
 }
@@ -143,28 +156,29 @@ export function stopJobs(stops: readonly DriverPickup[]): ReadonlyMap<string, St
 function jobLine(job: StopJob): string {
   if (job.kind === "bulky") return count(job.items.length, "kind of items", "kinds of items")
   const [first] = job.rows
-  if (first === undefined || first.label === "Size" || first.value === NO_CONTAINER) return "No container"
+  if (first === undefined || first.label === "Size") return "No container"
   return first.label === "Container" ? first.value : `${first.label} ${first.value}`
 }
 
-/** What each stop says beneath its street in a list, by its id: what became of it, its job, or where it is — and, where the street is another stop's too, what is collected there, which tells the two apart. */
+/** What each stop says beneath its street in a list, by its id: what became of it, its job, or where it is. */
 export function stopLines(stops: readonly DriverPickup[], jobs: ReadonlyMap<string, StopJob>): ReadonlyMap<string, string> {
-  const at = new Map<string, number>()
-  for (const { address } of stops) at.set(address, (at.get(address) ?? 0) + 1)
   return new Map(
     stops.map((stop) => {
       const job = jobs.get(stop.id)
       const { place } = splitAddress(stop.address)
       if (stop.status !== "planned") return [stop.id, outcomeLine(stop)]
       if (job !== undefined) return [stop.id, jobLine(job)]
-      return [stop.id, place === null || (at.get(stop.address) ?? 0) > 1 ? stopCollects(stop) : place]
+      return [stop.id, place ?? stopCollects(stop)]
     }),
   )
 }
 
+/** Whether a route is the office's jobs — containers brought, taken away or seen to, an emptying among them — and no collection of a scheme's. */
+export const isJobRoute = (stops: readonly DriverPickup[]): boolean => stops.some((stop) => !empties(stop)) && stops.every((stop) => !empties(stop) || stop.origin === "office")
+
 /** What the vehicle brings from the start: every container a stop is to be given. Null where there is none. */
 export function bringLine(stops: readonly DriverPickup[], jobs: ReadonlyMap<string, StopJob>): string | null {
-  const brought = stops.flatMap((stop) => (jobs.get(stop.id)?.rows ?? []).filter((row) => row.label === "Bring" && row.value !== NO_CONTAINER).map((row) => row.value))
+  const brought = stops.flatMap((stop) => (jobs.get(stop.id)?.rows ?? []).filter((row) => row.label === "Bring").map((row) => row.value))
   if (brought.length === 0) return null
   const named = brought.length === 1 ? brought[0] : `${brought.slice(0, -1).join(", ")} and ${brought.at(-1)}`
   return `Bring ${count(brought.length, "container")}: ${named}.`
@@ -173,15 +187,14 @@ export function bringLine(stops: readonly DriverPickup[], jobs: ReadonlyMap<stri
 /** `alert` is what the driver must not miss, `refused` what was not done. */
 export type StopChip = { label: string; tone: "plain" | "alert" | "refused" }
 
-/** A stop's two chips at the most: what it collects and its container — which a job's card names instead — and before them a container found overflowing and a problem reported. One that was not done says so, and why. */
+/** A stop's two chips at the most: what it collects and its container, which a job's card says instead, and before them a container found overflowing and a problem reported. One that was not done says so, and why. */
 export function stopChips(stop: Pick<DriverPickup, "status" | "reason" | "wasteFractionName" | "containerLabel" | "fill" | "recorded">, job: StopJob | undefined): StopChip[] {
   const plain = (label: string): StopChip => ({ label, tone: "plain" })
   if (stop.status === "skipped" || stop.status === "failed") {
     const label = PICKUP_STATUS_LABELS[stop.status]
     return [stop.status === "failed" ? { label, tone: "refused" } : plain(label), ...(stop.reason === null ? [] : [plain(pickupReasonLabel(stop.reason))])]
   }
-  const chips = [plain(stop.wasteFractionName)]
-  if (stop.containerLabel !== null && job === undefined) chips.push(plain(stop.containerLabel))
+  const chips = job === undefined ? [plain(stop.wasteFractionName), ...(stop.containerLabel === null ? [] : [plain(stop.containerLabel)])] : []
   if ((stop.recorded ?? []).some((proof) => proof.kind === "problem")) chips.unshift({ label: "Problem reported", tone: "alert" })
   if (stop.fill === "overflowing") chips.unshift({ label: FILL_LABELS.overflowing, tone: "alert" })
   return chips.slice(0, 2)
@@ -212,8 +225,9 @@ export function tankNote({ kind, volumeLitres, outlet }: NonNullable<DriverPicku
 /** How a decided stop stands: "Skipped, not presented". */
 export const outcomeLine = (stop: Pick<DriverPickup, "status" | "reason">): string => (stop.reason === null ? PICKUP_STATUS_LABELS[stop.status] : `${PICKUP_STATUS_LABELS[stop.status]}, ${pickupReasonLabel(stop.reason).toLowerCase()}`)
 
-/** What a decided stop says of itself: the outcome stands, and changing it is the office's. A failure of the driver's opened a ticket. */
-export function finishedNote(stop: Pick<DriverPickup, "status" | "reason">): string {
+/** What a decided stop says of itself: the outcome stands, and changing it is the office's. A failure of the driver's opened a ticket. A skipped one says no more than its chips do. */
+export function finishedNote(stop: Pick<DriverPickup, "status" | "reason">): string | null {
+  if (stop.status === "planned" || stop.status === "skipped") return null
   if (stop.status === "failed" && (DRIVER_PICKUP_REASONS as readonly (string | null)[]).includes(stop.reason)) return "The office has a ticket for this stop."
   return `${PICKUP_STATUS_LABELS[stop.status]}. Ask the office to correct it.`
 }
