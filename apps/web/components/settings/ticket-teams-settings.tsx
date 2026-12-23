@@ -155,7 +155,7 @@ function DefaultTeamDialog({ edit, choices, refusal, saving, onPick, onSave, onC
           <div className="grid gap-1.5">
             <Label htmlFor="default-team">Team</Label>
             <DefaultTeamSelect id="default-team" value={edit.teamId} choices={choices} onChange={onPick} disabled={saving} invalid={refusal !== null} />
-            {refusal !== null && <p className="text-xs text-destructive">{refusal}</p>}
+            {refusal !== null && <p className="text-xs text-destructive-foreground">{refusal}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>

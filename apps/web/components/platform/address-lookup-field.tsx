@@ -95,7 +95,7 @@ export function AddressLookupField({
       {picked ? (
         <div className="flex items-start justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
           <span className="flex items-start gap-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" weight="fill" />
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary-text" weight="fill" />
             <span>Found in the address register</span>
           </span>
           <Button type="button" variant="ghost" size="sm" onClick={onLetGo} aria-label="Let the register's address go">
@@ -117,7 +117,7 @@ export function AddressLookupField({
         </div>
       )}
       {!picked && shown?.kind === "searching" && <p className="text-xs text-muted-foreground">Searching the address register…</p>}
-      {!picked && shown?.kind === "failed" && <p className="text-xs text-destructive">{shown.sentence}</p>}
+      {!picked && shown?.kind === "failed" && <p className="text-xs text-destructive-foreground">{shown.sentence}</p>}
       {!picked && shown?.kind === "found" && shown.search.items.length === 0 && (
         <p className="text-xs text-muted-foreground">No address in the register begins so. Type the address below and place the point by hand.</p>
       )}

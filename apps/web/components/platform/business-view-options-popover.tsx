@@ -670,7 +670,7 @@ export function BusinessViewOptionsPopover({
               <Button
                 variant="unstyled"
                 type="button"
-                className="flex items-center gap-1.5 text-xs text-primary hover:underline"
+                className="flex items-center gap-1.5 text-xs text-primary-text hover:underline"
                 onClick={() =>
                   toast.success("Default view saved", {
                     description: "This view configuration now applies for everyone.",
@@ -686,7 +686,7 @@ export function BusinessViewOptionsPopover({
               <Button
                 variant="unstyled"
                 type="button"
-                className="text-xs text-primary hover:underline"
+                className="text-xs text-primary-text hover:underline"
                 onClick={() =>
                   onChange({
                     ...defaults,

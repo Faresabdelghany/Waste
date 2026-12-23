@@ -510,7 +510,7 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
       </PanelCommands>
       <PanelList title="Lines">
         {read.problem !== null ? (
-          <p className="text-sm text-destructive">{read.problem}</p>
+          <p className="text-sm text-destructive-foreground">{read.problem}</p>
         ) : detail === undefined ? (
           <p className="text-sm text-muted-foreground">Reading the document…</p>
         ) : (

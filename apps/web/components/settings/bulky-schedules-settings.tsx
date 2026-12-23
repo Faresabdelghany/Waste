@@ -205,7 +205,7 @@ function ScheduleDialogForm({
   const { schedule, form } = editing
   // The area, the recurrence and the start are the schedule's key: an edit moves the slots, the product and the end.
   const keyed = schedule !== null
-  const message = (field: keyof ScheduleForm) => (refusal?.field === field ? <p className="text-xs text-destructive">{refusal.message}</p> : null)
+  const message = (field: keyof ScheduleForm) => (refusal?.field === field ? <p className="text-xs text-destructive-foreground">{refusal.message}</p> : null)
   const toggleDay = (day: ServiceDay, on: boolean) => onChange({ serviceDays: on ? [...form.serviceDays, day] : form.serviceDays.filter((candidate) => candidate !== day) })
 
   return (

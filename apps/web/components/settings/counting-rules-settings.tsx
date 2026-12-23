@@ -290,7 +290,7 @@ function CountingRuleDialog({
   const refused = (field: keyof CountingRuleDraft) => (refusal?.field === field ? refusal.message : null)
   const said = (field: keyof CountingRuleDraft) => {
     const message = refused(field)
-    return message === null ? null : <p className="text-xs text-destructive">{message}</p>
+    return message === null ? null : <p className="text-xs text-destructive-foreground">{message}</p>
   }
 
   return (
@@ -419,7 +419,7 @@ function CountingRuleDialog({
         </div>
         <DialogFooter className="border-t px-6 py-4">
           {rule !== undefined && (
-            <Button type="button" variant="ghost" className="mr-auto text-destructive" disabled={!access.delete || busy} onClick={removeRule}>
+            <Button type="button" variant="ghost" className="mr-auto text-destructive-foreground" disabled={!access.delete || busy} onClick={removeRule}>
               <Trash className="h-4 w-4" />
               Remove
             </Button>

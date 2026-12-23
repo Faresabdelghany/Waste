@@ -75,7 +75,7 @@ export function SchemePlanAheadWindowDialog({ record, stored, open, onOpenChange
         <div className="space-y-1.5">
           <Label htmlFor="plan-ahead-days">Days ahead</Label>
           <Input id="plan-ahead-days" type="number" min={1} max={PLAN_AHEAD_DAYS_MAX} step={1} value={days} onChange={(event) => setDays(event.target.value)} />
-          {!valid && <p className="text-xs text-destructive">{PLAN_AHEAD_DAYS_REFUSAL}</p>}
+          {!valid && <p className="text-xs text-destructive-foreground">{PLAN_AHEAD_DAYS_REFUSAL}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
@@ -138,7 +138,7 @@ export function SchemeSuccessorDialog({ record, today, open, onOpenChange }: Dia
           <Input id="successor-from" type="date" min={tomorrow} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} />
         </div>
         {refusal !== null && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-foreground">
             {refusal}
           </p>
         )}
@@ -194,7 +194,7 @@ export function SchemeArchiveDialog({ record, today, open, onOpenChange, onArchi
           <Input id="archive-from" type="date" min={tomorrow} value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />
         </div>
         {refusal !== null && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-foreground">
             {refusal}
           </p>
         )}

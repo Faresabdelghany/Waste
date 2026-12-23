@@ -574,7 +574,7 @@ function HolidayListDialog({
               }}
               placeholder="Danish public holidays"
             />
-            {nameTaken && <p className="text-xs text-destructive">The company already has a holiday list called {trimmed}.</p>}
+            {nameTaken && <p className="text-xs text-destructive-foreground">The company already has a holiday list called {trimmed}.</p>}
           </div>
           {!editing && known.length > 0 && (
             <label className="flex items-start gap-2 text-sm">
@@ -715,7 +715,7 @@ function HolidayListPage({
                 )}
                 <DropdownMenuSeparator />
                 {/* A list a project rests on is not removed: the project moves first. */}
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={onRemove} disabled={projects.length > 0}>
+                <DropdownMenuItem className="text-destructive-foreground focus:text-destructive-foreground" onSelect={onRemove} disabled={projects.length > 0}>
                   <Trash className="h-4 w-4" />
                   Remove list
                 </DropdownMenuItem>
@@ -773,7 +773,7 @@ function HolidayListPage({
             Add holiday
           </Button>
           {issue && (
-            <p role="alert" className="basis-full text-xs text-destructive">
+            <p role="alert" className="basis-full text-xs text-destructive-foreground">
               {issue}
             </p>
           )}

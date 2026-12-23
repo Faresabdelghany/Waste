@@ -159,7 +159,7 @@ export function TicketSlaSettings({ tabs, pick }: { tabs?: ReactNode; pick: Proj
                           />
                           <span className="text-sm text-muted-foreground">hours</span>
                         </div>
-                        {refused !== null && <p className="mt-1 text-xs text-destructive">{refused.message}</p>}
+                        {refused !== null && <p className="mt-1 text-xs text-destructive-foreground">{refused.message}</p>}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button

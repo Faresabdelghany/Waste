@@ -99,7 +99,7 @@ function DeleteRoleDialog({ record, remove, onClose, onRemoved }: { record: Busi
           </DialogDescription>
         </DialogHeader>
         {refusal !== null && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-foreground">
             {refusal}
           </p>
         )}
@@ -203,7 +203,7 @@ function EditRoleDialog({ record, scopes, save, onClose }: { record: BusinessRec
               <Textarea id="edit-role-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} required />
             </div>
             {refusal !== null && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-foreground">
                 {refusal}
               </p>
             )}
@@ -250,7 +250,7 @@ function PilotRoleMatrix({
           </Button>
         )}
         {deletable && (
-          <Button type="button" variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>
+          <Button type="button" variant="outline" size="sm" className="text-destructive-foreground" onClick={() => setDeleting(true)}>
             Delete role
           </Button>
         )}

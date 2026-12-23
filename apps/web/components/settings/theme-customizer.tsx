@@ -228,7 +228,7 @@ export function ThemeCustomizer() {
             <span className="flex items-center gap-2">
               <PaletteSwatches palette={customPalette} />
               {selection === "custom" && (
-                <Check className="h-3.5 w-3.5 text-primary" weight="bold" />
+                <Check className="h-3.5 w-3.5 text-primary-text" weight="bold" />
               )}
             </span>
           </Button>

@@ -163,7 +163,7 @@ export function SchemeRuleEditor({
     <div className="space-y-3 rounded-2xl border border-border/60 p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-foreground">Stop matching rule</p>
-        <p className="text-sm font-medium text-primary">
+        <p className="text-sm font-medium text-primary-text">
           {result.matched.length} matching
         </p>
       </div>
@@ -397,7 +397,7 @@ export function SchemeContainerPicker({
     <div className="space-y-3 rounded-2xl border border-border/60 p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-foreground">Pick containers</p>
-        <p className="text-sm font-medium text-primary">
+        <p className="text-sm font-medium text-primary-text">
           {pickedIds.length} picked
         </p>
       </div>
@@ -659,7 +659,7 @@ export function CollectionGroupsEditor({
                     className={cn(
                       "rounded-full border px-2 py-0.5 text-[11px] font-medium",
                       group.stopSource === "rule"
-                        ? "border-primary/40 text-primary"
+                        ? "border-primary/40 text-primary-text"
                         : "border-warning/50 text-warning-foreground",
                     )}
                   >

@@ -33,7 +33,7 @@ import { PanelRows } from "@/components/platform/record-panel"
 const STATUS_TONES: Readonly<Record<string, string>> = {
   sent: "border-success/30 bg-success/10 text-success-foreground",
   queued: "",
-  failed: "border-destructive/30 bg-destructive/10 text-destructive",
+  failed: "border-destructive/30 bg-destructive/10 text-destructive-foreground",
   withheld: "border-warning/30 bg-warning/10 text-warning-foreground",
 }
 
@@ -120,7 +120,7 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
                     ))}
                   </SelectContent>
                 </Select>
-                {templates.problem !== null && <p className="text-xs text-destructive">{problemSentence(templates.problem)}</p>}
+                {templates.problem !== null && <p className="text-xs text-destructive-foreground">{problemSentence(templates.problem)}</p>}
                 {templates.report !== null && templates.report.length === 0 && <p className="text-xs text-muted-foreground">No active template: add one in Settings › Message templates.</p>}
               </div>
               <div className="space-y-1.5">

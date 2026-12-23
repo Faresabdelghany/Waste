@@ -143,7 +143,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
     )
   }
 
-  const message = refusal === null ? null : <p className="text-sm text-destructive">{refusal}</p>
+  const message = refusal === null ? null : <p className="text-sm text-destructive-foreground">{refusal}</p>
   const dayHint =
     place === ""
       ? "Pick the place first: its days are its planning area's."

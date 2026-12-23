@@ -75,7 +75,7 @@ export async function DropOffPage({ params, searchParams }: DropOffPageProps) {
               <span>{COPY.unknownFraction}</span>
             )}
             {named !== null && (
-              <Link href={dropOffHrefOf(slug)} className="font-medium text-primary underline-offset-4 hover:underline">
+              <Link href={dropOffHrefOf(slug)} className="font-medium text-primary-text underline-offset-4 hover:underline">
                 {COPY.showAll}
               </Link>
             )}
@@ -147,7 +147,7 @@ function PointCard({ point, language }: { point: PublicDropOffPoint; language: s
       )}
       {rest.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-primary">{COPY.thisWeek}</summary>
+          <summary className="cursor-pointer font-medium text-primary-text">{COPY.thisWeek}</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             {point.week.map((day) => (
               <div key={day.date} className="contents">

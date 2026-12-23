@@ -221,7 +221,7 @@ export function SchemeGenerateDialog({
           </div>
         </div>
         {refusal !== null && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive-foreground">
             {refusal}
           </p>
         )}
@@ -248,7 +248,7 @@ export function SchemeGenerationRunsSection({ generation }: { generation: Scheme
         </h3>
       </div>
       {problem !== null ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive-foreground">
           The generation runs could not be read: {problem}
         </p>
       ) : runs === null ? (
@@ -278,7 +278,7 @@ export function SchemeGenerationRunsSection({ generation }: { generation: Scheme
                   {unreported.has(run.id) && !isFinished(run) ? (
                     <span className="text-xs text-warning-foreground">Open since {timeOn(run.updatedAt, timezone)}, the worker has not reported</span>
                   ) : (
-                    <Badge variant={run.status === "succeeded" ? "secondary" : "outline"} className={run.status === "failed" ? "border-destructive/40 text-destructive" : undefined}>
+                    <Badge variant={run.status === "succeeded" ? "secondary" : "outline"} className={run.status === "failed" ? "border-destructive/40 text-destructive-foreground" : undefined}>
                       {STATUS_LABELS[run.status]}
                     </Badge>
                   )}

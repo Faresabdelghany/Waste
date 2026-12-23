@@ -260,7 +260,7 @@ function RegisterTankDialog({ record, propertyServerId, today, onClose, onSaved 
             </div>
           </div>
           {refusal !== null && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-destructive-foreground">
               {refusal.message}
             </p>
           )}
@@ -343,7 +343,7 @@ function InspectionDialog({ tank, today, onClose, onSaved }: { tank: TankInstall
             </div>
           </div>
           {refusal !== null && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-destructive-foreground">
               {refusal}
             </p>
           )}

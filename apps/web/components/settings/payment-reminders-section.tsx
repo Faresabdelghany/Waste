@@ -139,14 +139,14 @@ export function PaymentRemindersSection() {
                 {["daysOverdue", "templateId", "feeMinor"].map((field) => {
                   const sentence = refusal?.[`steps.${index}.${field}`]
                   return sentence === undefined ? null : (
-                    <p key={field} className="text-xs text-destructive sm:col-span-4">
+                    <p key={field} className="text-xs text-destructive-foreground sm:col-span-4">
                       {sentence}
                     </p>
                   )
                 })}
               </div>
             ))}
-            {refusal?.steps !== undefined && <p className="text-xs text-destructive">{refusal.steps}</p>}
+            {refusal?.steps !== undefined && <p className="text-xs text-destructive-foreground">{refusal.steps}</p>}
             <div className="grid gap-1.5 sm:max-w-sm">
               <Label htmlFor="reminder-fee-product">Fee invoiced as</Label>
               <Select value={shown.feeProductId === NO_FEE_PRODUCT ? "none" : shown.feeProductId} onValueChange={(value) => change({ ...shown, feeProductId: value === "none" ? NO_FEE_PRODUCT : value })} disabled={!editable}>
@@ -162,7 +162,7 @@ export function PaymentRemindersSection() {
                   ))}
                 </SelectContent>
               </Select>
-              {refusal?.feeProductId !== undefined ? <p className="text-xs text-destructive">{refusal.feeProductId}</p> : <p className="text-xs text-muted-foreground">An active product of the project at 0 % VAT: a reminder fee is not subject to VAT.</p>}
+              {refusal?.feeProductId !== undefined ? <p className="text-xs text-destructive-foreground">{refusal.feeProductId}</p> : <p className="text-xs text-muted-foreground">An active product of the project at 0 % VAT: a reminder fee is not subject to VAT.</p>}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button variant="outline" size="sm" disabled={!editable || noTemplate || !mayAddRow(shown.rows)} onClick={() => change({ ...shown, rows: [...shown.rows, nextRow(shown.rows, templateOptions[0]?.id ?? "")] })}>

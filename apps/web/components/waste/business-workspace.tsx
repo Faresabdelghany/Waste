@@ -4657,7 +4657,7 @@ function ActionDecisionDialog({
         {pendingAction && (
           <>
             <DialogHeader>
-              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary-text">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <DialogTitle>{action}</DialogTitle>

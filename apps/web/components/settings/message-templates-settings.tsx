@@ -144,7 +144,7 @@ export function MessageTemplatesSettings() {
               <div className="space-y-1.5">
                 <Label htmlFor="template-name">Name</Label>
                 <Input id="template-name" value={draft.name} aria-invalid={refusal?.field === "name"} onChange={(event) => change({ name: event.target.value })} />
-                {refusal?.field === "name" && <p className="text-xs text-destructive">{refusal.message}</p>}
+                {refusal?.field === "name" && <p className="text-xs text-destructive-foreground">{refusal.message}</p>}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -182,13 +182,13 @@ export function MessageTemplatesSettings() {
                 <div className="space-y-1.5">
                   <Label htmlFor="template-subject">Subject</Label>
                   <Input id="template-subject" value={draft.subject} aria-invalid={refusal?.field === "subject"} onChange={(event) => change({ subject: event.target.value })} />
-                  {refusal?.field === "subject" && <p className="text-xs text-destructive">{refusal.message}</p>}
+                  {refusal?.field === "subject" && <p className="text-xs text-destructive-foreground">{refusal.message}</p>}
                 </div>
               )}
               <div className="space-y-1.5">
                 <Label htmlFor="template-body">Message</Label>
                 <Textarea id="template-body" rows={7} value={draft.body} aria-invalid={refusal?.field === "body"} onChange={(event) => change({ body: event.target.value })} />
-                {refusal?.field === "body" && <p className="text-xs text-destructive">{refusal.message}</p>}
+                {refusal?.field === "body" && <p className="text-xs text-destructive-foreground">{refusal.message}</p>}
               </div>
               {draft.id !== undefined && (
                 <div className="space-y-1.5">

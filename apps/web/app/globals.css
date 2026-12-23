@@ -12,14 +12,16 @@
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.43 0.215 254.5);
   --primary-foreground: oklch(0.985 0 0);
+  /* The accent as text: links, link buttons and the text on its own tint. The accent itself is a fill, and too dark to read on the dark themes. */
+  --primary-text: var(--primary);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.45 0 0);
   --accent: oklch(0.96 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --destructive: #c90009;
+  --destructive-foreground: #c90009;
   --border: oklch(0.91 0 0);
   --input: oklch(0.91 0 0);
   --ring: oklch(0.43 0.215 254.5);
@@ -55,14 +57,15 @@
   /*
    * Status tones. Like --destructive, each is a pair: the tone itself
    * (dots, icons, fills, borders, tints such as bg-success/10) and its
-   * -foreground, the tone's text on the canvas or on its own tint. The
-   * themes never override them: every theme sets .dark from its background,
-   * so a dark theme reads the .dark pair and a tint mixes with its canvas.
+   * -foreground, the tone's text on the canvas or on its own tint. Every
+   * theme sets .dark from its background, so a dark theme reads the .dark
+   * pair and a tint mixes with its canvas. Dawn and Pale stand on lighter
+   * canvases, and lift the blue and the red text that would not read there.
    */
   --success: oklch(0.627 0.194 149.214);
-  --success-foreground: oklch(0.527 0.154 150.069);
+  --success-foreground: #007531;
   --warning: oklch(0.769 0.188 70.08);
-  --warning-foreground: oklch(0.555 0.163 48.998);
+  --warning-foreground: #a34300;
   --info: oklch(0.546 0.245 262.881);
   --info-foreground: oklch(0.488 0.243 264.376);
   /* A tone that sets something apart without judging it: another party's
@@ -80,6 +83,7 @@
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.43 0.215 254.5);
   --primary-foreground: oklch(0.985 0 0);
+  --primary-text: oklch(0.72 0.13 254.5);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.145 0 0);
@@ -87,7 +91,7 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --destructive-foreground: #ff8f8f;
   --border: oklch(0.269 0 0);
   --input: oklch(0.269 0 0);
   --ring: oklch(0.439 0 0);
@@ -121,7 +125,9 @@
   --theme-raised: #f7f7f9;
   --theme-hover: #f0f0f3;
   --theme-border: #e4e3e7;
-  --theme-muted-foreground: #818287;
+  --theme-muted-foreground: #66676c;
+  --theme-input: #b7b8bc;
+  --theme-primary-text: #475ba1;
 }
 
 :root[data-app-theme="midnight"] {
@@ -131,6 +137,8 @@
   --theme-hover: #252528;
   --theme-border: #28282b;
   --theme-muted-foreground: #a9a9ae;
+  --theme-input: #7d7e86;
+  --theme-primary-text: #ee8f94;
 }
 
 :root[data-app-theme="dawn"] {
@@ -139,7 +147,10 @@
   --theme-raised: #403746;
   --theme-hover: #49404f;
   --theme-border: #4d4453;
-  --theme-muted-foreground: #b5aeba;
+  --theme-muted-foreground: #bfb3c4;
+  --theme-input: #8d8792;
+  --theme-primary-text: #f0a3c6;
+  --info-foreground: #9cc4ff;
 }
 
 :root[data-app-theme="pale"] {
@@ -148,7 +159,11 @@
   --theme-raised: #404459;
   --theme-hover: #474b61;
   --theme-border: #4b4f63;
-  --theme-muted-foreground: #b1b5c3;
+  --theme-muted-foreground: #c0c4d4;
+  --theme-input: #898ca0;
+  --theme-primary-text: #cdb6f8;
+  --info-foreground: #9cc4ff;
+  --destructive-foreground: #ffa6a6;
 }
 
 :root[data-app-theme="custom"] {
@@ -157,7 +172,9 @@
   --theme-raised: color-mix(in srgb, var(--custom-background) 94%, var(--custom-foreground));
   --theme-hover: color-mix(in srgb, var(--custom-background) 89%, var(--custom-foreground));
   --theme-border: color-mix(in srgb, var(--custom-foreground) 12%, var(--custom-background));
-  --theme-muted-foreground: color-mix(in srgb, var(--custom-foreground) 62%, var(--custom-background));
+  --theme-muted-foreground: color-mix(in srgb, var(--custom-foreground) 78%, var(--custom-background));
+  --theme-input: color-mix(in srgb, var(--custom-foreground) 45%, var(--custom-background));
+  --theme-primary-text: color-mix(in srgb, var(--custom-accent) 55%, var(--custom-foreground));
 }
 
 :root:is(
@@ -175,6 +192,7 @@
   --popover-foreground: var(--custom-foreground);
   --primary: var(--custom-accent);
   --primary-foreground: var(--custom-accent-foreground);
+  --primary-text: var(--theme-primary-text);
   --secondary: var(--theme-raised);
   --secondary-foreground: var(--custom-foreground);
   --muted: var(--theme-raised);
@@ -182,8 +200,8 @@
   --accent: var(--theme-hover);
   --accent-foreground: var(--custom-foreground);
   --border: var(--theme-border);
-  --input: color-mix(in srgb, var(--theme-border) 72%, var(--custom-foreground));
-  --ring: var(--custom-accent);
+  --input: var(--theme-input);
+  --ring: var(--theme-primary-text);
   --chart-1: var(--custom-accent);
   --chart-2: color-mix(in srgb, var(--custom-accent) 68%, var(--custom-foreground));
   --radius: 0.5rem;
@@ -201,8 +219,7 @@
 /*
  * A published project's public pages (Issue #293) are a resident's, held to
  * WCAG 2.1 AA: their muted text is the page's own foreground mixed into its
- * background, at least 4.5 to 1 on it whatever the theme the browser kept,
- * where a theme's muted grey (Ash's #818287 on white, 3.8 to 1) is not.
+ * background, at least 4.5 to 1 on it whatever the theme the browser kept.
  */
 .public-page {
   --muted-foreground: color-mix(in srgb, var(--foreground) 85%, var(--background));
@@ -219,6 +236,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

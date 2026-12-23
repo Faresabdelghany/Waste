@@ -402,7 +402,7 @@ function QuotationSurface({ record }: RowSurfaceProps) {
                 <div className="font-medium">
                   {line.position}. {line.product} at {line.place}
                 </div>
-                <div className={line.unitPriceMinor === null ? "text-destructive" : ""}>{linePriceText(line, currency)}</div>
+                <div className={line.unitPriceMinor === null ? "text-destructive-foreground" : ""}>{linePriceText(line, currency)}</div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>
                     Priced on {line.pricedOn} · {matchedText(line)}
@@ -567,7 +567,7 @@ function LinesEditor({ record, busy, onClose, onSave }: { record: BusinessRecord
             </TableBody>
           </Table>
         </div>
-        {drafts.length > 0 && refusal !== null && <p className="text-sm text-destructive">{lineRefusalText(refusal)}</p>}
+        {drafts.length > 0 && refusal !== null && <p className="text-sm text-destructive-foreground">{lineRefusalText(refusal)}</p>}
         <DialogFooter className="sm:justify-between">
           <Button variant="outline" size="sm" onClick={() => setDrafts((current) => [...current, BLANK_LINE])}>
             <Plus className="h-4 w-4" weight="bold" />

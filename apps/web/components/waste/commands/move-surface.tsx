@@ -189,7 +189,7 @@ function MoveDialog({ record, onClose }: { record: BusinessRecord; onClose: () =
                 <p className="text-sm font-medium">Charges left past the day — the move reprices none:</p>
                 <ul className="space-y-1 text-sm">
                   {told.charges.map((charge) => (
-                    <li key={charge.id} className={charge.invoiced ? "text-destructive" : "text-muted-foreground"}>
+                    <li key={charge.id} className={charge.invoiced ? "text-destructive-foreground" : "text-muted-foreground"}>
                       {charge.label} — {charge.advice}
                     </li>
                   ))}

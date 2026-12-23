@@ -170,7 +170,7 @@ function ImportBankStatement() {
                   {bankFileSummary(read.name, read.file)}
                 </p>
                 {read.file.refusals.length > 0 && (
-                  <ul className="text-sm text-destructive" data-testid="bank-import-refusals">
+                  <ul className="text-sm text-destructive-foreground" data-testid="bank-import-refusals">
                     {read.file.refusals.map((refusal) => (
                       <li key={refusal.row}>
                         Row {refusal.row}: {refusal.message}

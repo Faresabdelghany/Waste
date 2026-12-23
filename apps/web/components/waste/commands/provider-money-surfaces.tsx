@@ -521,7 +521,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
       </PanelCommands>
       <PanelList title="Lines" empty={noLines}>
         {read.problem !== null ? (
-          <p className="text-sm text-destructive">{read.problem}</p>
+          <p className="text-sm text-destructive-foreground">{read.problem}</p>
         ) : settlement === undefined ? (
           <p className="text-sm text-muted-foreground">Reading the settlement…</p>
         ) : (
@@ -544,7 +544,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
                       <TableCell className="text-sm">{event.name}</TableCell>
                       <TableCell className="text-sm">{event.route ?? "—"}</TableCell>
                       <TableCell className="text-sm">{line.quantity}</TableCell>
-                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive">No provider price on its day</span> : `${money(line.unitPriceMinor)} · ${priceName(line.serviceProviderPriceId)}`}</TableCell>
+                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive-foreground">No provider price on its day</span> : `${money(line.unitPriceMinor)} · ${priceName(line.serviceProviderPriceId)}`}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm">{money(line.netMinor)}</TableCell>
                     </TableRow>
                   )
