@@ -2,7 +2,6 @@ import Link from "next/link"
 import { PillLink } from "@/components/pill-link"
 import { Wordmark } from "@/components/wordmark"
 import { features } from "@/lib/features"
-import { site } from "@/lib/site"
 
 export function SiteFooter() {
   return (
@@ -57,10 +56,7 @@ export function SiteFooter() {
           <p className="kicker">Contact</p>
           <ul>
             <li>
-              <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
-            </li>
-            <li>
-              <a href={site.contactPhone.href}>{site.contactPhone.label}</a>
+              <Link href="/contact">Send us a message</Link>
             </li>
           </ul>
         </div>
