@@ -103,7 +103,7 @@ export const features: Feature[] = [
     ],
     terms: [
       { term: "Dispatch", meaning: "The office's release of a planned Route to execution." },
-      { term: "Driver App", meaning: "The driver's restricted surface for assigned Routes. In the pilot it is a browser page." },
+      { term: "Driver App", meaning: "The driver's app for assigned Routes, on Android and iOS." },
       { term: "Pickup", meaning: "One stop-level service action inside a dated Route." },
       { term: "Proof of Service", meaning: "Evidence that work occurred: time, GPS, photo, weight, signature." },
       { term: "Unload", meaning: "The vehicle disposing of its load at an Unloading Station, with weight evidence." },
@@ -162,7 +162,7 @@ export const features: Feature[] = [
     sections: [
       {
         heading: "Opened from where the problem is",
-        body: "The office opens a Ticket, a customer opens one in the portal, or a failed Pickup opens one on its own. A re-collection is a Route the Ticket names, so the fix is planned like any other work.",
+        body: "The office opens a Ticket, or a failed Pickup opens one on its own. A re-collection is a Route the Ticket names, so the fix is planned like any other work.",
       },
       {
         heading: "Your own Ticket Types",
@@ -180,17 +180,12 @@ export const features: Feature[] = [
         heading: "Alerts raised by rule",
         body: "A Route not started, a device gone silent, a licence running out, a container past its fill threshold: each raises an Alert, which is acknowledged, resolved and linked to a Ticket where it needs one.",
       },
-      {
-        heading: "Customers kept informed",
-        body: "When something happens to a customer — a booking confirmed, a Route running late, a reply on their Ticket — a Customer Notice is written from your Message Template and kept on the delivery log. Service messages respect the consent the customer gave.",
-      },
     ],
     terms: [
       { term: "Ticket", meaning: "A case that owns the resolution of a request, deviation, complaint, task or issue." },
       { term: "Alert", meaning: "A condition that requires attention or acknowledgement, and may link to a Ticket." },
       { term: "Team", meaning: "The people a Ticket waits with, such as customer service." },
       { term: "SLA Target", meaning: "The hours a project gives a Ticket of a priority before it is due." },
-      { term: "Customer Notice", meaning: "A message a project sends a customer when something happens to them." },
     ],
   },
   {
@@ -224,7 +219,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Settlements for service providers",
-        body: "Haulers work inside the Service Areas they were awarded. A Settlement calculates what is due to or from each one for the period, and is closed when both sides agree.",
+        body: "Haulers work inside the Service Areas they were awarded. A Settlement calculates what is due to or from each one for the period, and is closed by the office once every line has a price.",
       },
     ],
     terms: [
@@ -258,7 +253,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Bulky waste by booking",
-        body: "A customer books a Bulky Booking on a day of the area's Bulky Schedule. Each day has a set number of slots, and the booking is charged to the customer's Agreement.",
+        body: "The office books a customer's bulky waste on a day of the area's Bulky Schedule. Each day has a set number of slots, and the booking is charged to the customer's Agreement.",
       },
       {
         heading: "A public Collection Day calendar",

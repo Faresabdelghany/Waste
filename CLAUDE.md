@@ -8,7 +8,7 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 - `apps/api` — the Hono API, the only way the web reaches domain data (ADR-0001).
 - `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing.
 - `apps/pilot` — the Pilot's container (ADR-0008): a supervisor that runs the API and the worker as two children of one image, and the phases `pilot-database.yml` runs for each of the Pilot's operations.
-- `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and its contact details are the constants in `lib/site.ts`. The contact form is a Vercel function, `api/contact.ts`, and `deploy.sh` publishes both.
+- `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and it publishes no address or phone number. The contact form is a Vercel function, `api/contact.ts`, and `deploy.sh` publishes both.
 - `apps/driver` — the native Driver App (ADR-0014): Expo, for Android and iOS, on the driver door. Its rules are in `apps/driver/CLAUDE.md`.
 - `packages/` — shared code, see Workspace packages.
 

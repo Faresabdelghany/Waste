@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
-import { site } from "@/lib/site"
 
 // Answered by the Vercel function in api/contact.ts, so it only works on the
 // published site: `next dev` has no such address. Without script the form posts
@@ -67,8 +66,7 @@ export function ContactForm() {
       </button>
       {status === "failed" ? (
         <p className="form__wide form__failed" role="alert">
-          Your message could not be sent. Please write to{" "}
-          <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a> instead.
+          Your message could not be sent. Please try again in a few minutes.
         </p>
       ) : null}
     </form>
