@@ -94,7 +94,7 @@ function SchemeModeChooserOverlay({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-[900px] overflow-hidden rounded-[24px] bg-background shadow-2xl">
+      <div className="flex w-full max-w-[900px] overflow-hidden rounded-4xl bg-background shadow-2xl">
         <CreateModeChooser
           selected={mode}
           onSelect={setMode}

@@ -15,6 +15,7 @@ import {
   UsersThree,
 } from "@phosphor-icons/react/dist/ssr"
 
+import type { AreaIcon } from "@/components/icon-tile"
 import { Badge } from "@/components/ui/badge"
 import {
   Sidebar,
@@ -85,16 +86,16 @@ const personaDefinitions: Record<LeanPersona, PersonaSidebarDefinition> = {
   },
 }
 
-const PROVIDER_PAGE_ICONS: Record<ProviderPageId, PersonaNavItem["icon"]> = {
-  routes: Path,
-  fleet: Truck,
-  tickets: Ticket,
-  activities: ClipboardText,
-  team: UsersThree,
-  settlements: Receipt,
+const PROVIDER_PAGE_ICONS: Record<ProviderPageId, AreaIcon> = {
+  routes: { icon: Path, tone: "blue" },
+  fleet: { icon: Truck, tone: "amber" },
+  tickets: { icon: Ticket, tone: "red" },
+  activities: { icon: ClipboardText, tone: "cyan" },
+  team: { icon: UsersThree, tone: "pink" },
+  settlements: { icon: Receipt, tone: "green" },
 }
 
-const serviceProviderNavItems: PersonaNavItem[] = PROVIDER_PAGES.map((page) => ({ label: page.label, href: page.path, icon: PROVIDER_PAGE_ICONS[page.id] }))
+const serviceProviderNavItems = PROVIDER_PAGES.map((page) => ({ label: page.label, href: page.path, icon: PROVIDER_PAGE_ICONS[page.id] }))
 
 /**
  * What a provider's Search reads: its pages' modules, each record opening on
@@ -140,7 +141,7 @@ function ServiceProviderManagerSidebar() {
   }
 
   return (
-    <Sidebar className="border-none shadow-none">
+    <Sidebar collapsible="icon" className="border-none shadow-none">
       <SidebarBrand scope={apiConfigured ? provider?.legalName ?? "" : "NordRen ApS"} />
 
       <SidebarContent className="px-0 gap-0">

@@ -80,7 +80,7 @@ export function StepRecurrence({
           <Input
             id="scheme-from"
             type="date"
-            className="h-10 rounded-xl"
+            className="h-10"
             value={data.effectiveFrom}
             onChange={(event) => setEffectiveFrom(event.target.value)}
           />
@@ -89,7 +89,7 @@ export function StepRecurrence({
           <Input
             id="scheme-to"
             type="date"
-            className="h-10 rounded-xl"
+            className="h-10"
             value={data.effectiveTo}
             min={data.effectiveFrom || undefined}
             onChange={(event) => update({ effectiveTo: event.target.value })}
@@ -108,7 +108,7 @@ export function StepRecurrence({
           <Input
             id="scheme-start"
             type="time"
-            className="h-10 rounded-xl"
+            className="h-10"
             value={data.plannedStartTime}
             onChange={(event) => update({ plannedStartTime: event.target.value })}
           />
