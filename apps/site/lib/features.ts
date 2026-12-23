@@ -2,7 +2,9 @@
 // definitions follow CONTEXT.md, the glossary: a page says Route Scheme,
 // Agreement, Warehouse and Ticket as the product does.
 
-export type SpecimenKey =
+import { type Screen, screens } from "./screens"
+
+export type FeatureSlug =
   | "planning"
   | "execution"
   | "resources"
@@ -11,7 +13,7 @@ export type SpecimenKey =
   | "customers"
 
 export interface Feature {
-  slug: SpecimenKey
+  slug: FeatureSlug
   /** The label in the navigation. */
   nav: string
   /** The step's name in the day, as the home page lists it. */
@@ -22,11 +24,14 @@ export interface Feature {
   lede: string
   sections: { heading: string; body: string }[]
   terms: { term: string; meaning: string }[]
+  /** The office screen for this step, captured on the sample company. */
+  screen: Screen
 }
 
 export const features: Feature[] = [
   {
     slug: "planning",
+    screen: screens.scheme,
     nav: "Planning",
     step: "Plan",
     summary:
@@ -69,6 +74,7 @@ export const features: Feature[] = [
   },
   {
     slug: "execution",
+    screen: screens.route,
     nav: "Collection day",
     step: "Collect",
     summary:
@@ -111,6 +117,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resources",
+    screen: screens.containers,
     nav: "Containers and fleet",
     step: "Equip",
     summary:
@@ -153,6 +160,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resolution",
+    screen: screens.ticket,
     nav: "Tickets and alerts",
     step: "Resolve",
     summary:
@@ -190,6 +198,7 @@ export const features: Feature[] = [
   },
   {
     slug: "billing",
+    screen: screens.events,
     nav: "Billing",
     step: "Bill",
     summary:
@@ -232,6 +241,7 @@ export const features: Feature[] = [
   },
   {
     slug: "customers",
+    screen: screens.agreements,
     nav: "Customers and residents",
     step: "Serve",
     summary:
@@ -276,7 +286,7 @@ export const features: Feature[] = [
 
 // The home page follows one service from the day it is agreed to the day it
 // is invoiced, which is not the order the navigation lists the pages in.
-export const lifecycle: SpecimenKey[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
+export const lifecycle: FeatureSlug[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
 
 export function featureBySlug(slug: string): Feature | undefined {
   return features.find((feature) => feature.slug === slug)

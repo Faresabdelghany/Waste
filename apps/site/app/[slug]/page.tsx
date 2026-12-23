@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { PillLink } from "@/components/pill-link"
-import { Specimen } from "@/components/specimens"
+import { ScreenShot } from "@/components/screen-shot"
 import { featureBySlug, features } from "@/lib/features"
+import { sampleCompany } from "@/lib/screens"
 
 export const dynamicParams = false
 
@@ -43,8 +44,9 @@ export default async function FeaturePage({ params }: PageProps) {
 
       <div className="wrap">
         <div className={`ground ground--wide ground--${grounds[index % grounds.length]}`}>
-          <Specimen name={feature.slug} />
+          <ScreenShot screen={feature.screen} priority />
         </div>
+        <p className="note">Captured from Waste, signed in to {sampleCompany}, the sample company every walkthrough uses.</p>
       </div>
 
       <section className="wrap section" aria-label="What it does">
