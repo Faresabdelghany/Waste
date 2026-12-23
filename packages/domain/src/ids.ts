@@ -89,6 +89,9 @@ function lay(unixMillis: number, randomBytes: Uint8Array): Uint8Array {
   return bytes
 }
 
+/** When an id was minted, in unix milliseconds: the clock it starts with. */
+export const mintedAt = (id: string): number => clockOf(parse(id))
+
 /**
  * The id for this millisecond and these ten random bytes. Two mints in the
  * same millisecond are two unordered ids; `nextId` is what a sequence uses.

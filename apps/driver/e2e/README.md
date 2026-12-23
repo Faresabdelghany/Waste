@@ -18,7 +18,7 @@ Two suites drive the native Driver App against the local stack, the API and the 
    export E2E_SUPABASE_ANON_KEY=<ANON_KEY from `supabase status -o env`>
    ```
 
-`prepare.ts` readies the day: it signs in as the seeded administrator, cancels a route an earlier run left open for the seeded driver (Mads Jensen), generates the seeded scheme and dispatches one of its routes to him for today — the API e2e suite's `dispatchedRouteFor`, without a browser. Each run uses up one planned route of the next 28 days, and the emulator flows two; when none is left it says so, and either the window is lengthened (`E2E_WINDOW_DAYS=56`) or the stack is reset (`pnpm db:stop --no-backup`, `pnpm stack:start`).
+`prepare.ts` readies the day: it signs in as the seeded administrator, cancels a route an earlier run left open for the seeded driver (Mads Jensen), generates the seeded scheme and dispatches one of its routes to him for today — the API e2e suite's `dispatchedRouteFor`, without a browser. Each run uses up one planned route, and the emulator flows two. It looks in the next 28 days first, then in the 28 after them, and so on for about a year, generating each window as it comes to it; only when the whole year is used up does it fail and say so, and then the stack is reset (`pnpm db:stop --no-backup`, `pnpm stack:start`).
 
 ## The live test
 

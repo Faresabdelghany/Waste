@@ -24,19 +24,19 @@ import type { DriverMe, DriverPickup, DriverRouteDetail } from "@waste/contracts
 import { timeOn } from "@waste/client/clock"
 import { formatLongDay } from "@waste/domain/days"
 import { count } from "@waste/domain/text"
-import type { ProofBytes } from "@waste/driver-app/commands"
+import { pickupIdOf, type ProofBytes } from "@waste/driver-app/commands"
 import { justCompleted, UNDO_SECONDS, type DriverAppController, type Tap } from "@waste/driver-app/driver-app"
-import { mapLegs, mapPins } from "@waste/driver-app/map-view"
+import { mapLegs, mapPins, placeOf } from "@waste/driver-app/map-view"
 import { sessionRecords } from "@waste/driver-app/position-recorder"
 import { officeLine, unseenMessages } from "@waste/driver-app/route-messages"
 import { endRouteWarning, keptLine, mapsHref, pausedSince, routeActions, routeMapsHref, stopActions, tapConfirmation, underway, waitingOn, withTaps, type ConfirmedTap } from "@waste/driver-app/route-view"
 import { POSITION_OFF, POSITION_ON } from "@waste/driver-app/start-view"
-import { bringLine, discardQuestion, doneLine, nextStep, routeSteps, savedLine, sendingLine, splitAddress, stopJobs, stopLines, stopsLeft, volumeLine, weightLine, whenLine, type RouteStep, type StopStep } from "@waste/driver-app/stop-view"
+import { bringLine, discardQuestion, doneLine, isJobRoute, nextStep, routeSteps, savedLine, sendingLine, splitAddress, stopJobs, stopLines, stopsLeft, volumeLine, weightLine, whenLine, type RouteStep, type StopStep } from "@waste/driver-app/stop-view"
 import { LITRES_MAX } from "@waste/driver-app/words/tank-words"
 
 import { buzzDone } from "../device/haptics"
 import { useDriverApp, useDriverAppState, useMessageOutbox, usePositionRefused, useRetry } from "../providers/phone-provider"
-import { Aside, MapScreen, RoutePill, SlideButton, UndoBar, type Covered } from "../ui/drive"
+import { GrabHead, MapScreen, RoutePill, SlideButton, UndoBar, type Covered } from "../ui/drive"
 import { ActionBar, Brand, Button, Empty, Ground, Head, Note, RoundButton, SyncBar, Txt } from "../ui/kit"
 import { RouteMap } from "../ui/route-map"
 import { AccountPage } from "./account-page"
@@ -122,7 +122,7 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   // The step the driver opened from the list; without one, the next still to do.
   const [opened, setOpened] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState<ConfirmedTap | null>(null)
-  const [covered, setCovered] = useState<Covered>({ top: 0, bottom: 0 })
+  const [covered, setCovered] = useState<Covered>({ top: 0, bottom: 0, opening: null })
   const [centred, setCentred] = useState(0)
 
   const vehicles = me.vehicles.filter((vehicle) => vehicle.kind !== "trailer")
@@ -137,7 +137,6 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   const jobs = stopJobs(detail.pickups)
   const stationOf = (id: string) => me.unloadingStations.find((candidate) => candidate.id === id)
   const outcomeWaits = (pickupId: string) => stopActions(detail, { id: pickupId, status: "planned", arrivedAt: null }, waiting).sending
-  const words: StopWords = { jobs, lines: stopLines(detail.pickups, jobs), stationName: (id) => stationOf(id)?.name ?? "the unloading station", sending: outcomeWaits }
   // A refused stop is open again, but the driver has driven on: the bar leads back to it, and the screen stays where it is.
   const refused = new Set(state.rejections.flatMap((rejection) => (rejection.routeId === read.id && rejection.pickupId !== null ? [rejection.pickupId] : [])))
   const next = nextStep(steps, refused)
@@ -147,6 +146,9 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   const step = running ? (steps.find((candidate) => candidate.key === opened) ?? next) : null
   const paused = running ? pausedSince(read, read.session, waiting) : null
   const undo = state.undo?.routeId === read.id ? state.undo : null
+  // One held for its Undo is done, and not on its way yet.
+  const sending = (pickupId: string) => pickupId !== undo?.pickupId && outcomeWaits(pickupId)
+  const words: StopWords = { jobs, lines: stopLines(detail.pickups, jobs), stationName: (id) => stationOf(id)?.name ?? "the unloading station", sending }
   // What stands where Complete stood takes no press for a second: a double tap closes one stop.
   const held = justCompleted(undo)
   const unseen = unseenMessages(thread.messages ?? [], seenId)
@@ -260,7 +262,7 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
     card = {
       key: "stops",
       tall: true,
-      head: <Head title={stopsLeft(detail.progress)} onClose={close} />,
+      head: <GrabHead title={stopsLeft(detail.progress)} onClose={close} />,
       body: <StopsBody steps={steps} words={words} current={next?.key ?? null} onOpen={open} />,
       ...(maps === null
         ? {}
@@ -275,7 +277,7 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   else if (sheet === "options" && running)
     card = {
       key: "options",
-      head: <Head title={read.label} sub={[formatLongDay(read.operatingDate), vehicleOf(read.session?.vehicleId ?? vehicleId)].filter((part) => part !== undefined).join(", ")} onClose={close} />,
+      head: <Head title={read.label} sub={[formatLongDay(read.operatingDate), vehicleOf(read.session?.vehicleId ?? vehicleId)].filter((part) => part !== undefined).join(", ")} oneLine onClose={close} />,
       body: (
         <OptionsBody
           actions={actions}
@@ -374,7 +376,8 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
             ready={read.status === "ready"}
             bring={bringLine(detail.pickups, jobs)}
             vehicle={{ label: vehicleOf(vehicleId) ?? null, planned: vehicleId !== "" && vehicleId === read.planned.vehicleId }}
-            trailer={trailers.length === 0 ? null : { label: vehicleOf(trailerId) ?? "No trailer", planned: trailerId !== "" && trailerId === read.planned.trailerId }}
+            // A route of jobs is driven without a trailer unless the office planned one.
+            trailer={trailers.length === 0 || (isJobRoute(read.pickups) && plannedOf(read.planned.trailerId, trailers) === "") ? null : { label: vehicleOf(trailerId) ?? "No trailer", planned: trailerId !== "" && trailerId === read.planned.trailerId }}
             onVehicle={() => setSheet("vehicle")}
             onTrailer={() => setSheet("trailer")}
           />
@@ -474,12 +477,14 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
   const wrote = unseen === 0 ? undefined : thread.messages?.findLast((message) => message.author === "office")
   const heading = step !== null && !step.done ? step.key : (next?.key ?? null)
   const lookedAt = step !== null && step.done ? step.key : null
-  const pins = mapPins(steps, me.unloadingStations, { heading: running ? heading : null, opened: lookedAt, sending: outcomeWaits, refused })
+  // A batch refused whole is every stop's that waits in it.
+  const notTaken = state.refused === null ? refused : new Set([...refused, ...waiting.flatMap(({ command }) => pickupIdOf(command) ?? [])])
+  const pins = mapPins(steps, me.unloadingStations, { heading: running ? heading : null, opened: lookedAt, sending, refused: notTaken })
   const route = { code: read.label, line: doneLine(detail.progress) }
   return (
     <>
       <MapScreen
-        map={<RouteMap pins={pins} legs={mapLegs(state.roads[read.id], steps, running ? heading : null, over)} at={pins.find((pin) => pin.key === step?.key)?.at ?? null} viewKey={step?.key ?? "all"} centred={centred} covered={covered} />}
+        map={<RouteMap pins={pins} legs={mapLegs(state.roads[read.id], steps, running ? heading : null, over ? "over" : running ? "underway" : "before")} at={step === null ? null : placeOf(step, me.unloadingStations)} going={step?.done !== true} viewKey={step?.key ?? "all"} centred={centred} covered={card.acts === true ? covered : { ...covered, opening: null }} />}
         onCovered={setCovered}
         cardKey={card.key}
         tall={card.tall === true}
@@ -514,15 +519,15 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
         }
         {...(card.acts === true
           ? {
-              acts: (
-                <>
-                  <Aside>
-                    <RoundButton label={`Messages with the office${unseen === 0 ? "" : `, ${unseen} new`}`} icon={ChatText} count={unseen} onPress={() => setPage("messages")} />
-                  </Aside>
-                  <RoundButton label="Centre on me" icon={CrosshairSimple} onPress={() => setCentred(centred + 1)} />
-                  <Button label="All stops" icon={ListBullets} variant="float" onPress={() => setSheet("stops")} />
-                </>
-              ),
+              acts: {
+                aside: <RoundButton label={`Messages with the office${unseen === 0 ? "" : `, ${unseen} new`}`} icon={ChatText} count={unseen} onPress={() => setPage("messages")} />,
+                others: (
+                  <>
+                    <RoundButton label="Centre on me" icon={CrosshairSimple} onPress={() => setCentred(centred + 1)} />
+                    <Button label="All stops" icon={ListBullets} variant="float" onPress={() => setSheet("stops")} />
+                  </>
+                ),
+              },
             }
           : {})}
         {...(card.head === undefined ? {} : { head: card.head })}
@@ -606,7 +611,7 @@ function DirectionsButton({ stop, leave }: { stop: DriverPickup; leave: (url: st
 }
 
 /** From a stop there is nothing left to do at to the step at hand. */
-const wayOn = (next: RouteStep | null, forward: boolean): string => (next === null ? "Back to the route" : `${forward ? "Go" : "Back"} to ${next.kind === "unload" ? "the unload" : `stop ${next.number}`}`)
+const wayOn = (next: RouteStep | null, forward: boolean): string => (next === null ? "Back to the route" : `${forward ? "Go" : "Back"} to ${next.kind === "unload" ? "unload" : `stop ${next.number}`}`)
 
 /** How long a send takes before the driver is told of it: most are over sooner, and a card that comes and goes at every tap is noise. */
 export const SENDING_AFTER_MS = 2_000

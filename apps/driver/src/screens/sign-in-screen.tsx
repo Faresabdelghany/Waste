@@ -2,11 +2,13 @@
 // last session ended where it was not the driver's own sign-out. A build that
 // names no API says so and offers no form, and never a fixture or demo stop.
 import { useState } from "react"
+import { StyleSheet, View } from "react-native"
 
 import { useSession, useSessionState } from "../providers/phone-provider"
 import { endingSentence, NOT_CONFIGURED, refusedSignIn } from "../session"
 import { TextField } from "../ui/form"
 import { ActionBar, Button, Ground, Mark, Notice, Txt } from "../ui/kit"
+import { space } from "../ui/theme"
 
 /** An address in the shape a browser's `type="email"` field lets through: something, an @, something, no spaces. Auth judges the rest. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/
@@ -38,12 +40,12 @@ export function SignInScreen() {
   }
 
   const title = (
-    <>
+    <View style={styles.title}>
       <Mark size={76} />
       <Txt variant="address" header>
         Sign in to drive
       </Txt>
-    </>
+    </View>
   )
   if (!session.configured)
     return (
@@ -69,3 +71,5 @@ export function SignInScreen() {
     </Ground>
   )
 }
+
+const styles = StyleSheet.create({ title: { gap: space.xl, paddingTop: 24, paddingBottom: space.md } })

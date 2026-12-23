@@ -8,6 +8,7 @@ import { whoOf } from "@waste/client/auth"
 import { driverMe, json, offline, pickupId, problem, route, routeDetail, ROUTE_ID, settle } from "@waste/driver-app/testing/driver-fixtures"
 
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
+import { TYPE } from "../../ui/theme"
 import { StartScreen } from "../start-screen"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() } }))
@@ -49,6 +50,10 @@ describe("the start screen", () => {
     expect(card("RC-2001").getByText("2 of 3 stops done")).toBeOnTheScreen()
     expect(card("RC-2001").getByLabelText("Stops done")).toHaveAccessibilityValue({ min: 0, max: 3, now: 2 })
     expect(card("RC-1042").queryByText("You are on")).toBeNull()
+    // The number of the one underway is the larger.
+    expect(card("RC-2001").getByText("RC-2001")).toHaveStyle({ fontSize: TYPE.address.fontSize })
+    expect(card("RC-2001").getByText("2 of 3 stops done")).toHaveStyle({ fontSize: TYPE.label.fontSize })
+    expect(card("RC-1042").getByText("RC-1042")).toHaveStyle({ fontSize: TYPE.title.fontSize })
     await press("Continue route")
     expect(router.push).toHaveBeenLastCalledWith({ pathname: "/routes/[id]", params: { id: SECOND_ID } })
     await press("Route RC-1042")

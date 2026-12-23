@@ -5,8 +5,9 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { DriverUnloadingStation } from "@waste/contracts/driver-commands"
+import { UnloadRefusal } from "@waste/contracts/unloads"
 
-import { netOf, plannedStation, routeFraction, tareLine, unloadMissing, unloadStations } from "../unload-choices"
+import { netOf, plannedStation, refusalOf, routeFraction, tareLine, unloadMissing, unloadStations } from "../unload-choices"
 import { pickup, route } from "../testing/driver-fixtures"
 
 const station = (id: string, name: string): DriverUnloadingStation => ({ id, name, location: { type: "Point", coordinates: [31.2, 30.0] }, weighbridge: false, wasteFractionIds: [] })
@@ -45,6 +46,7 @@ describe("what the load weighs", () => {
   test("is the pair's difference, or the net typed alone, from a kilogram up", () => {
     assert.equal(netOf({ gross: "15200", tare: "11000", net: "" }), 4200)
     assert.equal(netOf({ gross: "", tare: "", net: "640" }), 640)
+    assert.equal(netOf({ gross: "15200,5", tare: "11000,4", net: "" }), 4201, "the whole weights the office is sent add up")
     for (const weights of [{ gross: "15200", tare: "", net: "" }, { gross: "", tare: "11000", net: "4000" }, { gross: "11000", tare: "11000", net: "" }, { gross: "500", tare: "0", net: "" }, { gross: "", tare: "", net: "0" }, { gross: "", tare: "", net: "" }]) assert.equal(netOf(weights), undefined, JSON.stringify(weights))
   })
 
@@ -56,10 +58,13 @@ describe("what the load weighs", () => {
 })
 
 test("the form says the one thing it still asks for", () => {
-  assert.equal(unloadMissing({ station: false, weighed: false, refusal: null }), "Pick the station and fill in the weights.")
-  assert.equal(unloadMissing({ station: false, weighed: true, refusal: null }), "Pick the station.")
-  assert.equal(unloadMissing({ station: true, weighed: false, refusal: "unpicked" }), "Fill in the weights.")
-  assert.equal(unloadMissing({ station: true, weighed: true, refusal: "unpicked" }), "Pick why it was refused.")
-  assert.ok(unloadMissing({ station: true, weighed: true, refusal: "wordless" }))
-  assert.equal(unloadMissing({ station: true, weighed: true, refusal: null }), null)
+  assert.equal(unloadMissing({ station: false, weighed: false }), "Pick the station and fill in the weights.")
+  assert.equal(unloadMissing({ station: false, weighed: true }), "Pick the station.")
+  assert.equal(unloadMissing({ station: true, weighed: false }), "Fill in the weights.")
+  assert.equal(unloadMissing({ station: true, weighed: true }), null)
+})
+
+test("a refusal carries the driver's own words, or says there were none, as the door takes it", () => {
+  assert.deepEqual(refusalOf("Too much cardboard"), { reason: "other", note: "Too much cardboard" })
+  for (const note of ["", "Too much cardboard"]) assert.ok(UnloadRefusal.safeParse(refusalOf(note)).success)
 })

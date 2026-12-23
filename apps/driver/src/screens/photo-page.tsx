@@ -73,7 +73,7 @@ export function PhotoPage({ title, sub, confirm, onPhoto, onClose }: PhotoPagePr
 const Picture = ({ uri, label }: { uri: string; label: string }) => <Image accessible accessibilityRole="image" accessibilityLabel={label} source={{ uri }} resizeMode="cover" style={styles.picture} />
 
 /** The camera's own colours, by day and by night. */
-const BLACK = "#000000"
+const DARK = "#17181b"
 const WHITE = "#ffffff"
 
 function CameraPage({ onTaken, onClose }: { onTaken: (picture: TakenPhoto) => void; onClose: () => void }) {
@@ -136,7 +136,10 @@ function CameraPage({ onTaken, onClose }: { onTaken: (picture: TakenPhoto) => vo
           </Txt>
           <RoundButton label="Light" icon={Flashlight} selected={light} onPress={() => setLight(!light)} />
         </View>
-        <View style={styles.finder}>{allowed === true ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" enableTorch={light} onMountError={() => setFailed(true)} /> : null}</View>
+        <View style={styles.between}>
+          {/* The picture is as the finder shows it: both are three to four. */}
+          <View style={styles.finder}>{allowed === true ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" ratio="4:3" enableTorch={light} onMountError={() => setFailed(true)} /> : null}</View>
+        </View>
         {failed ? <Notice title={CAMERA_FAILED} onDismiss={() => setFailed(false)} /> : null}
         <Pressable
           accessibilityRole="button"
@@ -199,8 +202,9 @@ export function PhotoField({ title, sub, photo, onPhoto }: { title: string; sub:
 
 const styles = StyleSheet.create({
   picture: { flex: 1, width: "100%", borderRadius: radius.control },
-  camera: { flex: 1, gap: space.md, backgroundColor: BLACK },
+  camera: { flex: 1, gap: space.md, backgroundColor: DARK },
   cameraTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: TOUCH, paddingHorizontal: space.md, paddingTop: space.sm },
-  finder: { flex: 1, overflow: "hidden", marginHorizontal: space.md, borderRadius: radius.control },
+  between: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl },
+  finder: { aspectRatio: 3 / 4, maxHeight: "100%", overflow: "hidden", borderRadius: radius.control },
   shutter: { alignSelf: "center", width: 84, height: 84, marginVertical: space.xl, borderRadius: radius.round, borderWidth: 6, borderColor: WHITE },
 })

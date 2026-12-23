@@ -4,13 +4,20 @@
 // new one in its own words; that the two new ones are the same is this form's
 // alone to ask, so a typo never reaches Auth.
 import { useState } from "react"
+import { Linking, Pressable, StyleSheet, View } from "react-native"
 import { Check, Key, SignOut } from "phosphor-react-native"
 
-import { PasswordChangeRefused } from "@waste/client/auth"
-
 import { useDriverAppState, useSession, useSessionState } from "../providers/phone-provider"
+import { refusedPassword } from "../session"
 import { TextField } from "../ui/form"
-import { ActionBar, Button, MenuRow, Note, Notice, Page, Question, Rows } from "../ui/kit"
+import { ActionBar, Button, MenuRow, Note, Notice, Page, Question, Rows, Txt } from "../ui/kit"
+import { space, TOUCH } from "../ui/theme"
+
+/** Who made the map, by their licences: the map itself names them for its first seconds alone. */
+const MAP_MAKERS = [
+  { name: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" },
+  { name: "© OpenMapTiles", url: "https://openmaptiles.org/" },
+] as const
 
 export function AccountPage({ onClose }: { onClose: () => void }) {
   const { me } = useDriverAppState()
@@ -26,6 +33,15 @@ export function AccountPage({ onClose }: { onClose: () => void }) {
         <MenuRow first icon={Key} label="Change password" onPress={() => setOver("password")} />
         <MenuRow icon={SignOut} label="Sign out" onPress={() => setOver("sign-out")} />
       </Rows>
+      <View style={styles.makers}>
+        {MAP_MAKERS.map(({ name: maker, url }) => (
+          <Pressable key={maker} accessibilityRole="link" accessibilityLabel={maker} onPress={() => void Linking.openURL(url).catch(() => undefined)} style={styles.maker}>
+            <Txt variant="meta" tone="soft">
+              {maker}
+            </Txt>
+          </Pressable>
+        ))}
+      </View>
       {over === "password" ? (
         <ChangePasswordPage
           onClose={() => setOver(null)}
@@ -89,7 +105,7 @@ function ChangePasswordPage({ onClose, onChanged }: { onClose: () => void; onCha
       await session.updatePassword(current, next)
       onChanged()
     } catch (caught) {
-      setRefused(caught instanceof PasswordChangeRefused ? caught.message : "The password could not be changed")
+      setRefused(refusedPassword(caught))
     } finally {
       setBusy(false)
     }
@@ -115,3 +131,8 @@ function ChangePasswordPage({ onClose, onChanged }: { onClose: () => void; onCha
     </Page>
   )
 }
+
+const styles = StyleSheet.create({
+  makers: { marginTop: "auto", flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
+  maker: { minHeight: TOUCH, justifyContent: "center" },
+})

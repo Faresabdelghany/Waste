@@ -17,14 +17,13 @@ import { ChatText, PaperPlaneRight } from "phosphor-react-native"
 import { UNREACHABLE_STATUS, type ApiClient } from "@waste/client/client"
 import { ApiProblem, problemOfError, problemSentence, unansweredProblem } from "@waste/client/problem"
 import type { RouteMessage } from "@waste/contracts/route-messages"
-import { authorLine, messageDays, readDriverRouteMessages, sendable, sentAt } from "@waste/driver-app/route-messages"
-import { savedLine } from "@waste/driver-app/stop-view"
+import { authorLine, MESSAGE_SAVED, messageDays, readDriverRouteMessages, sendable, sentAt, writtenAt } from "@waste/driver-app/route-messages"
 
 import { useMessageOutbox, useSession, useSessionState } from "../providers/phone-provider"
 import { MessageField } from "../ui/form"
 import { Empty, Notice, Page, SyncBar, Txt, WaitingIcon } from "../ui/kit"
 import { pressedStyle } from "../ui/motion"
-import { radius, space, useTheme } from "../ui/theme"
+import { radius, space, useFoot, useTheme } from "../ui/theme"
 
 const THREAD_POLL_MS = 30_000
 
@@ -120,6 +119,7 @@ export function useRouteThread(route: { id: string; label: string }): RouteThrea
 /** The thread and the driver's box. `timeZone` is the route's project's clock, which each message's time is told on (#781). */
 export function MessagesPage({ route, timeZone, thread, onClose }: { route: string; timeZone: string | undefined; thread: RouteThread; onClose: () => void }) {
   const theme = useTheme()
+  const foot = useFoot()
   const list = useRef<ComponentRef<typeof ScrollView>>(null)
   const { messages, problem, unsent, draft, refused } = thread
   const empty = messages !== null && messages.length === 0 && unsent === null
@@ -133,7 +133,7 @@ export function MessagesPage({ route, timeZone, thread, onClose }: { route: stri
       fixed
       onClose={onClose}
       foot={
-        <View style={styles.compose}>
+        <View style={[styles.compose, { paddingBottom: foot }]}>
           <MessageField label="Write to the office" value={draft} onChangeText={thread.setDraft} />
           <Pressable
             accessibilityRole="button"
@@ -143,14 +143,14 @@ export function MessagesPage({ route, timeZone, thread, onClose }: { route: stri
             onPress={thread.send}
             style={({ pressed }) => [styles.send, { backgroundColor: !ready ? theme.well : pressed ? theme.accentPress : theme.accent }, pressedStyle(pressed)]}
           >
-            <PaperPlaneRight size={26} color={ready ? theme.onAccent : theme.inkSoft} weight="fill" />
+            <PaperPlaneRight size={26} color={ready ? theme.onAccent : theme.inkSoft} weight="bold" />
           </Pressable>
         </View>
       }
     >
       {unsent?.waits === true ? (
         <SyncBar on="page" state="offline" title="No connection" action={{ label: "Retry", onPress: thread.retry }}>
-          {savedLine(0, 1)}
+          {MESSAGE_SAVED}
         </SyncBar>
       ) : problem === null ? null : (
         <SyncBar on="page" state="offline" title="The messages could not be read" action={{ label: "Retry", onPress: thread.retry }}>
@@ -177,14 +177,14 @@ export function MessagesPage({ route, timeZone, thread, onClose }: { route: stri
                 {day.label}
               </Txt>
               {day.messages.map((message) => (
-                <Bubble key={message.id} id={message.id} mine={message.author === "driver"} line={`${authorLine(message)}, ${sentAt(message, timeZone)}`}>
+                <Bubble key={message.id} id={message.id} mine={message.author === "driver"} author={authorLine(message)} time={sentAt(message, timeZone)}>
                   {message.body}
                 </Bubble>
               ))}
             </View>
           ))}
           {unsent === null ? null : (
-            <Bubble id={unsent.id} mine waiting line={unsent.waits ? "Not sent yet" : "Sending"}>
+            <Bubble id={unsent.id} mine author={authorLine({ author: "driver", senderName: "" })} time={writtenAt(unsent, timeZone)} waiting={unsent.waits ? "Saved on this phone" : "Sending"}>
               {unsent.text}
             </Bubble>
           )}
@@ -194,34 +194,47 @@ export function MessagesPage({ route, timeZone, thread, onClose }: { route: stri
   )
 }
 
-function Bubble({ id, mine, waiting = false, line, children }: { id: string; mine: boolean; waiting?: boolean; line: string; children: string }) {
+/** One message: who wrote it and when, then its words. One of the driver's the server has not taken says under its words where it is. */
+function Bubble({ id, mine, author, time, waiting, children }: { id: string; mine: boolean; author: string; time: string; waiting?: string; children: string }) {
   const theme = useTheme()
+  const ink = mine ? theme.onStrong : theme.ink
   return (
-    <View testID={`message-${id}`} style={[styles.message, mine ? styles.mine : styles.theirs]}>
-      <View style={[styles.bubble, mine ? [styles.mineBubble, { backgroundColor: theme.accentTint }] : [styles.theirBubble, { backgroundColor: theme.well }]]}>
-        <Txt selectable>{children}</Txt>
-      </View>
+    <View testID={`message-${id}`} style={[styles.bubble, mine ? [styles.mine, { backgroundColor: theme.strong }] : [styles.theirs, { backgroundColor: theme.well }]]}>
       <View style={styles.line}>
-        {waiting ? <WaitingIcon size={16} color={theme.inkSoft} weight="bold" /> : null}
-        <Txt variant="meta" tone="soft">
-          {line}
+        <Txt variant="meta" color={ink} style={styles.author}>
+          {author}
+        </Txt>
+        <Txt variant="meta" color={ink} style={styles.time}>
+          {time}
         </Txt>
       </View>
+      <Txt selectable color={ink}>
+        {children}
+      </Txt>
+      {waiting === undefined ? null : (
+        <View style={styles.waiting}>
+          <WaitingIcon size={18} color={ink} weight="bold" />
+          <Txt variant="meta" color={ink}>
+            {waiting}
+          </Txt>
+        </View>
+      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  thread: { flexGrow: 1, justifyContent: "flex-end", gap: space.lg, paddingBottom: space.sm },
+  thread: { flexGrow: 1, justifyContent: "flex-end", gap: space.lg },
   day: { gap: space.md },
-  message: { maxWidth: 286, gap: space.xs },
-  mine: { alignSelf: "flex-end", alignItems: "flex-end" },
-  theirs: { alignSelf: "flex-start", alignItems: "flex-start" },
-  bubble: { paddingTop: space.md, paddingHorizontal: space.lg, paddingBottom: 13, borderRadius: radius.control },
-  mineBubble: { borderBottomRightRadius: 6 },
-  theirBubble: { borderBottomLeftRadius: 6 },
-  line: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.xs },
-  compose: { flexDirection: "row", alignItems: "flex-end", gap: space.sm, paddingTop: space.md, paddingLeft: space.xl, paddingRight: space.md, paddingBottom: space.xl },
-  send: { width: 66, height: 66, alignItems: "center", justifyContent: "center", borderRadius: radius.round },
+  bubble: { maxWidth: 286, paddingTop: space.md, paddingHorizontal: space.lg, paddingBottom: 13, borderRadius: radius.control },
+  mine: { alignSelf: "flex-end", borderBottomRightRadius: 6 },
+  theirs: { alignSelf: "flex-start", borderBottomLeftRadius: 6 },
+  line: { flexDirection: "row", gap: space.sm, marginBottom: 2 },
+  author: { fontWeight: "600", flexShrink: 1 },
+  time: { opacity: 0.78 },
+  waiting: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  compose: { flexDirection: "row", alignItems: "flex-end", gap: space.sm, paddingTop: space.md, paddingLeft: space.xl, paddingRight: space.md },
+  // Centred on a box of one line, which it is taller than.
+  send: { width: 66, height: 66, marginBottom: -4, alignItems: "center", justifyContent: "center", borderRadius: radius.round },
 })

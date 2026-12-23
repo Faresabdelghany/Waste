@@ -39,7 +39,7 @@ describe("the sign-in screen", () => {
     await fireEvent.changeText(screen.getByLabelText("E-mail"), "mads@kystbyen.test")
     await fireEvent.changeText(screen.getByLabelText("Password"), "secret")
     await fireEvent.press(screen.getByRole("button", { name: "Sign in" }))
-    expect(await screen.findByRole("alert")).toBeOnTheScreen()
+    expect(await screen.findByRole("alert")).toHaveTextContent("No connection. Try again when you have signal.")
     expect(screen.getByRole("button", { name: "Sign in" })).not.toBeBusy()
   })
 

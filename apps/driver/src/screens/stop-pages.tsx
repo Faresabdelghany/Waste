@@ -4,20 +4,18 @@
 // whether it holds is the server's to say, and a rejection comes back as its
 // sentence on the stop. The main button waits until the page holds, and says
 // what it will do.
-import { useState, type ReactNode } from "react"
-import { View } from "react-native"
+import { useState } from "react"
 
 import type { DriverPickup } from "@waste/contracts/driver-commands"
 import { DRIVER_PICKUP_REASONS, type DriverPickupReason, type FillLevel } from "@waste/domain/execution/vocabulary"
 import { PARAGRAPH_MAX } from "@waste/domain/text"
-import { wholeKilograms, type ProofBytes } from "@waste/driver-app/commands"
+import { wholeAmount, type ProofBytes } from "@waste/driver-app/commands"
 import { fillQuestion } from "@waste/driver-app/route-view"
 import { NOT_DONE, splitAddress, stopLine } from "@waste/driver-app/stop-view"
 import { DRIVER_REASON_LABELS } from "@waste/driver-app/words/route-labels"
 
 import { Choices, FillPicker, Keypad, TextField } from "../ui/form"
-import { ActionBar, Button, Page, Txt } from "../ui/kit"
-import { space } from "../ui/theme"
+import { ActionBar, Button, Page } from "../ui/kit"
 import { PhotoField } from "./photo-page"
 
 /** A stop's weight above this is a slip of the finger, not a load: the pad takes no more digits, as the door would refuse what no weight column holds. */
@@ -33,10 +31,10 @@ type NumberPageProps = {
   onClose: () => void
 }
 
-/** A whole number of something, from 1 up. */
+/** An amount of something, from 1 up: the button says the whole number that is sent. */
 export function NumberPage({ title, sub, unit, max, onConfirm, onClose }: NumberPageProps) {
   const [value, setValue] = useState("")
-  const amount = wholeKilograms(value) ?? 0
+  const amount = wholeAmount(value) ?? 0
   const holds = amount >= 1 && amount <= max
   return (
     <Page
@@ -80,7 +78,7 @@ export function NotePage({ stop, number, onConfirm, onClose }: { stop: DriverPic
         </ActionBar>
       }
     >
-      <TextField label="What should the office know?" value={note} onChangeText={setNote} lines={5} maxLength={PARAGRAPH_MAX} autoCapitalize="sentences" autoFocus />
+      <TextField label="What should the office know?" value={note} onChangeText={setNote} lines={8} maxLength={PARAGRAPH_MAX} autoCapitalize="sentences" autoFocus />
     </Page>
   )
 }
@@ -120,12 +118,8 @@ export function NotDonePage({ stop, number, onConfirm, onClose }: NotDonePagePro
         </ActionBar>
       }
     >
-      <Part title="What happened">
-        <Choices label="What happened" options={AS} value={as} onChange={setAs} />
-      </Part>
-      <Part title="Reason">
-        <Choices label="Reason" options={REASONS} value={reason} onChange={setReason} />
-      </Part>
+      <Choices label="What happened" options={AS} value={as} onChange={setAs} />
+      <Choices label="Reason" options={REASONS} value={reason} onChange={setReason} />
       <TextField label="Note" optional value={note} onChangeText={setNote} lines={2} maxLength={PARAGRAPH_MAX} autoCapitalize="sentences" />
       <PhotoField title={`Photo of stop ${number}`} sub={street} photo={photo} onPhoto={setPhoto} />
     </Page>
@@ -168,14 +162,12 @@ export function ProblemPage({ of, onConfirm, onClose }: ProblemPageProps) {
         </ActionBar>
       }
     >
-      <Part title="Reason">
-        <Choices label="Reason" options={REASONS} value={reason} onChange={setReason} />
-      </Part>
+      <Choices label="Reason" options={REASONS} value={reason} onChange={setReason} />
       <TextField
         label="What happened"
         value={note}
         onChangeText={setNote}
-        lines={3}
+        lines={4}
         maxLength={PARAGRAPH_MAX}
         autoCapitalize="sentences"
         onFocus={() => setWriting(true)}
@@ -187,10 +179,3 @@ export function ProblemPage({ of, onConfirm, onClose }: ProblemPageProps) {
     </Page>
   )
 }
-
-const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <View style={{ gap: space.sm }}>
-    <Txt variant="label">{title}</Txt>
-    {children}
-  </View>
-)

@@ -15,10 +15,10 @@ import type { ConfigContext, ExpoConfig } from "expo/config"
 /** The theme's accent (src/ui/theme.ts), which the icons are drawn on. */
 const ACCENT = "#ff7a2f"
 
-/** The app's typeface, built in: nothing is loaded when it starts. The weights are the theme's. */
+/** The app's typeface, built in: nothing is loaded when it starts. The weights are the theme's. The design's semibold is 650, which the package has no file of and React Native no name for: assets/fonts holds that weight of the same variable font, and stands in as 600. */
 const FIGTREE = [
   { weight: 500, path: "./node_modules/@expo-google-fonts/figtree/500Medium/Figtree_500Medium.ttf" },
-  { weight: 600, path: "./node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf" },
+  { weight: 600, path: "./assets/fonts/Figtree-650.ttf" },
   { weight: 700, path: "./node_modules/@expo-google-fonts/figtree/700Bold/Figtree_700Bold.ttf" },
 ]
 

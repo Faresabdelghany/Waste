@@ -10,9 +10,7 @@
 import type { DriverPickup, DriverUnloadingStation } from "@waste/contracts/driver-commands"
 import type { Route } from "@waste/contracts/routes"
 
-import { SAY_WHY_REFUSED } from "@waste/domain/execution/unloads"
-
-import { wholeKilograms } from "./commands"
+import { wholeAmount } from "./commands"
 
 type Planned = Pick<Route, "planned">
 
@@ -43,8 +41,8 @@ export type UnloadWeights = { gross: string; tare: string; net: string }
 /** What a load weighs: the pair's difference, or the net typed; undefined until it is a kilogram or more. */
 export function netOf({ gross, tare, net }: UnloadWeights): number | undefined {
   const paired = gross !== "" || tare !== ""
-  const [full, empty] = [wholeKilograms(gross), wholeKilograms(tare)]
-  const kilograms = !paired ? wholeKilograms(net) : full === undefined || empty === undefined || empty < 1 ? undefined : full - empty
+  const [full, empty] = [wholeAmount(gross), wholeAmount(tare)]
+  const kilograms = !paired ? wholeAmount(net) : full === undefined || empty === undefined || empty < 1 ? undefined : full - empty
   return kilograms !== undefined && kilograms >= 1 ? kilograms : undefined
 }
 
@@ -56,8 +54,13 @@ export function tareLine(gross: string, tare: string): string | undefined {
 }
 
 /** What the form still asks for, or null once it holds. */
-export function unloadMissing({ station, weighed, refusal }: { station: boolean; weighed: boolean; refusal: "unpicked" | "wordless" | null }): string | null {
+export function unloadMissing({ station, weighed }: { station: boolean; weighed: boolean }): string | null {
   if (!station) return weighed ? "Pick the station." : "Pick the station and fill in the weights."
-  if (!weighed) return "Fill in the weights."
-  return refusal === "unpicked" ? "Pick why it was refused." : refusal === "wordless" ? `${SAY_WHY_REFUSED}.` : null
+  return weighed ? null : "Fill in the weights."
 }
+
+/** What the office reads where the driver ticked a refusal and wrote nothing. */
+export const NO_REASON_GIVEN = "The driver gave no reason"
+
+/** A load the station turned away (O9 of #290): the driver says why in the note, in their own words, which the door takes under its `other` reason. */
+export const refusalOf = (note: string): { reason: "other"; note: string } => ({ reason: "other", note: note === "" ? NO_REASON_GIVEN : note })
