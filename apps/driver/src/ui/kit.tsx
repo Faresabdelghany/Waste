@@ -6,13 +6,13 @@
 // What a form is filled in with is form.tsx, and what stands on the map
 // drive.tsx.
 import type { ComponentType, ReactNode } from "react"
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native"
+import { Animated, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { StatusBar } from "expo-status-bar"
-import { CaretDown, CaretRight, ChatText, Check, CloudArrowUp, CloudSlash, Info, Phone, Truck, Warning, X, type IconProps } from "phosphor-react-native"
+import { CaretDown, CaretRight, ChatText, Check, CircleNotch, CloudArrowUp, CloudSlash, Info, Phone, Truck, Warning, X, type IconProps } from "phosphor-react-native"
 
-import { pressedStyle } from "./motion"
-import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_COMPLETE, TOUCH_MAIN, TYPE, useTheme, type Theme, type TypeName } from "./theme"
+import { pressedStyle, useSpin } from "./motion"
+import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_COMPLETE, TOUCH_MAIN, TYPE, useFoot, useTheme, type Theme, type TypeName } from "./theme"
 
 export type Icon = ComponentType<IconProps>
 
@@ -28,16 +28,29 @@ export type TxtProps = {
   /** Read as a heading: a screen's own title, a part's. */
   header?: boolean
   numberOfLines?: number
+  /** On one line whatever it says, a little smaller where it is longer. */
+  fits?: boolean
   selectable?: boolean
 }
 
-export function Txt({ children, variant = "body", tone = "ink", color, center = false, style, header = false, numberOfLines, selectable }: TxtProps) {
+export function Txt({ children, variant = "body", tone = "ink", color, center = false, style, header = false, numberOfLines, fits = false, selectable }: TxtProps) {
   const theme = useTheme()
   const tones = { ink: theme.ink, soft: theme.inkSoft, accent: theme.accentText, refused: theme.refused }
   return (
-    <Text numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={header ? "header" : undefined} style={[TYPE[variant], { color: color ?? tones[tone] }, center ? styles.center : null, style]}>
+    // Lines are filled one after the other, as the design's are, and not evened out.
+    <Text textBreakStrategy="simple" numberOfLines={fits ? 1 : numberOfLines} adjustsFontSizeToFit={fits} minimumFontScale={0.75} selectable={selectable} accessibilityRole={header ? "header" : undefined} style={[TYPE[variant], { color: color ?? tones[tone] }, center ? styles.center : null, style]}>
       {children}
     </Text>
+  )
+}
+
+/** On its way: an open ring that turns. */
+function Spinner({ size, color }: { size: number; color: string }) {
+  const rotate = useSpin()
+  return (
+    <Animated.View style={{ transform: [{ rotate }] }}>
+      <CircleNotch size={size} color={color} weight="bold" />
+    </Animated.View>
   )
 }
 
@@ -86,6 +99,7 @@ export function Button({ label, name = label, onPress, variant = "soft", icon: G
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        size === "complete" ? styles.buttonLarge : null,
         { minHeight: BUTTON_HEIGHT[size], backgroundColor: off ? theme.well : asleep ? theme.accentTint : fills(theme, variant, pressed).background },
         variant === "float" ? FLOATS : null,
         grow ? styles.grow : null,
@@ -94,7 +108,7 @@ export function Button({ label, name = label, onPress, variant = "soft", icon: G
     >
       {({ pressed }) => (
         <>
-          {busy ? <ActivityIndicator size="small" color={inkOf(pressed)} /> : Glyph === undefined ? null : <Glyph size={glyphSize} color={inkOf(pressed)} weight="bold" />}
+          {busy ? <Spinner size={glyphSize} color={inkOf(pressed)} /> : Glyph === undefined ? null : <Glyph size={glyphSize} color={inkOf(pressed)} weight="bold" />}
           <Text style={[size === "complete" ? TYPE.complete : size === "bar" ? TYPE.main : TYPE.label, styles.buttonLabel, { color: inkOf(pressed) }]}>{label}</Text>
         </>
       )}
@@ -112,7 +126,7 @@ export function RoundButton({ label, icon: Glyph, count = 0, on = "map", selecte
       accessibilityLabel={label}
       accessibilityState={selected === undefined ? {} : { selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.round, { backgroundColor: background }, on === "map" ? FLOATS : null, pressedStyle(pressed)]}
+      style={({ pressed }) => [styles.round, on === "field" ? styles.roundInField : null, { backgroundColor: background }, on === "map" ? FLOATS : null, pressedStyle(pressed)]}
     >
       <Glyph size={24} color={theme.ink} weight="bold" />
       {count > 0 ? <CountBadge count={count} accent /> : null}
@@ -133,11 +147,11 @@ export function CountBadge({ count, accent = false }: { count: number; accent?: 
 export type ChipTone = "plain" | "alert" | "refused"
 
 /** A word or two beneath a title: a fraction, a container, a job. `alert` is what the driver must not miss. */
-export function Chip({ label, icon: Glyph, tone = "plain" }: { label: string; icon?: Icon; tone?: ChipTone }) {
+export function Chip({ label, icon: Glyph, tone = "plain", small = false }: { label: string; icon?: Icon; tone?: ChipTone; /** Beside a row's title, which it makes no taller. */ small?: boolean }) {
   const theme = useTheme()
   const { background, ink } = { plain: { background: theme.well, ink: theme.ink }, alert: { background: theme.strong, ink: theme.onStrong }, refused: { background: theme.refusedFill, ink: theme.onRefusedFill } }[tone]
   return (
-    <View style={[styles.chip, { backgroundColor: background }]}>
+    <View style={[styles.chip, small ? styles.chipSmall : null, { backgroundColor: background }]}>
       {Glyph === undefined ? null : <Glyph size={16} color={ink} weight="bold" />}
       <Text style={[TYPE.meta, styles.chipText, { color: ink }]}>{label}</Text>
     </View>
@@ -205,7 +219,7 @@ export function SyncBar({ state, title, children, action, on = "map", testID }: 
   const Glyph = state === "sending" ? null : SYNC_ICONS[state]
   return (
     <View testID={testID} style={[styles.sync, { backgroundColor: refused ? theme.refusedFill : on === "map" ? theme.float : theme.well }, on === "map" ? FLOATS : null]}>
-      {Glyph === null ? <ActivityIndicator size="small" color={ink} /> : <Glyph size={24} color={ink} weight="bold" />}
+      {Glyph === null ? <Spinner size={24} color={ink} /> : <Glyph size={24} color={ink} weight="bold" />}
       <View accessible accessibilityRole={refused ? "alert" : "summary"} accessibilityLiveRegion={refused ? "assertive" : "polite"} style={styles.syncWords}>
         <Txt variant="label" color={ink}>
           {title}
@@ -246,7 +260,7 @@ export function Mark({ size = 44 }: { size?: number }) {
 export function Brand({ driver, on = "page" }: { driver: string | null; on?: "map" | "page" }) {
   const theme = useTheme()
   return (
-    <View style={[styles.brand, on === "map" ? [{ backgroundColor: theme.float }, FLOATS] : null]}>
+    <View style={[styles.brand, on === "map" ? [styles.brandFloats, { backgroundColor: theme.float }, FLOATS] : null]}>
       <Mark />
       <View style={styles.shrink}>
         <Txt variant="heading">Driver App</Txt>
@@ -261,12 +275,12 @@ export function Brand({ driver, on = "page" }: { driver: string | null; on?: "ma
 }
 
 /** The circle that leads a row: an icon, or a stop's number. */
-export function Marker({ icon: Glyph, number, fill = "well" }: { icon?: Icon; number?: number; fill?: "well" | "strong" | "accent" | "refused" }) {
+export function Marker({ icon: Glyph, number, size = 22, fill = "well", tone = "ink" }: { icon?: Icon; number?: number; /** The icon's. */ size?: number; fill?: "well" | "strong" | "accent" | "refused"; /** The icon in a well, of a row that is red. */ tone?: "ink" | "refused" }) {
   const theme = useTheme()
-  const { background, ink } = { well: { background: theme.well, ink: theme.ink }, strong: { background: theme.strong, ink: theme.onStrong }, accent: { background: theme.accent, ink: theme.onAccent }, refused: { background: theme.refusedFill, ink: theme.onRefusedFill } }[fill]
+  const { background, ink } = { well: { background: theme.well, ink: tone === "refused" ? theme.refused : theme.ink }, strong: { background: theme.strong, ink: theme.onStrong }, accent: { background: theme.accent, ink: theme.onAccent }, refused: { background: theme.refusedFill, ink: theme.onRefusedFill } }[fill]
   return (
     <View style={[styles.marker, { backgroundColor: background }]}>
-      {Glyph === undefined ? <Text style={[TYPE.heading, styles.markerText, { color: ink }]}>{number}</Text> : <Glyph size={22} color={ink} weight="bold" />}
+      {Glyph === undefined ? <Text style={[TYPE.heading, styles.markerText, { color: ink }]}>{number}</Text> : <Glyph size={size} color={ink} weight="bold" />}
     </View>
   )
 }
@@ -286,6 +300,8 @@ export type RowProps = {
   /** Its name to a screen reader, where that is more than the title. */
   name?: string
   detail?: string
+  /** The detail keeps to a line, cut where it is longer: a list to run an eye down. */
+  oneLine?: boolean
   /** Beside the title: a chip. */
   beside?: ReactNode
   /** At the row's end; a press row without one carries a caret. */
@@ -303,7 +319,7 @@ export type RowProps = {
 }
 
 /** One row of a list, a menu or a choice. */
-export function ListRow({ lead, title, name = title, detail, beside, end, tone = "ink", first = false, checked, current = false, onPress, disabled = false }: RowProps) {
+export function ListRow({ lead, title, name = title, detail, oneLine = false, beside, end, tone = "ink", first = false, checked, current = false, onPress, disabled = false }: RowProps) {
   const theme = useTheme()
   const words = (
     <>
@@ -316,7 +332,7 @@ export function ListRow({ lead, title, name = title, detail, beside, end, tone =
           {beside}
         </View>
         {detail === undefined ? null : (
-          <Txt variant="meta" tone="soft">
+          <Txt variant="meta" tone="soft" {...(oneLine ? { numberOfLines: 1 } : {})}>
             {detail}
           </Txt>
         )}
@@ -324,7 +340,7 @@ export function ListRow({ lead, title, name = title, detail, beside, end, tone =
       {end}
     </>
   )
-  const line = first ? null : { borderTopWidth: 1, borderColor: theme.line }
+  const line = first ? null : [styles.rowLined, { borderColor: theme.line }]
   if (onPress === undefined)
     return (
       <View accessible accessibilityLabel={detail === undefined ? name : `${name}, ${detail}`} style={[styles.row, line]}>
@@ -347,10 +363,10 @@ export function ListRow({ lead, title, name = title, detail, beside, end, tone =
 }
 
 /** A way on from a menu; with `checked`, one of a choice. */
-export function MenuRow({ icon, label, hint, checked, ...row }: { icon: Icon; label: string; hint?: string; checked?: boolean; tone?: "ink" | "refused"; first?: boolean; disabled?: boolean; onPress: () => void }) {
+export function MenuRow({ icon, label, hint, checked, tone = "ink", ...row }: { icon: Icon; label: string; hint?: string; checked?: boolean; tone?: "ink" | "refused"; first?: boolean; disabled?: boolean; onPress: () => void }) {
   const theme = useTheme()
   const end = checked === undefined ? <CaretRight size={20} color={theme.inkSoft} weight="bold" /> : checked ? <Check size={24} color={theme.ink} weight="bold" /> : null
-  return <ListRow lead={<Marker icon={icon} fill={checked === true ? "strong" : "well"} />} title={label} end={end} {...(hint === undefined ? {} : { detail: hint })} {...(checked === undefined ? {} : { checked })} {...row} />
+  return <ListRow lead={<Marker icon={icon} fill={checked === true ? "strong" : "well"} tone={tone} />} tone={tone} title={label} end={end} {...(hint === undefined ? {} : { detail: hint })} {...(checked === undefined ? {} : { checked })} {...row} />
 }
 
 /** What is chosen, under what it is, opening the choice. */
@@ -358,7 +374,7 @@ export function PickerRow({ icon, label, value, placeholder, hint, first = false
   const theme = useTheme()
   const said = value ?? placeholder ?? ""
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: hint === undefined ? said : `${said}, ${hint}` }} onPress={onPress} style={({ pressed }) => [styles.row, first ? null : { borderTopWidth: 1, borderColor: theme.line }, pressed ? styles.dim : null]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: hint === undefined ? said : `${said}, ${hint}` }} onPress={onPress} style={({ pressed }) => [styles.row, first ? null : [styles.rowLined, { borderColor: theme.line }], pressed ? styles.dim : null]}>
       <Marker icon={icon} />
       <View style={styles.fill}>
         <Txt variant="meta" tone="soft">
@@ -378,8 +394,9 @@ export function PickerRow({ icon, label, value, placeholder, hint, first = false
 
 /** The foot of a screen, which does not scroll: the main button, always in the same place, and a line of what it comes to. */
 export function ActionBar({ children, note, over }: { children?: ReactNode; note?: string; /** Over the buttons: the Undo. */ over?: ReactNode }) {
+  const foot = useFoot()
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { paddingBottom: foot }]}>
       {note === undefined ? null : (
         <Txt variant="meta" tone="soft">
           {note}
@@ -422,19 +439,21 @@ export function ProgressBar({ done, total, track }: { done: number; total: numbe
 export type HeadProps = {
   title: string
   sub?: string
+  /** The line under the title keeps to one line, drawn a little smaller where it is longer. */
+  oneLine?: boolean
   /** Asked to close: the close button; the system's back is the page's own. */
   onClose?: () => void
 }
 
-/** A page's or a sheet's title, with its close button. */
-export function Head({ title, sub, onClose }: HeadProps) {
+/** A page's or a card's title, with its close button. */
+export function Head({ title, sub, oneLine = false, onClose, on = "card" }: HeadProps & { on?: "card" | "page" }) {
   return (
-    <View style={styles.head}>
+    <View style={[styles.head, on === "page" ? styles.headPage : onClose === undefined ? null : styles.headCloses]}>
       <View style={styles.headWords}>
         <Txt variant="title" header>
           {title}
         </Txt>
-        {sub === undefined ? null : <Txt tone="soft">{sub}</Txt>}
+        {sub === undefined ? null : <Txt tone="soft" fits={oneLine}>{sub}</Txt>}
       </View>
       {onClose === undefined ? null : <RoundButton label="Close" icon={X} on="page" onPress={onClose} />}
     </View>
@@ -444,6 +463,9 @@ export function Head({ title, sub, onClose }: HeadProps) {
 /** A page's ground: the safe area, a head that stands, a body that scrolls and a foot that stays above the keyboard. */
 export function Ground({ head, children, foot, fixed = false }: { head?: ReactNode; children: ReactNode; foot?: ReactNode; /** The body fills the page and does not scroll. */ fixed?: boolean }) {
   const theme = useTheme()
+  const bottom = useFoot()
+  // A body with nothing under it ends clear of the screen's edge itself.
+  const last = foot === undefined ? { paddingBottom: bottom } : null
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={[styles.fill, { backgroundColor: theme.surface }]}>
       <StatusBar style="auto" />
@@ -452,14 +474,21 @@ export function Ground({ head, children, foot, fixed = false }: { head?: ReactNo
         <View style={styles.column}>
           {head}
           {fixed ? (
-            <View style={[styles.body, styles.fill]}>{children}</View>
+            <View style={[styles.body, styles.fill, last]}>{children}</View>
           ) : (
             // A driver who drags the page on has done with the field: its keyboard goes.
-            <ScrollView style={styles.fill} contentContainerStyle={[styles.body, styles.bodyGrows]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" alwaysBounceVertical={false}>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[styles.body, styles.bodyGrows, last]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              alwaysBounceVertical={false}
+              showsVerticalScrollIndicator={false}
+            >
               {children}
             </ScrollView>
           )}
-          {foot === undefined ? null : <SafeAreaView edges={["bottom"]}>{foot}</SafeAreaView>}
+          {foot}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -473,7 +502,7 @@ export function Page({ onClose, children, foot, fixed, ...head }: PageProps) {
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View accessibilityViewIsModal accessibilityLabel={head.title} style={styles.fill}>
-        <Ground head={<Head {...head} onClose={onClose} />} {...(foot === undefined ? {} : { foot })} {...(fixed === undefined ? {} : { fixed })}>
+        <Ground head={<Head {...head} on="page" onClose={onClose} />} {...(foot === undefined ? {} : { foot })} {...(fixed === undefined ? {} : { fixed })}>
           {children}
         </Ground>
       </View>
@@ -488,11 +517,11 @@ export function Question({ title, sub, onClose, children, foot }: { title: strin
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={styles.question}>
         <Pressable accessible={false} importantForAccessibility="no" accessibilityElementsHidden style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} onPress={onClose} />
-        <SafeAreaView edges={["bottom"]} accessibilityViewIsModal accessibilityLabel={title} style={[styles.questionCard, { backgroundColor: theme.surface }]}>
+        <View accessibilityViewIsModal accessibilityLabel={title} style={[styles.questionCard, { backgroundColor: theme.surface }]}>
           <Head title={title} sub={sub} />
           {children === undefined ? null : <View style={styles.questionBody}>{children}</View>}
           {foot}
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   )
@@ -507,12 +536,16 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1, flexShrink: 1 },
   center: { textAlign: "center" },
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.xl, borderRadius: radius.round },
+  buttonLarge: { gap: space.md },
   buttonLabel: { textAlign: "center", flexShrink: 1 },
   round: { width: TOUCH, height: TOUCH, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
+  // A field with one is no higher than a field without.
+  roundInField: { marginVertical: -1 },
   badge: { position: "absolute", top: -4, right: -4, minWidth: 26, height: 26, borderRadius: radius.round, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   badgeText: { fontWeight: "700", lineHeight: 18 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   chip: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 30, paddingHorizontal: space.md, borderRadius: radius.round },
+  chipSmall: { minHeight: 26, paddingHorizontal: 10 },
   chipText: { fontWeight: "600", flexShrink: 1 },
   note: { flexDirection: "row", gap: space.md, paddingVertical: 14, paddingHorizontal: space.lg, borderRadius: radius.control },
   noteCall: { marginVertical: -4, marginRight: -6 },
@@ -523,25 +556,30 @@ const styles = StyleSheet.create({
   syncWords: { flex: 1, paddingVertical: space.xs },
   syncAction: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.round },
   mark: { alignItems: "center", justifyContent: "center", borderRadius: radius.round },
-  brand: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH, paddingLeft: 7, paddingRight: 22, borderRadius: radius.round, flexShrink: 1 },
+  brand: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH, paddingLeft: space.sm, paddingRight: 22, borderRadius: radius.round, flexShrink: 1 },
+  brandFloats: { paddingLeft: 7 },
   marker: { width: 44, height: 44, borderRadius: radius.round, alignItems: "center", justifyContent: "center" },
   markerText: { fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 68, paddingVertical: 11 },
+  // The line is of the row's own height.
+  rowLined: { borderTopWidth: 1, paddingTop: 10 },
   rowLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  pickerValue: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
+  pickerValue: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.xs },
   dim: { opacity: 0.6 },
-  bar: { gap: space.md, paddingTop: space.md, paddingHorizontal: space.xl, paddingBottom: space.xl },
+  bar: { gap: space.md, paddingTop: space.md, paddingHorizontal: space.xl },
   barRow: { flexDirection: "row", gap: space.sm },
   empty: { gap: space.md, marginVertical: "auto" },
   emptyDot: { width: 96, height: 96, borderRadius: radius.round, alignItems: "center", justifyContent: "center", marginBottom: space.sm },
   progress: { height: 10, borderRadius: radius.round, overflow: "hidden" },
   progressDone: { height: "100%", borderRadius: radius.round },
-  head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm, paddingTop: space.md, paddingRight: space.lg, paddingBottom: space.sm, paddingLeft: space.xl },
-  headWords: { flex: 1, gap: 2, paddingTop: space.xs },
+  head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm, paddingTop: space.md, paddingHorizontal: space.xl },
+  headCloses: { paddingTop: space.xl, paddingRight: space.lg },
+  headPage: { paddingRight: space.lg, paddingBottom: space.sm },
+  headWords: { flex: 1, gap: 2 },
   column: { flex: 1, width: "100%", maxWidth: COLUMN, alignSelf: "center" },
   body: { gap: space.lg, paddingTop: space.sm, paddingHorizontal: space.xl, paddingBottom: space.md },
   bodyGrows: { flexGrow: 1 },
   question: { flex: 1, justifyContent: "flex-end" },
-  questionCard: { width: "100%", maxWidth: COLUMN, alignSelf: "center", paddingTop: space.sm, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
-  questionBody: { paddingHorizontal: space.xl },
+  questionCard: { width: "100%", maxWidth: COLUMN, alignSelf: "center", borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+  questionBody: { paddingTop: space.md, paddingHorizontal: space.xl },
 })

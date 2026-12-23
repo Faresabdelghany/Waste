@@ -314,6 +314,14 @@ describe("the stop", () => {
     expect(job.getByRole("header", { name: "Swap the container" })).toBeOnTheScreen()
     expect(job.getByText("BIN-92000")).toBeOnTheScreen()
     expect(job.getByText("BIN-91001")).toBeOnTheScreen()
+    // The card says it all: no chip beside it.
+    expect(stop(1).queryByText("Residual")).toBeNull()
+  })
+
+  test("a bulky collection counts its items, and says there is no container", async () => {
+    await shown(active({ pickups: [pickup(1, { service: "bulky", containerId: null, containerLabel: null, containerSize: null, bulkyItems: [{ description: "sofa", quantity: 1 }, { description: "mattresses", quantity: 2 }] })] }))
+    const job = within(screen.getByLabelText("Job"))
+    for (const line of ["No container at this stop", "1 sofa", "2 mattresses"]) expect(job.getByText(line)).toBeOnTheScreen()
   })
 })
 
@@ -601,6 +609,15 @@ describe("a finished stop", () => {
     await press("Back to stop 2")
     at(2)
   })
+
+  test("skipped, says so and why and no more", async () => {
+    await shown(active({ pickups: [pickup(1, { status: "skipped", reason: "not-presented" }), pickup(2)] }))
+    await press("All stops")
+    await press("1 finished stop")
+    await press(/^1\. /)
+    for (const line of ["Skipped", "Not presented"]) expect(stop(1).getByText(line)).toBeOnTheScreen()
+    expect(screen.queryByText(/Ask the office/)).toBeNull()
+  })
 })
 
 describe("the route around the stops", () => {
@@ -611,6 +628,10 @@ describe("the route around the stops", () => {
     expect(names(list)).toEqual(["1. Strandvejen 2", "2. Strandvejen 3", "Unload at ARC Amager", "3. Strandvejen 1"])
     expect(list.getByRole("button", { name: "1. Strandvejen 2" })).toBeSelected()
     expect(list.getByText("Wash")).toBeOnTheScreen()
+    // Its handle closes it.
+    await press("Close")
+    at(1)
+    await press("All stops")
     await press("3. Strandvejen 1")
     expect(stop(3).getByText("Strandvejen 1")).toBeOnTheScreen()
   })
@@ -729,7 +750,7 @@ describe("the route around the stops", () => {
     await complete(2)
     expect(heading("All stops closed")).toBeOnTheScreen()
     expect(screen.getByText("1 completed, 1 skipped")).toBeOnTheScreen()
-    expect(screen.getByText("Not completed")).toBeOnTheScreen()
+    expect(screen.getByLabelText("Not completed")).toBeOnTheScreen()
     expect(slide()).toBeDisabled()
     await waitFor(() => expect(slide()).toBeEnabled(), { timeout: 2_000 })
     await drag(200)
@@ -804,6 +825,7 @@ describe("a route not begun", () => {
   test("a trailer picked rides with the start; a planned one is picked already, until No trailer is chosen", async () => {
     const device = await shown(routeDetail())
     await press("Trailer")
+    expect(screen.getByText("Planned by the office")).toBeOnTheScreen()
     await choose("TR-03")
     await start(device)
     expect(sent(device)).toEqual([["start-route", { vehicleId: VEHICLE_ID, trailerId: TRAILER_ID, ...HERE }]])
@@ -815,6 +837,16 @@ describe("a route not begun", () => {
     await choose("No trailer")
     await start(planned)
     expect(sent(planned)).toEqual([["start-route", { vehicleId: VEHICLE_ID, ...HERE }]])
+  })
+
+  test("a route of jobs alone asks for no trailer, unless the office planned one", async () => {
+    const jobs = [pickup(1, { service: "deliver" }), pickup(2, { service: "remove" })]
+    await shown(routeDetail({ pickups: jobs }))
+    expect(button("Vehicle")).toBeOnTheScreen()
+    gone("Trailer")
+    await screen.unmount()
+    await shown(routeDetail({ pickups: jobs, planned: { ...routeDetail().planned, trailerId: TRAILER_ID } }))
+    expect(button("Trailer")).toHaveAccessibilityValue({ text: "TR-03, planned" })
   })
 
   test("a planned vehicle not in the list falls to the first, and another can be picked; no trailers, no Trailer", async () => {

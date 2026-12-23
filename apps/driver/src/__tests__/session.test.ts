@@ -11,7 +11,7 @@ import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 
 import { manualTimers } from "@waste/driver-app/testing/manual-timers"
 
-import { AUTH_TIMEOUT_MS, createDriverSession, endingSentence, NOT_CONFIGURED, type SessionKeeper } from "../session"
+import { AUTH_TIMEOUT_MS, createDriverSession, endingSentence, NOT_CONFIGURED, refusedPassword, type SessionKeeper } from "../session"
 
 const NOW = 1_800_000_000_000
 const HOUR = 3_600_000
@@ -233,7 +233,7 @@ describe("a token that runs out", () => {
     assert.equal(writes.at(-1)?.accessToken, "access-2")
   })
 
-  test("ends the session when Auth refuses the refresh, with Auth's sentence to show", async () => {
+  test("ends the session when Auth refuses the refresh, and says it ran out where Auth speaks of the token", async () => {
     const { session, writes, tick } = phone({ kept: held(), answers: [() => answer({ error_code: "refresh_token_not_found", msg: "Invalid Refresh Token: Refresh Token Not Found" }, 400)] })
     await session.open()
     tick(HOUR)
@@ -241,8 +241,8 @@ describe("a token that runs out", () => {
     const { session: open, ended } = session.store.getSnapshot()
     assert.equal(open, null)
     assert.equal(ended?.reason, "refused")
-    assert.equal(endingSentence(ended), ended?.reason === "refused" ? ended.detail : null)
-    assert.notEqual(endingSentence(ended), null)
+    assert.equal(endingSentence(ended), "Your session ran out. Sign in again.")
+    assert.equal(endingSentence({ reason: "refused", detail: "The account has no company", by: "auth" }), "The account has no company")
     await session.kept()
     assert.deepEqual(writes, [null])
   })
@@ -290,5 +290,11 @@ describe("changing the password", () => {
     await session.open()
     await assert.rejects(session.updatePassword("wrong", "new-secret"), (error) => error instanceof PasswordChangeRefused && error.message === "The current password is not right")
     assert.deepEqual(session.store.getSnapshot().session, held())
+  })
+
+  test("one Auth did not answer is said in the app's words, and as one that may have gone through where it had been sent", () => {
+    assert.equal(refusedPassword(new PasswordChangeRefused(0, "The identity provider did not answer")), "No connection. Try again when you have signal.")
+    assert.match(refusedPassword(new PasswordChangeRefused(0, "The identity provider did not answer", held())), /may have been changed/)
+    assert.equal(refusedPassword(new PasswordChangeRefused(422, "Too short")), "Too short")
   })
 })

@@ -123,7 +123,7 @@ describe("the form", () => {
     expect(screen.getByRole("checkbox", { name: "Refused" })).toBeChecked()
   })
 
-  test("the pad types whole numbers with no zero in front, and no more digits than fit", async () => {
+  test("the pad types a number with no zero in front and no more digits than fit, the comma among its keys", async () => {
     function Form() {
       const [value, setValue] = useState("")
       return <Keypad value={value} unit="kg" digits={3} onChange={setValue} />
@@ -132,6 +132,7 @@ describe("the form", () => {
     for (const key of ["0", "1", "2", "3", "4"]) await fireEvent.press(screen.getByRole("button", { name: key }))
     expect(screen.getByLabelText("123 kg")).toBeOnTheScreen()
     await fireEvent.press(screen.getByRole("button", { name: "Delete last digit" }))
-    expect(screen.getByLabelText("12 kg")).toBeOnTheScreen()
+    for (const name of ["Comma", "5"]) await fireEvent.press(screen.getByRole("button", { name }))
+    expect(screen.getByLabelText("12,5 kg")).toBeOnTheScreen()
   })
 })

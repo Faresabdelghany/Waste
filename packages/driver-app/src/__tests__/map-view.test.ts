@@ -5,12 +5,12 @@ import { describe, test } from "node:test"
 
 import type { DriverRouteDetail, DriverRoutePath } from "@waste/contracts/driver-commands"
 
-import { boundsOf, cameraOn, legsFrom, mapLegs, mapPins, NEAREST_ZOOM, type MapLeg, type MapStates } from "../map-view"
+import { boundsOf, cameraOn, cameraOver, cameraTo, legsFrom, mapLegs, mapPins, NEAREST_ZOOM, type MapLeg, type MapStates } from "../map-view"
 import { routeSteps } from "../stop-view"
 import { driverMe, pickup, pickupId, routeDetail, STATION_ID } from "../testing/driver-fixtures"
 
 const plan = { unloads: [{ afterPickupId: pickupId(2), unloadingStationId: STATION_ID }] } as unknown as DriverRouteDetail["activePlan"]
-const done = (n: number, status: "completed" | "skipped" = "completed") => pickup(n, { status, outcomeAt: `2027-01-15T08:0${n}:00.000Z` })
+const done = (n: number, status: "completed" | "skipped" | "failed" = "completed") => pickup(n, { status, outcomeAt: `2027-01-15T08:0${n}:00.000Z` })
 const steps = routeSteps(routeDetail({ pickups: [done(1), done(2, "skipped"), pickup(3), pickup(4), pickup(5, { location: null })], activePlan: plan }), [])
 const stations = driverMe().unloadingStations
 const states = (more: Partial<MapStates> = {}): MapStates => ({ heading: pickupId(3), opened: null, sending: () => false, refused: new Set(), ...more })
@@ -21,9 +21,19 @@ describe("the pins", () => {
     assert.deepEqual(drawn(), { [pickupId(1)]: "done", [pickupId(2)]: "skipped", "unload-1": "unload", [pickupId(4)]: "todo", [pickupId(3)]: "now" })
     assert.equal(mapPins(steps, stations, states()).at(-1)?.key, pickupId(3))
     assert.equal(drawn({ sending: (id) => id === pickupId(1) })[pickupId(1)], "waiting")
-    assert.equal(drawn({ refused: new Set([pickupId(4)]) })[pickupId(4)], "refused")
+    for (const id of [pickupId(4), pickupId(3)]) assert.equal(drawn({ refused: new Set([id]) })[id], "refused", "the one at hand too")
+    assert.equal(mapPins(steps, stations, states({ refused: new Set([pickupId(3)]) })).at(-1)?.key, pickupId(3))
     const again = drawn({ opened: pickupId(1) })
     assert.deepEqual([again[pickupId(1)], again[pickupId(3)]], ["opened", "now"])
+  })
+
+  test("tell a stop that failed from one skipped, looked at again or not", () => {
+    const closed = routeSteps(routeDetail({ pickups: [done(1, "failed"), done(2, "skipped"), pickup(3)] }), [])
+    for (const opened of [null, pickupId(1), pickupId(2)]) {
+      const pins = mapPins(closed, stations, states({ opened }))
+      assert.deepEqual(pins.map((pin) => pin.state).sort(), ["failed", "now", "skipped"])
+      if (opened !== null) assert.equal(pins.at(-2)?.key, opened, "the one looked at is over the others")
+    }
   })
 
   test("stand once at a place several stops share, for the one that matters most", () => {
@@ -47,10 +57,13 @@ describe("the road", () => {
   } as unknown as DriverRoutePath
 
   test("is behind, being driven or ahead by the step each leg leads to", () => {
-    const states = (over = false) => mapLegs(road, steps, pickupId(3), over).map((leg) => leg.state)
-    assert.deepEqual(states(), ["done", "ahead", "now", "ahead", "ahead"])
-    assert.deepEqual(states(true), ["done", "done", "done", "done", "done"])
-    assert.deepEqual(mapLegs(undefined, steps, null, false), [])
+    const states = (route: "before" | "underway" | "over", of = steps) => mapLegs(road, of, pickupId(3), route).map((leg) => leg.state)
+    assert.deepEqual(states("underway"), ["done", "ahead", "now", "ahead", "ahead"])
+    assert.deepEqual(states("before"), ["now", "now", "now", "now", "now"], "all of it is to be driven")
+    assert.deepEqual(mapLegs(undefined, steps, null, "underway"), [])
+    const closed = (n: number) => pickup(n, { status: "skipped", reason: "route-ended", outcomeAt: "2027-01-15T09:00:00.000Z" })
+    assert.deepEqual(states("over", routeSteps(routeDetail({ pickups: [done(1), closed(2), closed(3)], activePlan: plan }), [])), ["done", "ahead", "ahead", "ahead", "ahead"], "ended early, what was left was not driven")
+    assert.deepEqual(states("over", routeSteps(routeDetail({ pickups: [done(1), done(2), done(3)], activePlan: plan }), [])), ["done", "done", "done", "done", "done"])
   })
 
   test("and the box around the route", () => {
@@ -63,10 +76,10 @@ describe("where the map looks", () => {
   const frame = { width: 400, height: 800, top: 100, bottom: 300 }
   const world = 512
   /** Where a place falls on the screen under a camera, in points from its top left. */
-  const onScreen = ([longitude, latitude]: readonly [number, number], { center, zoom }: { center: readonly [number, number]; zoom: number }) => {
+  const onScreen = ([longitude, latitude]: readonly [number, number], { center, zoom }: { center: readonly [number, number]; zoom: number }, of: { width: number; height: number } = frame) => {
     const x = (degrees: number) => ((degrees + 180) / 360) * world * 2 ** zoom
     const y = (degrees: number) => (0.5 - Math.asinh(Math.tan((degrees * Math.PI) / 180)) / (2 * Math.PI)) * world * 2 ** zoom
-    return { x: x(longitude) - x(center[0]) + frame.width / 2, y: y(latitude) - y(center[1]) + frame.height / 2 }
+    return { x: x(longitude) - x(center[0]) + of.width / 2, y: y(latitude) - y(center[1]) + of.height / 2 }
   }
 
   test("every place is in the part no card covers", () => {
@@ -86,6 +99,47 @@ describe("where the map looks", () => {
     const { x, y } = onScreen([12.58, 55.7], camera!)
     assert.ok(Math.abs(x - 200) < 0.01 && Math.abs(y - 300) < 0.01, `${x}, ${y}`)
     assert.equal(cameraOn([], frame), null)
+  })
+
+  const stop = [12.58, 55.7] as const
+  const far = [12.5, 55.64] as const
+  const strip = { width: 360, height: 800, top: 104, bottom: 604, opening: { left: 68, right: 146, height: 68 } }
+  /** Wholly in the strip, or in the opening between the buttons under it. */
+  const isSeen = ({ x, y }: { x: number; y: number }, radius: number) =>
+    x >= 12 + radius && x <= 348 - radius && y >= 104 + radius && (y <= 196 - radius || (y <= 264 - radius && x >= 68 + radius && x <= 146 - radius))
+
+  test("a tall card's strip of map holds the stop and the vehicle, wherever about the stop it is", () => {
+    for (const vehicle of [[12.581, 55.7005], [12.5795, 55.6975], [12.58, 55.7022], [12.572, 55.7], [12.5788, 55.7012]] as const) {
+      const camera = cameraTo(stop, vehicle, strip)
+      assert.ok(camera !== null && camera.zoom >= 13.5, `zoom ${camera?.zoom}`)
+      assert.ok(isSeen(onScreen(stop, camera, strip), 27), `the stop, vehicle at ${vehicle}`)
+      assert.ok(isSeen(onScreen(vehicle, camera, strip), 21), `the vehicle at ${vehicle}`)
+    }
+  })
+
+  test("it stands still while the vehicle moves a little, and shows the stop alone where the vehicle is far", () => {
+    assert.deepEqual(cameraTo(stop, [12.581, 55.7], strip), cameraTo(stop, [12.5811, 55.70002], strip))
+    assert.deepEqual(cameraTo(stop, far, strip), cameraTo(stop, null, strip))
+    assert.equal(cameraTo(stop, null, strip)?.zoom, NEAREST_ZOOM)
+    // A strip lower than a pin has it between the buttons; with no opening it is in the middle of what there is.
+    const low = { ...strip, bottom: 672 }
+    const { x, y } = onScreen(stop, cameraTo(stop, null, low)!, low)
+    assert.ok(x > 68 + 27 && x < 146 - 27 && y > 104 + 27 && y < 196 - 27, `${x}, ${y}`)
+    assert.deepEqual(cameraTo(stop, null, { ...low, opening: null }), cameraOn([stop], low))
+  })
+
+  test("a stop only looked at again leaves out a vehicle far from it, and keeps one near", () => {
+    assert.deepEqual(cameraTo(stop, far, frame, false), cameraOn([stop], frame))
+    const near = [12.581, 55.7005] as const
+    assert.deepEqual(cameraTo(stop, near, frame, false), cameraOn([stop, near], frame))
+  })
+
+  test("the whole route stays as near over a strip as under a lower card", () => {
+    const route = [stop, far] as const
+    assert.deepEqual(cameraOver(route, strip), cameraOn(route, { ...strip, bottom: 496 }))
+    assert.deepEqual(cameraOver(route, frame), cameraOn(route, frame))
+    // Under a card of the usual height both are in sight, however far apart.
+    assert.deepEqual(cameraTo(stop, far, frame), cameraOn([stop, far], frame))
   })
 })
 

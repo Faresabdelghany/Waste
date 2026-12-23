@@ -6,7 +6,7 @@ import { describe, test } from "node:test"
 import type { DriverRouteDetail } from "@waste/contracts/driver-commands"
 
 import type { QueueEntry } from "../command-queue"
-import { actionLine, bringLine, discardQuestion, finishedNote, nextStep, outcomeChips, outcomeLine, outcomesLine, phoneNumberIn, recordedAt, routeSteps, sendingLine, splitAddress, stopChips, stopJobs, stopLine, stopLines, stopsClosed, stopsLeft, tankNote, volumeLine, weightLine, whenLine } from "../stop-view"
+import { actionLine, bringLine, discardQuestion, finishedNote, isJobRoute, nextStep, noteToDriver, outcomeChips, outcomeLine, outcomesLine, phoneNumberIn, recordedAt, routeSteps, sendingLine, splitAddress, stopChips, stopJobs, stopLine, stopLines, stopsClosed, stopsLeft, tankNote, volumeLine, weightLine, whenLine } from "../stop-view"
 import { pickup, pickupId, ROUTE_ID, routeDetail, STATION_ID } from "../testing/driver-fixtures"
 
 const NONE = new Set<string>()
@@ -75,6 +75,12 @@ describe("the words of a stop", () => {
       assert.equal(phoneNumberIn(note), number, note)
   })
 
+  test("a number that stands by itself after the note is the button's alone", () => {
+    assert.deepEqual(noteToDriver("Ring if the gate is locked. 20 31 45 67"), { text: "Ring if the gate is locked.", call: "20314567" })
+    for (const note of ["Ring 20 31 45 67 if the gate is locked.", "Lid is broken. Call 20 31 45 67", "20 31 45 67"]) assert.deepEqual(noteToDriver(note), { text: note, call: "20314567" })
+    assert.deepEqual(noteToDriver("Gate code 4711."), { text: "Gate code 4711.", call: null })
+  })
+
   test("its job where it is more than a collection: a work order by its service, an office emptying beside generation's its extra emptying (O3 of #290)", () => {
     const collected = pickup(1)
     const extra = pickup(4, { containerId: collected.containerId, origin: "office" })
@@ -83,8 +89,9 @@ describe("the words of a stop", () => {
     assert.deepEqual([...jobs.keys()], [4, 5, 6, 7].map(pickupId), "a collection, an office emptying nothing else empties, and a stop from before the service have none")
     assert.equal(jobs.get(pickupId(4))?.title, "Extra emptying")
     assert.deepEqual(jobs.get(pickupId(5))?.rows, [{ label: "Bring", value: "BIN-7" }, { label: "Take away", value: "BIN-91005" }, { label: "Size", value: "660 L four-wheeled, residual" }])
-    assert.deepEqual(jobs.get(pickupId(6))?.rows, [{ label: "Container", value: "No container at this stop" }])
-    assert.deepEqual(jobs.get(pickupId(7))?.items, ["Sofa", "2 × Chair"])
+    assert.deepEqual(jobs.get(pickupId(6))?.rows, [])
+    assert.deepEqual([5, 6].map((n) => jobs.get(pickupId(n))?.noContainer), [false, true])
+    assert.deepEqual(jobs.get(pickupId(7))?.items, ["1 Sofa", "2 Chair"])
     // Beside a stop the dispatcher took off, the office's emptying is the collection.
     assert.equal(stopJobs([pickup(1, { status: "skipped", reason: "removed-by-dispatcher" }), extra]).size, 0)
   })
@@ -94,7 +101,8 @@ describe("the words of a stop", () => {
     assert.deepEqual(labels(pickup(1), undefined), ["Residual", "BIN-91001"])
     assert.deepEqual(labels(pickup(1, { fill: "half" }), undefined), ["Residual", "BIN-91001"])
     assert.deepEqual(stopChips(pickup(1, { fill: "overflowing" }), undefined), [{ label: "Overflowing", tone: "alert" }, { label: "Residual", tone: "plain" }])
-    assert.deepEqual(labels(pickup(1), stopJobs([pickup(1, { service: "wash" })]).get(pickupId(1))), ["Residual"], "the job's card names the container")
+    assert.deepEqual(labels(pickup(1), stopJobs([pickup(1, { service: "wash" })]).get(pickupId(1))), [], "the job's card says both")
+    assert.deepEqual(labels(pickup(1, { service: "wash", fill: "overflowing" }), stopJobs([pickup(1, { service: "wash" })]).get(pickupId(1))), ["Overflowing"])
   })
 
   test("a repair says what is broken in place of a size, as an API from before both does", () => {
@@ -102,10 +110,10 @@ describe("the words of a stop", () => {
     assert.deepEqual(stopJobs([repair]).get(pickupId(1))?.rows, [{ label: "Container", value: "BIN-91001" }])
     assert.equal(stopJobs([repair]).get(pickupId(1))?.fault, "The hinge on the lid is broken.")
     const older = { ...pickup(2, { service: "deliver" }), containerSize: undefined, fault: undefined } as unknown as typeof repair
-    assert.deepEqual(stopJobs([older]).get(pickupId(2)), { kind: "deliver", title: "Deliver a container", chip: "Deliver", rows: [{ label: "Bring", value: "BIN-91002" }], items: [], fault: null })
+    assert.deepEqual(stopJobs([older]).get(pickupId(2)), { kind: "deliver", title: "Deliver a container", chip: "Deliver", rows: [{ label: "Bring", value: "BIN-91002" }], noContainer: false, items: [], fault: null })
   })
 
-  test("a line beneath its street in the list: its place, its job, what became of it, and what is collected where two stops share an address", () => {
+  test("a line beneath its street in the list: its place, its job, or what became of it, also where two stops share an address", () => {
     const shared = "Istedgade 79, 1650 København V"
     const stops = [
       pickup(1),
@@ -119,9 +127,13 @@ describe("the words of a stop", () => {
       pickup(9, { service: "swap", replacementContainerLabel: "BIN-93310" }),
     ]
     const jobs = stopJobs(stops)
-    assert.deepEqual([...stopLines(stops, jobs).values()], ["2100 København Ø", "BIN-91002, residual", "BIN-91003, residual", "Bring BIN-93304", "2 kinds of items", "No container", "BIN-91007", "Skipped, not presented", "Bring BIN-93310"])
+    assert.deepEqual([...stopLines(stops, jobs).values()], ["2100 København Ø", "1650 København V", "1650 København V", "Bring BIN-93304", "2 kinds of items", "No container", "BIN-91007", "Skipped, not presented", "Bring BIN-93310"])
     assert.equal(bringLine(stops, jobs), "Bring 2 containers: BIN-93304 and BIN-93310.")
     assert.equal(bringLine([pickup(1)], stopJobs([pickup(1)])), null)
+    assert.equal(isJobRoute(stops), false, "a route that collects too is not one of jobs alone")
+    assert.equal(isJobRoute([pickup(1, { service: "deliver" }), pickup(2, { origin: "office" })]), true, "the office's own emptying is one of its jobs")
+    assert.equal(isJobRoute([pickup(1, { origin: "office" })]), false)
+    assert.equal(isJobRoute([]), false)
   })
 
   test("what was added to it, the last weight standing, and how many things that is", () => {
@@ -144,7 +156,7 @@ describe("the words of a stop", () => {
 
   test("how it stands, and how the route does", () => {
     assert.equal(finishedNote(pickup(1, { status: "completed" })), "Completed. Ask the office to correct it.")
-    assert.equal(finishedNote(pickup(1, { status: "skipped", reason: "not-presented" })), "Skipped. Ask the office to correct it.")
+    assert.equal(finishedNote(pickup(1, { status: "skipped", reason: "not-presented" })), null, "its chips say it")
     assert.equal(outcomeLine(pickup(1, { status: "skipped", reason: "not-presented" })), "Skipped, not presented")
     const failed = pickup(1, { status: "failed", reason: "contamination" })
     assert.equal(finishedNote(failed), "The office has a ticket for this stop.")

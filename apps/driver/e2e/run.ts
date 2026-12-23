@@ -134,7 +134,7 @@ async function officeReadsTheSecond(routeId: string): Promise<void> {
 
   const unloads = (await office.read<{ items: Array<{ grossKg: number | null; tareKg: number | null; netKg: number; weighbridgeTicket: string | null; refusal: { reason: string; note: string | null } | null }> }>(`/unloads?routeId=${routeId}&limit=50`)).items
   must(unloads.some((unload) => unload.grossKg === 14200 && unload.tareKg === 12360 && unload.netKg === 1840 && unload.weighbridgeTicket === "WB-7781" && unload.refusal == null), "the weighed unload is not as the bridge read it")
-  must(unloads.some((unload) => unload.netKg === 900 && unload.refusal?.reason === "fraction-not-accepted" && unload.refusal.note === "Too much plastic film"), "the refused load is not as the station put it")
+  must(unloads.some((unload) => unload.netKg === 900 && unload.refusal?.reason === "other" && unload.refusal.note === "Too much plastic film"), "the refused load is not as the station put it")
 
   const thread = await office.read<Array<{ author: string; body: string }>>(`/routes/${routeId}/messages`)
   must(thread.map((message) => `${message.author}: ${message.body}`).join(" | ") === `office: ${OFFICE_MESSAGE} | driver: Will do. Running 20 minutes late.`, "the thread is not the office's message and the driver's answer")

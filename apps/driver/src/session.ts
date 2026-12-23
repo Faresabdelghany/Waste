@@ -253,15 +253,29 @@ export function createDriverSession({ api, auth, keeper, fetch: doFetch, now = D
   }
 }
 
-/** A refused sign-in for the driver: a wrong pair in the app's own words, which say what to check, and anything else in Auth's. */
+const NO_ANSWER = "No connection. Try again when you have signal."
+
+/** A refused sign-in for the driver: a wrong pair and no answer in the app's own words, which say what to check, and anything else in Auth's. */
 export function refusedSignIn(error: unknown): string {
   if (!(error instanceof SignInRefused)) return "Sign-in failed"
+  if (error.status === 0) return NO_ANSWER
   return error.message === "Invalid login credentials" ? "Wrong e-mail or password. Check both." : error.message
 }
+
+/** A password not changed, for the driver. Where the change went out and its answer was lost, it may have gone through. */
+export function refusedPassword(error: unknown): string {
+  if (!(error instanceof PasswordChangeRefused)) return "The password could not be changed"
+  if (error.status !== 0) return error.message
+  return error.session === null ? NO_ANSWER : "The connection was lost. The password may have been changed."
+}
+
+const RAN_OUT = "Your session ran out. Sign in again."
 
 /** What the sign-in screen says of how the last session ended; null when there is nothing to say (a first launch, a sign-out the driver asked for). */
 export function endingSentence(ended: SessionEnding | null): string | null {
   if (ended === null || ended.reason === "signed-out") return null
-  if (ended.reason === "expired") return "Your session ran out. Sign in again."
+  if (ended.reason === "expired") return RAN_OUT
+  // Auth's words for a refresh token it no longer honours are about the token, which a driver never sees.
+  if (ended.by === "auth" && ended.detail.startsWith("Invalid Refresh Token")) return RAN_OUT
   return ended.detail
 }

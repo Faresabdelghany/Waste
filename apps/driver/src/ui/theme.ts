@@ -4,6 +4,7 @@
 // fill under dark text, never a text or a line on the ground, where it is too
 // light to read: `accentText` is that.
 import { useColorScheme, type TextStyle } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 export type Theme = {
   dark: boolean
@@ -104,19 +105,23 @@ export const TOUCH_COMPLETE = 84
 /** The widest the app's column grows, on a tablet. */
 export const COLUMN = 520
 
+/** What stands under the last thing on a screen: the design's, and clear of the phone's own bar where that is taller. */
+export const useFoot = (): number => Math.max(space.xxl, useSafeAreaInsets().bottom + space.sm)
+
 /** Figtree, which app.config.ts builds into the app under this name with the weights named here, and no other. */
 const FONT = "Figtree"
 const face = (fontWeight: "500" | "600" | "700", fontSize: number, lineHeight: number, letterSpacing = 0) => ({ fontFamily: FONT, fontWeight, fontSize, lineHeight, letterSpacing, includeFontPadding: false })
 
 /** Every text of the app is one of these; the smallest is read at arm's length. */
 export const TYPE = {
-  figure: face("700", 76, 80, -3),
+  figure: face("700", 76, 80, -3.04),
   address: face("700", 34, 38, -0.85),
-  title: face("700", 26, 30, -0.5),
-  job: face("700", 22, 28, -0.4),
+  title: face("700", 26, 30, -0.52),
+  job: face("700", 22, 28, -0.44),
   heading: face("600", 18, 23),
   body: face("500", 17, 24),
   main: face("700", 19, 24),
+  undo: { ...face("700", 20, 24), fontVariant: ["tabular-nums"] },
   complete: face("700", 26, 30, -0.26),
   label: face("600", 16, 20),
   meta: face("500", 15, 20),

@@ -8,6 +8,7 @@
 import type { RouteMessage } from "@waste/contracts/route-messages"
 import { routeMessageIssue } from "@waste/domain/execution/route-messages"
 import { formatLongDay } from "@waste/domain/days"
+import { mintedAt } from "@waste/domain/ids"
 
 import { get, post, type ApiClient } from "@waste/client/client"
 import { dayIn, timeOn } from "@waste/client/clock"
@@ -24,8 +25,14 @@ export const authorLine = (message: Pick<RouteMessage, "author" | "senderName">)
 /** Who at the office wrote, where the message is met away from its thread: "Olivia, the office". */
 export const officeLine = (message: Pick<RouteMessage, "senderName">): string => `${message.senderName.split(" ")[0]}, the office`
 
+/** What waits to be sent, over the thread: the message itself says where it is kept. */
+export const MESSAGE_SAVED = "1 message saved"
+
 /** When a message was sent, on the route's project's clock (#781): `10:30`, its day being its heading's. */
 export const sentAt = (message: Pick<RouteMessage, "recordedAt">, timeZone: string | undefined): string => timeOn(message.recordedAt, timeZone)
+
+/** When a word still on the phone was written, which its id says. */
+export const writtenAt = (message: { id: string }, timeZone: string | undefined): string => timeOn(new Date(mintedAt(message.id)).toISOString(), timeZone)
 
 export type MessageDay = { day: string; label: string; messages: RouteMessage[] }
 

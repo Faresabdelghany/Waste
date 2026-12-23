@@ -51,10 +51,7 @@ appId: ${APP_ID}
 - tapOn: "Save weight"
 - scrollUntilVisible: { element: "The station refused the load", direction: DOWN }
 - tapOn: "The station refused the load"
-- scrollUntilVisible: { element: "Fraction not accepted", direction: DOWN }
-- tapOn: "Fraction not accepted"
-- scrollUntilVisible: { element: "In the station.*", direction: UP }
-- tapOn: "In the station.*"
+- tapOn: "Note.*"
 - inputText: "Too much plastic film"
 - hideKeyboard
 # The page and its button say the same: the button is the second.

@@ -9,17 +9,26 @@ import { StatusBar } from "expo-status-bar"
 import Svg, { Circle } from "react-native-svg"
 import { ArrowCounterClockwise, CaretDoubleRight, Check } from "phosphor-react-native"
 
-import { CountBadge, Txt, type Icon } from "./kit"
+import type { MapFrame } from "@waste/driver-app/map-view"
+
+import { CountBadge, Head, Txt, type Icon } from "./kit"
 import { pressedStyle, useReducedMotion, useRise } from "./motion"
-import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_MAIN, TYPE, useTheme } from "./theme"
+import { COLUMN, FLOATS, radius, space, TOUCH, TOUCH_MAIN, TYPE, useFoot, useTheme } from "./theme"
 
-/** What of the screen the map is seen through: the points covered at its top and its foot. */
-export type Covered = { top: number; bottom: number }
+/** What of the screen the map is seen through: the points covered at its top and its foot, and the opening between the buttons over the card, where the map is seen too. */
+export type Covered = Pick<MapFrame, "top" | "bottom" | "opening">
 
-/** The most of the screen a card takes: the top bar stays in sight, and the buttons over the card where there are any. */
-const ROOM_OVER_CARD = 72
-const ROOM_OVER_ACTS = 140
+/** What a card leaves of the screen however much it says: the bar at the top and what floats under it, the buttons over the card where there are any, and enough of the map between them for the stop's pin. */
+const TOP_BAR = 72
+const ACTS = 68
+const MAP_SEEN = 64
+/** Where there are buttons the pin stands between them, and the card takes the more. */
+const MAP_SEEN_OVER_ACTS = 24
+/** Never less than this, on a screen too low for all of it: the card's foot and a line or two. */
+const LEAST_CARD = 240
 const TALL = 0.74
+/** A finger that pulls the handle down is still on it when it lets go. */
+const PULL = { top: 0, left: 200, right: 200, bottom: 1000 } as const
 
 export type MapScreenProps = {
   map: ReactNode
@@ -27,8 +36,8 @@ export type MapScreenProps = {
   top: ReactNode
   /** One thing the phone has to say, on the map beneath the bar. */
   float?: ReactNode
-  /** The buttons on the map over the card. */
-  acts?: ReactNode
+  /** The buttons on the map over the card: the one that stands apart, and the others at the far side. */
+  acts?: { aside: ReactNode; others: ReactNode }
   /** The card's title and close button, which do not scroll. */
   head?: ReactNode
   children?: ReactNode
@@ -45,22 +54,36 @@ export type MapScreenProps = {
 export function MapScreen({ map, top, float, acts, head, children, bar, tall = false, cardKey, onCovered }: MapScreenProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
+  const foot = useFoot()
+  const { width, height } = useWindowDimensions()
   const below = useRise(cardKey, height * 0.18)
-  const covered = useRef<Covered>({ top: 0, bottom: 0 })
-  const cover = (edge: keyof Covered, points: number) => {
+  const covered = useRef<Covered>({ top: 0, bottom: 0, opening: null })
+  const [over, setOver] = useState(insets.top + TOP_BAR)
+  const cover = (edge: "top" | "bottom", points: number) => {
     // Whole points: a card laid out again to a hair's difference moves no map.
     const next = PixelRatio.roundToNearestPixel(Math.round(points))
     if (covered.current[edge] === next) return
     covered.current = { ...covered.current, [edge]: next }
     onCovered(covered.current)
   }
-  const most = height - insets.top - (acts === undefined ? ROOM_OVER_CARD : ROOM_OVER_ACTS)
+  /** The buttons over the card are laid out in the column, which stands in the middle of a wide screen. */
+  const openTo = (othersAt: number) => {
+    const column = (width - Math.min(width, COLUMN)) / 2
+    const next = { left: column + space.md + TOUCH, right: column + Math.round(othersAt), height: ACTS }
+    if (covered.current.opening?.right === next.right) return
+    covered.current = { ...covered.current, opening: next }
+    onCovered(covered.current)
+  }
+  const most = Math.max(LEAST_CARD, height - over - (acts === undefined ? MAP_SEEN : ACTS + MAP_SEEN_OVER_ACTS))
   return (
     <View style={[styles.fill, { backgroundColor: theme.map.ground }]}>
       <StatusBar style="light" />
       <View style={StyleSheet.absoluteFill}>{map}</View>
-      <View pointerEvents="box-none" style={[styles.over, { paddingTop: insets.top }]} onLayout={(event) => cover("top", event.nativeEvent.layout.height)}>
+      <View testID="over-card" pointerEvents="box-none" style={[styles.over, { paddingTop: insets.top }]} onLayout={({ nativeEvent: { layout } }) => {
+          setOver(layout.height)
+          cover("top", layout.height)
+        }}
+      >
         <View pointerEvents="box-none" style={styles.top}>
           {top}
         </View>
@@ -70,12 +93,15 @@ export function MapScreen({ map, top, float, acts, head, children, bar, tall = f
       <Animated.View pointerEvents="box-none" style={[styles.stand, { transform: [{ translateY: below }] }]} onLayout={(event) => cover("bottom", event.nativeEvent.layout.height)}>
         {acts === undefined ? null : (
           <View pointerEvents="box-none" style={styles.acts}>
-            {acts}
+            {acts.aside}
+            <View pointerEvents="box-none" style={styles.others} onLayout={({ nativeEvent: { layout } }) => openTo(layout.x)}>
+              {acts.others}
+            </View>
           </View>
         )}
-        <View style={[styles.card, FLOATS, { backgroundColor: theme.surface, maxHeight: most, paddingBottom: bar === undefined ? 0 : insets.bottom }, tall ? { height: Math.min(most, height * TALL) } : null]}>
-          {head ?? <View style={[styles.grab, { backgroundColor: theme.line }]} />}
-          <ScrollView key={cardKey} style={tall ? styles.fill : styles.scroll} contentContainerStyle={[styles.body, bar === undefined ? { paddingBottom: space.xl + insets.bottom } : null]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
+        <View testID="card" style={[styles.card, FLOATS, { backgroundColor: theme.surface, maxHeight: most }, tall ? { height: Math.min(most, height * TALL) } : null]}>
+          {head ?? <Grab />}
+          <ScrollView key={cardKey} style={tall ? styles.fill : styles.scroll} contentContainerStyle={[styles.body, bar === undefined ? { paddingBottom: foot } : null]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
           {bar}
@@ -87,8 +113,21 @@ export function MapScreen({ map, top, float, acts, head, children, bar, tall = f
   )
 }
 
-/** The one button on the map that stands apart, at its other side. */
-export const Aside = ({ children }: { children: ReactNode }) => <View style={styles.aside}>{children}</View>
+const Grab = () => {
+  const theme = useTheme()
+  return <View style={[styles.grab, { backgroundColor: theme.line }]} />
+}
+
+/** A list's head under a handle in place of a close button: a press on it, or a pull down, closes the list. */
+export function GrabHead({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <View>
+      <Grab />
+      <Head title={title} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} pressRetentionOffset={PULL} style={StyleSheet.absoluteFill} />
+    </View>
+  )
+}
 
 /** The route in the middle of the top bar: its code over how far it has come, and a way to all its stops. */
 export function RoutePill({ code, line, onPress }: { code: string; line: string; onPress: () => void }) {
@@ -203,14 +242,14 @@ export function UndoBar({ undo }: { undo: UndoBarProps | null }) {
           <Circle cx={24} cy={24} r={RING} stroke={theme.onStrong} strokeOpacity={0.25} strokeWidth={4} fill="none" />
           <Circle cx={24} cy={24} r={RING} stroke={theme.onStrong} strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={[length, length]} strokeDashoffset={length * (1 - undo.secondsLeft / undo.seconds)} transform="rotate(-90 24 24)" />
         </Svg>
-        <Text style={[TYPE.main, { color: theme.onStrong }]}>{undo.secondsLeft}</Text>
+        <Text style={[TYPE.undo, { color: theme.onStrong }]}>{undo.secondsLeft}</Text>
       </View>
       <Text accessibilityLiveRegion="polite" style={[TYPE.heading, styles.fill, { color: theme.onStrong }]}>
         {undo.line}
       </Text>
       <Pressable accessibilityRole="button" accessibilityLabel={undo.name} onPress={undo.onUndo} style={({ pressed }) => [styles.undoButton, { backgroundColor: theme.surface }, pressedStyle(pressed)]}>
-        <ArrowCounterClockwise size={22} color={theme.ink} weight="bold" />
-        <Txt variant="main">Undo</Txt>
+        <ArrowCounterClockwise size={24} color={theme.ink} weight="bold" />
+        <Txt variant="undo">Undo</Txt>
       </Pressable>
     </View>
   )
@@ -290,8 +329,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   float: { paddingHorizontal: space.md, paddingTop: space.xs },
   stand: { ...column },
-  acts: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.md },
-  aside: { marginRight: "auto" },
+  acts: { flexDirection: "row", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.md },
+  others: { flexDirection: "row", gap: space.sm },
   card: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   under: { position: "absolute", left: 0, right: 0, top: "100%", height: 400 },
   grab: { alignSelf: "center", width: 44, height: 5, marginTop: 10, marginBottom: 2, borderRadius: radius.round },
