@@ -198,7 +198,7 @@ export function GroupEditor({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden rounded-2xl bg-background p-0 sm:max-w-2xl">
+      <DialogContent className="max-w-2xl gap-0 overflow-hidden bg-background p-0 sm:max-w-2xl">
         <DialogHeader className="px-6 pb-4 pt-6 text-left">
           <DialogTitle className="text-lg">
             {isEdit ? "Edit collection group" : "Add collection group"}
@@ -210,7 +210,7 @@ export function GroupEditor({
             <Field id="group-name" label="Group name" className="sm:col-span-2">
               <Input
                 id="group-name"
-                className="h-10 rounded-xl"
+                className="h-10"
                 placeholder="e.g. Residual · small bins"
                 value={group.name}
                 onChange={(event) => set("name", event.target.value)}
@@ -242,7 +242,7 @@ export function GroupEditor({
             </div>
             <Field id="group-vehicle" label="Vehicle">
               <Select value={group.vehicleId || undefined} onValueChange={pickVehicle}>
-                <SelectTrigger id="group-vehicle" className="h-10 w-full rounded-xl">
+                <SelectTrigger id="group-vehicle" className="h-10 w-full">
                   <SelectValue placeholder="Select vehicle" />
                 </SelectTrigger>
                 <SelectContent>
@@ -263,7 +263,7 @@ export function GroupEditor({
                 onValueChange={(driverId) => set("driverId", driverId)}
                 disabled={!group.vehicleId}
               >
-                <SelectTrigger id="group-driver" className="h-10 w-full rounded-xl">
+                <SelectTrigger id="group-driver" className="h-10 w-full">
                   <SelectValue
                     placeholder={
                       !vehicle
@@ -411,7 +411,7 @@ function ReviewContainersDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden rounded-2xl bg-background p-0 sm:max-w-2xl">
+      <DialogContent className="max-w-2xl gap-0 overflow-hidden bg-background p-0 sm:max-w-2xl">
         <DialogHeader className="px-6 pb-4 pt-6 text-left">
           <DialogTitle className="text-lg">Review containers</DialogTitle>
           <DialogDescription className="sr-only">

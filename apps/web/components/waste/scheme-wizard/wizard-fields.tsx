@@ -57,7 +57,7 @@ export function SimpleSelect({
   return (
     // Controlled throughout: a value cleared to "" shows the placeholder again (#249), where undefined would leave Radix holding the last pick.
     <Select value={value ?? ""} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger id={id} className="h-10 w-full rounded-xl">
+      <SelectTrigger id={id} className="h-10 w-full">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -77,4 +77,4 @@ export const PILL_TOGGLE_ITEM_CLASS =
 /** Pill-style Tabs list (the repo's Tabs primitive is underline-style by default). */
 export const PILL_TABS_LIST_CLASS = "h-10 gap-0 rounded-xl border-0 bg-muted p-1 text-sm"
 export const PILL_TABS_TRIGGER_CLASS =
-  "mb-0 h-8 rounded-lg border-0 px-3 text-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+  "mb-0 h-8 rounded-xl border-0 px-3 text-sm data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"

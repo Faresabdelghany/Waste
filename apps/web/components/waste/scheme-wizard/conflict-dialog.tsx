@@ -27,7 +27,7 @@ export function ConflictDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md rounded-2xl bg-background">
+      <DialogContent className="max-w-md bg-background">
         <DialogHeader className="text-left">
           <DialogTitle>
             {issues.length === 1

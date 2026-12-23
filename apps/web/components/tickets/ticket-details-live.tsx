@@ -293,7 +293,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="h-[calc(100dvh-1rem)] max-h-[980px] w-[calc(100vw-1rem)] max-w-none gap-0 overflow-hidden rounded-2xl p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1500px]"
+        className="h-[calc(100dvh-1rem)] max-h-[980px] w-[calc(100vw-1rem)] max-w-none gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1500px]"
       >
         <div className="flex h-full min-h-0 flex-col lg:flex-row">
           <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
