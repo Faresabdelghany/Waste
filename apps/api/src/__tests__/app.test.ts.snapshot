@@ -135,6 +135,7 @@ GET /driver/routes/{id} getDriverRoute bearer 200 400 401 403 404
 GET /driver/routes/{id}/identify identifyOnDriverRoute bearer 200 400 401 403 404
 GET /driver/routes/{id}/messages listDriverRouteMessages bearer 200 400 401 403 404
 POST /driver/routes/{id}/messages sendDriverRouteMessage bearer 200 201 400 401 403 404 409
+GET /driver/routes/{id}/path getDriverRoutePath bearer 200 400 401 403 404
 POST /driver/uploads signProofUpload bearer 200 400 401 403 404 409 502 503
 GET /drivers listDrivers bearer 200 400 401 403
 POST /drivers createDriver bearer 201+Location 400 401 403 409

@@ -103,6 +103,9 @@ export function formatDayMonth(day: string): string {
 /** "Thu 24 Dec": a day as a short list or a sentence names it. */
 export const formatShortDay = (day: string): string => `${SERVICE_DAY_SHORT_LABELS[serviceDayOf(day)]} ${formatDayMonth(day)}`
 
+/** A day in full, without its year: `Sunday 20 December`. */
+export const formatLongDay = (day: string): string => `${SERVICE_DAY_LABELS[serviceDayOf(day)]} ${Number(day.slice(8))} ${MONTH_LABELS[Number(day.slice(5, 7)) - 1]}`
+
 /** ISO date → holiday name: the days a project rests on besides its weekend, by the name each is known by. */
 export type HolidayList = ReadonlyMap<string, string>
 

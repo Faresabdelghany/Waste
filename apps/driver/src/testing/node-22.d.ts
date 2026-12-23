@@ -1,8 +1,7 @@
 // What this app's tests use of Node 22 that the workspace's @types/node does
 // not declare yet: it is held at 22.0, where the API's own declarations stand
 // (apps/api/src/__tests__/app.test.ts), and `node:sqlite` came with 22.5,
-// `zlib.crc32` with 22.2 — both inside the root's `engines`. No more is
-// declared than is called.
+// inside the root's `engines`. No more is declared than is called.
 declare module "node:sqlite" {
   export type SQLInputValue = null | number | bigint | string | Uint8Array
   export type SQLOutputValue = null | number | bigint | string | Uint8Array
@@ -18,9 +17,4 @@ declare module "node:sqlite" {
     prepare(source: string): StatementSync
     close(): void
   }
-}
-
-declare module "node:zlib" {
-  /** The CRC-32 of the bytes, continued from `value` where one is given. */
-  function crc32(data: string | Uint8Array, value?: number): number
 }

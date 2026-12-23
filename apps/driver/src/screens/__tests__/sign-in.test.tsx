@@ -22,14 +22,14 @@ describe("the sign-in screen", () => {
     expect(device.stored()?.refreshToken).toBe("refresh-9")
   })
 
-  test("says Auth's own words where it refuses, and signs nobody in", async () => {
+  test("says what to check where Auth refuses them, and signs nobody in", async () => {
     const device = testPhone({ kept: null })
     await renderOnPhone(<SignInScreen />, device)
     await fireEvent.changeText(screen.getByLabelText("E-mail"), "mads@kystbyen.test")
     await fireEvent.changeText(screen.getByLabelText("Password"), "wrong")
     device.auth.push(() => json({ error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400))
     await fireEvent.press(screen.getByRole("button", { name: "Sign in" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid login credentials")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong e-mail or password. Check both.")
     expect(device.session.store.getSnapshot().session).toBeNull()
   })
 

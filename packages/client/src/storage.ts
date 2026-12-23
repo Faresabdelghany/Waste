@@ -1,5 +1,5 @@
 // An object's bytes put to the URL Storage signed for it (O1 of #290): the
-// Driver App's photos and signatures, a field inspection's photos. The API
+// Driver App's photos, a field inspection's photos. The API
 // names the key and signs the URL; the bytes go to Storage, another origin
 // than the API's, with no token of the API's, the URL being the permission.
 import { UNREACHABLE_STATUS, type ApiClient } from "./client"

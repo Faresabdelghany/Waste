@@ -15,7 +15,7 @@
 //                  when its location arrives or its bytes reach Storage,
 //                  and the key order — the UUIDv7 ids' — is the order of the
 //                  taps. The envelope is kept as the JSON the door takes; a
-//                  photo's or a signature's bytes ride beside it as a BLOB,
+//                  photo's bytes ride beside it as a BLOB,
 //                  never inside the JSON.
 //
 // Only storage: what a row's state means, when the queue drains and what an

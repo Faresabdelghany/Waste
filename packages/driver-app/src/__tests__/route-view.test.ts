@@ -11,7 +11,7 @@ import { stopsInOrder } from "@waste/domain/execution/routes"
 
 import type { QueueEntry } from "../command-queue"
 import type { PilotCommand } from "../commands"
-import { endRouteWarning, entriesInOrder, fillQuestion, keptNotice, EXTRA_EMPTYING, MAPS_STOPS_MAX, mapsHref, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, stopServices, tapConfirmation, unreachableBanner, waitingOn } from "../route-view"
+import { endRouteWarning, entriesInOrder, fillQuestion, keptLine, MAPS_STOPS_MAX, mapsHref, pausedSince, progressWithTaps, routeActions, routeMapsHref, routesInDayOrder, stopActions, stopCollects, tapConfirmation, waitingOn, withTaps } from "../route-view"
 import { pickup, pickupId, route, ROUTE_ID, routeDetail } from "../testing/driver-fixtures"
 
 const queued = (command: Pick<PilotCommand, "kind" | "body"> & { routeId?: string }): QueueEntry =>
@@ -40,49 +40,18 @@ describe("the stops", () => {
   })
 
   test("say what they collect beneath the address: the container and the fraction, or at an address-only stop the office added, the fraction alone (#111)", () => {
-    assert.equal(stopCollects(pickup(1)), "BIN-91001 · Residual")
+    assert.equal(stopCollects(pickup(1)), "BIN-91001, residual")
     assert.equal(stopCollects(pickup(2, { containerId: null, origin: "office", containerLabel: null })), "Residual", "no container, no separator")
   })
 
   test("ask how full a stop was with its container named once beneath the question (M23 of #293)", () => {
-    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001 · Residual" })
+    assert.deepEqual(fillQuestion(pickup(1), 3), { title: "How full was stop 3?", description: "BIN-91001, residual" })
     assert.equal(fillQuestion(pickup(2, { containerId: null, origin: "office", containerLabel: null }), 2).description, "Residual")
   })
 
-  test("say what they are for where it is more than their collection, read once for the route: a work order by its service, an office emptying beside generation's emptying of the container its extra emptying (O3 of #290)", () => {
-    const collected = pickup(1)
-    const extra = pickup(4, { containerId: collected.containerId, origin: "office" })
-    const repair = pickup(5, { containerId: collected.containerId, origin: "office", service: "repair" })
-    const wash = pickup(6, { origin: "office", service: "wash" })
-    const alone = pickup(7, { origin: "office" })
-    const addressOnly = pickup(8, { containerId: null, origin: "office", containerLabel: null })
-    const older = { ...pickup(9), service: undefined } as unknown as typeof collected
-    const labels = stopServices([collected, pickup(2), extra, repair, wash, alone, addressOnly, older])
-    assert.deepEqual(Object.fromEntries(labels), { [extra.id]: EXTRA_EMPTYING, [repair.id]: "Repair", [wash.id]: "Wash" }, "a collection, the office's emptying of a container no other stop empties, an address-only stop and a stop from before the service say nothing more")
-    assert.equal(EXTRA_EMPTYING, "Extra emptying")
-    // Beside a stop the dispatcher took off, the office's emptying is the collection.
-    const removed = pickup(1, { status: "skipped", reason: "removed-by-dispatcher" })
-    assert.equal(stopServices([removed, extra]).has(extra.id), false)
-  })
-
-  test("say a bulky collection with the items the driver takes away (O11 of #290)", () => {
-    const bulky = pickup(1, { containerId: null, containerLabel: null, origin: "office", service: "bulky", bulkyBookingId: "01950000-0000-7000-8000-000000000901", bulkyItems: [{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }] })
-    const listless = pickup(2, { containerId: null, containerLabel: null, origin: "office", service: "bulky", bulkyBookingId: "01950000-0000-7000-8000-000000000902" })
-    assert.deepEqual(Object.fromEntries(stopServices([bulky, listless])), { [bulky.id]: "Bulky collection: Sofa · 2 × Chair", [listless.id]: "Bulky collection" })
-  })
-
-  test("say a delivery, a removal, and a swap with the container the driver brings, by its label (O3b of #290)", () => {
-    const delivery = pickup(1, { origin: "office", service: "deliver" })
-    const removal = pickup(2, { origin: "office", service: "remove" })
-    const swap = pickup(3, { origin: "office", service: "swap", replacementContainerLabel: "BIN-7" })
-    const older = pickup(4, { origin: "office", service: "swap" })
-    assert.deepEqual(Object.fromEntries(stopServices([delivery, removal, swap, older])), { [delivery.id]: "Delivery", [removal.id]: "Removal", [swap.id]: "Swap for BIN-7", [older.id]: "Swap" }, "a swap read without its replacement's label says Swap alone")
-  })
-
-  test("say a clearance of fly-tipping, at its point with no container: the fraction it collects, Open in Maps over the point, and the outcomes of any stop (M12 of #293)", () => {
+  test("offer a clearance of fly-tipping, at its point with no container, as any stop (M12 of #293)", () => {
     const point = { type: "Point" as const, coordinates: [12.5683, 55.6761] as [number, number] }
     const clearance = pickup(1, { containerId: null, containerLabel: null, origin: "office", service: "clear", address: "55.67610, 12.56830", location: point })
-    assert.deepEqual(Object.fromEntries(stopServices([clearance])), { [clearance.id]: "Clearance" })
     assert.equal(stopCollects(clearance), "Residual", "no container, no separator")
     assert.equal(mapsHref(clearance.location), "https://www.google.com/maps/search/?api=1&query=55.6761%2C12.5683")
     const active = routeDetail({ status: "active", pickups: [clearance] })
@@ -106,10 +75,15 @@ describe("what a stop offers", () => {
     assert.deepEqual(stopActions(active, pickup(1, { status: "completed" }), []), { sending: false, arrive: false, outcome: false, report: true })
   })
 
-  test("nothing while one of its commands waits: it is sending", () => {
+  test("nothing while its outcome waits: it is sending", () => {
     const waiting = [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } })]
     assert.deepEqual(stopActions(active, active.pickups[0], waiting), { sending: true, arrive: false, outcome: false, report: false })
     assert.deepEqual(stopActions(active, active.pickups[1], waiting), { sending: false, arrive: true, outcome: true, report: true }, "another stop is untouched")
+  })
+
+  test("everything but a second arrival while what only adds to its record waits: a weight sent slowly never keeps the driver from completing", () => {
+    const waiting = [queued({ kind: "arrive", body: { pickupId: pickupId(1) } }), queued({ kind: "add-weight", body: { pickupId: pickupId(1), weightKg: 120 } })]
+    assert.deepEqual(stopActions(active, active.pickups[0], waiting), { sending: false, arrive: false, outcome: true, report: true })
   })
 
   test("nothing on a route not yet started, unless its start is waiting to be sent", () => {
@@ -133,6 +107,48 @@ describe("what a stop offers", () => {
   test("a note and a weight go with a problem: on any stop of a route underway, decided or not", () => {
     const decided = stopActions(active, pickup(1, { status: "completed" }), [])
     assert.equal(decided.report, true, "a weight is often read as the bin is emptied, after the outcome")
+  })
+})
+
+describe("a route as the driver has worked it", () => {
+  const read = routeDetail({ status: "active", pickups: [pickup(1), pickup(2), pickup(3, { status: "completed" })], progress: { planned: 2, completed: 1, skipped: 0, failed: 0, total: 3, fraction: 1 / 3 } })
+
+  test("shows each stop as pressed and counts it, with nothing to wait for", () => {
+    const worked = withTaps(read, [queued({ kind: "arrive", body: { pickupId: pickupId(1) } }), queued({ kind: "record-fill", body: { pickupId: pickupId(1), fill: "overflowing" } }), queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "skip-pickup", body: { pickupId: pickupId(2), reason: "not-presented" } })])
+    assert.deepEqual(
+      worked.pickups.map((stop) => [stop.status, stop.reason, stop.fill, stop.arrivedAt !== null]),
+      [["completed", null, "overflowing", true], ["skipped", "not-presented", null, false], ["completed", null, null, false]],
+    )
+    assert.deepEqual(worked.progress, { planned: 0, completed: 2, skipped: 1, failed: 0, total: 3, fraction: 1 })
+  })
+
+  test("adds what the driver recorded to any stop's record, once while its read and its queue both carry it", () => {
+    const weight = queued({ kind: "add-weight", body: { pickupId: pickupId(3), weightKg: 120 } })
+    const problem = queued({ kind: "report-problem", body: { pickupId: pickupId(3), reason: "safety", note: "x" } })
+    const recorded = (stops: typeof read) => stops.pickups[2].recorded.map((proof) => [proof.kind, proof.weightKg])
+    const once = withTaps(read, [weight, problem])
+    assert.deepEqual(recorded(once), [["weight", 120], ["problem", null]])
+    assert.deepEqual(recorded(withTaps(once, [weight, problem])), recorded(once))
+    assert.deepEqual(once.progress, read.progress)
+    // An API from before the record answers none.
+    const older = { ...read, pickups: read.pickups.map((stop) => ({ ...stop, recorded: undefined })) } as unknown as typeof read
+    assert.deepEqual(recorded(withTaps(older, [weight])), [["weight", 120]])
+  })
+
+  test("is the read itself where nothing was pressed on it, and leaves a stop the server has decided as decided", () => {
+    assert.equal(withTaps(read, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) }, routeId: "another-route" }), queued({ kind: "pause", body: {} })]), read)
+    const worked = withTaps(read, [queued({ kind: "fail-pickup", body: { pickupId: pickupId(3), reason: "safety" } })])
+    assert.equal(worked.pickups[2].status, "completed")
+    assert.deepEqual(worked.progress, read.progress)
+  })
+})
+
+describe("the start screen's count", () => {
+  test("counts an outcome that waits to be sent as made, and nothing else", () => {
+    const listed = route({ progress: { planned: 1, completed: 2, skipped: 0, failed: 0, total: 3, fraction: 2 / 3 } })
+    const note = queued({ kind: "add-note", body: { pickupId: pickupId(3), note: "x" } })
+    assert.deepEqual(progressWithTaps(listed, [note]), listed.progress)
+    assert.deepEqual(progressWithTaps(listed, [note, queued({ kind: "fail-pickup", body: { pickupId: pickupId(3), reason: "other" } })]), { planned: 0, completed: 2, skipped: 0, failed: 1, total: 3, fraction: 1 })
   })
 })
 
@@ -197,12 +213,14 @@ describe("what a route offers", () => {
     assert.deepEqual(routeActions(paused, paused.session, []), { start: false, pause: false, resume: true, report: true, unload: true, end: true, sending: false })
   })
 
-  test("holds pause and resume while either waits, and everything once the end waits", () => {
+  test("a pause or a resume shows from the press, the last one pressed standing, and everything is held once the end waits", () => {
     const running = routeDetail({ status: "active", session: sessionOf() })
-    const pausing = routeActions(running, running.session, [queued({ kind: "pause", body: {} })])
-    assert.equal(pausing.pause, false)
-    assert.equal(pausing.resume, false)
-    assert.equal(pausing.unload, true)
+    const pause = queued({ kind: "pause", body: {} })
+    const pausing = routeActions(running, running.session, [pause])
+    assert.deepEqual([pausing.pause, pausing.resume, pausing.unload], [false, true, true])
+    assert.equal(pausedSince(running, running.session, [pause]), pause.command.occurredAt)
+    assert.equal(pausedSince(running, { pausedAt: "2027-01-15T09:00:00.000Z" }, []), "2027-01-15T09:00:00.000Z")
+    assert.equal(pausedSince(running, { pausedAt: "2027-01-15T09:00:00.000Z" }, [pause, queued({ kind: "resume", body: {} })]), null)
     assert.deepEqual(routeActions(running, running.session, [queued({ kind: "end-route", body: {} })]), { start: false, pause: false, resume: false, report: false, unload: false, end: false, sending: true })
   })
 })
@@ -210,16 +228,10 @@ describe("what a route offers", () => {
 describe("the sentences", () => {
   test("the end-route confirm counts the planned stops no waiting outcome covers", () => {
     const detail = routeDetail({ status: "active", pickups: [pickup(1), pickup(2), pickup(3), pickup(4, { status: "completed" })] })
-    assert.equal(endRouteWarning(detail, []), "3 stops not done will be marked skipped")
-    assert.equal(endRouteWarning(detail, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "report-problem", body: { pickupId: pickupId(2), reason: "other", note: "x" } })]), "2 stops not done will be marked skipped")
-    assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1)] }), []), "1 stop not done will be marked skipped")
+    assert.equal(endRouteWarning(detail, []), "3 stops not done will be marked skipped.")
+    assert.equal(endRouteWarning(detail, [queued({ kind: "complete-pickup", body: { pickupId: pickupId(1) } }), queued({ kind: "report-problem", body: { pickupId: pickupId(2), reason: "other", note: "x" } })]), "2 stops not done will be marked skipped.")
+    assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1)] }), []), "1 stop not done will be marked skipped.")
     assert.equal(endRouteWarning(routeDetail({ status: "active", pickups: [pickup(1, { status: "failed" })] }), []), "Every stop has an outcome.")
-  })
-
-  test("the banner says the server is out of reach and how much waits", () => {
-    assert.equal(unreachableBanner(0), "Can't reach the server · 0 actions waiting")
-    assert.equal(unreachableBanner(1), "Can't reach the server · 1 action waiting")
-    assert.equal(unreachableBanner(3), "Can't reach the server · 3 actions waiting")
   })
 })
 
@@ -260,10 +272,10 @@ function sessionOf() {
 }
 
 describe("a read the display cache stands in for (O25 of #290)", () => {
-  test("says it is the server's last answer and when it came, on the project's clock", () => {
-    assert.equal(keptNotice("2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Offline copy: the server's answer at 07:42. What you do now is sent when the connection returns.")
+  test("says when the server gave it, on the project's clock", () => {
+    assert.equal(keptLine("Your routes", "2027-01-15T06:42:10.000Z", "Europe/Copenhagen"), "Your routes as of 07:42")
     // The project's clock, not the phone's (#781): Cairo's 10:27, where the phone set to New York said 03:27.
-    assert.equal(keptNotice("2026-12-13T08:27:00.000Z", "Africa/Cairo"), "Offline copy: the server's answer at 10:27. What you do now is sent when the connection returns.")
+    assert.equal(keptLine("Your routes", "2026-12-13T08:27:00.000Z", "Africa/Cairo"), "Your routes as of 10:27")
   })
 })
 

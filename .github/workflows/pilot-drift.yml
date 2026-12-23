@@ -1,6 +1,7 @@
 # Whether the Pilot's web (Vercel, built from main on a push that affects it) and its API
 # (Suga, built from the deploy branch a release moves) run the same commit
-# (#791). After every run of the Pilot database workflow and every half hour,
+# (#791). After every run of the Pilot database workflow and once a day (a private
+# repository pays for its minutes),
 # apps/pilot/src/drift.ts reads the web's /version.json and the API's
 # `build.commit` on /healthz through the web's /waste-api door, and fails with
 # both commits where they still differ after twenty minutes; a web behind only
@@ -16,7 +17,7 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

@@ -24,14 +24,15 @@ import { test } from "node:test"
 import { BROWSER_TIMERS } from "@waste/client/timers"
 import type { DriverPickup, DriverRouteDetail } from "@waste/contracts/driver-commands"
 import { createDriverApp, type DriverAppController, type Tap } from "@waste/driver-app/driver-app"
+import { createMessageOutbox } from "@waste/driver-app/message-outbox"
 
 import { createPhoneGeolocation, type PhoneFix, type PhoneLocation } from "../src/device/geolocation"
 import { photoOf } from "../src/device/photo"
 import { createPositionDeliveries } from "../src/device/position-feed"
 import { createSessionKeeper, type SecureStore } from "../src/device/session-keeper"
-import { signatureOf } from "../src/device/signature"
 import { createDriverSession } from "../src/session"
 import { openCommandQueue } from "../src/storage/command-queue"
+import { openMessageOutbox } from "../src/storage/message-outbox"
 import { openReadSnapshot } from "../src/storage/read-snapshot"
 import { nodeSql } from "../src/storage/__tests__/node-sql"
 import { wirePhone } from "../src/wiring"
@@ -104,7 +105,9 @@ test("a driver's day on the phone's logic, against the real driver door", { skip
       appVersion: "1.0.0 (live test)",
     })
   let app = launch()
-  let wiring = wirePhone({ session, app, resumePositions: geolocation.resume }, BROWSER_TIMERS)
+  const launchWords = () => createMessageOutbox({ openStore: async () => openMessageOutbox(nodeSql(join(folder, "messages.db"))), fill: (bytes) => randomFillSync(bytes) })
+  let words = launchWords()
+  let wiring = wirePhone({ session, app, messages: words, positionRefused: null, resumePositions: geolocation.resume }, BROWSER_TIMERS)
   let stop = wiring.start()
 
   const route = (): DriverRouteDetail => {
@@ -159,7 +162,7 @@ test("a driver's day on the phone's logic, against the real driver door", { skip
     await tap({ kind: "resume", routeId, body: {} })
     await eventually(() => assert.equal(route().session?.pausedAt, null))
 
-    // ── Stop 1: arrive, weigh, estimate, note, photograph, sign, complete ──
+    // ── Stop 1: arrive, weigh, estimate, note, photograph, complete ──
     const first = stopAt(0)
     await tap({ kind: "arrive", routeId, body: { pickupId: first.id } })
     await eventually(() => assert.notEqual(stopNow(first.id).arrivedAt, null))
@@ -168,12 +171,10 @@ test("a driver's day on the phone's logic, against the real driver door", { skip
     await tap({ kind: "add-note", routeId, body: { pickupId: first.id, note: "Gate code 4711" } })
     const photo = await photoOf({ uri: "file:///camera/stop-1.jpg", width: 4000, height: 3000 }, async () => JPEG.toString("base64"))
     await tap({ kind: "add-photo", routeId, body: { pickupId: first.id }, object: photo })
-    const signature = signatureOf([Array.from({ length: 80 }, (_, at) => ({ x: 20 + at * 3, y: 96 + Math.sin(at / 6) * 50 }))], { width: 320, height: 192 })
-    await tap({ kind: "add-signature", routeId, body: { pickupId: first.id }, object: signature })
     await tap({ kind: "complete-pickup", routeId, body: { pickupId: first.id } })
     await eventually(() => assert.equal(stopNow(first.id).status, "completed"))
-    assert.equal(calls.filter((call) => call === "POST /driver/uploads").length, 2, "each picture asked the door for its upload")
-    assert.equal(calls.filter((call) => call.startsWith("PUT /storage/v1/object/upload/sign/")).length, 2, "and was put to Storage")
+    assert.equal(calls.filter((call) => call === "POST /driver/uploads").length, 1, "the picture asked the door for its upload")
+    assert.equal(calls.filter((call) => call.startsWith("PUT /storage/v1/object/upload/sign/")).length, 1, "and was put to Storage")
 
     // ── Stops 2 and 3: an exception each, and a problem reported on the route ──
     const second = stopAt(1)
@@ -184,18 +185,22 @@ test("a driver's day on the phone's logic, against the real driver door", { skip
     await eventually(() => assert.equal(stopNow(third.id).status, "failed"))
     await tap({ kind: "report-problem", routeId, body: { reason: "safety", note: "Road works on Strandvejen" } })
 
-    // ── No signal: two taps wait on the phone, the app is killed, and the next launch sends them in order ──
+    // ── No signal: two taps and a message wait on the phone, the app is killed, and the next launch sends them ──
     const fourth = stopAt(3)
     signal = false
     const arriveId = await app.tap({ kind: "arrive", routeId, body: { pickupId: fourth.id } })
     const completeId = await app.tap({ kind: "complete-pickup", routeId, body: { pickupId: fourth.id } })
     await eventually(() => assert.equal(app.store.getSnapshot().unreachable, true))
     assert.deepEqual(app.store.getSnapshot().waiting.map((entry) => entry.command.id), [arriveId, completeId])
+    await words.send({ id: routeId, label: route().label }, "No signal at stop 4")
+    await eventually(() => assert.equal(words.store.getSnapshot().unreachable, true))
     stop()
     app.dispose()
+    words.dispose()
 
     app = launch()
-    wiring = wirePhone({ session, app, resumePositions: geolocation.resume }, BROWSER_TIMERS)
+    words = launchWords()
+    wiring = wirePhone({ session, app, messages: words, positionRefused: null, resumePositions: geolocation.resume }, BROWSER_TIMERS)
     stop = wiring.start()
     // Still no signal: the day is the phone's kept copy, the two taps still wait.
     await eventually(() => assert.equal(app.store.getSnapshot().status, "ready"))
@@ -207,6 +212,8 @@ test("a driver's day on the phone's logic, against the real driver door", { skip
     await eventually(() => assert.deepEqual(app.store.getSnapshot().waiting, []))
     await eventually(() => assert.equal(stopNow(fourth.id).status, "completed"))
     assert.deepEqual(app.store.getSnapshot().rejections, [])
+    await eventually(() => assert.equal(words.store.getSnapshot().sent[routeId]?.body, "No signal at stop 4"))
+    assert.deepEqual(words.store.getSnapshot().unsent, [])
 
     // ── An unload at the station, then the end of the route ──
     const station = me?.unloadingStations[0]

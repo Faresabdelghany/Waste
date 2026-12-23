@@ -3,25 +3,40 @@
 appId: ${APP_ID}
 ---
 - tapOn: "Retry"
-- extendedWaitUntil: { notVisible: "Can't reach the server · 2 actions waiting", timeout: 30000 }
+- extendedWaitUntil: { notVisible: "No connection", timeout: 30000 }
 - tapOn: "Continue route"
-- extendedWaitUntil: { visible: "Stop 1", timeout: 30000 }
+- extendedWaitUntil: { visible: "Stop 3 of .*", timeout: 30000 }
 
-- tapOn: { text: "Record unload", index: 0 }
-- assertVisible: "Record an unload"
-- tapOn: "Pick the station"
+- tapOn: "Route options"
+- assertVisible: "The office sees your position while this route runs, also when the app is not on screen."
+- tapOn: "Record unload"
+- assertVisible: "Pick the station and fill in the weights."
+- tapOn: "Unloading station"
 - tapOn: "ARC Amager"
-- tapOn: "Net kg"
-- inputText: "1840"
-- tapOn: { text: "Record unload", rightOf: "Cancel" }
-- extendedWaitUntil: { visible: "End route", timeout: 30000 }
+- tapOn: "Net, empty"
+- tapOn: "1"
+- tapOn: "8"
+- tapOn: "4"
+- tapOn: "0"
+- tapOn: "Save weight"
+- tapOn: "Record 1840 kg"
+- extendedWaitUntil: { visible: "Unload recorded.", timeout: 30000 }
 
+- tapOn: "Route options"
 - tapOn: "End route"
 - assertVisible: "End this route?"
-- tapOn: { text: "End route", rightOf: "Not yet" }
-- extendedWaitUntil: { visible: "Completed", timeout: 30000 }
+- assertVisible: "The office stops seeing your position."
+# From the knob at its left to its other end.
+- swipe: { start: "12%, 93%", end: "95%, 93%", duration: 800 }
+- extendedWaitUntil: { visible: "Route ended", timeout: 30000 }
+# It says so from the press; the office reads the end once it is sent.
+- extendedWaitUntil: { notVisible: "The end is saved on this phone.*", timeout: 30000 }
 
-- tapOn: "Your routes"
-- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+# An ended route is no longer the driver's to open.
+- tapOn: "Done"
+- extendedWaitUntil: { visible: "No route yet", timeout: 30000 }
+- tapOn: "Your account"
 - tapOn: "Sign out"
+- assertVisible: "Sign out?"
+- tapOn: { text: "Sign out", rightOf: "Cancel" }
 - extendedWaitUntil: { visible: "Sign in to drive", timeout: 30000 }

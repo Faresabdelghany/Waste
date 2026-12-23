@@ -6,6 +6,11 @@ name: CI
 # "Expected" and the pull request unmergeable, so adopting required checks
 # moves this filter inside the jobs (a first job that decides, the others
 # `if:` on it).
+#
+# The repository is private, where GitHub's own runners are counted against a
+# monthly allowance, so these jobs run on the runner the repository variable
+# CI_RUNNER labels: a Linux VM of the owner's (.github/ci-runner/README.md).
+# With the variable deleted they run on GitHub's.
 on:
   push:
     branches: [main]
@@ -48,7 +53,7 @@ env:
 jobs:
   verify:
     name: Install, typecheck, lint, test, build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +95,7 @@ jobs:
 
   pilot-image:
     name: Build pilot image
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,8 +118,10 @@ jobs:
           load: true
           tags: waste-pilot:ci
           build-args: SOURCE_COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=pilot
-          cache-to: type=gha,scope=pilot,mode=max
+          # On GitHub's runners alone: the owner's VM (.github/ci-runner) builds in
+          # minutes, and uploads the layers for longer than the job may take.
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=pilot' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=pilot,mode=max' || '' }}
 
       # Against a database nobody answers on: the API answers /readyz 503
       # (@waste/db/probe) and /healthz 200 naming this commit, the worker
@@ -163,7 +170,7 @@ jobs:
 
   e2e:
     name: End-to-end (web, Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,7 +210,7 @@ jobs:
 
   e2e-api:
     name: End-to-end (web → API → database, Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # The pull-request budget is wall time (#131): a run is meant to finish
     # inside verify's, and a broken one is stopped by Playwright's eleven-minute
     # globalTimeout (playwright.api.config.ts) with the report still written;
@@ -231,7 +238,7 @@ jobs:
       # The deterministic fake routing provider (@waste/routing/select), named
       # rather than left to the default: the generation scenario
       # (apps/web/e2e-api/map-routes.spec.ts) asserts the legs it measured,
-      # and no OpenRouteService credential exists on the public repository.
+      # and no OpenRouteService credential exists on the repository.
       ROUTING_PROVIDER: fake
       # The fake address register (apps/api/src/address-register/select.ts),
       # named, since unset is no register at all and the picker scenario in

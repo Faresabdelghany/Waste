@@ -1,15 +1,7 @@
 // A route's and a stop's statuses and the reasons a stop is missed, as a
 // person reads them: the one labels module the office's pages and the Driver
 // App's screens both read.
-import type { DriverPickupReason, PickupStatus, RouteStatus } from "@waste/domain/execution/vocabulary"
-
-export const ROUTE_STATUS_LABELS: Readonly<Record<RouteStatus, string>> = {
-  planned: "Planned",
-  ready: "Ready",
-  active: "Active",
-  completed: "Completed",
-  cancelled: "Cancelled",
-}
+import type { DriverPickupReason, PickupStatus } from "@waste/domain/execution/vocabulary"
 
 export const PICKUP_STATUS_LABELS: Readonly<Record<PickupStatus, string>> = {
   planned: "To do",

@@ -48,6 +48,7 @@
 // does when applied is #104 §3's table and the domain's `decide`.
 import { BATCH_MAX, EACH_COMMAND_ONCE, PROBLEM_WITH_A_REJECTION, WIRE_OUTCOMES } from "@waste/domain/execution/command-batches"
 import { FIX_BOUNDS, FIXES_IN_ORDER, POSITION_RULES } from "@waste/domain/execution/positions"
+import { ADDED_PROOF_KINDS } from "@waste/domain/execution/vocabulary"
 import { weightsAddUp, weightsPaired } from "@waste/domain/execution/unloads"
 import { eachOnce } from "@waste/domain/requests"
 import * as z from "zod"
@@ -58,7 +59,7 @@ import { ContainerIdentifier } from "./containers"
 import { IsoDateTime } from "./dates"
 import { CommandOutcome, DriverCommandKind, DriverPickupReason, FillLevel, IdentificationMethod, ObjectKey } from "./execution"
 import { Driver, Vehicle } from "./fleet"
-import { FlatPoint } from "./geojson"
+import { FlatPoint, LineString } from "./geojson"
 import { Id } from "./ids"
 import { Pickup } from "./pickups"
 import { UnloadingStation } from "./places"
@@ -295,6 +296,17 @@ export const DriverMe = z.object({
 })
 export type DriverMe = z.infer<typeof DriverMe>
 
+/** How large a container is, as its Container Type says it. */
+export const ContainerSize = z.object({ name: Label, volumeLitres: PositiveInt.nullable() })
+export type ContainerSize = z.infer<typeof ContainerSize>
+
+/** The proofs a driver adds to a stop beside its outcome (@waste/domain/execution/vocabulary): what the Driver App's Add shows again. */
+export const DriverRecordedKind = z.enum(ADDED_PROOF_KINDS)
+
+/** One proof added to a stop: its kind and what was measured. A note's words and a photo's object stay with the office's read. */
+export const DriverRecorded = z.object({ id: Id, kind: DriverRecordedKind, weightKg: PositiveInt.nullable(), volumeLitres: PositiveInt.nullable() })
+export type DriverRecorded = z.infer<typeof DriverRecorded>
+
 /**
  * A pickup as the driver's route read answers it (#104 §5): the `Pickup`
  * with its place joined — the `address` and `location` of the property or
@@ -322,8 +334,31 @@ export const DriverPickup = Pickup.extend({
   containerConfirmedAt: IsoDateTime.nullable().default(null),
   /** The tank the stop's container stands for on the route's day (M11 of #293): what it is, what it holds and where it lets its water out, so the driver knows what to pump; null for any other container. Absent from an answer before it, read as null. */
   tank: z.object({ kind: TankKind, volumeLitres: PositiveInt, outlet: TankOutlet }).nullable().default(null),
+  /** The container's size: its type's name, and what it holds where somebody recorded it. Null on a stop with no container, and absent from an answer before it, read as null. */
+  containerSize: ContainerSize.nullable().default(null),
+  /** The size of a swap's replacement; null for any other service, and absent from an answer before it, read as null. */
+  replacementContainerSize: ContainerSize.nullable().default(null),
+  /** What is broken, on a repair booked for a ticket: that ticket's description, in its opener's words; null on any other stop. Absent from an answer before it, read as null. */
+  fault: Paragraph.nullable().default(null),
+  /** What was recorded at the stop beside its outcome, oldest first. A driver's own carries its command's id, so a device that still holds the command counts it once. Absent from an answer before it, read as none. */
+  recorded: z.array(DriverRecorded).default([]),
 })
 export type DriverPickup = z.infer<typeof DriverPickup>
+
+/** `GET /driver/routes/:id/path`: the road of the route's active Plan, a leg at a time in driving order. */
+export const DriverRoutePath = z.object({
+  /** The active Plan the road is of; null for a route with none. A device keeps the answer until the route names another. */
+  planId: Id.nullable(),
+  /** Empty for a Plan not measured yet. */
+  legs: z.array(
+    z.object({
+      path: LineString,
+      /** The stop or the unload visit the leg leads to — a visit named by the stop it follows, as `activePlan.unloads` names it — or `home`, the way to the station and the depot after the last stop. Null where the Plan's legs no longer fit its stops. */
+      to: z.discriminatedUnion("kind", [z.object({ kind: z.literal("pickup"), pickupId: Id }), z.object({ kind: z.literal("unload"), afterPickupId: Id.nullable() }), z.object({ kind: z.literal("home") })]).nullable(),
+    }),
+  ),
+})
+export type DriverRoutePath = z.infer<typeof DriverRoutePath>
 
 /** `GET /driver/routes/:id/identify?code=`: a code read off a bin (O19 of #290). */
 export const DriverIdentifyQuery = z.object({ code: Label })

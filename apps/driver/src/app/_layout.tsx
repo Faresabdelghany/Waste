@@ -12,26 +12,23 @@ import "../device/position-task"
 
 import { useEffect } from "react"
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from "expo-router"
-import { StatusBar } from "expo-status-bar"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { thisPhone } from "../phone"
 import { PhoneProvider, useSessionState } from "../providers/phone-provider"
-import { DARK, LIGHT, useTheme } from "../ui/theme"
+import { useTheme } from "../ui/theme"
 
 void SplashScreen.preventAutoHideAsync()
 
 export default function RootLayout() {
   const theme = useTheme()
   const base = theme.dark ? DarkTheme : DefaultTheme
-  const colours = theme.dark ? DARK : LIGHT
   return (
     <SafeAreaProvider>
-      <ThemeProvider value={{ ...base, colors: { ...base.colors, background: colours.background, card: colours.card, text: colours.foreground, border: colours.border, primary: colours.primary } }}>
+      <ThemeProvider value={{ ...base, colors: { ...base.colors, background: theme.ground, card: theme.surface, text: theme.ink, border: theme.line, primary: theme.accentText } }}>
         <PhoneProvider phone={thisPhone()}>
           <Screens />
         </PhoneProvider>
-        <StatusBar style="auto" />
       </ThemeProvider>
     </SafeAreaProvider>
   )
@@ -46,7 +43,7 @@ function Screens() {
   if (!opened) return null
   const signedIn = session !== null
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.ground } }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
         <Stack.Screen name="routes/[id]" />

@@ -108,6 +108,13 @@ describe("a tap's lookup", () => {
     assert.deepEqual(settled.calls, [])
   })
 
+  test("says the position is refused only where the phone will not ask again", async () => {
+    const refused = (options: Parameters<typeof phone>[0]) => phone(options).geolocation.refused()
+    assert.equal(await refused({ granted: false, canAskAgain: false }), true)
+    assert.equal(await refused({ granted: false }), false)
+    assert.equal(await refused({ canAskAgain: false }), false)
+  })
+
   test("answers a phone that fails as no position rather than throwing", async () => {
     const device = phone()
     device.state.currentFails = "Location services are off"
