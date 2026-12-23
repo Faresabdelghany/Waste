@@ -20,10 +20,13 @@ import { baseURL, browserUse, ci, managedServer, reporters } from "./playwright.
 // to answer.
 //
 // Data. One disposable database per run, the seeded Kystbyen tenant shared by
-// every spec, records uniquely named and never cleaned up. So the suite is
-// serial: one worker, no parallelism inside a file, and a `setup` project
-// that signs in once through /login and hands every other project its
-// storage state (e2e-api/auth.setup.ts says what is and is not captured).
+// every spec, records uniquely named. So the suite is serial: one worker, no
+// parallelism inside a file, and a `setup` project that signs in once
+// through /login and hands every other project its storage state
+// (e2e-api/auth.setup.ts says what is and is not captured). Locally the
+// tenant is the developer's demo one, so the setup's `teardown` project
+// archives the route schemes the run made once every spec is done
+// (e2e-api/tenant.teardown.ts, #702); the other records stay, uniquely named.
 //
 // The variables arrive through turbo's strict env mode because turbo.json
 // declares them on `test:e2e:api`; e2e-api/env.ts reads them.
@@ -46,17 +49,22 @@ export default defineConfig({
   // or the global bound end the run with the report still written. The
   // global bound sits well inside the job's timeout-minutes (ci.yml), so it
   // is Playwright that stops a runaway suite and the artifacts still upload;
-  // a job that times out is cancelled and uploads nothing.
+  // a job that times out is cancelled and uploads nothing. Twenty-six
+  // minutes since the suite itself ran about twenty (the sign-in, route-stop
+  // and live-reading scenarios); the job's thirty-five leave the pulls, the
+  // build and the readiness wait their three.
   retries: ci ? 2 : 0,
   maxFailures: ci ? 10 : 0,
-  globalTimeout: ci ? 22 * 60_000 : 0,
+  globalTimeout: ci ? 26 * 60_000 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: reporters("playwright-report-api"),
   outputDir: "test-results-api",
   use: browserUse,
   projects: [
-    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    { name: "setup", testMatch: /.*\.setup\.ts/, teardown: "teardown" },
+    // After every project depending on the setup: the suite's route schemes put away (#702).
+    { name: "teardown", testMatch: /.*\.teardown\.ts/, use: { browserName: "chromium", storageState: ADMIN_STORAGE_STATE } },
     {
       name: "chromium",
       use: { browserName: "chromium", storageState: ADMIN_STORAGE_STATE },

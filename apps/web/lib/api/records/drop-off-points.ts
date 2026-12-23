@@ -17,6 +17,7 @@
 // a day gone by is refused.
 import type { DropOffPoint } from "@waste/contracts/drop-off-points"
 import type { OpeningException, WeeklyWindow } from "@waste/domain/resources/drop-off-points"
+import { DROP_OFF_POINT_LIFECYCLE } from "@waste/domain/resources/lifecycles"
 import { DROP_OFF_POINT_KINDS, DROP_OFF_POINT_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
@@ -26,7 +27,7 @@ import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 
 import { create, get, listAll, patch, put } from "../client"
 import { patchOf, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
-import { hasPrefix, isLocalRefusal, statusLabel, typed, typedFlag, type LocalRefusal } from "@/lib/records/fields"
+import { isLocalRefusal, ofKind, statusLabel, typed, typedFlag, type LocalRefusal } from "@/lib/records/fields"
 import { projectTimezoneOf, todayIn } from "./clock"
 import {
   coordinatesFact,
@@ -37,6 +38,7 @@ import {
   pointOf,
   projectMoved,
   projectServerIdOf,
+  namesOf,
   referenced,
   refusal,
   requiredText,
@@ -46,6 +48,8 @@ import {
 } from "./places"
 
 const PREFIX = "drop-off"
+/** The kind the drop-off point form (resources.drop-off-points) gives a row it makes. */
+const DROP_OFF_RECORD_KIND = "Drop-off Point"
 export const DROP_OFF_FRACTIONS_KEY = "acceptedFractionIds"
 export const DROP_OFF_HOURS_KEY = "weeklyHours"
 export const DROP_OFF_EXCEPTIONS_KEY = "openingExceptions"
@@ -87,8 +91,10 @@ type DropOffWrite = { point?: object; wasteFractionIds?: string[]; hours?: Weekl
 export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOffWrite> = {
   prefix: PREFIX,
   auditTable: "drop_off_point",
-  owns: hasPrefix(PREFIX),
+  // A row read is its prefix; one the form made this session is its kind, whatever id the workspace minted it under.
+  owns: ofKind(PREFIX, [DROP_OFF_RECORD_KIND]),
   statuses: DROP_OFF_POINT_STATUSES,
+  lifecycle: DROP_OFF_POINT_LIFECYCLE,
   list: (client) => listAll<DropOffPoint>(client, "/drop-off-points"),
   toRecord: (point, context) => {
     const project = referenced(context, "project", point.projectId)
@@ -103,7 +109,8 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
       Opening: opening === "" ? "No hours yet" : opening,
     }
     if (point.closedOnHolidays) facts.Holidays = "Closed on the project's holidays"
-    if (fractions.length > 0) facts.Takes = fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ")
+    const takes = namesOf(fractions)
+    if (takes !== undefined) facts.Takes = takes
     if (point.exceptions.length > 0) facts.Exceptions = String(point.exceptions.length)
     if (point.publicNote !== null) facts["Public note"] = point.publicNote
     if (project.name !== undefined) facts.Project = project.name
@@ -115,7 +122,7 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
       description: point.notes ?? "",
       facts,
       projectIds: [project.webId],
-      recordKind: "Drop-off Point",
+      recordKind: DROP_OFF_RECORD_KIND,
       submittedValues: {
         projectId: project.webId,
         kind: point.kind,

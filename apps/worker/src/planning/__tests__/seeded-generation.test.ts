@@ -138,7 +138,7 @@ describe("the Pilot's first generation over the seeded tenant", { skip }, () => 
         pickups.filter((row) => row.routeId === each.id).map((row) => [row.position, row.containerId, row.propertyId, row.wasteFractionId]),
         [
           [1, registry.containers["asset-seed-91008"], registry.properties["property-seed-108"], registry.wasteFractions.residual],
-          [2, registry.containers["asset-seed-91010"], registry.properties["property-seed-110"], registry.wasteFractions.paper],
+          [2, registry.containers["asset-seed-91010"], registry.properties["property-seed-110"], registry.wasteFractions.cardboard],
           [3, registry.containers["asset-seed-91011"], registry.properties["property-seed-111"], registry.wasteFractions.cardboard],
         ],
       )

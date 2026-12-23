@@ -8,7 +8,9 @@
 // `move` in `@waste/db/commands/stock-ledger`, which a work order's completion
 // runs too; a route finds the container under the caller's scope (its 404),
 // validates the body, and answers what `move` appended, or the problem its
-// refusal names.
+// refusal names. A return or a decommission from service asks generation to
+// run again over the planned routes from the placement's end, as a move to
+// another subscription does (service-ends.ts `rerunFrom`), best effort.
 //
 // The reads: `GET /containers/:id/movements` is one container's ledger and
 // `GET /stock-movements` the ledger across containers, both oldest first — a
@@ -36,6 +38,7 @@ import { describeProblem } from "../problem"
 import { scoped } from "../scoped"
 import { containerScope, noSuchContainer } from "./container-writes"
 import { requireWarehouse } from "./references"
+import { rerunFrom } from "./service-ends"
 
 const MODULE = "resources.containers"
 const INVENTORY = "resources.inventory"
@@ -57,7 +60,7 @@ const commandProblems = {
 }
 
 export function lifecycleRoutes(deps: RouteDeps) {
-  const { now } = deps
+  const { now, jobs } = deps
   return routes(deps)
     .post(
       "/containers/:id/receive",
@@ -93,7 +96,7 @@ export function lifecycleRoutes(deps: RouteDeps) {
         operationId: "returnContainer",
         summary: "Take a container out of service into stock",
         description:
-          "Ends the container's placement in force on `validTo` — the first day it no longer serves, held inside the subscription's period (400 naming the bound) — and appends the return in the same transaction: from that placement into a warehouse of its project, or into maintenance at one when `toKind` says so. Either both change or neither. The placement is the Registry's, the container's latest to begin before `validTo`, whichever the issue named (#291): after a subscription's change it is the replacement's; one that already ended on or before `validTo` — a terminated agreement's, whose bin stayed until collected, or an import's — ends nothing more, and the return records it. A container that is not in service is refused (409), and so is a warehouse that is closed or a draft (409 naming the status), and a container placed again from a later day, a change planned for then, whose placement would stand after the bin had left (409 naming the day). `occurredAt` and `reference` are the movement's, the instant at most five minutes ahead of the request's clock; `reason` says why it came back.",
+          "Ends the container's placement in force on `validTo` — the first day it no longer serves, held inside the subscription's period (400 naming the bound) — and appends the return in the same transaction: from that placement into a warehouse of its project, or into maintenance at one when `toKind` says so. Either both change or neither. The placement is the Registry's, the container's latest to begin before `validTo`, whichever the issue named (#291): after a subscription's change it is the replacement's; one that already ended on or before `validTo` — a terminated agreement's, whose bin stayed until collected, or an import's — ends nothing more, and the return records it. A container that is not in service is refused (409), and so is a warehouse that is closed or a draft (409 naming the status), and a container placed again from a later day, a change planned for then, whose placement would stand after the bin had left (409 naming the day). `occurredAt` and `reference` are the movement's, the instant at most five minutes ahead of the request's clock; `reason` says why it came back. Generation's planned routes from `validTo` are run again where the caller may ask a run (`edit` on `route-studio.schemes`), best effort, so the stops follow the bin.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -112,7 +115,10 @@ export function lifecycleRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const subject = await findContainerRef(tx, principal, id)
         if (subject === undefined) throw noSuchContainer(id)
-        return c.json(await move(tx, actorOf(principal), subject, { kind: "return", to: { kind: toKind, warehouseId }, validTo, ...says, at: now() }), 201)
+        const returned = await move(tx, actorOf(principal), subject, { kind: "return", to: { kind: toKind, warehouseId }, validTo, ...says, at: now() })
+        // The bin left its place: the planned routes from the day are run again, as a move's are (service-ends.ts).
+        await rerunFrom(tx, principal, jobs, { companyId: principal.companyId, projectId: subject.projectId }, [subject.id], validTo, now)
+        return c.json(returned, 201)
       },
     )
     .post(
@@ -149,7 +155,7 @@ export function lifecycleRoutes(deps: RouteDeps) {
         operationId: "decommissionContainer",
         summary: "Scrap a container",
         description:
-          "Appends the decommission: from wherever the container stands to scrap, with its reason, one of the company's active Decommission Reasons (`decommissionReasonId`; 400 for one that is not the company's, 409 for a retired one, judged after the container's own state), and a note beside it if `reason` says more. In service, `validTo` is required (400) and ends the container's placement in force in the same transaction, as a return does — one that already ended on or before it ends nothing more, and one placed again from a later day is refused (409 naming the day); out of service, `validTo` is refused (400), since there is no placement to end. A container with no stock record (409) or already retired (409) is refused. A retired container never comes back through `receive`; a wrong decommission is corrected through `adjust`.",
+          "Appends the decommission: from wherever the container stands to scrap, with its reason, one of the company's active Decommission Reasons (`decommissionReasonId`; 400 for one that is not the company's, 409 for a retired one, judged after the container's own state), and a note beside it if `reason` says more. In service, `validTo` is required (400) and ends the container's placement in force in the same transaction, as a return does — one that already ended on or before it ends nothing more, and one placed again from a later day is refused (409 naming the day); out of service, `validTo` is refused (400), since there is no placement to end. A container with no stock record (409) or already retired (409) is refused. A retired container never comes back through `receive`; a wrong decommission is corrected through `adjust`. Generation's planned routes from `validTo`, for a container in service, are run again where the caller may ask a run (`edit` on `route-studio.schemes`), best effort, so the stops follow the bin.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -168,7 +174,9 @@ export function lifecycleRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const subject = await findContainerRef(tx, principal, id)
         if (subject === undefined) throw noSuchContainer(id)
-        return c.json(await move(tx, actorOf(principal), subject, { kind: "decommission", decommissionReasonId, ...(validTo === undefined ? {} : { validTo }), ...says, at: now() }), 201)
+        const retired = await move(tx, actorOf(principal), subject, { kind: "decommission", decommissionReasonId, ...(validTo === undefined ? {} : { validTo }), ...says, at: now() })
+        if (validTo !== undefined) await rerunFrom(tx, principal, jobs, { companyId: principal.companyId, projectId: subject.projectId }, [subject.id], validTo, now)
+        return c.json(retired, 201)
       },
     )
     .post(

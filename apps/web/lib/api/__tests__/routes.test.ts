@@ -26,10 +26,11 @@ import { driverAdapter, vehicleAdapter } from "../records/fleet"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { depotAdapter, unloadingStationAdapter } from "../records/places"
-import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
+import { ADD_STOP, addedStopBody, ASSIGN_ROUTE, assignDriverOptions, assignTrailerOptions, assignVehicleOptions, CANCEL_ROUTE, applyBalance, balanceMoveLine, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, licensedDriverOptions, MADE_BY_THE_OFFICE, OPTIMISE_ROUTE, optimiseFallbackSays, planLine, RELEASE_HOLD, REORDER_ROUTE, MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE, RESCHEDULE_ROUTE, ROUTES_WINDOW_DAYS, routeAdapter, routeCommandLog, routeDetail, routePlans, routesModule, routesWindowFrom } from "../records/routes"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { commandRecord, keptRefusal, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_UNKNOWN } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
@@ -39,12 +40,12 @@ const at = (lng: number, lat: number) => ({ type: "Point" as const, coordinates:
 const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7005-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: at(12.5958, 55.7091), ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
-const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id] }
-const compartment = { position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds: [residual.id] }
-const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment] }
+const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id], projectIds: [] }
+const compartment = { position: 1, name: null, capacityKg: null, volumeLitres: null, wasteFractionIds: [residual.id], wasteFractionNames: [residual.name] }
+const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", vehicleTypeName: "Rear loader", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: nordhavn.id, homeDepotName: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [compartment] }
 const wh31: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000002", registration: "CN 42 031", callsign: "WH-31" }
 const trailer: Vehicle = { ...wh24, id: "01a0d2a4-a280-7013-8000-000000000005", registration: "TR 12 012", callsign: "WH-T12", kind: "trailer", requiredLicenceClass: "ce", fuel: null, compartments: [] }
-const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
+const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, homeDepotName: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
 const freja: Driver = { ...mads, id: "01a0d2a4-a280-7014-8000-000000000002", name: "Freja Nielsen" }
 
 const schemeId = "01a0d2a4-a280-7016-8000-000000000001"
@@ -80,7 +81,7 @@ const plan: ActivePlan = { id: "01a0d2a4-a280-7032-8000-000000000001", solver: "
 const NO_WORKLOAD: RouteWorkload = { stopSeconds: 0, expectedKg: null, unexpectedStops: 0, capacityKg: null, overCapacityKg: null }
 /** A route whose driver has no shift on record (O14 of #290). */
 const NO_SHIFT: RouteShift = { shift: null, startsAt: null, workSeconds: null, overShiftSeconds: null }
-const detailOf = (route: Route, over: Partial<RouteDetail> = {}): RouteDetail => ({ ...route, pickups: [], activePlan: null, workload: NO_WORKLOAD, shift: NO_SHIFT, session: null, sessions: [], unloads: [], ...over })
+const detailOf = (route: Route, over: Partial<RouteDetail> = {}): RouteDetail => ({ ...route, depotName: null, unloadingStationName: null, projectName: null, planningAreaName: null, pickups: [], activePlan: null, workload: NO_WORKLOAD, shift: NO_SHIFT, session: null, sessions: [], unloads: [], ...over })
 
 // What the store has loaded when the routes load: the organisation, the places, the fleet.
 const noResolve: MappingContext = { resolve: NOTHING_RESOLVED, now: NOW }
@@ -153,7 +154,6 @@ describe("a route", () => {
     assert.deepEqual(record.projectIds, [projectRecord.id])
     assert.deepEqual(record.facts, {
       Project: "Copenhagen Central",
-      "Route scheme": `scheme-${schemeId}`,
       "Service date": "2026-10-01",
       "Operating date": "2026-10-01",
       "Planned start": "06:30",
@@ -179,21 +179,53 @@ describe("a route", () => {
       depotId: depotRecord.id,
       unloadingStationId: stationRecord.id,
       status: "planned",
+      openStops: "3",
       cancelReasonCode: "",
       heldAt: "",
     })
   })
 
-  test("names its references by id chip until their modules load, and its scheme by the scheme's web id", () => {
+  test("names its references by — where nothing is read, keeps their ids for the wire, and its scheme by the scheme's web id", () => {
     const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
-    assert.equal(record.facts.Vehicle, `vehicle-${wh24.id}`)
-    assert.equal(record.facts.Driver, `driver-${mads.id}`)
+    assert.equal(record.facts.Vehicle, NAME_UNKNOWN)
+    assert.equal(record.facts.Driver, NAME_UNKNOWN)
+    assert.equal(record.owner, NAME_UNKNOWN)
     assert.equal(record.submittedValues?.vehicleId, `vehicle-${wh24.id}`)
     assert.equal(record.submittedValues?.driverId, `driver-${mads.id}`)
     assert.equal(record.submittedValues?.depotId, `depot-${nordhavn.id}`)
     assert.equal(record.submittedValues?.unloadingStationId, `station-${arc.id}`)
     assert.equal(record.submittedValues?.schemeId, `scheme-${schemeId}`, "the web id #177's adapter gives the scheme, so a link lands once the schemes load")
     assert.deepEqual(record.projectIds, [`project-${copenhagen.id}`])
+  })
+
+  test("names no project a role cannot read, never its id: a Service Provider reads its routes but not the company's projects", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined)
+    assert.equal(record.context, "")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the project's web id still files the route")
+  })
+
+  test("files a route under the project and planning area its read names, where the store holds neither: a Service Provider's Routes table", () => {
+    const read = { ...planned, depotName: null, unloadingStationName: null, projectName: "Copenhagen Central", planningAreaName: "Indre By" }
+    const record = recordFrom(routeAdapter, read, context(NOTHING_RESOLVED))
+    assert.deepEqual([record.facts.Project, record.facts.Area, record.context], ["Copenhagen Central", "Indre By", "Copenhagen Central · Indre By"])
+    assert.equal(record.facts["Route scheme"], undefined, "the scheme it still cannot name")
+    // A command's answer carries no names: the row it replaces keeps saying them.
+    const answered = recordFrom(routeAdapter, planned, { ...context(NOTHING_RESOLVED), replacing: record })
+    assert.deepEqual([answered.facts.Project, answered.facts.Area], ["Copenhagen Central", "Indre By"])
+    // An ad-hoc route names no area.
+    const adHoc = { ...read, planningAreaName: null }
+    const bare = recordFrom(routeAdapter, adHoc, context(NOTHING_RESOLVED))
+    assert.deepEqual([bare.facts.Project, bare.facts.Area], ["Copenhagen Central", undefined])
+  })
+
+  test("says no project and no scheme it cannot name, as a Service Provider's account, which reads neither, sees it", () => {
+    const record = recordFrom(routeAdapter, planned, context(NOTHING_RESOLVED))
+    assert.equal(record.facts.Project, undefined, "the Routes table's Project column shows no id chip")
+    assert.equal(record.facts["Route scheme"], undefined)
+    assert.equal(record.context, "", "the route page's subtitle starts at its description")
+    assert.equal(record.description, "Generated from its route scheme for 2026-10-01.")
+    assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the reference itself still travels back as its id")
   })
 
   test("once the schemes are loaded, names its scheme and files itself under the scheme's planning area", () => {
@@ -343,17 +375,17 @@ describe("the route's commands", () => {
   const cancel = routeAdapter.commands?.[CANCEL_ROUTE]
   const reorder = routeAdapter.commands?.[REORDER_ROUTE]
 
-  test("each names the modules whose rows it changes too (`touches`): the Live board reads the routes' rows, a cancel closes the route's open stops, and a reorder moves each stop's sequence (#219)", () => {
-    for (const name of [ASSIGN_ROUTE, DISPATCH_ROUTE, RESCHEDULE_ROUTE]) assert.deepEqual(routeAdapter.commands?.[name]?.touches, ["route-studio.live"], name)
-    assert.deepEqual(cancel?.touches, ["route-studio.pickups", "route-studio.live", "operate.bulky-bookings"], "a cancel's skipped stops book their bulky bookings again")
-    assert.deepEqual(routeAdapter.commands?.[REORDER_ROUTE]?.touches, ["route-studio.pickups", "route-studio.live"])
-    assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.touches, ["route-studio.pickups", "route-studio.live", "operate.bulky-bookings"], "an added stop is a new row of the stops, moves the route's progress, and routes a bulky booking")
+  test("each names the modules whose rows it changes too (`touches`): a cancel closes the route's open stops, and a reorder moves each stop's sequence (#219); an assign, a dispatch or a reschedule changes the route alone", () => {
+    for (const name of [ASSIGN_ROUTE, DISPATCH_ROUTE, RESCHEDULE_ROUTE]) assert.equal(routeAdapter.commands?.[name]?.touches, undefined, name)
+    assert.deepEqual(cancel?.touches, ["route-studio.pickups", "operate.bulky-bookings"], "a cancel's skipped stops book their bulky bookings again")
+    assert.deepEqual(routeAdapter.commands?.[REORDER_ROUTE]?.touches, ["route-studio.pickups"])
+    assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.touches, ["route-studio.pickups", "operate.bulky-bookings"], "an added stop is a new row of the stops, moves the route's progress, and routes a bulky booking")
   })
 
   test("a move, a split and a merge send the stops and the other route by server id, and read the routes, the stops, the board and the bookings again (O23 of #290)", () => {
     const stop = "01a0d2a4-a280-7033-8000-000000000001"
     const other = "01a0d2a4-a280-7030-8000-000000000002"
-    for (const name of [MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE]) assert.deepEqual(routeAdapter.commands?.[name]?.touches, ["route-studio.routes", "route-studio.pickups", "route-studio.live", "operate.bulky-bookings"], name)
+    for (const name of [MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE]) assert.deepEqual(routeAdapter.commands?.[name]?.touches, ["route-studio.routes", "route-studio.pickups", "operate.bulky-bookings"], name)
     const move = routeAdapter.commands?.[MOVE_STOPS]?.toBody?.({ pickupIds: [`pickup-${stop}`], toRouteId: `route-${other}` }, record, context())
     assert.deepEqual(move, { pickupIds: [stop], toRouteId: other })
     assert.ok(RouteMoveStops.safeParse(move).success)
@@ -398,6 +430,17 @@ describe("the route's commands", () => {
     assert.deepEqual(answering, { containerId: bin, ticketId })
     assert.ok(PickupAdd.safeParse(answering).success)
     assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: "ticket-T-1" }, context()), { path: "ticketId", message: "Pick a ticket the API holds" })
+  })
+
+  test("add a stop names a ticket made this session by its server id, the ticket held under the id the workspace minted for it", () => {
+    const bin = "01a0d2a4-a280-7015-8000-000000000009"
+    const ticketId = "01a0d2a4-a280-7040-8000-000000000002"
+    const minted: BusinessRecord = { id: "tickets-ticket-1797508092020", name: "Broken lid", context: "", status: "Open", owner: "", value: "", updated: "Now", description: "", facts: {}, recordKind: "Ticket" } as BusinessRecord
+    const withTicket: ServerRecordsState = new Map([...state, ["operate.tickets", loaded({ records: [minted], serverIds: new Map([[minted.id, ticketId]]) }, 1)]])
+    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: minted.id }, context(resolverOver(withTicket))), { containerId: bin, ticketId })
+    const notATicket: BusinessRecord = { ...minted, id: "routes-route-1797508092020", recordKind: "Route" }
+    const withRoute: ServerRecordsState = new Map([...state, ["route-studio.routes", loaded({ records: [notATicket], serverIds: new Map([[notATicket.id, ticketId]]) }, 1)]])
+    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: notATicket.id }, context(resolverOver(withRoute))), { path: "ticketId", message: "Pick a ticket the API holds" }, "a row of another kind is still refused")
   })
 
   test("add a stop is refused here without what it collects, or with a row the API does not hold", () => {
@@ -464,6 +507,115 @@ describe("the route's commands", () => {
     assert.equal(outcome.record.facts.Driver, "Freja Nielsen")
   })
 
+  test("an assign answered while the store cannot name the scheme keeps the scheme the row named, its line and its planning area (#723)", async () => {
+    const schemeRecord: BusinessRecord = { ...projectRecord, id: `scheme-${schemeId}`, name: "RS-Central · Week A", recordKind: "Route Scheme", facts: { "Planning area": "Indre By Operations" } }
+    const withSchemes: ServerRecordsState = new Map([...state, ["route-studio.schemes", loaded({ records: [schemeRecord], serverIds: new Map([[schemeRecord.id, schemeId]]) }, 1)]])
+    const named = recordFrom(routeAdapter, planned, context(resolverOver(withSchemes)))
+    const held = loaded({ records: [named], serverIds: new Map([[named.id, planned.id]]) }, 1)
+    const { fetch } = scripted([() => json(detailOf({ ...planned, planned: { ...planned.planned, driverId: freja.id } }))])
+    // The schemes are not in the store as the answer lands: the row's own naming stands rather than "its route scheme".
+    const outcome = await commandRecord(clientOver(fetch), routesModule, held, named, ASSIGN_ROUTE, { driverId: frejaRecord.id }, options)
+    assert.equal(outcome.kind, "done")
+    if (outcome.kind !== "done") return
+    assert.equal(outcome.record.facts.Driver, "Freja Nielsen")
+    assert.equal(outcome.record.facts["Route scheme"], "RS-Central · Week A")
+    assert.equal(outcome.record.facts.Area, "Indre By Operations")
+    assert.equal(outcome.record.context, "Copenhagen Central · Indre By Operations")
+    assert.equal(outcome.record.description, "Generated from RS-Central · Week A for 2026-10-01.")
+    // A row that named another scheme, or none, lends nothing.
+    const elsewhere = recordFrom(routeAdapter, { ...planned, routeSchemeId: "01a0d2a4-a280-7016-8000-000000000009" }, { ...context(), replacing: named })
+    assert.equal(elsewhere.facts["Route scheme"], undefined)
+    assert.equal(recordFrom(routeAdapter, planned, context()).description, "Generated from its route scheme for 2026-10-01.", "a module's read names only what the store holds")
+  })
+
+  test("Assign lists a vehicle with no compartment for a fraction the open stops collect disabled, saying why, and keeps the route's own vehicle pickable (#723)", () => {
+    const glass = "01a0d2a4-a280-7005-8000-000000000002"
+    const glassOnly = recordFrom(vehicleAdapter, { ...wh31, id: "01a0d2a4-a280-7013-8000-000000000003", callsign: "WH-40", registration: "CN 42 040", compartments: [{ ...compartment, wasteFractionIds: [glass], wasteFractionNames: ["Glass"] }] }, { ...noResolve, resolve: resolverOver(organisationState()) })
+    const anything = recordFrom(vehicleAdapter, { ...wh31, id: "01a0d2a4-a280-7013-8000-000000000004", callsign: "WH-41", registration: "CN 42 041", compartments: [{ ...compartment, wasteFractionIds: [], wasteFractionNames: [] }] }, { ...noResolve, resolve: resolverOver(organisationState()) })
+    const vehicles = [wh24Record, wh31Record, glassOnly, anything]
+    const options = vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · Active` }))
+    const stop = { service: "empty" as const, status: "planned" as const, wasteFractionId: residual.id, wasteFractionName: "Residual" }
+    const offered = assignVehicleOptions(options, vehicles, [stop, { ...stop, service: "deliver" as const, wasteFractionId: glass, wasteFractionName: "Glass" }])
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [options[0].label, false],
+        [options[1].label, false],
+        [`${options[2].label} — WH-40 has no compartment for Residual`, true],
+        [options[3].label, false],
+      ],
+      "a delivery loads nothing, and a vehicle whose compartments name no fraction carries any",
+    )
+    assert.equal(assignVehicleOptions(options, vehicles, [stop], glassOnly.id)[2].disabled, undefined, "the route's own vehicle stays pickable")
+    assert.deepEqual(assignVehicleOptions(options, vehicles, undefined), options, "nothing is judged until the stops are read")
+    assert.deepEqual(assignVehicleOptions(options, vehicles, [{ ...stop, status: "completed" as const }]), options, "a stop done is not the vehicle's to serve")
+  })
+
+  test("Assign marks a driver whose shift does not hold the route's planned day, saying how, and keeps them pickable (#769)", () => {
+    const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
+    const late = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000004", name: "Omar Farouk", shift: { from: "14:00", to: "22:00", breakMinutes: null, breakWindow: null } }, fleetContext)
+    const early = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000005", name: "Ahmed Hassan", shift: { from: "06:00", to: "14:00", breakMinutes: 30, breakWindow: null } }, fleetContext)
+    const short = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000006", name: "Sara Nabil", shift: { from: "08:00", to: "09:00", breakMinutes: null, breakWindow: null } }, fleetContext)
+    const drivers = [madsRecord, late, early, short]
+    const options = drivers.map((driver) => ({ value: driver.id, label: `${driver.name} · Active` }))
+    const route = { submittedValues: { plannedStartTime: "07:00" } }
+    // Its driver's 30 min break is in the measured 2 h 59 min, so the work is 2 h 29 min before any other driver's break.
+    const day = { shift: { from: "06:00", to: "14:00", breakMinutes: 30, breakWindow: null }, startsAt: "07:00", workSeconds: 2 * 3600 + 59 * 60, overShiftSeconds: 0 }
+    const offered = assignDriverOptions(options, drivers, route, day)
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [options[0].label, false],
+        [`${options[1].label} — shift 14:00–22:00, outside the route's 07:00–09:29`, false],
+        [options[2].label, false],
+        [`${options[3].label} — shift 08:00–09:00, starting 1 h 00 min into and ending 29 min before the end of the route's 07:00–09:29`, false],
+      ],
+      "no shift, or one that holds the day with its own break, is not marked; a mark never disables",
+    )
+    const unplanned = assignDriverOptions(options, drivers, { submittedValues: {} }, day)
+    assert.equal(unplanned[1].label, options[1].label, "without a planned start the route leaves at the driver's shift's start")
+    assert.deepEqual(assignDriverOptions(options, drivers, route, { ...day, workSeconds: null, overShiftSeconds: null }), options, "nothing is judged before a Plan is measured")
+    assert.deepEqual(assignDriverOptions(options, drivers, route, undefined), options, "nor before the route is read")
+  })
+
+  test("Assign lists a trailer the driver's licence does not cover behind the vehicle disabled, in the API's words, judged on the form's driver and vehicle (#756)", () => {
+    const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
+    const omar = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000003", name: "Omar Farouk", licenceClass: "c" }, fleetContext)
+    const light = recordFrom(vehicleAdapter, { ...trailer, id: "01a0d2a4-a280-7013-8000-000000000006", callsign: "WH-T13", registration: "TR 12 013", requiredLicenceClass: "b" }, fleetContext)
+    const fleet = { vehicles: [...vehicleRecords, light], drivers: [...driverRecords, omar] }
+    const options = [trailerRecord, light].map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · Active` }))
+    const route = { submittedValues: { operatingDate: "2026-10-01", vehicleId: wh24Record.id, driverId: madsRecord.id } }
+    assert.deepEqual(assignTrailerOptions(options, fleet, route, {}), options, "Mads holds CE, which covers WH-24 with either")
+    const offered = assignTrailerOptions(options, fleet, route, { driverId: omar.id })
+    assert.deepEqual(
+      offered.map((option) => [option.label, option.disabled === true]),
+      [
+        [`${options[0].label} — Omar Farouk needs a CE licence for WH-24 with WH-T12`, true],
+        [options[1].label, false],
+      ],
+      "the form's driver is judged: C covers WH-24 with a B trailer and not with a CE one",
+    )
+    assert.deepEqual(assignTrailerOptions(options, fleet, { submittedValues: { ...route.submittedValues, driverId: omar.id } }, {}), offered, "the route's own driver where the form names none")
+    assert.deepEqual(assignTrailerOptions(options, fleet, route, { driverId: "" }), options, "no driver, nothing to judge")
+  })
+
+  test("a driver the licence rule refuses for the route's vehicle on the operating date is listed, disabled with the API's sentence, in Assign and New route", () => {
+    const fleetContext = { ...noResolve, resolve: resolverOver(organisationState()) }
+    const jonas = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000004", name: "Jonas Lind", licenceClass: null }, fleetContext)
+    const lapsed = recordFrom(driverAdapter, { ...mads, id: "01a0d2a4-a280-7014-8000-000000000005", name: "Lars Møller", licenceExpiry: "2026-09-30" }, fleetContext)
+    const fleet = { vehicles: vehicleRecords, drivers: [...driverRecords, jonas, lapsed] }
+    const options = fleet.drivers.map((driver) => ({ value: driver.id, label: `${driver.name} · Active` }))
+    const route = { submittedValues: { operatingDate: "2026-10-01", vehicleId: wh24Record.id } }
+    const offered = licensedDriverOptions(options, fleet, route, {})
+    assert.deepEqual(
+      offered.filter((option) => option.disabled === true).map((option) => option.label),
+      ["Jonas Lind · Active — Jonas Lind holds no licence class on record", "Lars Møller · Active — Lars Møller's licence expires on 2026-09-30, before the operating date"],
+    )
+    assert.deepEqual(licensedDriverOptions(options, fleet, { submittedValues: { operatingDate: "2026-10-01" } }, {}), options, "no vehicle, nothing to judge: the API asks nothing")
+    assert.deepEqual(licensedDriverOptions(options, fleet, { submittedValues: {} }, { operatingDate: "2026-10-01", vehicleId: wh24Record.id }).filter((option) => option.disabled === true).length, 0, "no operating date on the route, none judged")
+    assert.deepEqual(assignDriverOptions(options, fleet.drivers, route, undefined, { vehicles: vehicleRecords, values: {} }), offered, "Assign judges the licence before any Plan is measured")
+  })
+
   test("dispatch posts no body, and the route is Ready", async () => {
     const { fetch, calls } = scripted([() => json(detailOf({ ...planned, status: "ready", dispatchedAt: "2026-10-01T04:10:00.000Z" }))])
     const outcome = await commandRecord(clientOver(fetch), routesModule, current, record, DISPATCH_ROUTE, undefined, options)
@@ -486,7 +638,7 @@ describe("the route's commands", () => {
     assert.equal(outcome.kind, "done")
     if (outcome.kind !== "done") return
     assert.ok(!isHeldRoute(outcome.record))
-    assert.deepEqual(routeAdapter.commands?.[RELEASE_HOLD]?.touches, ["route-studio.live"])
+    assert.equal(routeAdapter.commands?.[RELEASE_HOLD]?.touches, undefined)
   })
 
   test("the API's 409 on a dispatch without a planned driver comes back as its sentence, under the route's name", async () => {
@@ -640,6 +792,14 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
     assert.deepEqual([within.facts.Shift, within.facts["Shift check"]], ["07:00–15:00", "Within the shift: 1 h 00 min of work from 07:00"])
     const unmeasured = recordFrom(routeAdapter, detailOf(planned, { shift: { shift, startsAt: "07:00", workSeconds: null, overShiftSeconds: null } }), context())
     assert.deepEqual([unmeasured.facts.Shift, unmeasured.facts["Shift check"]], ["07:00–15:00 · 30 min break 11:00–12:30", undefined], "no verdict before a Plan is measured")
+    // Where the work lies against the shift (#769): before it, outside it, or on both sides of it.
+    const afternoon = { from: "14:00", to: "22:00", breakMinutes: null, breakWindow: null }
+    const before = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "07:00", workSeconds: 8_940, overShiftSeconds: 25_200 } }), context())
+    assert.equal(before.facts["Shift check"], "Outside the shift (14:00–22:00): 2 h 29 min of work from 07:00 to 09:29", "work ending before the shift is not over it")
+    const early = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "13:00", workSeconds: 7_200, overShiftSeconds: 3_600 } }), context())
+    assert.equal(early.facts["Shift check"], "Starts 1 h 00 min before the shift: 2 h 00 min of work from 13:00")
+    const both = recordFrom(routeAdapter, detailOf(planned, { activePlan: plan, shift: { shift: afternoon, startsAt: "13:00", workSeconds: 36_000, overShiftSeconds: 7_200 } }), context())
+    assert.equal(both.facts["Shift check"], "Starts 1 h 00 min before the shift and runs 1 h 00 min past its end: 10 h 00 min of work from 13:00")
     const none = recordFrom(routeAdapter, detailOf(planned), context())
     assert.deepEqual([none.facts.Shift, none.facts["Shift check"]], [undefined, undefined])
   })
@@ -680,7 +840,7 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
   test("optimise posts no body, then reads the route back for its active Plan, and touches what a new order touches", async () => {
     const optimise = routeAdapter.commands?.[OPTIMISE_ROUTE]
     assert.equal(optimise?.toBody, undefined)
-    assert.deepEqual(optimise?.touches, ["route-studio.pickups", "route-studio.live"])
+    assert.deepEqual(optimise?.touches, ["route-studio.pickups"])
     const answer: Plan & { fallback: null } = { id: "01a0d2a4-a280-7032-8000-000000000002", ...STAMPS, projectId: copenhagen.id, routeId: planned.id, solver: "optimiser", status: "calculating", trip: "full", distanceMetres: null, durationSeconds: null, deferredUntil: null, failureReason: null, provider: "fake", engineVersion: null, graphDate: null, fallback: null }
     const { fetch, calls } = scripted([() => json(answer, 202), () => json(detailOf(planned, { activePlan: plan }))])
     const outcome = await commandRecord(clientOver(fetch), routesModule, current, record, OPTIMISE_ROUTE, undefined, options)
@@ -694,6 +854,17 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
     assert.equal(outcome.kind, "done")
     if (outcome.kind !== "done") return
     assert.equal(outcome.record.facts.Distance, "18.4 km")
+    assert.equal(optimiseFallbackSays(outcome.record), undefined, "the optimiser took it: nothing to explain")
+  })
+
+  test("an Optimise the API answers with a baseline says the route was not optimised, and why", async () => {
+    const answer: Plan & { fallback: "no-depot" } = { id: "01a0d2a4-a280-7032-8000-000000000003", ...STAMPS, projectId: copenhagen.id, routeId: planned.id, solver: "baseline", status: "calculating", trip: "full", distanceMetres: null, durationSeconds: null, deferredUntil: null, failureReason: null, provider: "fake", engineVersion: null, graphDate: null, fallback: "no-depot" }
+    const { fetch } = scripted([() => json(answer, 202), () => json(detailOf(planned, { activePlan: plan }))])
+    const outcome = await commandRecord(clientOver(fetch), routesModule, current, record, OPTIMISE_ROUTE, undefined, options)
+    assert.equal(outcome.kind, "done")
+    if (outcome.kind !== "done") return
+    assert.match(optimiseFallbackSays(outcome.record) ?? "", /^The route has no depot to order its stops from/)
+    assert.equal(optimiseFallbackSays(recordFrom(routeAdapter, detailOf(planned, { activePlan: plan }), context())), undefined, "a read carries no answer's fallback")
   })
 
   test("a Plan's line in the route's history: when, who ordered it, where it stands, its measure, and whether it is the active one", () => {

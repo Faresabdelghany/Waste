@@ -102,7 +102,7 @@ export function customerRoutes(deps: RouteDeps) {
         operationId: "patchCustomer",
         summary: "Change a customer",
         description:
-          "Changes one customer of the caller's company; every field is optional and at least one must be given. A null clears an optional field, and a new e-mail is stored lowercase like the first one.",
+          "Changes one customer of the caller's company; every field is optional and at least one must be given. A null clears an optional field, and a new e-mail is stored lowercase like the first one. A billing address given releases, in the same transaction, the holds a billing run wrote on this payer's events for want of it: they read `ready` and go to the next run; nothing is invoiced.",
         module: MODULE,
         action: "edit",
         params: IdParam,

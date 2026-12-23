@@ -23,11 +23,11 @@ describe("the Resolution vocabulary's own rules", () => {
     assert.equal((vocabulary.TICKET_STATUSES as readonly string[]).includes("created"), false, "Created folds into open; created_at says when")
   })
 
-  test("the sources spell the driver as Execution does and the office claims no door's own; the history has no edited kind", () => {
+  test("the sources spell the driver as Execution does and the office claims no door's own; an edit is a line in the history (#767)", () => {
     for (const source of ["driver-app", "dispatch"] as const) assert.ok((EXECUTION_SOURCES as readonly string[]).includes(source), `${source} is Execution's spelling`)
     assert.equal((vocabulary.TICKET_SOURCES as readonly string[]).includes("driver"), false)
     assert.deepEqual([...vocabulary.OFFICE_TICKET_SOURCES], ["office", "phone", "email", "portal", "import", "integration"], "the office claims no door's own source")
-    assert.equal((vocabulary.TICKET_EVENT_KINDS as readonly string[]).includes("edited"), false, "the history of a field edit is the audit log's (ADR-0005)")
+    assert.equal((vocabulary.TICKET_EVENT_KINDS as readonly string[]).includes("edited"), true, "a ticket is no audited table: its edits are its history's (#767)")
   })
 
   test("a ticket type is active or retired as a team is (#545 of #544)", () => {

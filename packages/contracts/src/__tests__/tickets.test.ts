@@ -7,7 +7,7 @@ import { TICKET_EVENT_SHAPES, ticketEventShape, ticketEventShapeIssue, type Tick
 import { CHARGE_WITH_A_BILLABLE_RESOLUTION, KIND_CHARGED_ONCE, REPLY_NOTE_MAX, LABEL_IS_THE_NUMBER, PICKUP_WITH_ITS_ROUTE, pickupWithItsRoute, pickupWithItsRouteOnPatch, RECOLLECTION_ROUTE_WITH_RECOLLECTED, RECOLLECTION_STOP_WITH_ITS_ROUTE, recollectionRouteWithRecollected, recollectionStopWithItsRoute } from "@waste/domain/resolution/tickets"
 import { TICKET_EVENT_KINDS, TICKET_STATUSES, TICKET_VISIBILITIES, type TicketEventKind } from "@waste/domain/resolution/vocabulary"
 
-import { EvidenceProof, StopEvidence, TicketEvidence, TicketReplyWithEvidence, labelMatches, Ticket, TicketAssign, TicketCharges, TicketChargesQuery, TicketChargesSet, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
+import { EvidenceProof, StopEvidence, TicketEvidence, TicketReplyWithEvidence, labelMatches, NamedTicket, Ticket, TicketAssign, TicketCharges, TicketChargesQuery, TicketChargesSet, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -31,7 +31,7 @@ const ticket = {
   priority: "high",
   source: "office",
   subject: "Missed collection: BIN-82014 at Parkvej 18",
-  description: "The driver could not collect this stop. Reason: inaccessible.",
+  description: "The driver could not collect this stop. Reason: Inaccessible.",
   occurredAt: WHEN,
   dueAt: null,
   assigneeUserAccountId: THIRD,
@@ -46,17 +46,18 @@ const ticket = {
   closedAt: null,
   bookedRouteId: null,
   bookedPickupId: null,
+  location: null,
   countedBy: null,
   ...STAMPS,
 }
 
 /** The columns the shape decides over, as a full row would carry them, on a completed ticket. */
-const full = { body: "Re-collected on Friday", objectKey: KEY, visibility: "customer", resolution: "recollected" } as const
+const full = { body: "Re-collected on Friday", objectKey: KEY, changes: { priority: ["none", "high"] as [unknown, unknown] }, visibility: "customer", resolution: "recollected" } as const
 
 /** The one row of each kind that carries exactly what the kind requires and nothing it forbids, on an open ticket. */
 const exemplar = (kind: TicketEventKind): TicketEventRow => {
   const shape = TICKET_EVENT_SHAPES[kind]
-  return { status: "in-progress", body: shape.body === "none" ? null : full.body, objectKey: shape.objectKey === "none" ? null : full.objectKey, visibility: "internal", resolution: null }
+  return { status: "in-progress", body: shape.body === "none" ? null : full.body, objectKey: shape.objectKey === "none" ? null : full.objectKey, changes: shape.changes === "none" ? null : full.changes, visibility: "internal", resolution: null }
 }
 
 const event = (kind: TicketEventKind, row: TicketEventRow = exemplar(kind)) => ({ id: THIRD, recordedAt: WHEN, projectId: OTHER, ticketId: ID, kind, assigneeUserAccountId: THIRD, sourceEventId: null, recordedBy: OTHER, ...row })
@@ -145,8 +146,14 @@ describe("Ticket", () => {
   })
 
   test("TicketDetail is the ticket with its history in recording order and the alerts naming it", () => {
-    const detail = { ...ticket, events: [event("created", { ...exemplar("created"), status: "open" }), event("comment")], alerts: [alert] }
+    const detail = { ...ticket, names: { [ticket.projectId]: "Copenhagen Central" }, events: [event("created", { ...exemplar("created"), status: "open" }), event("comment")], alerts: [alert] }
     assert.deepEqual(TicketDetail.parse(detail), detail)
+    // The names an older API never answered read as none (QA of the Pilot's demo).
+    const { names: _names, ...unnamed } = detail
+    assert.deepEqual(TicketDetail.parse(unnamed).names, {})
+    assert.deepEqual(NamedTicket.parse(ticket).names, {})
+    assert.equal(Ticket.parse({ ...ticket, names: { [ticket.projectId]: "x" } }).label, ticket.label, "the outbox's ticket never carries them")
+    assert.equal("names" in Ticket.parse({ ...ticket, names: {} }), false)
     assert.deepEqual(refusal(TicketDetail.safeParse({ ...detail, label: "T-1" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }])
     assert.deepEqual(TicketDetail.parse({ ...detail, events: [], alerts: [] }), { ...detail, events: [], alerts: [] })
   })
@@ -327,13 +334,16 @@ describe("TicketEvent", () => {
     assert.equal("createdAt" in TicketEvent.shape, false)
     const consumers = event("comment", { ...exemplar("comment"), body: "Rejected command: Pickup 1 is already completed", objectKey: null })
     assert.deepEqual(TicketEvent.parse({ ...consumers, recordedBy: null, sourceEventId: THIRD }), { ...consumers, recordedBy: null, sourceEventId: THIRD })
+    // An event the outbox took before #767 carries no changes, and reads as none.
+    const { changes: _changes, ...older } = event("comment")
+    assert.equal(TicketEvent.parse(older).changes, null)
   })
 
   test("runs the domain's table as its refine: a row that disagrees with its kind does not parse, and the sentence names the column at kind", () => {
     let disagreements = 0
     for (const kind of TICKET_EVENT_KINDS) {
       const variations: TicketEventRow[] = []
-      for (const column of ["body", "objectKey"] as const) variations.push({ ...exemplar(kind), [column]: full[column] }, { ...exemplar(kind), [column]: null })
+      for (const column of ["body", "objectKey", "changes"] as const) variations.push({ ...exemplar(kind), [column]: full[column] }, { ...exemplar(kind), [column]: null })
       for (const visibility of TICKET_VISIBILITIES) variations.push({ ...exemplar(kind), visibility })
       for (const status of TICKET_STATUSES) variations.push({ ...exemplar(kind), status, resolution: full.resolution }, { ...exemplar(kind), status, resolution: null })
       for (const row of variations) {

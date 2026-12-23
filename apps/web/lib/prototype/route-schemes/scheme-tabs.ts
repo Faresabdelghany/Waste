@@ -11,6 +11,9 @@
 // only and are never written back to the store.
 //
 // Reader declaration order is the category order the filter popover shows.
+import type { HolidayList } from "@waste/domain/days"
+
+import { formatShortDayWithYear } from "@/lib/format/dates"
 import type { BusinessRecord } from "../prototype-record"
 import {
   singleFilterValue,
@@ -30,9 +33,20 @@ export const stringValueOf = (
   key: string,
 ): string | undefined => stringValue(record.submittedValues ?? {}, key)
 
-export function schemeVersionOf(scheme: BusinessRecord): string {
+/**
+ * The scheme's version: the record's Version fact where it carries one (the
+ * prototype's), else its place among the versions of its name — the schemes
+ * of the same name and project, a new version being a new scheme of the
+ * name that takes over on a later day (O21 of #290) — counted by their first
+ * days, archived ones included, since they are its history.
+ */
+export function schemeVersionOf(scheme: BusinessRecord, schemes: readonly BusinessRecord[] = []): string {
   const version = scheme.facts?.Version?.trim().split(/\s+/)[0]
-  return version || "v1"
+  if (version) return version
+  const project = stringValueOf(scheme, "projectId")
+  const from = stringValueOf(scheme, "effectiveFrom") ?? ""
+  const earlier = schemes.filter((other) => other.id !== scheme.id && other.name === scheme.name && stringValueOf(other, "projectId") === project && (stringValueOf(other, "effectiveFrom") ?? "") < from)
+  return `v${earlier.length + 1}`
 }
 
 /**
@@ -131,6 +145,21 @@ export function schemeStopContainerLabel(pickup: BusinessRecord): string | undef
 /** Generated Stops store "Container Type"; the lower-case key covers rows copied from container facts. */
 export function schemeStopContainerType(pickup: BusinessRecord): string | undefined {
   return pickup.facts["Container Type"] ?? pickup.facts["Container type"]
+}
+
+/** One date of the Holidays tab: "Fri 25 Dec 2026 · Christmas Day". */
+export type SchemeHolidayChip = { date: string; label: string }
+
+/**
+ * The Holidays tab's dates (#677): those from today on, then those before
+ * it, each in date order. A holiday list holds every year's dates, so each
+ * chip names its year — two Christmases otherwise read alike.
+ */
+export function schemeHolidayChips(dates: HolidayList, today: string): { upcoming: SchemeHolidayChip[]; past: SchemeHolidayChip[] } {
+  const chips = [...dates.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, name]) => ({ date, label: `${formatShortDayWithYear(date)} · ${name}` }))
+  return { upcoming: chips.filter((chip) => chip.date >= today), past: chips.filter((chip) => chip.date < today) }
 }
 
 export const SCHEME_ROUTE_FILTER_READERS: FilterValueReaders = {

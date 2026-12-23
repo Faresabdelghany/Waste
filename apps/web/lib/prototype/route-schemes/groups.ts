@@ -293,11 +293,14 @@ const sameDaySet = (a: readonly ServiceDay[], b: readonly ServiceDay[]): boolean
  * does not cover every day (the coverage gap must survive the save so
  * validation can name it) — serializes explicitly and clears the legacy
  * keys, which would otherwise be inert data pretending to be a source of
- * truth.
+ * truth. The legacy keys hold no group name — a reader names that group
+ * after the scheme — so given `schemeName`, a single group named otherwise
+ * serializes explicitly too, and its name survives the save.
  */
 export function collectionGroupsToValues(
   groups: readonly CollectionGroup[],
   serviceDays: readonly ServiceDay[],
+  schemeName?: string,
 ): Record<string, string | boolean> {
   const cleared = {
     plannedVehicleId: "",
@@ -312,7 +315,8 @@ export function collectionGroupsToValues(
   }
   const [only] = groups
   // The legacy keys have no home for a group's own planning area (O30 of #290): such a group stays explicit.
-  if (groups.length === 1 && only && sameDaySet(only.days, serviceDays) && only.planningAreaId === undefined) {
+  const ownName = schemeName !== undefined && only !== undefined && only.name.trim() !== "" && only.name.trim() !== schemeName.trim()
+  if (groups.length === 1 && only && sameDaySet(only.days, serviceDays) && only.planningAreaId === undefined && !ownName) {
     const stopValues =
       only.stopSource === "rule"
         ? matchPlansToValues({

@@ -23,6 +23,7 @@
 // UUIDv7 by hand.
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Database, Tx } from "@waste/db/client"
 import { nextNumber } from "@waste/db/commands/shared"
 import { defaultTicketTypeOf } from "@waste/db/commands/ticket-types"
@@ -31,17 +32,17 @@ import { role, roleGrant, userAccount } from "@waste/db/schema/access"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { containerType, product, wasteFraction } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, customerContact, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { invoiceDelivery } from "@waste/db/schema/invoice-delivery"
 import { message, messageTemplate } from "@waste/db/schema/messaging"
 import { notificationRule, notificationRuleArea } from "@waste/db/schema/notifications"
 import { outboxEvent, pickup, proofOfService, route, unload } from "@waste/db/schema/execution"
-import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine, priceList, priceListRow, ticketKindProduct, weightReview } from "@waste/db/schema/finance"
+import { billableEvent, billingRun, billingRunExclusion, invoice, invoiceLine, priceList, priceListRow, serviceArea, serviceAreaAssignment, serviceProviderPrice, settlement, settlementLine, settlementStatement, ticketKindProduct, weightReview } from "@waste/db/schema/finance"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { dropOffPoint, dropOffPointFraction } from "@waste/db/schema/drop-off-points"
-import { accessCredential, siteVisit, siteVisitFraction, visitRule, visitRuleFreeFraction, visitRuleStep } from "@waste/db/schema/site-visits"
 import { vehicleType } from "@waste/db/schema/fleet-types"
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
-import { company, project } from "@waste/db/schema/organisation"
+import { company, project, serviceProvider } from "@waste/db/schema/organisation"
 import { pickupExceptionRule, pickupExceptionRuleStep } from "@waste/db/schema/pickup-exceptions"
 import { unloadingStation, warehouse } from "@waste/db/schema/places"
 import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-areas"
@@ -113,7 +114,7 @@ export async function seedFinanceTenant(pool: Database): Promise<FinanceTenant> 
   const roleId = testId()
 
   await withCompany(pool.db, companyId, async (tx: Tx) => {
-    await tx.insert(company).values({ id: companyId, companyId, name: `Worker Test ${slug}`, legalName: `Worker Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), country: "DK", status: "active" })
+    await tx.insert(company).values({ id: companyId, companyId, name: `Worker Test ${slug}`, legalName: `Worker Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), postalAddress: "Havnegade 4\n2100 København Ø", country: "DK", status: "active" })
     await tx.insert(project).values([
       { id: copenhagen, companyId, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: tenant.projects.copenhagen.timezone, status: "active" },
       { id: tenant.projects.onboarding.id, companyId, name: "Harbor Commercial", kind: "Business unit", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "onboarding" },
@@ -122,9 +123,9 @@ export async function seedFinanceTenant(pool: Database): Promise<FinanceTenant> 
     await tx.insert(userAccount).values({ id: tenant.users.olivia.id, companyId, authUserId: randomUUID(), email: `olivia.larsen@${slug}.example`, fullName: "Olivia Larsen", roleId, allProjects: true, primaryAdministrator: true })
     await tx.insert(roleGrant).values(grants(companyId, roleId))
     await tx.insert(customer).values([
-      { id: tenant.customers.housing.id, companyId, kind: "organisation", name: "Østerbro Housing Association", status: "active" },
-      { id: tenant.customers.anna.id, companyId, kind: "person", name: "Anna Andersen", status: "active" },
-      { id: tenant.customers.bo.id, companyId, kind: "person", name: "Bo Berg", status: "active" },
+      { id: tenant.customers.housing.id, companyId, kind: "organisation", name: "Østerbro Housing Association", billingAddress: "Østerbrogade 102\n2100 København Ø", status: "active" },
+      { id: tenant.customers.anna.id, companyId, kind: "person", name: "Anna Andersen", billingAddress: "Parkvej 18\n2100 København Ø", status: "active" },
+      { id: tenant.customers.bo.id, companyId, kind: "person", name: "Bo Berg", billingAddress: "Sundbyvej 91\n2300 København S", status: "active" },
     ])
     await tx.insert(wasteFraction).values([
       { id: tenant.fractions.residual.id, companyId, key: "residual", name: "Residual waste" },
@@ -250,6 +251,8 @@ export type StopSeed = {
   warehouseId?: string
   replacementContainerId?: string
   bulkyBookingId?: string
+  /** A clearance's point (M12 of #293), with no container and no place. */
+  location?: FlatPoint
   /** The stop a move took this one from (O23 of #290), on its route: an office stop. */
   movedFrom?: { routeId: string; pickupId: string }
 }
@@ -311,6 +314,7 @@ export async function seedCompletedRoute(pool: Database, tenant: FinanceTenant, 
           bulkyBookingId: stop.bulkyBookingId ?? null,
           propertyId: stop.propertyId,
           sharedCollectionPointId: stop.sharedCollectionPointId ?? null,
+          location: stop.location ?? null,
           wasteFractionId: stop.wasteFractionId ?? tenant.fractions.residual.id,
           arrivedAt: status === "planned" ? null : at(serviceDate, "06:40"),
           outcomeAt: status === "planned" ? null : at(serviceDate, "06:45"),
@@ -431,7 +435,12 @@ export async function seedCorrectionProof(pool: Database, tenant: FinanceTenant,
 
 /** Deletes everything of the company, the ledgers as the owner first, children before parents. */
 export async function dropFinanceTenant(pool: Database, owner: Database, companyId: string): Promise<void> {
+  // A closed settlement's statements (#291 C25), a ledger naming the settlement, and its lines, which name the billable events: both before the events.
+  await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
+  await owner.db.delete(settlementLine).where(eq(settlementLine.companyId, companyId))
   await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
+  // An invoice's deliveries (C16 of #291), a ledger naming the document and its message.
+  await owner.db.delete(invoiceDelivery).where(eq(invoiceDelivery.companyId, companyId))
   await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
   await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
   await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
@@ -445,15 +454,14 @@ export async function dropFinanceTenant(pool: Database, owner: Database, company
   await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
   await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
   await withCompany(pool.db, companyId, async (tx: Tx) => {
+    // A settlement names its assignment, the assignment its area and its provider, a provider price its assignment and its product.
+    await tx.delete(settlement).where(eq(settlement.companyId, companyId))
+    await tx.delete(serviceProviderPrice).where(eq(serviceProviderPrice.companyId, companyId))
+    await tx.delete(serviceAreaAssignment).where(eq(serviceAreaAssignment.companyId, companyId))
+    await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
+    await tx.delete(serviceProvider).where(eq(serviceProvider.companyId, companyId))
     await tx.delete(billingRun).where(eq(billingRun.companyId, companyId))
     await tx.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
-    // Recycling-centre visits (M4 of #293): a charge names its visit, and a visit its site, its credential, its agreement and its property.
-    await tx.delete(siteVisitFraction).where(eq(siteVisitFraction.companyId, companyId))
-    await tx.delete(siteVisit).where(eq(siteVisit.companyId, companyId))
-    await tx.delete(accessCredential).where(eq(accessCredential.companyId, companyId))
-    await tx.delete(visitRuleStep).where(eq(visitRuleStep.companyId, companyId))
-    await tx.delete(visitRuleFreeFraction).where(eq(visitRuleFreeFraction.companyId, companyId))
-    await tx.delete(visitRule).where(eq(visitRule.companyId, companyId))
     await tx.delete(dropOffPointFraction).where(eq(dropOffPointFraction.companyId, companyId))
     await tx.delete(dropOffPoint).where(eq(dropOffPoint.companyId, companyId))
     await tx.delete(priceListRow).where(eq(priceListRow.companyId, companyId))
@@ -496,6 +504,7 @@ export async function dropFinanceTenant(pool: Database, owner: Database, company
     await tx.delete(product).where(eq(product.companyId, companyId))
     await tx.delete(property).where(eq(property.companyId, companyId))
     await tx.delete(sharedCollectionPoint).where(eq(sharedCollectionPoint.companyId, companyId))
+    await tx.delete(customerContact).where(eq(customerContact.companyId, companyId))
     await tx.delete(customer).where(eq(customer.companyId, companyId))
     await tx.delete(containerType).where(eq(containerType.companyId, companyId))
     await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, companyId))

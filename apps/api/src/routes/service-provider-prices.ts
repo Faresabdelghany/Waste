@@ -63,7 +63,7 @@
 // other, and writes nothing here, since the company sets what it pays. The
 // grant is `commercial.service-provider-prices` throughout.
 import { IndexResult } from "@waste/contracts/finance"
-import { Page } from "@waste/contracts/pagination"
+import { Page, PageRequest } from "@waste/contracts/pagination"
 import {
   ServiceProviderPrice,
   ServiceProviderPriceBulkIndex,
@@ -71,9 +71,11 @@ import {
   ServiceProviderPriceIndex,
   ServiceProviderPriceListQuery,
   ServiceProviderPricePatch,
+  ServiceProviderPriceStanding,
 } from "@waste/contracts/service-provider-prices"
 import type { Tx } from "@waste/db/client"
 import { validOn } from "@waste/db/query/valid-on"
+import { product } from "@waste/db/schema/catalogue"
 import { serviceAreaAssignment, serviceProviderPrice } from "@waste/db/schema/finance"
 import { indexedOf, planIndexation } from "@waste/domain/finance/indexation"
 import { priceEnded, priceEndedBy } from "@waste/domain/finance/transitions"
@@ -81,7 +83,8 @@ import { refuseUnofferedProduct } from "@waste/domain/registry/catalogue"
 import { and, asc, eq, exists, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { lockRow, refuseOverlap } from "@waste/db/commands/shared"
-import { projectCurrency } from "@waste/db/query/project-clock"
+import { projectCurrency, projectTodays } from "@waste/db/query/project-clock"
+import { periodOn } from "@waste/domain/periods"
 import { stampsOf } from "@waste/db/shapes/times"
 
 import type { Principal } from "../auth/principal"
@@ -98,6 +101,7 @@ import { requireProduct, requireServiceAreaAssignment, requireServiceProvider } 
 
 const MODULE = "commercial.service-provider-prices"
 const PricePage = Page(ServiceProviderPrice)
+const StandingPage = Page(ServiceProviderPriceStanding)
 
 const columns = {
   id: serviceProviderPrice.id,
@@ -139,6 +143,46 @@ function priceOf(row: Row): ServiceProviderPrice {
     validTo: row.validTo,
     ...stampsOf(row),
   }
+}
+
+/**
+ * A page of prices as the provider they pay reads them: each named by its
+ * product's name and unit — two columns of the product, nothing else of it —
+ * and its period read on its project's day. One statement for the page's
+ * products and one for its projects' days, however many prices it holds.
+ */
+async function standingsOf(tx: Tx, companyId: string, rows: readonly Row[], now: Date): Promise<ServiceProviderPriceStanding[]> {
+  if (rows.length === 0) return []
+  const productIds = [...new Set(rows.map((row) => row.productId))]
+  const products = await tx
+    .select({ id: product.id, name: product.name, unit: product.unit })
+    .from(product)
+    .where(and(eq(product.companyId, companyId), inArray(product.id, productIds)))
+  const named = new Map(products.map((row) => [row.id, row]))
+  const todays = await projectTodays(tx, companyId, [...new Set(rows.map((row) => row.projectId))], now)
+  return rows.map((row) => {
+    const of = named.get(row.productId)
+    const readOn = todays.get(row.projectId)
+    if (of === undefined || readOn === undefined) throw new Error(`service provider price ${row.id} names a product or a project its company does not hold`)
+    return {
+      id: row.id,
+      serviceAreaAssignmentId: row.serviceAreaAssignmentId,
+      productId: row.productId,
+      productName: of.name,
+      productUnit: of.unit,
+      bidMinor: row.bidMinor,
+      unitPriceMinor: row.unitPriceMinor,
+      currency: row.currency,
+      indexedFromId: row.indexedFromId,
+      indexLabel: row.indexLabel,
+      indexBasisPoints: row.indexBasisPoints,
+      indexBase: row.indexBase,
+      validFrom: row.validFrom,
+      validTo: row.validTo,
+      standing: periodOn(row, readOn),
+      readOn,
+    }
+  })
 }
 
 /** `EXCLUDE USING gist (company_id, service_area_assignment_id, product_id, daterange)`: one price of an assignment and a product is in force at a time; an indexation is the next row. */
@@ -213,6 +257,28 @@ export function serviceProviderPriceRoutes(deps: RouteDeps) {
           day === undefined ? undefined : validOn(serviceProviderPrice, day),
         )
         return c.json(mapPage(page, priceOf))
+      },
+    )
+    .get(
+      "/service-provider-prices/standings",
+      {
+        operationId: "listServiceProviderPriceStandings",
+        summary: "The service provider prices the caller reaches, named and read on their project's day",
+        description:
+          "One page of the prices the caller reaches, oldest first, as the provider they pay reads them in its own workspace: each with its product's name and the unit its fee is per — nothing else of the product, whose customer price is the office's — the bid, the current fee, the indexation that made it, its period (`validTo` the first day out) and where that period stands on its project's day (`upcoming`, `in-force`, `ended`), with the day it was read on. The price's notes are the office's and are not here. An office account reads the prices of the projects it works in; a service provider's account the prices under the assignments naming its own provider and no other. Hand `nextCursor` back as `cursor` for the next page.",
+        module: MODULE,
+        action: "view",
+        query: PageRequest,
+        responses: {
+          200: describeJson("One page of the prices, named and read on their project's day.", StandingPage),
+        },
+      },
+      async (c) => {
+        const { limit, cursor } = c.req.valid("query")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const page = await listPrices(tx, principal, pageAt({ cursor, limit }))
+        return c.json({ items: await standingsOf(tx, principal.companyId, page.items, deps.now()), nextCursor: page.nextCursor })
       },
     )
     .post(

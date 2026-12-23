@@ -14,7 +14,7 @@ import { after, before, describe, test } from "node:test"
 import { WasteFraction } from "@waste/contracts/catalogue"
 import { CollectionGroup, RouteScheme } from "@waste/contracts/route-schemes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { vehicle } from "@waste/db/schema/fleet"
+import { vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { withCompany } from "@waste/db/tenant"
 import { and, eq } from "drizzle-orm"
 
@@ -190,6 +190,43 @@ describe("the fleet and place fields of the scheme and group endpoints", { skip:
       const patched = await refused(await patchGroup(group.id, { driverId: theirFleet.drivers.mads.id }), 400)
       assert.deepEqual(patched.errors, [{ path: "driverId", message: "Not a driver of this project" }])
       assert.deepEqual(await oneGroup(group.id), group, "nothing written")
+    })
+
+    test("a rule group's vehicle carries every fraction its rule matches: refused at the field that moved, on the create, the group's create and patch, the rule and the edit", async () => {
+      const glass = await create("/waste-fractions", { key: "glass-only", name: "Glass" }, WasteFraction)
+      const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
+      const chamber = { id: testId(), ...scoped, vehicleId: fleet.vehicles.wh25.id, position: 1 }
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        await tx.insert(vehicleCompartment).values(chamber)
+        await tx.insert(vehicleCompartmentFraction).values({ id: testId(), ...scoped, vehicleCompartmentId: chamber.id, wasteFractionId: glass.id })
+      })
+      const uncarried = "WH-25 has no compartment for Residual waste, which the group collects"
+      try {
+        const inScheme = await refused(await post(body("Glass truck", { collectionGroups: [ruleGroup("Residual", ["monday", "thursday"], { vehicleId: fleet.vehicles.wh25.id })] })), 400)
+        assert.deepEqual(inScheme.errors, [{ path: "collectionGroups.0.vehicleId", message: uncarried }])
+
+        const created = await scheme("Carried")
+        const onAdd = await refused(await addGroup(created.id, ruleGroup("Residual too", ["monday"], { vehicleId: fleet.vehicles.wh25.id })), 400)
+        assert.deepEqual(onAdd.errors, [{ path: "vehicleId", message: uncarried }])
+        const [group] = created.collectionGroups
+        const onPatch = await refused(await patchGroup(group.id, { vehicleId: fleet.vehicles.wh25.id }), 400)
+        assert.deepEqual(onPatch.errors, [{ path: "vehicleId", message: uncarried }])
+        assert.deepEqual(await oneGroup(group.id), group, "nothing written")
+        const onEdit = await refused(await patchScheme(created.id, { collectionGroups: [{ id: group.id, ...ruleGroup("Residual", ["monday", "thursday"], { vehicleId: fleet.vehicles.wh25.id }) }] }), 400)
+        assert.deepEqual(onEdit.errors, [{ path: "collectionGroups.0.vehicleId", message: uncarried }])
+
+        // A glass group may run on WH-25, and its rule may not then match residual waste.
+        const glassRun = await added(created.id, { ...ruleGroup("Glass", ["thursday"], { vehicleId: fleet.vehicles.wh25.id }), rule: { wasteFractionIds: [glass.id], containerTypeIds: [], vehicleTypeId: null } })
+        const onRule = await refused(await olivia(`/collection-groups/${glassRun.id}/stop-matching-rule`, { method: "PUT", body: { wasteFractionIds: [glass.id, residual.id], containerTypeIds: [], vehicleTypeId: null } }), 400)
+        assert.deepEqual(onRule.errors, [{ path: "wasteFractionIds", message: uncarried }])
+        // WH-24, whose compartments name nothing, carries anything.
+        assert.equal((await patchedGroup(group.id, { vehicleId: fleet.vehicles.wh24.id })).vehicleId, fleet.vehicles.wh24.id)
+      } finally {
+        await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+          await tx.delete(vehicleCompartmentFraction).where(and(eq(vehicleCompartmentFraction.companyId, a.companyId), eq(vehicleCompartmentFraction.vehicleCompartmentId, chamber.id)))
+          await tx.delete(vehicleCompartment).where(and(eq(vehicleCompartment.companyId, a.companyId), eq(vehicleCompartment.id, chamber.id)))
+        })
+      }
     })
 
     test("a group naming both names a driver who may take the vehicle, judged on the scheme's start or today, whichever is later", async () => {

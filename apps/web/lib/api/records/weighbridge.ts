@@ -8,21 +8,51 @@
 // what waits for the office, the whole of it, beside the window of the routes
 // for the rest.
 import type { WeighbridgeTicket } from "@waste/contracts/weighbridge"
+import { fractionNamed } from "@waste/domain/execution/weighbridge"
+import { wasteCodePrinted } from "@waste/domain/registry/waste-code"
 
-import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
+import { ORGANISATION_MODULE } from "@/lib/data/containers"
+import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
+import { STATION_PROJECTS_KEY } from "@/lib/data/place-pickers"
 import { WEIGHTS_MODULE } from "@/lib/data/provider-money"
 import { TICKET_STATUS_LABELS, UNMATCHED_LABELS, WEIGHBRIDGE_MODULE, WEIGHBRIDGE_PREFIX, WEIGHBRIDGE_RECORD_KIND } from "@/lib/data/weighbridge"
 
 import { command, get, listAll, type ApiFile } from "../client"
-import { said, type ResourceAdapter, type ServerModule } from "./adapter"
+import { said, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
 import { typed, webIdOf } from "@/lib/records/fields"
 import { kilograms } from "@/lib/format/measures"
 import { shownOn } from "@/lib/format/clock"
 import { referenced, refusal } from "./places"
 import { nameVia, referencedServerId } from "./references"
 import { routesWindowFrom } from "./routes"
+import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 
 export type { ApiFile }
+
+const MASTER_KEY = moduleKeyOf(moduleAt("configure.master").workspaceId, moduleAt("configure.master").moduleId)
+const ORGANISATION_KEY = moduleKeyOf(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
+
+/** The fraction a ticket names, by the name the master data gives it — matched by key, else by its one fraction under the waste code — else the key as the weighbridge sent it. */
+function fractionOf(ticket: WeighbridgeTicket, context: MappingContext): string | null {
+  const fractions = context.resolve.filter(MASTER_KEY, (record) => masterDataKindOf(record) === "waste-fraction")
+  const candidates = fractions.map((record) => ({ id: record.id, key: typed(record, "key") ?? "", wasteCode: typed(record, "wasteCode") || null }))
+  const named = fractionNamed(ticket, candidates)
+  return (named === null ? undefined : fractions.find((record) => record.id === named)?.name) ?? ticket.fractionKey
+}
+
+/**
+ * The clock a ticket of no project is read on: its station's projects' — every
+ * project's where the station names none — so a ticket waiting for the office
+ * never reads on the browser's clock. Where those projects keep different
+ * clocks the first is taken, and `named` says so, for the time to carry it.
+ */
+function stationTimezone(ticket: WeighbridgeTicket, context: MappingContext): { timezone: string | undefined; named: boolean } {
+  const served = (context.resolve.byServerId(ticket.unloadingStationId, "station")?.submittedValues?.[STATION_PROJECTS_KEY] ?? "") as string
+  const ids = served.split(",").filter((id) => id !== "")
+  const projects = context.resolve.filter(ORGANISATION_KEY, (record) => record.recordKind === "Project" && (ids.length === 0 || ids.includes(record.id)))
+  const zones = [...new Set(projects.map((project) => typed(project, "timezone")).filter((zone): zone is string => zone !== undefined && zone !== ""))]
+  return { timezone: zones[0], named: zones.length > 1 }
+}
 
 export const MATCH_TICKET = "match"
 export const DISMISS_TICKET = "dismiss"
@@ -49,10 +79,12 @@ export const weighbridgeTicketAdapter: ResourceAdapter<WeighbridgeTicket> = {
   toRecord: (ticket, context) => {
     const project = ticket.projectId === null ? undefined : referenced(context, "project", ticket.projectId)
     const projectRecord = ticket.projectId === null ? undefined : context.resolve.byServerId(ticket.projectId)
-    const timezone = projectRecord === undefined ? undefined : typed(projectRecord, "timezone")
+    const projectTimezone = projectRecord === undefined ? undefined : typed(projectRecord, "timezone")
+    const fallback = projectTimezone === undefined ? stationTimezone(ticket, context) : { timezone: projectTimezone, named: false }
+    const weighed = shownOn(ticket.weighedAt, fallback.timezone)
     const station = nameVia(context, "station", ticket.unloadingStationId)
     const route = ticket.routeId === null ? undefined : nameVia(context, "route", ticket.routeId)
-    const product = [ticket.fractionKey, ticket.wasteCode].filter((part) => part !== null).join(" · ")
+    const fraction = fractionOf(ticket, context)
     return {
       name: `${ticket.ticketNumber} · ${ticket.vehicleRegistration}`,
       context: `${station} · ${route ?? "No route"}`,
@@ -69,14 +101,16 @@ export const weighbridgeTicketAdapter: ResourceAdapter<WeighbridgeTicket> = {
         Ticket: ticket.ticketNumber,
         Plate: ticket.vehicleRegistration,
         ...(ticket.vehicleId === null ? {} : { Vehicle: nameVia(context, "vehicle", ticket.vehicleId) }),
-        Weighed: shownOn(ticket.weighedAt, timezone),
+        Weighed: fallback.named && fallback.timezone !== undefined ? `${weighed} (${fallback.timezone})` : weighed,
         ...(ticket.grossKg === null ? {} : { Gross: kilograms(ticket.grossKg) }),
         ...(ticket.tareKg === null ? {} : { Tare: kilograms(ticket.tareKg) }),
         Net: kilograms(ticket.netKg),
-        ...(product === "" ? {} : { Product: product }),
+        ...(fraction === null ? {} : { "Waste fraction": fraction }),
+        ...(ticket.wasteCode === null ? {} : { "Waste code": wasteCodePrinted(ticket.wasteCode) }),
         ...(ticket.unmatchedReason === null ? {} : { "Waited for": UNMATCHED_LABELS[ticket.unmatchedReason] }),
         ...(route === undefined ? {} : { Route: route }),
-        ...(ticket.unloadId === null ? {} : { Unload: webIdOf("unload", ticket.unloadId) }),
+        // The unload by its name in Weight Control, never its id.
+        ...(ticket.unloadId === null ? {} : { Unload: nameVia(context, "unload", ticket.unloadId) }),
         ...(ticket.dismissedNote === null ? {} : { Dismissed: ticket.dismissedNote }),
       },
       related: [station, ...(route === undefined ? [] : [route])],

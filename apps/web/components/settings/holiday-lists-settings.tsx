@@ -50,6 +50,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { savedRow, useBusinessRecordStore, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { RecordActionsMenu } from "@/components/platform/business-record-views"
 import {
@@ -155,6 +156,7 @@ export function HolidayListsSettings() {
   // On the Pilot, the API's rows once they are here and nothing before (Issue #175).
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const narrowing = useProjectNarrowing()
   const ready = organisation.ready && calendars.ready
   const organisationRecords = organisation.records.filter((record) => !isSoftDeleted(record))
   const projects = projectRecordsOf(organisationRecords)
@@ -252,7 +254,9 @@ export function HolidayListsSettings() {
             {notReadyHint === undefined ? null : <span className="mt-1 block text-xs">{notReadyHint}</span>}
           </p>
         }
-        lists={lists}
+        // The lists shown: those the sidebar switcher's project rests on and those no project rests on, once it has chosen one (insight-4).
+        lists={lists.filter((list) => narrowing.keepsWebIds(projectsOn(list).map((project) => project.id)))}
+        scope={narrowing.label}
         companyCountry={companyCountry !== undefined && !listedCountries.has(companyCountry) ? companyCountry : undefined}
         projectCount={(list) => projectsOn(list).length}
         onOpen={(list) => setOpenListId(list.id)}
@@ -269,6 +273,7 @@ function HolidayListsIndex({
   ready,
   notReady,
   lists,
+  scope,
   companyCountry,
   projectCount,
   onOpen,
@@ -279,6 +284,8 @@ function HolidayListsIndex({
   ready: boolean
   notReady: ReactNode
   lists: readonly BusinessRecord[]
+  /** The project the sidebar's switcher narrows the lists to, said beside the count. */
+  scope: string | undefined
   /** The company's own country, where it has no list yet: offered first, as a row to set up. */
   companyCountry: string | undefined
   projectCount: (list: BusinessRecord) => number
@@ -349,7 +356,7 @@ function HolidayListsIndex({
         <div className="space-y-6">
           <TableCard
             testId="holiday-lists-table"
-            summary={shownCount(shownRows.length, rows.length, "holiday list")}
+            summary={[shownCount(shownRows.length, rows.length, "holiday list"), scope].filter(Boolean).join(" · ")}
             actions={
               <>
                 <Button variant="ghost" size="sm" onClick={exportRows} disabled={shownRows.length === 0}>

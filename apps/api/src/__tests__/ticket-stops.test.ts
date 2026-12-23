@@ -138,7 +138,7 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
       await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
       await tx.insert(product).values({ id: productId, ...scoped(), name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
       await tx.insert(agreement).values({ id: agreementId, ...scoped(), validFrom: "2026-01-01", number: "AGR-401", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id })
+      await tx.insert(subscription).values({ id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 })
     })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)

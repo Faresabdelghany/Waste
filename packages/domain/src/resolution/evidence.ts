@@ -87,6 +87,7 @@ const VISIT_VERBS: Readonly<Record<Exclude<PickupService, "empty">, { done: stri
   repair: { done: "repaired", do: "repair" },
   wash: { done: "washed", do: "wash" },
   bulky: { done: "collected", do: "collect" },
+  clear: { done: "cleared", do: "clear" },
 }
 
 /** The reply that quotes the stop's record, `when` being its time already written on the project's clock. */

@@ -31,14 +31,14 @@ import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 
 import type { BusinessRecord } from "../../data/business-modules"
 import { PLAN_AHEAD_DAYS_KEY, schemeValuesOfDraft } from "../../data/route-schemes"
-import { problemSentence } from "../problem"
+import { BODY_INVALID, labelled, problemSentence } from "../problem"
 import { recordFrom, type MappingContext } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
 import { containerTypeAdapter, vehicleTypeAdapter, wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter, serviceProviderAdapter } from "../records/organisation"
 import { planningAreaAdapter } from "../records/planning"
-import { ARCHIVE_SCHEME, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY, SUCCEED_SCHEME } from "../records/route-schemes"
+import { ARCHIVE_SCHEME, defaultGenerationWindow, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY, SUCCEED_SCHEME } from "../records/route-schemes"
 import { loaded, loadModule, resolverOver, writeRecord, type ModuleState, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted, type Call } from "./scripted-fetch"
 import { SCHEME_SEASONS_KEY, seasonsValue, storedSeasonsFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
@@ -49,7 +49,7 @@ const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T0
 
 // The seeded rows the schemes name, as the API answers them (packages/db/src/seed).
 const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
-const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "contact@nordren.example" }
+const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "contact@nordren.example", status: "active" }
 const indreBy: PlanningArea = { id: "01a0d2a4-a280-7016-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "OP-CEN-01", name: "Indre By Operations", purpose: "route-planning" }
 const indreByBoundary: PlanningAreaBoundary = { id: "01a0d2a4-a280-7017-8000-000000000001", ...STAMPS, projectId: copenhagen.id, planningAreaId: indreBy.id, boundary: { type: "Polygon", coordinates: [[[12.56, 55.67], [12.59, 55.67], [12.59, 55.69], [12.56, 55.67]]] }, validFrom: "2026-01-01", validTo: null }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7007-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
@@ -169,7 +169,7 @@ const withValues = (values: Record<string, string | boolean>) => (record: Busine
 const withGroups = (groups: (current: SchemeGroup[]) => SchemeGroup[], serviceDays?: string[]) => (record: BusinessRecord): BusinessRecord => {
   const current = collectionGroupsOfRecord(record).map((group) => Object.fromEntries(Object.entries(group).filter(([key]) => key !== "implicit")) as SchemeGroup)
   const days = (serviceDays ?? String(record.submittedValues?.serviceDays).split(", ")) as SchemeGroup["days"]
-  return withValues({ ...(serviceDays ? { serviceDays: serviceDays.join(", ") } : {}), ...collectionGroupsToValues(groups(current), days) })(record)
+  return withValues({ ...(serviceDays ? { serviceDays: serviceDays.join(", ") } : {}), ...collectionGroupsToValues(groups(current), days, record.name) })(record)
 }
 
 const request = (call: Call) => `${call.init.method ?? "GET"} ${call.url.replace("http://api.test", "")}`
@@ -421,7 +421,7 @@ describe("a scheme the quick form makes", () => {
     const { fetch, calls } = scripted([])
     const outcome = await writeRecord(clientOver(fetch), routeSchemesModule, loaded({ records: [], serverIds: new Map() }, 1), quickRecord({ group: { fractions: ["Residual", "Garden waste"] } }), { state, now: NOW })
     assert.equal(calls.length, 0)
-    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'The request body is invalid — wasteFraction: The API holds no waste fraction named "Garden waste"')
+    assert.equal(outcome.kind === "refused" ? problemSentence(outcome.problem) : outcome.kind, 'Waste fraction: The API holds no waste fraction named "Garden waste"')
   })
 })
 
@@ -481,15 +481,45 @@ describe("a scheme the guided setup makes (#178)", () => {
     })
   })
 
-  test("one group running every service day is the legacy shape, and goes out as the scheme's one group", () => {
+  test("one group running every service day goes out as the scheme's one group, under the name it was given", () => {
     const one: GuidedSchemeData = { ...draft, groups: [{ ...draft.groups[0], name: "Everyone", days: ["monday", "thursday"] }] }
     const record = { ...wizardRecord(), submittedValues: schemeValuesOfDraft(one, draftGroups(one)) }
     const body = routeSchemeAdapter.toCreateBody?.(record, context()) as { collectionGroups: Array<{ name: string; days: string[] }> }
     assert.ok(RouteSchemeCreate.safeParse(body).success, JSON.stringify(RouteSchemeCreate.safeParse(body).error?.issues))
     assert.deepEqual(
       body.collectionGroups.map((group) => [group.name, group.days]),
-      [["Guided · Residual North and South", ["monday", "thursday"]]],
+      [["Everyone", ["monday", "thursday"]]],
     )
+  })
+
+  test("one group named as the scheme is the legacy shape, and goes out under the scheme's name", () => {
+    const one: GuidedSchemeData = { ...draft, groups: [{ ...draft.groups[0], name: draft.schemeName, days: ["monday", "thursday"] }] }
+    const values = schemeValuesOfDraft(one, draftGroups(one))
+    assert.equal(values.stopSelection, "rule")
+    const body = routeSchemeAdapter.toCreateBody?.({ ...wizardRecord(), submittedValues: values }, context()) as { collectionGroups: Array<{ name: string }> }
+    assert.deepEqual(body.collectionGroups.map((group) => group.name), [draft.schemeName])
+  })
+})
+
+describe("the generate dialog's first window", () => {
+  test("starts tomorrow on the project's clock, whatever the browser's: after midnight in Helsinki it is still yesterday in Copenhagen", () => {
+    const zone = process.env.TZ
+    process.env.TZ = "Europe/Helsinki"
+    try {
+      const now = new Date("2026-12-18T22:30:00Z")
+      assert.deepEqual(defaultGenerationWindow(now, "Europe/Copenhagen"), { from: "2026-12-19", to: "2026-12-25" })
+      assert.deepEqual(defaultGenerationWindow(now, undefined), { from: "2026-12-20", to: "2026-12-26" }, "a project not read yet: the browser's day")
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+})
+
+describe("a refused scheme write", () => {
+  test("names the form's field, never the wire's path: the quick form's one group by its own labels, another group by its number", () => {
+    const problem = { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: "collectionGroups.0.vehicleId", message: "WH-31 has no compartment for Residual" }, { path: "collectionGroups.1.driverId", message: "Jonas Lind holds no licence class on record" }] }
+    assert.equal(problemSentence(labelled(problem, routeSchemeAdapter.labels)), "Planned vehicle: WH-31 has no compartment for Residual; Collection group 2 · Planned driver: Jonas Lind holds no licence class on record")
   })
 })
 
@@ -634,6 +664,16 @@ describe("an edit of a scheme", () => {
     assert.deepEqual(one(types.calls), { collectionGroups: [entryOf(centralGroup, { rule: { wasteFractionIds: [residual.id], containerTypeIds: [bin240.id], vehicleTypeId: rearLoader.id } })] })
   })
 
+  test("the one group running every day, renamed, is the scheme's one PATCH with the new name, and reads back under it", async () => {
+    const renamed = await edited(central, withGroups((current) => [{ ...current[0], name: "Indre By crew" }]), [schemeAnswer({ collectionGroups: [{ ...centralGroup, name: "Indre By crew" }] })])
+    const groups = (one(renamed.calls) as { collectionGroups: Array<{ id?: string; name: string }> }).collectionGroups
+    assert.deepEqual(groups.map((group) => [group.id, group.name]), [[CENTRAL_GROUP_ID, "Indre By crew"]], "the rename is sent, not dropped as the scheme's name")
+    const read = recordOf({ ...central, collectionGroups: [{ ...centralGroup, name: "Indre By crew" }] })
+    assert.deepEqual(collectionGroupsOfRecord(read).map((group) => group.name), ["Indre By crew"], "a group named otherwise than its scheme reads under its own name")
+    const same = await edited(central, withGroups((current) => current), [schemeAnswer()])
+    assert.equal(same.calls.length, 0, "the groups as they stand send nothing")
+  })
+
   test("the legacy shape's one group split in two keeps the name the server holds, unless the edit renames it", async () => {
     // The server's group has a name of its own; the legacy shape shows the scheme's in its place.
     const named = { ...central, collectionGroups: [{ ...centralGroup, name: "Indre By crew" }] }
@@ -675,16 +715,16 @@ describe("an edit of a scheme", () => {
   test("a group that picks containers picks one at least, added or restated, refused before the API", async () => {
     const empty = await edited(central, withGroups((current) => [current[0], { id: "group-2", name: "Picks", days: ["friday"], fractions: [], stopSource: "manual", containerIds: [] }]), [])
     assert.equal(empty.calls.length, 0)
-    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "The request body is invalid — containerIds: A group that picks containers picks one at least")
+    assert.equal(empty.outcome.kind === "refused" ? problemSentence(empty.outcome.problem) : "", "Containers: A group that picks containers picks one at least")
   })
 
   test("is refused before the API where the wire cannot follow: a group changing how it finds its stops, a scheme changing project", async () => {
     const moved = await edited(central, withValues({ stopSelection: "manual", containerIds: `asset-${PICKS[0]}` }), [])
     assert.equal(moved.outcome.kind, "refused")
     assert.equal(moved.calls.length, 0)
-    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "The request body is invalid — stopSelection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
+    assert.equal(moved.outcome.kind === "refused" ? problemSentence(moved.outcome.problem) : "", "Stop selection: A collection group keeps how it finds its stops: add a group that picks containers and remove this one")
     const elsewhere = await edited(central, withValues({ projectId: "project-harbor" }), [])
-    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "The request body is invalid — projectId: A scheme stays in its project")
+    assert.equal(elsewhere.outcome.kind === "refused" ? problemSentence(elsewhere.outcome.problem) : "", "Project: A scheme stays in its project")
   })
 
   test("a refusal writes nothing: the one request's 409 is the API's sentence, and the row stays as it was", async () => {

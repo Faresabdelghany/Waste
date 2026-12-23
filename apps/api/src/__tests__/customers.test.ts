@@ -5,6 +5,7 @@ import { Customer } from "@waste/contracts/customers"
 import { Id } from "@waste/contracts/ids"
 import { Page } from "@waste/contracts/pagination"
 import { createDb, type Database } from "@waste/db/client"
+import { PHONE_SHAPE } from "@waste/domain/codes"
 
 import { createApp } from "../app"
 import { callingAs, type Call } from "./calls"
@@ -119,6 +120,8 @@ describe("the customer endpoints", { skip: database.skip }, () => {
         400,
       )
       assert.deepEqual(wrong.errors?.map((error) => error.path), ["kind", "email"])
+      const lettered = await refused(await olivia("/customers", { method: "POST", body: { kind: "person", name: "Olivia Larsen", phone: "abc" } }), 400)
+      assert.deepEqual(lettered.errors, [{ path: "phone", message: PHONE_SHAPE }], "a phone is a phone number's shape (#749)")
       const owned = await refused(
         await olivia("/customers", { method: "POST", body: { id: testId(), kind: "person", name: "Client Minted" } }),
         400,

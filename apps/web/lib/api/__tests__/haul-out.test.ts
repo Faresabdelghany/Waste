@@ -44,6 +44,7 @@ const omlast: UnloadingStation = {
   status: "active",
   notes: null,
   wasteFractionIds: [],
+  projectIds: [],
 }
 const station = (): BusinessRecord => recordFrom(unloadingStationAdapter, omlast, context)
 
@@ -99,6 +100,9 @@ describe("the station's actions", () => {
     assert.deepEqual(send({ ...load, grossKg: "32400" }), { path: "tareKg", message: "Give the gross and the tare together, or neither" })
     assert.deepEqual(send({ ...load, grossKg: "32400", tareKg: "10000" }), { path: "netKg", message: "The net is the gross less the tare" })
     assert.deepEqual(send({ ...load, toStationId: station().id }), { path: "toStationId", message: "Pick the station the load goes to" })
+    // A cost is in the project's currency, never a DKK the web presumes (#747): with none read, a cost is refused and a load without one still goes.
+    assert.deepEqual(send({ ...load, currency: "", haulCost: "1850" }), { path: "haulCost", message: "The project's currency is not read yet: leave the cost blank, or try again once the projects have loaded" })
+    assert.equal((send({ ...load, currency: "" }) as Record<string, unknown>).haulCostMinor, undefined)
   })
 
   test("the receipt, the reconciliation and the two reasons send what the API takes, the load in the input", () => {
@@ -116,8 +120,9 @@ describe("the station's actions", () => {
 
 describe("the lines", () => {
   test("a stock row reads what is on hand first, and the rejected weight beside where there is one", () => {
-    assert.equal(stockLine({ inKg: 27_500, outKg: 20_000, adjustedKg: -1_500, onHandKg: 6_000, rejectedKg: 0 }), "6,000 kg on hand · in 27,500 kg · out 20,000 kg · adjusted -1,500 kg")
-    assert.equal(stockLine({ inKg: 10_000, outKg: 0, adjustedKg: 0, onHandKg: 10_000, rejectedKg: 4_000 }), "10,000 kg on hand · in 10,000 kg · out 0 kg · 4,000 kg under a rejected weight")
+    assert.equal(stockLine({ inKg: 27_500, outKg: 20_000, baledKg: 0, adjustedKg: -1_500, onHandKg: 6_000, rejectedKg: 0 }), "6,000 kg on hand · in 27,500 kg · out 20,000 kg · adjusted -1,500 kg")
+    assert.equal(stockLine({ inKg: 10_000, outKg: 0, baledKg: 0, adjustedKg: 0, onHandKg: 10_000, rejectedKg: 4_000 }), "10,000 kg on hand · in 10,000 kg · out 0 kg · 4,000 kg under a rejected weight")
+    assert.equal(stockLine({ inKg: 10_000, outKg: 0, baledKg: 970, adjustedKg: 0, onHandKg: 9_030, rejectedKg: 0 }), "9,030 kg on hand · in 10,000 kg · out 0 kg · baled 970 kg", "M25: what was pressed into bales")
   })
 
   test("a load reads its plate, its net, its status and the receiving site's ticket against ours", () => {

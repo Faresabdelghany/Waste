@@ -18,7 +18,7 @@ describe("the Resolution enums", () => {
     assert.equal(TicketStatus.safeParse("Waiting for customer").success, false, "the portal's words for pending")
     assert.equal(TicketSource.safeParse("driver").success, false, "Execution spells it driver-app")
     assert.equal(TicketSource.safeParse("driver-app").success, true)
-    assert.equal(TicketEventKind.safeParse("edited").success, false, "the audit log's, not the domain model's")
+    assert.equal(TicketEventKind.safeParse("edited").success, true, "an edit is a line in a ticket's history (#767)")
     assert.equal(TicketEventKind.safeParse("message").success, false, "the glossary's Avoid: a comment")
     assert.equal(AlertStatus.safeParse("linked").success, false, "a reading of ticketId")
     assert.equal(AlertSource.safeParse("IoT sensor").success, false)

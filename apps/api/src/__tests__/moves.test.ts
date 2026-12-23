@@ -21,7 +21,6 @@ import { ContainerType, Product, WasteFraction } from "@waste/contracts/catalogu
 import { ContainerServicePlacement } from "@waste/contracts/containers"
 import { Customer, Property } from "@waste/contracts/customers"
 import { MoveOutcome } from "@waste/contracts/moves"
-import { AccessCredential } from "@waste/contracts/site-visits"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { containerServicePlacement } from "@waste/db/schema/containers"
 import { agreement as agreementTable, subscription as subscriptionTable } from "@waste/db/schema/agreements"
@@ -92,8 +91,9 @@ describe("POST /properties/:id/moves (#374)", { skip: database.skip || owner.ski
     )
     warehouse = await warehouseIn(pool, a.companyId, copenhagen, "WH-MOVE")
     owner_ = await make(olivia, "/customers", { kind: "organisation", name: "Landlord ApS" }, Customer)
-    leaving = await make(olivia, "/customers", { kind: "person", name: "Ida Leaving" }, Customer)
-    arriving = await make(olivia, "/customers", { kind: "person", name: "Bo Arriving" }, Customer)
+    // The two payers with the billing address an invoice prints, without which a run holds their charges rather than invoice them.
+    leaving = await make(olivia, "/customers", { kind: "person", name: "Ida Leaving", billingAddress: "Parkvej 18\n2100 København Ø" }, Customer)
+    arriving = await make(olivia, "/customers", { kind: "person", name: "Bo Arriving", billingAddress: "Sundbyvej 91\n2300 København S" }, Customer)
     administrator = await make(olivia, "/customers", { kind: "organisation", name: "Housing administrator" }, Customer)
   })
   type Schema<T> = { parse: (value: unknown) => T }
@@ -237,15 +237,6 @@ describe("POST /properties/:id/moves (#374)", { skip: database.skip || owner.ski
     const outcome = await moved(olivia, property.id, { agreementNumber: "AGR-M2N" })
     assert.equal(outcome.outgoing.agreement?.validTo, ON)
     assert.equal(outcome.incoming.agreement?.payerCustomerId, arriving.id, "the incoming customer pays where the body names no payer")
-  })
-
-  test("keeps the outgoing agreement where a credential charged to it runs past the day, which ending it would leave outside it", async () => {
-    const property = await rented("Østerbrogade 140")
-    const outgoing = await agreementOf("AGR-M7")
-    await subscribed(outgoing, property, collection, true)
-    await make(olivia, "/access-credentials", { projectId: copenhagen, kind: "plate", value: `M${testId().slice(-6)}`, customerId: leaving.id, agreementId: outgoing.id, validFrom: "2026-01-01" }, AccessCredential)
-    const outcome = await moved(olivia, property.id, { agreementNumber: "AGR-M7N" })
-    assert.deepEqual([outcome.outgoing.agreement?.validTo, outcome.outgoing.subscriptions.map((ended) => ended.validTo)], [null, [ON]])
   })
 
   test("a dry run answers what the move would do and writes nothing", async () => {

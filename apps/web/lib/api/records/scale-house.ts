@@ -19,6 +19,7 @@ import { SCALE_TICKET_PARTIES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, type Sca
 import { AGREEMENT_PREFIX, isAgreementRecord } from "@/lib/data/agreements"
 import { isProductRecord, PRODUCT_PREFIX } from "@/lib/data/commercial"
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { formLabels } from "@/lib/data/business-form-records"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 import { WEIGHTS_MODULE } from "@/lib/data/provider-money"
 import {
@@ -31,7 +32,12 @@ import {
   VEHICLE_TARE_PREFIX,
   VEHICLE_TARE_RECORD_KIND,
   VEHICLE_TARE_STATUS_LABELS,
+  REWEIGH_FORM,
+  TARE_FORM,
   VOID_REASON_LABELS,
+  VOID_TICKET_FORM,
+  WEIGH_IN_FORM,
+  WEIGH_OUT_FORM,
   WINDOW_LINES,
 } from "@/lib/data/scale-house"
 
@@ -201,11 +207,27 @@ export function toCompleteBody(input: CommandInput, context: MappingContext): Sc
   return { tare, lines }
 }
 
+/** Weigh out's labels by the wire's paths: the tare's under `tare`, and each line's under `lines.<i>`, told as the form's line i + 1 it was filled from where none was left blank before it. */
+const WEIGH_OUT_LABELS = formLabels(WEIGH_OUT_FORM, {
+  "tare.source": "tareSource",
+  "tare.tareKg": "tareKg",
+  ...Object.fromEntries(
+    Array.from({ length: WINDOW_LINES }, (_, index) => [
+      [`lines.${index}.wasteFractionId`, `fraction${index + 1}`],
+      [`lines.${index}.netKg`, `net${index + 1}`],
+      [`lines.${index}.originMunicipality`, `origin${index + 1}`],
+      [`lines.${index}.productId`, `product${index + 1}`],
+      [`lines.${index}.volumeLitres`, `volume${index + 1}`],
+    ]).flat(),
+  ),
+})
+
 export const SCALE_TICKET_COMMANDS: Readonly<Record<string, RecordCommand<ScaleTicket>>> = {
   [COMPLETE_TICKET]: {
     toBody: (input, _record, context) => toCompleteBody(input, context),
     run: (client, serverId, body) => command<ScaleTicket>(client, `/scale-tickets/${serverId}/complete`, body),
     refused: (record) => `${record.name} was not weighed out`,
+    labels: WEIGH_OUT_LABELS,
     // One of our own vehicles' ticket is now its route's unload: Weight Control reads it.
     touches: [`${WEIGHTS_MODULE.workspaceId}.${WEIGHTS_MODULE.moduleId}`],
   },
@@ -219,11 +241,13 @@ export const SCALE_TICKET_COMMANDS: Readonly<Record<string, RecordCommand<ScaleT
     },
     run: (client, serverId, body) => command<ScaleTicket>(client, `/scale-tickets/${serverId}/void`, body),
     refused: (record) => `${record.name} was not voided`,
+    labels: formLabels(VOID_TICKET_FORM),
   },
 }
 
 export const scaleTicketAdapter: ResourceAdapter<ScaleTicket, ScaleTicketCreate> = {
   prefix: SCALE_TICKET_PREFIX,
+  labels: formLabels(WEIGH_IN_FORM),
   auditTable: "scale_ticket",
   // A ticket Weigh in has just made is `scale-house-scale-ticket-<clock>` until the server answers: owned by its recordKind.
   owns: ofKind(SCALE_TICKET_PREFIX, [SCALE_TICKET_RECORD_KIND]),
@@ -297,6 +321,7 @@ export const VEHICLE_TARE_COMMANDS: Readonly<Record<string, RecordCommand<Vehicl
     },
     run: (client, serverId, body) => patch<VehicleTare>(client, `/vehicle-tares/${serverId}`, body),
     refused: (record) => `${record.name} was not re-weighed`,
+    labels: formLabels(REWEIGH_FORM),
   },
   [RETIRE_TARE]: {
     run: (client, serverId) => patch<VehicleTare>(client, `/vehicle-tares/${serverId}`, { status: "retired" }),
@@ -310,6 +335,7 @@ export const VEHICLE_TARE_COMMANDS: Readonly<Record<string, RecordCommand<Vehicl
 
 export const vehicleTareAdapter: ResourceAdapter<VehicleTare, VehicleTareCreate> = {
   prefix: VEHICLE_TARE_PREFIX,
+  labels: formLabels(TARE_FORM),
   auditTable: "vehicle_tare",
   owns: ofKind(VEHICLE_TARE_PREFIX, [VEHICLE_TARE_RECORD_KIND]),
   // A tare's status moves by its commands alone.

@@ -8,19 +8,24 @@
 // the Service Provider it belongs to or null, and the active driver profile
 // bound to it or null (Issue #150).
 //
-// Summaries, not resources: a project is its id, its name, and the clock and
-// the currency a role that does not view the organisation reads its rows on;
+// Summaries, not resources: a project is its id, its name, and the clock, the
+// currency and the calendar (its weekend, and its holiday list with the days
+// it rests on, #777) a role that does not view the organisation nor the
+// holiday lists reads its rows and previews its schemes on;
 // the full Project is `organisation.ts`'s, the full User and Role are
 // `access.ts`'s (slices 4 and 5), the full Driver `fleet.ts`'s. The frontend
 // reads this once after sign-in to draw the sidebar and the permission gates,
-// and to land the person: a driver on `/driver`, everyone else on `/operate`.
+// and to land the person: a provider's account on its workspace, the office on its
+// pages. The web refuses an account that could only drive (ADR-0014).
 // A change to a grant or a project shows on the next call, since nothing here
 // is cached server-side.
 import * as z from "zod"
 
 import { Currency, Timezone } from "./codes"
 import { Id } from "./ids"
+import { HolidayListHoliday } from "./holiday-lists"
 import { Grant } from "./permissions"
+import { ServiceDays } from "./planning"
 import { Label } from "./text"
 
 /** The caller's account. Always `active`: an invited account has no token yet and a deactivated one is refused with 403 before this body. */
@@ -52,11 +57,22 @@ const MeRole = z.object({
   grants: z.array(Grant),
 })
 
+/** The holiday list a project rests on, with its days, as `GET /holiday-lists` reads them under `configure.calendars`. */
+const MeHolidayList = z.object({
+  name: Label,
+  /** Every day of the list, by day. */
+  holidays: z.array(HolidayListHoliday),
+})
+
 const MeProject = z.object({
   id: Id,
   name: Label,
   timezone: Timezone,
   currency: Currency,
+  /** The days the project rests on, as `Project.weekend`. */
+  weekend: ServiceDays,
+  /** The holiday list it rests on; null is no list, and then it rests on its weekend only. */
+  holidayList: MeHolidayList.nullable(),
 })
 
 const MeServiceProvider = z.object({
@@ -79,8 +95,8 @@ export const Me = z.object({
   serviceProvider: MeServiceProvider.nullable(),
   /**
    * The active driver profile whose `user_account_id` is this account; null
-   * when there is none, or when it is `inactive` or `suspended`. The web
-   * lands a driver on `/driver` by this fact, never by a grant.
+   * when there is none, or when it is `inactive` or `suspended`. Told for
+   * the surfaces that need it; the web signs nobody in or out by it.
    */
   driver: MeDriver.nullable(),
 })

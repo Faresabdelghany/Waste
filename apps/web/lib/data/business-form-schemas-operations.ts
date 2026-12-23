@@ -6,9 +6,11 @@ import {
 import { moduleAt } from "@/lib/modules/keys"
 import { LICENCE_CLASSES } from "@/lib/prototype/route-schemes/fleet-profiles"
 import { CONTAINER_TYPE_VOCABULARY } from "@/lib/prototype/route-schemes/matching"
-import { SCHEME_SERVICE_TYPES, allowedContainerTypes } from "@/lib/prototype/route-schemes/scope"
+import { SCHEME_SERVICE_TYPES, allowedContainerTypes, containerTypeAllowed } from "@/lib/prototype/route-schemes/scope"
 
-import type { BusinessFormOption, BusinessFormSchema } from "@/lib/data/business-form-types"
+import type { BusinessRecord } from "@/lib/data/business-modules"
+import type { BusinessFormField, BusinessFormOption, BusinessFormSchema } from "@/lib/data/business-form-types"
+import { masterDataKindOf, type MasterDataKind } from "@/lib/data/master-data-kinds"
 import { INSPECTION_FORM } from "@/lib/data/inspections"
 import { RIGHT_SIZING_SCHEMA } from "@/lib/data/right-sizing"
 import { FUEL_TYPE_OPTIONS, VEHICLE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
@@ -64,6 +66,38 @@ const CONTAINER_TYPES_BY_SERVICE_TYPE: Readonly<Record<string, readonly Business
   )
 
 /**
+ * The quick scheme form on the API: its waste fraction, container types and
+ * vehicle type offered from the company's master data by name, the names a
+ * rule is written in (lib/api/records/route-schemes.ts resolves them), in
+ * place of the demo's lists. The container types still follow the service
+ * type through containerTypeAllowed, which restricts only the demo's names.
+ */
+export function quickSchemeFormOnApi(schema: BusinessFormSchema, master: readonly BusinessRecord[]): BusinessFormSchema {
+  const namesOf = (kind: MasterDataKind) => master.filter((record) => masterDataKindOf(record) === kind).map((record) => labelOption(record.name))
+  const containerTypes = namesOf("container-type")
+  const overrides: Readonly<Record<string, Partial<BusinessFormField>>> = {
+    wasteFraction: { options: namesOf("waste-fraction") },
+    matchContainerTypes: {
+      options: containerTypes,
+      optionsBy: {
+        fieldId: "serviceType",
+        options: Object.fromEntries(
+          SCHEME_SERVICE_TYPES.map((serviceType) => [serviceType, containerTypes.filter((option) => containerTypeAllowed(option.value, serviceType))]),
+        ),
+      },
+    },
+    matchVehicleType: { options: namesOf("vehicle-type") },
+  }
+  return {
+    ...schema,
+    sections: schema.sections.map((section) => ({
+      ...section,
+      fields: section.fields.map((field) => (overrides[field.id] ? { ...field, ...overrides[field.id] } : field)),
+    })),
+  }
+}
+
+/**
  * Operate, Plan, and Fleet form contracts.
  *
  * These schemas deliberately separate entity creation from domain actions:
@@ -72,16 +106,6 @@ const CONTAINER_TYPES_BY_SERVICE_TYPE: Readonly<Record<string, readonly Business
  * corrections append evidence instead of rewriting operational history.
  */
 export const operationsBusinessFormSchemas = [
-  {
-    key: "route-studio.live",
-    mode: "disabled",
-    recordKind: "Dispatch action",
-    title: "Live Operations is a monitoring view",
-    description:
-      "Active routes, vehicle freshness, current stops, and exceptions are monitored here. Route state changes are applied on the live Route record itself.",
-    submitLabel: "Open live route",
-    sections: [],
-  },
   {
     key: "route-studio.routes",
     mode: "create",
@@ -331,13 +355,13 @@ export const operationsBusinessFormSchemas = [
       "Create a scoped case for a customer request, complaint, operational deviation, or internal task. Customer-visible messages, internal comments, attachments, assignment, and automation history remain separate parts of the Ticket.",
     submitLabel: "Create ticket",
     nameField: "subject",
-    contextFieldIds: ["projectId", "ticketType", "priority", "source"],
+    contextFieldIds: ["projectId", "ticketType", "priority"],
     sections: [
       {
         id: "classification",
         title: "Classification and assignment",
         description:
-          "Validation: Project, configured Ticket type, source, and priority are required. New office Tickets start Created; later states follow the configured transition graph rather than a linear status list.",
+          "Validation: Project, configured Ticket type, and priority are required. New office Tickets start Created; later states follow the configured transition graph rather than a linear status list.",
         fields: [
           {
             id: "subject",
@@ -369,22 +393,6 @@ export const operationsBusinessFormSchemas = [
             required: true,
           },
           {
-            id: "source",
-            label: "Source",
-            type: "select",
-            required: true,
-            defaultValue: "office",
-            options: [
-              { value: "office", label: "Office" },
-              { value: "phone", label: "Phone" },
-              { value: "email", label: "Email" },
-              { value: "portal", label: "Citizen portal" },
-              { value: "driver", label: "Driver App" },
-              { value: "import", label: "Import" },
-              { value: "integration", label: "Integration" },
-            ],
-          },
-          {
             id: "priority",
             label: "Priority",
             type: "select",
@@ -397,12 +405,6 @@ export const operationsBusinessFormSchemas = [
               { value: "low", label: "Low" },
               { value: "none", label: "None" },
             ],
-          },
-          {
-            id: "assignedTeam",
-            label: "Assigned team",
-            type: "select",
-            relation: moduleAt("configure.access"),
           },
           {
             id: "assignedUser",
@@ -422,25 +424,13 @@ export const operationsBusinessFormSchemas = [
         id: "business-context",
         title: "Customer and operational context",
         description:
-          "Validation: at least one permitted customer, Property, Shared Collection Point, Container, Route, or parent Ticket relationship is required. All targets must belong to the Ticket's Project and the creator's data scope.",
+          "Validation: at least one permitted Property, Container, or Route relationship is required. All targets must belong to the Ticket's Project and the creator's data scope.",
         fields: [
           {
             id: "propertyId",
-            label: "Customer or property",
+            label: "Property",
             type: "select",
             relation: moduleAt("customers.properties"),
-          },
-          {
-            id: "sharedPointId",
-            label: "Shared collection point",
-            type: "select",
-            relation: moduleAt("customers.shared"),
-          },
-          {
-            id: "agreementId",
-            label: "Agreement",
-            type: "select",
-            relation: moduleAt("customers.agreements"),
           },
           {
             id: "containerId",
@@ -459,12 +449,6 @@ export const operationsBusinessFormSchemas = [
             label: "Stop reference",
             type: "text",
             description: "Must resolve to a stop on the selected Route.",
-          },
-          {
-            id: "parentTicketId",
-            label: "Parent ticket",
-            type: "select",
-            relation: moduleAt("operate.tickets"),
           },
           {
             id: "occurredAt",
@@ -904,32 +888,6 @@ export const operationsBusinessFormSchemas = [
   },
   // The scale house (M16a of #293): the module's form is Weigh in; Register tare, Weigh out and Void are the surfaces' own.
   WEIGH_IN_FORM,
-  {
-    // Recycling-centre visits (#393): on the Pilot a visit is checked in on
-    // the attendant's own page, /check-in (components/waste/check-in/), and the
-    // ledger takes no form; this schema names the record's fields.
-    key: "operate.site-visits",
-    mode: "create",
-    recordKind: "Site visit",
-    title: "Check in a visitor",
-    description: "One arrival at a recycling centre: the site, how the visitor was identified, the fractions brought and a note. The visit is admitted or turned away, and charged by the project's Visit Rule.",
-    submitLabel: "Check in",
-    contextFieldIds: ["siteId", "identifierValue"],
-    sections: [
-      {
-        id: "visit",
-        title: "Visit",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
-          { id: "siteId", label: "Recycling centre", type: "select", required: true, relation: moduleAt("resources.drop-off-points") },
-          { id: "identifierValue", label: "Plate or card", type: "text" },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties") },
-          { id: "note", label: "Note", type: "textarea" },
-        ],
-      },
-    ],
-    execution: { kind: "create-record", initialStatus: "Admitted", completionMessage: "Visitor checked in." },
-  },
   // Field inspections (M23 of #293): the form is the module's own, beside its words.
   INSPECTION_FORM,
   RIGHT_SIZING_SCHEMA,
@@ -1411,17 +1369,6 @@ export const operationsBusinessFormSchemas = [
             relation: moduleAt("configure.organization"),
           },
           {
-            id: "weekStart",
-            label: "Week start",
-            type: "select",
-            required: true,
-            defaultValue: "monday",
-            options: [
-              { value: "monday", label: "Monday" },
-              { value: "sunday", label: "Sunday" },
-            ],
-          },
-          {
             id: "validFrom",
             label: "Valid from",
             type: "date",
@@ -1432,13 +1379,6 @@ export const operationsBusinessFormSchemas = [
             label: "Valid to",
             type: "date",
             description: "Must follow Valid from; blank means open-ended.",
-          },
-          {
-            id: "timezone",
-            label: "Time zone",
-            type: "text",
-            defaultValue: "Europe/Copenhagen",
-            description: "Display information — generation is day-granular.",
           },
         ],
       },
@@ -1702,7 +1642,17 @@ export const operationsBusinessFormSchemas = [
             id: "bodyOrLiftType",
             label: "Body, lift, or handling type",
             type: "select",
-            relation: moduleAt("configure.master"),
+            // A list of its own (#728): the master data keeps no kind for it, so a picker over the master module offered nothing.
+            options: [
+              { value: "rear-lift", label: "Rear bin lift" },
+              { value: "side-arm", label: "Side-loading arm" },
+              { value: "front-forks", label: "Front-loading forks" },
+              { value: "hook-lift", label: "Hook lift" },
+              { value: "skip-lift", label: "Skip lift" },
+              { value: "crane", label: "Crane or grab" },
+              { value: "tail-lift", label: "Tail lift" },
+              { value: "none", label: "No lifting equipment" },
+            ],
           },
           {
             id: "trailerCompatibility",
@@ -1858,6 +1808,8 @@ export const operationsBusinessFormSchemas = [
             label: "Linked user account",
             type: "select",
             relation: moduleAt("configure.access"),
+            description: "The account the driver signs in to the Driver App with. Offered are the user accounts with access to the driver's project that no other driver is linked to.",
+            emptyLabel: "No user account fits: grant one access to the driver's project in Settings › Users & roles",
           },
         ],
       },

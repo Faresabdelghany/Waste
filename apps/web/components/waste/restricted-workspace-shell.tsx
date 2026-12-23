@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { BusinessWorkspace } from "@/components/waste/business-workspace"
+import { ProviderMoneyPage } from "@/components/waste/provider-money-page"
 import { useProviderWebId, useProviderWorkspace } from "@/components/platform/provider-account"
 import {
   RestrictedPersonaSidebar,
@@ -46,6 +47,8 @@ type RestrictedWorkspacePage = {
   /** The primary action on the Pilot, where it differs (`PROVIDER_PAGES`). */
   showWorkspaceActionsOnApi?: boolean
   showFilters: boolean
+  /** Drawn by its own component, not its modules' lists (`PROVIDER_PAGES`' `ownView`). */
+  ownView?: boolean
 }
 
 type RestrictedWorkspaceDefinition = {
@@ -94,6 +97,7 @@ const restrictedWorkspaceDefinitions: Record<
       showWorkspaceActions: page.showWorkspaceActions,
       showWorkspaceActionsOnApi: page.showWorkspaceActionsOnApi,
       showFilters: true,
+      ownView: page.ownView !== undefined,
     })),
   },
 }
@@ -220,6 +224,22 @@ export function RestrictedWorkspaceShell({
           onApi: true,
         }
   const showPrimaryAction = scope.onApi ? page.showWorkspaceActionsOnApi ?? page.showWorkspaceActions : page.showWorkspaceActions
+
+  // Prices & settlements reads the API's provider-facing reads; fixture mode holds no provider's money of its own.
+  if (page.ownView === true) {
+    return (
+      <RestrictedFrame persona={persona}>
+        {scope.onApi ? (
+          <ProviderMoneyPage />
+        ) : (
+          <>
+            <AccountTopBar />
+            <p className="p-6 text-sm text-muted-foreground">Your prices and settlements are read from the API: sign in against one to see them.</p>
+          </>
+        )}
+      </RestrictedFrame>
+    )
+  }
 
   return (
     <RestrictedFrame persona={persona}>

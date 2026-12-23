@@ -10,8 +10,8 @@
 // Pure, like everything here: the clock and the randomness are arguments, so
 // the layout can be proved bit by bit and a million ids can be walked with a
 // fixed clock. packages/db/src/ids.ts supplies `Date.now` and
-// `crypto.getRandomValues` on the server, and the driver app's
-// apps/web/lib/driver/commands.ts and route-messages.ts in the browser.
+// `crypto.getRandomValues` on the server, and
+// packages/driver-app/src/commands.ts on a device.
 //
 // The layout, RFC 9562 §5.7, over the sixteen bytes:
 //

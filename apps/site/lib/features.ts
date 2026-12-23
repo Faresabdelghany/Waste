@@ -2,9 +2,7 @@
 // definitions follow CONTEXT.md, the glossary: a page says Route Scheme,
 // Agreement, Warehouse and Ticket as the product does.
 
-import { type Screen, screens } from "./screens"
-
-export type FeatureSlug =
+export type SpecimenKey =
   | "planning"
   | "execution"
   | "resources"
@@ -13,7 +11,7 @@ export type FeatureSlug =
   | "customers"
 
 export interface Feature {
-  slug: FeatureSlug
+  slug: SpecimenKey
   /** The label in the navigation. */
   nav: string
   /** The step's name in the day, as the home page lists it. */
@@ -24,17 +22,11 @@ export interface Feature {
   lede: string
   sections: { heading: string; body: string }[]
   terms: { term: string; meaning: string }[]
-  /** The coloured ground the page's product screen stands on. */
-  ground: "forest" | "clay" | "stone"
-  /** Captures of the product for this step, from the sample company. */
-  screens: Screen[]
 }
 
 export const features: Feature[] = [
   {
     slug: "planning",
-    ground: "forest",
-    screens: [screens.scheme],
     nav: "Planning",
     step: "Plan",
     summary:
@@ -77,8 +69,6 @@ export const features: Feature[] = [
   },
   {
     slug: "execution",
-    ground: "clay",
-    screens: [screens.route, screens.driverRoute, screens.driverStops],
     nav: "Collection day",
     step: "Collect",
     summary:
@@ -113,7 +103,7 @@ export const features: Feature[] = [
     ],
     terms: [
       { term: "Dispatch", meaning: "The office's release of a planned Route to execution." },
-      { term: "Driver App", meaning: "The driver's restricted surface for assigned Routes. In the pilot it is a browser page." },
+      { term: "Driver App", meaning: "The driver's app for assigned Routes, on Android and iOS." },
       { term: "Pickup", meaning: "One stop-level service action inside a dated Route." },
       { term: "Proof of Service", meaning: "Evidence that work occurred: time, GPS, photo, weight, signature." },
       { term: "Unload", meaning: "The vehicle disposing of its load at an Unloading Station, with weight evidence." },
@@ -121,8 +111,6 @@ export const features: Feature[] = [
   },
   {
     slug: "resources",
-    ground: "stone",
-    screens: [screens.containers],
     nav: "Containers and fleet",
     step: "Equip",
     summary:
@@ -165,8 +153,6 @@ export const features: Feature[] = [
   },
   {
     slug: "resolution",
-    ground: "forest",
-    screens: [screens.ticket],
     nav: "Tickets and alerts",
     step: "Resolve",
     summary:
@@ -176,7 +162,7 @@ export const features: Feature[] = [
     sections: [
       {
         heading: "Opened from where the problem is",
-        body: "The office opens a Ticket, a customer opens one in the portal, or a failed Pickup opens one on its own. A re-collection is a Route the Ticket names, so the fix is planned like any other work.",
+        body: "The office opens a Ticket, or a failed Pickup opens one on its own. A re-collection is a Route the Ticket names, so the fix is planned like any other work.",
       },
       {
         heading: "Your own Ticket Types",
@@ -194,23 +180,16 @@ export const features: Feature[] = [
         heading: "Alerts raised by rule",
         body: "A Route not started, a device gone silent, a licence running out, a container past its fill threshold: each raises an Alert, which is acknowledged, resolved and linked to a Ticket where it needs one.",
       },
-      {
-        heading: "Customers kept informed",
-        body: "When something happens to a customer — a booking confirmed, a Route running late, a reply on their Ticket — a Customer Notice is written from your Message Template and kept on the delivery log. Service messages respect the consent the customer gave.",
-      },
     ],
     terms: [
       { term: "Ticket", meaning: "A case that owns the resolution of a request, deviation, complaint, task or issue." },
       { term: "Alert", meaning: "A condition that requires attention or acknowledgement, and may link to a Ticket." },
       { term: "Team", meaning: "The people a Ticket waits with, such as customer service." },
       { term: "SLA Target", meaning: "The hours a project gives a Ticket of a priority before it is due." },
-      { term: "Customer Notice", meaning: "A message a project sends a customer when something happens to them." },
     ],
   },
   {
     slug: "billing",
-    ground: "clay",
-    screens: [screens.events],
     nav: "Billing",
     step: "Bill",
     summary:
@@ -240,7 +219,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Settlements for service providers",
-        body: "Haulers work inside the Service Areas they were awarded. A Settlement calculates what is due to or from each one for the period, and is closed when both sides agree.",
+        body: "Haulers work inside the Service Areas they were awarded. A Settlement calculates what is due to or from each one for the period, and is closed by the office once every line has a price.",
       },
     ],
     terms: [
@@ -253,8 +232,6 @@ export const features: Feature[] = [
   },
   {
     slug: "customers",
-    ground: "stone",
-    screens: [screens.agreements],
     nav: "Customers and residents",
     step: "Serve",
     summary:
@@ -276,7 +253,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Bulky waste by booking",
-        body: "A customer books a Bulky Booking on a day of the area's Bulky Schedule. Each day has a set number of slots, and the booking is charged to the customer's Agreement.",
+        body: "The office books a customer's bulky waste on a day of the area's Bulky Schedule. Each day has a set number of slots, and the booking is charged to the customer's Agreement.",
       },
       {
         heading: "A public Collection Day calendar",
@@ -284,7 +261,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Drop-off Points and recycling centres",
-        body: "Show recycling centres and bring banks on the public map with the fractions they take and their opening hours. At the gate, Site Visits are admitted by plate or card and charged by your Visit Rule.",
+        body: "Show recycling centres and bring banks on the public map with the fractions they take and their opening hours.",
       },
     ],
     terms: [
@@ -299,7 +276,7 @@ export const features: Feature[] = [
 
 // The home page follows one service from the day it is agreed to the day it
 // is invoiced, which is not the order the navigation lists the pages in.
-export const lifecycle: FeatureSlug[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
+export const lifecycle: SpecimenKey[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
 
 export function featureBySlug(slug: string): Feature | undefined {
   return features.find((feature) => feature.slug === slug)

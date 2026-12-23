@@ -17,6 +17,7 @@ import { ONE_PLACE } from "@waste/domain/registry/agreements"
 
 import { PROJECT_DEFAULT_LIST, SUBSCRIPTION_RECORD_KIND } from "../../data/agreements"
 import type { BusinessRecord } from "../../data/business-modules"
+import { A_CURRENCY } from "../../data/field-formats"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
@@ -268,7 +269,10 @@ describe("an agreement", () => {
     assert.deepEqual(made({ agreementNumber: " " }), { path: "agreementNumber", message: "An agreement needs a number" })
     assert.deepEqual(made({ effectiveFrom: "" }), { path: "effectiveFrom", message: "An agreement needs the first day it is in force" })
     assert.deepEqual(made({ billingCadence: "" }), { path: "billingCadence", message: "Pick a billing cadence" })
-    assert.deepEqual(made({ currency: "" }), { path: "currency", message: "Pick a currency" })
+    assert.deepEqual(made({ currency: "" }), { path: "currency", message: "An agreement needs a currency" })
+    // Any ISO 4217 code by shape, as the contract holds it (#747): Cairo's EGP goes out as typed, a code of another shape is told here.
+    assert.equal((made({ currency: "EGP" }) as Record<string, unknown>).currency, "EGP")
+    assert.deepEqual(made({ currency: "egp" }), { path: "currency", message: A_CURRENCY })
   })
 
   test("the service window goes out whole, is read back into its two fields and as a fact, and a half or a reversed one is refused at the field (O14 of #290)", () => {

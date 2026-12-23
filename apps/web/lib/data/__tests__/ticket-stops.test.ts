@@ -10,7 +10,7 @@ import { NOTHING_RESOLVED, type MappingContext } from "../../api/records/adapter
 import { addedStopBody } from "../../api/records/routes"
 import { type BusinessRecord } from "../business-modules"
 import type { BusinessFormSchema } from "../business-form-types"
-import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, NO_ROUTE_TO_BOOK_ON, offersBookAStop } from "../ticket-stops"
+import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, clearancePoint, NO_ROUTE_TO_BOOK_ON, offersBookAStop } from "../ticket-stops"
 
 const fieldsOf = (schema: BusinessFormSchema) => schema.sections.flatMap((section) => section.fields)
 const fieldOf = (schema: BusinessFormSchema, id: string) => fieldsOf(schema).find((field) => field.id === id)
@@ -73,5 +73,48 @@ describe("Book a stop", () => {
       { value: "2", label: "RC-2 · 2026-10-05" },
       { value: "1", label: "RC-1 · 2026-10-06" },
     ])
+  })
+})
+
+describe("Book a clearance (M12 of #293)", () => {
+  const ticketId = "01a0d2a4-a280-7040-8000-000000000002"
+  const fraction = "01a0d2a4-a280-7005-8000-000000000001"
+
+  test("is offered on an open fly-tipping ticket", () => {
+    assert.equal(offersBookAStop("fly-tipping", "open"), true)
+    assert.equal(offersBookAStop("fly-tipping", "completed"), false)
+  })
+
+  test("asks for the route, the point, the clearance alone, the fraction it collects and a note: the stop stands at the point, the one place it is asked", () => {
+    const form = bookStopForm("fly-tipping", ROUTES)
+    assert.deepEqual(fieldsOf(form).map((field) => field.id), ["routeId", "location", "service", "wasteFractionId", "note"])
+    assert.deepEqual({ required: fieldOf(form, "location")?.required, format: fieldOf(form, "location")?.format }, { required: true, format: "point" })
+    assert.deepEqual(fieldOf(form, "service")?.options?.map((option) => option.value), ["clear"])
+    assert.equal(fieldOf(form, "wasteFractionId")?.required, true)
+    assert.equal(form.title, "Book a clearance")
+    assert.deepEqual(bookStopValues(ticket("fly-tipping", { propertyId: "property-1" })), { service: "clear", location: "" }, "a property the ticket names is not where the clearance stands")
+    assert.deepEqual(bookStopValues(ticket("fly-tipping", { location: "55.68890, 12.55310" })), { service: "clear", location: "55.68890, 12.55310" }, "a point the ticket holds already is the one the dialog opens on")
+    assert.equal(fieldOf(bookStopForm("overflow", ROUTES), "location"), undefined, "no other stop asks for a point")
+  })
+
+  test("sends the ticket, the fraction and the note: the body the contract takes, the point never the stop's to send", () => {
+    const { input } = bookStopInput({ routeId: "route-1", location: "55.6889, 12.5531", service: "clear", wasteFractionId: `fraction-${fraction}`, note: "Mattress by the bus stop" }, `ticket-${ticketId}`)
+    assert.ok(!("location" in input))
+    const body = addedStopBody(input, context)
+    assert.deepEqual(body, { service: "clear", ticketId, wasteFractionId: fraction, note: "Mattress by the bus stop" })
+    assert.ok(PickupAdd.safeParse(body).success)
+  })
+
+  test("the point the dialog gave is saved on the ticket first, unless the ticket holds it already", () => {
+    assert.equal(clearancePoint({ location: "55.6889, 12.5531" }, ticket("fly-tipping")), "55.68890, 12.55310", "as the ticket carries it, five decimals")
+    assert.equal(clearancePoint({ location: "55.6889, 12.5531" }, ticket("fly-tipping", { location: "55.68890, 12.55310" })), undefined, "the same point typed shorter moves nothing")
+    assert.equal(clearancePoint({ location: "55.7, 12.6" }, ticket("fly-tipping", { location: "55.68890, 12.55310" })), "55.70000, 12.60000", "another point moves it")
+    assert.equal(clearancePoint({ service: "repair" }, ticket("container-defect")), undefined, "a stop that is no clearance gives none")
+    assert.equal(clearancePoint({ location: "by the school" }, ticket("fly-tipping")), undefined, "the dialog refuses text that is no point before this is asked")
+  })
+
+  test("is refused here without its fraction, or from no ticket", () => {
+    assert.deepEqual(addedStopBody({ service: "clear", ticketId: `ticket-${ticketId}` }, context), { path: "wasteFractionId", message: "Name the waste fraction the clearance collects" })
+    assert.deepEqual(addedStopBody({ service: "clear", wasteFractionId: `fraction-${fraction}` }, context).path, "ticketId")
   })
 })

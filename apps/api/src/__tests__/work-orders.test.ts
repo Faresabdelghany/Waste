@@ -116,7 +116,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
     const ids = { agreementId: testId(), subscriptionId: testId() }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
       await tx.insert(agreement).values({ id: ids.agreementId, ...scoped(), validFrom: "2026-01-01", number: `AGR-${bin++}`, customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: ids.subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId: ids.agreementId, productId, propertyId: ex.properties.parkvej.id })
+      await tx.insert(subscription).values({ id: ids.subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId: ids.agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 })
     })
     return ids
   }
@@ -150,7 +150,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       await tx.insert(product).values({ id: productId, ...scoped(), name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
       await tx.insert(agreement).values({ id: agreementId, ...scoped(), validFrom: "2026-01-01", number: "AGR-301", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
       await tx.insert(subscription).values([
-        { id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id },
+        { id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 },
         { id: elsewhereId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.havnegade.id },
       ])
     })

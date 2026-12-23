@@ -7,7 +7,7 @@
 // holds to it over every kind with each column set and unset. The same test
 // runs here.
 //
-// Four kinds, a shape each. `created` is the first row of every ticket and
+// Five kinds, a shape each. `created` is the first row of every ticket and
 // says nothing but the status and the assignee the ticket started with: no
 // body, no attachment, internal, no resolution. `assigned` may carry the note
 // the command gave, no attachment, internal, no resolution. `status-changed`
@@ -16,7 +16,10 @@
 // history's copy of `ticket_resolution_shape`, so the history reads without
 // the row. `comment` carries a body, may carry an attachment's Storage key,
 // may be read by the customer (`visibility`), and carries no resolution, since
-// a comment changes nothing of the case.
+// a comment changes nothing of the case. `edited` (#767) is the patch of the
+// case's own fields: it carries `changes`, each field it moved as
+// `[before, after]`, and nothing else — no body, no attachment, internal, no
+// resolution; no other kind carries `changes`.
 //
 // `ticketEventShape(kind, row)` is the whole rule over a row;
 // `ticketEventShapeIssue` says which column disagrees, for the API's sentence
@@ -28,6 +31,8 @@ import type { TicketEventKind, TicketResolution, TicketStatus, TicketVisibility 
 export type TicketEventShape = {
   body: Presence
   objectKey: Presence
+  /** What an edit moved, field by field (#767). */
+  changes: Presence
   /** Who may read it: the office alone, or either. */
   visibility: "internal" | "any"
   /** Whether the row carries no resolution, or one exactly when its status is completed. */
@@ -40,23 +45,26 @@ export type TicketEventRow = {
   status: TicketStatus
   body: string | null
   objectKey: string | null
+  /** What an edit moved; absent reads as none, as on every row before #767. */
+  changes?: unknown
   visibility: TicketVisibility
   resolution: TicketResolution | null
 }
 
 /** A row of the office's own: internal, no attachment, no resolution. */
-const INTERNAL: TicketEventShape = { body: "none", objectKey: "none", visibility: "internal", resolution: "none" }
+const INTERNAL: TicketEventShape = { body: "none", objectKey: "none", changes: "none", visibility: "internal", resolution: "none" }
 
-/** The table: what each of the four kinds carries. */
+/** The table: what each of the five kinds carries. */
 export const TICKET_EVENT_SHAPES: Readonly<Record<TicketEventKind, TicketEventShape>> = {
   created: INTERNAL,
   assigned: { ...INTERNAL, body: "any" },
   "status-changed": { ...INTERNAL, body: "any", resolution: "with-completed" },
-  comment: { body: "required", objectKey: "any", visibility: "any", resolution: "none" },
+  comment: { body: "required", objectKey: "any", changes: "none", visibility: "any", resolution: "none" },
+  edited: { ...INTERNAL, changes: "required" },
 }
 
 /** The columns a `Presence` decides over, in the order the sentence names them. */
-const PRESENCE_COLUMNS = ["body", "objectKey"] as const
+const PRESENCE_COLUMNS = ["body", "objectKey", "changes"] as const
 
 const holds = (presence: Presence, value: unknown): boolean => (presence === "any" ? true : presence === "required" ? value !== null : value === null)
 
@@ -64,7 +72,7 @@ const holds = (presence: Presence, value: unknown): boolean => (presence === "an
 export function ticketEventShapeIssue(kind: TicketEventKind, row: TicketEventRow): string | undefined {
   const shape = TICKET_EVENT_SHAPES[kind]
   for (const column of PRESENCE_COLUMNS) {
-    if (holds(shape[column], row[column])) continue
+    if (holds(shape[column], row[column] ?? null)) continue
     return shape[column] === "required" ? `A ${kind} event carries ${column}` : `A ${kind} event carries no ${column}`
   }
   if (shape.visibility === "internal" && row.visibility !== "internal") return `A ${kind} event is internal`

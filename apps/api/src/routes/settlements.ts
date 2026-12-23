@@ -83,14 +83,30 @@
 // scope alone (`lockedSettlement`), and a provider's account with `edit` granted
 // finds no row — the family's 404, not a 403, since which settlements exist
 // outside its reach is not its to learn.
-import { Page } from "@waste/contracts/pagination"
-import { SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementListQuery, SettlementReopen } from "@waste/contracts/settlements"
+//
+// A closed settlement's statements (#291 C25, #386). The worker's consumer of
+// `settlement-closed` issues one per close (`@waste/db/commands/settlement-
+// statements`): the settlement frozen as the self-billing document the
+// provider is told, numbered `SB-<n>`. Two reads answer them, under the
+// settlement's reach above, so the provider's account reads its own
+// statements and another provider's are the family's 404: `GET
+// /settlements/:id/statements`, a page of one settlement's, each `superseded`
+// once the settlement is reopened or closed again; and `GET
+// /settlement-statements/:id/document`, one as its PDF, made of the frozen
+// row, so the same statement answers the same bytes, their sha256 the ETag.
+import { createHash } from "node:crypto"
+
+import { Page, PageRequest } from "@waste/contracts/pagination"
+import { SettlementCalculate, SettlementClose, SettlementCreate, SettlementDetail, SettlementEvent, SettlementEventListQuery, SettlementListQuery, SettlementReopen, SettlementStatement, SettlementWork, type SettlementWorkLine } from "@waste/contracts/settlements"
 import type { Tx } from "@waste/db/client"
 import { validOn } from "@waste/db/query/valid-on"
 import { route } from "@waste/db/schema/execution"
-import { billableEvent, serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceProviderPrice, settlement, settlementEvent, settlementLine } from "@waste/db/schema/finance"
+import { billableEvent, serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceProviderPrice, settlement, settlementEvent, settlementLine, settlementStatement } from "@waste/db/schema/finance"
 import { routeScheme } from "@waste/db/schema/route-schemes"
+import { product } from "@waste/db/schema/catalogue"
+import { settlementStatementDocumentOf } from "@waste/domain/finance/settlement-statement"
 import { tonnesAt } from "@waste/domain/finance/tonnage"
+import { routeLabel, settlementStatementLabel } from "@waste/domain/numbering"
 import { settlementTransition, type SettlementCommand } from "@waste/domain/finance/transitions"
 import type { SettlementEventKind, SettlementStatus } from "@waste/domain/finance/vocabulary"
 import { fitsInt4, INT4_MAX } from "@waste/domain/requests"
@@ -102,6 +118,7 @@ import { emit } from "@waste/db/commands/outbox"
 import { refuseOverlap } from "@waste/db/commands/shared"
 import { labelOf, lastDayOf, linesBySettlement, lineOf, linesOf, periodEnd, settlementColumns, settlementDetailOf, settlementOf, settlementsFrom, type SettlementRow } from "@waste/db/shapes/settlements"
 import { projectCurrency, projectToday } from "@waste/db/query/project-clock"
+import { standingOf, statementColumns, statementDocumentInputOf, statementOf, supersededOf } from "@waste/db/shapes/settlement-statements"
 import { refuseStranded } from "@waste/db/commands/periods"
 
 import type { Principal } from "../auth/principal"
@@ -118,6 +135,7 @@ const MODULE = "commercial.settlements"
 
 const SettlementPage = Page(SettlementDetail)
 const EventPage = Page(SettlementEvent)
+const StatementPage = Page(SettlementStatement)
 
 /** `EXCLUDE USING gist (company_id, service_area_assignment_id, daterange)`: one settlement of an assignment is in force at a time. */
 const SETTLEMENT_RUNNING = "settlement_no_overlap"
@@ -172,6 +190,9 @@ type EventRow = Pick<typeof settlementEvent.$inferSelect, keyof typeof eventColu
 
 /** A settlement's history, read once the settlement is the caller's. */
 const { list: listEvents } = scoped(settlementEvent, { noun: "settlement event", reach: "company", columns: eventColumns })
+
+/** A settlement's statements, read once the settlement is the caller's; one statement by id is the caller's when its settlement is (`statementReached`). */
+const { list: listStatements, find: findStatement, noSuch: noSuchStatement } = scoped(settlementStatement, { noun: "settlement statement", reach: "company", columns: statementColumns, place: "this account reaches" })
 
 const eventOf = (row: EventRow): SettlementEvent => ({
   id: row.id,
@@ -333,6 +354,56 @@ async function calculate(tx: Tx, principal: Principal, current: SettlementRow, a
   return await setStatus(tx, principal, current, "calculated", { calculatedAt: at, lineCount: lines.length, netMinor })
 }
 
+/**
+ * A settlement's lines as the work they pay for (`GET /settlements/:id/work`):
+ * each line's event's day, the route it was served on and its product's name,
+ * a reversal's route and product read through the event it undoes, as the
+ * calculation reached them. Only these three facts of the event are read, so
+ * nothing of its customer, its customer price or its invoice reaches the
+ * answer: a provider's account reads the lines of its own settlements and no
+ * billable event.
+ */
+async function workOf(tx: Tx, companyId: string, settlementId: string): Promise<SettlementWorkLine[]> {
+  const original = alias(billableEvent, "original")
+  const servedRoute = alias(route, "served_route")
+  const rows = await tx
+    .select({
+      id: settlementLine.id,
+      billableEventId: settlementLine.billableEventId,
+      serviceDate: billableEvent.serviceDate,
+      kind: billableEvent.kind,
+      routeId: servedRoute.id,
+      routeNumber: servedRoute.number,
+      productName: product.name,
+      quantity: settlementLine.quantity,
+      weightKg: sql<number | null>`coalesce(${billableEvent.weightKg}, ${original.weightKg})`,
+      serviceProviderPriceId: settlementLine.serviceProviderPriceId,
+      unitPriceMinor: settlementLine.unitPriceMinor,
+      netMinor: settlementLine.netMinor,
+    })
+    .from(settlementLine)
+    .innerJoin(billableEvent, and(eq(billableEvent.companyId, settlementLine.companyId), eq(billableEvent.id, settlementLine.billableEventId)))
+    .leftJoin(original, and(eq(original.companyId, billableEvent.companyId), eq(original.id, billableEvent.reversesEventId)))
+    .leftJoin(servedRoute, and(eq(servedRoute.companyId, billableEvent.companyId), eq(servedRoute.id, sql`coalesce(${billableEvent.routeId}, ${original.routeId})`)))
+    .leftJoin(product, and(eq(product.companyId, billableEvent.companyId), eq(product.id, sql`coalesce(${billableEvent.productId}, ${original.productId})`)))
+    .where(and(eq(settlementLine.companyId, companyId), eq(settlementLine.settlementId, settlementId)))
+    .orderBy(asc(settlementLine.billableEventId))
+  return rows.map((row) => ({
+    id: row.id,
+    billableEventId: row.billableEventId,
+    serviceDate: row.serviceDate,
+    routeId: row.routeId,
+    routeLabel: row.routeNumber === null ? null : routeLabel(row.routeNumber),
+    productName: row.productName,
+    quantity: row.quantity,
+    weightKg: row.weightKg === null ? null : Number(row.weightKg),
+    serviceProviderPriceId: row.serviceProviderPriceId,
+    unitPriceMinor: row.unitPriceMinor,
+    netMinor: row.netMinor,
+    reversal: row.kind === "reversal",
+  }))
+}
+
 const commandProblems = {
   404: describeProblem("No settlement with that id among those this account reaches."),
 }
@@ -448,6 +519,30 @@ export function settlementRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const row = await getSettlement(tx, principal, id)
         return c.json(await settlementDetailOf(tx, principal.companyId, row))
+      },
+    )
+    .get(
+      "/settlements/:id/work",
+      {
+        operationId: "getSettlementWork",
+        summary: "One settlement's lines as the work they pay for",
+        description:
+          "The settlement's lines, in the order its read lists them, each with the work it pays for: the event's service date, the route it was served on (`RC-<n>`; a reversal's through the event it undoes) and the product's name, beside the line's quantity, kilograms for a weight charge, the provider price, the unit price and the net — null together where no price covered the product on the day — and whether it is a reversal. Nothing else of the event is read: not its customer, its customer price or its invoice. What a service provider's account, which reads no billable event, route list or product, is shown its own settlement's work by. " +
+          REACH,
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        responses: {
+          200: describeJson("The settlement's lines as the work they pay for.", SettlementWork),
+          404: commandProblems[404],
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const row = await getSettlement(tx, principal, id)
+        return c.json({ settlementId: row.id, lines: await workOf(tx, principal.companyId, row.id) })
       },
     )
     .post(
@@ -585,4 +680,74 @@ export function settlementRoutes(deps: RouteDeps) {
         return c.json(mapPage(page, eventOf))
       },
     )
+    .get(
+      "/settlements/:id/statements",
+      {
+        operationId: "listSettlementStatements",
+        summary: "One settlement's statements",
+        description:
+          "One page of the statements issued for the settlement, oldest first (ids are time-ordered, so a cursor over them is a cursor over numbering order) (#291 C25). A statement is the settlement as it was closed — its lines, its total and both parties frozen — issued once per close by the worker as the self-billing document the provider is told, numbered in the company's series (`SB-<n>`) and dated the day of the close on the project's clock. It is never changed: a reopening does not withdraw it but marks it `superseded`, as does the statement of a later close; the one standing is the latest while the settlement is closed. The amounts exclude VAT. " +
+          REACH +
+          " Hand `nextCursor` back as `cursor` for the next page.",
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        query: PageRequest,
+        responses: {
+          200: describeJson("One page of the settlement's statements, oldest first.", StatementPage),
+          404: commandProblems[404],
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const { limit, cursor } = c.req.valid("query")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        await getSettlement(tx, principal, id)
+        const [page, standing] = await Promise.all([listStatements(tx, principal, pageAt({ cursor, limit }), eq(settlementStatement.settlementId, id)), standingOf(tx, principal.companyId, id)])
+        return c.json(mapPage(page, (row) => statementOf(row, supersededOf(row, standing))))
+      },
+    )
+    .get(
+      "/settlement-statements/:id/document",
+      {
+        operationId: "getSettlementStatementDocument",
+        summary: "One settlement statement as its PDF",
+        description:
+          "The statement as the file the provider is sent (#291 C25): A4, the provider as the seller and the company as the buyer, as they stood when it was issued; its number, date, period and service area; the settled events, a reversal and a weight charge marked; the total; and the self-billing note that the company issued it on the provider's behalf, the amounts excluding VAT. In Danish for a Danish project, in English otherwise. Made of the frozen row, so the same statement answers the same bytes, whose sha256 is the ETag; `If-None-Match` with it answers 304. Inline, named by the statement's label (`SB-<n>`). " +
+          REACH,
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        responses: {
+          200: { description: "The PDF.", content: { "application/pdf": { schema: { type: "string" as const, format: "binary" } } } },
+          304: { description: "The ETag named is the statement's: nothing has changed, since nothing can." },
+          404: describeProblem("No settlement statement with that id among those this account reaches."),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const row = await statementReached(tx, principal, id)
+        const model = settlementStatementDocumentOf(await statementDocumentInputOf(tx, principal.companyId, row))
+        const { renderSettlementStatement } = await import("@waste/documents/settlement-statement")
+        const bytes = await renderSettlementStatement(model)
+        const etag = `"${createHash("sha256").update(bytes).digest("hex")}"`
+        if (c.req.header("If-None-Match") === etag) return c.body(null, 304, { etag })
+        return c.body(bytes, 200, {
+          "content-type": "application/pdf",
+          "content-disposition": `inline; filename="${settlementStatementLabel(row.number)}.pdf"`,
+          etag,
+          "cache-control": "private, no-cache",
+        })
+      },
+    )
+}
+
+/** One statement, the caller's when its settlement is: a statement of a settlement outside the caller's reach is one that does not exist here. */
+async function statementReached(tx: Tx, principal: Principal, id: string) {
+  const row = await findStatement(tx, principal, id)
+  if (row === undefined || (await findSettlement(tx, principal, row.settlementId)) === undefined) throw noSuchStatement(id)
+  return row
 }

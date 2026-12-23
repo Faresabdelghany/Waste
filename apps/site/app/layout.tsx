@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { site } from "@/lib/site"
 import "./globals.css"
 
-// One family throughout, set tight and large in the headings.
+// One quiet grotesque at one weight; size and tight tracking do the work.
 const text = Inter_Tight({ subsets: ["latin"], variable: "--font-text" })
 
 export const metadata: Metadata = {

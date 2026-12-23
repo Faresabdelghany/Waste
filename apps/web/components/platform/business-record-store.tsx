@@ -16,19 +16,22 @@ import { createExternalStore, type ExternalStore } from "@/lib/external-store"
 import {
   getModuleDefinition,
   type BusinessRecord,
+  type ModuleLocation,
   type WorkspaceId,
 } from "@/lib/data/business-modules"
 import {
   hasLegacyIds,
   migrateLegacyRecordBuckets,
 } from "@/lib/data/legacy-ids"
-import { problemSentence } from "@/lib/api/problem"
+import { failureSentence } from "@/lib/api/problem"
 import { type CommandInput, type Resolver } from "@/lib/api/records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { ME_PROJECTS } from "@/lib/api/records/me-projects"
 import { serverModuleOf } from "@/lib/api/records/modules"
 import { createRecordStore, type RecordStore, type RecordStoreNotices } from "@/lib/api/records/record-store"
 import {
+  addressIdOf as addressIdIn,
+  heldIdOf,
   IDLE,
   KEPT_ON_API,
   paneAnswerOf,
@@ -129,11 +132,22 @@ type BusinessRecordStoreValue = {
   /**
    * Reads a switched module again whole, as the store does after a command
    * that touches it (#213's re-read, the one read path), for a module whose
-   * rows the server moves on its own account while a person watches it — the
-   * Live board every 30 s. Only while the module is ready, and a failed read
+   * rows the server moves on its own account while a person watches it, or
+   * after a command of another surface moved them (Dispatch day's routes). Only while the module is ready, and a failed read
    * leaves its rows as they were; nothing to do on any other module.
    */
   refreshModule: (workspaceId: WorkspaceId, moduleId: string) => Promise<void>
+  /**
+   * The id an address names a record by (#674): the one every session reads
+   * it under. A switched module holds a record made this session under the
+   * id the workspace minted for it, which no other session knows, so its
+   * address is the id the API's rows are read under (`addressIdOf` in
+   * server-records.ts); every other record's, and every record's on the
+   * browser's path, is its own id.
+   */
+  addressIdOf: (workspaceId: WorkspaceId, moduleId: string, recordId: string) => string
+  /** The id `getRecords` answers the record an address names under: the address's own, or, for a record made this session, its minted one (#674). */
+  recordIdAt: (workspaceId: WorkspaceId, moduleId: string, addressId: string) => string
 }
 
 export type BusinessRecordStores = {
@@ -195,9 +209,9 @@ const storedRecords = persistedStore<StoredRecords>(BUSINESS_RECORDS_STORAGE_KEY
 })
 
 const TOASTS: RecordStoreNotices = {
-  // A refusal is told to the person in the API's words: the toast for a write or a read the API refused.
+  // A refusal is told to the person in the API's words, a failure of the server's as one it could not reach (#727): the toast for a write or a read.
   refused: (what, problem) => {
-    toast.error(what, { description: problemSentence(problem) })
+    toast.error(what, { description: failureSentence(problem) })
   },
   // A write the API took whose answer could not be shown (#243): said as saved, never as a refusal, so nobody sends it again.
   landed: (name) => {
@@ -209,7 +223,7 @@ const TOASTS: RecordStoreNotices = {
   },
   // A write refused before it was sent, its module not read (#243): one toast for the module, which a sync of many of its rows replaces rather than stacks.
   unsent: (key, name, problem) => {
-    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: problemSentence(problem) })
+    toast.error(`${name} was not saved`, { id: `unsent-${key}`, description: failureSentence(problem) })
   },
 }
 
@@ -262,6 +276,20 @@ export function BusinessRecordStoreProvider({
       {children}
     </BusinessRecordStoreContext.Provider>
   )
+}
+
+/**
+ * Names the modules a page shows, in the page's order, as the ones the
+ * session's load reads first (`loadSlots`, #707): a list its own module, Map
+ * Planning every module the map is drawn from. Set while the page shows them,
+ * so the load that starts once `/me` answers reads their lists ahead of the
+ * rest; `modules` keeps its identity while the page does.
+ */
+export function useLoadFirst(modules: readonly ModuleLocation[]): void {
+  const stores = useContext(BusinessRecordStoreContext)
+  useEffect(() => {
+    stores?.api.loadFirst?.set(modules.map((module) => moduleKeyOf(module.workspaceId, module.moduleId)))
+  }, [stores, modules])
 }
 
 /** True once stored records have been loaded — see BusinessRecordStores. */
@@ -363,9 +391,25 @@ export function useBusinessRecordStore(): BusinessRecordStoreValue {
 
   const refreshModule = useCallback((workspaceId: WorkspaceId, moduleId: string): Promise<void> => stores.api.refreshModule(workspaceId, moduleId), [stores])
 
+  const addressIdOf = useCallback(
+    (workspaceId: WorkspaceId, moduleId: string, recordId: string): string => {
+      const server = serverModuleState(workspaceId, moduleId)
+      return server === null ? recordId : addressIdIn(server, recordId)
+    },
+    [serverModuleState],
+  )
+
+  const recordIdAt = useCallback(
+    (workspaceId: WorkspaceId, moduleId: string, addressId: string): string => {
+      const server = serverModuleState(workspaceId, moduleId)
+      return server === null ? addressId : heldIdOf(server, addressId)
+    },
+    [serverModuleState],
+  )
+
   return useMemo(
-    () => ({ getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule }),
-    [getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule],
+    () => ({ getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule, addressIdOf, recordIdAt }),
+    [getRecords, upsertRecord, sendCommand, sendAction, refreshRecord, refreshModule, addressIdOf, recordIdAt],
   )
 }
 

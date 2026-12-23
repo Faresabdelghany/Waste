@@ -6,9 +6,9 @@
 // tests hold for every pair.
 import type { RouteDeps } from "./deps"
 import type { Routes } from "./operation"
-import { accessCredentialRoutes } from "./routes/access-credentials"
 import { addressRoutes } from "./routes/addresses"
 import { agreementRoutes } from "./routes/agreements"
+import { apiClientRoutes } from "./routes/api-clients"
 import { alertRoutes } from "./routes/alerts"
 import { applicationRoutes } from "./routes/applications"
 import { auditEventRoutes } from "./routes/audit-events"
@@ -22,6 +22,8 @@ import { collectionCalendarRoutes } from "./routes/collection-calendars"
 import { collectionGroupRoutes } from "./routes/collection-groups"
 import { companyRoutes } from "./routes/company"
 import { containerRoutes } from "./routes/containers"
+import { baleRoutes } from "./routes/bales"
+import { commodityGradeRoutes } from "./routes/commodity-grades"
 import { contaminantCodeRoutes } from "./routes/contaminant-codes"
 import { countingRuleRoutes } from "./routes/counting-rules"
 import { customerContactRoutes } from "./routes/customer-contacts"
@@ -37,6 +39,7 @@ import { holidayListRoutes } from "./routes/holiday-lists"
 import { importRoutes } from "./routes/imports"
 import { integrationRoutes } from "./routes/integrations"
 import { invoiceRoutes } from "./routes/invoices"
+import { leadRoutes } from "./routes/leads"
 import { lifecycleRoutes } from "./routes/lifecycle"
 import { liveRoutes } from "./routes/live"
 import { maintenanceRoutes } from "./routes/maintenance"
@@ -45,6 +48,7 @@ import { messageTemplateRoutes } from "./routes/message-templates"
 import { messageRoutes } from "./routes/messages"
 import { moveRoutes } from "./routes/moves"
 import { notificationRuleRoutes } from "./routes/notification-rules"
+import { dunningRoutes } from "./routes/dunning"
 import { notificationRoutes } from "./routes/notifications"
 import { outboundLoadRoutes } from "./routes/outbound-loads"
 import { paymentRoutes } from "./routes/payments"
@@ -57,9 +61,13 @@ import { priceListRoutes } from "./routes/price-lists"
 import { productRoutes } from "./routes/products"
 import { projectRoutes } from "./routes/projects"
 import { proofObjectRoutes } from "./routes/proof-objects"
+import { portalRoutes } from "./routes/portal"
+import { portalAccountRoutes } from "./routes/portal-accounts"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
+import { quotationRoutes } from "./routes/quotations"
+import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
 import { rightSizingRoutes } from "./routes/right-sizing"
 import { roleRoutes } from "./routes/roles"
@@ -69,6 +77,7 @@ import { routeSchemeRoutes } from "./routes/route-schemes"
 import { routeRoutes } from "./routes/routes"
 import { routingPreviewRoutes } from "./routes/routing-preview"
 import { routingQuotaRoutes } from "./routes/routing-quota"
+import { salesContractRoutes } from "./routes/sales-contracts"
 import { scaleHouseRoutes } from "./routes/scale-house"
 import { schemeLifecycleRoutes } from "./routes/scheme-lifecycle"
 import { sensorRoutes } from "./routes/sensors"
@@ -78,9 +87,9 @@ import { serviceProviderPriceRoutes } from "./routes/service-provider-prices"
 import { serviceProviderRoutes } from "./routes/service-providers"
 import { settlementRoutes } from "./routes/settlements"
 import { sharedCollectionPointRoutes } from "./routes/shared-collection-points"
-import { siteVisitRoutes } from "./routes/site-visits"
 import { stockBalanceRoutes } from "./routes/stock-balances"
 import { stopMoveRoutes } from "./routes/stop-moves"
+import { subscriptionMoveRoutes } from "./routes/subscription-moves"
 import { subscriptionPauseRoutes } from "./routes/subscription-pauses"
 import { tankRoutes } from "./routes/tanks"
 import { ticketChargeRoutes } from "./routes/ticket-charges"
@@ -94,7 +103,7 @@ import { userRoutes } from "./routes/users"
 import { vehicleAllocationRoutes } from "./routes/vehicle-allocations"
 import { vehicleTypeRoutes } from "./routes/vehicle-types"
 import { vehicleRoutes } from "./routes/vehicles"
-import { visitRuleRoutes } from "./routes/visit-rules"
+import { fleetOptionRoutes } from "./routes/fleet-options"
 import { warehouseRoutes } from "./routes/warehouses"
 import { weighbridgeRoutes } from "./routes/weighbridge"
 import { weightControlRoutes } from "./routes/weight-control"
@@ -103,11 +112,13 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   meRoutes,
   notificationRoutes,
   notificationRuleRoutes,
+  dunningRoutes,
   companyRoutes,
   projectRoutes,
   serviceProviderRoutes,
   userRoutes,
   roleRoutes,
+  apiClientRoutes,
   auditEventRoutes,
   catalogueRoutes,
   productRoutes,
@@ -117,15 +128,20 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   messageTemplateRoutes,
   messageRoutes,
   addressRoutes,
+  portalRoutes,
+  portalAccountRoutes,
   propertyRoutes,
   propertyGroupRoutes,
   sharedCollectionPointRoutes,
   agreementRoutes,
   moveRoutes,
   applicationRoutes,
+  leadRoutes,
+  quotationRoutes,
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,
+  subscriptionMoveRoutes,
   planningAreaRoutes,
   collectionCalendarRoutes,
   holidayListRoutes,
@@ -143,6 +159,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   vehicleAllocationRoutes,
   vehicleRoutes,
   driverRoutes,
+  fleetOptionRoutes,
   availabilityRoutes,
   maintenanceRoutes,
   liveRoutes,
@@ -170,12 +187,11 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   sensorRoutes,
   scaleHouseRoutes,
   outboundLoadRoutes,
+  commodityGradeRoutes,
+  baleRoutes,
   pickupExceptionRoutes,
   bulkyScheduleRoutes,
   bulkyBookingRoutes,
-  accessCredentialRoutes,
-  siteVisitRoutes,
-  visitRuleRoutes,
   fieldInspectionRoutes,
   rightSizingRoutes,
   publicRoutes,
@@ -183,11 +199,13 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   priceListRoutes,
   serviceAreaRoutes,
   serviceProviderPriceRoutes,
+  salesContractRoutes,
   billableEventRoutes,
   ticketChargeRoutes,
   billingRunRoutes,
   invoiceRoutes,
   paymentRoutes,
+  refundRoutes,
   settlementRoutes,
   weightControlRoutes,
   reportRoutes,

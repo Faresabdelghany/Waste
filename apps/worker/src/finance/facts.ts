@@ -75,7 +75,7 @@
 // and the rows — read only under a product sold by the tonne, since no other
 // is charged here; and the Unload's live weight events under their locks.
 import { isChargeable, judgeException, type PickupExceptionStop } from "@waste/domain/execution/pickup-exceptions"
-import type { ExceptionFacts, JobChargeFacts, PlacementFacts, PickupEventFacts, ScaleTicketEventFacts, ScaleTicketLineFacts, TicketChargeFacts, TicketCompletedFacts, VisitEventFacts, WeighedStopFacts, WeightReviewedFacts } from "@waste/domain/finance/from-event"
+import type { ExceptionFacts, JobChargeFacts, PlacementFacts, PickupEventFacts, ScaleTicketEventFacts, ScaleTicketLineFacts, TicketChargeFacts, TicketCompletedFacts, WeighedStopFacts, WeightReviewedFacts } from "@waste/domain/finance/from-event"
 import { soldAtTheWindow } from "@waste/domain/finance/window"
 import { chargedByWeight, stopsCarried, tonnageShares } from "@waste/domain/finance/tonnage"
 import type { PickupOrigin, PickupOutcome, PickupReason, PickupService, PickupStatus } from "@waste/domain/execution/vocabulary"
@@ -84,12 +84,10 @@ import { dayInTimezone } from "@waste/domain/clock"
 import { settingFor } from "@waste/domain/resolution/ticket-types"
 import type { TicketKind, TicketResolution, TicketStatus } from "@waste/domain/resolution/vocabulary"
 import type { Tx } from "@waste/db/client"
-import type { SiteVisit } from "@waste/contracts/site-visits"
-import { agreementFacts, EXCEPTION_EVENT_KINDS, liveEventOf, liveVisitEventOf, liveWeightEventsOf, listInForce, rowsOn } from "@waste/db/commands/billable-writes"
+import { agreementFacts, EXCEPTION_EVENT_KINDS, liveEventOf, liveWeightEventsOf, listInForce, rowsOn } from "@waste/db/commands/billable-writes"
 import { exceptionRulesOf, exceptionStopsAt, latestOutcomeProofs, placeOf } from "@waste/db/commands/pickup-exceptions"
 import { projectTimezone } from "@waste/db/query/project-clock"
 import { lockRow } from "@waste/db/commands/shared"
-import { priceVisitCharge } from "@waste/db/commands/site-visits"
 import { liveScaleTicketEventsOf, windowLinesOf } from "@waste/db/commands/window-prices"
 import { scaleTicket } from "@waste/db/schema/scale-house"
 import { subscribedPlacementOn, type SubscribedPlacement } from "@waste/db/query/placement-in-force"
@@ -104,7 +102,6 @@ import { ticket } from "@waste/db/schema/resolution"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 import type { EventReading } from "@waste/db/shapes/billable-events"
-import type { VisitRow } from "@waste/db/shapes/site-visits"
 
 /** A pickup as the consumer read it: the row the event names, with its route's identity day and scheme, its container's type, who put it there, and its status now. */
 export type PickupRow = {
@@ -463,41 +460,6 @@ async function chargeFacts(tx: Tx, scope: { companyId: string; projectId: string
     product: { id: productId, status: named.status, unit: named.unit, vatPercent: named.vatPercent },
     agreement: { status: facts.status, customerKind: facts.customerKind, customerId: facts.customerId },
     priceList: list === undefined ? null : { id: list.id, currency: list.currency, rows: await rowsOn(tx, scope.companyId, list.id, productId, closedOn) },
-  }
-}
-
-/**
- * A Site Visit's event as the domain reads it (#393, M4 of #293): the visit
- * as it stands now — admitted or not, voided or not, the Agreement it is
- * charged to — its live `visit` event under its row lock, and, for a
- * recording of an admitted visit standing unvoided and uncharged, the
- * product its Visit Rule charged it at when it was checked in — stored on
- * the visit, the number the attendant quoted, never recounted here — priced
- * through `priceDraft` on its day. The caller holds the visit's row lock, so
- * a recording and its void take turns.
- */
-export async function visitFacts(tx: Tx, companyId: string, kind: VisitEventFacts["kind"], found: { row: VisitRow; visit: SiteVisit }): Promise<{ facts: VisitEventFacts; live: EventReading[] }> {
-  const { row } = found
-  const scope = { companyId, projectId: row.projectId }
-  const live = await liveVisitEventOf(tx, companyId, row.id)
-  const voided = row.voidedAt !== null
-  const admitted = row.outcome === "admitted"
-  const productId = admitted ? row.chargeProductId : null
-  const judged = kind === "site-visit-recorded" && admitted && !voided && live === undefined
-  const priced = judged ? await priceVisitCharge(tx, scope, row.agreementId, productId, row.serviceDate) : null
-  return {
-    facts: {
-      kind,
-      visitId: row.id,
-      serviceDate: row.serviceDate,
-      admitted,
-      voided,
-      agreementId: row.agreementId,
-      productId,
-      priced: priced === null ? null : { price: priced.price, blockReason: priced.blockReason },
-      liveEvent: live === undefined ? null : liveFacts(live),
-    },
-    live: live === undefined ? [] : [live],
   }
 }
 

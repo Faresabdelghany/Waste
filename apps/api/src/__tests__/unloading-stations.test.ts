@@ -8,7 +8,7 @@ import { Page } from "@waste/contracts/pagination"
 import { UnloadingStation } from "@waste/contracts/places"
 import { createDb, type Database } from "@waste/db/client"
 import { EACH_FRACTION_ONCE } from "@waste/domain/registry/catalogue"
-import { BOTH_HOURS_OR_NEITHER, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
+import { BOTH_HOURS_OR_NEITHER, EACH_PROJECT_ONCE, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 
 import { createApp } from "../app"
 import { callingAs, type Call } from "./calls"
@@ -136,6 +136,7 @@ describe("the unloading station endpoints", { skip: database.skip }, () => {
       assert.deepEqual(created.location, amager, "a route empties at a point")
       assert.deepEqual([created.serviceProviderId, created.opensAt, created.closesAt, created.notes], [null, null, null, null])
       assert.deepEqual(created.wasteFractionIds, [], "no fractions when the body names none")
+      assert.deepEqual(created.projectIds, [], "no projects when the body names none: it serves every project")
       assert.deepEqual(await one(olivia, created.id), created)
     })
 
@@ -393,6 +394,47 @@ describe("the unloading station endpoints", { skip: database.skip }, () => {
       assert.match((await refused(await lars(`/unloading-stations/${created.id}/fractions`, { method: "PUT", body: { wasteFractionIds: [] } }), 403)).detail ?? "", /edit on resources\.depots/)
       const replaced = await put(viewer, created.id, [glass.id])
       assert.deepEqual(replaced.wasteFractionIds, [glass.id], "an account that works in one project replaces the set of a station that serves every project")
+    })
+  })
+
+  describe("PUT /unloading-stations/:id/projects (#759)", () => {
+    const putProjects = (call: Call, id: string, projectIds: unknown) => call(`/unloading-stations/${id}/projects`, { method: "PUT", body: { projectIds } })
+
+    test("a create may name the projects it serves; the PUT replaces them whole, by id, and moves the stamp; an empty set is every project", async () => {
+      const created = await station("ARC-50", { projectIds: [a.projects.harbor.id, a.projects.copenhagen.id] })
+      assert.deepEqual(created.projectIds, inReadOrder([a.projects.copenhagen.id, a.projects.harbor.id]))
+      assert.deepEqual(await one(olivia, created.id), created)
+      await nextMillisecond()
+      const response = await putProjects(olivia, created.id, [a.projects.cairo.id])
+      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+      const replaced = UnloadingStation.parse(await response.json())
+      assert.deepEqual(replaced.projectIds, [a.projects.cairo.id])
+      assert.deepEqual(replaced.wasteFractionIds, created.wasteFractionIds, "the fractions stand")
+      assert.ok(replaced.updatedAt > created.updatedAt)
+      assert.deepEqual(await one(olivia, created.id), replaced)
+      const listed = (await page(olivia, "?limit=200")).items.find((item) => item.id === created.id)
+      assert.deepEqual(listed?.projectIds, [a.projects.cairo.id], "the list carries the set too")
+      const emptied = UnloadingStation.parse(await (await putProjects(olivia, created.id, [])).json())
+      assert.deepEqual(emptied.projectIds, [], "back to every project")
+    })
+
+    test("refuses a project of another company at the indexed path, the same project twice, and a station of another company as 404", async () => {
+      const created = await station("ARC-51")
+      const problem = await refused(await putProjects(olivia, created.id, [a.projects.harbor.id, b.projects.harbor.id]), 400)
+      assert.deepEqual(problem.errors, [{ path: "projectIds.1", message: "Not a project of this company" }])
+      assert.deepEqual(await one(olivia, created.id), created, "nothing written")
+      const twice = await refused(await putProjects(olivia, created.id, [a.projects.harbor.id, a.projects.harbor.id]), 400)
+      assert.deepEqual(twice.errors, [{ path: "projectIds", message: EACH_PROJECT_ONCE }])
+      const onCreate = await refused(await olivia("/unloading-stations", { method: "POST", body: body("ARC-52", { projectIds: [b.projects.cairo.id] }) }), 400)
+      assert.deepEqual(paths(onCreate), ["projectIds.0"])
+      await refused(await putProjects(olivia, theirStation.id, []), 404)
+    })
+
+    test("an account that works in one project names a project it does not work in: the station is the company's", async () => {
+      const created = await station("ARC-53")
+      const response = await putProjects(viewer, created.id, [a.projects.cairo.id])
+      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+      assert.deepEqual(UnloadingStation.parse(await response.json()).projectIds, [a.projects.cairo.id])
     })
   })
 })

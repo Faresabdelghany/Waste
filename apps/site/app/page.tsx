@@ -1,13 +1,33 @@
-import Image from "next/image"
 import Link from "next/link"
-import { Arrow, Pill } from "@/components/pill"
-import { ScreenShot } from "@/components/screen-shot"
+import { PillLink } from "@/components/pill-link"
+import { RoundHero } from "@/components/round-hero"
+import { Specimen } from "@/components/specimens"
 import { featureBySlug, lifecycle } from "@/lib/features"
-import { sampleCompany, screens } from "@/lib/screens"
 
-const audiences = ["Municipalities", "Municipal companies", "Haulers", "Recycling centres"]
+const people = [
+  {
+    who: "The office",
+    where: "Planning, dispatch, tickets, the registry and billing",
+    what: "Sees the projects each person was given access to, and every change they make is kept with who made it.",
+  },
+  {
+    who: "Drivers",
+    where: "The Driver App",
+    what: "See their own assigned Routes and nothing of the office. It is an app for Android and iOS, and it keeps working without signal.",
+  },
+  {
+    who: "Customers and residents",
+    where: "The portal and a project's public pages",
+    what: "See their properties in the portal, and look up their Collection Day by address.",
+  },
+  {
+    who: "Service providers",
+    where: "The service provider workspace",
+    what: "Haulers reach the Service Areas they were awarded, their Routes there and their own Settlements.",
+  },
+]
 
-const reasons = [
+const guarantees = [
   {
     title: "Nothing is rewritten",
     body: "Proof of Service, Stock Movements, Decisions and prices are appended. A correction is a new row that names what it replaces.",
@@ -26,97 +46,36 @@ const reasons = [
   },
 ]
 
-const people = [
-  {
-    who: "The office",
-    where: "Planning, dispatch, tickets, the registry and billing",
-    what: "Sees the projects each person was given access to, and every change they make is kept with who made it.",
-  },
-  {
-    who: "Drivers",
-    where: "The Driver App",
-    what: "See their own assigned Routes and nothing of the office. It runs in the phone's browser and keeps working without signal.",
-  },
-  {
-    who: "Customers and residents",
-    where: "The portal and a project's public pages",
-    what: "Follow their Tickets, book bulky waste, and look up their Collection Day by address.",
-  },
-  {
-    who: "Service providers",
-    where: "The service provider workspace",
-    what: "Haulers reach the Service Areas they were awarded, their Routes there and their own Settlements.",
-  },
-]
+const audiences = ["Municipalities", "Municipal companies", "Haulers", "Recycling centres"]
+
+function Arrow() {
+  return (
+    <span className="pill__disc" aria-hidden="true">
+      <svg viewBox="0 0 12 12" width="12" height="12">
+        <path d="M2.5 9.5l7-7M4 2.5h5.5V8" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    </span>
+  )
+}
 
 export default function HomePage() {
   return (
     <>
       <section className="hero">
-        <div className="round">
-          <div className="round__frame">
-            <Image
-              src="/photos/round.webp"
-              width={2200}
-              height={1467}
-              alt=""
-              priority
-              sizes="(max-width: 48rem) 300vw, 135vw"
-            />
-            {/* The round drawn over the road: done in lime, still ahead dashed, one stop an exception. */}
-            <svg viewBox="0 0 1200 800" aria-hidden="true">
-              <path
-                className="round__ahead"
-                d="M497 82C455 95 445 130 490 144C540 156 600 140 650 146C700 158 732 190 722 222C716 236 704 240 690 243"
-              />
-              <path
-                className="round__done"
-                d="M690 243C655 262 625 262 585 268C520 275 470 283 430 300C380 322 352 358 362 392C374 426 420 440 462 440C540 438 620 404 690 382C760 366 850 362 930 375C1020 390 1085 415 1135 452C1180 490 1198 540 1199 620L1196 800"
-                pathLength={1}
-              />
-              <circle className="round__stop" cx="1163" cy="478" r="9" />
-              <circle className="round__stop" cx="930" cy="375" r="9" />
-              <circle className="round__stop round__stop--exception" cx="462" cy="440" r="9" />
-              <circle className="round__stop" cx="430" cy="300" r="9" />
-              <circle className="round__truck" cx="690" cy="243" r="11" />
-            </svg>
-          </div>
-          <div className="round__copy">
-            <h1>Plan the round. Run the day. Bill what happened.</h1>
-            <p>One operations platform for waste and recycling, for municipalities and the haulers who serve them.</p>
-            <Pill href="/contact" tone="lime">
-              Book a walkthrough
-            </Pill>
-          </div>
-          <div className="round__cards" aria-hidden="true">
-            <p className="round__route">
-              <strong>Residual, North</strong>
-              <span>Rear loader 07</span>
-            </p>
-            <div className="round__card">
-              <p>
-                <span>06:55</span>
-                <span className="status status--exception">Not collected</span>
-              </p>
-              <strong>Strandvej 3</strong>
-              <p>Gate locked. Ticket opened</p>
-            </div>
-            <div className="round__card">
-              <p>
-                <span>07:04</span>
-                <span className="status">Done</span>
-              </p>
-              <strong>Strandvej 9</strong>
-              <p>660 L emptied, photo taken</p>
-            </div>
-          </div>
-          <p className="round__note">Example Route with sample data.</p>
-        </div>
+        <RoundHero>
+          <h1>
+            Plan the round. Run&nbsp;the&nbsp;day. Bill&nbsp;what&nbsp;happened.
+          </h1>
+          <p>One operations platform for waste and recycling, for municipalities and the haulers who serve them.</p>
+          <PillLink href="/contact" tone="lime">
+            Book a walkthrough
+          </PillLink>
+        </RoundHero>
       </section>
 
       <ul className="wrap audiences" aria-label="Made for">
-        {audiences.map((audience) => (
-          <li key={audience}>{audience}</li>
+        {audiences.map((name) => (
+          <li key={name}>{name}</li>
         ))}
       </ul>
 
@@ -127,13 +86,11 @@ export default function HomePage() {
             Meet Waste: one record for the whole service
           </h2>
           <p>
-            Planning, dispatch, the driver&rsquo;s day, tickets, weighing and billing share one record. Nothing is typed
-            twice, and nothing is lost between the office and the road.
+            Planning, dispatch, the driver&rsquo;s day, tickets, weighing and billing share one record. Nothing is
+            typed twice, and nothing is lost between the office and the road.
           </p>
           <p>When someone asks what happened on a street six months ago, the answer is there.</p>
-          <Pill href="/customers" tone="ink">
-            Learn more
-          </Pill>
+          <PillLink href="/customers">Learn more</PillLink>
         </div>
         <div className="photo photo--road" />
       </section>
@@ -145,7 +102,7 @@ export default function HomePage() {
             Smart solutions for every round
           </h2>
           <div className="bento">
-            <Link className="scene scene--forest" href="/execution">
+            <Link href="/execution" className="scene scene--forest">
               <h3>Collection day</h3>
               <p>Dispatch the Route, follow the driver and keep proof of every Pickup.</p>
               <span className="pill pill--glass">
@@ -153,12 +110,12 @@ export default function HomePage() {
                 <Arrow />
               </span>
             </Link>
-            <Link className="tile tile--forest" href="/planning">
+            <Link href="/planning" className="tile tile--forest">
               <p>One Route Scheme generates every day&rsquo;s Routes.</p>
               <h3>Plan the round once</h3>
               <Arrow />
             </Link>
-            <Link className="tile tile--ink" href="/billing">
+            <Link href="/billing" className="tile tile--ink">
               <p>Every invoice line shows where its price came from.</p>
               <h3>Bill what happened</h3>
               <Arrow />
@@ -176,15 +133,15 @@ export default function HomePage() {
         </div>
         <div>
           <p>
-            The Driver App shows each driver their own Routes and nothing else. Every action waits safely on the phone
-            until the signal returns, and is applied once, in order.
+            The Driver App shows each driver their own Routes and nothing else. Every action waits safely on the
+            phone until the signal returns, and is applied once, in order.
           </p>
-          <Link className="text-link" href="/execution">
+          <Link href="/execution" className="text-link">
             Learn more
           </Link>
         </div>
         <div className="phone">
-          <ScreenShot screen={screens.driverRoute} />
+          <Specimen name="execution" />
         </div>
       </section>
 
@@ -195,14 +152,13 @@ export default function HomePage() {
             <h2 id="lifecycle-title">From the Agreement to the Invoice</h2>
             <p>Six steps, one after the other, all on the same record.</p>
           </div>
-          {/* The rail scrolls sideways on small screens, so it takes focus for the keyboard. */}
           <ol className="rail" tabIndex={0} aria-label="The six steps">
             {lifecycle.map((slug, index) => {
               const feature = featureBySlug(slug)
               if (!feature) return null
               return (
                 <li key={slug}>
-                  <Link className={`step step--${index + 1}`} href={`/${feature.slug}`}>
+                  <Link href={`/${slug}`} className={`step step--${index + 1}`}>
                     <div>
                       <h3>
                         {index + 1}. {feature.step}
@@ -217,26 +173,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="wrap section" aria-labelledby="product-title">
-        <div className="section__head">
-          <p className="kicker">In the product</p>
-          <h2 id="product-title" className="barred">
-            The office and the cab, on the same route
-          </h2>
-          <p>
-            Route RC-1002 as the office follows it and as the driver works it. When the driver failed stop 3, the office
-            saw it at once and a Ticket was opened for it. Captured from Waste, signed in to {sampleCompany}, the sample
-            company.
-          </p>
-        </div>
-        <div className="ground ground--forest">
-          <div className="shots shots--pair">
-            <ScreenShot screen={screens.route} />
-            <ScreenShot screen={screens.driverStops} />
-          </div>
-        </div>
-      </section>
-
       <section className="wrap section" aria-labelledby="record-title">
         <div className="section__head">
           <p className="kicker">Why Waste</p>
@@ -245,10 +181,10 @@ export default function HomePage() {
           </h2>
         </div>
         <ul className="reasons">
-          {reasons.map((reason) => (
-            <li key={reason.title}>
-              <h3>{reason.title}</h3>
-              <p>{reason.body}</p>
+          {guarantees.map((item) => (
+            <li key={item.title}>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
             </li>
           ))}
         </ul>
@@ -261,9 +197,7 @@ export default function HomePage() {
             Each person sees their part
           </h2>
           <p>The office, the driver, the resident and the hauler each get their own view of the same work.</p>
-          <Pill href="/contact" tone="ink">
-            Book a walkthrough
-          </Pill>
+          <PillLink href="/contact">Book a walkthrough</PillLink>
         </div>
         <ul>
           {people.map((row) => (

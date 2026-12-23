@@ -37,7 +37,7 @@ const WORKSPACES: Manifest[] = ["apps", "packages"].flatMap((folder) =>
 describe("the Node major", () => {
   test("is the image's, the bundles' target, the engines floor and every workspace's Node types: the one .nvmrc names", () => {
     assert.match(MAJOR, /^\d+$/, ".nvmrc names a major")
-    assert.equal(/^ARG NODE_IMAGE=node:(\d+)-alpine$/m.exec(DOCKERFILE)?.[1], MAJOR, "the Dockerfile's image")
+    assert.equal(/^FROM node:(\d+)-alpine@sha256:[0-9a-f]{64} AS base$/m.exec(DOCKERFILE)?.[1], MAJOR, "the Dockerfile's image, pinned by digest")
     assert.equal(BUNDLE_TARGET, `node${MAJOR}`)
     const root = JSON.parse(read("package.json")) as Manifest
     assert.equal(/^>=(\d+)\./.exec(root.engines?.node ?? "")?.[1], MAJOR, "the root manifest's engines")

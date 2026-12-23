@@ -100,7 +100,7 @@ import { describeProblem, problem } from "../problem"
 import { scoped } from "../scoped"
 import { asRead, idsFor, idsOf, replaceIdSet, requireEachOf, writeIds, type IdSet, type IdSetColumns } from "./id-sets"
 import { boundsOutside, periodAfter, periodOf, requireOrdered, requireWithin, strandedSentence, type Period } from "./periods"
-import { requirePlanningArea, requireServiceProvider, requireWasteFraction } from "./references"
+import { refuseInactiveServiceProvider, requirePlanningArea, requireServiceProvider, requireWasteFraction } from "./references"
 import { eachPresent } from "./sets"
 import { stamp } from "./shared"
 
@@ -343,6 +343,8 @@ const covering = (companyId: string, planningAreaId: string) =>
 async function writeAssignment(tx: Tx, area: Parent & Period, values: { serviceProviderId: string; notes?: string | null } & Period, at = ""): Promise<AssignmentRow> {
   await requireServiceProvider(tx, area.companyId, values.serviceProviderId, `${at}serviceProviderId`)
   requireWithin(area, values, OUTSIDE_SERVICE_AREA, at)
+  // Then the 409s: the provider awarded the area is one the company still works with (#739).
+  await refuseInactiveServiceProvider(tx, area.companyId, values.serviceProviderId, "a service area")
   const [row] = await refuseOverlap({ [ASSIGNMENT_RUNNING]: ASSIGNMENT_RUNNING_SENTENCE }, () =>
     tx
       .insert(serviceAreaAssignment)

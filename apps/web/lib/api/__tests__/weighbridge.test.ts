@@ -21,6 +21,7 @@ const STATION = "01a0d2a4-a280-7020-8000-000000000002"
 const ROUTE = "01a0d2a4-a280-7030-8000-000000000001"
 const RESIDUAL = "01a0d2a4-a280-7005-8000-000000000001"
 const UNLOAD = "01a0d2a4-a280-7096-8000-000000000001"
+const PROJECT = "01a0d2a4-a280-7002-8000-000000000001"
 
 const ticket: WeighbridgeTicket = {
   id: "01a0d2a4-a280-7099-8000-000000000001",
@@ -50,8 +51,10 @@ const plain = (id: string, name: string, extra: Partial<BusinessRecord> = {}): B
 const moduleOf = (records: BusinessRecord[], ids: string[]) => loaded({ records, serverIds: new Map(records.map((record, index) => [record.id, ids[index]])) }, 1)
 const state: ServerRecordsState = new Map([
   ["route-studio.routes", moduleOf([plain(`route-${ROUTE}`, "RC-1042 · 2026-10-05")], [ROUTE])],
-  ["resources.depots", moduleOf([plain(`station-${STATION}`, "ARC Amager")], [STATION])],
-  ["configure.master", moduleOf([plain(`fraction-${RESIDUAL}`, "Residual", { submittedValues: { kind: "waste-fraction" } })], [RESIDUAL])],
+  ["resources.depots", moduleOf([plain(`station-${STATION}`, "ARC Amager", { submittedValues: { servedProjectIds: "" } })], [STATION])],
+  ["configure.master", moduleOf([plain(`fraction-${RESIDUAL}`, "Residual", { submittedValues: { kind: "waste-fraction", key: "residual", wasteCode: "200301" } })], [RESIDUAL])],
+  ["route-studio.weights", moduleOf([plain(`unload-${UNLOAD}`, "WB-2026-3901 · Residual")], [UNLOAD])],
+  ["configure.organization", moduleOf([plain(`project-${PROJECT}`, "Copenhagen Central", { recordKind: "Project", submittedValues: { timezone: "Europe/Copenhagen" } })], [PROJECT])],
 ])
 const context: MappingContext = { resolve: resolverOver(state), now: NOW }
 
@@ -72,11 +75,24 @@ describe("Route Studio › Weighbridge", () => {
     assert.deepEqual(ticketCommandsOffered(record), [MATCH_TICKET, DISMISS_TICKET])
   })
 
+  test("a ticket names its fraction as the master data does, by its key or else its one fraction under the waste code, and prints the code", () => {
+    assert.equal(recordFrom(weighbridgeTicketAdapter, ticket, context).facts["Waste fraction"], "Residual")
+    const coded = recordFrom(weighbridgeTicketAdapter, { ...ticket, fractionKey: null, wasteCode: "200301" }, context)
+    assert.equal(coded.facts["Waste fraction"], "Residual")
+    assert.equal(coded.facts["Waste code"], "20 03 01")
+    assert.equal(coded.facts.Product, undefined)
+    assert.equal(recordFrom(weighbridgeTicketAdapter, { ...ticket, fractionKey: "batteries" }, context).facts["Waste fraction"], "batteries", "a key no fraction has, as the weighbridge sent it")
+  })
+
+  test("a ticket of no project is weighed on its station's projects' clock, never the browser's", () => {
+    assert.equal(recordFrom(weighbridgeTicketAdapter, ticket, context).facts.Weighed, "2026-10-05 12:40")
+  })
+
   test("a matched ticket names its route and unload and offers nothing", () => {
     const record = recordFrom(weighbridgeTicketAdapter, { ...ticket, status: "matched", routeId: ROUTE, unloadId: UNLOAD, projectId: null }, context)
     assert.equal(record.status, "Matched")
     assert.equal(record.facts.Route, "RC-1042 · 2026-10-05")
-    assert.equal(record.facts.Unload, `unload-${UNLOAD}`)
+    assert.equal(record.facts.Unload, "WB-2026-3901 · Residual", "the unload by its name, never its id")
     assert.deepEqual(ticketCommandsOffered(record), [])
   })
 

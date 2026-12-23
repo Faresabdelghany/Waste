@@ -51,6 +51,7 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
     projects,
     serviceProvider: provider,
     driver: null,
+    apiKey: null,
   })
 
   before(async () => {

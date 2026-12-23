@@ -48,6 +48,7 @@
 // the callers compose every row themselves, so a row that disagrees with its
 // kind is a bug in a route or a job and thrown as one, never left for
 // `ticket_event_kind_shape` to answer as a 500 naming a constraint.
+import type { FlatPoint } from "@waste/contracts/geojson"
 import type { TicketFieldValues } from "@waste/contracts/ticket-types"
 import type { Ticket, TicketCountedBy, TicketLinks } from "@waste/contracts/tickets"
 import { ticketEventShapeIssue } from "@waste/domain/resolution/event-shapes"
@@ -89,6 +90,8 @@ export type TicketDraft = {
   /** The team it waits with, null for none; absent, the project's default team for the kind, none where it sets none. */
   teamId?: string | null
   links: TicketLinks
+  /** Where the case is, as a point (M12 of #293): fly-tipping's; absent or null for none. */
+  location?: FlatPoint | null
   /** The alert the ticket answers, linked in the same transaction; null for none. */
   alertId: string | null
   /** What a Counting Rule's ticket records (#547 of #544); absent on every other. */
@@ -126,6 +129,8 @@ export type TicketEventDraft = {
   body: string | null
   visibility: TicketVisibility
   objectKey: string | null
+  /** On an edit (#767): each field it moved as `[before, after]`; absent or null on every other kind. */
+  changes?: Readonly<Record<string, readonly [unknown, unknown]>> | null
   /** The caller, or null for the consumer's rows. */
   recordedBy: string | null
   /** The outbox event a consumer's comment came from; null otherwise. */
@@ -154,6 +159,7 @@ export async function appendTicketEvent(tx: Tx, ticketRef: TicketRef, event: Tic
       body: event.body,
       visibility: event.visibility,
       objectKey: event.objectKey,
+      changes: event.changes ?? null,
       sourceEventId: event.sourceEventId,
       recordedBy: event.recordedBy,
     })
@@ -200,6 +206,7 @@ export async function openTicket(tx: Tx, input: OpenTicketInput): Promise<{ row:
       createdBy,
       sourceEventId,
       ...draft.links,
+      location: draft.location ?? null,
       countingRuleId: draft.countedBy?.countingRuleId ?? null,
       countedFrom: draft.countedBy?.periodFrom ?? null,
       countedTo: draft.countedBy?.periodTo ?? null,

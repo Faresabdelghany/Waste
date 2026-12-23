@@ -4,7 +4,9 @@
 // naming the message, its channel and its address masked
 // (@waste/domain/messaging/template, `maskedAddress`), so the Pilot's log
 // shows what would have gone out without holding a resident's address or
-// what the message said. Its receipt is the message's own id under `log-`.
+// what the message said. An attachment is named and never rendered (#291
+// C16): the bytes of an invoice's PDF are made only for a provider that
+// sends them. Its receipt is the message's own id under `log-`.
 import { maskedAddress } from "@waste/domain/messaging/template"
 
 import type { MessagingProvider, OutgoingMessage, SendReceipt } from "./provider"
@@ -17,7 +19,8 @@ export class LogOnlyProvider implements MessagingProvider {
   constructor(private readonly log: (line: string) => void = (line) => console.log(line)) {}
 
   async send(message: OutgoingMessage): Promise<SendReceipt> {
-    this.log(`messaging: log-only sender: ${message.channel} ${message.id} to ${maskedAddress(message.channel, message.to)}, not sent`)
+    const files = message.attachments.length === 0 ? "" : ` with ${message.attachments.map((file) => file.fileName).join(", ")}`
+    this.log(`messaging: log-only sender: ${message.channel} ${message.id} to ${maskedAddress(message.channel, message.to)}${files}, not sent`)
     return { providerMessageId: `${LOG_ONLY_PROVIDER}-${message.id}` }
   }
 }

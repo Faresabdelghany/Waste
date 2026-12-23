@@ -24,6 +24,7 @@ import { TICKET_TYPE_ACTIONS_KEY, TICKET_TYPE_FIELDS_KEY, TICKET_TYPE_PERMISSION
 import { create, listAll, patch, put } from "../client"
 import { type MappingContext, type RecordFields, type Resolver, type ResourceAdapter } from "./adapter"
 import { ofKind, statusLabel, statusToken, typed, type LocalRefusal } from "@/lib/records/fields"
+import { ticketKindLabel } from "@/lib/data/tickets"
 import { vehicleAdapter } from "./fleet"
 import { roleAdapter, userAdapter } from "./organisation"
 import { isTicketTeamRecord } from "./ticket-teams"
@@ -65,11 +66,11 @@ export function toTicketTypeRecord(type: TicketType, context: MappingContext): R
   const permissions = type.permissions.map((entry) => ({ command: entry.command, roleIds: entry.roleIds.map((id) => webIdVia(context, "role", id)) }))
   return {
     name: type.name,
-    context: type.isDefault ? `${statusLabel(type.kind)} · default` : statusLabel(type.kind),
+    context: type.isDefault ? `${ticketKindLabel(type.kind)} · default` : ticketKindLabel(type.kind),
     status: statusLabel(type.status),
     description: type.description ?? "A type of case the company keeps.",
     facts: {
-      Kind: statusLabel(type.kind),
+      Kind: ticketKindLabel(type.kind),
       Fields: type.fields.length === 0 ? "None" : type.fields.map((field) => field.label).join(", "),
       Default: type.isDefault ? "Yes" : "No",
       Automation: type.actions.length === 0 ? "None" : `${type.actions.length} action${type.actions.length === 1 ? "" : "s"}`,

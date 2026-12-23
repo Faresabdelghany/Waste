@@ -57,6 +57,7 @@ import { BIC_PATTERN, DEFAULT_PAYMENT_TERMS_DAYS, FIK_CREDITOR_PATTERN, IBAN_PAT
 import { PAYMENT_REFERENCE_SCHEMES } from "@waste/domain/finance/vocabulary"
 import { DEFAULT_WEIGHT_TOLERANCE_PERCENT, WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
 import { DEFAULT_WEEKEND, SERVICE_DAYS } from "@waste/domain/planning/vocabulary"
+import { SERVICE_PROVIDER_STATUSES } from "@waste/domain/service-providers/vocabulary"
 import { SLUG_PATTERN } from "@waste/domain/text"
 import { sql } from "drizzle-orm"
 import { boolean, check, date, integer, text, uuid } from "drizzle-orm/pg-core"
@@ -308,8 +309,10 @@ export const serviceProvider = wms.table(
     country: text().notNull(),
     contactName: text().notNull(),
     contactEmail: text().notNull(),
+    /** Where the provider stands with the company (#739): moved by the API's deactivate and reactivate, every provider written before it `active`. */
+    status: text({ enum: SERVICE_PROVIDER_STATUSES }).notNull().default("active"),
   },
-  (t) => [companyReference(t, company), tenantUnique(t, t.country, t.registrationNumber), tenantKey(t)],
+  (t) => [companyReference(t, company), tenantUnique(t, t.country, t.registrationNumber), tenantKey(t), oneOf(t.status)],
 )
 
 export const serviceProviderPolicies = policies(serviceProvider, { audited: {}, kept: true })

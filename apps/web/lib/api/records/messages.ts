@@ -10,6 +10,7 @@
 // channel (`recipientOptions`), the rule the API holds.
 import type { CustomerContact } from "@waste/contracts/customers"
 import type { Message, MessageChannel, MessageStatus, MessageTemplate } from "@waste/contracts/messaging"
+import { EVERY_MESSAGE_FILLS, unfilledPlaceholders, type MessageValues } from "@waste/domain/messaging/template"
 import { ACTIVE_TEMPLATE_STATUSES } from "@waste/domain/messaging/vocabulary"
 import { takesReference } from "@waste/domain/status-gates"
 
@@ -64,9 +65,17 @@ export function customerMessages(client: Parameters<typeof listPage>[0], serverI
   return listPage<Message>(client, "/messages", { customerId: serverId, limit: MESSAGES_SHOWN }).then((page) => page.items)
 }
 
-/** The active templates of every project the caller works in, for the dialog's picker. */
+/** The values an office's own send fills: the ones every message does, and nothing an invoice, a booking or a ticket would add. */
+const OFFICE_SEND_VALUES: MessageValues = Object.fromEntries(EVERY_MESSAGE_FILLS.map((name) => [name, name])) as MessageValues
+
+/** Whether an office's own send fills every value the template names; one naming an invoice's or a ticket's would be refused by the API. */
+export function officeCanSend(template: Pick<MessageTemplate, "subject" | "body">): boolean {
+  return unfilledPlaceholders(template.subject ?? "", OFFICE_SEND_VALUES).length === 0 && unfilledPlaceholders(template.body, OFFICE_SEND_VALUES).length === 0
+}
+
+/** The active templates of every project the caller works in that an office's own send can fill, for the dialog's picker. */
 export function activeTemplates(client: Parameters<typeof listAll>[0]): Promise<MessageTemplate[]> {
-  return listAll<MessageTemplate>(client, "/message-templates").then((templates) => templates.filter((template) => takesReference(template.status, ACTIVE_TEMPLATE_STATUSES)))
+  return listAll<MessageTemplate>(client, "/message-templates").then((templates) => templates.filter((template) => takesReference(template.status, ACTIVE_TEMPLATE_STATUSES) && officeCanSend(template)))
 }
 
 /** Who a message on a channel may go to: the customer where it has an address on it, then each active contact that has one. */

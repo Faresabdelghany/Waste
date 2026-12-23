@@ -22,15 +22,15 @@ import { applicationsModule } from "./applications"
 import { bulkyBookingsModule } from "./bulky-bookings"
 import { inspectionsModule } from "./inspections"
 import { rightSizingModule } from "./right-sizing"
+import { balesModule } from "./bales"
+import { salesModule } from "./sales"
+import { salesContractsModule } from "./sales-contracts"
 import { sensorsModule } from "./sensors"
-import { siteAccessModule } from "./site-access"
-import { siteVisitsModule } from "./site-visits"
 import { alertsModule } from "./alerts"
 import { vehiclePlanningModule } from "./allocations"
 import { billingModule, eventsModule, invoicesModule } from "./billing"
 import { containersModule, inventoryModule } from "./containers"
 import { fleetDriversModule, fleetVehiclesModule } from "./fleet"
-import { liveModule } from "./live"
 import { masterDataModule } from "./master-data"
 import { accessModule, organisationModule, serviceProvidersModule, teamModule } from "./organisation"
 import { paymentsModule } from "./payments"
@@ -85,21 +85,22 @@ const ADAPTERS = {
   "customers.agreements": agreementsModule,
   "customers.right-sizing": rightSizingModule,
   "customers.applications": applicationsModule,
-  "customers.site-access": siteAccessModule,
+  // The leads and their quotations (M9 of #293), after the customers, the products, the price lists and the places their lines name.
+  "customers.sales": salesModule,
   "resources.containers": containersModule,
   "resources.sensors": sensorsModule,
+  "resources.bales": balesModule,
   "operate.inspections": inspectionsModule,
   "resources.inventory": inventoryModule,
   "fleet.vehicle-planning": vehiclePlanningModule,
   "service-providers.service-areas": serviceAreasModule,
   "commercial.service-provider-prices": providerPricesModule,
+  "commercial.sales-contracts": salesContractsModule,
   "route-studio.schemes": routeSchemesModule,
-  "route-studio.live": liveModule,
   "route-studio.routes": routesModule,
   "service-providers.activities": providerActivitiesModule,
   "route-studio.pickups": pickupsModule,
   "operate.bulky-bookings": bulkyBookingsModule,
-  "operate.site-visits": siteVisitsModule,
   "operate.tickets": ticketsModule,
   "operate.exceptions": alertsModule,
   "commercial.events": eventsModule,
@@ -122,6 +123,11 @@ const byKey: ReadonlyMap<string, ServerModule> = new Map(Object.entries(ADAPTERS
 /** The server module behind a `workspace.module`, or undefined for one still on fixtures. */
 export function serverModuleOf(workspaceId: WorkspaceId, moduleId: string): ServerModule | undefined {
   return byKey.get(moduleKeyOf(workspaceId, moduleId))
+}
+
+/** The server module behind a module key, or undefined for one still on fixtures. */
+export function serverModuleByKey(key: string): ServerModule | undefined {
+  return byKey.get(key)
 }
 
 export function isServerBacked(workspaceId: WorkspaceId, moduleId: string): boolean {

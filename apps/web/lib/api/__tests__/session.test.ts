@@ -13,6 +13,7 @@ import { PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 import { PasswordChangeRefused, SignInRefused, type ApiSession } from "../auth"
 import { get } from "../client"
 import { landingOf } from "../landing"
+import { PHONE_ONLY_SENTENCE, PhoneOnlyAccount } from "../phone-only"
 import { ApiProblem } from "../problem"
 import { accessUnknownSentence, createApiSession } from "../session"
 import { memoryStorage } from "./memory-storage"
@@ -42,11 +43,11 @@ const tokens = (accessToken: string, userId = "auth-mads") => json({ access_toke
 const refused = (type: string, title: string, status: number, detail: string) =>
   new Response(JSON.stringify({ type, title, status, detail }), { status, headers: { "content-type": PROBLEM_MEDIA_TYPE } })
 const accountRefused = (detail: string) => refused(NO_ACTIVE_ACCOUNT.type, NO_ACTIVE_ACCOUNT.title, 403, detail)
-const me = (driver: { id: string } | null) =>
+const me = (driver: { id: string } | null, roleKey = "dispatcher") =>
   json({
     user: { id: "01a0d2a4-a280-7005-8000-000000000003", email: EMAIL, fullName: "Mads Jensen", status: "active", allProjects: false, primaryAdministrator: false },
     company: { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" },
-    role: { id: "01a0d2a4-a280-7004-8000-000000000009", key: "driver", name: "Driver", scope: "Assigned projects", system: true, grants: [] },
+    role: { id: "01a0d2a4-a280-7004-8000-000000000009", key: roleKey, name: "Driver", scope: "Assigned projects", system: true, grants: [] },
     projects: [{ id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" }],
     serviceProvider: null,
     driver,
@@ -64,18 +65,27 @@ async function signedIn(answers: Array<(call: Call) => Response | Promise<Respon
 const stored = (overrides: Partial<ApiSession>): ApiSession => ({ accessToken: "a0", refreshToken: "r0", expiresAt: NOW + 3_600_000, email: EMAIL, userId: "auth-mads", ...overrides })
 
 describe("the landing, by /me after sign-in", () => {
-  test("a driver lands on the driver's app: /me names the active driver profile bound to the account", async () => {
-    const { session, calls } = await signedIn([() => me({ id: DRIVER_ID })])
-    assert.equal(landingOf(await session.loadMe()), "/driver")
+  test("a driver's account opens no session on the web: it ends as /me answers, /login is told why, and only this session is revoked", async () => {
+    const { session, calls } = await signedIn([() => me({ id: DRIVER_ID }, "driver"), () => new Response(null, { status: 204 })])
+    await assert.rejects(() => session.loadMe(), PhoneOnlyAccount)
+    const state = session.store.getSnapshot()
+    assert.deepEqual([state.session, state.me], [null, null])
+    assert.deepEqual(state.ended, { reason: "refused", detail: PHONE_ONLY_SENTENCE, by: "web" })
     assert.equal(calls[1].url, "http://api.test/me")
     assert.equal((calls[1].init.headers as Record<string, string>).authorization, "Bearer a1")
+    assert.match(calls[2].url, /\/auth\/v1\/logout\?scope=local$/)
   })
 
-  test("an account no active profile is bound to lands on operations, and /me is kept for the sidebar", async () => {
-    const { session } = await signedIn([() => me(null)])
+  test("an office account no active profile is bound to lands on operations, and /me is kept for the sidebar", async () => {
+    const { session } = await signedIn([() => me(null, "dispatcher")])
     const read = await session.loadMe()
     assert.equal(landingOf(read), "/operate")
     assert.equal(session.store.getSnapshot().me?.user.fullName, "Mads Jensen")
+  })
+
+  test("someone who drives and holds an office role signs in by that role", async () => {
+    const { session } = await signedIn([() => me({ id: DRIVER_ID }, "dispatcher")])
+    assert.equal(landingOf(await session.loadMe()), "/operate")
   })
 
   test("a /me the API does not answer leaves the grants unknown and says why, never that the role is refused; its next answer clears it", async () => {
@@ -85,10 +95,16 @@ describe("the landing, by /me after sign-in", () => {
     const failed = session.store.getSnapshot()
     assert.equal(failed.session?.accessToken, "a1", "the session stays open")
     assert.equal(failed.meProblem?.status, 503)
-    assert.match(accessUnknownSentence(failed) ?? "", /^Your access could not be read from the API \(.+\)\. Reload the page to try again\.$/)
+    // #679: a 503 that is no problem is a proxy's, whose text nobody can read.
+    assert.equal(accessUnknownSentence(failed), "Your access could not be read because the API could not be reached. Reload the page to try again.")
     await session.loadMe()
     assert.equal(session.store.getSnapshot().meProblem, null)
     assert.equal(accessUnknownSentence(session.store.getSnapshot()), null)
+  })
+
+  test("a /me the API refused in its own words says them", () => {
+    const meProblem = { type: "about:blank", title: "Internal Server Error", status: 500 }
+    assert.equal(accessUnknownSentence({ me: null, meProblem }), "Your access could not be read from the API (Internal Server Error). Reload the page to try again.")
   })
 })
 

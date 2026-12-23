@@ -1,5 +1,8 @@
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
 
+import { moduleAt } from "./keys"
+import { vehicleOptionLabel } from "@/lib/records/vehicle-warning"
+
 import { workspaceSpec } from "./spec"
 
 /**
@@ -14,6 +17,19 @@ export function isTrailerRecord(record: BusinessRecord): boolean {
   return typeof kind === "string" && kind !== "" ? kind === "trailer" : record.id.startsWith("trailer-")
 }
 
+/**
+ * Whether a vehicles-module row is offered by a field of this id: a trailer
+ * field its trailers alone, a vehicle field — a route's or an allocation's
+ * `vehicleId`, the route scheme quick form's `plannedVehicleId` — no trailer,
+ * since the API takes a powered vehicle there alone ("Not a powered vehicle
+ * of this project"), and any other field every row.
+ */
+export function vehicleRowOffered(fieldId: string, record: BusinessRecord): boolean {
+  if (fieldId === "trailerId") return isTrailerRecord(record)
+  if (fieldId === "vehicleId" || fieldId === "plannedVehicleId") return !isTrailerRecord(record)
+  return true
+}
+
 export const FLEET = workspaceSpec("fleet", {
   label: "Fleet",
   description: "Manage vehicles, drivers, availability, compatibility, and planned allocation.",
@@ -23,11 +39,22 @@ export const FLEET = workspaceSpec("fleet", {
       shown: "tab",
       providerOperated: true,
       picked: {
-        offers: (fieldId, record) => (fieldId === "trailerId" ? isTrailerRecord(record) : fieldId === "vehicleId" ? !isTrailerRecord(record) : true),
+        offers: vehicleRowOffered,
         // A vehicle's name carries its registration plate; its facts show the callsign.
         named: (record) => record.name.split(" · ")[0],
+        // One in maintenance or unavailable is offered, as the domain plans with it, and marked so (the route scheme quick form's planned vehicle).
+        label: (record) => vehicleOptionLabel(record),
       },
       providerPage: "fleet",
+      // A provider's manager registers its own vehicles (#291 slice 23b) without reading the company's projects or master data:
+      // the project, the type, the fractions and the home depot (one of the project's) are picked by name from the API's fleet
+      // options, and the ownership and the provider are its own, stamped and refused otherwise by the API.
+      providerForm: {
+        description: "Register a vehicle or trailer of your own fleet, in a project your service provider holds an award in.",
+        hides: ["ownershipType", "serviceProviderId"],
+        stamps: { ownershipType: "service-provider" },
+        named: { projectId: "projects", vehicleType: "vehicleTypes", wasteFractionIds: "wasteFractions", homeDepotId: "depots" },
+      },
       // The rich view for its edit and delete paths: a service provider manager keeps its own fleet.
       view: { seededFactColumns: ["Ownership", "Capacity", "Fractions", "Fuel"] },
       label: "Vehicles",
@@ -48,6 +75,15 @@ export const FLEET = workspaceSpec("fleet", {
       shown: "tab",
       providerOperated: true,
       providerPage: "fleet",
+      // As a vehicle: the project and the home depot by name from the fleet options, the employment and the provider its own;
+      // the login one of its own team's accounts, which the API holds it to.
+      providerForm: {
+        description: "Add a driver of your own workforce, in a project your service provider holds an award in.",
+        hides: ["employmentType", "serviceProviderId"],
+        stamps: { employmentType: "service-provider" },
+        named: { projectId: "projects", homeDepotId: "depots" },
+        relations: { linkedUserId: moduleAt("service-providers.service-provider-workspace") },
+      },
       // The rich view for its edit and delete paths: a service provider manager keeps its own fleet.
       view: { seededFactColumns: ["Licence", "AppAccess", "Employer"] },
       label: "Drivers",

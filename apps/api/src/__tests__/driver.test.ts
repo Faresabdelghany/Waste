@@ -13,8 +13,8 @@ import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { property as propertyTable, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { pickup as pickupTable } from "@waste/db/schema/execution"
-import { vehicle as vehicleTable } from "@waste/db/schema/fleet"
-import { unloadingStation, unloadingStationFraction } from "@waste/db/schema/places"
+import { driver as driverTable, vehicle as vehicleTable, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import { withCompany } from "@waste/db/tenant"
 import {
@@ -104,6 +104,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       const me = DriverMe.parse(await response.json())
       assert.deepEqual([me.driver.id, me.driver.name, me.driver.userAccountId, me.driver.employment, me.driver.licenceClass], [fleet.drivers.mads.id, "Mads Jensen", fixtures.accounts.mads.id, "employee", "ce"])
       assert.equal(me.openSession, null)
+      assert.equal(me.timezone, "Europe/Copenhagen", "the start screen's clock is the driver profile's project's (#781)")
       const ids = me.routes.map((route) => route.id)
       assert.ok(ids.includes(ready.id), "the ready route is the day's")
       assert.ok(!ids.includes(planned.id), "a planned route reaches no device")
@@ -153,7 +154,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       }
     })
 
-    test("GET /driver/me answers what an unload picks from: the company's stations that are not closed, by id, each with exactly the fractions it accepts, and the company's fractions — none of another company's", async () => {
+    test("GET /driver/me answers what an unload picks from: the company's stations that receive loads (#759), by id, each with exactly the fractions it accepts, and the company's fractions — none of another company's", async () => {
       const { companyId } = a
       // Ids minted in order and the rows written in reverse, so the order the door answers in is its own and not the order the rows went in.
       const glass = { id: mint(), key: "glass", name: "Glass" }
@@ -184,8 +185,8 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
         const accepting = (id: string, wasteFractionIds: string[]) => ({ id, wasteFractionIds: [...wasteFractionIds].sort() })
         assert.deepEqual(
           me.unloadingStations.map(({ id, wasteFractionIds }) => ({ id, wasteFractionIds })),
-          byId([accepting(fleet.stations.amager.id, [fixtures.residual.id, glass.id]), accepting(seasonal.id, [food.id]), accepting(draft.id, [])]),
-          "the active, the seasonal and the draft station, each with its own fractions sorted by id and the draft one with none; not the closed one, none of the other company's",
+          byId([accepting(fleet.stations.amager.id, [fixtures.residual.id, glass.id]), accepting(seasonal.id, [food.id])]),
+          "the active and the seasonal station, each with its own fractions sorted by id; not the draft one, which is not open yet, nor the closed one, nor any of the other company's",
         )
         assert.deepEqual(
           me.unloadingStations.find(({ id }) => id === seasonal.id),
@@ -203,6 +204,36 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
           await tx.delete(unloadingStationFraction).where(and(eq(unloadingStationFraction.companyId, companyId), inArray(unloadingStationFraction.id, memberships.map((row) => row.id))))
           await tx.delete(unloadingStation).where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.id, [seasonal.id, draft.id, closed.id])))
           await tx.delete(wasteFraction).where(and(eq(wasteFraction.companyId, companyId), inArray(wasteFraction.id, [glass.id, food.id])))
+        })
+      }
+    })
+
+    test("GET /driver/me lists the stations that serve the driver profile's project: those naming it, and those naming none (#759)", async () => {
+      const { companyId } = a
+      const [{ projectId }] = await withCompany(pool.db, companyId, (tx) => tx.select({ projectId: driverTable.projectId }).from(driverTable).where(eq(driverTable.id, fleet.drivers.mads.id)))
+      const elsewhereId = [a.projects.copenhagen.id, a.projects.harbor.id, a.projects.cairo.id].find((id) => id !== projectId)!
+      const station = (code: string) => ({ id: mint(), companyId, code, name: code, address: `${code}, Kystbyen`, location: { type: "Point" as const, coordinates: [12.6, 55.7] as [number, number] }, ownership: "company" as const, status: "active" as const })
+      const ours = station("TS-OURS")
+      const theirs = station("TS-THEIRS")
+      const links = [
+        { id: mint(), companyId, unloadingStationId: ours.id, projectId },
+        { id: mint(), companyId, unloadingStationId: ours.id, projectId: elsewhereId },
+        { id: mint(), companyId, unloadingStationId: theirs.id, projectId: elsewhereId },
+      ]
+      await withCompany(pool.db, companyId, async (tx) => {
+        await tx.insert(unloadingStation).values([ours, theirs])
+        await tx.insert(unloadingStationProject).values(links)
+      })
+      try {
+        const me = DriverMe.parse(await (await mads("/driver/me")).json())
+        const listed = me.unloadingStations.map(({ id }) => id)
+        assert.ok(listed.includes(fleet.stations.amager.id), "a station naming no project serves every one")
+        assert.ok(listed.includes(ours.id), "one naming the driver's project among others")
+        assert.ok(!listed.includes(theirs.id), "never one naming another project alone")
+      } finally {
+        await withCompany(pool.db, companyId, async (tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, companyId), inArray(unloadingStationProject.id, links.map((row) => row.id))))
+          await tx.delete(unloadingStation).where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.id, [ours.id, theirs.id])))
         })
       }
     })
@@ -234,6 +265,7 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(found.planned, { vehicleId: fleet.vehicles.wh24.id, driverId: fleet.drivers.mads.id, trailerId: null, serviceProviderId: null, depotId: fleet.depots.nordhavn.id, unloadingStationId: fleet.stations.amager.id })
       assert.equal(found.plannedStartTime, "06:30")
       assert.equal(found.operatingDate, FIXTURE_DAY)
+      assert.equal(found.timezone, "Europe/Copenhagen", "the route's screen tells a time on its project's clock (#781)")
       const planned = await minted({ status: "planned" })
       assert.equal((await detail(planned.id)).status, "planned", "assigned is assigned, whatever the status")
     })
@@ -490,6 +522,28 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       await rejected(envelope("start-route", sofies.id, { vehicleId: fleet.vehicles.wh24.id }), 400, "Sofie Nielsen's licence expires on 2026-09-05, before the operating date", sofie)
       // The licence is judged before the status: a retired truck Freja may not drive is her licence's refusal first.
       await rejected(envelope("start-route", frejas.id, { vehicleId: fleet.vehicles.retired.id }), 400, "Freja Holm needs a C licence for WH-99", freja)
+    })
+
+    test("refuses a vehicle that cannot serve the route's planned stops in the fleet rules' sentence (409), as the office's assign does", async () => {
+      const route = await minted()
+      const glass = { id: mint(), key: "glass-only", name: "Glass" }
+      const chamber = { id: mint(), companyId: a.companyId, projectId: a.projects.copenhagen.id, vehicleId: fleet.vehicles.wh25.id, position: 1 }
+      await withCompany(pool.db, a.companyId, async (tx) => {
+        await tx.insert(wasteFraction).values({ ...glass, companyId: a.companyId })
+        await tx.insert(vehicleCompartment).values(chamber)
+        await tx.insert(vehicleCompartmentFraction).values({ id: mint(), companyId: a.companyId, projectId: a.projects.copenhagen.id, vehicleCompartmentId: chamber.id, wasteFractionId: glass.id })
+      })
+      try {
+        await rejected(envelope("start-route", route.id, { vehicleId: fleet.vehicles.wh25.id }), 409, `WH-25 has no compartment for Residual waste, which 2 stops of route ${route.label} collect`)
+        // WH-24, whose compartments name nothing, carries anything: the route starts with it.
+        await started(route)
+      } finally {
+        await withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.delete(vehicleCompartmentFraction).where(and(eq(vehicleCompartmentFraction.companyId, a.companyId), eq(vehicleCompartmentFraction.vehicleCompartmentId, chamber.id)))
+          await tx.delete(vehicleCompartment).where(and(eq(vehicleCompartment.companyId, a.companyId), eq(vehicleCompartment.id, chamber.id)))
+          await tx.delete(wasteFraction).where(and(eq(wasteFraction.companyId, a.companyId), eq(wasteFraction.id, glass.id)))
+        })
+      }
     })
   })
 

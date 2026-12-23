@@ -1,7 +1,8 @@
 import { dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
+import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
 import { E2E, uniqueName } from "./env"
 import { expect, freshContext, signIn, test } from "./fixtures"
-import { answerOf, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
+import { answerOf, dispatchFromPage, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
 import { ensureTester, listAll, roleNamed } from "./tester"
 
 // Route Studio's routes, stops and Live board on the API (Issue #179, slice
@@ -19,8 +20,8 @@ type Container = { id: string; label: string }
 type Pickup = { id: string; status: string; reason: string | null; note: string | null }
 type LiveRoute = { id: string }
 
-/** Where the driver's phone stands, so every located command says it stood there. */
-const POSITION = { latitude: 55.6867, longitude: 12.5701, accuracy: 12 }
+/** Where the driver's phone stands, as a located command says it. */
+const STOOD = { location: { type: "Point", coordinates: [12.5701, 55.6867] }, accuracyM: 12 }
 
 const labels = async (api: Parameters<typeof listAll>[0]) => new Map((await listAll<Container>(api, "/containers")).map((container) => [container.id, container.label]))
 
@@ -58,7 +59,18 @@ test("a generated route is the API's row: listed under its label, opened under t
   await expect(routePage(page, route)).toBeVisible()
 })
 
-test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign names the driver and the vehicle, reschedule moves the start, dispatch makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
+test("an address naming a route that is not there says so over the routes, rather than showing them as if it named none (#674)", async ({ page }) => {
+  const listed = answerOf(page, "GET", "/routes")
+  await page.goto("/route-studio?module=routes&record=routes-route-1795096955801")
+  expect((await listed).status()).toBe(200)
+  const missing = page.getByRole("alert").filter({ hasText: "Route not found" })
+  await expect(missing).toContainText("No route shown here is routes-route-1795096955801, the one this address names.")
+  await missing.getByRole("button", { name: "Show the list" }).click()
+  await expect(page).not.toHaveURL(/record=/)
+  await expect(missing).toHaveCount(0)
+})
+
+test("the dispatcher's commands: Dispatch waits on a planned driver, assign names the driver and the vehicle, reschedule moves the start, dispatch asks and makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
   // WH-24 is a rear loader: the scheme's rule asks for one, so its routes hold no container WH-24 cannot lift (O7 of #290).
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatch"), 14, { vehicleType: "Rear loader" })
   const driver = await driverNamed(api, SEEDED_DRIVER.name)
@@ -67,10 +79,9 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   const details = await openRoute(page, route)
   const commands = details.getByTestId("route-commands")
 
-  const [refused] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
-  expect(refused.status()).toBe(409)
-  await expect(toasts(page)).toContainText(`${route.label} was not dispatched`)
-  await expect(toasts(page)).toContainText(`Route ${route.label} has no planned driver; assign one first`)
+  // A route goes to its planned driver: with none, Dispatch waits and says so, rather than meeting the API's 409 (#678).
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toBeDisabled()
+  await expect(commands.getByTestId("route-dispatch-held-back")).toHaveText(`${route.label} has no planned driver: assign one, then dispatch it.`)
 
   await (await routeCommand(page, details, "Assign")).click()
   const assign = page.getByRole("dialog", { name: "Assign" })
@@ -93,10 +104,13 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   expect(moved.request().postDataJSON()).toEqual({ plannedStartTime: "07:15" })
   await expect(details).toContainText("07:15")
 
-  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
+  await expect(commands.getByTestId("route-dispatch-held-back")).toHaveCount(0)
+  const dispatched = await dispatchFromPage(page, details, route)
   expect(dispatched.status()).toBe(200)
   await expect(toasts(page)).toContainText(`${route.label} dispatched`)
   await expect(details).toContainText("Dispatched at")
+  // A ready route is dispatched already: Dispatch is not offered again.
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toHaveCount(0)
 
   await (await routeCommand(page, details, "Cancel route")).click()
   const cancel = page.getByRole("dialog", { name: "Cancel route" })
@@ -110,6 +124,9 @@ test("the dispatcher's commands: an unassigned dispatch is the API's 409, assign
   // The code beside the free reason (O5 of #290).
   await expect(details).toContainText("Cancel reasonRoad closure")
   for (const cell of ["Skipped", "Route cancelled"]) await expect(stopRows(details).first()).toContainText(cell)
+  // A cancelled route does not change: no command is offered on it (#678).
+  await expect(commands.getByRole("button", { name: "Dispatch" })).toHaveCount(0)
+  await expect(routeMenu(details)).toHaveCount(0)
 
   const read = await routeRead(api, route.id)
   expect({ status: read.status, note: read.note, plannedStartTime: read.plannedStartTime, driverId: read.planned.driverId, vehicleId: read.planned.vehicleId }).toEqual({
@@ -137,6 +154,7 @@ test("Release hold hands a route the office moved back to its scheme, and the ge
   const [moved] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/reschedule`), reschedule.getByRole("button", { name: "Reschedule" }).click()])
   expect(moved.status()).toBe(200)
   await expect(details).toContainText("Held by the office since")
+  await expect(details.getByText("07:45", { exact: true }).filter({ visible: true })).toBeVisible()
 
   const releaseHold = await routeCommand(page, details, "Release hold")
   const [released] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/release-hold`), releaseHold.click()])
@@ -149,8 +167,13 @@ test("Release hold hands a route the office moved back to its scheme, and the ge
   await expect(page.getByRole("menuitem", { name: "Release hold" })).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  // The run the hand-back asked over the route's service date brings back the start the scheme gave it.
+  // The answer says the hold is gone, and the page shows it at once, from the answer.
+  await expect(details).not.toContainText("Held by the office since")
+  // The run the hand-back asked over the route's service date brings back the start the scheme gave it, and the page, which watches that run, shows it once the run has finished: well inside the 30 s re-read, with no reload.
   await expect.poll(async () => (await routeRead(api, route.id)).plannedStartTime, { timeout: 30_000 }).toBe(route.plannedStartTime)
+  await expect(details.getByText(route.plannedStartTime?.slice(0, 5) ?? "", { exact: true }).filter({ visible: true })).toBeVisible({ timeout: 8_000 })
+  // The Activity tab, kept mounted while hidden, still logs the reschedule to 07:45; the page shows it nowhere else.
+  await expect(details.getByText("07:45", { exact: true }).filter({ visible: true })).toHaveCount(0)
 })
 
 test("reorder stops: the open stops are PUT whole in their new order, which the route then reads as its manual Plan", async ({ api, page }) => {
@@ -176,7 +199,7 @@ test("reorder stops: the open stops are PUT whole in their new order, which the 
   expect(after.pickups.map((pickup) => pickup.id)).toEqual(reordered)
 })
 
-test("a stop's details: a correction on a route that has not run is the API's 409, and remove takes the stop off, skipped by the dispatcher", async ({ api, page }) => {
+test("a stop's details: no correction before its route has run, and remove takes the stop off, skipped by the dispatcher, after which it takes neither", async ({ api, page }) => {
   const { routes } = await schemeWithRoutes(api, uniqueName("E2E Stops"))
   const [route] = routes
   const { pickups } = await routeRead(api, route.id)
@@ -188,18 +211,8 @@ test("a stop's details: a correction on a route that has not run is the API's 40
   const stopDetails = page.getByRole("dialog", { name: /^Stop 1 · / })
   const commands = stopDetails.getByTestId("pickup-commands")
   await expect(commands.getByRole("button", { name: "Remove stop" })).toBeEnabled({ timeout: 30_000 })
-
-  await commands.getByRole("button", { name: "Correct outcome" }).click()
-  const correct = page.getByRole("dialog", { name: "Correct outcome" })
-  await pick(correct, page, "Outcome", "Failed")
-  await pick(correct, page, "Reason", "Inaccessible")
-  await correct.getByRole("textbox", { name: /^Why it is corrected/ }).fill("Gate locked")
-  const [refused] = await Promise.all([answerOf(page, "POST", `/pickups/${stop.id}/correct-outcome`), correct.getByRole("button", { name: "Correct outcome" }).click()])
-  expect(refused.status()).toBe(409)
-  expect(refused.request().postDataJSON()).toEqual({ outcome: "failed", reason: "inaccessible", note: "Gate locked" })
-  await expect(toasts(page)).toContainText(`Route ${route.label} has not run`)
-  await expect(correct).toBeVisible()
-  await correct.getByRole("button", { name: "Cancel" }).click()
+  // A planned stop has no outcome to correct, and the route has not run (#678).
+  await expect(commands.getByRole("button", { name: "Correct outcome" })).toHaveCount(0)
 
   await commands.getByRole("button", { name: "Remove stop" }).click()
   const remove = page.getByRole("dialog", { name: "Remove stop" })
@@ -210,54 +223,45 @@ test("a stop's details: a correction on a route that has not run is the API's 40
   expect(removed.request().postDataJSON()).toEqual({ reason })
   await expect(stopDetails).toContainText("Removed by dispatcher")
   await expect(stopDetails).toContainText(reason)
+  // A decided stop is not removed again, and a route that has not run corrects no outcome: the stop says why (#678).
+  await expect(commands.getByRole("button", { name: "Remove stop" })).toHaveCount(0)
+  await expect(commands.getByRole("button", { name: "Correct outcome" })).toHaveCount(0)
+  await expect(commands.getByTestId("pickup-held-back")).toHaveText(`Route ${route.label} has not run.`)
   const read = (await (await api.get(`/pickups/${stop.id}`)).json()) as Pickup
   expect({ status: read.status, reason: read.reason, note: read.note }).toEqual({ status: "skipped", reason: "removed-by-dispatcher", note: reason })
 })
 
-test("the Live board reads what the driver's device reports, and the office's cancel ends the driver's session", async ({ api, browser, page }) => {
+test("a route's page reads what the driver's device reports, the old Live Operations address leads there, and the office's cancel ends the driver's session", async ({ api, browser, page }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
-  const stops = [...route.pickups].sort((a, b) => (a.sequence ?? a.position) - (b.sequence ?? b.position))
 
-  const phone = await freshContext(browser, { viewport: { width: 390, height: 844 }, geolocation: POSITION, permissions: ["geolocation"] })
-  try {
-    const driverPage = await phone.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const card = driverPage.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await card.getByRole("link", { name: "Open route" }).click()
-    const stop = driverPage.getByRole("article", { name: "Stop 1", exact: true })
-    await stop.getByRole("button", { name: "Complete" }).click()
-    await expect(stop.getByText("Completed", { exact: true })).toBeVisible()
-    await expect(driverPage.getByText("Sending")).toHaveCount(0)
-  } finally {
-    await phone.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const [first] = (await driverRoute(door, route.id)).pickups
+    await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId, ...STOOD }], ["complete-pickup", { pickupId: first.id, ...STOOD }]])
+  })
 
-  // What the device did, as the API stamped it: the session's start on the project's clock is what the board shows.
+  // What the device did, as the API stamped it: the session's start on the project's clock is what the route's page shows.
+  // Live Operations is gone from Route Studio: its old address, a route named, opens that route's page in Routes.
   const started = onCopenhagenClock((await routeRead(api, route.id)).session?.startedAt ?? "")
-  const read = page.waitForResponse((response) => new URL(response.url()).pathname === "/waste-api/routes/live")
-  await page.goto("/route-studio?module=live")
-  expect((await read).status()).toBe(200)
-  const row = page.getByRole("main").getByRole("button", { name: `Open ${route.label}` })
-  await expect(row).toContainText("Active")
-  await expect(row).toContainText(`1/${stops.length} stops`)
-  await expect(row).toContainText("Mads Jensen · WH-24")
-  await row.click()
-  const live = page.getByRole("dialog", { name: route.label })
-  await expect(live).toContainText(`${POSITION.latitude.toFixed(5)}, ${POSITION.longitude.toFixed(5)}`)
-  await expect(live).toContainText(started)
-  await expect(live.getByTestId("live-sessions").locator("li")).toHaveCount(1)
-  await expect(live.getByTestId("live-sessions")).toContainText(`${started} → open · Mads Jensen · WH-24`)
-
-  // The live row is its route: the office reads the device's log there, and its cancel ends the session.
-  await live.getByRole("button", { name: "Open route" }).click()
+  await page.goto(`/route-studio?module=live&record=route-${route.id}`)
   await expect(page).toHaveURL(new RegExp(`module=routes&record=route-${route.id}`))
   const details = routePage(page, route)
+  await expect(details.getByText(/^\d+ stops? · \d+ open$/)).toBeVisible({ timeout: 30_000 })
+  await details.getByRole("tab", { name: /^Sessions/ }).click()
+  await expect(details.getByTestId("route-sessions").locator("li")).toHaveCount(1)
+  await expect(details.getByTestId("route-sessions")).toContainText(`${started} → open · Mads Jensen · WH-24`)
+  // The track and the estimates the Live board's details read are the route page's, under the same grant.
+  await expect(details.getByTestId("route-live")).toBeVisible()
+  await expect(details.getByText("Reading the route's track…")).toHaveCount(0, { timeout: 30_000 })
+  await expect(details.getByText("Reading the route's estimates…")).toHaveCount(0, { timeout: 30_000 })
+
+  // The office reads the device's log on the route's page, and its cancel ends the session.
+  await details.getByRole("tab", { name: /^Activity/ }).click()
   const log = details.getByTestId("route-command-log")
   await expect(log).toContainText("Start route · Applied")
   await expect(log).toContainText("Complete pickup · Applied")
+  // The route's commands head its stops, on Overview.
+  await details.getByRole("tab", { name: "Overview", exact: true }).click()
   await (await routeCommand(page, details, "Cancel route")).click()
   const cancel = page.getByRole("dialog", { name: "Cancel route" })
   await pick(cancel, page, "Why", "Vehicle breakdown")
@@ -272,16 +276,25 @@ test("the Live board reads what the driver's device reports, and the office's ca
   expect((await listAll<LiveRoute>(api, "/routes/live", { projectId: route.projectId })).some((candidate) => candidate.id === route.id)).toBe(false)
 })
 
-test("the Live board is read again every 30 s while it is shown (#213's re-read, through the store's refreshModule)", async ({ page }) => {
-  test.setTimeout(90_000)
-  const live = (response: { url: () => string; request: () => { method: () => string } }) => response.request().method() === "GET" && new URL(response.url()).pathname === "/waste-api/routes/live"
-  const first = page.waitForResponse(live)
+test("Route Studio offers no Live Operations, and a route's page reads the route's live readings again every 30 s while it is shown (#213's re-read)", async ({ api, page }) => {
+  test.setTimeout(120_000)
+  // Its old address opens Routes, and no tab of the workspace is Live Operations.
   await page.goto("/route-studio?module=live")
+  await expect(page).toHaveURL(/module=routes(?:&|$)/)
+  await expect(page.getByRole("tab", { name: "Routes", exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Live Operations" })).toHaveCount(0)
+  await expect(page.getByText("Module not found")).toHaveCount(0)
+
+  // A route not done is read again on one interval while its page is open: its track with it. A route of
+  // the test's own scheme: the seeded scheme's routes are counted out, one to each spec that runs one.
+  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Live readings"))
+  const route = routes[0]
+  const track = (response: { url: () => string; request: () => { method: () => string } }) => response.request().method() === "GET" && new URL(response.url()).pathname === `/waste-api/routes/${route.id}/positions`
+  const first = page.waitForResponse(track)
+  await openRoute(page, route)
   expect((await first).status()).toBe(200)
-  // One interval, mounted with the board: the second read lands within the next 30 s, the board's rows staying in place meanwhile.
-  const again = await page.waitForResponse(live, { timeout: 45_000 })
+  const again = await page.waitForResponse(track, { timeout: 45_000 })
   expect(again.status()).toBe(200)
-  await expect(page.getByRole("main").getByRole("heading", { name: "Live Operations" })).toBeVisible()
 })
 
 test("a Dispatcher, who views neither the organisation nor the depots, sees the routes of their project and assigns one (#217)", async ({ api, browser }) => {

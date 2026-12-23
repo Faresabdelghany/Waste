@@ -12,7 +12,7 @@ const OTHER = "01a0d3a5-e5e0-7000-8000-000000000002"
 const THIRD = "01a0d3a5-e5e0-7000-8000-000000000003"
 const FOURTH = "01a0d3a5-e5e0-7000-8000-000000000004"
 const STAMPS = { createdAt: "2026-09-24T13:41:00.000Z", updatedAt: "2026-09-24T13:41:00.000Z" }
-const BACKWARDS = "validTo is the first day out of force, so it comes after validFrom"
+const BACKWARDS = "A period ends after it starts: it is in force for one day at the least"
 const ALL_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 const rule = { wasteFractionIds: [THIRD], containerTypeIds: [FOURTH], vehicleTypeId: ID }

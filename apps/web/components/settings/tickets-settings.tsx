@@ -20,7 +20,7 @@ import { TicketChargesSettings } from "@/components/settings/ticket-charges-sett
 import { TicketSlaSettings } from "@/components/settings/ticket-sla-settings"
 import { TicketDefaultTeamsSettings } from "@/components/settings/ticket-teams-settings"
 import { TicketTypesSettings } from "@/components/settings/ticket-types-settings"
-import type { ProjectPick } from "@/components/settings/use-project-setting"
+import { useSwitcherPick, type ProjectPick } from "@/components/settings/use-project-setting"
 import { Tabs } from "@/components/ui/tabs"
 import { PillTab, PillTabsList } from "@/components/page-layout"
 import { settingsTabsOf, type SettingsTabOf } from "@/lib/modules/settings-panes"
@@ -31,7 +31,8 @@ export function TicketsSettings({ params, onParamsChange, onOpenPane }: Settings
   // A ticket type's page is the Types tab's.
   const tab = params.type !== undefined ? "types" : ((params.tab as TicketsTab | undefined) ?? "types")
   const [projectId, setProjectId] = useState<string | null>(null)
-  const pick: ProjectPick = { projectId, onProjectChange: setProjectId }
+  // The tabs share the sidebar switcher's project where it is offered, their own pick otherwise.
+  const pick: ProjectPick = useSwitcherPick() ?? { projectId, onProjectChange: setProjectId }
   const openTeams = () => onOpenPane("access", { tab: "teams" })
   // A ticket type's page is an address of its own, so Back returns to the list.
   const openType = (typeId: string | null) => onParamsChange(typeId === null ? {} : { type: typeId }, "push")

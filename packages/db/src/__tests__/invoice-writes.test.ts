@@ -12,6 +12,9 @@ import { describe, test } from "node:test"
 import type { Tx } from "../client"
 import { getTableName, type Table } from "drizzle-orm"
 
+import { COMPANY_WITHOUT_POSTAL_ADDRESS, CUSTOMER_WITHOUT_BILLING_ADDRESS } from "@waste/domain/finance/invoice-addresses"
+import { Refused } from "@waste/domain/refusal"
+
 import { createIdMinter } from "../ids"
 import { invoiceLineShapeIssue, issueInvoice, type InvoiceDraft, type LineDraft } from "../commands/invoice-writes"
 
@@ -30,16 +33,20 @@ type Statement = { kind: "update" | "insert" | "select"; table: string; values?:
 
 /** The company and the payer as the parties' two reads answer them (#291 C5). */
 const SELLER = { legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: "DK12345678", postalAddress: "Havnegade 4\n2100 København Ø", bankIban: null, bankBic: null, fikCreditorNumber: null }
-const BUYER = { name: "Østerbro Housing", registrationNumber: "38112009", billingAddress: null }
+const BUYER = { name: "Østerbro Housing", registrationNumber: "38112009", billingAddress: "Østerbrogade 102\n2100 København Ø" }
 
-const scripted = () => {
+type Parties = { seller: Omit<typeof SELLER, "postalAddress"> & { postalAddress: string | null }; buyer: Omit<typeof BUYER, "billingAddress"> & { billingAddress: string | null } }
+
+/** A tx that answers the parties' reads with these, and the credited invoice's read (a credit note's) with `credited`. */
+const scripted = ({ seller = SELLER, buyer = BUYER, credited }: { seller?: Parties["seller"]; buyer?: Parties["buyer"]; credited?: Parties } = {}) => {
   const statements: Statement[] = []
   const tx = {
     select: () => ({
       from: (table: Table) => ({
         where: () => {
           statements.push({ kind: "select", table: getTableName(table) })
-          return Promise.resolve([getTableName(table) === "company" ? SELLER : BUYER])
+          const name = getTableName(table)
+          return Promise.resolve([name === "company" ? seller : name === "invoice" ? { parties: credited } : buyer])
         },
       }),
     }),
@@ -89,13 +96,13 @@ const line = (billableEventId: string, quantity: number, unitPriceMinor: number,
 }
 
 describe("issueInvoice", () => {
-  test("takes the number from the counter, reads the parties, writes the row with its totals and its parties frozen, the lines 1..n in the order given, and emits invoice-issued last with the detail as its payload", async () => {
+  test("reads the parties, takes the number from the counter, writes the row with its totals and its parties frozen, the lines 1..n in the order given, and emits invoice-issued last with the detail as its payload", async () => {
     const { tx, statements } = scripted()
     const lines = [line(EVENT_A, 2, 10_000), line(EVENT_B, 1, 10_000, -1)]
     const detail = await issueInvoice(tx, { companyId: COMPANY, draft, lines, newId: minter(), now: () => ISSUED })
-    assert.deepEqual(shape(statements), ["update company", "select company", "select customer", "insert invoice", "insert invoice_line", "insert outbox_event"])
+    assert.deepEqual(shape(statements), ["select company", "select customer", "update company", "insert invoice", "insert invoice_line", "insert outbox_event"])
 
-    const [counter, , , row, written, outbox] = statements
+    const [, , counter, row, written, outbox] = statements
     const counterValues = counter.values as Record<string, unknown>
     assert.ok(counterValues.nextInvoiceNumber !== undefined && typeof counterValues.nextInvoiceNumber !== "number", "the counter steps in the database, as an expression over its own column")
     assert.deepEqual([detail.number, detail.label, detail.kind], [26_007_188, "INV-26007188", "invoice"], "the number taken is the one the counter had, not the one it has now")
@@ -123,6 +130,35 @@ describe("issueInvoice", () => {
     await assert.rejects(issue([{ ...line(EVENT_A, 1, 10_000), netMinor: 10_001 }]), /invoice line 1: .*invoice_line_amounts_shape/)
     await assert.rejects(issue([line(EVENT_A, 1, 10_000), { ...line(EVENT_B, 1, 10_000), creditsLineId: EVENT_A }]), /invoice line 2: .*invoice_line_source_exactly_one/)
     assert.equal(statements.length, 0, "nothing reached the database")
+  })
+})
+
+describe("issueInvoice and the two addresses", () => {
+  const lines = [line(EVENT_A, 1, 10_000)]
+
+  test("an invoice without the seller's postal address is refused in the Company's sentence, before the counter steps", async () => {
+    const { tx, statements } = scripted({ seller: { ...SELLER, postalAddress: null } })
+    await assert.rejects(issueInvoice(tx, { companyId: COMPANY, draft, lines, newId: minter(), now: () => ISSUED }), (error) => error instanceof Refused && error.refusal.reason === "conflict" && error.message === COMPANY_WITHOUT_POSTAL_ADDRESS)
+    assert.deepEqual(shape(statements), ["select company", "select customer"], "the parties read, and nothing written: no number taken")
+  })
+
+  test("an invoice without the buyer's billing address is refused in the Customer's sentence, a blank one too", async () => {
+    for (const billingAddress of [null, " \n "]) {
+      const { tx, statements } = scripted({ buyer: { ...BUYER, billingAddress } })
+      await assert.rejects(issueInvoice(tx, { companyId: COMPANY, draft, lines, newId: minter(), now: () => ISSUED }), (error) => error instanceof Refused && error.message === CUSTOMER_WITHOUT_BILLING_ADDRESS)
+      assert.equal(statements.filter((statement) => statement.kind !== "select").length, 0)
+    }
+  })
+
+  test("a credit note is not refused: an address cleared since prints as the invoice it credits printed it", async () => {
+    const credited = { seller: SELLER, buyer: BUYER }
+    const { tx, statements } = scripted({ seller: { ...SELLER, postalAddress: null }, buyer: { ...BUYER, billingAddress: null }, credited })
+    const creditDraft: InvoiceDraft = { ...draft, kind: "credit-note", periodFrom: null, periodTo: null, billingRunId: null, creditsInvoiceId: RUN, creditReason: "duplicate", creditNote: null }
+    const creditLine: LineDraft = { billableEventId: null, creditsLineId: EVENT_A, description: "Restaffald 240 L · 2026-10-05", productId: PRODUCT, serviceDate: "2026-10-05", quantity: 1, unitPriceMinor: 10_000, netMinor: -10_000, vatPercent: 25, vatMinor: -2_500 }
+    await issueInvoice(tx, { companyId: COMPANY, draft: creditDraft, lines: [creditLine], newId: minter(), now: () => ISSUED })
+    assert.deepEqual(shape(statements).slice(0, 4), ["select company", "select customer", "select invoice", "update company"])
+    const row = statements.find((statement) => statement.kind === "insert" && statement.table === "invoice")?.values as Record<string, unknown>
+    assert.deepEqual(row.parties, credited, "the credited invoice's addresses, the rest as it stands")
   })
 })
 

@@ -11,10 +11,13 @@ import type {
   BusinessFormSchema,
   BusinessFormValue,
   BusinessFormValues,
+  RecurrenceCalendar,
 } from "@/lib/data/business-form-types"
 import { picksLetGoBy } from "@/lib/data/address-lookup"
-import { filledRuleBreaks } from "@/lib/data/business-form-records"
+import { dateOrderBreaks, filledRuleBreaks, firstFieldInError } from "@/lib/data/business-form-records"
+import { decimalsRefusal, formatRefusal } from "@/lib/data/field-formats"
 import { formReseeds, type FormSeedEdge } from "@/lib/data/business-form-seed"
+import { collectionDatesOf } from "@/lib/prototype/route-schemes/project-calendar"
 import { splitList } from "@/lib/prototype/record-values"
 import { nextServiceDates, recurrenceSentence } from "@waste/domain/planning/recurrence"
 import { formatShortDay } from "@waste/domain/days"
@@ -55,6 +58,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { AddressLookupField } from "@/components/platform/address-lookup-field"
 import { recurrenceFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
+// A field the form shows but does not let change: read-only (still focusable, still submitted) and drawn as a disabled one is.
+const LOCKED_FIELD = "cursor-not-allowed opacity-50 focus-visible:ring-0"
+
 type ReviewItem = {
   label: string
   value: string
@@ -73,7 +79,11 @@ type BusinessRecordFormDialogProps = {
   ) => readonly BusinessFormOption[]
   initialValueOverrides?: BusinessFormValues
   validateValues?: (values: BusinessFormValues) => Record<string, string>
+  /** What a field's new value fills in elsewhere in the form (an invoice's payer), merged after the change. */
+  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   reviewSummary?: (values: BusinessFormValues) => readonly ReviewItem[]
+  /** The project's calendar and the holiday policy the "Next dates" preview applies, as generation does; absent, the recurrence's own dates are shown. */
+  recurrenceCalendar?: (values: BusinessFormValues) => RecurrenceCalendar | undefined
   /** A write of this dialog's is out to the API (#239): its submit is held, and the dialog waits, open, for the answer. */
   submitting?: boolean
   /**
@@ -82,7 +92,23 @@ type BusinessRecordFormDialogProps = {
    * the module is read; what was typed stays.
    */
   heldBecause?: string
+  /**
+   * Why the last save of this dialog failed (#727): the API's sentence for a
+   * refusal, or that the server could not be reached. Shown beside the
+   * submit while the dialog stays open on what was typed, for another try.
+   */
+  failedBecause?: string
+  /**
+   * What a field's value is worth a word about without refusing it (the
+   * feature round's warnings): a name another record already carries, a
+   * vehicle in maintenance. Shown under the field while it is not in error;
+   * Save still goes. A link opens in a new tab, so what was typed stays.
+   */
+  fieldNotices?: (values: BusinessFormValues) => Readonly<Record<string, FieldNotice>>
 }
+
+/** A field's non-blocking notice: its sentence, and where it links to (the record it names), if anywhere. */
+export type FieldNotice = { text: string; href?: string; linkLabel?: string }
 
 function initialValues(
   schema: BusinessFormSchema,
@@ -105,6 +131,22 @@ function initialValues(
     Object.entries(overrides).filter(([fieldId]) => fieldIds.has(fieldId)),
   )
   return { ...defaults, ...permittedOverrides }
+}
+
+function FieldNoticeLine({ fieldId, notice }: { fieldId: string; notice: FieldNotice }) {
+  return (
+    <p role="status" data-testid={`business-form-${fieldId}-notice`} className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-xs text-warning-foreground">
+      {notice.text}
+      {notice.href !== undefined && (
+        <>
+          {" "}
+          <a href={notice.href} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+            {notice.linkLabel ?? "Open it"}
+          </a>
+        </>
+      )}
+    </p>
+  )
 }
 
 function hasValue(value: BusinessFormValue | undefined) {
@@ -236,7 +278,7 @@ function MultiSelectField({
               ? summary
               : options.length > 0
                 ? field.placeholder ?? `Select ${field.label.toLowerCase()}`
-                : "No permitted options"}
+                : field.emptyLabel ?? "No permitted options"}
           </span>
           <CaretDown className="size-4 shrink-0 opacity-50" />
         </Button>
@@ -350,12 +392,17 @@ function toLocalIsoDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
+/** How many of the recurrence's dates a preview asks for before the holidays drop some: enough that a skipped one still leaves the count. */
+const PREVIEW_HEADROOM = 2
+
 function RecurrenceDatesPreview({
   preview,
   values,
+  calendar,
 }: {
   preview: BusinessFormRecurrencePreview
   values: BusinessFormValues
+  calendar?: RecurrenceCalendar
 }) {
   const recurrence = recurrenceFromValues({
     frequency: values[preview.fieldIds.frequency],
@@ -366,9 +413,10 @@ function RecurrenceDatesPreview({
   })
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
-  const dates = recurrence
-    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: preview.count })
+  const recurring = recurrence
+    ? nextServiceDates(recurrence, { from: toLocalIsoDate(tomorrow), count: calendar === undefined ? preview.count : preview.count * PREVIEW_HEADROOM })
     : []
+  const dates = calendar === undefined ? recurring : collectionDatesOf(recurring, calendar.calendar, calendar.holidayPolicy, preview.count)
 
   return (
     <div className="mt-5 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
@@ -422,9 +470,13 @@ export function BusinessRecordFormDialog({
   relationOptions,
   initialValueOverrides = emptyInitialValues,
   validateValues,
+  fills,
   reviewSummary,
   submitting = false,
   heldBecause,
+  failedBecause,
+  recurrenceCalendar,
+  fieldNotices,
 }: BusinessRecordFormDialogProps) {
   const held = submitting || heldBecause !== undefined
   const [values, setValues] = useState<BusinessFormValues>(() =>
@@ -473,7 +525,7 @@ export function BusinessRecordFormDialog({
       if (isFieldRequired(field, values) && !hasValue(value)) {
         errors[field.id] =
           field.relation && options.length === 0
-            ? "No permitted records are available in the selected scope."
+            ? field.emptyLabel ?? "No permitted records are available in the selected scope."
             : `${field.label} is required.`
         continue
       }
@@ -495,7 +547,16 @@ export function BusinessRecordFormDialog({
           errors[field.id] = `Value must be at least ${field.min}.`
         } else if (field.max !== undefined && numberValue > field.max) {
           errors[field.id] = `Value must be no more than ${field.max}.`
+        } else if (field.decimals !== undefined) {
+          const tooFine = decimalsRefusal(value, field.decimals)
+          if (tooFine !== undefined) errors[field.id] = tooFine
         }
+      }
+
+      // A format the write would refuse after Submit, told at the field instead (#728).
+      if (field.format !== undefined && typeof value === "string") {
+        const broken = formatRefusal(field.format, value)
+        if (broken !== undefined) errors[field.id] = broken
       }
 
       if (
@@ -519,20 +580,8 @@ export function BusinessRecordFormDialog({
     }
 
     for (const rule of schema.validationRules ?? []) {
-      if (rule.type === "date-order") {
-        const start = values[rule.startField]
-        const end = values[rule.endField]
-        if (
-          typeof start === "string" &&
-          typeof end === "string" &&
-          start &&
-          end &&
-          (rule.allowSame
-            ? new Date(end).getTime() < new Date(start).getTime()
-            : new Date(end).getTime() <= new Date(start).getTime())
-        ) {
-          errors[rule.endField] = rule.message
-        }
+      if (rule.type === "date-order" && dateOrderBreaks(rule, values)) {
+        errors[rule.endField] = rule.message
       }
 
       if (rule.type === "different-values") {
@@ -567,7 +616,10 @@ export function BusinessRecordFormDialog({
   const updateValue = (fieldId: string, value: string | boolean) => {
     // An address typed over is the office's own again: the register's pick goes with it (#291 C13).
     const letGo = Object.fromEntries(picksLetGoBy(fields, fieldId).map((lookupId) => [lookupId, ""]))
-    setValues((current) => ({ ...current, ...letGo, [fieldId]: value }))
+    setValues((current) => {
+      const next = { ...current, ...letGo, [fieldId]: value }
+      return fills === undefined ? next : { ...next, ...fills(fieldId, next) }
+    })
   }
   const updateValues = (picked: BusinessFormValues) => {
     setValues((current) => ({ ...current, ...picked }))
@@ -576,13 +628,25 @@ export function BusinessRecordFormDialog({
   const advance = () => {
     if (held) return
     setAttempted(true)
-    if (Object.keys(fieldErrors).length > 0) return
+    if (Object.keys(fieldErrors).length > 0) {
+      showFieldInError(firstFieldInError(schema, fieldErrors))
+      return
+    }
     if (schema.execution?.reviewBeforeSubmit) {
       setStep("review")
       setAttempted(false)
       return
     }
     onSubmit(submittedValues)
+  }
+
+  // A field in error may sit below the fold of a long form: brought into view, or the submit looks like it did nothing.
+  const showFieldInError = (fieldId: string | undefined) => {
+    if (fieldId === undefined) return
+    const id = `business-form-${fieldId}`
+    const control = document.getElementById(id) ?? document.querySelector(`label[for="${id}"]`)
+    control?.scrollIntoView({ block: "center", behavior: "smooth" })
+    if (control instanceof HTMLElement && control.tagName !== "LABEL") control.focus({ preventScroll: true })
   }
 
   const confirm = () => {
@@ -607,6 +671,8 @@ export function BusinessRecordFormDialog({
     : []
   const calculatedReviewItems =
     step === "review" ? reviewSummary?.(submittedValues) ?? [] : []
+  // Asked only while the dialog is open: closing after a save animates out with the store already holding the row just made, which is no namesake of itself.
+  const notices = open && step === "form" && !submitting ? fieldNotices?.(submittedValues) ?? {} : {}
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -710,6 +776,7 @@ export function BusinessRecordFormDialog({
                           </Label>
 
                           {field.type === "select" ? (
+                            <>
                             <Select
                               value={typeof value === "string" ? value : ""}
                               disabled={field.readOnly}
@@ -726,7 +793,7 @@ export function BusinessRecordFormDialog({
                                     options.length > 0
                                       ? field.placeholder ??
                                         `Select ${field.label.toLowerCase()}`
-                                      : "No permitted options"
+                                      : field.emptyLabel ?? "No permitted options"
                                   }
                                 />
                               </SelectTrigger>
@@ -742,6 +809,11 @@ export function BusinessRecordFormDialog({
                                 ))}
                               </SelectContent>
                             </Select>
+                            {/* The select box cuts a long sentence short: why nothing is offered, and what to do, is said in full beneath it, unless the field's error already says it. */}
+                            {options.length === 0 && field.emptyLabel && error !== field.emptyLabel && (
+                              <p className="text-xs text-muted-foreground">{field.emptyLabel}</p>
+                            )}
+                            </>
                           ) : field.type === "multiselect" ? (
                             <MultiSelectField
                               field={field}
@@ -778,7 +850,7 @@ export function BusinessRecordFormDialog({
                               }
                               placeholder={field.placeholder}
                               aria-invalid={Boolean(error)}
-                              className="min-h-24 resize-none"
+                              className={cn("min-h-24 resize-none", field.readOnly && LOCKED_FIELD)}
                             />
                           ) : (
                             <div className="relative">
@@ -798,7 +870,7 @@ export function BusinessRecordFormDialog({
                                 min={field.min}
                                 max={field.max}
                                 aria-invalid={Boolean(error)}
-                                className={field.unit ? "pr-14" : undefined}
+                                className={cn(field.unit && "pr-14", field.readOnly && LOCKED_FIELD)}
                               />
                               {field.unit && (
                                 <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
@@ -811,6 +883,9 @@ export function BusinessRecordFormDialog({
                           {error && (
                             <p className="text-xs text-destructive">{error}</p>
                           )}
+                          {!error && notices[field.id] && (
+                            <FieldNoticeLine fieldId={field.id} notice={notices[field.id]} />
+                          )}
                         </div>
                       )
                     })}
@@ -820,6 +895,7 @@ export function BusinessRecordFormDialog({
                     <RecurrenceDatesPreview
                       preview={schema.recurrencePreview}
                       values={values}
+                      calendar={recurrenceCalendar?.(values)}
                     />
                   )}
                 </section>
@@ -883,11 +959,15 @@ export function BusinessRecordFormDialog({
         )}
 
         <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-          {heldBecause !== undefined && (
+          {heldBecause !== undefined ? (
             <p role="status" className="mr-auto self-center text-xs text-muted-foreground">
               {heldBecause}
             </p>
-          )}
+          ) : failedBecause !== undefined && !submitting ? (
+            <p role="alert" className="mr-auto self-center text-xs text-destructive">
+              {failedBecause}
+            </p>
+          ) : null}
           {step === "review" ? (
             <>
               <Button
@@ -908,7 +988,8 @@ export function BusinessRecordFormDialog({
           ) : (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {/* Beside a command that itself cancels (Cancel route), the way out says Back, never a second Cancel. */}
+                {/^Cancel\b/.test(schema.submitLabel) ? "Back" : "Cancel"}
               </Button>
               <Button onClick={advance} disabled={held}>
                 {schema.submitLabel}

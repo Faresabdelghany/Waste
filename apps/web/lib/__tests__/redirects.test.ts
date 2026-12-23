@@ -53,10 +53,31 @@ function redirectedTo(page: () => unknown): string | undefined {
   return undefined
 }
 
+/** Where an async page sends a browser for the address's search params, or undefined where it renders. */
+async function redirectedFor(page: (props: { searchParams: Promise<Record<string, string>> }) => Promise<unknown>, params: Record<string, string>): Promise<string | undefined> {
+  try {
+    await page({ searchParams: Promise.resolve(params) })
+  } catch (thrown) {
+    const digest = (thrown as { digest?: unknown }).digest
+    if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT;")) return digest.split(";")[2]
+    throw thrown
+  }
+  return undefined
+}
+
 describe("the pages that only redirect", () => {
-  test("/templates opens Message templates, /configure Settings where it opens, and /improve the Dashboard", () => {
+  test("/templates opens Message templates, /configure Settings where it opens", () => {
     assert.equal(redirectedTo(TemplatesPage), "/settings?pane=message-templates")
     assert.equal(redirectedTo(ConfigurePage), "/settings?pane=account")
-    assert.equal(redirectedTo(ImprovePage), "/performance")
+  })
+
+  test("/improve opens the Dashboard, and its modules that are pages their own pages", async () => {
+    assert.equal(await redirectedFor(ImprovePage, {}), "/performance")
+    assert.equal(await redirectedFor(ImprovePage, { module: "performance" }), "/performance")
+    assert.equal(await redirectedFor(ImprovePage, { module: "imports" }), "/improve/imports")
+  })
+
+  test("/improve renders Intelligence, Autopilot and an unknown module on its own page rather than leaving for the Dashboard", async () => {
+    for (const module of ["intelligence", "autopilot", "no-such-module"]) assert.equal(await redirectedFor(ImprovePage, { module }), undefined, module)
   })
 })

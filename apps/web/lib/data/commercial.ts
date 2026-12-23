@@ -14,6 +14,7 @@
 // command surface's `shows`), and Settings › Commercial › Price lists reads
 // the lists.
 import type { InvoicePaymentStatus } from "@waste/domain/finance/payments"
+import type { InvoiceDeliveryStatus } from "@waste/domain/finance/vocabulary"
 import { BILLABLE_EVENT_KINDS, BLOCK_REASONS, CANCEL_REASONS, CREDIT_REASONS, type BillableEventKind, type BlockReason, type CancelReason, type CreditReason, type PaymentSource } from "@waste/domain/finance/vocabulary"
 import { CUSTOMER_KINDS, PRODUCT_KINDS, PRODUCT_UNITS, type CustomerKind, type ProductKind, type ProductUnit } from "@waste/domain/registry/vocabulary"
 
@@ -43,6 +44,9 @@ export const PAYMENT_PREFIX = "payment"
 /** The prefix of the fields a partial credit note's dialog names a line's quantity under: `line:<uuid>`; the adapter reads the body's lines from them. */
 export const CREDIT_LINE_KEY = "line:"
 
+/** What a credit note of the lines one names says when it names none. */
+export const CREDIT_A_LINE = "Name a line and the quantity to credit, or credit every line"
+
 export const PRODUCT_RECORD_KIND = "Product"
 export const PRICE_LIST_RECORD_KIND = "Price list"
 export const PRICE_ROW_RECORD_KIND = "Price row"
@@ -69,12 +73,12 @@ export const PRODUCT_KIND_LABELS: Readonly<Record<ProductKind, string>> = {
   "additional-service": "Additional service",
 }
 
-export const UNIT_SUFFIX: Readonly<Record<ProductUnit, string>> = { pickup: "/pickup", month: "/mo", job: "/job", day: "/day", visit: "/visit", item: "/item", tonne: "/t", m3: "/m³" }
+export const UNIT_SUFFIX: Readonly<Record<ProductUnit, string>> = { pickup: "/pickup", month: "/mo", job: "/job", day: "/day", item: "/item", tonne: "/t", m3: "/m³" }
 
 /** A price row's customer-kind condition, as the prototype's Customer type read: a person is a household, an organisation is commercial. */
 export const CUSTOMER_KIND_LABELS: Readonly<Record<CustomerKind, string>> = { person: "Person", organisation: "Organisation" }
 
-export const EVENT_KIND_LABELS: Readonly<Record<BillableEventKind, string>> = { pickup: "Pickup", ticket: "Ticket", manual: "Manual", reversal: "Reversal", subscription: "Recurring charge", job: "Work order", hire: "Hire", "pickup-exception": "Pickup exception", visit: "Recycling-centre visit", weight: "Weight charge", "scale-ticket": "Scale ticket" }
+export const EVENT_KIND_LABELS: Readonly<Record<BillableEventKind, string>> = { pickup: "Pickup", ticket: "Ticket", manual: "Manual", reversal: "Reversal", subscription: "Recurring charge", job: "Work order", hire: "Hire", "pickup-exception": "Pickup exception", weight: "Weight charge", "scale-ticket": "Scale ticket", "reminder-fee": "Reminder fee" }
 
 export const BLOCK_REASON_LABELS: Readonly<Record<BlockReason, string>> = {
   "no-subscription": "No subscription",
@@ -86,7 +90,7 @@ export const BLOCK_REASON_LABELS: Readonly<Record<BlockReason, string>> = {
   "amount-too-large": "Amount too large",
 }
 
-export const CANCEL_REASON_LABELS: Readonly<Record<CancelReason, string>> = { "pickup-corrected": "Pickup corrected", "visit-voided": "Visit voided", "weight-revised": "Weight revised", "scale-ticket-voided": "Scale ticket voided", duplicate: "Duplicate", "not-delivered": "Not delivered", other: "Other" }
+export const CANCEL_REASON_LABELS: Readonly<Record<CancelReason, string>> = { "pickup-corrected": "Pickup corrected", "weight-revised": "Weight revised", "scale-ticket-voided": "Scale ticket voided", duplicate: "Duplicate", "not-delivered": "Not delivered", other: "Other" }
 
 export const CREDIT_REASON_LABELS: Readonly<Record<CreditReason, string>> = {
   "service-not-delivered": "Service not delivered",
@@ -98,6 +102,13 @@ export const CREDIT_REASON_LABELS: Readonly<Record<CreditReason, string>> = {
 
 /** What an invoice reads as from its payments (@waste/domain/finance/payments, `invoicePayment`). */
 export const PAYMENT_STATUS_LABELS: Readonly<Record<InvoicePaymentStatus, string>> = { open: "Open", "partially-paid": "Partially paid", paid: "Paid", overdue: "Overdue", credited: "Credited" }
+
+/** How a document's latest e-mail to its payer stands (#291 C16, `Invoice.delivery`). */
+export const DELIVERY_STATUS_LABELS: Readonly<Record<InvoiceDeliveryStatus, string>> = { sending: "Sending", sent: "Sent", failed: "Failed" }
+
+/** Whether an invoice still owes something: neither paid nor credited, by the standing its row reads. */
+export const invoiceOwes = (invoice: Pick<BusinessRecord, "facts">): boolean =>
+  invoice.facts.Payment !== PAYMENT_STATUS_LABELS.paid && invoice.facts.Payment !== PAYMENT_STATUS_LABELS.credited
 
 export const PAYMENT_SOURCE_LABELS: Readonly<Record<PaymentSource, string>> = { manual: "By hand", "bank-file": "Bank statement" }
 
@@ -111,8 +122,8 @@ export const optionsOf = <Token extends string>(tokens: readonly Token[], labels
 export const PRODUCT_KIND_OPTIONS = optionsOf(PRODUCT_KINDS, PRODUCT_KIND_LABELS)
 export const PRODUCT_UNIT_OPTIONS = PRODUCT_UNITS.map((value) => ({ value, label: `Per ${value}` }))
 export const CUSTOMER_KIND_OPTIONS = optionsOf(CUSTOMER_KINDS, CUSTOMER_KIND_LABELS)
-/** The consumer's reasons, never a person's to give: a corrected pickup, a voided visit (M4 of #293), a weight no longer approved (O28 of #290), a voided scale ticket (M16b of #293). */
-const CONSUMER_CANCEL_REASONS = ["pickup-corrected", "visit-voided", "weight-revised", "scale-ticket-voided"] as const satisfies readonly CancelReason[]
+/** The consumer's reasons, never a person's to give: a corrected pickup, a weight no longer approved (O28 of #290), a voided scale ticket (M16b of #293). */
+const CONSUMER_CANCEL_REASONS = ["pickup-corrected", "weight-revised", "scale-ticket-voided"] as const satisfies readonly CancelReason[]
 export const OFFICE_CANCEL_REASONS = CANCEL_REASONS.filter((reason): reason is Exclude<CancelReason, (typeof CONSUMER_CANCEL_REASONS)[number]> => !(CONSUMER_CANCEL_REASONS as readonly CancelReason[]).includes(reason))
 export const CREDIT_REASON_OPTIONS = optionsOf(CREDIT_REASONS, CREDIT_REASON_LABELS)
 export { BILLABLE_EVENT_KINDS, BLOCK_REASONS }

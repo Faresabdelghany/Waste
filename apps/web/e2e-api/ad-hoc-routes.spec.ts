@@ -1,8 +1,9 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
 
 import { addDays, dayIn, dispatchedRouteFor, driverNamed, generate, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { chainLanded, expect, freshContext, signIn, test } from "./fixtures"
+import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
+import { uniqueName } from "./env"
+import { chainLanded, expect, test } from "./fixtures"
 import { answerOf, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, schemeWithRoutes, stopRows, toasts, type ApiRoute } from "./routes-support"
 import { listAll, projectNamed, type Project } from "./tester"
 
@@ -80,6 +81,8 @@ test("New route makes the office's own route on a project's day with no scheme; 
   const route = (await created.json()) as Omit<ApiRoute, "routeSchemeId"> & { routeSchemeId: string | null }
   expect({ scheme: route.routeSchemeId, status: route.status, serviceDate: route.serviceDate }).toEqual({ scheme: null, status: "planned", serviceDate: today })
   await expect(toasts(page)).toContainText("Route created")
+  // The address names the route as every session does, never by the id minted for it, which a colleague's session would not find (#674).
+  await expect(page).toHaveURL(new RegExp(`record=route-${route.id}`))
 
   const details = routePage(page, route)
   await expect(details).toContainText("OriginMade by the office")
@@ -107,7 +110,11 @@ test("New route makes the office's own route on a project's day with no scheme; 
   await expect(stops).toHaveCount(1)
   for (const cell of ["1", property.name, "Planned", "Added by the office"]) await expect(stops.first()).toContainText(cell)
 
-  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), commands.getByRole("button", { name: "Dispatch" }).click()])
+  // Dispatch asks before it sends (#678), naming the one open stop.
+  await commands.getByRole("button", { name: "Dispatch" }).click()
+  const question = page.getByRole("dialog", { name: `Dispatch ${route.label}` })
+  await expect(question).toContainText("with its 1 open stop")
+  const [dispatched] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/dispatch`), question.getByRole("button", { name: "Dispatch", exact: true }).click()])
   expect(dispatched.status()).toBe(200)
   await expect(details).toContainText("Dispatched at")
 
@@ -118,21 +125,11 @@ test("New route makes the office's own route on a project's day with no scheme; 
     { origin: "office", status: "planned", containerId: null, propertyId: property.id, wasteFractionId: residual.id, note: "Three sofas by the gate" },
   ])
 
-  const phone = await freshContext(browser, { viewport: { width: 390, height: 844 } })
-  try {
-    const driverPage = await phone.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const card = driverPage.getByRole("article", { name: `Route ${route.label}` })
-    await expect(card.getByText("Ready", { exact: true })).toBeVisible()
-    await card.getByRole("link", { name: "Open route" }).click()
-    await expect(driverPage).toHaveURL(new RegExp(`/driver/routes/${route.id}$`))
-    const stop = driverPage.getByRole("article", { name: "Stop 1", exact: true })
-    await expect(stop.getByRole("heading", { name: property.address })).toBeVisible()
-    await expect(stop.getByText("Residual", { exact: true })).toBeVisible()
-    await expect(stop.getByText(/^ · |^null · /)).toHaveCount(0)
-  } finally {
-    await phone.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const shown = await driverRoute(door, route.id)
+    expect(shown.status).toBe("ready")
+    expect(shown.pickups.map(({ address, wasteFractionName }) => ({ address, wasteFractionName }))).toEqual([{ address: property.address, wasteFractionName: "Residual" }])
+  })
 })
 
 test("a stop the office adds at a container to a generated route stands through a later Generate, neither moved nor skipped", async ({ api, page }) => {
@@ -258,20 +255,11 @@ test("a stop says what it is for: the office books a wash of a container its dis
   await page.goto(`/route-studio?module=pickups&record=pickup-${wash.id}`)
   await expect(page.getByRole("dialog").filter({ hasText: "Added by" })).toContainText("Wash", { timeout: 30_000 })
 
-  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
-  try {
-    const phone = await context.newPage()
-    await signIn(phone, SEEDED_DRIVER.email, E2E.loginPassword)
-    await expect(phone).toHaveURL(/\/driver$/)
-    await phone.goto(`/driver/routes/${route.id}`)
-    const cards = phone.getByRole("article")
-    await expect(cards.filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Wash$/ }) })).toHaveCount(1, { timeout: 30_000 })
-    await expect(cards.filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Wash$/ }) })).toContainText(washedLabel)
-    await expect(cards.filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Extra emptying$/ }) })).toHaveCount(1)
-    await expect(cards.filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Extra emptying$/ }) })).toContainText(labels.get(emptiedTwice.containerId ?? "") ?? "")
-  } finally {
-    await context.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const shown = (await driverRoute(door, route.id)).pickups
+    expect(shown.filter((pickup) => pickup.service === "wash").map((pickup) => pickup.containerLabel)).toEqual([washedLabel])
+    expect(shown.find((pickup) => pickup.id === extra.id)).toMatchObject({ origin: "office", service: "empty", containerLabel: labels.get(emptiedTwice.containerId ?? "") })
+  })
 })
 
 test("a swap is booked through Add stop with its replacement from stock and its warehouse, and the driver's completion moves both in the ledger: the container taken back into stock, the replacement serving under its placement (O3b of #290)", async ({ api, browser, page }) => {
@@ -298,16 +286,21 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   expect(servedUnder, `${seeded.label} serves on ${route.serviceDate}`).toBeTruthy()
   const warehouse = (await listAll<Named>(api, "/warehouses")).find((row) => row.name === "Nordhavn Warehouse")
   expect(warehouse, "the seed holds Nordhavn Warehouse").toBeTruthy()
-  const inStock = async (prefix: string) => {
-    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId: seeded.containerTypeId } })
+  const inStock = async (prefix: string, containerTypeId = seeded.containerTypeId) => {
+    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId } })
     expect(created.status(), await created.text()).toBe(201)
     const container = (await created.json()) as Ledgered
     const received = await api.post(`/containers/${container.id}/receive`, { data: { warehouseId: warehouse?.id } })
     expect(received.status(), await received.text()).toBe(201)
     return container
   }
-  const taken = await inStock("E2E-TAKEN")
-  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
+  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, for the fraction it collects, where it names one (#792) — the seed places its Paper bins under the Cardboard product for Cardboard (#797) — and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
+  const under = (await (await api.get(`/subscriptions/${servedUnder.subscriptionId}`)).json()) as { productId: string; quantity: number }
+  const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null; wasteFractionId: string | null }
+  const raised = await api.patch(`/subscriptions/${servedUnder.subscriptionId}`, { data: { quantity: under.quantity + 1 } })
+  expect(raised.status(), await raised.text()).toBe(200)
+  const taken = await inStock("E2E-TAKEN", sold.containerTypeId ?? seeded.containerTypeId)
+  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
   expect(issued.status(), await issued.text()).toBe(201)
   const replacement = await inStock("E2E-SWAP")
   const label = replacement.label
@@ -331,26 +324,11 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   await expect(stopDetails).toContainText("Swap", { timeout: 30_000 })
   await expect(stopDetails).toContainText(label)
 
-  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
-  try {
-    const phone = await context.newPage()
-    await signIn(phone, SEEDED_DRIVER.email, E2E.loginPassword)
-    await expect(phone).toHaveURL(/\/driver$/)
-    const card = phone.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await phone.goto(`/driver/routes/${route.id}`)
-    const swapCard = phone.getByRole("article").filter({ has: phone.locator('[data-slot="badge"]', { hasText: new RegExp(`^Swap for ${escaped(label)}$`) }) })
-    await expect(swapCard).toHaveCount(1, { timeout: 30_000 })
-    await expect(swapCard).toContainText(taken.label)
-    await swapCard.getByRole("button", { name: "Complete" }).click()
-    await expect(swapCard.getByText("Completed", { exact: true })).toBeVisible()
-    await phone.getByRole("button", { name: "End route" }).click()
-    await phone.getByRole("dialog").getByRole("button", { name: "End route" }).click()
-    await expect(phone.getByRole("region", { name: `Route ${route.label}` }).getByText("Completed", { exact: true })).toBeVisible()
-  } finally {
-    await context.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const shown = (await driverRoute(door, route.id)).pickups.find((pickup) => pickup.id === swap.id)
+    expect(shown).toMatchObject({ service: "swap", containerLabel: taken.label, replacementContainerLabel: label })
+    await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId }], ["complete-pickup", { pickupId: swap.id }], ["end-route", {}]])
+  })
 
   const back = await containerRead(taken.id)
   expect({ status: back.assetState?.status, warehouseId: back.assetState?.warehouseId }).toEqual({ status: "in-warehouse", warehouseId: warehouse?.id })
@@ -358,7 +336,8 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   expect(serving.assetState?.status).toBe("in-service")
   const placed = await placementRead(serving.assetState?.placementId)
   const where = ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId }: PlacementRead) => ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId })
-  expect(where(placed)).toEqual(where(servedUnder))
+  // The replacement serves where the one taken did, for the fraction that one was issued for.
+  expect(where(placed)).toEqual({ ...where(servedUnder), wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId })
 })
 
 test("a defective bin's ticket books its repair on a dispatched route from the ticket itself, and the driver's completion services the ticket (O3c of #290)", async ({ api, browser, page }) => {
@@ -389,25 +368,11 @@ test("a defective bin's ticket books its repair on a dispatched route from the t
   const repair = (await added.json()) as AddedPickup
   await expect(details.getByTestId("ticket-booking")).toContainText("Booked stop", { timeout: 30_000 })
 
-  const context = await freshContext(browser, { viewport: { width: 390, height: 844 } })
-  try {
-    const phone = await context.newPage()
-    await signIn(phone, SEEDED_DRIVER.email, E2E.loginPassword)
-    await expect(phone).toHaveURL(/\/driver$/)
-    const card = phone.getByRole("article", { name: `Route ${route.label}` })
-    await card.getByRole("button", { name: "Start route" }).click()
-    await expect(card.getByText("Active", { exact: true })).toBeVisible()
-    await phone.goto(`/driver/routes/${route.id}`)
-    const repairCard = phone.getByRole("article").filter({ has: phone.locator('[data-slot="badge"]', { hasText: /^Repair$/ }) })
-    await expect(repairCard).toHaveCount(1, { timeout: 30_000 })
-    await repairCard.getByRole("button", { name: "Complete" }).click()
-    await expect(repairCard.getByText("Completed", { exact: true })).toBeVisible()
-    await phone.getByRole("button", { name: "End route" }).click()
-    await phone.getByRole("dialog").getByRole("button", { name: "End route" }).click()
-    await expect(phone.getByRole("region", { name: `Route ${route.label}` }).getByText("Completed", { exact: true })).toBeVisible()
-  } finally {
-    await context.close()
-  }
+  await asSeededDriver(browser, async (door) => {
+    const shown = (await driverRoute(door, route.id)).pickups.find((pickup) => pickup.id === repair.id)
+    expect(shown).toMatchObject({ service: "repair", containerLabel: binLabel })
+    await sendCommands(door, route.id, [["start-route", { vehicleId: route.planned.vehicleId }], ["complete-pickup", { pickupId: repair.id }], ["end-route", {}]])
+  })
 
   const after = await api.get(`/tickets/${ticket.id}`)
   expect(after.status()).toBe(200)

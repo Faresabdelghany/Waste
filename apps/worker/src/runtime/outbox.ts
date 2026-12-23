@@ -33,8 +33,8 @@
 // (`OUTBOX_QUEUES`, created before any worker starts), where an event no
 // consumer takes waits for one under the queue's retention: ninety days
 // (`UNCONSUMED_RETENTION_SECONDS`), since the consumer a
-// kind is waiting for — the e-conomic export on `invoice-issued`, the
-// settlement component on `settlement-closed` — starts from the queue and not
+// kind is waiting for — as the settlement statements on `settlement-closed`
+// did (#291 C25) — starts from the queue and not
 // from the table, and a fortnight would have it start blind to every invoice
 // issued more than two weeks before it shipped; fourteen days, pg-boss's own,
 // on a queue a consumer works (`CONSUMED_RETENTION_SECONDS`), where a job

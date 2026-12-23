@@ -127,6 +127,13 @@ export const BillingRunPreview = z.object({
   catchUp: z.array(BillingRunCatchUpLine),
   /** The ready events from earlier periods left for a later run: the period's own come first under the run's ceiling, and catch-up takes only the room they leave. */
   catchUpDeferredCount: Count,
+  /** The payers the run would hold rather than invoice, for want of an address an invoice prints — the company's postal address, or the payer's billing address — each with the domain's sentence saying which and where it is filled in; counted in `heldEventCount` and `exclusions`. */
+  addressHolds: z.array(
+    z.object({
+      customerId: Id,
+      reason: Paragraph,
+    }),
+  ),
 })
 export type BillingRunPreview = z.infer<typeof BillingRunPreview>
 

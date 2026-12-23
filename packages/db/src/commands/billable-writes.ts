@@ -216,10 +216,10 @@ export type ComposedEvent = {
   ticketId: string | null
   reversesEventId: string | null
   evidenceProofId: string | null
-  visitId: string | null
   unloadId: string | null
   weightKg: number | null
   scaleTicketLineId: string | null
+  reminderId: string | null
   subscriptionId: string | null
   sourceEventId: string | null
   createdBy: string | null
@@ -245,13 +245,13 @@ export function billableEventShapeIssue(row: ComposedEvent): string | undefined 
   if (row.blockReason === null && (row.agreementId === null || row.productId === null)) return "a priced event names its agreement and its product (billable_event_priced_references)"
   if (priced && row.netMinor !== (row.kind === "reversal" ? -1 : 1) * (row.unitPriceMinor ?? 0) * row.quantity) return "the net is the unit price times the quantity, negated on a reversal (billable_event_amounts_shape)"
   if (priced && row.vatMinor !== vatOf(row.netMinor ?? 0, row.vatPercent ?? 0)) return "the VAT is round(net × rate / 100), half away from zero (billable_event_vat_shape)"
-  if (row.priceListRowId === null && row.blockReason === null && row.kind !== "manual" && row.kind !== "reversal") return `a priced ${row.kind} event names the row that won (billable_event_row_shape)`
+  if (row.priceListRowId === null && row.blockReason === null && row.kind !== "manual" && row.kind !== "reversal" && row.kind !== "reminder-fee") return `a priced ${row.kind} event names the row that won (billable_event_row_shape)`
   if ((row.kind === "manual" && row.priceListRowId === null && row.blockReason === null) !== (row.overrideReason !== null)) return "a manual event priced by hand carries the reason, and nothing else does (billable_event_override_shape)"
   if (row.pickupId !== null && row.routeId === null) return "a pickup is named with its route (billable_event_pickup_shape)"
   if (row.evidenceProofId !== null && row.kind !== "pickup-exception") return "only a Pickup Exception's charge names its evidence (billable_event_evidence_shape)"
-  if (row.visitId !== null && row.kind !== "visit") return "only a recycling-centre visit's charge names its visit (billable_event_visit_shape)"
   if ((row.kind === "weight") !== (row.unloadId !== null) || (row.kind === "weight" || row.kind === "scale-ticket") !== (row.weightKg !== null)) return "only a weight charge names its Unload, and it and a window line's charge carry their kilograms (billable_event_weight_shape)"
   if ((row.kind === "scale-ticket") !== (row.scaleTicketLineId !== null)) return "only a window line's charge names its line, and it always does (billable_event_scale_ticket_shape)"
+  if ((row.kind === "reminder-fee") !== (row.reminderId !== null)) return "only a reminder fee names its reminder, and it always does (billable_event_reminder_shape)"
   switch (row.kind) {
     case "pickup":
       if (row.pickupId === null || row.ticketId !== null || row.reversesEventId !== null) return "a pickup event names its pickup and no ticket and no reversal (billable_event_kind_shape)"
@@ -274,9 +274,6 @@ export function billableEventShapeIssue(row: ComposedEvent): string | undefined 
     case "scale-ticket":
       if (row.scaleTicketLineId === null || row.pickupId !== null || row.ticketId !== null || row.reversesEventId !== null) return "a window line's charge names its line and no pickup, no ticket and no reversal (billable_event_kind_shape)"
       break
-    case "visit":
-      if (row.visitId === null || row.pickupId !== null || row.ticketId !== null || row.reversesEventId !== null) return "a recycling-centre visit's charge names its visit and no pickup, no ticket and no reversal (billable_event_kind_shape)"
-      break
     case "subscription":
       if (row.subscriptionId === null || row.pickupId !== null || row.ticketId !== null || row.reversesEventId !== null) return "a recurring charge names its subscription and no pickup, no ticket and no reversal (billable_event_kind_shape)"
       if (row.createdBy !== null || row.sourceEventId !== null) return "a recurring charge is the billing run's: no person and no outbox event (billable_event_origin_shape)"
@@ -284,6 +281,10 @@ export function billableEventShapeIssue(row: ComposedEvent): string | undefined 
     case "job":
       if (row.pickupId === null || row.ticketId !== null || row.reversesEventId !== null) return "a job names its stop and no ticket and no reversal (billable_event_kind_shape)"
       break
+    case "reminder-fee":
+      if (row.pickupId !== null || row.ticketId !== null || row.reversesEventId !== null) return "a reminder fee names its reminder and no pickup, no ticket and no reversal (billable_event_kind_shape)"
+      if (row.createdBy !== null || row.sourceEventId !== null) return "a reminder fee is the dunning sweep's: no person and no outbox event (billable_event_origin_shape)"
+      return undefined
     case "hire":
       // Its placement and container are the table's to hold (billable_event_kind_shape, billable_event_charge_shape), written beside the composed row.
       if (row.subscriptionId === null || row.pickupId !== null || row.ticketId !== null || row.reversesEventId !== null) return "a hire names its subscription and no pickup, no ticket and no reversal (billable_event_kind_shape)"
@@ -438,25 +439,6 @@ export async function liveEventOf(tx: Tx, companyId: string, pickup: { routeId: 
   if (live === undefined) return undefined
   await lockRow(tx, billableEvent, { companyId, id: live.id })
   // What the lock let through: the row as it stands now, its reading re-read after the wait.
-  const [current] = await eventsFrom(tx, companyId).query.where(and(eq(billableEvent.companyId, companyId), eq(billableEvent.id, live.id))).limit(1)
-  if (current === undefined || current.cancelledAt !== null || current.reversalId !== null) return undefined
-  return current
-}
-
-/**
- * A Site Visit's live `visit` event (#393), not cancelled and not reversed,
- * under its row lock as a pickup's is (`liveEventOf`); undefined where the
- * visit has none — never charged, or its charge already cancelled or
- * reversed. A visit is charged once, so there is one at most.
- */
-export async function liveVisitEventOf(tx: Tx, companyId: string, visitId: string): Promise<EventReading | undefined> {
-  const { query, reversing } = eventsFrom(tx, companyId)
-  const [live] = await query
-    .where(and(eq(billableEvent.companyId, companyId), eq(billableEvent.kind, "visit"), eq(billableEvent.visitId, visitId), isNull(billableEvent.cancelledAt), isNull(reversing.id)))
-    .orderBy(asc(billableEvent.id))
-    .limit(1)
-  if (live === undefined) return undefined
-  await lockRow(tx, billableEvent, { companyId, id: live.id })
   const [current] = await eventsFrom(tx, companyId).query.where(and(eq(billableEvent.companyId, companyId), eq(billableEvent.id, live.id))).limit(1)
   if (current === undefined || current.cancelledAt !== null || current.reversalId !== null) return undefined
   return current

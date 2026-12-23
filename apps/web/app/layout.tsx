@@ -9,6 +9,7 @@ import { ThemeBootstrapScript } from "@/components/theme-bootstrap-script"
 import { BusinessRecordStoreProvider } from "@/components/platform/business-record-store"
 import { ApiSessionProvider } from "@/components/platform/api-session-store"
 import { ActiveRoutesStoreProvider } from "@/components/platform/active-routes-store"
+import { PageLockGuard } from "@/components/platform/page-lock-guard"
 import { AssetManagementStoreProvider } from "@/components/platform/asset-management-store"
 import "./globals.css"
 
@@ -60,6 +61,7 @@ export default function RootLayout({
                   <ActiveRoutesStoreProvider>
                     <SignInGate>{children}</SignInGate>
                     <Toaster richColors closeButton />
+                    <PageLockGuard />
                   </ActiveRoutesStoreProvider>
                 </BusinessRecordStoreProvider>
               </AssetManagementStoreProvider>

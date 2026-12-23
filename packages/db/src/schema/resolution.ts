@@ -125,6 +125,7 @@ import { role, userAccount } from "./access"
 import { agreement } from "./agreements"
 import { containerType, product, wasteFraction } from "./catalogue"
 import { exactlyOne, literal, lowercase, oneOf, positive } from "./checks"
+import { geometry, validGeometry } from "./geometry"
 import { id, projectScoped, recorded, tenant, timestamps } from "./columns"
 import { container } from "./containers"
 import { customer, property, sharedCollectionPoint } from "./customers"
@@ -457,6 +458,8 @@ export const ticket = wms.table(
     agreementId: uuid(),
     driverId: uuid(),
     customerId: uuid(),
+    /** Where the case is, as a point (M12 of #293): fly-tipping's, which a clearance booked for it stands at; null for none. */
+    location: geometry.point(),
     /** A sub-case's parent; never itself. */
     parentTicketId: uuid(),
     /** What a completed ticket ended in; null otherwise. */
@@ -534,6 +537,7 @@ export const ticket = wms.table(
     uniqueIndex(tableObjectName(t.id.table, "counting_key", "ticket")).on(t.companyId, t.countingRuleId, t.propertyId, t.countedFrom, t.countedTo).where(sql`${t.countingRuleId} is not null`),
     uniqueIndex(tableObjectName(t.id.table, "booked_pickup_id_key", "ticket")).on(t.companyId, t.bookedPickupId).where(sql`${t.bookedPickupId} is not null`),
     check(tableObjectName(t.id.table, "field_values_shape", "ticket"), sql`jsonb_typeof(${t.fieldValues}) = 'object'`),
+    validGeometry(t.location),
     check(tableObjectName(t.id.table, "closed_shape", "ticket"), sql`(${t.status} in ('completed', 'rejected')) = (${t.closedAt} is not null)`),
     // The consumer's idempotency key: one ticket per outbox event, the rows with one in the index and only those.
     uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "ticket")).on(t.companyId, t.sourceEventId).where(sql`${t.sourceEventId} is not null`),
@@ -563,10 +567,10 @@ export const ticket = wms.table(
 export const ticketPolicies = policies(ticket, { exempt: "a ticket's history is its ledger, ticket_event, appended by every command" })
 
 /** One `WHEN` of the kind CASE: what the kind carries and forbids, as SQL over the row's columns. */
-function kindClause(kind: (typeof TICKET_EVENT_KINDS)[number], columns: { status: PgColumn; body: PgColumn; objectKey: PgColumn; visibility: PgColumn; resolution: PgColumn }): SQL {
+function kindClause(kind: (typeof TICKET_EVENT_KINDS)[number], columns: { status: PgColumn; body: PgColumn; objectKey: PgColumn; changes: PgColumn; visibility: PgColumn; resolution: PgColumn }): SQL {
   const shape = TICKET_EVENT_SHAPES[kind]
   const terms: SQL[] = []
-  for (const column of ["body", "objectKey"] as const) {
+  for (const column of ["body", "objectKey", "changes"] as const) {
     const presence = shape[column]
     if (presence === "required") terms.push(sql`${columns[column]} is not null`)
     else if (presence === "none") terms.push(sql`${columns[column]} is null`)
@@ -596,6 +600,8 @@ export const ticketEvent = wms.table(
     visibility: text({ enum: TICKET_VISIBILITIES }).notNull().default("internal"),
     /** The Storage object of an attachment on a comment, under the row's own ids. */
     objectKey: text(),
+    /** On an edit (#767): each field the patch moved, `{ "<field>": [before, after] }`. */
+    changes: jsonb(),
     /** The outbox event a consumer's comment came from: the second idempotency key. */
     sourceEventId: uuid(),
     /** The caller, or null for the consumer's rows. */
@@ -612,6 +618,7 @@ export const ticketEvent = wms.table(
     oneOf(t.resolution),
     oneOf(t.visibility),
     check(tableObjectName(t.id.table, "kind_shape", "ticketEvent"), sql`case ${t.kind} ${sql.join(TICKET_EVENT_KINDS.map((kind) => kindClause(kind, t)), sql` `)} else false end`),
+    check(tableObjectName(t.id.table, "changes_shape", "ticketEvent"), sql`${t.changes} is null or jsonb_typeof(${t.changes}) = 'object'`),
     // One comment per outbox event: the consumer's second idempotency key.
     uniqueIndex(tableObjectName(t.companyId.table, "source_event_id_idx", "ticketEvent")).on(t.companyId, t.sourceEventId).where(sql`${t.sourceEventId} is not null`),
     // A ticket's history in recording order: leads with the ticket, so it is the index the reference needs too.

@@ -8,7 +8,7 @@
 // seed, and a kind without one is given it as its first ticket opens
 // (`defaultTicketTypeOf`, src/commands/ticket-types.ts).
 import { DEFAULT_TICKET_TYPE_NAMES } from "@waste/domain/resolution/ticket-types"
-import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
+import { TICKET_KINDS, type TicketKind } from "@waste/domain/resolution/vocabulary"
 
 import { literal } from "../schema/checks"
 
@@ -18,6 +18,15 @@ export function ticketTypesSeed(): string {
   return (
     `INSERT INTO "wms"."ticket_type" ("company_id", "kind", "name", "is_default") ` +
     `SELECT c."id", v."kind", v."name", true FROM "wms"."company" AS c CROSS JOIN (VALUES ${values}) AS v ("kind", "name") ` +
+    `ON CONFLICT DO NOTHING;`
+  )
+}
+
+/** The statement that gives every company a default type of one kind added later (M12 of #293's `fly-tipping`), leaving a company that has one or a type of its name. */
+export function ticketTypeSeedOf(kind: TicketKind): string {
+  return (
+    `INSERT INTO "wms"."ticket_type" ("company_id", "kind", "name", "is_default") ` +
+    `SELECT c."id", ${literal(kind)}, ${literal(DEFAULT_TICKET_TYPE_NAMES[kind])}, true FROM "wms"."company" AS c ` +
     `ON CONFLICT DO NOTHING;`
   )
 }

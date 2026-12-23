@@ -1,5 +1,6 @@
 // The service providers' closed lists (#474): what a Service Provider
-// Activity is about, and where it stands. Like every vocabulary of this
+// Activity is about, and where it stands; and where the provider itself
+// stands with the company (#739). Like every vocabulary of this
 // package, the database reads each list into its `CHECK` (`oneOf`) and the
 // contracts read the same list into a `z.enum`, so neither can drift.
 //
@@ -28,11 +29,25 @@ export const SERVICE_PROVIDER_ACTIVITY_KINDS = ["route-day-change", "compliance-
  */
 export const SERVICE_PROVIDER_ACTIVITY_STATUSES = ["pending-approval", "approved", "rejected", "withdrawn", "open", "completed", "cancelled"] as const
 
+/**
+ * Where a Service Provider stands with the company (#739): `active` while it
+ * works for it, `inactive` once the relationship has ended. Neither is final —
+ * a provider taken on again is reactivated — and an inactive provider keeps
+ * everything that names it: its routes, settlements and history stand, while
+ * nothing new is planned, allocated or awarded to it.
+ */
+export const SERVICE_PROVIDER_STATUSES = ["active", "inactive"] as const
+
+/** The statuses a provider takes a new reference in — a route, a group, a vehicle, a driver, an award (@waste/domain/status-gates). */
+export const ACTIVE_SERVICE_PROVIDER_STATUSES = ["active"] as const satisfies readonly ServiceProviderStatus[]
+
 export type ServiceProviderActivityKind = (typeof SERVICE_PROVIDER_ACTIVITY_KINDS)[number]
 export type ServiceProviderActivityStatus = (typeof SERVICE_PROVIDER_ACTIVITY_STATUSES)[number]
+export type ServiceProviderStatus = (typeof SERVICE_PROVIDER_STATUSES)[number]
 
 /** Every list of this module by its name, for a test that walks them and for a reader looking for the whole vocabulary at once. */
 export const SERVICE_PROVIDER_VOCABULARIES = {
   SERVICE_PROVIDER_ACTIVITY_KINDS,
   SERVICE_PROVIDER_ACTIVITY_STATUSES,
+  SERVICE_PROVIDER_STATUSES,
 } as const satisfies Record<string, readonly [string, ...string[]]>

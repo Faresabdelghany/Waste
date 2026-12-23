@@ -14,6 +14,12 @@
 // it has; and a stop the office corrects away from completed once it has
 // serviced its ticket leaves the ticket as it is, the reopening the office's
 // to decide (`correctedAway`).
+//
+// A fly-tipping ticket (M12 of #293) is answered by a clearance, which stands
+// at the ticket's own point (`ticket.location`) rather than at an address: the
+// office sets the point before it books the stop (`aPointToClear`), and the
+// stop takes it from the ticket, so no place of the stop's is held to the
+// ticket's.
 import type { TicketKind } from "./vocabulary"
 import { SERVICE_NOUNS } from "../execution/services"
 import type { MissedPickupStatus, OfficeStopService, PickupService } from "../execution/vocabulary"
@@ -23,6 +29,7 @@ const ANSWERED_BY = {
   overflow: ["empty"],
   "container-request": ["deliver"],
   "container-defect": ["repair", "swap"],
+  "fly-tipping": ["clear"],
 } as const satisfies Partial<Record<TicketKind, readonly OfficeStopService[]>>
 
 export type StopTicketKind = keyof typeof ANSWERED_BY
@@ -34,7 +41,8 @@ export const servicesAnswering = (kind: TicketKind): readonly OfficeStopService[
 
 /** A kind or a service with its article: "a container request", "an emptying". */
 const withArticle = (noun: string) => `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`
-const kindNoun = (kind: TicketKind) => kind.replaceAll("-", " ")
+/** A kind as a sentence names it: its words, but fly-tipping, which is no thing of its own but a ticket's subject. */
+const kindNoun = (kind: TicketKind) => (kind === "fly-tipping" ? "fly-tipping ticket" : kind.replaceAll("-", " "))
 const capitalised = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`
 
 /** What a stop for a ticket its service does not answer is told: what would answer it, or that no stop does. */
@@ -56,6 +64,8 @@ type At = { containerId: string | null; propertyId: string | null; sharedCollect
  * an address-only stop's its own.
  */
 export function stopMismatch(ticket: At, stop: At & { service: PickupService }): { path: string; message: string } | undefined {
+  // A clearance stands at its ticket's point, which it takes from the ticket: there is no place of its own to hold.
+  if (stop.service === "clear") return undefined
   if (ticket.containerId !== null && stop.service !== "deliver" && stop.containerId !== ticket.containerId) return { path: "containerId", message: "Name the container the ticket is about" }
   const samePlace = (ticket.propertyId === null || stop.propertyId === ticket.propertyId) && (ticket.sharedCollectionPointId === null || stop.sharedCollectionPointId === ticket.sharedCollectionPointId)
   if (samePlace) return undefined
@@ -73,6 +83,9 @@ export const bookedFor = (stop: StopRef & { service: PickupService }): string =>
 
 /** What a second booking is told while the ticket's booked stop is still planned. */
 export const answeredAlready = (ticketLabel: string, stop: StopRef): string => `Ticket ${ticketLabel} is answered by ${stopName(stop)} already; take that stop off first`
+
+/** What a clearance booked for a ticket with no point is told (M12 of #293): the ticket's point is where the stop stands. */
+export const aPointToClear = (ticketLabel: string): string => `Ticket ${ticketLabel} has no location; set the point to clear before booking a clearance`
 
 /** What a booking for a ticket no longer open is told. */
 export const onlyAnOpenTicket = (ticketLabel: string, status: string): string => `Ticket ${ticketLabel} is ${status}; a stop answers an open ticket`

@@ -157,6 +157,7 @@ describe("recurring charges in a billing run", { skip: database.skip || owner.sk
       heldEventCount: 0,
       catchUp: [],
       catchUpDeferredCount: 0,
+      addressHolds: [],
     })
     const done = await run(october())
     assert.deepEqual(

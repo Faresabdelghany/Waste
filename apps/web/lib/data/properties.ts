@@ -45,10 +45,12 @@ import {
   type SharedCollectionPointKind,
   type SharedCollectionPointMemberRole,
   type SharedCollectionPointOperatingModel,
+  type SharedCollectionPointStatus,
 } from "@waste/domain/registry/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
-import { ofKind, statusLabel } from "@/lib/records/fields"
+import { splitList } from "@/lib/prototype/record-values"
+import { ofKind, statusLabel, statusToken } from "@/lib/records/fields"
 
 import { PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
@@ -75,6 +77,12 @@ export const SHARED_POINT_RECORD_KIND = "Shared Collection Point"
 export const isPropertyRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(PROPERTY_PREFIX, [PROPERTY_RECORD_KIND])
 export const isPropertyGroupRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(GROUP_PREFIX, [PROPERTY_GROUP_RECORD_KIND])
 export const isSharedPointRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(SHARED_POINT_PREFIX, [SHARED_POINT_RECORD_KIND])
+
+/** The statuses a point takes a new placement or subscription in: the API refuses one at a draft or a closed point (409), a status gating a new reference and never an existing one. */
+const SERVING_POINT_STATUSES: readonly SharedCollectionPointStatus[] = ["open", "restricted"]
+
+/** Whether a point is offered to a new placement or subscription: open or restricted, never a draft or a closed one. */
+export const pointTakesNewPlacements = (record: Pick<BusinessRecord, "status">): boolean => (SERVING_POINT_STATUSES as readonly string[]).includes(statusToken(record.status))
 
 export const PARTY_FIELDS: Readonly<Record<PropertyPartyRole, string>> = {
   owner: "ownerIds",
@@ -365,6 +373,15 @@ export function formValuesOf(schema: BusinessFormSchema, record: BusinessRecord)
 const said = (values: BusinessFormValues, key: string) => (typeof values[key] === "string" ? (values[key] as string).trim() : "")
 
 /** A property the create form made: the generic create path's id and kind, so the adapter owns it until the API's answer replaces it. */
+/** What a new property is said to be once the API has it (#728): with its parties where the form named any, else with none yet, never "with its parties" of nobody. */
+export function propertyRegisteredSentence(record: Pick<BusinessRecord, "name" | "submittedValues">): string {
+  const named = PROPERTY_PARTY_ROLES.some((role) => {
+    const value = record.submittedValues?.[PARTY_FIELDS[role]]
+    return typeof value === "string" && splitList(value).some((id) => id !== "" && id !== NO_ONE)
+  })
+  return named ? `${record.name} is registered with its parties.` : `${record.name} is registered with no parties yet; connect its owner and payer through Edit.`
+}
+
 export function createPropertyRecord(values: BusinessFormValues, { now }: { now: number }): BusinessRecord {
   return mintedRecord({ id: `properties-property-${now}`, name: said(values, "displayName"), status: "Active", recordKind: PROPERTY_RECORD_KIND, values })
 }

@@ -60,6 +60,8 @@ function kilograms(input: CommandInput, key: string, message: string, { signed =
 function cost(input: CommandInput, key: string, currency: string): number | undefined | LocalRefusal {
   const typed = text(input, key)
   if (typed === "") return undefined
+  // A cost is in the project's currency, never one the web presumes (#747).
+  if (currency === "") return refusal(key, "The project's currency is not read yet: leave the cost blank, or try again once the projects have loaded")
   const minor = minorOf(typed, currency)
   return Number.isNaN(minor) ? refusal(key, `Give the cost as an amount in ${currency}, such as 1850.00, or leave it blank`) : minor
 }
@@ -116,7 +118,7 @@ export function sendLoadBody(input: CommandInput, record: BusinessRecord, contex
   if (isRefusal(tareKg)) return tareKg
   if ((grossKg === undefined) !== (tareKg === undefined)) return refusal("tareKg", "Give the gross and the tare together, or neither")
   if (grossKg !== undefined && tareKg !== undefined && netKg !== grossKg - tareKg) return refusal("netKg", "The net is the gross less the tare")
-  const currency = text(input, "currency") || "DKK"
+  const currency = text(input, "currency")
   const haulCostMinor = cost(input, "haulCost", currency)
   if (isRefusal(haulCostMinor)) return haulCostMinor
   const disposalCostMinor = cost(input, "disposalCost", currency)
@@ -210,9 +212,9 @@ export function stationLoads(client: Parameters<typeof get>[0], serverId: string
   return listAll<OutboundLoad>(client, "/outbound-loads", { fromStationId: serverId }).then((loads) => [...loads].reverse())
 }
 
-/** A stock row as its line reads: "6,000 kg on hand · in 27,500 kg · out 20,000 kg · adjusted -1,500 kg". */
-export function stockLine(row: Pick<MaterialStockRow, "inKg" | "outKg" | "adjustedKg" | "onHandKg" | "rejectedKg">): string {
-  return [`${kg(row.onHandKg)} on hand`, `in ${kg(row.inKg)}`, `out ${kg(row.outKg)}`, ...(row.adjustedKg === 0 ? [] : [`adjusted ${kg(row.adjustedKg)}`]), ...(row.rejectedKg === 0 ? [] : [`${kg(row.rejectedKg)} under a rejected weight`])].join(" · ")
+/** A stock row as its line reads: "6,000 kg on hand · in 27,500 kg · out 20,000 kg · baled 970 kg · adjusted -1,500 kg". */
+export function stockLine(row: Pick<MaterialStockRow, "inKg" | "outKg" | "baledKg" | "adjustedKg" | "onHandKg" | "rejectedKg">): string {
+  return [`${kg(row.onHandKg)} on hand`, `in ${kg(row.inKg)}`, `out ${kg(row.outKg)}`, ...(row.baledKg === 0 ? [] : [`baled ${kg(row.baledKg)}`]), ...(row.adjustedKg === 0 ? [] : [`adjusted ${kg(row.adjustedKg)}`]), ...(row.rejectedKg === 0 ? [] : [`${kg(row.rejectedKg)} under a rejected weight`])].join(" · ")
 }
 
 /** A load as its line reads: "AB 12 345 · 20,000 kg · received · ARC-88123: 19,200 kg (-4%)". */

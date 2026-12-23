@@ -241,7 +241,7 @@ describe("the collection calendar endpoints", { skip: database.skip }, () => {
       const created = await calendar(2044, { validFrom: "2044-07-01" })
       const problem = await refused(await olivia(`/collection-calendars/${created.id}`, { method: "PATCH", body: { validTo: "2044-04-01" } }), 400)
       assert.deepEqual(problem.errors?.map((error) => error.path), ["validTo"])
-      assert.match(problem.errors?.[0].message ?? "", /comes after validFrom/)
+      assert.match(problem.errors?.[0].message ?? "", /ends after it starts/)
       assert.equal((await one(olivia, created.id)).validTo, "2045-01-01")
     })
 

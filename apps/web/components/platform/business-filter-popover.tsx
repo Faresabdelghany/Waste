@@ -1,6 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
+
+import { useApiSession } from "@/components/platform/api-session-store"
 import {
   Barcode,
   Buildings,
@@ -32,6 +34,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr"
 
 import type { BusinessRecord } from "@/lib/data/business-modules"
+import type { ProjectFacet } from "@/lib/data/project-choice"
 import {
   BUSINESS_FILTER_CHIP_LABELS,
   emptyBusinessFilters,
@@ -131,6 +134,9 @@ const defaultCategories: FilterDefinition[] = [
   { id: "freshness", label: "Freshness", values: (record) => [record.freshness] },
 ]
 
+// On the Pilot a row's source is the adapter's "Waste API" on every row and its freshness repeats its Updated, so only its status is a choice.
+const apiDefaultCategories: FilterDefinition[] = defaultCategories.filter((category) => category.id === "statuses")
+
 const containerCategories: FilterDefinition[] = [
   { id: "statuses", label: "Status", values: (record) => [record.status] },
   {
@@ -214,10 +220,10 @@ const serviceProviderUserCategories: FilterDefinition[] = [
 ]
 
 // Tickets are filtered by the classification data every Ticket carries:
-// lifecycle Status plus the Type, Priority, and Assigned team facts. Fixture
-// tickets store them as Type/Priority/Team; tickets created through the form
-// store the field labels Ticket type/Priority/Assigned team, so both keys are
-// read. Subject and description stay free-text searchable instead.
+// lifecycle Status plus the Type and Priority facts. Fixture tickets store
+// them as Type/Priority; tickets created through the form store the field
+// labels Ticket type/Priority, so both keys are read. Subject and
+// description stay free-text searchable instead.
 const ticketCategories: FilterDefinition[] = [
   { id: "statuses", label: "Status", values: (record) => [record.status] },
   {
@@ -230,12 +236,6 @@ const ticketCategories: FilterDefinition[] = [
     id: "priorities",
     label: "Priority",
     values: (record) => singleFilterValue(record.facts.Priority),
-  },
-  {
-    id: "teams",
-    label: "Assigned team",
-    values: (record) =>
-      singleFilterValue(record.facts.Team ?? record.facts["Assigned team"]),
   },
 ]
 
@@ -272,6 +272,7 @@ export function BusinessFilterPopover({
   onChange,
   variant = "default",
   readers,
+  projectFacet,
 }: {
   records: readonly BusinessRecord[]
   value: BusinessFilters
@@ -283,6 +284,8 @@ export function BusinessFilterPopover({
    * options and the surface's row matching read one function per category.
    */
   readers?: FilterValueReaders
+  /** The account's projects as a Project category after the others (insight-4); the surface matches a row by `matchesProjectFacet`. */
+  projectFacet?: ProjectFacet | null
 }) {
   const [open, setOpen] = useState(false)
   const [activeCategory, setActiveCategory] =
@@ -291,10 +294,12 @@ export function BusinessFilterPopover({
   const [optionSearch, setOptionSearch] = useState("")
   const [draft, setDraft] = useState<BusinessFilters>(value)
 
-  const categories = useMemo(
-    () => (readers ? categoriesFromReaders(readers) : CATEGORIES_BY_VARIANT[variant]),
-    [readers, variant],
-  )
+  const { apiConfigured } = useApiSession()
+  const categories = useMemo(() => {
+    const own = readers ? categoriesFromReaders(readers) : apiConfigured && variant === "default" ? apiDefaultCategories : CATEGORIES_BY_VARIANT[variant]
+    if (!projectFacet || own.some((category) => category.id === "projects")) return own
+    return [...own, { id: "projects" as const, label: BUSINESS_FILTER_CHIP_LABELS.projects, values: projectFacet.values, options: projectFacet.options }]
+  }, [readers, variant, apiConfigured, projectFacet])
   const resolvedActiveCategory = categories.some(
     (category) => category.id === activeCategory,
   )

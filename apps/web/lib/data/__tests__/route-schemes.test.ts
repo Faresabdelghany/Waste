@@ -13,7 +13,7 @@ import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-creat
 import { statusLabel } from "@/lib/records/fields"
 import { IDLE, type ModuleState, type ModuleStatus } from "../../api/records/server-records"
 import type { BusinessRecord } from "../business-modules"
-import { containersPlaced, licenceDayOf, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
+import { containersPlaced, HOLDS_UNREAD, holdsReleasedOnApi, holdsReleasedSentence, licenceDayOf, quickSchemeLicenceDay, ONE_OFF_ALREADY, ONE_OFF_NO_ROUTE, ONE_OFF_ONLY, ONE_OFF_SPLIT, ONE_OFF_UNREAD, planAheadToggledSentence, PREVIEW_UNPLACED, ROUTES_NOT_READ, routesPerWeekLabel, schemeEditOnApi, schemeOwnerOf, schemeEditStatusOnApi, schemeOneOffOnApi, STORED_ONE_OFF, validationWhenUnplaced } from "../route-schemes"
 
 describe("the guided setup's routes a week, as it says them (#280)", () => {
   test("whole counts as they are, one route in the singular", () => {
@@ -154,6 +154,13 @@ describe("the day a group's driver is judged on", () => {
     assert.deepEqual(licenceDayOf("2026-09-01", "Europe/Copenhagen", lateEvening), { day: "2026-10-01", meaning: "today" })
     assert.deepEqual(licenceDayOf("", "Europe/Copenhagen", lateEvening), { day: "2026-10-01", meaning: "the scheme starts" }, "a draft without a first day is judged on today")
   })
+
+  test("the quick form's driver is judged on the API's day on the Pilot, by the picked project's clock, and on no day in fixture mode", () => {
+    const projects = [{ id: "project-cph", submittedValues: { timezone: "Europe/Copenhagen" } }] as unknown as BusinessRecord[]
+    assert.deepEqual(quickSchemeLicenceDay({ effectiveFrom: "2026-10-05", projectId: "project-cph" }, projects, true, lateEvening), { day: "2026-10-05", meaning: "the scheme starts" })
+    assert.deepEqual(quickSchemeLicenceDay({ effectiveFrom: "2026-09-01", projectId: "project-cph" }, projects, true, lateEvening), { day: "2026-10-01", meaning: "today" })
+    assert.equal(quickSchemeLicenceDay({ effectiveFrom: "2026-10-05", projectId: "project-cph" }, projects, false, lateEvening), undefined)
+  })
 })
 
 // A scheme edit on the Pilot (#179): what the fixture path's reconciliation
@@ -229,7 +236,7 @@ describe("a scheme edit on the Pilot", () => {
     assert.equal(schemeEditOnApi(before, after, routes, TODAY).kind, "ask")
     const stored = scheme({}, { editPolicy: "future" })
     assert.deepEqual(schemeEditOnApi(stored, shaped(stored), routes, TODAY), { kind: "save", following: 2 })
-    assert.deepEqual(schemeEditOnApi(stored, shaped(stored), null, TODAY), { kind: "save", following: 0 }, "future needs no routes to decide")
+    assert.deepEqual(schemeEditOnApi(stored, shaped(stored), null, TODAY), { kind: "save", following: 0, releases: HOLDS_UNREAD }, "future needs no routes to decide, and says what it does to the holds it cannot name")
   })
 
   test("a stored one-off policy moves the next collection where its routes can carry the edit, and refuses it rather than applying it to every future collection where they cannot", () => {
@@ -451,6 +458,64 @@ describe("This collection only on the Pilot", () => {
     assert.equal(days.kind === "ask" ? days.question.options.single.unavailable : null, ONE_OFF_ONLY)
     assert.equal(days.kind === "ask" ? days.question.nextCollectionDate : null, "2026-10-05", "the scheme's next route after today")
   })
+
+  // A save of the edit releases the office's holds the API's rule reaches (#209); the question and the toast say which (#780).
+  describe("the office's holds the edit hands back", () => {
+    const heldRoutes = [
+      route("route-north-1", "group-north", "2026-10-05", "planned", { heldAt: "2026-09-29T08:00:00.000Z", operatingDate: "2026-10-06" }),
+      route("route-south-2", "group-south", "2026-10-08", "planned", { heldAt: "2026-09-29T08:05:00.000Z" }),
+      route("route-north-2", "group-north", "2026-10-12"),
+      route("route-other-held", "group-north", "2026-10-05", "planned", { schemeId: "scheme-01a0d2a4-a280-7016-8000-000000000002", heldAt: "2026-09-29T08:00:00.000Z" }),
+    ]
+    const released = (after: BusinessRecord, before = scheme()) => holdsReleasedOnApi(before, after, heldRoutes).released.map((row) => row.id)
+
+    test("a group's vehicle, driver or provider releases that group's holds alone; the scheme's start, depot or station every hold of the scheme", () => {
+      const before = scheme()
+      assert.deepEqual(released(edited(before, { collectionGroups: withGroup("group-north", { vehicleId: "vehicle-wh99" }) })), ["route-north-1"])
+      assert.deepEqual(released(edited(before, { collectionGroups: withGroup("group-south", { serviceProviderId: "provider-nordren" }) })), ["route-south-2"])
+      for (const values of [{ plannedStartTime: "08:15" }, { depotId: "depot-sydhavn" }, { unloadingStationId: "station-amager" }] as Record<string, string>[]) assert.deepEqual(released(edited(before, values)), ["route-north-1", "route-south-2"], JSON.stringify(values))
+    })
+
+    test("a day taken away releases the holds on that day, a parked group its own, and an edit that moves nothing a hold keeps releases none", () => {
+      const before = scheme()
+      assert.deepEqual(released(edited(before, { serviceDays: "monday, friday", collectionGroups: withGroup("group-south", { days: ["friday"] }) })), ["route-south-2"])
+      assert.deepEqual(released(edited(before, { collectionGroups: withGroup("group-north", { days: [] }) })), ["route-north-1"])
+      assert.deepEqual(released(edited(before, { collectionGroups: withGroup("group-north", { fractions: ["Paper"] }) })), [])
+      assert.deepEqual(released(edited(before, { serviceDays: "monday, thursday, friday" })), [], "a day added releases nothing")
+    })
+
+    test("the question names them under Apply to future collections, and the save reports them", () => {
+      const before = scheme()
+      const after = edited(before, { collectionGroups: withGroup("group-north", { vehicleId: "vehicle-wh99" }) })
+      const asked = schemeEditOnApi(before, after, heldRoutes, TODAY)
+      assert.equal(asked.kind, "ask")
+      if (asked.kind !== "ask") return
+      assert.equal(
+        asked.question.options.future.warning,
+        "This hands back 1 route the office moved by hand (route-north-1 (moved to Tue 6 Oct)) to the scheme: the office's hold is released, and it goes back to the scheme's day, start and assignment when its routes are next generated.",
+      )
+      assert.equal(asked.question.options.single.warning, undefined, "the one-off moves routes as the office does and releases nothing")
+      const saved = schemeEditOnApi(before, after, heldRoutes, TODAY, "future")
+      assert.equal(saved.kind === "save" ? saved.releases : null, "Handed back 1 route the office moved by hand (route-north-1 (moved to Tue 6 Oct)) to the scheme: it goes back to the scheme's day, start and assignment when its routes are next generated.")
+    })
+
+    test("nothing said where nothing is held or released; a clear sentence where the routes are not read", () => {
+      const before = scheme()
+      const asked = schemeEditOnApi(before, edited(before, { plannedStartTime: "08:15" }), routes, TODAY)
+      assert.equal(asked.kind === "ask" ? asked.question.options.future.warning : null, undefined, "no held route")
+      assert.deepEqual(schemeEditOnApi(before, edited(before, { plannedStartTime: "08:15" }), routes, TODAY, "future"), { kind: "save", following: 3 })
+      const stored = scheme({ editPolicy: "future" })
+      assert.deepEqual(schemeEditOnApi(stored, edited(stored, { plannedStartTime: "08:15" }), null, TODAY), { kind: "save", following: 0, releases: HOLDS_UNREAD })
+    })
+
+    test("a new holiday policy says it may hand back more; a long list is cut after five", () => {
+      const before = scheme({ holidayPolicy: "skip" })
+      assert.deepEqual(holdsReleasedOnApi(before, edited(before, { holidayPolicy: "next-working-day" }), heldRoutes), { released: [], holidayPolicy: true })
+      assert.equal(holdsReleasedSentence({ released: [], holidayPolicy: true }, "will"), "The new holiday policy also hands back any held route it moves around a holiday.")
+      const many = Array.from({ length: 7 }, (_, index) => route(`RC-10${index}`, "group-north", "2026-10-05"))
+      assert.match(holdsReleasedSentence({ released: many, holidayPolicy: false }, "will") ?? "", /^This hands back 7 routes the office moved by hand \(RC-100, RC-101, RC-102, RC-103, RC-104 and 2 more\)/)
+    })
+  })
 })
 
 describe("what turning Plan Ahead on or off says, from the row menu and the scheme page alike", () => {
@@ -469,5 +534,16 @@ describe("what turning Plan Ahead on or off says, from the row menu and the sche
 
   test("off: its routes stay", () => {
     assert.equal(planAheadToggledSentence(scheme({ planAheadDays: "14" }), false), "Central A stops auto-generating; already-generated routes remain.")
+  })
+})
+
+describe("a scheme's owner", () => {
+  test("a scheme read from the API names no owner, so its details show no Owner row", () => {
+    assert.equal(schemeOwnerOf({ owner: "" }), null)
+    assert.equal(schemeOwnerOf({ owner: "  " }), null)
+  })
+
+  test("a scheme that names an owner shows it", () => {
+    assert.equal(schemeOwnerOf({ owner: "Route planning" }), "Route planning")
   })
 })

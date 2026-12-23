@@ -279,7 +279,7 @@ describe("the record the Areas & Zones pane writes", () => {
     const invalid = scripted([() => problem(400, "The request body is invalid", [{ path: "boundary.boundary", message: "Not a valid polygon" }])])
     const crossed = await writeRecord(clientOver(invalid.fetch), planningAreasModule, current, made(), { state, now: NOW })
     assert.equal(crossed.kind, "refused")
-    if (crossed.kind === "refused") assert.equal(problemSentence(crossed.problem), "The request body is invalid — boundary.boundary: Not a valid polygon")
+    if (crossed.kind === "refused") assert.equal(problemSentence(crossed.problem), "Boundary: Not a valid polygon")
   })
 })
 

@@ -7,8 +7,7 @@
 // past `on` end there with their placements and their pauses, as a
 // termination ends them (`endSubscriptionsOn`, @waste/db/commands/
 // agreement-periods), and the outgoing agreement ends too where nothing it
-// holds runs past `on` elsewhere — no other subscription, and no business
-// credential charged to it. One agreement for the
+// holds runs past `on` elsewhere — no other subscription. One agreement for the
 // incoming customer begins on `on`, `active`, under the number the body typed
 // and the outgoing agreement's cadence, currency, list and service window,
 // invoicing the body's payer or the incoming customer; it carries the same
@@ -131,7 +130,7 @@ async function performMove(tx: Tx, principal: Principal, id: string, body: MoveC
     const serving = await servingOn(tx, companyId, ending, on)
 
     // The outgoing half ends with its placements and its pauses (refused where one begins on or after the day), and the outgoing
-    // agreement with them where nothing else it holds — a subscription elsewhere, a credential charged to it — runs past the day.
+    // agreement with them where nothing else it holds — a subscription elsewhere — runs past the day.
     await endSubscriptionsOn(tx, companyId, ending, on)
     for (const subscriptionId of ending) {
       const endedThere = await readSubscription(tx, principal, subscriptionId)

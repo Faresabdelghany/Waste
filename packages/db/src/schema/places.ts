@@ -29,7 +29,11 @@
 // `weighbridge` flag. `unloading_station_fraction` is what it accepts, one
 // row per fraction, replaced whole through its own route; its unique is
 // spelled inline and named for what it holds, the derived name passing 63
-// bytes.
+// bytes. `unloading_station_project` (#759) is the projects it serves, the
+// same kind of set: a station with no row serves every project of the
+// company, as every station did before it, and a station with rows serves
+// those projects alone, so a Cairo route is never offered ARC Amager once
+// ARC Amager names the Copenhagen projects.
 //
 // A status, not a period, on all three (ADR-0005: a place carries a status
 // where validity does not say it); the prototype's `effectiveFrom` and
@@ -185,4 +189,27 @@ export const unloadingStationFraction = wms.table(
 
 export const unloadingStationFractionPolicies = policies(unloadingStationFraction, {
   audited: { parent: unloadingStationFraction.unloadingStationId },
+})
+
+export const unloadingStationProject = wms.table(
+  "unloading_station_project",
+  {
+    ...id,
+    ...tenant,
+    ...timestamps,
+    unloadingStationId: uuid().notNull(),
+    projectId: uuid().notNull(),
+  },
+  (t) => [
+    companyReference(t, company),
+    tenantReference(t, [t.unloadingStationId], unloadingStation),
+    tenantReference(t, [t.projectId], project),
+    // One row per project a station serves; the derived name would pass 63 bytes, so the key is named for what it holds.
+    unique(tableObjectName(t.companyId.table, "membership_key", "unloadingStationProject")).on(t.companyId, t.unloadingStationId, t.projectId),
+    tenantIndex(t, t.projectId),
+  ],
+)
+
+export const unloadingStationProjectPolicies = policies(unloadingStationProject, {
+  audited: { parent: unloadingStationProject.unloadingStationId },
 })

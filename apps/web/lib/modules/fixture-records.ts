@@ -28,7 +28,6 @@ const copenhagenFixtureRecordIds = [
   "flow-09",
   "suggestion-881",
   "import-771",
-  "export-8801",
   "import-779",
   "scorecard-central",
   "finance-defaults",

@@ -9,6 +9,7 @@ import { ScaleTicketComplete, ScaleTicketCreate, ScaleTicketVoid, VehicleTareCre
 
 import { type BusinessRecord } from "../../data/business-modules"
 import { SCALE_HOUSE_MODULE, SCALE_TICKET_RECORD_KIND } from "../../data/scale-house"
+import { problemSentence } from "../problem"
 import { recordFrom, type MappingContext } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { isServerBacked } from "../records/modules"
@@ -180,6 +181,19 @@ describe("Operate › Scale house", () => {
     assert.equal(pathOf({ tareSource: "weighed", fraction1: `fraction-${RESIDUAL}`, net1: "900" }), "tareKg")
     assert.equal(pathOf({ tareSource: "registered", fraction1: `fraction-${RESIDUAL}`, origin1: "101", net1: "900" }), "origin1")
     assert.equal(pathOf({ tareSource: "registered" }), "fraction1")
+  })
+
+  test("a refused weigh-out, void, re-weigh, weigh-in or tare names the field by the form's label, never the wire's path", () => {
+    const refused = (labels: Readonly<Record<string, string>> | undefined, path: string) => problemSentence({ type: "about:blank", title: "Unprocessable", status: 422, errors: [{ path, message: "is refused" }], labels }).replace("Unprocessable — ", "")
+    const weighOut = SCALE_TICKET_COMMANDS[COMPLETE_TICKET].labels
+    assert.equal(refused(weighOut, "tare.tareKg"), "Tare (kg): is refused")
+    assert.equal(refused(weighOut, "lines.1.netKg"), "Net 2 (kg): is refused")
+    assert.equal(refused(weighOut, "lines.0.wasteFractionId"), "Fraction 1: is refused")
+    assert.equal(refused(weighOut, "tareKg"), "Tare (kg): is refused", "a local refusal by the form's own id")
+    assert.equal(refused(SCALE_TICKET_COMMANDS[VOID_TICKET].labels, "note"), "Note: is refused")
+    assert.equal(refused(vehicleTareAdapter.commands?.[REWEIGH_TARE]?.labels, "tareKg"), "Tare (kg): is refused")
+    assert.equal(refused(scaleTicketAdapter.labels, "grossKg"), "Gross (kg): is refused")
+    assert.equal(refused(vehicleTareAdapter.labels, "tareKg"), "Tare (kg): is refused")
   })
 
   test("names a line's product by the server's id and turns a volume in cubic metres into litres (M16b of #293)", () => {

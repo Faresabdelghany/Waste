@@ -4,14 +4,18 @@
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 
-import { DriverMe } from "@waste/contracts/driver-commands"
+import { DriverMe, DriverRoutePath } from "@waste/contracts/driver-commands"
 import { ProofOfService } from "@waste/contracts/proofs"
 import { Route } from "@waste/contracts/routes"
 import { Unload } from "@waste/contracts/unloads"
 import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { unloadingStationFraction } from "@waste/db/schema/places"
-import { ticket as ticketTable } from "@waste/db/schema/resolution"
+import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
+import { defaultTicketTypeOf } from "@waste/db/commands/ticket-types"
+import { property } from "@waste/db/schema/customers"
+import { pickup, route as routeTable } from "@waste/db/schema/execution"
+import { ticket as ticketTable, ticketBooking } from "@waste/db/schema/resolution"
+import { plan, planLeg, planStop } from "@waste/db/schema/routing"
 import { withCompany } from "@waste/db/tenant"
 import {
   BEFORE_THE_SESSION_STARTED,
@@ -22,10 +26,12 @@ import {
   OCCURRED_AT_SKEW_MS,
   RECORDED_AFTER_IT_HAPPENED,
   recordedTooLate,
+  stationNotReceiving,
 } from "@waste/domain/execution/commands"
 import { alreadyDecided, notActive } from "@waste/domain/execution/transitions"
 import { NET_IS_GROSS_LESS_TARE } from "@waste/domain/execution/unloads"
 import type { DriverCommandKind } from "@waste/domain/execution/vocabulary"
+import type { UnloadingStationStatus } from "@waste/domain/resources/vocabulary"
 import { objectKeyOf, PROOF_KEY_SHAPE } from "@waste/domain/storage-objects"
 import { and, asc, eq, inArray } from "drizzle-orm"
 
@@ -168,6 +174,67 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual([note.kind, note.pickupId, note.note], ["note", null, "Gate code 1234"])
     })
 
+    test("a stop says how large its container is, what is broken at a repair booked for a ticket, and what was recorded there by its command's id", async () => {
+      const route = await minted()
+      await started(route)
+      const [p1, p2] = route.pickupIds
+      const unit = { name: "240 L bin", volumeLitres: 240 }
+      const before = (await detail(route.id)).pickups
+      assert.deepEqual(before.map((stop) => [stop.containerSize, stop.replacementContainerSize, stop.fault, stop.recorded]), [[unit, null, null, []], [unit, null, null, []]])
+
+      const ticketId = testId()
+      await withCompany(pool.db, a.companyId, async (tx) => {
+        const inProject = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
+        const words = { subject: "Broken lid", description: "The hinge on the lid is broken." }
+        await tx.insert(ticketTable).values({ id: ticketId, ...inProject, number: 90_001, kind: "container-defect", ticketTypeId: await defaultTicketTypeOf(tx, a.companyId, "container-defect", testId), source: "office", ...words, occurredAt: new Date(at("05:00")), createdBy: a.users.olivia.id })
+        await tx.update(pickup).set({ origin: "office", service: "repair" }).where(and(eq(pickup.companyId, a.companyId), eq(pickup.id, p2)))
+        await tx.insert(ticketBooking).values({ ...inProject, ticketId, routeId: route.id, pickupId: p2 })
+      })
+      const weight = envelope("add-weight", route.id, { pickupId: p1, weightKg: 120 }, { occurredAt: at("07:03") })
+      const note = envelope("add-note", route.id, { pickupId: p1, note: "Gate code 1234" }, { occurredAt: at("07:04") })
+      await applied(weight)
+      await applied(note)
+      // The route's own note is no stop's, and an arrival is no evidence.
+      await applied(envelope("add-note", route.id, { note: "Fog" }, { occurredAt: at("07:05") }))
+      await applied(envelope("arrive", route.id, { pickupId: p2 }, { occurredAt: at("07:06") }))
+      const after = (await detail(route.id)).pickups
+      assert.deepEqual(after[0].recorded, [
+        { id: weight.id, kind: "weight", weightKg: 120, volumeLitres: null },
+        { id: note.id, kind: "note", weightKg: null, volumeLitres: null },
+      ])
+      assert.deepEqual([after[1].service, after[1].fault, after[1].recorded], ["repair", "The hinge on the lid is broken.", []])
+    })
+
+    test("the road is the active Plan's legs, each with where it leads; two stops at one place share a leg, and only the route's driver reads it", async (t) => {
+      const route = await minted()
+      const road = async (call: Call = mads) => await call(`/driver/routes/${route.id}/path`)
+      assert.deepEqual(DriverRoutePath.parse(await (await road()).json()), { planId: null, legs: [] }, "no Plan, no road")
+
+      const planId = testId()
+      const [p1, p2] = route.pickupIds
+      const line = { type: "LineString" as const, coordinates: [[12.55, 55.67], [12.58, 55.69]] as [number, number][] }
+      const onRoute = { companyId: a.companyId, projectId: a.projects.copenhagen.id, routeId: route.id, planId }
+      await withCompany(pool.db, a.companyId, async (tx) => {
+        await tx.insert(plan).values({ id: planId, companyId: a.companyId, projectId: a.projects.copenhagen.id, routeId: route.id, solver: "manual", status: "ready", fingerprint: `test:${planId}`, trip: "full", distanceMetres: 6_000, durationSeconds: 600, provider: "fake" })
+        await tx.insert(planStop).values([p1, p2].map((pickupId, index) => ({ ...onRoute, pickupId, position: index + 1 })))
+        await tx.insert(planLeg).values([1, 2, 3].map((position) => ({ ...onRoute, position, path: line, metres: 2_000, seconds: 200 })))
+        await tx.update(routeTable).set({ activePlanId: planId }).where(and(eq(routeTable.companyId, a.companyId), eq(routeTable.id, route.id)))
+      })
+      assert.deepEqual(DriverRoutePath.parse(await (await road()).json()).legs.map((leg) => leg.to), [null, null, null], "a place with no point is led to by no leg that can be said")
+      const placed = (location: typeof TOWN_HALL | null) => withCompany(pool.db, a.companyId, (tx) => tx.update(property).set({ location }).where(and(eq(property.companyId, a.companyId), eq(property.id, fixtures.property.id))))
+      await placed(TOWN_HALL)
+      t.after(() => placed(null))
+      const answered = DriverRoutePath.parse(await (await road()).json())
+      assert.equal(answered.planId, planId)
+      assert.deepEqual(answered.legs[0].path, line)
+      assert.deepEqual(answered.legs.map((leg) => leg.to), [{ kind: "pickup", pickupId: p1 }, { kind: "home" }, { kind: "home" }], "both stops stand at one property")
+
+      // A leg more than the visits drive: nothing is said of where any leads.
+      await withCompany(pool.db, a.companyId, (tx) => tx.insert(planLeg).values({ ...onRoute, position: 4, path: line, metres: 1, seconds: 1 }))
+      assert.deepEqual(DriverRoutePath.parse(await (await road()).json()).legs.map((leg) => leg.to), [null, null, null, null])
+      assert.equal((await road(door.current.ali)).status, 404)
+    })
+
     test("an object key is this command's own: another command's, another route's or another company's is refused at body.objectKey, and a malformed one by the schema", async () => {
       const route = await minted()
       const other = await minted({ driver: fleet.drivers.jonas })
@@ -215,6 +282,47 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(theirFraction.errors, [{ path: "body.wasteFractionId", message: NOT_A_FRACTION }])
       const weights = await rejected(envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 60, grossKg: 100, tareKg: 50 }, { occurredAt: at("11:01") }), 400, "The request body is invalid")
       assert.deepEqual(weights.errors, [{ path: "body.netKg", message: NET_IS_GROSS_LESS_TARE }])
+    })
+
+    test("record-unload refuses a station that receives no load, a draft or a closed one, after its 400s (#759)", async () => {
+      const route = await minted()
+      await started(route)
+      const setStation = (status: UnloadingStationStatus) =>
+        withCompany(pool.db, a.companyId, (tx) => tx.update(unloadingStation).set({ status }).where(and(eq(unloadingStation.companyId, a.companyId), eq(unloadingStation.id, fleet.stations.amager.id))))
+      const tip = (minute: string, extra: Record<string, unknown> = {}) =>
+        envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 100, ...extra }, { occurredAt: at(`11:${minute}`) })
+      try {
+        for (const [minute, status] of [["01", "closed"], ["02", "draft"]] as const) {
+          await setStation(status)
+          await rejected(tip(minute), 409, stationNotReceiving("ARC Amager Bakke", status))
+        }
+        await rejected(tip("03", { wasteFractionId: theirFixtures.residual.id }), 400, NOT_A_FRACTION)
+        await setStation("seasonal")
+        valueOf(await applied(tip("04")), "unload", Unload)
+      } finally {
+        await setStation("active")
+      }
+    })
+
+    test("record-unload refuses a station that serves another project, after its 400s and its status; one naming none serves every project (#759)", async () => {
+      const route = await minted()
+      await started(route)
+      const serves = (projectIds: string[]) =>
+        withCompany(pool.db, a.companyId, async (tx) => {
+          await tx.delete(unloadingStationProject).where(and(eq(unloadingStationProject.companyId, a.companyId), eq(unloadingStationProject.unloadingStationId, fleet.stations.amager.id)))
+          if (projectIds.length > 0) await tx.insert(unloadingStationProject).values(projectIds.map((projectId) => ({ id: testId(), companyId: a.companyId, unloadingStationId: fleet.stations.amager.id, projectId })))
+        })
+      const tip = (minute: string, extra: Record<string, unknown> = {}) =>
+        envelope("record-unload", route.id, { unloadingStationId: fleet.stations.amager.id, wasteFractionId: fixtures.residual.id, netKg: 100, ...extra }, { occurredAt: at(`12:${minute}`) })
+      try {
+        await serves([a.projects.harbor.id])
+        await rejected(tip("01"), 409, `ARC Amager Bakke doesn't serve ${a.projects.copenhagen.name}; an unload is recorded at a station that serves the route's project`)
+        await rejected(tip("02", { wasteFractionId: theirFixtures.residual.id }), 400, NOT_A_FRACTION)
+        await serves([a.projects.harbor.id, a.projects.copenhagen.id])
+        valueOf(await applied(tip("03")), "unload", Unload)
+      } finally {
+        await serves([])
+      }
     })
 
     test("a load the station does not take is recorded all the same, and the office is told in an internal task in the station's sentence; a refused load and a taken one tell nothing (O9 of #290)", async () => {

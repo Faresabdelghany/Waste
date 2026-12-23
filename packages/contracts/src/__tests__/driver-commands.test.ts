@@ -250,7 +250,7 @@ describe("what the door answers and stores", () => {
   })
 
   test("the driver's start screen is the profile, the open session, today's routes and what a start and an unload pick from", () => {
-    const driver = { id: OTHER, projectId: OTHER, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: null, userAccountId: ID, status: "active", notes: null, shift: null, ...STAMPS }
+    const driver = { id: OTHER, projectId: OTHER, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, homeDepotName: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: null, userAccountId: ID, status: "active", notes: null, shift: null, ...STAMPS }
     const vehicles = [
       { id: ID, label: "WH-24", kind: "powered-vehicle", requiredLicenceClass: "c" },
       { id: THIRD, label: "CN 90 112", kind: "trailer", requiredLicenceClass: "b" },
@@ -260,9 +260,9 @@ describe("what the door answers and stores", () => {
       { id: THIRD, name: "Sydhavn drop-off", location: POINT, weighbridge: false, wasteFractionIds: [] },
     ]
     const wasteFractions = [{ id: ID, key: "residual", name: "Residual waste" }]
-    const me = { driver, openSession: null, routes: [], vehicles, unloadingStations, wasteFractions }
+    const me = { driver, openSession: null, routes: [], vehicles, unloadingStations, wasteFractions, timezone: "Africa/Cairo" }
     assert.deepEqual(DriverMe.parse(me), me)
-    for (const key of ["routes", "vehicles", "unloadingStations", "wasteFractions"]) {
+    for (const key of ["routes", "vehicles", "unloadingStations", "wasteFractions", "timezone"]) {
       assert.deepEqual(refusal(DriverMe.safeParse({ ...me, [key]: undefined })).map((issue) => issue.path), [key], `${key} is always there, empty or not`)
     }
 
@@ -297,7 +297,7 @@ describe("what the door answers and stores", () => {
 
   test("the driver's route read is the detail with each pickup's place joined: the address, the point or null, the place's instructions or null, the container's label and the fraction's name", () => {
     const pickup = { id: THIRD, projectId: OTHER, routeId: ID, containerId: COMPANY, position: 1, status: "planned", origin: "generation", service: "empty", reason: null, contaminantCodeId: null, note: null, propertyId: ID, sharedCollectionPointId: null, wasteFractionId: OTHER, arrivedAt: null, outcomeAt: null, subscriptionId: null, warehouseId: null, replacementContainerId: null, bulkyBookingId: null, movedFromPickupId: null, fill: null, ...STAMPS }
-    const joined = { ...pickup, address: "Parkvej 18, 2100 København Ø", driverInstructions: "Gate code 4711", location: POINT, containerLabel: "BIN-82014", wasteFractionName: "Residual waste", replacementContainerLabel: null, bulkyItems: [], containerConfirmedAt: null, tank: null }
+    const joined = { ...pickup, address: "Parkvej 18, 2100 København Ø", driverInstructions: "Gate code 4711", location: POINT, containerLabel: "BIN-82014", wasteFractionName: "Residual waste", replacementContainerLabel: null, bulkyItems: [], containerConfirmedAt: null, tank: null, containerSize: { name: "240 L two-wheel", volumeLitres: 240 }, replacementContainerSize: null, fault: null, recorded: [{ id: ID, kind: "weight", weightKg: 120, volumeLitres: null }] }
     assert.deepEqual(DriverPickup.parse(joined), joined)
     const { containerConfirmedAt: _, ...beforeTheScan } = joined
     assert.deepEqual(DriverPickup.parse(beforeTheScan), joined, "an answer from before the scan (O19 of #290) reads as never confirmed")
@@ -337,8 +337,9 @@ describe("what the door answers and stores", () => {
       progress: { planned: 1, completed: 0, skipped: 0, failed: 0, total: 1, fraction: 0 },
       ...STAMPS,
     }
-    const detail = { ...route, pickups: [joined], activePlan: null, session: null, sessions: [], unloads: [] }
+    const detail = { ...route, pickups: [joined], activePlan: null, session: null, sessions: [], unloads: [], timezone: "Europe/Copenhagen" }
     assert.deepEqual(DriverRouteDetail.parse(detail), detail)
+    assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, timezone: undefined })).map((issue) => issue.path), ["timezone"], "the route's screen tells its times on its project's clock (#781)")
     assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, pickups: [pickup] })).map((issue) => issue.path).sort(), ["pickups.0.address", "pickups.0.containerLabel", "pickups.0.driverInstructions", "pickups.0.location", "pickups.0.wasteFractionName"], "a bare pickup is the office's shape, not the driver's")
     assert.deepEqual(refusal(DriverRouteDetail.safeParse({ ...detail, label: "RC-1043" })), [{ path: "label", message: LABEL_IS_THE_NUMBER }], "the route's own rule holds here too")
   })

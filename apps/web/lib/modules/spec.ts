@@ -11,26 +11,29 @@ import type { WorkspaceKey } from "@waste/domain/access/modules"
 import type { SettingsAddress, SettingsPaneId } from "@/lib/modules/settings-panes"
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
 
-import type { ModuleIdOf, WorkspaceId } from "./keys"
+import type { ModuleIdOf, ModuleLocation, WorkspaceId } from "./keys"
 
 /**
  * Where the office shows a module: a tab of its workspace's page, under the
  * page's More, a surface of its own and not its workspace's page (the module's
  * `deepLink`: the citizen portal, a provider's own workspace, Control Center),
- * an app of its own, which its records open too (the Driver App's
- * `deepLink`), or a Settings pane — `default` for a module whose pane is gone,
- * which opens Settings where it opens. A pane's module whose records are kept
- * on other panes by their kind names where a record opens (`opens`).
+ * an app of its own, which is not on the web (the Driver App), or a Settings pane. A pane's module whose records are kept
+ * on other panes by their kind names where a record opens (`opens`). A
+ * `grant` module is shown nowhere: its key is a grant alone, governing what
+ * other surfaces read (a route's track and estimates on the route's page),
+ * and an address naming it is redirected (`MOVED_MODULES` in
+ * lib/data/legacy-ids.ts).
  */
 export type ModulePlacement =
   | "tab"
   | "more"
   | "elsewhere"
   | "app"
-  | { readonly pane: SettingsPaneId | "default"; readonly opens?: (recordId: string) => SettingsAddress }
+  | "grant"
+  | { readonly pane: SettingsPaneId; readonly opens?: (recordId: string) => SettingsAddress }
 
 /** A page of the service provider's own workspace (`/service-provider-workspace/<page>`). */
-export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team"
+export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team" | "settlements"
 
 export type RichModuleTable = {
   /** Fact columns seeded into view options when the module opens. */
@@ -91,6 +94,17 @@ export type ProviderForm = {
   hides: readonly string[]
   /** A field of references the account uploads instead, as its Attachments. */
   uploads?: string
+  /** What a create carries that the account's own scope answers, stamped at submit and never asked; the provider itself is stamped from the scope. */
+  stamps?: Readonly<Record<string, string>>
+  /**
+   * The fields picked from the API's names-only fleet options (`GET
+   * /fleet/options`) rather than from a module the account's role does not
+   * read: the projects its provider holds an award in, the company's vehicle
+   * types and waste fractions.
+   */
+  named?: Readonly<Record<string, "projects" | "vehicleTypes" | "wasteFractions" | "depots">>
+  /** The fields picked from another module than the office's: a driver's login from the provider's own team. */
+  relations?: Readonly<Record<string, ModuleLocation>>
 }
 
 /** How a form's picker offers the module's rows, where it is not every row of the project. */
@@ -129,8 +143,20 @@ export type ModuleSpec = {
   contextLabel: string
   valueLabel: string
   primaryAction: string
-  /** The surface of its own a module shown `elsewhere` or as an `app` opens: its workspace offers a link there. */
+  /** The surface of its own a module shown `elsewhere` opens: its workspace offers a link there. */
   deepLink?: string
+  /**
+   * The page a module is, where its workspace's page does not show it:
+   * Improve's Performance is the Dashboard (`/performance`) and its Imports
+   * `/improve/imports`. An address naming the module opens that page.
+   */
+  page?: string
+  /**
+   * False for a module no API read backs yet, whose records are the
+   * prototype's alone: on the Pilot its address says it is not available yet
+   * and no record links to it; fixture mode shows its records as before.
+   */
+  onApi?: false
   /** A preview of its form opens that surface once it is ready (the citizen portal's); any other preview stays where it was asked. */
   previewOpens?: "deepLink"
   /** The fixture records of a module still on the browser's path; a switched module has none. */

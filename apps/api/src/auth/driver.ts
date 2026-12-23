@@ -24,6 +24,7 @@
 import type { Tx } from "@waste/db/client"
 import { route } from "@waste/db/schema/execution"
 import { driver } from "@waste/db/schema/fleet"
+import { serviceProvider } from "@waste/db/schema/organisation"
 import { ACTIVE_DRIVER_STATUSES, type DriverStatus, type LicenceClass } from "@waste/domain/resources/vocabulary"
 import { takesReference } from "@waste/domain/status-gates"
 import { and, eq, or, type SQL } from "drizzle-orm"
@@ -43,6 +44,8 @@ export type DriverProfile = {
   licenceClass: LicenceClass | null
   /** `YYYY-MM-DD`, the last day the licence holds; null for no expiry recorded. */
   licenceExpiry: string | null
+  /** The Service Provider that employs the driver, its id and its name as a sentence names it; null for the company's own driver. The fleet a `start-route` and the pick list hold the driver to (`takesOutVehicle`). */
+  employer: { id: string; name: string } | null
 }
 
 /** What a request from a login that no active driver profile is bound to is told: the whole request, one sentence. */
@@ -58,12 +61,14 @@ export const NO_DRIVER_PROFILE = "no active driver profile is bound to this logi
  */
 export async function resolveDriver(tx: Tx, principal: Principal): Promise<DriverProfile> {
   const [row] = await tx
-    .select({ id: driver.id, projectId: driver.projectId, name: driver.name, status: driver.status, licenceClass: driver.licenceClass, licenceExpiry: driver.licenceExpiry })
+    .select({ id: driver.id, projectId: driver.projectId, name: driver.name, status: driver.status, licenceClass: driver.licenceClass, licenceExpiry: driver.licenceExpiry, employerId: driver.serviceProviderId, employerName: serviceProvider.legalName })
     .from(driver)
+    .leftJoin(serviceProvider, and(eq(serviceProvider.companyId, driver.companyId), eq(serviceProvider.id, driver.serviceProviderId)))
     .where(and(eq(driver.companyId, principal.companyId), eq(driver.userAccountId, principal.user.id)))
     .limit(1)
   if (row === undefined || !takesReference(row.status, ACTIVE_DRIVER_STATUSES)) throw problem(403, { detail: NOT_A_DRIVERS_LOGIN })
-  return row
+  const { employerId, employerName, ...profile } = row
+  return { ...profile, employer: employerId === null ? null : { id: employerId, name: employerName ?? "Its service provider" } }
 }
 
 /**

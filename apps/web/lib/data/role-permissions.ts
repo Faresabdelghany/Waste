@@ -1,6 +1,7 @@
 import { ACTIONS, WORKSPACE_KEYS, type Action } from "@waste/domain/access/modules"
 
 import { charterOf } from "@/lib/modules/grants"
+import { offersGrant } from "@/lib/modules/manifest"
 import {
   businessWorkspaces,
   type WorkspaceId,
@@ -33,21 +34,65 @@ export type RolePermissionSection = {
   items: RolePermissionItem[]
 }
 
-// Every module of every workspace, in the domain's order of workspaces and
-// each workspace's page order: one row per surface. Control Center's twin
-// workspace is no row, since Configure already carries its module.
+// Every module of every workspace a person is offered to grant
+// (`offersGrant`: never one that is not available yet), in the domain's order
+// of workspaces and each workspace's page order: one row per surface. Control
+// Center's twin workspace is no row, since Configure already carries its module.
 export const rolePermissionSections: RolePermissionSection[] =
   WORKSPACE_KEYS.map((workspaceId) => {
     const workspace = businessWorkspaces[workspaceId]
     return {
       id: workspace.id,
       label: workspace.label,
-      items: workspace.modules.map((module) => ({
-        key: `${workspace.id}.${module.id}`,
-        label: module.label,
-      })),
+      items: workspace.modules
+        .map((module) => ({
+          key: `${workspace.id}.${module.id}`,
+          label: module.label,
+        }))
+        .filter((item) => offersGrant(item.key)),
     }
-  })
+  }).filter((section) => section.items.length > 0)
+
+type AccessDraft = Map<string, Set<Action>>
+
+function draftOf(access: RoleAccessMap): AccessDraft {
+  return new Map(Object.entries(access).map(([key, actions]) => [key, new Set(actions)]))
+}
+
+function accessOf(draft: AccessDraft): RoleAccessMap {
+  const next: RoleAccessMap = {}
+  for (const [key, actions] of draft) {
+    if (actions.size > 0) next[key] = ACTIONS.filter((action) => actions.has(action))
+  }
+  return next
+}
+
+/**
+ * The matrix's change to a role's access: `grant` or `revoke` of the actions
+ * on the rows named, every other entry as it was — so a grant on a module the
+ * matrix does not show (`offersGrant`) is carried through untouched to the
+ * save, which sends the whole map. Editing, creating or deleting implies
+ * viewing; revoking view revokes the row.
+ */
+export function changedAccess(access: RoleAccessMap, keys: readonly string[], actions: readonly Action[], granted: boolean): RoleAccessMap {
+  const draft = draftOf(access)
+  for (const key of keys) {
+    for (const action of actions) {
+      if (granted) {
+        const held = draft.get(key) ?? new Set<Action>()
+        held.add(action)
+        if (action !== "view") held.add("view")
+        draft.set(key, held)
+      } else {
+        const held = draft.get(key)
+        if (held === undefined) continue
+        if (action === "view") held.clear()
+        else held.delete(action)
+      }
+    }
+  }
+  return accessOf(draft)
+}
 
 export const rolePermissionItemCount = rolePermissionSections.reduce(
   (sum, section) => sum + section.items.length,

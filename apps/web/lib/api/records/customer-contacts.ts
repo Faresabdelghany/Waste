@@ -72,11 +72,15 @@ export function contactBody(input: CommandInput): { contactId?: string; body: Re
 
 type Sent = { contactId?: string; body: Record<string, unknown> }
 
+/** The contact dialog's labels, by the paths its body and its refusals name. */
+export const CONTACT_LABELS: Readonly<Record<string, string>> = { contact: "Contact person", name: "Name", role: "Role", email: "E-mail", phone: "Phone", status: "Status" }
+
 /** `POST /customers/:id/contacts`, the customer's action. */
 export const ADD_CONTACT_ACTION: RecordAction<CustomerContact> = {
   toBody: (input) => contactBody(input),
   run: (client, serverId, sent) => create<CustomerContact>(client, `/customers/${serverId}/contacts`, (sent as Sent).body).then((created) => created.body),
   refused: (record) => `The contact person was not added to ${record.name}`,
+  labels: CONTACT_LABELS,
 }
 
 /** `PATCH /customer-contacts/:id`, the customer's action naming its contact in the draft. */
@@ -88,6 +92,7 @@ export const EDIT_CONTACT_ACTION: RecordAction<CustomerContact> = {
   },
   run: (client, _serverId, sent) => patch<CustomerContact>(client, `/customer-contacts/${(sent as Sent).contactId}`, (sent as Sent).body),
   refused: (record) => `The contact person of ${record.name} was not saved`,
+  labels: CONTACT_LABELS,
 }
 
 /** Adds or changes a contact through the store's `sendAction`, as its draft says; the customer stays as it is. */

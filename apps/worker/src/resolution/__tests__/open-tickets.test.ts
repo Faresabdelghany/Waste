@@ -4,7 +4,9 @@
 // subject spelled from what was read beside the payload, the links the event
 // named, `created_by` null and `source_event_id` the event's — with its
 // `created` row and its `ticket-opened` event as `wms_api`; a driver's own
-// skip (`not-presented`) completes with nothing written; a replay of the same
+// skip (`not-presented`) completes with nothing written, and so does a stop
+// the office's cancellation closed ahead of the route's day on the project's
+// clock, or as a duplicate or a merge (#672); a replay of the same
 // event opens no second ticket, through the read and through the key alike;
 // two rejections of one driver are one ticket and one comment, in either
 // order and under two workers at once, and a stop's events are one case
@@ -32,13 +34,14 @@ import { driver } from "@waste/db/schema/fleet"
 import { ticket, ticketBooking, ticketEvent, ticketSla } from "@waste/db/schema/resolution"
 import type { Tx } from "@waste/db/client"
 import { withCompany } from "@waste/db/tenant"
+import type { OfficeCancelReasonCode } from "@waste/domain/execution/vocabulary"
 import { stopMissed } from "@waste/domain/resolution/ticket-stops"
 import { OPEN_TICKET_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 
 import { openTicketFor, type OpenTicketsOutcome } from "../open-tickets"
-import { relayedEventOf } from "../../runtime/outbox"
-import { at, dropConsumerTenant, outboxJob, pickupPayload, proofPayload, receiptPayload, routePayload, seedConsumerTenant, seedReceipt, seedRoute, testId, type ConsumerTenant } from "../../__tests__/consumer-fixtures"
+import { relayedEventOf, type RelayedEvent } from "../../runtime/outbox"
+import { at, dropConsumerTenant, FIXTURE_DAY, outboxJob, pickupPayload, proofPayload, receiptPayload, routePayload, seedConsumerTenant, seedReceipt, seedRoute, testId, type ConsumerTenant } from "../../__tests__/consumer-fixtures"
 import { databaseUnderTest, ownerUnderTest } from "../../__tests__/database"
 import { until } from "../../__tests__/until"
 
@@ -88,7 +91,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal(row.id, (outcome as { ticketId: string }).ticketId)
     assert.deepEqual(
       [row.kind, row.priority, row.source, row.status, row.subject, row.description],
-      ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: not-presented. Note: No bin at the kerb"],
+      ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: Not presented. Note: No bin at the kerb"],
     )
     assert.deepEqual(
       [row.routeId, row.pickupId, row.containerId, row.propertyId, row.sharedCollectionPointId, row.driverId, row.customerId, row.agreementId, row.parentTicketId],
@@ -253,7 +256,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [byEnd] = await ticketsFrom(endedEvent.id)
     assert.deepEqual([byEnd.kind, byEnd.priority, byEnd.source, byEnd.subject, byEnd.driverId, byEnd.containerId, byEnd.propertyId], ["missed-collection", "medium", "driver-app", "Missed collection: BIN-2 at Havnegade 3, 1058 København K", tenant.driverId, tenant.containers.bin2.id, tenant.properties.havnegade.id])
     assert.deepEqual([byEnd.customerId, byEnd.agreementId], [null, null], "BIN-2 served under no agreement that day")
-    assert.equal(byEnd.description, "The route ended before this stop was collected. Reason: route-ended.")
+    assert.equal(byEnd.description, "The route ended before this stop was collected. Reason: Route ended.")
 
     const cancelled = await seedRoute(pool, tenant, { status: "cancelled", pickups: [{ container: "bin1", status: "skipped", reason: "route-cancelled" }] })
     const [cancelledStop] = cancelled.pickupIds
@@ -262,6 +265,39 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((await openTicketFor(cancelledEvent, context())).outcome, "opened")
     const [byCancel] = await ticketsFrom(cancelledEvent.id)
     assert.deepEqual([byCancel.kind, byCancel.priority, byCancel.source, byCancel.driverId, byCancel.routeId, byCancel.pickupId], ["missed-collection", "medium", "dispatch", tenant.driverId, cancelled.id, cancelledStop], "a cancelled route's actual driver is nobody, so the planned one is named")
+  })
+
+  test("a stop the office's cancellation closed is a missed collection only where the route's day had come on the project's clock when it was cancelled, and the code does not say the work stands elsewhere (#672)", async () => {
+    /** A cancelled route of one planned stop, closed by the cancel, and the job its `pickup-skipped` is, at the instant given. */
+    const cancelledStop = async (route: { serviceDate?: string; operatingDate?: string; cancelReasonCode?: OfficeCancelReasonCode }, occurredAt: string) => {
+      const seeded = await seedRoute(pool, tenant, { status: "cancelled", pickups: [{ container: "bin1", status: "skipped", reason: "route-cancelled" }], ...route })
+      const [stop] = seeded.pickupIds
+      return outboxJob(tenant, { kind: "pickup-skipped", aggregateKind: "pickup", aggregateId: stop, occurredAt, payload: pickupPayload(tenant, seeded.id, stop, { container: "bin1", status: "skipped", reason: "route-cancelled" }) })
+    }
+    const nothing = async (event: RelayedEvent<"pickup-skipped">, why: string) => {
+      assert.deepEqual(await openTicketFor(event, context()), { outcome: "nothing" }, why)
+      assert.deepEqual(await ticketsFrom(event.id), [], why)
+    }
+    const missed = async (event: RelayedEvent<"pickup-skipped">, why: string) => {
+      assert.equal((await openTicketFor(event, context())).outcome, "opened", why)
+      const [row] = await ticketsFrom(event.id)
+      assert.deepEqual([row.kind, row.source, row.customerId, row.agreementId], ["missed-collection", "dispatch", tenant.customerId, tenant.agreementId], why)
+    }
+    const onTheDay = at("07:12").toISOString()
+
+    // The issue's case: a route weeks ahead, cancelled now.
+    await nothing(await cancelledStop({ serviceDate: "2026-11-30", cancelReasonCode: "other" }, onTheDay), "a route cancelled ahead of its day missed nothing yet")
+    // Cancelled on its day, it did.
+    await missed(await cancelledStop({ cancelReasonCode: "vehicle-breakdown" }, onTheDay), "a route cancelled on its day missed its stops")
+    // The day is the project's: 00:30 in Copenhagen is still the 4th in UTC.
+    await missed(await cancelledStop({ cancelReasonCode: "crew-unavailable" }, "2026-10-04T22:30:00Z"), "just past midnight on the project's clock is the route's day")
+    await nothing(await cancelledStop({ cancelReasonCode: "crew-unavailable" }, "2026-10-04T21:30:00Z"), "just before midnight on the project's clock is the day before")
+    // An operating date the office moved earlier is the day the route was to be driven.
+    await missed(await cancelledStop({ serviceDate: "2026-10-07", operatingDate: FIXTURE_DAY, cancelReasonCode: "weather" }, onTheDay), "cancelled on the day it was moved to")
+    // The codes that keep the work make nothing, on the day too.
+    await nothing(await cancelledStop({ cancelReasonCode: "duplicate" }, onTheDay), "a duplicate's stops are the other route's")
+    await nothing(await cancelledStop({ cancelReasonCode: "merged" }, onTheDay), "a merged route's stops moved onto the route it was merged into")
+    assert.match(lines.at(-1)!, /→ nothing$/)
   })
 
   test("a driver's own skip makes no ticket, writes nothing, and completes", async () => {
@@ -288,7 +324,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [stopTicket] = await ticketsFrom(onStop.id)
     assert.deepEqual(
       [stopTicket.kind, stopTicket.priority, stopTicket.source, stopTicket.subject, stopTicket.description, stopTicket.routeId, stopTicket.pickupId, stopTicket.containerId, stopTicket.propertyId, stopTicket.driverId],
-      ["reported-problem", "medium", "driver-app", "Problem reported: inaccessible at BIN-1", "The driver reported a problem. Reason: inaccessible. Note: Car parked in front of the bin", seeded.id, stop, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId],
+      ["reported-problem", "medium", "driver-app", "Problem reported: Inaccessible at BIN-1", "The driver reported a problem. Reason: Inaccessible. Note: Car parked in front of the bin", seeded.id, stop, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId],
     )
 
     const onRoute = outboxJob(tenant, {
@@ -301,7 +337,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [routeTicket] = await ticketsFrom(onRoute.id)
     assert.deepEqual(
       [routeTicket.kind, routeTicket.subject, routeTicket.routeId, routeTicket.pickupId, routeTicket.containerId, routeTicket.propertyId, routeTicket.sharedCollectionPointId, routeTicket.driverId],
-      ["reported-problem", "Problem reported: safety", seeded.id, null, null, null, null, tenant.driverId],
+      ["reported-problem", "Problem reported: Safety", seeded.id, null, null, null, null, tenant.driverId],
       "on the route: no stop, so no container and no place",
     )
     assert.deepEqual([routeTicket.customerId, routeTicket.agreementId], [null, null], "nor a customer or an agreement")
@@ -310,7 +346,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       [tenant.customerId, tenant.agreementId],
       "a problem on a stop names whom the stop served",
     )
-    assert.equal(routeTicket.description, "The driver reported a problem. Reason: safety. Note: Road closed at the harbour")
+    assert.equal(routeTicket.description, "The driver reported a problem. Reason: Safety. Note: Road closed at the harbour")
 
     // A payload the outbox took before the route had its hold (#209) carries no `heldAt`, and is still a ticket rather than a dead letter.
     const { heldAt: _heldAt, ...before209 } = routePayload(tenant, seeded)
@@ -351,6 +387,19 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const outcome = await openTicketFor(second, context())
     assert.equal(outcome.outcome, "commented", "the driver already has an open rejected-command ticket, so the second rejection folds into it")
     assert.equal((outcome as { ticketId: string }).ticketId, row.id)
+  })
+
+  test("a refused record-positions opens nothing and folds into nothing: the phone's last batch after the route ended is the receipt's alone (#719)", async () => {
+    const seeded = await seedRoute(pool, tenant, { status: "completed", pickups: [{ container: "bin1", status: "completed" }] })
+    const tapped = receiptPayload(tenant, { routeId: seeded.id, detail: `Route ${seeded.label} is completed and does not change`, driverId: tenant.otherDriverId })
+    await seedReceipt(pool, tenant, tapped)
+    const opened = await openTicketFor(outboxJob(tenant, { kind: "command-rejected", aggregateKind: "command", aggregateId: tapped.id, payload: tapped }), context())
+    assert.equal(opened.outcome !== "nothing", true, "a command the driver tapped is the driver's case")
+    const positions = { ...receiptPayload(tenant, { routeId: seeded.id, detail: `Route ${seeded.label} is not active`, driverId: tenant.otherDriverId }), kind: "record-positions" as const, body: { points: 1 } }
+    await seedReceipt(pool, tenant, positions)
+    const event = outboxJob(tenant, { kind: "command-rejected", aggregateKind: "command", aggregateId: positions.id, payload: positions })
+    assert.deepEqual(await openTicketFor(event, context()), { outcome: "nothing" }, "not even a line on the driver's open case")
+    assert.deepEqual(await ticketsFrom(event.id), [])
   })
 
   test("two rejections of one driver are one ticket and two lines: the first opens, the second and third comment with the event's id, the case's row untouched", async () => {
@@ -466,8 +515,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       history.map((entry) => [entry.kind, entry.status, entry.visibility, entry.recordedBy, entry.sourceEventId, entry.body]),
       [
         ["created", "open", "internal", null, null, null],
-        ["comment", "open", "internal", null, problems[0].id, "The driver reported a problem. Reason: inaccessible. Note: Please send someone back today"],
-        ["comment", "open", "internal", null, problems[1].id, "The driver reported a problem. Reason: inaccessible. Note: The gate is open now"],
+        ["comment", "open", "internal", null, problems[0].id, "The driver reported a problem. Reason: Inaccessible. Note: Please send someone back today"],
+        ["comment", "open", "internal", null, problems[1].id, "The driver reported a problem. Reason: Inaccessible. Note: The gate is open now"],
       ],
     )
     const row = await ticketById(ticketId)
@@ -530,7 +579,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       (await historyOf(problemId)).map((entry) => [entry.kind, entry.status, entry.resolution, entry.recordedBy, entry.sourceEventId, entry.body]),
       [
         ["created", "open", null, null, null, null],
-        ["comment", "open", null, null, again.id, "The driver reported a problem. Reason: inaccessible. Note: Gate open now, come back today"],
+        ["comment", "open", null, null, again.id, "The driver reported a problem. Reason: Inaccessible. Note: Gate open now, come back today"],
         ["status-changed", "completed", "duplicate", null, null, `The stop was not collected: this problem is part of T-${missed.number}, its missed collection.`],
       ],
       "a status change nobody recorded, as the office's complete shapes it",
@@ -540,8 +589,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       (await historyOf(missedId)).map((entry) => [entry.kind, entry.recordedBy, entry.body]),
       [
         ["created", null, null],
-        ["comment", null, `From T-${problem.number}, completed as a duplicate of this case: The driver reported a problem. Reason: inaccessible. Note: Gate locked, please come back`],
-        ["comment", null, `From T-${problem.number}: The driver reported a problem. Reason: inaccessible. Note: Gate open now, come back today`],
+        ["comment", null, `From T-${problem.number}, completed as a duplicate of this case: The driver reported a problem. Reason: Inaccessible. Note: Gate locked, please come back`],
+        ["comment", null, `From T-${problem.number}: The driver reported a problem. Reason: Inaccessible. Note: Gate open now, come back today`],
       ],
       "the problem's words, and the problem folded into it since",
     )

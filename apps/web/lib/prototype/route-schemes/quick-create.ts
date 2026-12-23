@@ -37,6 +37,7 @@ import { isHolidayPolicy, type HolidayPolicy } from "@waste/domain/planning/occu
 import { isRecurrenceFrequency } from "@waste/domain/planning/recurrence"
 import type { RecurrenceFrequency, WeekRotation } from "@waste/domain/planning/vocabulary"
 import { SERVICE_DAYS, type ServiceDay } from "@waste/domain/days"
+import type { JudgedDay } from "@waste/domain/planning/checks"
 import { isSchemeServiceType } from "./scope"
 import { parseServiceDays } from "./recurrence-values"
 
@@ -222,15 +223,18 @@ export function quickPlannedVehicle<T extends FleetRecord>(
  * with the reason beside the name, judged against the vehicle the form's
  * `plannedVehicleId` names. Without a planned vehicle nothing can be judged,
  * so every driver is offered; a vehicle without a class on record can judge
- * nobody, so every driver says so.
+ * nobody, so every driver says so. With `judged` — the day the API holds
+ * the group's driver to their licence on (`licenceDayOf`, #178) — a licence
+ * run out by then is disabled with the API's own sentence.
  */
 export function quickDriverOptions(
   values: StoredValues,
   drivers: readonly FleetRecord[],
   vehicles: readonly FleetRecord[],
+  judged?: JudgedDay,
 ): DriverEligibility[] {
   const vehicle = quickPlannedVehicle(values, vehicles)
-  return driverOptions(drivers.map(driverProfile), vehicle ? vehicleProfile(vehicle) : null)
+  return driverOptions(drivers.map(driverProfile), vehicle ? vehicleProfile(vehicle) : null, judged)
 }
 
 /**
@@ -243,10 +247,11 @@ export function quickDriverIssue(
   values: StoredValues,
   drivers: readonly FleetRecord[],
   vehicles: readonly FleetRecord[],
+  judged?: JudgedDay,
 ): string | undefined {
   const plannedDriverId = optionalId(values, "plannedDriverId")
   const driver = plannedDriverId ? drivers.find((candidate) => candidate.id === plannedDriverId) : undefined
-  return driverIneligibilityReason(driver, quickPlannedVehicle(values, vehicles))
+  return driverIneligibilityReason(driver, quickPlannedVehicle(values, vehicles), judged)
 }
 
 /**

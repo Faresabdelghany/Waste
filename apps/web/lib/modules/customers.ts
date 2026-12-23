@@ -66,13 +66,13 @@ export const CUSTOMERS = workspaceSpec("customers", {
         // row's status beside its name, so a person sees the refusal coming.
         label: (record) => (record.status !== "Active" ? `${record.name} · ${record.status}` : record.name),
       },
-      label: "Contacts & Companies",
-      title: "Contacts, Companies, and Relationships",
-      description: "People and organizations connected to properties through explicit customer roles.",
-      entityLabel: "Contact or company",
+      label: "Customers",
+      title: "Customers",
+      description: "The people and organisations that receive or finance a service, each a party to the properties it is connected to.",
+      entityLabel: "Customer",
       contextLabel: "Role · properties",
       valueLabel: "Communication",
-      primaryAction: "New contact",
+      primaryAction: "New customer",
       lifecycle: ["Active", "Inactive", "Merged", "Archived"],
       rules: [
         "A contact can relate to multiple properties with different roles.",
@@ -196,22 +196,6 @@ export const CUSTOMERS = workspaceSpec("customers", {
         ),
       ],
     },
-    "site-access": {
-      shown: "more",
-      // The register of plates and cards (M4 of #293): on the API only, so no fixture records; registered, edited and blocked through components/waste/commands/site-visit-surfaces.tsx.
-      label: "Site access",
-      title: "Recycling-centre access",
-      description: "The vehicle plates and access cards a project's recycling centres admit by: a business's under its customer and the agreement its visits are charged to, a household's under its property.",
-      entityLabel: "Access credential",
-      contextLabel: "Kind · holder",
-      valueLabel: "In force",
-      primaryAction: "Register a plate or card",
-      lifecycle: ["In force", "Blocked", "Ended"],
-      rules: [
-        "One credential of a plate or card number is in force at a time.",
-        "A credential is ended or blocked, never deleted.",
-      ],
-    },
     "right-sizing": {
       shown: "more",
       // Right-sizing (M23b of #293): on the API only, so no fixture records; proposals from the drivers' fill estimates, approved or dismissed in their details (components/waste/commands/right-sizing-surfaces.tsx).
@@ -226,6 +210,23 @@ export const CUSTOMERS = workspaceSpec("customers", {
       rules: [
         "A proposal changes nothing: the office approves it into the subscription's change, the price following the product.",
         "A subscription changed since the proposal was made refuses its approve.",
+      ],
+    },
+    sales: {
+      shown: "more",
+      // The sales pipeline (M9 of #293): on the API only, so no fixture records; a Lead and the Quotations offered to it, the two kinds of one module, each recorded, corrected and moved in its details (components/waste/commands/sales-surfaces.tsx).
+      label: "Sales",
+      title: "Leads and Quotations",
+      description: "Prospects the office is working to win and the offers made to them: products at places, priced by the Price Engine, whose acceptance makes the customer, the agreement and its subscriptions without entering them again.",
+      entityLabel: "Lead or quotation",
+      contextLabel: "Source · offer",
+      valueLabel: "Gross total",
+      primaryAction: "New lead",
+      lifecycle: ["Open", "Qualified", "Won", "Lost", "Draft", "Sent", "Accepted", "Declined", "Withdrawn"],
+      rules: [
+        "A lead is won only by the acceptance of one of its quotations; a won lead is the customer it became.",
+        "A sent quotation is frozen: a changed offer is a new quotation. Whether it has expired is read from its validity, never set by hand.",
+        "An acceptance whose line the Price Engine now prices otherwise is refused: withdraw the quotation and quote again.",
       ],
     },
   },

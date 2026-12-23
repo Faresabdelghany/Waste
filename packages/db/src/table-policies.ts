@@ -64,13 +64,13 @@ function parentTableOf(table: PgTable, column: PgColumn): PgTable {
 export const AUDITED: readonly Audited[] = TABLES.flatMap((table) => {
   const declaration = declared(table)
   if (declaration?.audited === undefined) return []
-  const { parent } = declaration.audited
+  const { parent, ignored = [] } = declaration.audited
   return [
     {
       table,
       module: MODULE_OF.get(getTableName(table)),
       ...(parent === undefined ? {} : { parent: { table: parentTableOf(table, parent), column: parent } }),
-      ignored: Object.values(declaration.counters ?? {}),
+      ignored: [...ignored, ...Object.values(declaration.counters ?? {})],
     },
   ]
 })

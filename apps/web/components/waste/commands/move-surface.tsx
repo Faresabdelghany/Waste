@@ -74,7 +74,7 @@ function MoveDialog({ record, onClose }: { record: BusinessRecord; onClose: () =
 
   const customers = (contacts?.records ?? []).filter((candidate) => customerKindOf(candidate) !== undefined && contacts?.serverIds.has(candidate.id))
   const nameOfWebId = (webId: string) => customers.find((candidate) => candidate.id === webId)?.name ?? webId
-  const nameOfServerId = useServerNames(CONTACTS_MODULE, "customer")
+  const nameOfServerId = useServerNames(CONTACTS_MODULE)
   const leaving = movingOutOf(record)
   const typedMove: MoveTyped = { on: day ?? today, outgoing, incoming, payer: payer === INCOMING_PAYS ? "" : payer, agreementNumber }
   const serverIdOf = (webId: string) => contacts?.serverIds.get(webId)

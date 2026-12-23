@@ -1,7 +1,8 @@
 // Master data on the prototype's records (Issue #176, slice 2 of #81): the
-// six catalogue resources — waste fractions, container types, service
+// seven catalogue resources — waste fractions, container types, service
 // frequencies, vehicle types, since M5 of #293 contaminant codes and, since
-// O30 of #290, decommission reasons — as the rows of one module,
+// O30 of #290, decommission reasons and, since M25 of #293, the Grades a
+// sorting facility sells — as the rows of one module,
 // `configure.master`, which Settings › Operations › Master data reads and
 // writes and the fixture pickers point at. The wire shapes are the
 // contracts' (`@waste/contracts/catalogue`, `vehicle-types`,
@@ -29,6 +30,7 @@
 // pane shows at the field before a submit; the adapter reads them again
 // here, so a body reaches the API only when it can be accepted.
 import type { ContainerType, ContainerTypeCreate, ContainerTypePatch, ServiceFrequency, ServiceFrequencyCreate, ServiceFrequencyPatch, WasteFraction } from "@waste/contracts/catalogue"
+import type { CommodityGrade } from "@waste/contracts/commodities"
 import type { ContaminantCode } from "@waste/contracts/pickup-exceptions"
 import type { DecommissionReason } from "@waste/contracts/stock"
 import type { VehicleType, VehicleTypeCreate } from "@waste/contracts/vehicle-types"
@@ -410,10 +412,54 @@ export const decommissionReasonAdapter: ResourceAdapter<DecommissionReason> = {
   update: (client, serverId, body) => patch<DecommissionReason>(client, `/decommission-reasons/${serverId}`, body),
 }
 
-/** Settings → Operations → Master data, and the module the fixture pickers point at: the container types before the vehicle types that name them, the fractions before the contaminant codes that name them, and the decommission reasons (O30 of #290). */
+/**
+ * The Grades a sorting facility sells (M25 of #293): a code and the fraction
+ * it is sorted from, both set once, a name, and a status that retires it from
+ * new bales and contracts. The fraction is named by the web id the store
+ * knows it under, so the fractions load before.
+ */
+export const commodityGradeAdapter: ResourceAdapter<CommodityGrade> = {
+  prefix: MASTER_DATA_KIND_DETAILS["commodity-grade"].prefix,
+  auditTable: "commodity_grade",
+  owns: (record) => masterDataKindOf(record) === "commodity-grade",
+  // The status is a field of the form, not a lifecycle move: retiring a grade is an edit.
+  statuses: undefined,
+  list: (client) => listAll<CommodityGrade>(client, "/commodity-grades"),
+  toRecord: (grade, context) =>
+    recordOf(
+      "commodity-grade",
+      { name: grade.name, key: grade.code, status: grade.status, wasteFractionId: context.resolve.byServerId(grade.wasteFractionId)?.id ?? webIdOf(WASTE_FRACTION_PREFIX, grade.wasteFractionId) },
+      context,
+    ),
+  toCreateBody: (record, context) => {
+    const refused = firstRefusal("commodity-grade", record)
+    if (refused) return refused
+    const fields = fieldsOf("commodity-grade", record)
+    const wasteFractionId = context.resolve.serverIdOf(fields.wasteFractionId ?? "")
+    if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+    return { code: fields.key, name: fields.name, wasteFractionId, status: fields.status ?? "active" }
+  },
+  toPatchBody: (before, after) => {
+    if (rekinded("commodity-grade", after)) return refusal("kind", "A row keeps its kind")
+    const was = fieldsOf("commodity-grade", before)
+    const is = fieldsOf("commodity-grade", after)
+    if (was.key !== is.key) return refusal("key", "The code is set once: a grade that needs another code is another grade")
+    if (was.wasteFractionId !== is.wasteFractionId) return refusal("wasteFractionId", "The fraction is set once: every bale of the grade was counted out of it")
+    const refused = firstRefusal("commodity-grade", after)
+    if (refused) return refused
+    return patchOf(before, after, (record) => {
+      const read = fieldsOf("commodity-grade", record)
+      return { name: read.name || record.name, status: read.status ?? "active" }
+    })
+  },
+  create: (client, body) => create<CommodityGrade>(client, "/commodity-grades", body).then((created) => created.body),
+  update: (client, serverId, body) => patch<CommodityGrade>(client, `/commodity-grades/${serverId}`, body),
+}
+
+/** Settings → Operations → Master data, and the module the fixture pickers point at: the container types before the vehicle types that name them, the fractions before the contaminant codes that name them, the decommission reasons (O30 of #290), and the grades after the fractions they are sorted from (M25 of #293). */
 export const masterDataModule = {
   ...MASTER_DATA_MODULE,
-  resources: [wasteFractionAdapter, containerTypeAdapter, serviceFrequencyAdapter, vehicleTypeAdapter, contaminantCodeAdapter, decommissionReasonAdapter],
+  resources: [wasteFractionAdapter, containerTypeAdapter, serviceFrequencyAdapter, vehicleTypeAdapter, contaminantCodeAdapter, decommissionReasonAdapter, commodityGradeAdapter],
 } satisfies ServerModule
 
 export type { Client }

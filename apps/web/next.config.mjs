@@ -10,6 +10,11 @@
 // running server.
 const EMBED = "p/[^/]+/calendar/embed(?:/[^/]+)?/?"
 
+// MapLibre's tile worker, copied into public/maplibre/<version>/ by
+// scripts/maplibre-worker.mjs (#788). The version is in the path, so a copy is
+// cached for good and an upgrade is a new URL.
+export const MAPLIBRE_WORKER_HEADERS = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+
 export const FRAME_HEADERS = {
   refused: [
     { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
@@ -38,29 +43,19 @@ const nextConfig = {
     // Failed navigations, prefetches and Server Actions stay pending and
     // retry when the connection returns instead of throwing (#51).
     useOffline: true,
+    // No upgrade notice may stop an agent's dev server or build: security
+    // upgrades of Next arrive as pull requests of their own.
+    agentUpgrade: false,
   },
   images: {
     unoptimized: true,
-  },
-  // The MapLibre worker route (app/maplibre/[version]/[asset]) reads its
-  // files through `node_modules/maplibre-gl`, a pnpm symlink. The automatic
-  // trace ships them under `.pnpm` alone, so on Vercel every read missed and
-  // the route answered 404: no worker, no base map. Naming them here puts
-  // them in the trace at the path the route reads; the list is the route's
-  // MAPLIBRE_WORKER_ASSETS, held equal by maplibre-worker-trace.test.ts.
-  outputFileTracingIncludes: {
-    "/maplibre/\\[version\\]/\\[asset\\]": [
-      "./node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs",
-      "./node_modules/maplibre-gl/dist/maplibre-gl-worker-dev.mjs",
-      "./node_modules/maplibre-gl/dist/maplibre-gl-shared.mjs",
-      "./node_modules/maplibre-gl/dist/maplibre-gl-shared-dev.mjs",
-    ],
   },
   async headers() {
     return [
       { source: `/:path((?!${EMBED}$).*)`, headers: FRAME_HEADERS.refused },
       { source: "/p/:slug/calendar/embed", headers: FRAME_HEADERS.embeddable },
       { source: "/p/:slug/calendar/embed/:address", headers: FRAME_HEADERS.embeddable },
+      { source: "/maplibre/:version/:asset", headers: MAPLIBRE_WORKER_HEADERS },
     ]
   },
   async redirects() {

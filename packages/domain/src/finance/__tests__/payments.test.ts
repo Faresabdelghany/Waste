@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { amountMinorOf, bankFileOf, bankLineKey, BANK_FILE_COLUMNS, invoicePayment, matchBankLine, minorDigitsOf, type BankLine, type OpenInvoice } from "../payments"
+import { amountMinorOf, bankFileOf, bankLineKey, BANK_FILE_COLUMNS, invoicePayment, LINE_MOVES_MONEY, matchBankLine, minorDigitsOf, type BankLine, type OpenInvoice } from "../payments"
 
 describe("an invoice's payment reading", () => {
   const reading = (allocatedMinor: number, today: string, { grossMinor = 125_000, creditedMinor = 0 } = {}) =>
@@ -54,17 +54,21 @@ describe("a bank statement's amounts", () => {
 describe("a bank statement file", () => {
   const header = BANK_FILE_COLUMNS.join(";")
 
-  test("is our own CSV: booked_on, amount, currency, reference and text, its incoming lines read and its outgoing ones skipped", () => {
-    const file = bankFileOf([header, "2026-10-12;625,00;DKK;000000260071881;Østerbro Housing", "2026-10-12;-80,00;DKK;;Bank fee", "2026-10-13;1000;DKK;;Betaling INV-26007189"].join("\n"))
+  test("is our own CSV: booked_on, amount, currency, reference and text, its incoming lines read positive and its outgoing ones negative (#429)", () => {
+    const file = bankFileOf([header, "2026-10-12;625,00;DKK;000000260071881;Østerbro Housing", "2026-10-12;-80,00;DKK;RF-7;Refund", "2026-10-13;1000;DKK;;Betaling INV-26007189"].join("\n"))
     assert.deepEqual(file.refusals, [])
-    assert.deepEqual(file.skipped, [{ row: 3, reason: "outgoing" }])
     assert.deepEqual(
       file.lines.map(({ row, bookedOn, amountMinor, currency, reference, text }) => ({ row, bookedOn, amountMinor, currency, reference, text })),
       [
         { row: 2, bookedOn: "2026-10-12", amountMinor: 62_500, currency: "DKK", reference: "000000260071881", text: "Østerbro Housing" },
+        { row: 3, bookedOn: "2026-10-12", amountMinor: -8_000, currency: "DKK", reference: "RF-7", text: "Refund" },
         { row: 4, bookedOn: "2026-10-13", amountMinor: 100_000, currency: "DKK", reference: "", text: "Betaling INV-26007189" },
       ],
     )
+  })
+
+  test("refuses a line of nothing: a line moves money in or out", () => {
+    assert.deepEqual(bankFileOf([header, "2026-10-12;0,00;DKK;;Nothing"].join("\n")).refusals, [{ row: 2, message: LINE_MOVES_MONEY }])
   })
 
   test("refuses a file whose header is not ours, and a line it cannot read, by its row", () => {

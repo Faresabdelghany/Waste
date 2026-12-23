@@ -46,12 +46,12 @@ export const BillableEventLinks = z.object({
   reversesEventId: Id.nullable(),
   /** On a Pickup Exception's charge (#293 M5): the proof that recorded the exception, its evidence. */
   proofId: Id.nullable(),
-  /** On a recycling-centre visit's charge (#393): the Site Visit it charges for. */
-  visitId: Id.nullable(),
   /** On a weight charge (O28 of #290): the Unload whose reviewed weight it charges a share of. */
   unloadId: Id.nullable(),
   /** On a window line's charge (M16b of #293): the Scale Ticket line it charges. */
   scaleTicketLineId: Id.nullable(),
+  /** On a reminder fee (#291 C17): the payment reminder it charges for. */
+  reminderId: Id.nullable().default(null),
 })
 export type BillableEventLinks = z.infer<typeof BillableEventLinks>
 

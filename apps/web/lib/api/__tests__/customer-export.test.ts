@@ -50,8 +50,6 @@ describe("a customer's export, as the API answers it", () => {
         "/payments?customerId",
         "/tickets?customerId",
         `/tickets/${TICKET}/events`,
-        "/access-credentials?customerId",
-        "/site-visits?customerId",
         "/bulky-bookings?customerId",
         "/applications?customerId",
       ],

@@ -16,14 +16,14 @@ export const OPERATE = workspaceSpec("operate", {
       details: "ticket-dialog",
       filters: "tickets",
       // A provider's manager raises a ticket on its own work for the office to
-      // resolve, so the office's fields go: Project and Source are known from the
-      // account; the response SLAs, a parent ticket and the customer/internal
+      // resolve, so the office's fields go: the Project is known from the
+      // account; the response SLAs and the customer/internal
       // split are the office's to manage; Category comes from the Ticket type;
       // and evidence is uploaded rather than referenced.
       providerForm: {
         description:
           "Raise a scoped case on your own work for the office to resolve. Assignment and resolution history remain separate parts of the Ticket.",
-        hides: ["projectId", "responseDueAt", "occurredAt", "parentTicketId", "internalComment", "customerMessage", "source", "category"],
+        hides: ["projectId", "responseDueAt", "occurredAt", "internalComment", "customerMessage", "category"],
         uploads: "attachmentReferences",
       },
       providerPage: "tickets",
@@ -31,14 +31,16 @@ export const OPERATE = workspaceSpec("operate", {
       // was retired so /tickets matches the service provider workspace. Tickets
       // are worked through lifecycle transitions and the ticket details view,
       // so no generic row Edit/Delete. A column shows only where a row carries
-      // its fact, so the fixtures' Type and Team and the API's number, route,
-      // container, kind, assignee, source and time (#147) are seeded side by
-      // side, each mode showing its own. The API's label is its Number, since
+      // its fact, so the fixtures' Type and the API's number, route,
+      // container, kind, assignee and time (#147) are seeded side by
+      // side, each mode showing its own. The team a ticket waits with and
+      // where it was opened are no columns, seeded or offered: no form asks
+      // for either and no details show them. The API's label is its Number, since
       // the title column is already headed Ticket, and its route and container
       // are columns of their own beside the Customer · property the context
       // holds (#253).
       view: {
-        seededFactColumns: ["Number", "Route", "Container", "Type", "Kind", "Priority", "Team", "Assignee", "Opened via", "Occurred"],
+        seededFactColumns: ["Number", "Route", "Container", "Type", "Kind", "Priority", "Assignee", "Occurred"],
         // Form fields that duplicate the title/description cell or hold long free text.
         excludedColumnFacts: new Set([
           "Subject",
@@ -46,6 +48,10 @@ export const OPERATE = workspaceSpec("operate", {
           "Attachments",
           "Attachment references",
           "All linked records and content visibility were checked",
+          "Team",
+          "Assigned team",
+          "Opened via",
+          "Source",
         ]),
         rowActions: false,
       },
@@ -98,7 +104,7 @@ export const OPERATE = workspaceSpec("operate", {
       ],
     },
     // Retained as a data contract for route evidence and existing schemas, but
-    // omitted from office navigation and public routing: the Driver App is /driver.
+    // omitted from office navigation and public routing: the Driver App is the phone's, apps/driver.
     "driver-app": {
       shown: "app",
       label: "Driver App",
@@ -108,7 +114,6 @@ export const OPERATE = workspaceSpec("operate", {
       contextLabel: "Assigned route · vehicle",
       valueLabel: "Sync and evidence",
       primaryAction: "Open driver session",
-      deepLink: "/driver",
       lifecycle: ["Assigned", "Downloaded", "Active", "On break", "Awaiting sync", "Completed"],
       rules: [
         "Drivers see only assigned routes and the minimum customer and access information needed to perform the work.",
@@ -179,22 +184,6 @@ export const OPERATE = workspaceSpec("operate", {
           "5 minutes",
           ["Active", "End route"],
         ),
-      ],
-    },
-    "site-visits": {
-      shown: "more",
-      // Recycling-centre visits (M4 of #293): on the API only, so no fixture records; the ledger with its Likely trades and Void, and the attendant's phone-first /check-in (components/waste/commands/site-visit-surfaces.tsx, components/waste/check-in/).
-      label: "Site visits",
-      title: "Recycling-centre visits",
-      description: "Every arrival at a recycling centre: who it was for, the fractions brought, admitted or turned away, and what the project's Visit Rule charges for it.",
-      entityLabel: "Site visit",
-      contextLabel: "Site · identifier",
-      valueLabel: "Charge",
-      primaryAction: "Check in a visitor",
-      lifecycle: ["Admitted", "Refused", "Voided"],
-      rules: [
-        "A refused visit is still recorded: the ledger says who was turned away.",
-        "A mistake is voided, never deleted: the ledger is the evidence for its charge.",
       ],
     },
     "scale-house": {

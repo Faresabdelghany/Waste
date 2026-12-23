@@ -2,7 +2,7 @@
   "name": "waste",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -28,7 +28,8 @@
   "devDependencies": {
     "@typescript/native": "npm:typescript@^7.0.2",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "16.5.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "supabase": "2.117.0",
     "turbo": "^2.10.13",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

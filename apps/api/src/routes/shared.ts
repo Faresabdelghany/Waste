@@ -34,7 +34,8 @@ export const stamp = (): { updatedAt: SQL } => ({ updatedAt: sql`now()` })
  * Holds a recorded instant to the skew: the body's instant — a ticket's or a
  * movement's `occurredAt`, an unload's, an alert's `detectedAt` — may run
  * ahead of the request's clock `at` by `OCCURRED_AT_SKEW_MS` and no further,
- * refused as a 400 at `path` in the domain's words (`RECORDED_AFTER_IT_HAPPENED`),
+ * refused as a 400 at `path` in the domain's words (`RECORDED_AFTER_IT_HAPPENED`, or
+ * the caller's own: a ticket's `OCCURRED_NOT_AHEAD`, #767),
  * and has no lower bound here, since the office records a complaint made
  * yesterday and the ledger a movement found in last week's paperwork; the
  * forty-eight-hour floor is the driver door's alone (`COMMAND_BACKDATE_MS`,
@@ -42,6 +43,6 @@ export const stamp = (): { updatedAt: SQL } => ({ updatedAt: sql`now()` })
  * and the unload capture read this one check; a batch ingest that answers
  * each reading on its own reads the domain's `aheadOfClock`.
  */
-export function requireNotAhead(instant: Date, at: Date, path = "occurredAt"): void {
-  if (aheadOfClock(instant, at)) throw invalidRequest("body", [{ path, message: RECORDED_AFTER_IT_HAPPENED }])
+export function requireNotAhead(instant: Date, at: Date, path = "occurredAt", message = RECORDED_AFTER_IT_HAPPENED): void {
+  if (aheadOfClock(instant, at)) throw invalidRequest("body", [{ path, message }])
 }

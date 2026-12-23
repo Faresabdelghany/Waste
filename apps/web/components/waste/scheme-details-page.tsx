@@ -50,8 +50,11 @@ import { schemeGroupPlans } from "@/lib/prototype/route-schemes/groups"
 import { schemeHolidayPolicy, schemeProjectId } from "@/lib/prototype/route-schemes/holidays"
 import { holidayListCountry } from "@/lib/prototype/route-schemes/holiday-list-records"
 import {
+  holidayListLabel,
   NO_HOLIDAY_LIST_LABEL,
   resolveProjectCalendar,
+  UNKNOWN_CALENDAR_LABEL,
+  UNKNOWN_CALENDAR_SENTENCE,
   weekendLabel,
   type ProjectCalendar,
 } from "@/lib/prototype/route-schemes/project-calendar"
@@ -68,6 +71,7 @@ import {
   SCHEME_STOP_FILTER_READERS,
   routeDeviationNote,
   schemeGeneratedRoutes,
+  schemeHolidayChips,
   schemePlannedStartTime,
   schemeVersionOf,
   stringValueOf,
@@ -77,7 +81,7 @@ import {
   withRouteWasteFractions,
   withStopServiceDate,
 } from "@/lib/prototype/route-schemes/scheme-tabs"
-import { recurrenceSentence, todayIso } from "@waste/domain/planning/recurrence"
+import { recurrenceSentence } from "@waste/domain/planning/recurrence"
 import { formatShortDay, SERVICE_DAY_SHORT_LABELS } from "@waste/domain/days"
 import { stringValue } from "@/lib/prototype/route-schemes/validation"
 import { recordCountLabel } from "@/lib/table-copy"
@@ -112,7 +116,7 @@ import { SchemeArchiveDialog, SchemePlanAheadWindowDialog, SchemeSuccessorDialog
 import { dayIn } from "@/lib/format/clock"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
-import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, schemeOwnerOf, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeSeasonsCard } from "@/components/waste/scheme-seasons"
@@ -129,6 +133,7 @@ import {
 import { readableKey } from "@/lib/data/record-key"
 import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
+import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
@@ -212,17 +217,19 @@ export function SchemeDetailsPage({
     COLLECTION_CALENDARS_MODULE.workspaceId,
     COLLECTION_CALENDARS_MODULE.moduleId,
   ).records
-  const projects = useModuleRecords("configure", "organization").records
-  // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255).
-  const schemeProject = projects.find((project) => project.id === stringValueOf(record, "projectId"))
-  const generation = useSchemeGenerationRuns(record, schemeProject === undefined ? undefined : stringValueOf(schemeProject, "timezone"))
+  // The organisation's projects, and for a role that views none `/me`'s, each carrying its weekend and its list's days (#777).
+  const projects = useCalendarProjects()
+  // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255), which a role without the organisation reads off `/me` (#721).
+  const schemeTimezone = useProjectTimezone(stringValueOf(record, "projectId"))
+  const generation = useSchemeGenerationRuns(record, schemeTimezone)
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId).records
   const allocations = useModuleRecords("fleet", "vehicle-planning").records
   const containers = useModuleRecords("resources", "containers").records
   const vehicles = useModuleRecords("fleet", "vehicles").records
   const drivers = useModuleRecords("fleet", "drivers").records
 
-  const today = todayIso()
+  // The scheme's day is its project's (`dayIn`), never the browser's, which runs ahead of or behind it.
+  const today = dayIn(new Date(), schemeTimezone)
   const values = record.submittedValues ?? {}
   const isDraft = record.status === "Draft"
 
@@ -266,7 +273,7 @@ export function SchemeDetailsPage({
     schemeCanGenerateRoutes(record, today) && blockingIssues.length === 0
   const planAheadOn = isPlanAheadEnabled(record)
   // The day an archive or a new version is judged from: the project's, as the API judges it.
-  const projectToday = dayIn(new Date(), schemeProject === undefined ? undefined : stringValueOf(schemeProject, "timezone"))
+  const projectToday = dayIn(new Date(), schemeTimezone)
   const storedScheme = schemes.find((candidate) => candidate.id === record.id) ?? record
 
   // The scheme's generated routes, ordered by the date they operate on (D17).
@@ -448,6 +455,7 @@ export function SchemeDetailsPage({
             holidayPolicy={holidayPolicy}
             planAheadOn={planAheadOn}
             storedRecord={schemes.find((candidate) => candidate.id === record.id) ?? record}
+            version={schemeVersionOf(record, schemes)}
             blockingIssues={blockingIssues}
             draftPendingResave={draftPendingResave}
             onEdit={onEdit}
@@ -477,7 +485,7 @@ export function SchemeDetailsPage({
         </TabsContent>
       </Tabs>
       {generateOpen && (
-        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} />
+        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} timezone={schemeTimezone} />
       )}
     </div>
   )
@@ -494,6 +502,7 @@ function SchemeDetailsTab({
   holidayPolicy,
   planAheadOn,
   storedRecord,
+  version,
   blockingIssues,
   draftPendingResave,
   onEdit,
@@ -510,6 +519,8 @@ function SchemeDetailsTab({
   planAheadOn: boolean
   /** The record as the store holds it, which a write starts from: the display record carries render-time readings. */
   storedRecord: BusinessRecord
+  /** Its place among the versions of its name (`schemeVersionOf`). */
+  version: string
   blockingIssues: readonly string[]
   draftPendingResave: boolean
   onEdit?: () => void
@@ -628,7 +639,7 @@ function SchemeDetailsTab({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <DetailCard title="Scheme & scope">
           <StatRow label="Scheme" value={record.name} />
-          <StatRow label="Version" value={schemeVersionOf(record)} />
+          <StatRow label="Version" value={version} />
           {facts.Project && <StatRow label="Project" value={facts.Project} />}
           <StatRow label="Planning area" value={areaName ?? "—"} />
           <StatRow
@@ -642,7 +653,7 @@ function SchemeDetailsTab({
                 : facts.Effective ?? "—"
             }
           />
-          <StatRow label="Owner" value={record.owner} />
+          {schemeOwnerOf(record) !== null && <StatRow label="Owner" value={schemeOwnerOf(record)} />}
           <StatRow label="Plan Ahead" value={planAheadOn ? (facts["Plan ahead window"] ? `On · ${facts["Plan ahead window"]} ahead` : "On") : "Off"} />
           {/* How an edit of the running scheme applies (issue #38), read the way the edit-save planner reads it. */}
           <StatRow
@@ -654,11 +665,11 @@ function SchemeDetailsTab({
         <DetailCard title="Holidays">
           <StatRow
             label="Holiday list"
-            value={projectCalendar.list?.name ?? NO_HOLIDAY_LIST_LABEL}
+            value={holidayListLabel(projectCalendar)}
           />
-          <StatRow label="Weekend" value={weekendLabel(projectCalendar.weekend)} />
+          <StatRow label="Weekend" value={projectCalendar.known ? weekendLabel(projectCalendar.weekend) : UNKNOWN_CALENDAR_LABEL} />
           <StatRow label="Policy" value={HOLIDAY_POLICY_LABELS[holidayPolicy]} />
-          <StatRow label="Dates" value={String(projectCalendar.list?.dates.size ?? 0)} />
+          <StatRow label="Dates" value={projectCalendar.known ? String(projectCalendar.list?.dates.size ?? 0) : UNKNOWN_CALENDAR_LABEL} />
         </DetailCard>
 
         <DetailCard title="Recurrence">
@@ -1222,6 +1233,16 @@ function SchemeHolidaysTab({
     </Button>
   )
   const source = calendar.list
+  if (!calendar.known) {
+    return (
+      <div className="flex h-full min-h-64 items-center justify-center p-8">
+        <div className="max-w-sm text-center">
+          <CalendarBlank className="mx-auto h-6 w-6 text-muted-foreground" />
+          <p className="mt-2 text-sm font-medium text-warning-foreground">{UNKNOWN_CALENDAR_SENTENCE}</p>
+        </div>
+      </div>
+    )
+  }
   if (!source) {
     return (
       <div className="flex h-full min-h-64 items-center justify-center p-8">
@@ -1239,9 +1260,7 @@ function SchemeHolidaysTab({
     )
   }
 
-  const dates = [...source.dates.entries()]
-  const upcoming = dates.filter(([date]) => date >= today)
-  const past = dates.filter(([date]) => date < today)
+  const { upcoming, past } = schemeHolidayChips(source.dates, today)
 
   return (
     <div className="space-y-4 p-4">
@@ -1269,26 +1288,26 @@ function SchemeHolidaysTab({
         <div className="mt-3 space-y-3">
           {upcoming.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {upcoming.map(([date, name]) => (
+              {upcoming.map(({ date, label }) => (
                 <Badge
                   key={date}
                   variant="outline"
                   className="rounded-full px-2 py-0.5 text-[11px] font-normal"
                 >
-                  {formatShortDay(date)} · {name}
+                  {label}
                 </Badge>
               ))}
             </div>
           )}
           {past.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {past.map(([date, name]) => (
+              {past.map(({ date, label }) => (
                 <Badge
                   key={date}
                   variant="outline"
                   className="rounded-full px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
                 >
-                  {formatShortDay(date)} · {name}
+                  {label}
                 </Badge>
               ))}
             </div>

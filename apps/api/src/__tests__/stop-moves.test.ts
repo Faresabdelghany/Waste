@@ -20,7 +20,7 @@ import { customer } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { ticketBooking } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
-import { ANOTHER_ROUTE, emptiedThereAlready, mergedInto, movedTo, NOT_A_ROUTE_OF_THE_PROJECT, notOpenStopsOf, splitLeavesNone } from "@waste/domain/execution/stop-moves"
+import { ANOTHER_ROUTE, dayIsOverFor, emptiedThereAlready, mergedInto, movedTo, NOT_A_ROUTE_OF_THE_PROJECT, notOpenStopsOf, splitLeavesNone } from "@waste/domain/execution/stop-moves"
 import { activeAnd, doesNotChange } from "@waste/domain/execution/transitions"
 import { and, asc, eq, inArray } from "drizzle-orm"
 
@@ -181,6 +181,19 @@ describe("moving stops, splitting and merging routes", { skip: database.skip || 
       const to = await route({ status: "ready", plannedDriverId: fleet.drivers.mads.id, plannedVehicleId: fleet.vehicles.wh24.id, pickups: [] })
       await moved(from.id, { pickupIds: [from.pickupIds[0]], toRouteId: to.id })
       assert.deepEqual(stopsOf(await read(to.id)), [[ex.containers.bin1.id, "planned", null, "office", 1]])
+    })
+
+    test("refuses a route whose day is over on the project's clock (409), writing nothing, and takes stops off such a route onto one of today", async () => {
+      const from = await route()
+      const past = await route({ operatingDate: "2026-10-02", pickups: [] })
+      assert.equal((await refused(await move(from.id, { pickupIds: [from.pickupIds[0]], toRouteId: past.id }), 409)).detail, dayIsOverFor(past.label, "2026-10-02"))
+      assert.deepEqual(stopsOf(await read(past.id)), [])
+      assert.deepEqual(await eventsAbout(from.pickupIds), [])
+      // The day that is over is the route the stops would join: a stop left on such a route still goes onto today's.
+      const left = await route({ operatingDate: "2026-10-02", pickups: [{ containerId: ex.containers.bin1.id, propertyId: ex.properties.parkvej.id }] })
+      const today = await empty()
+      await moved(left.id, { pickupIds: [left.pickupIds[0]], toRouteId: today.id })
+      assert.deepEqual(stopsOf(await read(today.id)), [[ex.containers.bin1.id, "planned", null, "office", 1]])
     })
 
     test("refuses, in order: a route not here (404), one that has started (409), the route itself or one of another project (400 at toRouteId), an id that is not an open stop (400 at pickupIds), a route to go to that has started (409), and an emptying the other route has already (409) — writing nothing", async () => {

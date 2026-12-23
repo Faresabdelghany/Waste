@@ -5,15 +5,19 @@
 // creditor number an invoice document prints, and its postal address (#291
 // C5), the seller's address a Danish invoice must print — and each project's payment
 // terms and reference scheme, and whether its hires and jobs are held for
-// review before a run invoices them (M14 of #293). Both are rows of `configure.organization`
+// review before a run invoices them (M14 of #293), and since #291 C17 each
+// project's payment reminders (payment-reminders-section.tsx), read and saved
+// through the client at `/projects/:id/dunning-policy`. The first two are rows of `configure.organization`
 // (lib/api/records/organisation.ts), written through the store; what is typed
 // is judged by the domain's shapes (lib/data/finance-settings.ts) before the
 // API is asked. A customer's own terms are its form's, under Customers.
 
 import { useState } from "react"
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
+import { PaymentRemindersSection } from "@/components/settings/payment-reminders-section"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -46,7 +50,9 @@ const typedOf = (record: BusinessRecord, key: string): string => {
 export function FinanceSettingsOnApi() {
   const organisation = useModuleRecords("configure", "organization")
   const company = organisation.records.find(isCompanyRecord) ?? null
-  const projects = organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name))
+  // One row of terms per project, the sidebar switcher's alone once it has chosen one (insight-4); the company's own details stay.
+  const narrowing = useProjectNarrowing()
+  const projects = narrowing.narrow(organisation.records.filter((record) => !isSoftDeleted(record) && record.id.startsWith("project-")).sort((a, b) => a.name.localeCompare(b.name)))
   const [editing, setEditing] = useState<BusinessRecord | null>(null)
 
   const emptyMessage = moduleReadSentence(organisation, "projects") ?? "No projects yet."
@@ -58,7 +64,7 @@ export function FinanceSettingsOnApi() {
     >
       {/* Keyed by what was read: a re-read the store answers starts the form from it. */}
       {company !== null && organisation.ready && <CompanyIdentity key={[...COMPANY_IDENTITY_FIELDS.map((field) => typedOf(company, field.key)), typedOf(company, "postalAddress")].join("|")} company={company} />}
-      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)}>
+      <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)} scope={narrowing.label}>
         <div className="overflow-x-auto">
           <Table className="min-w-[640px]">
             <TableHeader>
@@ -92,6 +98,7 @@ export function FinanceSettingsOnApi() {
           </Table>
         </div>
       </RecordsSection>
+      <PaymentRemindersSection />
       {editing !== null && <ProjectTermsDialog project={editing} hasCreditor={hasCreditor} onClose={() => setEditing(null)} />}
     </AssetPanelShell>
   )

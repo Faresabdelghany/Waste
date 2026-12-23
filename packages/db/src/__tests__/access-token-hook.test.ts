@@ -18,7 +18,9 @@ import { eq, sql } from "drizzle-orm"
 import { createDb, type Database } from "../client"
 import { migrateDatabase } from "../migrate"
 import { role, userAccount } from "../schema/access"
+import { customer } from "../schema/customers"
 import { company } from "../schema/organisation"
+import { portalAccount } from "../schema/portal"
 import { databaseUnderTest, withUser } from "./database"
 import { refusedWith, rolledBack } from "./specimen"
 
@@ -44,7 +46,21 @@ const accounts = {
   invitedTwice: { id: "018f7c2e-c000-7000-8000-000000000014", email: "invited.by.both@hook-test.example" },
   /** The other company's invitation of the same address. */
   invitedTwiceElsewhere: { id: "018f7c2e-c000-7000-8000-000000000015", email: "invited.by.both@hook-test.example" },
+  /** An API Client (M8 of #293): an open account in the invitation's shape, whose address a Login carries. */
+  apiClient: { id: "018f7c2e-c000-7000-8000-000000000016", email: "gate.system@hook-test.example" },
 }
+/** A Customer of each company, whom the Portal Accounts below sign in as (#382). */
+const customerId = "018f7c2e-c000-7000-8000-000000000021"
+const otherCustomerId = "018f7c2e-c000-7000-8000-000000000022"
+/** Portal Accounts (#382): the portal's invitations, bound by the same hook to a Customer instead of a User Account. */
+const portalAccounts = {
+  invited: { id: "018f7c2e-c000-7000-8000-000000000031", email: "invited.resident@hook-test.example" },
+  deactivated: { id: "018f7c2e-c000-7000-8000-000000000032", email: "former.resident@hook-test.example" },
+  /** The other company's portal invitation of an address the first company invited into the office. */
+  officeElsewhere: { id: "018f7c2e-c000-7000-8000-000000000033", email: "office.and.portal@hook-test.example" },
+}
+/** The first company's office invitation of that same address. */
+const officeAndPortal = { id: "018f7c2e-c000-7000-8000-000000000017", email: "office.and.portal@hook-test.example" }
 /** The auth users, one per person and one nobody invited into a company. */
 const authUsers = {
   invited: "018f7c2e-c000-7000-8000-0000000000a1",
@@ -52,6 +68,22 @@ const authUsers = {
   neverBound: "018f7c2e-c000-7000-8000-0000000000a3",
   unknown: "018f7c2e-c000-7000-8000-0000000000a4",
   invitedTwice: "018f7c2e-c000-7000-8000-0000000000a5",
+  apiClient: "018f7c2e-c000-7000-8000-0000000000a6",
+  resident: "018f7c2e-c000-7000-8000-0000000000a7",
+  formerResident: "018f7c2e-c000-7000-8000-0000000000a8",
+  officeAndPortal: "018f7c2e-c000-7000-8000-0000000000a9",
+}
+/** Each auth user's address, as Auth holds it. */
+const addressOf: Record<keyof typeof authUsers, string> = {
+  invited: accounts.invited.email,
+  deactivated: accounts.deactivated.email,
+  neverBound: accounts.neverBound.email,
+  unknown: "nobody.invited@example.com",
+  invitedTwice: accounts.invitedTwice.email,
+  apiClient: accounts.apiClient.email,
+  resident: portalAccounts.invited.email,
+  formerResident: portalAccounts.deactivated.email,
+  officeAndPortal: officeAndPortal.email,
 }
 
 type Event = { user_id: string; claims: Record<string, unknown>; authentication_method: string }
@@ -87,10 +119,15 @@ describe("the access token hook against the database", { skip: database.skip }, 
     return row.authUserId
   }
 
+  const portalBoundTo = async (accountId: string): Promise<string | null> => {
+    const [row] = await owner.db.select({ authUserId: portalAccount.authUserId }).from(portalAccount).where(eq(portalAccount.id, accountId))
+    return row.authUserId
+  }
+
   /** Removes what this file committed, children before parents. */
   const cleanUp = async (): Promise<void> => {
     await owner.sql.begin(async (tx) => {
-      for (const table of ["service_provider_access", "project_access", "role_grant", "user_account", "role", "service_provider", "project", "company"]) {
+      for (const table of ["service_provider_access", "project_access", "role_grant", "portal_account", "user_account", "customer", "role", "service_provider", "project", "company"]) {
         await tx.unsafe(`delete from wms.${table} where company_id in ($1, $2)`, [companyId, otherCompanyId])
       }
       await tx`delete from auth.users where id in ${tx(Object.values(authUsers))}`
@@ -119,10 +156,21 @@ describe("the access token hook against the database", { skip: database.skip }, 
       { id: accounts.neverBound.id, companyId, email: accounts.neverBound.email, fullName: "Left Before Signing In", roleId, deactivatedAt: new Date("2026-09-02T09:00:00Z") },
       { id: accounts.invitedTwice.id, companyId, email: accounts.invitedTwice.email, fullName: "Invited By Both", roleId },
       { id: accounts.invitedTwiceElsewhere.id, companyId: otherCompanyId, email: accounts.invitedTwiceElsewhere.email, fullName: "Invited By Both", roleId: otherRoleId },
+      { id: accounts.apiClient.id, companyId, email: accounts.apiClient.email, fullName: "Gate system", roleId, kind: "api-client" },
+    ])
+    await owner.db.insert(userAccount).values({ id: officeAndPortal.id, companyId, email: officeAndPortal.email, fullName: "Office And Portal", roleId })
+    await owner.db.insert(customer).values([
+      { id: customerId, companyId, kind: "person", name: "Ida Resident", status: "active" },
+      { id: otherCustomerId, companyId: otherCompanyId, kind: "person", name: "Other Resident", status: "active" },
+    ])
+    await owner.db.insert(portalAccount).values([
+      { id: portalAccounts.invited.id, companyId, customerId, email: portalAccounts.invited.email },
+      { id: portalAccounts.deactivated.id, companyId, customerId, email: portalAccounts.deactivated.email, authUserId: authUsers.formerResident, deactivatedAt: new Date("2026-09-01T09:00:00Z") },
+      { id: portalAccounts.officeElsewhere.id, companyId: otherCompanyId, customerId: otherCustomerId, email: portalAccounts.officeElsewhere.email },
     ])
     // The auth users, as Auth's invitation would have created them: the columns a row needs and nothing Auth fills in later.
     for (const [name, id] of Object.entries(authUsers)) {
-      const email = name === "unknown" ? "nobody.invited@example.com" : accounts[name as keyof typeof accounts].email
+      const email = addressOf[name as keyof typeof authUsers]
       await owner.sql`
         insert into auth.users (instance_id, id, aud, role, email, encrypted_password, created_at, updated_at)
         values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated', ${email}, '', now(), now())`
@@ -208,6 +256,26 @@ describe("the access token hook against the database", { skip: database.skip }, 
     assert.equal(await boundTo(accounts.invitedTwiceElsewhere.id), null)
   })
 
+  test("an API Client's account is bound to no Login, even one carrying its address, and the event comes back unchanged (M8 of #293)", async () => {
+    const input = event(authUsers.apiClient, accounts.apiClient.email, { provider: "email" })
+    assert.deepEqual(await hook(input), input)
+    assert.equal(await boundTo(accounts.apiClient.id), null)
+  })
+
+  test("an API Client's account holds no Login, no provider, not every project and not the primary administrator; a person's may (M8 of #293)", async () => {
+    for (const change of [{ authUserId: authUsers.unknown }, { allProjects: true }, { primaryAdministrator: true }]) {
+      await assert.rejects(
+        rolledBack(owner.db, (tx) => tx.update(userAccount).set(change).where(eq(userAccount.id, accounts.apiClient.id))),
+        refusedWith("23514", /user_account_api_client_shape/),
+        JSON.stringify(change),
+      )
+    }
+    await assert.rejects(
+      rolledBack(owner.db, (tx) => tx.update(userAccount).set({ kind: "robot" as never }).where(eq(userAccount.id, accounts.apiClient.id))),
+      refusedWith("23514", /user_account_kind_one_of/),
+    )
+  })
+
   test("the first-sign-in lookup by e-mail has a plain index over the address across the whole database (#75)", async () => {
     // The proof is the definition: a btree whose first key column is `email`,
     // which `unique (company_id, email)` does not lead with, so the hook's
@@ -223,6 +291,62 @@ describe("the access token hook against the database", { skip: database.skip }, 
     const [index] = await owner.sql<{ definition: string }[]>`
       select indexdef as definition from pg_indexes where schemaname = 'wms' and tablename = 'user_account' and indexname = 'user_account_email_idx'`
     assert.equal(index?.definition, "CREATE INDEX user_account_email_idx ON wms.user_account USING btree (email)")
+  })
+
+  // The portal's half (#382): a Portal Account binds a Login to a Customer.
+  test("a Portal Account's first sign-in binds it by its e-mail and names its company and its Customer; a later token resolves it by id", async () => {
+    const input = event(authUsers.resident, "Invited.Resident@Hook-Test.Example", { provider: "email", providers: ["email"] })
+    assert.deepEqual(await hook(input), {
+      ...input,
+      claims: { ...input.claims, app_metadata: { provider: "email", providers: ["email"], company_id: companyId, customer_id: customerId } },
+    })
+    assert.equal(await portalBoundTo(portalAccounts.invited.id), authUsers.resident)
+    const refresh = { ...event(authUsers.resident, "changed.address@example.com"), authentication_method: "token_refresh" }
+    assert.deepEqual(await hook(refresh), { ...refresh, claims: { ...refresh.claims, app_metadata: { company_id: companyId, customer_id: customerId } } })
+  })
+
+  test("a deactivated Portal Account is refused as a deactivated User Account is", async () => {
+    assert.deepEqual(await hook(event(authUsers.formerResident, portalAccounts.deactivated.email)), {
+      error: { http_code: 403, message: "This account is deactivated" },
+    })
+  })
+
+  test("an office token never carries customer_id, whatever Auth's stored metadata holds: the claim is the hook's alone", async () => {
+    // `invited` was bound by the first office test above.
+    const input = event(authUsers.invited, accounts.invited.email, { provider: "email", customer_id: customerId })
+    assert.deepEqual(await hook(input), { ...input, claims: { ...input.claims, app_metadata: { provider: "email", company_id: companyId } } })
+  })
+
+  test("an address invited into one company's office and another's portal is bound to neither; once the portal invitation is withdrawn, the office's is bound", async () => {
+    const input = event(authUsers.officeAndPortal, officeAndPortal.email, { provider: "email" })
+    assert.deepEqual(await hook(input), input)
+    assert.equal(await boundTo(officeAndPortal.id), null)
+    assert.equal(await portalBoundTo(portalAccounts.officeElsewhere.id), null)
+    await owner.db.update(portalAccount).set({ deactivatedAt: new Date("2026-09-03T09:00:00Z") }).where(eq(portalAccount.id, portalAccounts.officeElsewhere.id))
+    assert.deepEqual(await hook(input), { ...input, claims: { ...input.claims, app_metadata: { provider: "email", company_id: companyId } } })
+    assert.equal(await boundTo(officeAndPortal.id), authUsers.officeAndPortal)
+    assert.equal(await portalBoundTo(portalAccounts.officeElsewhere.id), null)
+  })
+
+  test("a Login is one kind: a row of either table naming a Login the other holds is refused (23505 login_is_one_kind), whoever writes it", () =>
+    rolledBack(owner.db, async (tx) => {
+      // The resident's Login is a Portal Account's (bound above), the colleague's a User Account's.
+      await assert.rejects(
+        tx.transaction((savepoint) => savepoint.update(userAccount).set({ authUserId: authUsers.resident }).where(eq(userAccount.id, accounts.invitedTwice.id))),
+        refusedWith("23505", /a Login is one kind, never also a User Account/),
+      )
+      await assert.rejects(
+        tx.transaction((savepoint) =>
+          savepoint.insert(portalAccount).values({ id: "018f7c2e-c000-7000-8000-000000000034", companyId, customerId, email: "another.address@hook-test.example", authUserId: authUsers.invited }),
+        ),
+        refusedWith("23505", /a Login is one kind, never also a Portal Account/),
+      )
+    }))
+
+  test("the portal's first-sign-in lookup by e-mail has a plain index over the address across the whole database", async () => {
+    const [index] = await owner.sql<{ definition: string }[]>`
+      select indexdef as definition from pg_indexes where schemaname = 'wms' and tablename = 'portal_account' and indexname = 'portal_account_email_idx'`
+    assert.equal(index?.definition, "CREATE INDEX portal_account_email_idx ON wms.portal_account USING btree (email)")
   })
 
   test("anon, authenticated and service_role cannot execute it (42501)", () =>

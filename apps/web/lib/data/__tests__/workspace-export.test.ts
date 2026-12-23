@@ -80,6 +80,9 @@ describe("shownColumns", () => {
     const shown = table({ view: "provider-users", rich: false })
     assert.deepEqual(headers(shown), ["Full name", "Email", "Phone number", "Role", "Status", "Updated"])
     assert.deepEqual(cells(shown, user), ["Lars Mikkelsen", "lars@nordren.example", "—", "Manager", "Planned", "2 min ago"])
+
+    const onThePilot = record({ name: "Lars Mikkelsen", facts: { Email: "lars@nordren.example", Roles: "Service Provider Manager" } })
+    assert.deepEqual(cells(shown, onThePilot).slice(0, 4), ["Lars Mikkelsen", "lars@nordren.example", "—", "Service Provider Manager"], "the Pilot's user adapter names the role under Roles")
   })
 
   test("the calendars: the project scope as the context, and the derived validity in place of the value", () => {

@@ -158,6 +158,29 @@ export type ContainerServicePlacementCreate = z.infer<typeof ContainerServicePla
 export const ContainerServicePlacementPatch = placementBodies.patch
 export type ContainerServicePlacementPatch = z.infer<typeof ContainerServicePlacementPatch>
 
+/**
+ * A move to another subscription where the container stands (#771): the
+ * placement it serves ends on `on` and the same container's placement under
+ * `subscriptionId` begins there, at the same property or shared point, with
+ * no stock movement, since nothing moved. The body of one container's move
+ * (`POST /containers/:id/subscription-move`) and of a bulk move of every
+ * container serving a subscription or an agreement on the day before
+ * (`POST /subscriptions/:id/move-containers`, `POST /agreements/:id/move-containers`).
+ */
+export const SubscriptionMove = z.strictObject({
+  /** The subscription the container serves from `on`. */
+  subscriptionId: Id,
+  /** The first day under the new subscription: the first day out of the placement it ends. */
+  on: IsoDate,
+})
+export type SubscriptionMove = z.infer<typeof SubscriptionMove>
+
+/** What a bulk move answers: each container's placement under the new subscription, in the containers' id order. */
+export const SubscriptionMoved = z.object({
+  placements: z.array(ContainerServicePlacement),
+})
+export type SubscriptionMoved = z.infer<typeof SubscriptionMoved>
+
 /** The unrecorded — no movement, a null state — are not askable for; that is a later read. */
 export const ContainerListQuery = ProjectScopedListQuery.extend({
   containerTypeId: Id.optional(),

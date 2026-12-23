@@ -7,8 +7,12 @@
 //
 // The list lives here, not in the web and not in the database: `role_grant`
 // stores `module_key` as text and the contracts' `z.enum(MODULE_KEYS)` is what
-// checks it at the API boundary (Issue #70), so adding a module is a code
-// change and never a migration. The web's module manifest (apps/web/lib/modules)
+// checks it at the API boundary (Issue #70), so adding a module changes no
+// constraint. It does need a migration for the companies already made: their
+// system roles hold only the grants they were seeded with, so a module a
+// charter (system-roles.ts) names reaches them through
+// `systemRoleGrantsOf` (packages/db/src/sql/system-role-grants.ts), as
+// migration 0126 did. The web's module manifest (apps/web/lib/modules)
 // specifies each of these keys exactly once, by its workspace: a key added here
 // is a compile error there until the web places it, and one the web places
 // that is not named here is one too.
@@ -21,8 +25,6 @@ export const MODULE_KEYS = [
   "operate.bulky-bookings",
   "operate.exceptions",
   "operate.driver-app",
-  // The recycling centres' visit ledger and the attendant's check-in (M4 of #293).
-  "operate.site-visits",
   // The scale house's window: the tare register and the tickets weighed at our own sites (M16a of #293).
   "operate.scale-house",
   // An inspector's visits to containers and properties, with findings and photos (M23 of #293).
@@ -50,10 +52,10 @@ export const MODULE_KEYS = [
   // A customer's Applications and the office's Decisions on them (M7 of #293).
   "customers.applications",
   "customers.citizen-portal",
-  // The register of plates and cards a recycling centre admits by (M4 of #293).
-  "customers.site-access",
   // Right-sizing proposals (M23 of #293): a subscription's container a size down or up from its fill estimates, approved by the office into a subscription change.
   "customers.right-sizing",
+  // The sales pipeline (M9 of #293): Leads, their activities, and the Quotations whose acceptance makes a Customer, an Agreement and Subscriptions.
+  "customers.sales",
   // Assets & Inventory
   "resources.containers",
   "resources.inventory",
@@ -62,6 +64,8 @@ export const MODULE_KEYS = [
   "resources.drop-off-points",
   // The fill-level Sensors, their pairings with containers and the readings they send (O26 of #290).
   "resources.sensors",
+  // Bales pressed at a sorting facility and the commodity stock they add up to (M25 of #293).
+  "resources.bales",
   // Service providers
   "service-providers.service-providers",
   "service-providers.service-areas",
@@ -77,6 +81,8 @@ export const MODULE_KEYS = [
   "commercial.invoices",
   // The payments an invoice is paid by (#291 C6): registered, imported from a bank file and matched.
   "commercial.payments",
+  // A commodity Grade sold to a buyer over a period at a price per tonne (M25 of #293).
+  "commercial.sales-contracts",
   // Dashboard
   "improve.intelligence",
   "improve.autopilot",

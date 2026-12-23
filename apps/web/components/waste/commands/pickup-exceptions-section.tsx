@@ -29,8 +29,8 @@ export function PickupExceptionsSection({ record, module, place }: { record: Bus
   const grants = useGrants()
   const readable = historyReadable(grants, place)
   const history = useRowHistory(module.workspaceId, module.moduleId, record, readable ? "read" : "not-granted", readable ? READS[place] : NO_HISTORY)
-  const productName = useServerNames(PRODUCTS_MODULE, "product")
-  const codeName = useServerNames(MASTER_DATA_MODULE, "contaminant-code")
+  const productName = useServerNames(PRODUCTS_MODULE)
+  const codeName = useServerNames(MASTER_DATA_MODULE)
   const stops = useServerModuleState(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId)
   const stopOf = (serverId: string) => [...(stops?.serverIds ?? [])].find(([, id]) => id === serverId)?.[0] ?? null
   const read = history.rows?.[0] ?? null

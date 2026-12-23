@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Shipping code sees ECMAScript and what a browser and a phone both have
+    // (fetch, AbortController, Intl, the Geolocation shapes; IndexedDB for the
+    // web's two stores): no Node.
+    "lib": ["esnext", "dom"],
+    "types": [],
+    "target": "es2022",
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"],
+  // src/testing is what the tests of this package and of the native app drive the controller with: a scripted door, hand-moved timers.
+  "exclude": ["src/**/__tests__/**", "src/testing/**"]
+}

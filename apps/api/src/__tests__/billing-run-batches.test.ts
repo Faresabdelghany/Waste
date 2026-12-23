@@ -38,8 +38,8 @@ describe("the billing run endpoints", { skip: database.skip || owner.skip }, () 
 
   describe("a batch of payers at a time (#329)", () => {
     /** A run driven directly over one day, its batches as small as a test wants, through the opener it is handed. */
-    const direct = (day: string, { transact, batchMax, staleAfterMs, periodTo = day }: { transact?: Transact; batchMax?: number; staleAfterMs?: number; periodTo?: string } = {}) =>
-      runBilling(transact ?? ((work) => withCompany(pool.db, a.companyId, work)), { companyId: a.companyId, projectId: copenhagen, periodFrom: day, periodTo, note: null, requestedBy: a.users.olivia.id, newId, now: () => NOON, batchMax, staleAfterMs })
+    const direct = (day: string, { transact, batchMax, staleAfterMs, periodTo = day, now = () => NOON }: { transact?: Transact; batchMax?: number; staleAfterMs?: number; periodTo?: string; now?: () => Date } = {}) =>
+      runBilling(transact ?? ((work) => withCompany(pool.db, a.companyId, work)), { companyId: a.companyId, projectId: copenhagen, periodFrom: day, periodTo, note: null, requestedBy: a.users.olivia.id, newId, now, batchMax, staleAfterMs })
     /** An opener that dies at its `n`th transaction, before it opens: the process killed between two batches, which writes nothing more, not even a failed status. */
     const killedAt = (n: number): Transact => {
       let calls = 0
@@ -101,6 +101,29 @@ describe("the billing run endpoints", { skip: database.skip || owner.skip }, () 
       const customers = (await Promise.all(resumed.invoiceIds.map((id) => readInvoice(id)))).map((document) => document.customerId).sort()
       assert.deepEqual(customers, [fx.customers.anna.id, fx.customers.housing.id].sort(), "one invoice per payer, never a second")
       assert.deepEqual((await direct(day)).run.invoiceCount, 0, "a later run over the period finds nothing left")
+    })
+
+    test("stamps a run's creation and its completion on the caller's clock, the completion read at the finish and never before the creation (#722)", async () => {
+      const day = "2027-02-03"
+      await entered(manual({ serviceDate: day }))
+      await entered(manual({ serviceDate: day, agreementId: fx.agreements.anna.id }))
+      let ticks = 0
+      const ticking = () => new Date(NOON.getTime() + 1_000 * ticks++)
+      const done = await direct(day, { batchMax: 1, now: ticking })
+      const row = await runRow(done.run.id)
+      assert.equal(row.createdAt.toISOString(), NOON.toISOString(), "created at the clock's first reading, not the database's")
+      assert.ok(row.completedAt !== null && row.completedAt.getTime() > row.createdAt.getTime(), `completed ${row.completedAt?.toISOString()} after created ${row.createdAt.toISOString()}`)
+      assert.equal(done.run.completedAt?.toISOString(), row.completedAt.toISOString())
+
+      // Resumed by a caller whose clock is behind the one that created the run: the completion is the creation, never before it.
+      const resumedDay = "2027-01-26"
+      await entered(manual({ serviceDate: resumedDay }))
+      await entered(manual({ serviceDate: resumedDay, agreementId: fx.agreements.anna.id }))
+      const ahead = new Date(NOON.getTime() + 60_000)
+      await assert.rejects(direct(resumedDay, { batchMax: 1, transact: killedAt(3), now: () => ahead }), /the process was killed/)
+      const resumed = await direct(resumedDay, { batchMax: 1 })
+      const resumedRow = await runRow(resumed.run.id)
+      assert.deepEqual([resumedRow.status, resumedRow.createdAt.toISOString(), resumedRow.completedAt?.toISOString()], ["completed", ahead.toISOString(), ahead.toISOString()])
     })
 
     test("refuses a run while another run of the project, over another period, is under way, and starts once that one is stale, writing it failed with what it issued", async () => {

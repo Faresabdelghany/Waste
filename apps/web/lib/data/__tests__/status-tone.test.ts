@@ -13,8 +13,12 @@ describe("recordStatusTone", () => {
   })
 
   test("an issue, or issues, is still a fault, as a failure is", () => {
-    assert.equal(recordStatusTone("Issue"), "destructive")
+    assert.equal(recordStatusTone("Validation issue"), "destructive")
     assert.equal(recordStatusTone("Issues found"), "destructive")
     assert.equal(recordStatusTone("Failed"), "destructive")
+  })
+
+  test("a stock movement's kinds are all plain: an Issue into service is no fault", () => {
+    for (const kind of ["Receipt", "Issue", "Return", "Transfer", "Adjustment", "Decommission"]) assert.equal(recordStatusTone(kind), "neutral", kind)
   })
 })

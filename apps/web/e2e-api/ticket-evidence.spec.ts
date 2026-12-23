@@ -1,8 +1,9 @@
 import { ID_RANDOM_BYTES, mintId } from "@waste/domain/ids"
 
-import { dispatchedRouteFor, SEEDED_DRIVER } from "./dispatched-route"
-import { E2E, uniqueName } from "./env"
-import { accessTokenOf, apiAs, chainLanded, expect, freshContext, signIn, test } from "./fixtures"
+import { dispatchedRouteFor } from "./dispatched-route"
+import { seededDriverDoor } from "./driver-door"
+import { uniqueName } from "./env"
+import { chainLanded, expect, test } from "./fixtures"
 import { answerOf, pick, toasts } from "./routes-support"
 import { projectNamed } from "./tester"
 
@@ -39,29 +40,20 @@ test("a missed collection against a stop recorded not-presented is answered by t
   expect(stops.length, `${route.label} needs two stops`).toBeGreaterThanOrEqual(2)
   const [collected, missed] = stops
 
-  const context = await freshContext(browser)
+  const asDriver = await seededDriverDoor(browser)
   try {
-    const driverPage = await context.newPage()
-    await signIn(driverPage, SEEDED_DRIVER.email, E2E.loginPassword)
-    const token = await accessTokenOf(context)
-    if (token === null) throw new Error("the driver's browser holds no API session")
-    const asDriver = await apiAs(token)
-    try {
-      const start = Date.now() - 60_000
-      const commands = [
-        commandOf("start-route", route.id, { vehicleId: route.planned.vehicleId }, new Date(start)),
-        commandOf("complete-pickup", route.id, { pickupId: collected.id }, new Date(start + 1_000)),
-        commandOf("fail-pickup", route.id, { pickupId: missed.id, reason: "not-presented" }, new Date(start + 2_000)),
-        commandOf("end-route", route.id, {}, new Date(start + 3_000)),
-      ]
-      const sent = await asDriver.post("/driver/commands", { data: { commands } })
-      expect(sent.status(), await sent.text()).toBe(200)
-      expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied", "applied", "applied"])
-    } finally {
-      await asDriver.dispose()
-    }
+    const start = Date.now() - 60_000
+    const commands = [
+      commandOf("start-route", route.id, { vehicleId: route.planned.vehicleId }, new Date(start)),
+      commandOf("complete-pickup", route.id, { pickupId: collected.id }, new Date(start + 1_000)),
+      commandOf("fail-pickup", route.id, { pickupId: missed.id, reason: "not-presented" }, new Date(start + 2_000)),
+      commandOf("end-route", route.id, {}, new Date(start + 3_000)),
+    ]
+    const sent = await asDriver.post("/driver/commands", { data: { commands } })
+    expect(sent.status(), await sent.text()).toBe(200)
+    expect(((await sent.json()) as { outcomes: { outcome: string }[] }).outcomes.map((outcome) => outcome.outcome)).toEqual(["applied", "applied", "applied", "applied"])
   } finally {
-    await context.close()
+    await asDriver.dispose()
   }
 
   const project = await projectNamed(api, "Copenhagen Central")
@@ -83,7 +75,7 @@ test("a missed collection against a stop recorded not-presented is answered by t
   await page.getByRole("option", { name: / · Failed$/ }).click()
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), form.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
-  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "The resident says the bin was not emptied", kind: "missed-collection", priority: "none", source: "office", links: { routeId: route.id, pickupId: missed.id } })
+  expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "The resident says the bin was not emptied", kind: "missed-collection", priority: "none", links: { routeId: route.id, pickupId: missed.id } })
   const answered = (await opened.json()) as ApiTicket
   expect([answered.status, answered.resolution]).toEqual(["completed", "answered"])
   await expect(toasts(page)).toContainText(`${answered.label} was answered with the stop's record`)

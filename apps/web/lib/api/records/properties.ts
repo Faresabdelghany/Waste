@@ -72,18 +72,26 @@ import {
   POINT_KIND_LABELS,
   POINT_MEMBER_FACTS,
   PROPERTIES_MODULE,
+  PROPERTY_FORM,
+  PROPERTY_GROUP_FORM,
   PROPERTY_GROUP_RECORD_KIND,
   PROPERTY_GROUPS_MODULE,
   PROPERTY_KIND_LABELS,
   PROPERTY_PREFIX,
   PROPERTY_RECORD_KIND,
+  SHARED_POINT_FORM,
   SHARED_POINT_PREFIX,
   SHARED_POINT_RECORD_KIND,
   SHARED_POINTS_MODULE,
 } from "@/lib/data/properties"
 
+import { AGREEMENTS_MODULE, isSubscriptionRecord } from "@/lib/data/agreements"
+import { formLabels } from "@/lib/data/business-form-records"
+import { servicesSummary } from "@/lib/data/place-services"
+import { moduleKeyOf } from "@/lib/modules/keys"
+
 import { create, get, listAll, patch, put } from "../client"
-import { PartialWrite, patchOf, type Client, type MappingContext, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
+import { PartialWrite, patchOf, type Client, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, statusLabel, typed, type LocalRefusal } from "@/lib/records/fields"
 import { isCompanyRecord } from "./organisation"
 import { coordinatesFact, coordinatesOf, countOf, createStatusOf, patchStatusOf, pointOf, projectMoved, projectServerIdOf, referenced, refusal, requiredText, sameSet, tokenOf, withStatus } from "./places"
@@ -118,6 +126,23 @@ const POINT_KEEPS_LOCATION = "A shared collection point keeps a location: give t
 const DISTANCE_IS_A_COUNT = "An eligibility distance is a whole number of metres, 1 or more"
 
 const SET_TOO_LONG = `A form names at most ${SET_MAX} of a set; a longer one arrives through an import`
+
+/**
+ * The form's label of each path a refusal may name: the form's own field ids,
+ * which the local refusals use, and the wire's paths where the two differ. A
+ * status moves by the details' lifecycle actions, so it is the record's Status,
+ * never the create form's "Initial state".
+ */
+const PROPERTY_LABELS = formLabels(PROPERTY_FORM, {
+  name: "displayName",
+  address: "serviceAddress",
+  kind: "propertyType",
+  notes: "specialConditions",
+  "serviceWindow.from": SERVICE_WINDOW_KEYS.from,
+  "serviceWindow.to": SERVICE_WINDOW_KEYS.to,
+})
+const GROUP_LABELS = { ...formLabels(PROPERTY_GROUP_FORM, { members: MEMBERS_KEY }), status: "Status" }
+const POINT_LABELS = { ...formLabels(SHARED_POINT_FORM, { kind: "pointType", eligibilityDistanceM: "eligibilityDistance", members: MEMBERS_KEY }), status: "Status" }
 
 /**
  * The record's patch, then its set's whole replacement: the answer is the row
@@ -176,13 +201,13 @@ function bookedAhead(parties: readonly PropertyPartyHeld[], today: string, conte
   if (changes.length === 0) return undefined
   changes.sort((left, right) => (left.day === right.day ? (left.verb < right.verb ? 1 : -1) : left.day < right.day ? -1 : 1))
   const named = entriesOf(changes.map((change) => ({ id: change.party.customerId, role: change.party.role })), CUSTOMER_CHIP, context)
-  return changes.map((change, index) => `${named[index].name ?? named[index].webId} ${change.verb} as ${ROLE_WORDS[change.party.role]} on ${change.day}`).join(" · ")
+  return changes.map((change, index) => `${named[index].label} ${change.verb} as ${ROLE_WORDS[change.party.role]} on ${change.day}`).join(" · ")
 }
 
-function roleFacts<Role extends string>(entries: readonly { webId: string; name?: string; role: Role }[], roles: readonly Role[], labels: Readonly<Record<Role, string>>): Record<string, string> {
+function roleFacts<Role extends string>(entries: readonly { webId: string; label: string; role: Role }[], roles: readonly Role[], labels: Readonly<Record<Role, string>>): Record<string, string> {
   const facts: Record<string, string> = {}
   for (const role of roles) {
-    const holders = entries.filter((entry) => entry.role === role).map((entry) => entry.name ?? entry.webId)
+    const holders = entries.filter((entry) => entry.role === role).map((entry) => entry.label)
     if (holders.length > 0) facts[labels[role]] = holders.join(" · ")
   }
   return facts
@@ -212,10 +237,37 @@ function partiesOf(record: BusinessRecord, context: MappingContext): PropertyPar
   return parties
 }
 
+/** The agreements module, whose subscriptions name the property each is delivered at. */
+const AGREEMENTS_KEY = moduleKeyOf(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
+
+/** The subscriptions a mapping pass reads, by the server id of the property each is delivered at: once per resolver, not once per property. */
+const subscriptionsUnder = new WeakMap<Resolver, ReadonlyMap<string, readonly BusinessRecord[]>>()
+
+/**
+ * The subscriptions delivered at a property (#753), as the agreements module
+ * holds them: the Services column's reading. The module is scanned, so the
+ * properties are read again once its rows move; none where it is not read.
+ */
+function subscriptionsAtProperty(propertyId: string, context: MappingContext): readonly BusinessRecord[] {
+  let byProperty = subscriptionsUnder.get(context.resolve)
+  if (byProperty === undefined) {
+    const grouped = new Map<string, BusinessRecord[]>()
+    for (const subscription of context.resolve.filter(AGREEMENTS_KEY, isSubscriptionRecord)) {
+      const webId = typed(subscription, "propertyId")
+      const serverId = webId === undefined ? undefined : referencedServerId(webId, PROPERTY_PREFIX, context)
+      if (serverId !== undefined) grouped.set(serverId, [...(grouped.get(serverId) ?? []), subscription])
+    }
+    byProperty = grouped
+    subscriptionsUnder.set(context.resolve, byProperty)
+  }
+  return byProperty.get(propertyId) ?? []
+}
+
 const propertyKind = (record: BusinessRecord) => tokenOf(record, "propertyType", PROPERTY_KINDS, "kind", "a property")
 
 export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> = {
   prefix: PROPERTY_PREFIX,
+  labels: PROPERTY_LABELS,
   auditTable: "property",
   owns: isPropertyRecord,
   statuses: PROPERTY_STATUSES,
@@ -226,13 +278,15 @@ export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> 
     const projectRow = context.resolve.byServerId(property.projectId)
     const today = todayIn(context, projectRow === undefined ? undefined : typed(projectRow, "timezone"))
     const parties = entriesOf(property.parties.filter((party) => periodOn(party, today) !== "upcoming").map((party) => ({ id: party.customerId, role: party.role })), CUSTOMER_CHIP, context)
-    const holders = (role: PropertyParty["role"]) => parties.filter((party) => party.role === role).map((party) => party.name ?? party.webId)
+    const holders = (role: PropertyParty["role"]) => parties.filter((party) => party.role === role).map((party) => party.label)
     const owners = holders("owner").join(", ")
     const payers = holders("payer").join(", ")
     return {
       name: property.name,
       context: `${owners || "No owner"} · ${payers ? `Payer ${payers}` : "No payer"}`,
       status: statusLabel(property.status),
+      // What it is served with today: each subscription in force there (#753).
+      value: servicesSummary(subscriptionsAtProperty(property.id, context)),
       description: property.notes ?? "",
       facts: {
         "Property type": PROPERTY_KIND_LABELS[property.kind],
@@ -246,7 +300,7 @@ export const propertyAdapter: ResourceAdapter<Property, unknown, PropertyWrite> 
         ...roleFacts(parties, PROPERTY_PARTY_ROLES, PARTY_ROLE_LABELS),
         ...withFact("Booked ahead", bookedAhead(property.parties, today, context)),
       },
-      related: distinct(parties.map((party) => party.name ?? party.webId)),
+      related: distinct(parties.map((party) => party.label)),
       allowedTransitions: transitionsFrom(PROPERTY_STATUSES, property.status),
       projectIds: [project.webId],
       recordKind: PROPERTY_RECORD_KIND,
@@ -406,6 +460,7 @@ const GROUP_MEMBER = "a group member"
 
 export const propertyGroupAdapter: ResourceAdapter<PropertyGroup, unknown, GroupWrite> = {
   prefix: GROUP_PREFIX,
+  labels: GROUP_LABELS,
   auditTable: "property_group",
   owns: isPropertyGroupRecord,
   statuses: PROPERTY_GROUP_STATUSES,
@@ -417,12 +472,12 @@ export const propertyGroupAdapter: ResourceAdapter<PropertyGroup, unknown, Group
     const purpose = GROUP_PURPOSE_LABELS[group.purpose]
     return {
       name: group.name,
-      context: responsible === undefined ? purpose : `${purpose} · ${responsible.name ?? responsible.webId}`,
+      context: responsible === undefined ? purpose : `${purpose} · ${responsible.label}`,
       status: statusLabel(group.status),
       value: countLabel(members.length, "property", "properties"),
       facts: {
         Purpose: purpose,
-        ...(responsible === undefined ? {} : { "Responsible customer": responsible.name ?? responsible.webId }),
+        ...(responsible === undefined ? {} : { "Responsible customer": responsible.label }),
         ...(project.name === undefined ? {} : { Project: project.name }),
         ...roleFacts(members, PROPERTY_GROUP_MEMBER_ROLES, GROUP_MEMBER_FACTS),
       },
@@ -507,6 +562,7 @@ const pointToken = (record: BusinessRecord, key: string, tokens: readonly string
 
 export const sharedPointAdapter: ResourceAdapter<SharedCollectionPoint, unknown, PointWrite> = {
   prefix: SHARED_POINT_PREFIX,
+  labels: POINT_LABELS,
   auditTable: "shared_collection_point",
   owns: isSharedPointRecord,
   statuses: SHARED_COLLECTION_POINT_STATUSES,
@@ -531,7 +587,7 @@ export const sharedPointAdapter: ResourceAdapter<SharedCollectionPoint, unknown,
         ...(point.driverInstructions ? { "Driver instructions": point.driverInstructions } : {}),
         Billing: BILLING_MODE_LABELS[point.billingMode],
         ...(point.eligibilityDistanceM === null ? {} : { Eligibility: `Within ${point.eligibilityDistanceM} m` }),
-        ...(responsible === undefined ? {} : { "Responsible customer": responsible.name ?? responsible.webId }),
+        ...(responsible === undefined ? {} : { "Responsible customer": responsible.label }),
         ...(project.name === undefined ? {} : { Project: project.name }),
         ...roleFacts(members, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER_FACTS),
       },

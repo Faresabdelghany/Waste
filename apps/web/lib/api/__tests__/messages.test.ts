@@ -9,7 +9,7 @@ import type { CustomerContact } from "@waste/contracts/customers"
 import { MessageCreate } from "@waste/contracts/messaging"
 
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
-import { messageBody, messageDraftOf, messageLine, recipientOptions, SEND_MESSAGE, TO_CUSTOMER } from "../records/messages"
+import { messageBody, messageDraftOf, messageLine, officeCanSend, recipientOptions, SEND_MESSAGE, TO_CUSTOMER } from "../records/messages"
 import { customerAdapter, customersModule } from "../records/registry"
 import { actOnRecord, loaded, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
@@ -53,6 +53,14 @@ describe("a customer's messages (#291 C15)", () => {
     const contacts = [contact({}), contact({ id: "01a0d2a4-a280-7004-8000-000000000202", name: "Ole", email: "ole@osterbro.example", phone: null }), contact({ id: "01a0d2a4-a280-7004-8000-000000000203", name: "Left", phone: "+45 11 11 11 11", status: "inactive" })]
     assert.deepEqual(recipientOptions("email", holder, contacts).map((option) => option.label), ["Østerbro Boligforening · kontor@osterbro.example", "Ole · ole@osterbro.example"])
     assert.deepEqual(recipientOptions("sms", holder, contacts), [{ value: CONTACT_ID, label: "Hanne Holm · +45 20 30 40 50" }])
+  })
+
+  test("offers a template only where an office's own send fills every value it names", () => {
+    assert.equal(officeCanSend({ subject: "Your collection, {{customerName}}", body: "Dear {{recipientName}}, from {{companyName}}" }), true)
+    assert.equal(officeCanSend({ subject: null, body: "No values at all" }), true)
+    assert.equal(officeCanSend({ subject: "Invoice {{invoiceNumber}}", body: "Dear {{recipientName}}" }), false)
+    assert.equal(officeCanSend({ subject: "Reminder", body: "You owe {{amountOwed}} by {{invoiceDueDate}}" }), false)
+    assert.equal(officeCanSend({ subject: "Ticket", body: "About {{ticketNumber}}" }), false)
   })
 
   test("a message reads its status, channel and address, with the reason where it was withheld or failed", () => {

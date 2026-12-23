@@ -53,9 +53,18 @@ describe("the switched modules a person's grants let the store read", () => {
     const dispatcher = keysOf(viewableModules(systemRole("dispatcher").grants, SERVER_MODULES))
     assert.ok(dispatcher.includes("configure.templates"), "the seeded Dispatcher, who works tickets and keeps no type")
     assert.deepEqual(
-      SERVER_MODULES.filter((module) => module.alsoViewedUnder !== undefined).map((module) => [moduleKeyOf(module.workspaceId, module.moduleId), module.alsoViewedUnder]),
-      [["configure.templates", ["operate.tickets"]]],
+      new Map(SERVER_MODULES.filter((module) => module.alsoViewedUnder !== undefined).map((module) => [moduleKeyOf(module.workspaceId, module.moduleId), module.alsoViewedUnder])),
+      new Map([
+        ["configure.templates", ["operate.tickets"]],
+        ["configure.organization", ["configure.finance"]],
+      ]),
     )
+  })
+
+  test("take the company and its projects under the finance grant too, as the API reads them: the Finance Specialist's Finance & invoicing is their invoice identity and terms", () => {
+    const finance = keysOf(viewableModules(systemRole("finance-specialist").grants, SERVER_MODULES))
+    assert.ok(finance.includes("configure.organization"))
+    assert.equal(keysOf(viewableModules(systemRole("dispatcher").grants, SERVER_MODULES)).includes("configure.organization"), false, "a role without either is never read them")
   })
 
   test("are none for an empty grants list, or a grant that allows nothing", () => {

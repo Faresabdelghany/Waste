@@ -155,8 +155,8 @@ export type SchemeEditQuestion = {
   futureRoutes: number
   /** The next collection's recurrence date — as stored or as edited, whichever comes first — or null when neither plans one. */
   nextCollectionDate: string | null
-  /** The two choices, spelled for the dialog; `unavailable` says why one is shown but not offered (the Pilot's one-off, #209). */
-  options: Record<SchemeEditApplication, { label: string; description: string; unavailable?: string }>
+  /** The two choices, spelled for the dialog; `unavailable` says why one is shown but not offered (the Pilot's one-off, #209), `warning` what the choice undoes that the person should know first (the office's holds it releases, #780). */
+  options: Record<SchemeEditApplication, { label: string; description: string; unavailable?: string; warning?: string }>
 }
 
 /** The "ask" dialog's two choices (issue #38), spelled once for the dialog and the tests. */

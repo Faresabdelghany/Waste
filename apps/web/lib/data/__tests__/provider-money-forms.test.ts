@@ -22,6 +22,7 @@ import { providerPriceAdapter, settlementAdapter } from "../../api/records/provi
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import { assignmentAdapter, serviceAreaAdapter } from "../../api/records/service-areas"
 import { unloadAdapter } from "../../api/records/weights"
+import { dateOrderBreaks } from "../business-form-records"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
 import { type BusinessRecord } from "../business-modules"
 import { NO_ONE } from "../properties"
@@ -160,6 +161,12 @@ describe("the provider-money chain's Pilot forms", () => {
     assert.equal(made.bidMinor, 1120)
     assert.equal(made.unitPriceMinor, undefined, "the fee is the bid when blank")
     assert.deepEqual(editableOf(providerPriceEditForm(priceRecord)), ["notes", "validTo"])
+    for (const form of [PROVIDER_PRICE_FORM, providerPriceEditForm(priceRecord)]) {
+      const [rule] = (form.validationRules ?? []).filter((candidate) => candidate.type === "date-order")
+      assert.ok(rule !== undefined && rule.type === "date-order", "Valid until before Valid from is refused at the field")
+      assert.equal(dateOrderBreaks(rule, { validFrom: "2026-12-20", validTo: "2026-12-19" }), true)
+      assert.equal(dateOrderBreaks(rule, { validFrom: "2026-12-20", validTo: "2026-12-20" }), false, "Valid until is the last day it holds: one day is a price")
+    }
   })
 
   test("Apply index filled in is the index the contract accepts, posted under the price it indexes", () => {

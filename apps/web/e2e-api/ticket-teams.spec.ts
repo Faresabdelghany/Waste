@@ -7,8 +7,9 @@ import { listAll, projectNamed } from "./tester"
 // Settings › Users & roles' Teams tab, which the teams' old pane id opens, and
 // names it Copenhagen Central's default for complaints on Settings › Tickets'
 // Default teams tab, a row edited on its own (#606), and the bodies are the
-// contracts'. A complaint opened there without a team then waits with it, the
-// list's Team category finds it, and its details hand it to no team. The
+// contracts'. A complaint opened there without a team then waits with it;
+// the list has no Team column or category, and its details — the one place
+// a case is handed to a team — show the team and hand it to none. The
 // Complaint type's own page then names the team its default in the project,
 // and a new type's form names it as the type is made. Copenhagen Central is
 // the project the workspace is pinned to, so the list reads its tickets; its
@@ -69,14 +70,20 @@ test("the office adds a team, makes it a project's default for a kind, and a tic
     expect((await listed).status()).toBe(200)
     await chainLanded(page)
     const main = page.getByRole("main")
+    // The list heads no column and offers no category for the team or for where a ticket was opened.
+    await expect(main.getByRole("columnheader", { name: "Kind", exact: true })).toBeVisible()
+    for (const gone of ["Team", "Opened via"]) await expect(main.getByRole("columnheader", { name: gone, exact: true })).toHaveCount(0)
     await main.getByRole("button", { name: /^Filter/ }).click()
-    await page.getByRole("button", { name: /^Assigned team/ }).click()
-    await page.locator("label").filter({ hasText: name }).getByRole("checkbox").click()
-    await page.getByRole("button", { name: "Apply filters" }).click()
-    await main.getByText(subject).first().click()
+    await expect(page.getByRole("button", { name: /^Kind/ })).toBeVisible()
+    for (const gone of [/^Assigned team/, /^Team/, /^Source/, /^Opened via/]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    // Its details by its own address: with no Team category to narrow the list to it, the ticket is one among every open one.
+    await page.goto(`/tickets?module=tickets&record=ticket-${ticket.id}`)
 
+    // The details name the team the default gave it and hand it on; where the case was opened is no row of theirs.
     const details = page.getByRole("dialog", { name: subject })
-    await expect(details.getByRole("button", { name: "Change Team" })).toHaveText(name)
+    await expect(details.getByRole("button", { name: "Change Team" })).toHaveText(name, { timeout: 30_000 })
+    await expect(details.getByText("Opened via")).toHaveCount(0)
     await details.getByRole("button", { name: "Change Team" }).click()
     const [patched] = await Promise.all([answerOf(page, "PATCH", `/tickets/${ticket.id}`), page.getByRole("option", { name: "No team" }).click()])
     expect(patched.status(), await patched.text()).toBe(200)

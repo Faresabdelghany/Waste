@@ -24,36 +24,20 @@
 // Read once at module load; a test hands `apiConfigOf` and `authConfigOf` an
 // environment of its own.
 
-export type ApiConfig = {
-  /** The base every request path is appended to; no trailing slash. */
-  baseUrl: string
-}
+import { apiConfigFrom, authConfigFrom, type ApiConfig, type AuthConfig } from "@waste/client/config"
 
-export type AuthConfig = {
-  /** The Supabase project's origin, no trailing slash. */
-  supabaseUrl: string
-  /** The project's publishable (anon) key, sent as `apikey`. */
-  anonKey: string
-}
+export type { ApiConfig, AuthConfig }
 
 type Env = Readonly<Record<string, string | undefined>>
 
-const trimmed = (value: string | undefined): string | undefined => {
-  const text = value?.trim()
-  return text === undefined || text === "" ? undefined : text.replace(/\/+$/, "")
-}
-
 /** The API the browser calls, or null when none is configured and the adapter stays off. */
 export function apiConfigOf(env: Env): ApiConfig | null {
-  const baseUrl = trimmed(env.NEXT_PUBLIC_WASTE_API_URL)
-  return baseUrl === undefined ? null : { baseUrl }
+  return apiConfigFrom(env.NEXT_PUBLIC_WASTE_API_URL)
 }
 
 /** The identity provider /login signs in against, or null when the picker is all there is. */
 export function authConfigOf(env: Env): AuthConfig | null {
-  const supabaseUrl = trimmed(env.NEXT_PUBLIC_SUPABASE_URL)
-  const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
-  return supabaseUrl === undefined || !anonKey ? null : { supabaseUrl, anonKey }
+  return authConfigFrom(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 }
 
 // The literal reads Next inlines. Anything else in the environment is not

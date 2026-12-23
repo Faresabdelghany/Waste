@@ -137,6 +137,7 @@ describe("the live endpoints", { skip: database.skip || owner.skip }, () => {
       const byId = new Map(items.map((row) => [row.id, row] as const))
       const due = byId.get(copenhagenToday.id)
       assert.deepEqual([due?.session, due?.paused, due?.lastSeenAt, due?.lastLocation, due?.status], [null, false, null, null, "ready"], "due today, not started")
+      assert.deepEqual([due?.depotName, due?.unloadingStationName], [null, null], "a route naming no depot and no station names neither (#760)")
       const going = byId.get(running.id)
       assert.deepEqual([going?.session?.id, going?.paused, going?.lastSeenAt, going?.lastLocation], [running.sessionId, false, at("2026-12-01", "09:30").toISOString(), TOWN_HALL], "the later located proof wins; the note without a point does not")
       assert.deepEqual(going?.progress, { planned: 3, completed: 0, skipped: 0, failed: 0, total: 3, fraction: 0 })

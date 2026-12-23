@@ -7,15 +7,19 @@
 // due are the case's patch while the ticket is open; the status moves by the
 // command buttons, each offered where the domain's machine would move the
 // ticket (`offersTicketCommand`); the assignee by `assign`; the team (O30 of
-// #290) by the patch, among the active teams and None; the source, the
-// project and the links are read-only. A link is the linked row's name with
-// its way there where its module has loaded the row, its id chip otherwise.
+// #290) by the patch, among the active teams and None — the one place a case
+// is handed to a team, New ticket asking for none; the links and the
+// words by Edit case's patch (#767), and the project is read-only. Beyond
+// the team, the details show what the forms ask and no more: no source, no
+// point, no customer, agreement, shared collection point or parent case,
+// whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
+// and saved on the ticket from there. A row the person cannot change is
+// plain text, never a button. A
+// patch is a line in the history, naming what it moved from what to what. A
+// link is the linked row's name with its way there where its module has
+// loaded the row, its id chip otherwise.
 // The composer writes a comment, an internal note unless said to be the
 // customer's. No attachment and no SMS: the pilot has neither (#126).
-//
-// A ticket lists its sub-tickets (7.10 of #290), the loaded tickets naming
-// it as their parent, and an open one offers New sub-ticket: New ticket on
-// its project, naming it.
 //
 // A ticket about a stop shows what the stop recorded (M6 of #293): the
 // outcome, when, where, its proofs with their photos and signatures, and the
@@ -43,27 +47,25 @@ import { useApiSession } from "@/components/platform/api-session-store"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { PATCH_RECORD } from "@/lib/api/provider-commands"
 import type { ApiClient } from "@/lib/api/client"
-import { mayOn } from "@/lib/modules/grants"
-import { moduleKeyOf } from "@/lib/modules/keys"
 import { statusLabel, webIdOf } from "@/lib/records/fields"
 import { ALERT_PREFIX, ALERTS_MODULE } from "@/lib/api/records/alerts"
 import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, ticketOpened, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, createTicketRecord, isOpenTicketStatus, offersSubTicket, replyWithEvidenceForm, subTicketsOf, subTicketValues, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
-import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
+import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ACCESS_MODULE, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, replyWithEvidenceForm, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
-import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import { DRIVERS_MODULE } from "@/lib/data/allocations"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
-import { CONTACTS_MODULE, NO_ONE, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { NO_ONE, PROPERTIES_MODULE } from "@/lib/data/properties"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { editFieldsForm, fieldValuesAfterEdit, formValuesOfFields, shownFieldValue, typeFieldsOf } from "@/lib/data/ticket-types"
-import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, offersBookAStop } from "@/lib/data/ticket-stops"
+import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, clearancePoint, offersBookAStop } from "@/lib/data/ticket-stops"
+import { TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
+import { isTicketTeamRecord } from "@/lib/api/records/ticket-teams"
 import { cn } from "@/lib/utils"
 import { waitingSentence } from "@/lib/api/read-state"
 import type { StopEvidence, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
@@ -71,9 +73,7 @@ import type { StopTicketKind } from "@waste/domain/resolution/ticket-stops"
 import { isAutomationLine } from "@waste/domain/resolution/automation"
 import { TICKET_KINDS, TICKET_PRIORITIES, type TicketStatus } from "@waste/domain/resolution/vocabulary"
 
-import { useResolutionPickers, useTicketForm } from "./resolution-pickers"
-import { ResolutionCreateDialog } from "./resolution-surfaces"
-import { useGrants } from "@/components/platform/use-grants"
+import { useResolutionPickers } from "./resolution-pickers"
 
 const { workspaceId, moduleId } = TICKETS_MODULE
 
@@ -89,11 +89,7 @@ const LINK_MODULES: Readonly<Record<string, ModuleLocation>> = {
   pickupId: PICKUPS_MODULE,
   containerId: CONTAINERS_MODULE,
   propertyId: PROPERTIES_MODULE,
-  sharedCollectionPointId: SHARED_POINTS_MODULE,
-  customerId: CONTACTS_MODULE,
-  agreementId: AGREEMENTS_MODULE,
   driverId: DRIVERS_MODULE,
-  parentTicketId: TICKETS_MODULE,
 }
 
 const COMMAND_LABELS: Readonly<Record<TicketCommandName, string>> = {
@@ -138,7 +134,7 @@ function ticketPriorityTone(priority: string): StatusTone {
   return "neutral"
 }
 
-type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "reply" } | { kind: "book" } | { kind: "sub-ticket" }
+type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "reply" } | { kind: "book" }
 
 export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessRecord; onClose: () => void }) {
   const state = useServerModuleState(workspaceId, moduleId)
@@ -154,10 +150,11 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   // The comment and the patch answer no command: their own count makes the history read again.
   const [changes, setChanges] = useState(0)
   const reads = useRowHistory(workspaceId, moduleId, live, version + changes, readTicket)
-  const userName = useServerNames(ACCESS_MODULE, "user")
+  const userName = useServerNames(ACCESS_MODULE)
+  // A person in the history: by the name the API answered the ticket with, which a role that reads no users is told too (QA of the Pilot's demo); else as the users module holds them.
+  const personIn = (detail: TicketDetail, serverId: string) => ticketPersonName(detail, serverId) ?? userName(serverId)
   // The teams and the ticket types (#545 of #544) are one module's records, told apart by kind.
   const teams = useModuleRecords(TICKET_TEAMS_MODULE.workspaceId, TICKET_TEAMS_MODULE.moduleId)
-  const ticketForm = useTicketForm()
   const aboutAStop = typeof live.submittedValues?.pickupId === "string" && live.submittedValues.pickupId !== ""
   const evidenceRead = useRowHistory(workspaceId, moduleId, live, `${version + changes}:${aboutAStop}`, aboutAStop ? readEvidence : NO_EVIDENCE)
   const evidence = evidenceRead.rows === null ? undefined : evidenceRead.rows[0]
@@ -176,11 +173,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const visibility = threads.includes(chosen) ? chosen : threads[0]
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
-  // A sub-ticket is a create in this module: the create grant, and the office's alone.
   const { me } = useApiSession()
-  const grants = useGrants()
   const resolve = useServerResolver()
-  const opensTickets = threads === OFFICE_THREADS && mayOn(grants, moduleKeyOf(workspaceId, moduleId), "create")
 
   const value = (key: string) => (typeof live.submittedValues?.[key] === "string" ? (live.submittedValues[key] as string) : "")
   const projectId = value("projectId") || live.projectIds?.[0]
@@ -196,6 +190,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const offered = ready && !busy && !saving
   // A closed ticket's own fields are refused by the API until it is reopened: its edits are offered while it is open.
   const editable = offered && patches && isOpenTicketStatus(status)
+  // A row the person cannot change here is plain text, never a button that does nothing (#767): a closed ticket's, or a role's the patch is not offered to.
+  const changeable = patches && isOpenTicketStatus(status)
 
   const run = (name: TicketCommandName, input?: BusinessFormValues) =>
     send(name, input, (outcome) => {
@@ -231,19 +227,36 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
     )
   }
 
-  /** Book a stop: the route's Add stop, naming this ticket; the ticket is read back, since it now names the stop. */
+  /**
+   * Book a stop: the route's Add stop, naming this ticket; the ticket is read back, since it now names the stop. A clearance's
+   * dialog gives the point the fly-tipping lies at (M12 of #293), the one place it is asked: the ticket is given it first,
+   * since the API books a clearance at the ticket's point alone, and a refusal of either leaves the dialog open.
+   */
   const book = (values: BusinessFormValues) => {
     const { routeId, input } = bookStopInput(values, live.id)
     if (routeId === undefined || saving) return
+    const addStop = () => {
+      setSaving(true)
+      void sendCommand(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, routeId, ADD_STOP, input).then((outcome) => {
+        setSaving(false)
+        if (outcome.kind !== "done") return
+        setOpen(null)
+        setChanges((count) => count + 1)
+        void refreshRecord(workspaceId, moduleId, live.id)
+        toast.success("Stop booked", { description: `${label} is answered by a stop on ${outcome.record.name}; its completion services the ticket.` })
+      })
+    }
+    const point = clearancePoint(values, live)
+    if (point === undefined) return addStop()
     setSaving(true)
-    void sendCommand(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId, routeId, ADD_STOP, input).then((outcome) => {
-      setSaving(false)
-      if (outcome.kind !== "done") return
-      setOpen(null)
-      setChanges((count) => count + 1)
-      void refreshRecord(workspaceId, moduleId, live.id)
-      toast.success("Stop booked", { description: `${label} is answered by a stop on ${outcome.record.name}; its completion services the ticket.` })
-    })
+    whenSaved(
+      upsertRecord(workspaceId, moduleId, updateTicketRecord(live, { [TICKET_LOCATION_FIELD]: point })),
+      () => {
+        setChanges((count) => count + 1)
+        addStop()
+      },
+      () => setSaving(false),
+    )
   }
 
   const comment = () => {
@@ -265,11 +278,11 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   // Book a stop (O3c of #290): on an open ticket a stop answers, once the routes are read.
   const bookable = offeredStop(ADD_STOP) && offersBookAStop(value("kind"), status)
   const bookingWaits = bookAStopWaits(routesState)
-  const subTickets = subTicketsOf(state?.records ?? [], live.id)
-  const subTicketOffered = opensTickets && offersSubTicket(status)
+  // What the case is about, as the forms ask it: the route, the stop, the container, the property and the driver. The customer,
+  // the agreement, a shared collection point and a parent case are no rows here, whoever set them.
   const links = TICKET_LINKS.flatMap(([key, , fact]) => {
     const webId = value(key)
-    if (webId === "") return []
+    if (webId === "" || !TICKET_LINK_KEYS.includes(key)) return []
     const name = live.facts[fact] ?? webId
     // A name the store resolved is a loaded row of a switched module: the way there. An id chip has none yet.
     const module = LINK_MODULES[key]
@@ -280,7 +293,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="h-[calc(100dvh-1rem)] max-h-[980px] w-[calc(100vw-1rem)] max-w-none gap-0 overflow-hidden rounded-2xl p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1500px]"
+        className="h-[calc(100dvh-1rem)] max-h-[980px] w-[calc(100vw-1rem)] max-w-none gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1500px]"
       >
         <div className="flex h-full min-h-0 flex-col lg:flex-row">
           <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
@@ -314,16 +327,26 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 {!ready && <p className="text-sm text-muted-foreground">{waitingSentence("tickets", "the ticket's commands follow")}</p>}
                 <article className="rounded-xl border border-border/70 bg-card px-4 py-3.5 shadow-sm">
                   <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{live.description}</p>
+                  {/* The driver's photos from the stop (#781), beside the words that say a photo is attached: signed under the stops' grant, the Evidence below saying why where they cannot be. */}
+                  {evidence != null && stopPhotos(evidence).length > 0 && (
+                    <ul aria-label="Photos from the stop" className="mt-3 flex flex-wrap gap-3">
+                      {stopPhotos(evidence).map((proof) => (
+                        <li key={proof.id}>
+                          <ProofObject proof={proof} links={objects} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Badge variant="outline" className="rounded-full font-normal">
                       {live.facts.Kind}
                     </Badge>
-                    <StatusBadge outlined tone={ticketPriorityTone(live.facts.Priority ?? "")} className="rounded-full font-normal">
-                      {live.facts.Priority} priority
-                    </StatusBadge>
-                    <Badge variant="outline" className="rounded-full font-normal">
-                      Opened via {live.facts["Opened via"]}
-                    </Badge>
+                    {/* A ticket with no priority shows no priority chip. */}
+                    {(live.facts.Priority ?? "None") === "None" ? null : (
+                      <StatusBadge outlined tone={ticketPriorityTone(live.facts.Priority ?? "")} className="rounded-full font-normal">
+                        {live.facts.Priority} priority
+                      </StatusBadge>
+                    )}
                   </div>
                 </article>
 
@@ -336,7 +359,14 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   ) : (
                     <ol className="space-y-1" data-testid="ticket-history">
                       {detail.events.map((event) => (
-                        <HistoryRow key={event.id} event={event} who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : userName(event.recordedBy)} assignee={event.assigneeUserAccountId === null ? undefined : userName(event.assigneeUserAccountId)} at={shownOn(event.recordedAt, timezone)} />
+                        <HistoryRow
+                          key={event.id}
+                          event={event}
+                          who={event.recordedBy === null ? (isAutomationLine(event.body) ? "Automation" : (live.facts["Opened via"] ?? "The system")) : personIn(detail, event.recordedBy)}
+                          assignee={event.assigneeUserAccountId === null ? undefined : personIn(detail, event.assigneeUserAccountId)}
+                          at={shownOn(event.recordedAt, timezone)}
+                          edits={event.kind === "edited" ? editedLines(event.changes, { nameOf: (id) => detail.names[id] ?? resolve.byServerId(id)?.name, at: (iso) => shownOn(iso, timezone), fieldLabel: (key) => typeFields.find((field) => field.key === key)?.label }) : []}
+                        />
                       ))}
                     </ol>
                   )}
@@ -403,15 +433,16 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ticket</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Number" value={label} />
-                  <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
-                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
+                  <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
+                  <PickRow label="Kind" value={value("kind")} tokens={TICKET_KINDS} labelOf={ticketKindLabel} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ kind: token }, "Kind changed")} />
                   {/* Its type (#545 of #544): moving it moves the kind; a kind picked above moves it to that kind's default. */}
-                  <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
-                  <DueRow value={value("dueAt")} shown={live.facts.Due ?? "None"} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
+                  <OptionRow label="Type" value={value("ticketTypeId")} shown={live.facts.Type ?? "—"} options={typeOptions(teams.records, value("ticketTypeId"))} readOnly={!changeable || teams.notGranted} disabled={!editable || !teams.ready} onPick={(ticketTypeId) => save({ ticketTypeId }, "Type changed")} />
+                  <DueRow value={value("dueAt")} occurredAt={value("occurredAt")} shown={live.facts.Due ?? "None"} readOnly={!changeable} disabled={!editable} onSave={(dueAt) => save({ dueAt }, dueAt === "" ? "Due cleared" : "Due changed")} />
                   {/* What the due date reads as when the ticket was read (O4 of #290): overdue, on track, met or breached. */}
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
                   {live.facts.Resolution !== undefined && <Row label="Resolution" value={live.facts.Resolution} />}
+                  {live.facts["Charged at"] !== undefined && <Row label="Charged at" value={live.facts["Charged at"]} />}
                   {live.facts["Re-collection route"] !== undefined && <Row label="Re-collection route" value={live.facts["Re-collection route"]} />}
                   {live.facts["Re-collection stop"] !== undefined && <Row label="Re-collection stop" value={live.facts["Re-collection stop"]} />}
                   {live.facts.Closed !== undefined && <Row label="Closed" value={live.facts.Closed} />}
@@ -453,15 +484,16 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       )}
                     </span>
                   </Row>
+                  {/* The team the case waits with (O30 of #290): handed to another, or to none, here and nowhere else — New ticket asks for none, the project's default for the kind standing in. */}
                   <OptionRow
                     label="Team"
                     value={value("teamId") || NO_ONE}
                     shown={live.facts.Team ?? "No team"}
                     options={teamOptions(teams.records.filter(isTicketTeamRecord), value("teamId"))}
+                    readOnly={!changeable || teams.notGranted}
                     disabled={!editable || !teams.ready}
                     onPick={(teamId) => save({ teamId }, teamId === NO_ONE ? "Team cleared" : "Ticket handed to the team")}
                   />
-                  <Row label="Opened via" value={live.facts["Opened via"] ?? ""} />
                   <Row label="Project" value={live.facts.Project ?? ""} />
                 </div>
               </section>
@@ -488,40 +520,13 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 )}
               </section>
 
-              {(subTicketOffered || subTickets.length > 0) && (
-                <section data-testid="ticket-sub-tickets">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sub-tickets</h3>
-                    {subTicketOffered && (
-                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || !pickers.readyFor(TICKET_FORM)} onClick={() => setOpen({ kind: "sub-ticket" })}>
-                        New sub-ticket
-                      </Button>
-                    )}
-                  </div>
-                  {subTickets.length === 0 ? (
-                    <p className="mt-3 text-sm text-muted-foreground">None yet.</p>
-                  ) : (
-                    <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
-                      {subTickets.map((child) => (
-                        <Row key={child.id} label={child.facts[TICKET_NUMBER_FACT] ?? "New"} value={child.name}>
-                          <Link href={workspaceHref({ workspaceId, moduleId }, child.id)} className="inline-flex min-w-0 items-center gap-1 underline-offset-4 hover:underline">
-                            <span className="truncate">{child.name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">· {child.status}</span>
-                          </Link>
-                        </Row>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-
               {(bookable || live.facts["Booked stop"] !== undefined) && (
                 <section data-testid="ticket-booking">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stop</h3>
                     {bookable && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || bookingWaits !== undefined || !stopPickers.readyFor(bookStopForm(value("kind") as StopTicketKind, []))} onClick={() => setOpen({ kind: "book" })}>
-                        Book a stop
+                        {value("kind") === "fly-tipping" ? "Book a clearance" : "Book a stop"}
                       </Button>
                     )}
                   </div>
@@ -625,18 +630,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           initialValueOverrides={bookStopValues(live)}
         />
       )}
-      {open?.kind === "sub-ticket" && (
-        <ResolutionCreateDialog
-          module={TICKETS_MODULE}
-          schema={ticketForm}
-          pickers={pickers}
-          open
-          onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-          initial={subTicketValues(live)}
-          make={(values, now) => createTicketRecord(values, { now })}
-          created={ticketOpened}
-        />
-      )}
       {open?.kind === "fields" && type !== undefined && (
         <BusinessRecordFormDialog
           schema={editFieldsForm(type)}
@@ -657,7 +650,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => save(values, "Ticket saved")}
           relationOptions={(field, values) => pickers.options(field, values, projectId)}
-          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description }}
+          initialValueOverrides={{ subject: value("subject") || live.name, description: value("description") || live.description, ...Object.fromEntries(TICKET_LINK_KEYS.map((key) => [key, value(key) || NO_ONE])) }}
         />
       )}
     </Dialog>
@@ -674,17 +667,19 @@ const COMMENT_THREADS = {
 /** A comment's thread by its visibility; one the history does not know reads as the office's own, as it did before the provider's. */
 const threadOf = (visibility: string | null): keyof typeof COMMENT_THREADS => (visibility === "customer" || visibility === "service-provider" ? visibility : "internal")
 
-function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: string; assignee: string | undefined; at: string }) {
+function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; who: string; assignee: string | undefined; at: string; edits: readonly string[] }) {
   const title =
     event.kind === "created"
       ? "Opened"
-      : event.kind === "assigned"
-        ? assignee === undefined
-          ? "Unassigned"
-          : `Assigned to ${assignee}`
-        : event.kind === "status-changed"
-          ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
-          : COMMENT_THREADS[threadOf(event.visibility)].title
+      : event.kind === "edited"
+        ? "Edited"
+        : event.kind === "assigned"
+          ? assignee === undefined
+            ? "Unassigned"
+            : `Assigned to ${assignee}`
+          : event.kind === "status-changed"
+            ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
+            : COMMENT_THREADS[threadOf(event.visibility)].title
   const isComment = event.kind === "comment"
   const thread = COMMENT_THREADS[threadOf(event.visibility)]
   return (
@@ -694,6 +689,8 @@ function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: str
           <thread.Icon className={cn("h-4 w-4", thread.iconClass)} />
         ) : event.kind === "status-changed" ? (
           <CheckCircle className="h-4 w-4" weight="fill" />
+        ) : event.kind === "edited" ? (
+          <PencilSimple className="h-4 w-4" />
         ) : (
           <ClockCounterClockwise className="h-4 w-4" />
         )}
@@ -710,6 +707,13 @@ function HistoryRow({ event, who, assignee, at }: { event: TicketEvent; who: str
         </div>
         {event.body !== null && (
           <p className={cn("mt-1 whitespace-pre-wrap text-sm leading-6", isComment ? "rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-foreground" : "text-muted-foreground")}>{event.body}</p>
+        )}
+        {edits.length > 0 && (
+          <ul className="mt-1 space-y-0.5 text-sm leading-6 text-muted-foreground" aria-label="What changed">
+            {edits.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         )}
         <p className="mt-1 text-[11px] text-muted-foreground">
           {who} · {at}
@@ -739,8 +743,9 @@ function teamOptions(records: readonly BusinessRecord[], current: string): { val
   return [{ value: NO_ONE, label: "No team" }, ...offered.map((record) => ({ value: record.id, label: record.name }))]
 }
 
-function OptionRow({ label, value, shown, options, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; disabled: boolean; onPick: (value: string) => void }) {
+function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false)
+  if (readOnly) return <Row label={label} value={shown} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -775,15 +780,16 @@ function OptionRow({ label, value, shown, options, disabled, onPick }: { label: 
   )
 }
 
-function PickRow({ label, value, tokens, disabled, onPick }: { label: string; value: string; tokens: readonly string[]; disabled: boolean; onPick: (token: string) => void }) {
+function PickRow({ label, value, tokens, readOnly, disabled, onPick, labelOf = statusLabel }: { label: string; value: string; tokens: readonly string[]; readOnly: boolean; disabled: boolean; onPick: (token: string) => void; labelOf?: (token: string) => string }) {
   const [open, setOpen] = useState(false)
+  if (readOnly) return <Row label={label} value={labelOf(value)} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button type="button" disabled={disabled} aria-label={`Change ${label}`} variant="unstyled" className="min-h-8 rounded-md px-2 py-1.5 text-right font-medium hover:bg-accent disabled:opacity-60">
-            {statusLabel(value)}
+            {labelOf(value)}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="!z-[100] w-56 p-1">
@@ -801,7 +807,7 @@ function PickRow({ label, value, tokens, disabled, onPick }: { label: string; va
                   if (token !== value) onPick(token)
                 }}
               >
-                {statusLabel(token)}
+                {labelOf(token)}
               </Button>
             ))}
           </div>
@@ -812,9 +818,12 @@ function PickRow({ label, value, tokens, disabled, onPick }: { label: string; va
 }
 
 /** The due, changed in place on the project's clock, or cleared. */
-function DueRow({ value, shown, disabled, onSave }: { value: string; shown: string; disabled: boolean; onSave: (dueAt: string) => void }) {
+function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { value: string; occurredAt: string; shown: string; readOnly: boolean; disabled: boolean; onSave: (dueAt: string) => void }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
+  // A due before the case occurred is refused at the field, never sent (#728).
+  const early = dueBeforeOccurred(draft, occurredAt)
+  if (readOnly) return <Row label="Due" value={shown} />
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-1.5 text-sm">
       <span className="text-muted-foreground">Due</span>
@@ -831,7 +840,12 @@ function DueRow({ value, shown, disabled, onSave }: { value: string; shown: stri
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="!z-[100] w-72 space-y-2 p-3">
-          <Input type="datetime-local" aria-label="Due" value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <Input type="datetime-local" aria-label="Due" aria-invalid={early || undefined} aria-describedby={early ? "ticket-due-error" : undefined} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          {early && (
+            <p id="ticket-due-error" className="text-xs text-destructive">
+              {DUE_BEFORE_OCCURRED}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             {value !== "" && (
               <Button
@@ -849,7 +863,7 @@ function DueRow({ value, shown, disabled, onSave }: { value: string; shown: stri
             <Button
               type="button"
               size="sm"
-              disabled={draft === "" || draft === value}
+              disabled={draft === "" || draft === value || early}
               onClick={() => {
                 setOpen(false)
                 onSave(draft)

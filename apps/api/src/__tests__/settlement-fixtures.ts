@@ -148,7 +148,7 @@ export async function seedSettlementFixtures(pool: Database, tenant: Tenant, pla
       depotId: fleet.depots.nordhavn.id,
       unloadingStationId: fleet.stations.amager.id,
     })
-    await tx.insert(customer).values({ id: registry.customer.id, companyId, kind: "organisation", name: "Østerbro Boligforening", status: "active" })
+    await tx.insert(customer).values({ id: registry.customer.id, companyId, kind: "organisation", name: "Østerbro Boligforening", billingAddress: "Østerbrogade 102\n2100 København Ø", status: "active" })
     await tx.insert(product).values([
       { id: registry.products.collection.id, companyId, projectId: copenhagen, name: "Residual collection · 240 L", kind: "container-collection", status: "active", unit: "pickup", vatPercent: 25 },
       { id: registry.products.unpriced.id, companyId, projectId: copenhagen, name: "Bulky waste collection", kind: "additional-service", status: "active", unit: "job", vatPercent: 25 },

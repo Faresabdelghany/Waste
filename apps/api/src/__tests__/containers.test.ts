@@ -172,8 +172,9 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       { projectId, number, customerId, payerCustomerId: customerId, billingCadence: "monthly", currency: "DKK", validFrom: JANUARY },
       Agreement,
     )
-  const subscribeTo = (held: Agreement, productId: string, propertyId: string) =>
-    create(olivia, `/agreements/${held.id}/subscriptions`, { productId, propertyId, validFrom: JANUARY }, Subscription)
+  /** A subscription for many containers, since the suite places one container after another under it; the quantity's own rule names its own (#754). */
+  const subscribeTo = (held: Agreement, productId: string, propertyId: string, quantity = 100) =>
+    create(olivia, `/agreements/${held.id}/subscriptions`, { productId, propertyId, validFrom: JANUARY, quantity }, Subscription)
   const subscribeAtPoint = (held: Agreement, productId: string, sharedCollectionPointId: string) =>
     create(olivia, `/agreements/${held.id}/subscriptions`, { productId, sharedCollectionPointId, validFrom: JANUARY }, Subscription)
   /** Gives a subscription an end, so a placement of it has a bound to fall outside of. */
@@ -617,6 +618,72 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       await setStatus(olivia, `/shared-collection-points/${bank.id}`, "restricted")
       const again = await place(later, { subscriptionId: served.id, validFrom: JULY })
       assert.equal(again.subscriptionId, served.id, "a point that takes waste from its members again takes containers again")
+    })
+
+    test("holds the container to its subscription's product type and quantity, refusing at the subscription (#754)", async () => {
+      const big = await create(olivia, "/container-types", { name: "1,100 L bin", volumeLitres: 1100 }, ContainerType)
+      const typed = await create(
+        olivia,
+        "/products",
+        { projectId: a.projects.copenhagen.id, name: "Residual 1100L collection", kind: "container-collection", unit: "pickup", serviceFrequencyId: weekly.id, containerTypeId: big.id, status: "active" },
+        Product,
+      )
+      const customer = await create(olivia, "/customers", { kind: "organisation", name: "Mall Management" }, Customer)
+      const mall = await property(a.projects.copenhagen.id, "City Mall", "Østerbrogade 1, 2100 København Ø")
+      const twoOf = await subscribeTo(await agreement("AGR-3409", a.projects.copenhagen.id, customer.id), typed.id, mall.id, 2)
+
+      const small = await stocked("BIN-3480")
+      const wrong = await refused(
+        await olivia(`/containers/${small.id}/placements`, { method: "POST", body: { subscriptionId: twoOf.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        400,
+      )
+      assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: "Residual 1100L collection collects 1,100 L bin; BIN-3480 is a 240 L bin" }])
+      assert.deepEqual((await placements(olivia, `?containerId=${small.id}`)).items, [], "nothing was written")
+
+      const first = await stocked("BIN-3481", { containerTypeId: big.id })
+      const second = await stocked("BIN-3482", { containerTypeId: big.id })
+      const third = await stocked("BIN-3483", { containerTypeId: big.id })
+      await place(first, { subscriptionId: twoOf.id })
+      await place(second, { subscriptionId: twoOf.id, validFrom: FEBRUARY })
+      const full = await refused(
+        await olivia(`/containers/${third.id}/placements`, { method: "POST", body: { subscriptionId: twoOf.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        409,
+      )
+      assert.equal(full.detail, "The subscription is for 2 containers and 2 are already in service from that day; end a placement or raise the quantity first", "a later placement counts on the days it stands beside the new one")
+
+      await returned(first, APRIL)
+      const backToBack = await place(third, { subscriptionId: twoOf.id, validFrom: APRIL })
+      assert.equal(backToBack.subscriptionId, twoOf.id, "the place a returned container left is free from its first day out")
+
+      // A product naming no container type takes any: the suite's own subscriptions place 240 L bins under products that name none.
+      assert.equal((await place(await stocked("BIN-3484"))).subscriptionId, subscribed.id)
+    })
+
+    test("holds the fraction it names to its subscription's product, refusing at the subscription in the move's sentence (#792)", async () => {
+      const paper = await create(olivia, "/waste-fractions", { key: "paper", name: "Paper" }, WasteFraction)
+      const paperCollection = await create(
+        olivia,
+        "/products",
+        { projectId: a.projects.copenhagen.id, name: "Paper collection", kind: "container-collection", unit: "pickup", serviceFrequencyId: weekly.id, wasteFractionId: paper.id, status: "active" },
+        Product,
+      )
+      const customer = await create(olivia, "/customers", { kind: "organisation", name: "Paper Office" }, Customer)
+      const office = await property(a.projects.copenhagen.id, "Paper Office", "Østerbrogade 9, 2100 København Ø")
+      const forPaper = await subscribeTo(await agreement("AGR-3410", a.projects.copenhagen.id, customer.id), paperCollection.id, office.id, 2)
+
+      const into = await stocked("BIN-3485")
+      const wrong = await refused(
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: forPaper.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        400,
+      )
+      assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: "Paper collection collects Paper; BIN-3485 is placed for Residual waste" }])
+      assert.deepEqual((await placements(olivia, `?containerId=${into.id}`)).items, [], "nothing was written")
+      assert.equal((await one(olivia, into.id)).assetState?.status, "in-warehouse", "nor issued")
+
+      const placed = await place(into, { subscriptionId: forPaper.id, wasteFractionId: paper.id })
+      assert.deepEqual([placed.subscriptionId, placed.wasteFractionId], [forPaper.id, paper.id], "a placement of the fraction the product collects is taken")
+      // A product naming no fraction collects any: the suite's own subscriptions take residual under products that name none.
+      assert.equal((await place(await stocked("BIN-3486"), { wasteFractionId: paper.id })).wasteFractionId, paper.id)
     })
   })
 

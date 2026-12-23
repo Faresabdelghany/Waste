@@ -11,13 +11,15 @@ import type { OutboundLoadStatus } from "@waste/domain/execution/vocabulary"
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
+import { vehicleOptionLabel } from "@/lib/records/vehicle-warning"
 
 /** Resources › Depots & Unloading, where a station is a record. */
 export const STATIONS_MODULE = moduleAt("resources.depots")
 
 const typed = (record: Pick<BusinessRecord, "submittedValues">, key: string): unknown => record.submittedValues?.[key]
 
-export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean => typed(record, "locationType") === "unloading" && typed(record, "transferStation") === true
+// The rule lives beside the module the pickers filter (`picked.offers`), so the module imports nothing of lib/data.
+export { isTransferStation } from "@/lib/modules/resources"
 
 /** A project as a dialog offers it, with what its instants and costs are typed in. */
 export type ProjectChoice = BusinessFormOption & { timezone: string; currency: string }
@@ -25,7 +27,7 @@ export type ProjectChoice = BusinessFormOption & { timezone: string; currency: s
 export function projectChoices(records: readonly BusinessRecord[]): ProjectChoice[] {
   return records
     .filter((record) => record.recordKind === "Project")
-    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? ""), currency: String(typed(record, "currency") ?? "DKK") }))
+    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? ""), currency: String(typed(record, "currency") ?? "") }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
@@ -39,7 +41,8 @@ export function destinationChoices(records: readonly BusinessRecord[], stationId
 export function vehicleChoices(records: readonly BusinessRecord[], projectId: string): BusinessFormOption[] {
   return records
     .filter((record) => record.recordKind === "Vehicle or trailer" && (record.projectIds ?? []).includes(projectId) && record.status !== "Retired")
-    .map((record) => ({ value: record.id, label: String(typed(record, "registrationNumber") ?? record.name) }))
+    // One in maintenance or unavailable is offered and marked so; the send dialog warns once it is picked (`vehicleWarning`).
+    .map((record) => ({ value: record.id, label: vehicleOptionLabel(record, String(typed(record, "registrationNumber") ?? record.name)) }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 

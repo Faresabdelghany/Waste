@@ -37,25 +37,32 @@ import {
   isExpired,
   PasswordChangeRefused,
   refreshSession,
+  refusedAtRefresh,
+  requestMagicLink,
+  type RedirectOutcome,
   signInWithPassword,
   SignInRefused,
   signOut as revokeSession,
   updatePassword as changePassword,
   type ApiSession,
   type AuthOptions,
+  whoOf,
 } from "./auth"
 import { get, UNREACHABLE_STATUS, type ApiClient } from "./client"
 import type { ApiConfig, AuthConfig } from "./config"
-import { ApiProblem, genericProblem, isAccountRefusal, problemOfError, problemSentence, type Problem } from "./problem"
+import { ApiProblem, genericProblem, isAccountRefusal, isUnanswered, problemOfError, problemSentence, type Problem } from "./problem"
+import { PHONE_ONLY_SENTENCE, PhoneOnlyAccount, worksOnThePhoneAlone } from "./phone-only"
+import { isPortalSession } from "./portal-session"
 import { readStoredSession, writeStoredSession } from "./session-storage"
 
 /**
  * How the last session ended: the person signed out; the account was
- * refused — by the API (`NO_ACTIVE_ACCOUNT`) or by Auth at a refresh, `by`
- * says which — with the sentence /login shows; or it ran out with nobody
+ * refused — by the API (`NO_ACTIVE_ACCOUNT`), by Auth at a refresh, or by
+ * the web itself, which has no page for a driver (phone-only.ts); `by` says
+ * which — with the sentence /login shows; or it ran out with nobody
  * able to refresh it.
  */
-export type SessionEnding = { reason: "signed-out" } | { reason: "refused"; detail: string; by: "api" | "auth" } | { reason: "expired" }
+export type SessionEnding = { reason: "signed-out" } | { reason: "refused"; detail: string; by: "api" | "auth" | "web" } | { reason: "expired" }
 
 export type SessionState = {
   session: ApiSession | null
@@ -80,27 +87,13 @@ export const UNREAD_SESSION: SessionState = { session: null, hydrated: false, en
 export function accessUnknownSentence(state: Pick<SessionState, "me" | "meProblem">): string | null {
   if (state.me !== null) return null
   if (state.meProblem === null) return "Reading your access from the API…"
+  // A proxy's text in place of the API's answer is nobody's to read (#679).
+  if (isUnanswered(state.meProblem)) return "Your access could not be read because the API could not be reached. Reload the page to try again."
   return `Your access could not be read from the API (${problemSentence(state.meProblem)}). Reload the page to try again.`
 }
 
-/**
- * Whether a refresh that failed was Auth refusing the session — a 4xx: the
- * refresh token spent or revoked, the hook refusing the account — rather
- * than Auth not answering now, which is tried again: no answer at all, a
- * timeout (408), a rate limit (429) or a failure of its own (5xx).
- */
-function refusedAtRefresh(error: unknown): error is SignInRefused {
-  return error instanceof SignInRefused && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
-}
-
-/**
- * Who a session is, apart from its tokens: Auth's user id, the same across
- * every refresh, else the e-mail, else the token itself (the older, never
- * worse behaviour of reloading on a refresh).
- */
-export function whoOf(session: ApiSession): string {
-  return session.userId ?? session.email ?? session.accessToken
-}
+// Who a session is, apart from its tokens: the client's rule, which every caller of this module reads from here.
+export { whoOf }
 
 export type ApiSessionOptions = {
   /** The API the clients call; null when the adapter is off. */
@@ -135,6 +128,10 @@ export type ApiSessionController = {
   storageChanged: () => void
   /** Signs in and opens the session; the attempt clears why the last one ended. Throws `SignInRefused` in Auth's words. */
   signIn: (email: string, password: string) => Promise<ApiSession>
+  /** Asks Auth to e-mail the portal's magic link to the address, to come back to `redirectTo` (#382); throws `SignInRefused` only when the request failed. */
+  requestSignInLink: (email: string, redirectTo: string) => Promise<void>
+  /** Opens the session a magic link brought back (`sessionOfRedirect`), as a sign-in does, or ends the attempt with Auth's refusal of the link. */
+  adopt: (outcome: NonNullable<RedirectOutcome>) => void
   /** Drops the session at once, then revokes it at Auth best-effort; settles when Auth has answered or not. */
   signOut: () => Promise<void>
   /** Refreshes the token when it is about to expire; ends the session when Auth refuses or nobody can refresh it. */
@@ -146,7 +143,9 @@ export type ApiSessionController = {
   /**
    * `GET /me` for the open session, kept in the state as `me`; one read in
    * flight per person, shared. An account refusal ends the session before
-   * the promise rejects with it.
+   * the promise rejects with it, and so does an account whose work is the
+   * phone app's alone (`PhoneOnlyAccount`). A portal session (#382) has no office
+   * account: it is refused here without asking, and reads `/portal/me`.
    */
   loadMe: () => Promise<Me>
   /** Changes the password (auth.ts, `updatePassword`) and keeps the fresh session it ran under; throws `PasswordChangeRefused`. */
@@ -255,6 +254,15 @@ export function createApiSession({ api, auth, fetch: doFetch, now = Date.now }: 
       store.set((state) => ({ ...state, session, ended: null, me: null, meProblem: null }))
       return session
     },
+    requestSignInLink: async (email, redirectTo) => {
+      if (auth === null) throw new SignInRefused(0, "Sign-in is not configured: set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY")
+      store.set((state) => (state.ended === null ? state : { ...state, ended: null }))
+      await requestMagicLink(auth, email, redirectTo, authOptions)
+    },
+    adopt: (outcome) => {
+      if ("session" in outcome) store.set((state) => ({ ...state, session: outcome.session, hydrated: true, ended: null, me: null, meProblem: null }))
+      else store.set((state) => (state.session === null ? { ...state, ended: { reason: "refused", detail: outcome.refused, by: "auth" } } : state))
+    },
     signOut: async () => {
       const { session } = store.getSnapshot()
       if (session === null) return
@@ -284,10 +292,17 @@ export function createApiSession({ api, auth, fetch: doFetch, now = Date.now }: 
       const { session } = store.getSnapshot()
       const client = session === null ? null : clientFor(session)
       if (session === null || client === null) throw new ApiProblem(genericProblem(UNREACHABLE_STATUS, "Nobody is signed in"))
+      if (isPortalSession(session)) throw new ApiProblem(genericProblem(403, "A portal session has no office account: it reads /portal/me"))
       const who = whoOf(session)
       if (meInFlight !== null && meInFlight.who === who) return meInFlight.read
       const read = get<Me>(client, "/me").then(
         (me) => {
+          if (worksOnThePhoneAlone(me)) {
+            endWhen((current) => whoOf(current) === who, { reason: "refused", detail: PHONE_ONLY_SENTENCE, by: "web" })
+            // This tab's session alone (`scope=local`), so the phone stays signed in.
+            if (auth !== null) void revokeSession(auth, session.accessToken, authOptions)
+            throw new PhoneOnlyAccount()
+          }
           store.set((state) => (state.session !== null && whoOf(state.session) === who ? { ...state, me, meProblem: null } : state))
           return me
         },

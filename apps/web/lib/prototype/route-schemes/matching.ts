@@ -58,6 +58,8 @@ export type ServingPeriod = {
   place?: string
   /** The placement the record shows, whose place the map's marker stands at. */
   shown?: true
+  /** The subscription it serves under, by its web id; none for a public placement (#754). */
+  subscriptionId?: string
 }
 
 /** A container's serving as read on `asOf`, the project's day. */
@@ -84,7 +86,7 @@ function parseReading(raw: string): ServingReading {
     const asOf = day(parsed.asOf)
     if (asOf !== null && Array.isArray(parsed.periods)) {
       const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [])
-      const periods = parsed.periods.flatMap((entry: { from?: unknown; until?: unknown; areaIds?: unknown; areaNames?: unknown; fractions?: unknown; place?: unknown; shown?: unknown }): ServingPeriod[] => {
+      const periods = parsed.periods.flatMap((entry: { from?: unknown; until?: unknown; areaIds?: unknown; areaNames?: unknown; fractions?: unknown; place?: unknown; shown?: unknown; subscriptionId?: unknown }): ServingPeriod[] => {
         const from = day(entry?.from)
         const until = entry?.until === null || entry?.until === undefined ? null : day(entry.until)
         // A period it cannot read serves nowhere: an end it cannot read is no open end.
@@ -98,6 +100,7 @@ function parseReading(raw: string): ServingReading {
             fractions: strings(entry.fractions),
             ...(typeof entry.place === "string" ? { place: entry.place } : {}),
             ...(entry.shown === true ? { shown: true as const } : {}),
+            ...(typeof entry.subscriptionId === "string" ? { subscriptionId: entry.subscriptionId } : {}),
           },
         ]
       })

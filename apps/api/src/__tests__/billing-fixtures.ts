@@ -133,9 +133,10 @@ export async function seedBilling(pool: Database, tenant: Tenant, ex: ExecutionF
 
   await withCompany(pool.db, companyId, async (tx: Tx) => {
     await tx.insert(customer).values([
-      { id: customers.housing.id, companyId, kind: "organisation", name: customers.housing.name, status: "active" },
-      { id: customers.anna.id, companyId, kind: "person", name: customers.anna.name, status: "active" },
-      { id: customers.bo.id, companyId, kind: "person", name: customers.bo.name, status: "active" },
+      // Each with the billing address an invoice prints, without which none is issued.
+      { id: customers.housing.id, companyId, kind: "organisation", name: customers.housing.name, billingAddress: "Østerbrogade 102\n2100 København Ø", status: "active" },
+      { id: customers.anna.id, companyId, kind: "person", name: customers.anna.name, billingAddress: "Parkvej 18\n2100 København Ø", status: "active" },
+      { id: customers.bo.id, companyId, kind: "person", name: customers.bo.name, billingAddress: "Sundbyvej 91\n2300 København S", status: "active" },
     ])
     await tx.insert(product).values([
       {
@@ -294,7 +295,7 @@ export async function pickupEvent(pool: Database, tenant: Tenant, fixtures: Bill
         quantity: 1,
         price: outcome.price,
         blockReason: outcome.blockReason,
-        links: { routeId: route.id, pickupId, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null },
+        links: { routeId: route.id, pickupId, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
       },
       overrideReason: null,
       note: null,
@@ -338,7 +339,7 @@ export async function ticketEvent(pool: Database, tenant: Tenant, fixtures: Bill
         quantity: 1,
         price: null,
         blockReason: "no-product",
-        links: { routeId: null, pickupId: null, ticketId, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null },
+        links: { routeId: null, pickupId: null, ticketId, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
       },
       overrideReason: null,
       note: null,

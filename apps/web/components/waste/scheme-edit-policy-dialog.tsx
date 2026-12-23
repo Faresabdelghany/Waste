@@ -112,6 +112,8 @@ function SchemeEditPolicyQuestion({
                   {option.description}
                 </span>
                 {unavailable && <span className="block text-xs leading-5 text-warning-foreground">{option.unavailable}</span>}
+                {/* What the choice undoes, said before it is saved: the office's holds it hands back (#780). */}
+                {option.warning !== undefined && <span className="block text-xs leading-5 text-warning-foreground" data-testid={`${id}-warning`}>{option.warning}</span>}
               </span>
             </Label>
           )

@@ -61,10 +61,15 @@
 //   "Paper & cardboard", so paper too) and for glass, and none for organic,
 //   plastic, metal, mixed or wastewater. A container in service whose fraction
 //   one of those products collects is placed under it at its property, in the
-//   agreement the prototype names; its fixture container type stays on the
-//   container row even where the product is sold with another size (a 5,000 L
-//   underground residual container under the 240 L residual product). A
-//   container of any other fraction is seeded and stands unplaced — BIN-82014
+//   agreement the prototype names, and held to the rules an issue into
+//   service is (#754, #792, #797): the placement serves the fraction its
+//   product collects, so a Paper container is placed for Cardboard, the one
+//   fraction "Paper & cardboard" can name, and the container is of the type
+//   its product names — a 240 L bin under the 240 L residual product, a
+//   660 L bin under the cardboard one, an igloo under the glass one —
+//   whatever type the fixture's rotation gives it. The rule is the seed's,
+//   so a database seeded before it has its rows corrected in place, on the
+//   same ids. A container of any other fraction is seeded and stands unplaced — BIN-82014
 //   at Parkvej 18 among them, since no organic product exists — as does one
 //   in storage, in transit, ended, or at a property that is not a fixture
 //   (BIN-66420). The subscription's quantity is the number of containers
@@ -139,6 +144,7 @@ import {
   SEEDED_PROPERTY_COUNT,
   seededContainer,
   seededProperty,
+  type SeededContainer,
   type SeededOwnership,
   type SeededPropertyStatus,
   type SeededPropertyType,
@@ -160,7 +166,7 @@ import {
   sharedCollectionPointMember,
 } from "../schema/customers"
 import { counted, DEMO_COMPANY_ID, DEMO_PROJECT_IDS, keyed, required, type DemoKind } from "./ids"
-import { upsertOwned } from "./upsert"
+import { fillWhereMissing, upsertOwned } from "./upsert"
 
 const COMPANY_ID = DEMO_COMPANY_ID
 
@@ -355,8 +361,12 @@ function placedAt(address: string, seed: string): Point | null {
 
 // The explicit customers of `customers.contacts`. A CVR the fixture spells
 // with its country ("DK-38112009") is stored as the number. The organisations
-// the property fixtures name only as Owner or Payer follow, with nothing but
-// a name; "Municipal payer" is Københavns Kommune.
+// the property fixtures name only as Owner or Payer follow, with a name and a
+// billing address; "Municipal payer" is Københavns Kommune. Every customer has
+// a billing address, since an invoice is not issued without the buyer's
+// (@waste/domain/finance/invoice-addresses): a demo tenant whose payers had
+// none would bill nothing. It is filled only where a customer has none, so a
+// person's edit stands across seed runs (`fillWhereMissing`).
 type CustomerSpec = {
   key: string
   kind: CustomerKind
@@ -367,16 +377,16 @@ type CustomerSpec = {
   billingAddress?: string
 }
 const EXPLICIT_CUSTOMERS: readonly CustomerSpec[] = [
-  { key: "contact-mikkel", kind: "person", name: "Mikkel Sørensen", email: "mikkel.sorensen@example.dk", phone: "+45 20 11 88 04" },
-  { key: "company-osterbro-housing", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: "service@osterbro-housing.example" },
+  { key: "contact-mikkel", kind: "person", name: "Mikkel Sørensen", email: "mikkel.sorensen@example.dk", phone: "+45 20 11 88 04", billingAddress: "Ryesgade 14, 2. th.\n2200 København N" },
+  { key: "company-osterbro-housing", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: "service@osterbro-housing.example", billingAddress: "Østerbrogade 102\n2100 København Ø" },
   { key: "company-harbor", kind: "organisation", name: "Harbor Offices ApS", registrationNumber: "43881209", billingAddress: "Dock 1, Nordhavn" },
-  { key: "customer-kab-bolig", kind: "organisation", name: "KAB Bolig" },
-  { key: "customer-jeudan", kind: "organisation", name: "Jeudan A/S" },
-  { key: "customer-deas", kind: "organisation", name: "DEAS Ejendomme" },
-  { key: "customer-by-og-havn", kind: "organisation", name: "By & Havn" },
-  { key: "customer-harbor-properties", kind: "organisation", name: "Harbor Properties" },
-  { key: "customer-amager-district", kind: "organisation", name: "Amager District" },
-  { key: "customer-municipality", kind: "organisation", name: "Københavns Kommune" },
+  { key: "customer-kab-bolig", kind: "organisation", name: "KAB Bolig", billingAddress: "Studiestræde 38\n1455 København K" },
+  { key: "customer-jeudan", kind: "organisation", name: "Jeudan A/S", billingAddress: "Bredgade 30\n1260 København K" },
+  { key: "customer-deas", kind: "organisation", name: "DEAS Ejendomme", billingAddress: "Dirch Passers Allé 76\n2000 Frederiksberg" },
+  { key: "customer-by-og-havn", kind: "organisation", name: "By & Havn", billingAddress: "Nordre Toldbod 7\n1259 København K" },
+  { key: "customer-harbor-properties", kind: "organisation", name: "Harbor Properties", billingAddress: "Dock 2, Nordhavn" },
+  { key: "customer-amager-district", kind: "organisation", name: "Amager District", billingAddress: "Amagerbrogade 150\n2300 København S" },
+  { key: "customer-municipality", kind: "organisation", name: "Københavns Kommune", billingAddress: "Københavns Rådhus, Rådhuspladsen 1\n1599 København V" },
 ]
 
 /** The Owner and Payer labels the property fixtures use, on the customers above. `Private` is resolved per property. */
@@ -509,7 +519,8 @@ function customerKeyOf(label: string, of: PropertySpec): string {
 const CUSTOMERS: readonly CustomerSpec[] = [
   ...EXPLICIT_CUSTOMERS,
   ...PROPERTIES.filter((spec) => spec.owner === PRIVATE).map(
-    (spec): CustomerSpec => ({ key: privateOwnerKey(spec), kind: "person", name: `Private owner · ${spec.name}` }),
+    // A household is billed at the home it owns: the property's address is its billing address.
+    (spec): CustomerSpec => ({ key: privateOwnerKey(spec), kind: "person", name: `Private owner · ${spec.name}`, billingAddress: spec.address }),
   ),
 ]
 
@@ -686,7 +697,8 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     key: "asset-44831",
     project: "copenhagen",
     label: "BIN-44831",
-    containerType: "four-wheel-1100",
+    // Under the glass igloo product, so an igloo (#797); the fixture's 1,100 L bin was not one the product collects.
+    containerType: "igloo-2500",
     barcode: "WH44831",
     rfid: null,
     serialNumber: "SULO-22-44831",
@@ -710,7 +722,8 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     key: "asset-77104",
     project: "harbor",
     label: "BIN-77104",
-    containerType: "four-wheel-1100",
+    // Under the 660 L cardboard product, so a 660 L bin (#797); the fixture's 1,100 L bin was not one the product collects.
+    containerType: "four-wheel-660",
     barcode: "WH77104",
     rfid: "E20077104",
     serialNumber: "SULO-26-77104",
@@ -781,6 +794,17 @@ function containerTypeKeyNamed(name: string): ContainerTypeKey {
   return key
 }
 
+/**
+ * The type a seeded container is seeded as: its product's, where it stands
+ * placed under a product that names one (#754, #797), and otherwise the type
+ * the fixture's rotation gives it.
+ */
+function seededContainerTypeOf(seeded: SeededContainer): ContainerTypeKey {
+  const productKey = seeded.inService ? PRODUCT_BY_FRACTION[wasteFractionKeyNamed(seeded.fraction)] : undefined
+  const named = productKey ? PRODUCTS.find((spec) => spec.key === productKey)?.containerType : null
+  return named ?? containerTypeKeyNamed(seeded.containerType)
+}
+
 function seededContainerSpec(index: number): ContainerSpec {
   const seeded = seededContainer(index)
   const standsAt = seededProperty(seeded.propertyIndex)
@@ -788,7 +812,7 @@ function seededContainerSpec(index: number): ContainerSpec {
     key: seeded.recordId,
     project: seeded.project,
     label: seeded.label,
-    containerType: containerTypeKeyNamed(seeded.containerType),
+    containerType: seededContainerTypeOf(seeded),
     barcode: seeded.barcode,
     rfid: seeded.rfid,
     serialNumber: seeded.serialNumber,
@@ -1132,7 +1156,8 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       validTo: period.validTo,
       containerId: required(containerIds, spec.key, "container"),
       subscriptionId: required(subscriptionIds, spelled, "subscription"),
-      wasteFractionId: wasteFractionId(stands.fraction),
+      // The fraction its product collects, where the product names one (#792, #797): a Paper container under the cardboard product is placed for Cardboard.
+      wasteFractionId: wasteFractionId(under.wasteFraction ?? stands.fraction),
       serviceFrequencyId: overrides ? serviceFrequencyId(spec.project, overrides) : null,
     }
   })
@@ -1216,10 +1241,11 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     customer.registrationNumber,
     customer.email,
     customer.phone,
-    customer.billingAddress,
     customer.serviceMessagesAllowed,
     customer.status,
   ])
+  // The billing address only where the customer has none: a person maintains it, and the seed restores no column another actor writes (upsert.ts); the demo still needs one to invoice.
+  changed += await fillWhereMissing(tx, customer, rows.customers, customer.billingAddress)
   changed += await upsertOwned(tx, property, rows.properties, [
     property.name,
     property.address,

@@ -1,12 +1,11 @@
 // What an Agreement and a Subscription hold over time, declared once
-// (commands/periods.ts): an agreement holds its subscriptions and the
-// business Access Credentials its visits are charged to (#393, M4 of #293);
-// a subscription holds the Container Service Placements serving it and its
+// (commands/periods.ts): an agreement holds its subscriptions; a
+// subscription holds the Container Service Placements serving it and its
 // pauses. Shortening either is refused while a child would fall outside, and
 // ending either on a day — a termination, a change of service, a move
 // (apps/api's routes/agreements.ts and routes/moves.ts) — ends what it holds
-// there, so no credential outlives the agreement its visits are charged to
-// and no placement the subscription it serves.
+// there, so no subscription outlives its agreement and no placement the
+// subscription it serves.
 //
 // A change of service and a move carry the containers on: each one serving
 // an ended subscription on the day serves the one replacing it from then,
@@ -19,7 +18,6 @@ import type { Tx } from "../client"
 import { newId } from "../ids"
 import { subscription, subscriptionPause } from "../schema/agreements"
 import { containerServicePlacement } from "../schema/containers"
-import { accessCredential } from "../schema/site-visits"
 import { endChildrenOn, endOn, runsPast, type DatedChild } from "./periods"
 
 /** "it" or "them": the sentence has just counted the rows, so the pronoun follows the count. */
@@ -34,8 +32,6 @@ export const placementsBeginLater = (rows: number) => `${count(rows, "placement"
 export const strandedPauses = (rows: number) => `${count(rows, "pause")} would fall outside the subscription's period; end or cancel ${them(rows)} first`
 /** A pause that has not begun is cancelled, not ended (#291). */
 export const pausesBeginLater = (rows: number) => `${count(rows, "pause")} ${begin(rows)} on or after that day; cancel ${them(rows)} first`
-export const strandedCredentials = (rows: number) => `${count(rows, "access credential")} would fall outside the agreement's period; end ${them(rows)} first`
-export const credentialsBeginLater = (rows: number) => `${count(rows, "access credential")} ${begin(rows)} on or after that day; end ${them(rows)} first`
 
 const PLACEMENTS: DatedChild = { table: containerServicePlacement, parent: containerServicePlacement.subscriptionId, stranded: strandedPlacements, beginsLater: placementsBeginLater, children: [] }
 const PAUSES: DatedChild = { table: subscriptionPause, parent: subscriptionPause.subscriptionId, stranded: strandedPauses, beginsLater: pausesBeginLater, children: [] }
@@ -43,10 +39,7 @@ const PAUSES: DatedChild = { table: subscriptionPause, parent: subscriptionPause
 export const SUBSCRIPTION_CHILDREN: readonly DatedChild[] = [PLACEMENTS, PAUSES]
 
 const SUBSCRIPTIONS: DatedChild = { table: subscription, parent: subscription.agreementId, stranded: strandedSubscriptions, beginsLater: subscriptionsBeginLater, children: SUBSCRIPTION_CHILDREN }
-/** A business's credential names the agreement its visits are charged to; a household's names none and hangs on no agreement. */
-const CREDENTIALS: DatedChild = { table: accessCredential, parent: accessCredential.agreementId, stranded: strandedCredentials, beginsLater: credentialsBeginLater, children: [] }
-
-export const AGREEMENT_CHILDREN: readonly DatedChild[] = [SUBSCRIPTIONS, CREDENTIALS]
+export const AGREEMENT_CHILDREN: readonly DatedChild[] = [SUBSCRIPTIONS]
 
 /**
  * Ends the subscriptions on `on`, under their agreement's lock: refused where
@@ -60,7 +53,7 @@ export async function endSubscriptionsOn(tx: Tx, companyId: string, subscription
 
 /**
  * Ends everything the agreement holds on `on`, under its lock — its
- * subscriptions with their placements and pauses, and its credentials —
+ * subscriptions with their placements and pauses —
  * refused first where any of them begins on or after the day; the agreement's
  * own end is its caller's patch, which then strands nothing. Answers the
  * subscriptions it ended and the containers whose placements it ended, read

@@ -1,0 +1,27 @@
+{
+  "name": "@waste/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What a client of the API runs on, in a browser or on a phone: the one client over fetch (the token, a page, a refusal as an RFC 9457 problem), an object's bytes put to the URL Storage signed, Supabase Auth's endpoints spoken directly, a project's clock, the external store a surface subscribes to and the timers a test moves by hand. Consumed by apps/web, apps/driver and @waste/driver-app; imports the contracts as types only. Ships TypeScript source for bundler and tsx consumers.",
+  "exports": {
+    "./package.json": "./package.json",
+    "./__tests__/*": null,
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@waste/contracts": "workspace:*",
+    "@waste/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "tsx": "^4.23.12",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

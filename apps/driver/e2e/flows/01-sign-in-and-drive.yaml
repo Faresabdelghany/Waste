@@ -1,0 +1,64 @@
+# A driver signs in, opens the dispatched route, looks at its stops, starts it and serves its first stops:
+# an arrival, a weight and a note at stop 1, completed, taken back with Undo and
+# completed again; and a skip with its reason at stop 2.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil: { visible: "Sign in to drive", timeout: 60000 }
+- tapOn: { id: "sign-in-email" }
+- inputText: ${DRIVER_EMAIL}
+- tapOn: { id: "sign-in-password" }
+- inputText: ${DRIVER_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+# The day's list may be longer than the screen.
+- scrollUntilVisible: { element: "Route ${ROUTE_LABEL}", direction: DOWN, timeout: 60000 }
+- tapOn: "Route ${ROUTE_LABEL}"
+- extendedWaitUntil: { visible: "Ready to start", timeout: 30000 }
+- tapOn: "See stops"
+- assertVisible: "${ROUTE_LABEL}, starts .*"
+- tapOn: "Close"
+- tapOn: "Start route"
+# Google's own dialog, the first time a phone with Location Accuracy off is asked for a precise fix.
+- tapOn: { text: "Turn on", optional: true }
+- extendedWaitUntil: { visible: "Stop 1 of .*", timeout: 30000 }
+
+# Stop 1
+- tapOn: "Arrived"
+- tapOn: "Add"
+- assertVisible: "Add to stop 1"
+- tapOn: "Weight"
+- tapOn: "1"
+- tapOn: "2"
+- tapOn: "0"
+- tapOn: "Record 120 kg"
+# What was added stands on its tile.
+- extendedWaitUntil: { visible: "120 kg", timeout: 30000 }
+- tapOn: "Note"
+- tapOn: "What should the office know?"
+- inputText: "Gate code 4711"
+# The keyboard is up: the page stands above it, its button in reach.
+- tapOn: "Save note"
+- extendedWaitUntil: { notVisible: "What should the office know?", timeout: 30000 }
+- tapOn: "Close"
+# The moving map can keep Maestro waiting for a still screen past the Undo's five seconds.
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
+- tapOn: { text: "Undo, stop 1 opens again", waitToSettleTimeoutMs: 200, retryTapIfNoChange: false }
+- assertVisible: "Stop 1 of .*"
+- extendedWaitUntil: { notVisible: { id: "undo-shield" }, timeout: 5000 }
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
+- assertVisible: "Stop 1 completed"
+- assertVisible: "Stop 2 of .*"
+
+# Stop 2
+- tapOn: "Not done"
+- assertVisible: "Stop 2 not done"
+- assertVisible: "Choose Skip or Fail, and a reason."
+- tapOn: "Skip"
+- tapOn: "Not presented"
+- assertVisible: "The stop closes as skipped. No ticket opens."
+- tapOn: "Skip stop 2"
+- extendedWaitUntil: { visible: "Stop 3 of .*", timeout: 30000 }

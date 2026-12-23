@@ -21,11 +21,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { ReadRows } from "@/components/waste/commands/read-rows"
-import { useModuleReady, useRecordsByServerId, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { StationBalesSection } from "@/components/waste/commands/commodity-surfaces"
+import { useModuleReady, useProjectTimezoneOf, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { projectWebIdOf } from "@/lib/api/records/me-projects"
 import { dayAndTimeOn, wallClockIn } from "@/lib/format/clock"
 import { actOnStation, ADJUST_STOCK, CANCEL_LOAD, DISPUTE_LOAD, loadLine, RECEIVE_LOAD, RECONCILE_LOAD, SEND_LOAD, stationLoads, stationStock, stockLine } from "@/lib/api/records/haul-out"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
 import { VEHICLES_MODULE } from "@/lib/data/allocations"
+import { vehicleWarning } from "@/lib/records/vehicle-warning"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { adjustDraft, destinationChoices, isTransferStation, loadCommandsOffered, projectChoices, receiptDraft, sendDraft, STATIONS_MODULE, vehicleChoices } from "@/lib/data/haul-out"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
@@ -74,18 +77,21 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
   const transfer = isTransferStation(record)
   const stock = useRowHistory(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId, record, version, transfer ? stationStock : nothing)
   const loads = useRowHistory(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId, record, version, transfer ? stationLoads : nothing)
-  const projectByServerId = useRecordsByServerId(ORGANISATION_MODULE)
+  // A load's clock is its project's, which a role that views no organisation reads off `/me` (#721, #777).
+  const timezoneOf = useProjectTimezoneOf()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const master = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
   const stations = useModuleRecords(STATIONS_MODULE.workspaceId, STATIONS_MODULE.moduleId)
   const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
-  const projectName = useServerNames(ORGANISATION_MODULE, "project")
-  const fractionName = useServerNames(MASTER_DATA_MODULE, "waste-fraction")
-  const stationName = useServerNames(STATIONS_MODULE, "station")
+  const projectName = useServerNames(ORGANISATION_MODULE)
+  const fractionName = useServerNames(MASTER_DATA_MODULE)
+  const stationName = useServerNames(STATIONS_MODULE)
   const projects = projectChoices(organisation.records)
   const fractions = master.records.filter((row) => masterDataKindOf(row) === "waste-fraction").map((row) => ({ value: row.id, label: row.name }))
   const [adjusting, setAdjusting] = useState<Draft | null>(null)
   const [sending, setSending] = useState<Draft | null>(null)
+  // Our vehicle in maintenance or unavailable is sent all the same, with a word (`vehicleWarning`).
+  const sendingWarning = vehicleWarning(vehicles.records.find((vehicle) => vehicle.id === sending?.vehicleId))
   const [acting, setActing] = useState<LoadDialog | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -132,6 +138,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
           </div>
         )}
       />
+      <StationBalesSection record={record} version={version} />
       <h3 className="text-sm font-semibold">Outbound loads</h3>
       <ReadRows
         read={loads}
@@ -139,8 +146,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
         empty="No load has left this station yet."
         testId="transfer-station-loads"
         line={(load) => {
-          const zone = projectByServerId(load.projectId)?.submittedValues?.timezone
-          const timezone = typeof zone === "string" && zone !== "" ? zone : undefined
+          const timezone = timezoneOf(projectWebIdOf({ id: load.projectId }))
           return (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
@@ -199,6 +205,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
               <Pick id="send-to" label="Goes to" value={sending.toStationId ?? ""} options={destinationChoices(stations.records, record.id)} onChange={(toStationId) => setSending({ ...sending, toStationId })} placeholder="The receiving station" />
               <Pick id="send-fraction" label="Waste fraction" value={sending.wasteFractionId ?? ""} options={fractions} onChange={(wasteFractionId) => setSending({ ...sending, wasteFractionId })} placeholder="Pick a fraction" />
               <Pick id="send-vehicle" label="Our vehicle" value={sending.vehicleId ?? ""} options={vehicleChoices(vehicles.records, sending.projectId ?? "")} onChange={(vehicleId) => setSending({ ...sending, vehicleId })} placeholder="A hauler's truck: leave it and give the plate" />
+              {sendingWarning !== undefined && <p role="status" className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1 text-xs text-warning-foreground">{sendingWarning}</p>}
               <Field id="send-plate" label="Plate" value={sending.vehicleRegistration ?? ""} onChange={(vehicleRegistration) => setSending({ ...sending, vehicleRegistration })} placeholder="Read off our vehicle when blank" />
               <Field id="send-departed" label="Left at" type="datetime-local" value={sending.departedAt ?? ""} onChange={(departedAt) => setSending({ ...sending, departedAt })} />
               <Field id="send-net" label="Net (kg)" value={sending.netKg ?? ""} onChange={(netKg) => setSending({ ...sending, netKg })} />
@@ -222,7 +229,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
               onClick={() => {
                 if (sending === null) return
                 const chosen = project(sending.projectId)
-                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "", currency: chosen?.currency ?? "DKK" }, () => setSending(null), "Load sent")
+                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "", currency: chosen?.currency ?? "" }, () => setSending(null), "Load sent")
               }}
             >
               Send load

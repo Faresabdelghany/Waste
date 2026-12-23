@@ -22,3 +22,29 @@ export const LANGUAGE_SHAPE = "a BCP 47 language tag, such as da or en-GB"
 /** An IANA timezone name by shape (`Europe/Copenhagen`, `Etc/GMT+2`), or `UTC`. */
 export const TIMEZONE_PATTERN = "^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z][A-Za-z0-9_+-]*)+)$"
 export const TIMEZONE_SHAPE = "an IANA timezone name, such as Europe/Copenhagen"
+
+/**
+ * Whether a timezone of the right shape names a zone the runtime's Intl
+ * knows: the clock (clock.ts) reads every project's time through Intl, so a
+ * name Intl refuses (`Mars/Olympus`) would fail every read of its project.
+ * Every zone the seed and the provisioning name is one.
+ */
+export function isKnownTimezone(value: string): boolean {
+  if (!new RegExp(TIMEZONE_PATTERN).test(value)) return false
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+export const TIMEZONE_UNKNOWN = "an IANA timezone that exists, such as Europe/Copenhagen"
+
+/**
+ * A phone number by shape (#749): 5 to 15 digits — E.164's most — which may
+ * start with `+` and be grouped by spaces, hyphens, dots or brackets
+ * (`+45 33 11 22 33`, `(02) 2345-6789`). Letters are refused; whether the
+ * number rings is the message gateway's to find out.
+ */
+export const PHONE_PATTERN = "^\\+?([ ().-]*[0-9]){5,15}[ ().-]*$"
+export const PHONE_SHAPE = "a phone number of 5 to 15 digits, which may start with + and be grouped by spaces, hyphens, dots or brackets, such as +45 33 11 22 33"

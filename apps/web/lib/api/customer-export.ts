@@ -3,8 +3,8 @@
 // customer itself, its row's history, its contact persons, the messages
 // sent to it, the properties it is a party to, its agreements with each
 // one's subscriptions, its billable events, invoices and payments, its
-// tickets with each one's messages, its access credentials and
-// recycling-centre visits, its bulky-waste bookings and its applications.
+// tickets with each one's messages, its bulky-waste bookings and its
+// applications.
 // A family the role is refused (403) is not included, with the API's
 // sentence (lib/data/customer-export.ts); any other failure fails the export,
 // so nobody is handed a file that is missing a family without knowing it.
@@ -47,8 +47,6 @@ export async function readCustomerExport(client: ApiClient, customerId: string):
       for (const ticket of tickets) withEvents.push({ ...ticket, events: await listAll(client, `/tickets/${encodeURIComponent(ticket.id)}/events`) })
       return withEvents
     }),
-    accessCredentials: await section(byCustomer("/access-credentials")),
-    siteVisits: await section(byCustomer("/site-visits")),
     bulkyBookings: await section(byCustomer("/bulky-bookings")),
     applications: await section(byCustomer("/applications")),
   }

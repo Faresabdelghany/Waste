@@ -17,8 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import type { GenerationRun } from "@waste/contracts/generation"
-import { todayIso } from "@waste/domain/planning/recurrence"
-import { addDays, formatShortDay } from "@waste/domain/days"
+import { formatShortDay } from "@waste/domain/days"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,7 +29,7 @@ import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { dayAndTimeOn, timeOn } from "@/lib/format/clock"
 import { generationRunOf, modulesAfterRun, runCounts, runReading, schemeGenerationRuns, watchGenerationRun, withRun } from "@/lib/api/records/generation"
-import { generateScheme, type GenerationAnswer } from "@/lib/api/records/route-schemes"
+import { defaultGenerationWindow, generateScheme, type GenerationAnswer } from "@/lib/api/records/route-schemes"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
 
@@ -171,15 +170,18 @@ export function SchemeGenerateDialog({
   open,
   onOpenChange,
   onAnswered,
+  timezone,
 }: {
   record: BusinessRecord
   open: boolean
   onOpenChange: (open: boolean) => void
   onAnswered: (answer: GenerationAnswer) => void
+  /** The scheme's project's timezone, whose day the window starts from. */
+  timezone: string | undefined
 }) {
-  // The fixture dialog's window: the next seven days from tomorrow, today's routes being under way.
-  const [from, setFrom] = useState(() => addDays(todayIso(), 1))
-  const [to, setTo] = useState(() => addDays(todayIso(), 7))
+  // The next seven days from tomorrow on the project's clock, today's routes being under way.
+  const [from, setFrom] = useState(() => defaultGenerationWindow(new Date(), timezone).from)
+  const [to, setTo] = useState(() => defaultGenerationWindow(new Date(), timezone).to)
   const [pending, setPending] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const { sendAction } = useBusinessRecordStore()

@@ -49,5 +49,13 @@ export function refuseUnofferedProduct(status: ProductStatus | undefined): void 
   refuseUnless(status, OFFERED_PRODUCT_STATUSES, unofferedProduct)
 }
 
+/** What a billable event naming a product that is not offered is told: in billing's words, since an event bills the product rather than subscribing to it. */
+export const unbillableProduct = (status: UnofferedStatus): string => `The product is ${status}; only an active product can be billed`
+
+/** A Product a billable event names, by hand or on its reprice: offered, or the conflict naming its status in billing's words. Nothing named is nothing to gate. */
+export function refuseUnbillableProduct(status: ProductStatus | undefined): void {
+  refuseUnless(status, OFFERED_PRODUCT_STATUSES, unbillableProduct)
+}
+
 /** What a rule's step naming a product that is not offered is told. */
 export const unofferedStep = (position: number, status: UnofferedStatus): string => `The product on step ${position} is ${status}; a rule charges an active product`

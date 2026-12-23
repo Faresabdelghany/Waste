@@ -1,0 +1,22 @@
+# The VM the CI jobs run in (README.md beside this file). `plain` keeps it
+# apart from the Mac: none of its folders mounted, none of the guest's ports
+# forwarded, so CI's database on 54322 never meets the developer's.
+minimumLimaVersion: 2.0.0
+base: template:_images/ubuntu-24.04
+vmType: vz
+plain: true
+cpus: 6
+memory: 10GiB
+disk: 80GiB
+containerd: { system: false, user: false }
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -euo pipefail
+      command -v docker >/dev/null && exit 0
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq docker.io docker-buildx jq zstd unzip build-essential git curl
+      usermod -aG docker "{{.User}}"
+      systemctl enable --now docker

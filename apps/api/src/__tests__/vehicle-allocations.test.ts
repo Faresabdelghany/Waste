@@ -239,6 +239,28 @@ describe("the vehicle allocation endpoints", { skip: database.skip || owner.skip
       assert.equal(higher.driverId, fleet.drivers.mads.id, "CE covers C")
     })
 
+    test("holds the driver to the combination's class where the allocation names a trailer (#756), at the trailer when a change moves it alone", async () => {
+      const day = "2026-10-21"
+      // A C driver and a trailer that needs CE, of this test's own: WH-24 (C) alone is Omar's to drive, with the trailer it is not.
+      const omar = { id: testId(), name: "Omar Farouk" }
+      const heavyTrailer = testId()
+      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
+        const [{ vehicleTypeId }] = await tx.select({ vehicleTypeId: vehicle.vehicleTypeId }).from(vehicle).where(eq(vehicle.id, fleet.vehicles.trailer.id))
+        await tx.insert(driver).values({ ...omar, companyId: a.companyId, projectId: a.projects.copenhagen.id, employment: "employee", licenceClass: "c", licenceExpiry: "2030-12-31", status: "active" })
+        await tx.insert(vehicle).values({ id: heavyTrailer, companyId: a.companyId, projectId: a.projects.copenhagen.id, registration: "CN 90 756", callsign: "WH-T56", kind: "trailer", vehicleTypeId, ownership: "company", status: "active", requiredLicenceClass: "ce" })
+      })
+      const sentence = "Omar Farouk needs a CE licence for WH-24 with WH-T56"
+      const both = await refused(await post(body(day, "06:00", "10:00", { driverId: omar.id, trailerId: heavyTrailer })), 400)
+      assert.deepEqual(both.errors, [{ path: "driverId", message: sentence }])
+      const solo = await allocate(body(day, "06:00", "10:00", { driverId: omar.id }))
+      const towed = await refused(await command(solo.id, "change", { trailerId: heavyTrailer, reason: "A trailer after all" }), 400)
+      assert.deepEqual(towed.errors, [{ path: "trailerId", message: sentence }], "the trailer raised the class, so the trailer is refused")
+      const swapped = await commanded(solo.id, "change", { trailerId: heavyTrailer, driverId: fleet.drivers.mads.id, reason: "Mads takes the pair" })
+      assert.equal(swapped.trailerId, heavyTrailer, "Mads holds CE, which covers the pair")
+      const back = await refused(await command(solo.id, "change", { driverId: omar.id, reason: "Swap" }), 400)
+      assert.deepEqual(back.errors, [{ path: "driverId", message: sentence }], "a driver moving alone is judged against the stored vehicle and trailer")
+    })
+
     test("judges the licence on the window's last day in the project's timezone: a window ending at midnight in Copenhagen is judged on the day before, one reaching past it on the day after", async () => {
       // Sofie's licence holds through 2026-09-05. Every window here ends on the 5th in UTC; in Copenhagen (CEST, +02:00) 22:00Z is midnight, the first instant of the 6th.
       const sofieUntil = (plannedFrom: string, plannedTo: string) => ({
@@ -459,7 +481,7 @@ describe("the vehicle allocation endpoints", { skip: database.skip || owner.skip
       assert.deepEqual((await events(created.id)).items.map((event) => event.action), ["allocate", "change", "change"], "the two changes that went through appended an event each; no refused one did")
     })
 
-    test("holds only what the body moved: a stored vehicle or driver is not asked its status, a new one is, and the licence is judged again only when the driver, the vehicle or the window moved", async () => {
+    test("holds only what the body moved: a stored vehicle or driver is not asked its status, a new one is, and the licence is judged again only when the driver, the vehicle, the trailer or the window moved", async () => {
       const day = "2026-10-19"
       // A driver of this test's own, so drifting the licence touches nobody else's fixture.
       const worn = { id: testId(), name: "Worn Licence" }
@@ -484,7 +506,9 @@ describe("the vehicle allocation endpoints", { skip: database.skip || owner.skip
       assert.deepEqual(otherTruck.errors, wornOut, "moving the vehicle judges the stored driver against it")
       const backToRetired = await refused(await command(created.id, "change", { vehicleId: fleet.vehicles.retired.id, driverId: fleet.drivers.mads.id, reason: "Back" }), 409)
       assert.equal(backToRetired.detail, "WH-99 is retired; an allocation needs a vehicle in service", "named afresh, a retired vehicle is refused, a 409 naming its status")
-      const retiredTrailer = await refused(await command(created.id, "change", { trailerId: fleet.vehicles.retiredTrailer.id, reason: "Tow" }), 409)
+      const towedWorn = await refused(await command(created.id, "change", { trailerId: fleet.vehicles.retiredTrailer.id, reason: "Tow" }), 400)
+      assert.deepEqual(towedWorn.errors, wornOut, "moving the trailer judges the stored driver against the combination (#756), a 400 before the trailer's status")
+      const retiredTrailer = await refused(await command(created.id, "change", { trailerId: fleet.vehicles.retiredTrailer.id, driverId: fleet.drivers.mads.id, reason: "Tow" }), 409)
       assert.equal(retiredTrailer.detail, "WH-T99 is retired; an allocation needs a trailer in service")
       const inactive = await refused(await command(created.id, "change", { driverId: fleet.drivers.karen.id, reason: "Swap" }), 409)
       assert.equal(inactive.detail, "Karen Holt is inactive; an allocation needs an active driver")

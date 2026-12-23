@@ -8,6 +8,7 @@ import { Page } from "@waste/contracts/pagination"
 import { createDb, type Database } from "@waste/db/client"
 import { roleGrant } from "@waste/db/schema/access"
 import { withCompany } from "@waste/db/tenant"
+import { roleDeletionRefusal, systemRoleNotDeleted } from "@waste/domain/access/role-deletion"
 import { PROVIDER_ROLE_SCOPE, systemRoleKept, systemRoleScopeKept } from "@waste/domain/access/system-roles"
 import { and, eq } from "drizzle-orm"
 
@@ -396,6 +397,70 @@ describe("the role endpoints", { skip: database.skip }, () => {
         401,
       )
       assert.deepEqual((await one(olivia, a.roles.viewer.id)).grants, [{ moduleKey: "configure.access", actions: ["view"] }])
+    })
+  })
+
+  describe("DELETE /roles/:id", () => {
+    const remove = (call: Call, id: string) => call(`/roles/${id}`, { method: "DELETE" })
+    const grantRows = (companyId: string, roleId: string) =>
+      withCompany(pool.db, companyId, (tx) => tx.select({ id: roleGrant.id }).from(roleGrant).where(and(eq(roleGrant.companyId, companyId), eq(roleGrant.roleId, roleId))))
+
+    test("deletes a custom role nothing stands on, with its matrix", async () => {
+      const made = await create(olivia, { name: roleName("Short-lived"), scope: "Company", description: "d", grants: [{ moduleKey: "operate.tickets", actions: ["view", "edit"] }] })
+      assert.ok((await grantRows(a.companyId, made.id)).length > 0)
+      const response = await remove(olivia, made.id)
+      assert.equal(response.status, 204)
+      assert.equal((await olivia(`/roles/${made.id}`)).status, 404)
+      assert.deepEqual(await grantRows(a.companyId, made.id), [], "its grants went with it")
+      assert.equal((await page(olivia, "?limit=200")).items.some((listed) => listed.id === made.id), false)
+    })
+
+    test("refuses a system role, which every seed puts back, and keeps it", async () => {
+      const response = await remove(olivia, a.roles.providerManager.id)
+      assert.equal(response.status, 409)
+      assert.equal((await readProblem(response)).detail, systemRoleNotDeleted("Service Provider Manager"))
+      assert.equal((await one(olivia, a.roles.providerManager.id)).id, a.roles.providerManager.id)
+    })
+
+    test("refuses a role an account holds, saying who and what to do first; once they move, it goes", async () => {
+      // The Viewer is custom and held by a person who has signed in.
+      const held = await remove(olivia, a.roles.viewer.id)
+      assert.equal(held.status, 409)
+      assert.equal((await readProblem(held)).detail, "1 person holds Viewer: give them another role first")
+      assert.equal((await one(olivia, a.roles.viewer.id)).id, a.roles.viewer.id)
+
+      // An invitation nobody has taken up holds its role too.
+      const made = await create(olivia, { name: roleName("Seasonal"), scope: "Company", description: "d" })
+      const invite = await olivia("/users", { method: "POST", body: { email: `seasonal.${testId().slice(-6)}@example.com`, fullName: "Seasonal Worker", roleId: made.id, allProjects: true } })
+      assert.equal(invite.status, 201, JSON.stringify(await invite.clone().json()))
+      const invited = (await invite.json()) as { id: string }
+      const pending = await remove(olivia, made.id)
+      assert.equal(pending.status, 409)
+      assert.equal((await readProblem(pending)).detail, roleDeletionRefusal(made, { people: 0, invitations: 1, apiClients: 0, ticketTypes: 0 }))
+      assert.equal((await readProblem(await remove(olivia, made.id))).detail, `1 pending invitation holds ${made.name}: give it another role first`)
+
+      const moved = await olivia(`/users/${invited.id}`, { method: "PATCH", body: { roleId: a.roles.viewer.id } })
+      assert.equal(moved.status, 200, JSON.stringify(await moved.clone().json()))
+      assert.equal((await remove(olivia, made.id)).status, 204)
+    })
+
+    test("answers 404 for another company's role and keeps it, 403 for a role that may only view or a provider's account, 401 without a token", async () => {
+      const theirs = await create(third, { name: roleName("Theirs"), scope: "Company", description: "d" })
+      const missing = await remove(olivia, theirs.id)
+      assert.equal(missing.status, 404)
+      await readProblem(missing)
+      assert.equal((await one(third, theirs.id)).id, theirs.id, "another company's role stands")
+      assert.equal((await remove(olivia, testId())).status, 404)
+
+      const mine = await create(olivia, { name: roleName("Guarded"), scope: "Company", description: "d" })
+      const refused = await remove(viewer, mine.id)
+      assert.equal(refused.status, 403)
+      assert.match((await readProblem(refused)).detail ?? "", /edit on configure\.access/)
+      const provider = await remove(lars, mine.id)
+      assert.equal(provider.status, 403)
+      await readProblem(provider)
+      assert.equal((await app.request(`/roles/${mine.id}`, { method: "DELETE" })).status, 401)
+      assert.equal((await one(olivia, mine.id)).id, mine.id)
     })
   })
 })

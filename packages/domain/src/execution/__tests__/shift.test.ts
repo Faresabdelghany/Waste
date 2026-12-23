@@ -6,9 +6,11 @@ import {
   BREAK_WINDOW_NEEDS_MINUTES,
   BREAK_WITHIN_SHIFT,
   departureOf,
+  fitsShift,
   routeShift,
   secondsOfDay,
   SHIFT_ENDS_AFTER_IT_STARTS,
+  shiftFit,
   shiftProblem,
   stopWindow,
   timeOfDay,
@@ -105,3 +107,24 @@ describe("the over-shift verdict", () => {
     assert.deepEqual(routeShift({ shift: null, plannedStartTime: "07:00", driveSeconds: 3600, waitingSeconds: 0, stopSeconds: 600 }), { shift: null, startsAt: "07:00", workSeconds: 4200, overShiftSeconds: null })
   })
 })
+
+describe("where a route's day lies against a shift (#769)", () => {
+  const late = { from: "14:00", to: "22:00" }
+
+  test("lies outside a shift it ends before: 7 h before the start, nothing past the end", () => {
+    assert.deepEqual(shiftFit(late, "07:00", 2 * 3600 + 29 * 60), { endsAt: "09:29", earlySeconds: 7 * 3600, lateSeconds: 0, outside: true })
+    assert.equal(shiftFit(late, "22:00", 3600).outside, true, "begun at the shift's end")
+  })
+
+  test("starts before a shift it reaches, runs past one it overlaps the end of, or both", () => {
+    assert.deepEqual(shiftFit(late, "13:00", 3 * 3600), { endsAt: "16:00", earlySeconds: 3600, lateSeconds: 0, outside: false })
+    assert.deepEqual(shiftFit(late, "20:00", 3 * 3600), { endsAt: "23:00", earlySeconds: 0, lateSeconds: 3600, outside: false })
+    assert.deepEqual(shiftFit(late, "13:00", 10 * 3600), { endsAt: "23:00", earlySeconds: 3600, lateSeconds: 3600, outside: false })
+  })
+
+  test("fits inside the shift, ending at its end included", () => {
+    assert.ok(fitsShift(shiftFit(late, "14:00", 8 * 3600)))
+    assert.ok(!fitsShift(shiftFit(late, "07:00", 3600)))
+  })
+})
+

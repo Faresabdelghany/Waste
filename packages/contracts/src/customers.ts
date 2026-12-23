@@ -66,6 +66,7 @@ import { eachOnce, SET_MAX } from "@waste/domain/requests"
 import * as z from "zod"
 
 import { AddressId, AddressParts } from "./addresses"
+import { Phone } from "./codes"
 import { PaymentTermsDays } from "./finance"
 import { FlatPoint } from "./geojson"
 import { Id } from "./ids"
@@ -153,7 +154,7 @@ const customerBodies = resourceBodies({
   name: Label,
   registrationNumber: Label.nullable().optional(),
   email: z.email().nullable().optional(),
-  phone: Label.nullable().optional(),
+  phone: Phone.nullable().optional(),
   billingAddress: Paragraph.nullable().optional(),
   serviceMessagesAllowed: z
     .boolean()
@@ -201,7 +202,7 @@ const customerContactBodies = resourceBodies({
   name: Label,
   role: ContactRole,
   email: z.email().nullable().optional(),
-  phone: Label.nullable().optional(),
+  phone: Phone.nullable().optional(),
   status: ContactStatus.default("active").describe("Defaults to active when absent: a contact is registered in order to be reached."),
 })
 

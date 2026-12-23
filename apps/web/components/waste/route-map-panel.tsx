@@ -57,6 +57,8 @@ function useRoutePlaces(record: BusinessRecord, pickups: readonly Pickup[] | und
   const placeOf = (webId: unknown) => (typeof webId === "string" && webId !== "" ? places.find((place) => place.id === webId) : undefined)
 
   const located = (pickup: Pickup) => {
+    // A clearance stands at its own point (M12 of #293), no record to read it from.
+    if (pickup.location != null) return { lng: pickup.location.coordinates[0], lat: pickup.location.coordinates[1] }
     if (pickup.containerId !== null) {
       const container = containerOf(pickup.containerId)
       return container === undefined ? null : containerLocation(container, FIXTURE_GAZETTEER)

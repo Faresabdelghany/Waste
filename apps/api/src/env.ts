@@ -7,11 +7,11 @@
 // `Env` are the variables turbo.json hands `@waste/api#dev`, exactly.
 import type { Environment } from "@waste/process/environment"
 import { API_PORT } from "@waste/process/ports"
-import { Host, parseEnvironment, Port, PostgresUrl, wholeNumber } from "@waste/server/env"
+import { Host, parseEnvironment, Port, SessionUrl, wholeNumber } from "@waste/server/env"
 import * as z from "zod"
 
-/** The database, as the API role `wms_api` (see .env.example at the repository root; through Supabase's pooler the user is `wms_api.<project-ref>`). */
-const DatabaseUrl = PostgresUrl("the API role's connection string")
+/** The database, as the API role `wms_api` (see .env.example at the repository root; through Supabase's pooler the user is `wms_api.<project-ref>`): a session, since the request pool prepares its statements (#707). */
+const DatabaseUrl = SessionUrl("the API role's connection string", "the request pool's prepared statements need")
 
 /**
  * The Supabase project whose Auth issues the tokens this API accepts. The
@@ -73,6 +73,8 @@ export const Env = z.object({
    * no trusted proxy wrote is whatever the client says.
    */
   PUBLIC_TRUSTED_PROXIES: wholeNumber(0, " of proxies, 0 or more"),
+  /** Each API Key's requests a minute (M8 of #293, ADR-0012): API_KEY_REQUESTS_PER_MINUTE, 600, unless set. */
+  API_KEY_REQUESTS_PER_MINUTE: wholeNumber(1, " of requests a minute, at least 1"),
 })
 export type Env = z.infer<typeof Env>
 

@@ -51,11 +51,23 @@ export function allowedContainerTypes(serviceType: string | undefined): readonly
   return isSchemeServiceType(serviceType) ? SERVICE_TYPE_CONTAINER_TYPES[serviceType] : null
 }
 
+/** Every container type the table above names, under any service type. */
+const MAPPED_CONTAINER_TYPES: ReadonlySet<string> = new Set(Object.values(SERVICE_TYPE_CONTAINER_TYPES).flat())
+
+/**
+ * Whether a scheme of this service type may collect the container type. The
+ * table speaks the demo vocabulary's names only: a company's own container
+ * type (the master data's, named as the company likes) is under no service
+ * type there, so no service type restricts it.
+ */
+export function containerTypeAllowed(containerType: string, serviceType: string | undefined): boolean {
+  const allowed = allowedContainerTypes(serviceType)
+  return allowed === null || !MAPPED_CONTAINER_TYPES.has(containerType) || allowed.includes(containerType)
+}
+
 export function containerTypesOutsideServiceType(
   containerTypes: readonly string[],
   serviceType: string | undefined,
 ): string[] {
-  const allowed = allowedContainerTypes(serviceType)
-  if (!allowed) return []
-  return containerTypes.filter((type) => !allowed.includes(type))
+  return containerTypes.filter((type) => !containerTypeAllowed(type, serviceType))
 }

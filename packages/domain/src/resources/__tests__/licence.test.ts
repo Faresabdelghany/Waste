@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { coversClass, displayLicenceClass, holdsLicence, IMPLIED_BY, isLicenceClassToken, licenceRefusal, licenceSentence } from "../licence"
+import { combinationOf, coversClass, displayLicenceClass, holdsLicence, IMPLIED_BY, isLicenceClassToken, licenceRefusal, licenceSentence } from "../licence"
 import { LICENCE_CLASSES } from "../vocabulary"
 
 const DAY = "2026-09-25"
@@ -65,5 +65,34 @@ describe("licenceSentence", () => {
 
   test("a class is spelled uppercase in a sentence, as a person reads it off the card", () => {
     assert.deepEqual(LICENCE_CLASSES.map(displayLicenceClass), ["B", "C", "CE"])
+  })
+})
+
+describe("combinationOf (#756)", () => {
+  const truck = { label: "CAI-OS1", requiredLicenceClass: "c" as const }
+  const trailer = { label: "CAI-TR1", requiredLicenceClass: "ce" as const }
+
+  test("without a trailer the combination is the vehicle as it stands", () => {
+    assert.equal(combinationOf(truck), truck)
+    assert.equal(combinationOf(truck, null), truck)
+  })
+
+  test("with a trailer it requires the higher of the two classes, whichever of the two carries it", () => {
+    for (const [n, v] of LICENCE_CLASSES.entries()) {
+      for (const [m, t] of LICENCE_CLASSES.entries()) {
+        const needs = combinationOf({ label: "V", requiredLicenceClass: v }, { label: "T", requiredLicenceClass: t }).requiredLicenceClass
+        assert.equal(needs, LICENCE_CLASSES[Math.max(n, m)], `${v} with ${t}`)
+      }
+    }
+  })
+
+  test("a C driver is refused a C truck pulling a CE trailer, in a sentence naming the pair", () => {
+    const pair = combinationOf(truck, trailer)
+    const omar = { licenceClass: "c" as const, licenceExpiry: null }
+    assert.equal(licenceRefusal(omar, truck.requiredLicenceClass, DAY), undefined, "the truck alone is his to drive")
+    const refusal = licenceRefusal(omar, pair.requiredLicenceClass, DAY)
+    assert.deepEqual(refusal, { reason: "class-too-low", required: "ce" })
+    if (refusal === undefined) return
+    assert.equal(licenceSentence(refusal, { driver: "CAIRO Omar Farouk", vehicle: pair.label }), "CAIRO Omar Farouk needs a CE licence for CAI-OS1 with CAI-TR1")
   })
 })

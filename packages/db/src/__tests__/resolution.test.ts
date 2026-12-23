@@ -161,7 +161,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
     priority: "high",
     source: "office",
     subject: "Missed collection: BIN-82014 at Parkvej 18",
-    description: "The driver could not collect this stop. Reason: inaccessible.",
+    description: "The driver could not collect this stop. Reason: Inaccessible.",
     occurredAt: at(6, 25),
     createdBy: own.account,
     routeId: own.route,
@@ -448,14 +448,15 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
 
   test("the history's kind CASE agrees with the domain's ticketEventShape over every kind with each column set and unset (23514 ticket_event_kind_shape)", () =>
     seeded(async (tx) => {
-      /** The whole row for a kind: what the row says of the four columns, on a completed status. */
-      const full = { body: "Re-collected on Friday", objectKey: `${a.company}/${a.ticket}/${a.spare}.jpg`, visibility: "customer", resolution: "recollected" } as const
+      /** The whole row for a kind: what the row says of the five columns, on a completed status. */
+      const full = { body: "Re-collected on Friday", objectKey: `${a.company}/${a.ticket}/${a.spare}.jpg`, changes: { priority: ["none", "high"] }, visibility: "customer", resolution: "recollected" } as const
       const exemplar = (kind: TicketEventKind): TicketEventRow => {
         const shape = TICKET_EVENT_SHAPES[kind]
         return {
           status: "in-progress",
           body: shape.body === "none" ? null : full.body,
           objectKey: shape.objectKey === "none" ? null : full.objectKey,
+          changes: shape.changes === "none" ? null : full.changes,
           visibility: "internal",
           resolution: null,
         }
@@ -478,7 +479,7 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
       let rows = 0
       for (const kind of TICKET_EVENT_KINDS) {
         const variations: TicketEventRow[] = [exemplar(kind)]
-        for (const column of ["body", "objectKey"] as const) variations.push({ ...exemplar(kind), [column]: full[column] }, { ...exemplar(kind), [column]: null })
+        for (const column of ["body", "objectKey", "changes"] as const) variations.push({ ...exemplar(kind), [column]: full[column] }, { ...exemplar(kind), [column]: null })
         for (const visibility of TICKET_VISIBILITIES) variations.push({ ...exemplar(kind), visibility })
         for (const status of TICKET_STATUSES) variations.push({ ...exemplar(kind), status, resolution: full.resolution }, { ...exemplar(kind), status, resolution: null })
         for (const row of variations) {
@@ -486,8 +487,8 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
           rows += 1
         }
       }
-      assert.equal(rows, 80, "four kinds, twenty rows each: the provider's thread is the third visibility (#291 slice 23b)")
-      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ kind: outside("edited") }))), refusedWith("23514", /ticket_event_kind_one_of|ticket_event_kind_shape/), "the history of a field edit is the audit log's")
+      assert.equal(rows, 110, "five kinds, twenty-two rows each: the provider's thread is the third visibility (#291 slice 23b), an edit's changes the third column (#767)")
+      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ kind: outside("message") }))), refusedWith("23514", /ticket_event_kind_one_of|ticket_event_kind_shape/), "the glossary's Avoid: a comment")
     }))
 
   test("one comment per outbox event (23505 ticket_event_source_event_id_idx), a null passing; the history reads in recording order through its index", () =>

@@ -31,7 +31,7 @@ export function WarehouseStockSurface({ record }: RowSurfaceProps) {
   const master = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
   const masterIds = useServerModuleState(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)?.serverIds
   const types = master.records.filter((row) => masterDataKindOf(row) === "container-type")
-  const typeName = useServerNames(MASTER_DATA_MODULE, "container-type")
+  const typeName = useServerNames(MASTER_DATA_MODULE)
   const [version, setVersion] = useState(0)
   const stock = useRowHistory(WAREHOUSES_MODULE.workspaceId, WAREHOUSES_MODULE.moduleId, record, version, warehouseStock)
   const [drafts, setDrafts] = useState<MinimumDraft[] | null>(null)

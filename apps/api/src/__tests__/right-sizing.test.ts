@@ -166,6 +166,18 @@ describe("right-sizing", { skip: database.skip || owner.skip }, () => {
     const stale = await readProblem(await decide(proposal.id, "approve", { on: NOVEMBER }))
     assert.deepEqual([stale.status, stale.detail], [409, STALE_EVIDENCE])
     assert.equal(Subscription.parse(await (await olivia(`/subscriptions/${subscription.id}`)).json()).validTo, null, "nothing changed")
+
+    // "The next run proposes afresh": on the same estimates, the open proposal is made again in place and approves.
+    assert.equal(await run(), 1, "the stale proposal is made afresh")
+    const afresh = await proposalsOf(subscription.id)
+    assert.deepEqual(
+      afresh.map((row) => [row.id, row.status, row.direction, row.suggestedProductId]),
+      [[proposal.id, "open", "smaller", products.p140.id]],
+    )
+    assert.equal(await run(), 0, "made afresh once: it reads the subscription as it now is")
+    const approved = await decide(proposal.id, "approve", { on: NOVEMBER })
+    assert.equal(approved.status, 200, JSON.stringify(await approved.clone().json()))
+    assert.equal(RightSizingProposal.parse(await approved.json()).status, "approved")
   })
 
   test("an overflowing bin of the largest size is proposed more collections, approved as a decision alone", async () => {

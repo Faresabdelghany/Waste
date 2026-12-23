@@ -231,6 +231,15 @@ describe("a subscription's pause (#291, slice 10)", { skip: database.skip || own
       const running = await begun(subscription.id, "2026-09-01", null)
       assert.equal((await refused(await cancel(olivia, running), 409)).detail, pauseBegun("2026-09-01"))
     })
+
+    test("cancels a pause on its first day, which a resume today would leave with no day: it is removed and its days given back", async () => {
+      const { subscription } = await served("AGR-8014")
+      const fromToday = await paused(subscription.id, { validFrom: TODAY, validTo: MONDAYS[0] })
+      assert.deepEqual((await refused(await move(olivia, fromToday.pause.id, { validTo: TODAY }), 400)).status, 400, "a resume today would end it before it begins")
+      const removed = await ok(await cancel(olivia, fromToday.pause.id), SubscriptionPause)
+      assert.equal(removed.validFrom, TODAY)
+      assert.equal((await olivia(`/subscription-pauses/${fromToday.pause.id}`)).status, 404)
+    })
   })
 
   describe("kept whole by the subscription's own commands", () => {
@@ -353,6 +362,29 @@ describe("a subscription's pause (#291, slice 10)", { skip: database.skip || own
       await ok(await cancel(caller.call, written.pause.id), SubscriptionPause)
       const asked = (await runsOf(mondays.id)).filter((run) => !before.some((earlier) => earlier.id === run.id))
       assert.deepEqual(asked.map((run) => [run.windowFrom, run.windowTo]), [[MONDAYS[1], MONDAYS[2]]], "the scheme that stopped there today, over the days given back")
+    })
+
+    // The same mechanism a pause uses, for the two commands a move between places is made of (#771: returned and issued again).
+    test("a bin returned at one property and issued at another asks a run from each day, so its stops follow it without a Generate by hand", async () => {
+      const mondays = await scheme("Move Mondays")
+      const from = await served("AGR-8032", {}, "BIN-8032")
+      const to = await served("AGR-8033")
+      const at = { containerId: from.containerId, propertyId: from.property.id }
+      await routeAt(mondays, MONDAYS[0], at)
+      await routeAt(mondays, MONDAYS[1], at)
+
+      const returning = callerWith(async () => testId())
+      const before = await runsOf(mondays.id)
+      const returned = await returning.call(`/containers/${from.containerId}/return`, { method: "POST", body: { warehouseId: warehouse, validTo: MONDAYS[0] } })
+      assert.equal(returned.status, 201, JSON.stringify(await returned.clone().json()))
+      assert.deepEqual(returning.sent, [{ name: GENERATE_ROUTES_QUEUE, singletonKey: mondays.id }])
+      const asked = (await runsOf(mondays.id)).filter((run) => !before.some((earlier) => earlier.id === run.id))
+      assert.deepEqual(asked.map((run) => [run.windowFrom, run.windowTo]), [[MONDAYS[0], MONDAYS[1]]], "from the first day it no longer serves there through the last planned route that stops at it")
+
+      const issuing = callerWith(async () => testId())
+      const issued = await issuing.call(`/containers/${from.containerId}/placements`, { method: "POST", body: { subscriptionId: to.subscription.id, wasteFractionId: residual.id, validFrom: MONDAYS[0] } })
+      assert.equal(issued.status, 201, JSON.stringify(await issued.clone().json()))
+      assert.deepEqual(issuing.sent, [{ name: GENERATE_ROUTES_QUEUE, singletonKey: mondays.id }], "the planned routes from its first day at the new place are run again")
     })
   })
 })

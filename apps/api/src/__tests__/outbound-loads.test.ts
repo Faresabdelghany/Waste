@@ -132,7 +132,7 @@ describe("a transfer station's haul-out", { skip: database.skip || owner.skip },
       assert.equal((await olivia(`/unloads/${wrong.id}/correct`, { method: "POST", body: { netKg: 6_500, note: "Read off the ticket again" } })).status, 201)
       await tip(transfer.id, 3_000, { refusal: { reason: "contamination" } })
       assert.deepEqual(await stockOf(transfer.id), [
-        { projectId: a.projects.copenhagen.id, wasteFractionId: ex.fractions.residual.id, inKg: 12_000 + 9_000 + 6_500, rejectedKg: 4_000, outKg: 0, adjustedKg: 0, onHandKg: 27_500 },
+        { projectId: a.projects.copenhagen.id, wasteFractionId: ex.fractions.residual.id, inKg: 12_000 + 9_000 + 6_500, rejectedKg: 4_000, outKg: 0, baledKg: 0, adjustedKg: 0, onHandKg: 27_500 },
       ])
       await send(transfer.id, { netKg: 20_000 })
       const cancelled = await send(transfer.id, { netKg: 5_000 })
@@ -144,7 +144,7 @@ describe("a transfer station's haul-out", { skip: database.skip || owner.skip },
       )
       assert.equal(adjustment.recordedBy, a.users.olivia.id)
       assert.deepEqual(await stockOf(transfer.id), [
-        { projectId: a.projects.copenhagen.id, wasteFractionId: ex.fractions.residual.id, inKg: 27_500, rejectedKg: 4_000, outKg: 20_000, adjustedKg: -1_500, onHandKg: 6_000 },
+        { projectId: a.projects.copenhagen.id, wasteFractionId: ex.fractions.residual.id, inKg: 27_500, rejectedKg: 4_000, outKg: 20_000, baledKg: 0, adjustedKg: -1_500, onHandKg: 6_000 },
       ])
       assert.deepEqual((await read(olivia, `/unloading-stations/${transfer.id}/adjustments`, AdjustmentPage)).items.map((item) => item.id), [adjustment.id])
     })

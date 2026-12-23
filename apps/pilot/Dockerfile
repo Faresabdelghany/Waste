@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # The Pilot's container image (Issue #149; the worker shape of #128, measured
 # in #134; ADR-0008): the API and the worker as two child processes in one
@@ -32,11 +32,15 @@
 # PORT and the secrets; the Pilot's knobs are its environment too, never a
 # default here (README.md lists them).
 
-# Node 22, the major .nvmrc names, on Alpine. Nothing below is Alpine's own,
-# so a Debian variant of the same major builds too.
-ARG NODE_IMAGE=node:22-alpine
+# Node 22, the major .nvmrc names, on Alpine, pinned by digest so a moved tag
+# changes no build. Dependabot (.github/dependabot.yml) proposes the digest of
+# each rebuilt image, which is how Node's and Alpine's security patches arrive.
+# It reads an image only off a FROM line, never an ARG, so both stages start
+# from this one. The frontend on line 1 it does not read: that digest is moved
+# by hand. Nothing below is Alpine's own, so a Debian variant builds too.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
 
-FROM ${NODE_IMAGE} AS build
+FROM base AS build
 WORKDIR /repo
 
 # pnpm at the version `packageManager` pins, read from the manifest so the two
@@ -50,17 +54,21 @@ RUN npm install --global "pnpm@$(node -p "require('./package.json').packageManag
 # lockfile changes, not when source does. This package's dependencies are
 # esbuild and tsx, the bundle step's, which is why they are dependencies and
 # not devDependencies: --prod installs them here, and nothing of this package
-# but its bundle reaches the runtime stage.
-COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+# but its bundle reaches the runtime stage. The pnpmfile is part of the
+# lockfile's bargain too: the lockfile carries its checksum.
+COPY pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 COPY apps/api/package.json apps/api/
+COPY apps/driver/package.json apps/driver/
 COPY apps/pilot/package.json apps/pilot/
 COPY apps/site/package.json apps/site/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
+COPY packages/client/package.json packages/client/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY packages/documents/package.json packages/documents/
 COPY packages/domain/package.json packages/domain/
+COPY packages/driver-app/package.json packages/driver-app/
 COPY packages/fixtures/package.json packages/fixtures/
 COPY packages/process/package.json packages/process/
 COPY packages/routing/package.json packages/routing/
@@ -110,7 +118,7 @@ RUN if [ -f apps/pilot/release.json ]; then cp apps/pilot/release.json /app/apps
 # names it, so both drivers verify the pooler against Supabase's root.
 COPY apps/pilot/supabase-root-2021-ca.crt /app/supabase-root-2021-ca.crt
 
-FROM ${NODE_IMAGE} AS runtime
+FROM base AS runtime
 # HOST and PORT are the API's; WORKER_HOST and WORKER_PORT the worker's, on
 # loopback. The host's PORT wins over the image's.
 ENV NODE_ENV=production \

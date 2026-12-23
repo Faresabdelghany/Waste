@@ -36,7 +36,7 @@ export function StepScope({
         <Field id="scheme-name" label="Route scheme name">
           <Input
             id="scheme-name"
-            className="h-10 rounded-xl"
+            className="h-10"
             placeholder="e.g. Central weekly plan"
             value={data.schemeName}
             onChange={(event) => update({ schemeName: event.target.value })}

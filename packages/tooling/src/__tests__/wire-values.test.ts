@@ -10,7 +10,7 @@ const scan = (source: string) => findOwnValues([{ file: "x.ts", source }]).map((
 describe("findOwnValues", () => {
   test("finds a closed list: an array of strings, or strings handed to enum, exclude or extract", () => {
     assert.deepEqual(scan('export const S = z.enum(["active", "onboarding"])'), [["closed-list", 1]])
-    assert.deepEqual(scan('export const R = Reason.exclude(["visit-voided"])'), [["closed-list", 1]])
+    assert.deepEqual(scan('export const R = Reason.exclude(["weight-revised"])'), [["closed-list", 1]])
     assert.deepEqual(scan('export const F = ["jpg", "png"] as const'), [["closed-list", 1]])
     assert.deepEqual(scan('export const W = z.enum([...OUTCOMES, "replayed"])'), [["closed-list", 1]])
   })

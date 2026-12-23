@@ -27,6 +27,7 @@ const payment = {
   note: null,
   recordedBy: ID,
   allocatedMinor: 62_500,
+  refundedMinor: 0,
   unallocatedMinor: 0,
 }
 
@@ -68,26 +69,29 @@ describe("a bank statement's lines", () => {
     assert.equal(BankLines.parse({ projectId: ID, lines: [line] }).lines.length, 1)
     assert.equal(BankLines.parse({ projectId: ID, dryRun: true, lines: [line] }).dryRun, true)
     assert.deepEqual(issues(BankLines.safeParse({ projectId: ID, lines: Array.from({ length: IMPORT_BATCH_MAX + 1 }, (_, index) => ({ ...line, row: index + 2 })) })), ["lines"])
-    assert.deepEqual(issues(BankLines.safeParse({ projectId: ID, lines: [{ ...line, amountMinor: -80 }] })), ["lines.0.amountMinor"], "an outgoing line never leaves the browser")
+    assert.equal(BankLines.parse({ projectId: ID, lines: [{ ...line, amountMinor: -8_000, reference: "RF-7" }] }).lines[0].amountMinor, -8_000, "an outgoing line travels negative, to pay a refund out (#429)")
+    assert.deepEqual(issues(BankLines.safeParse({ projectId: ID, lines: [{ ...line, amountMinor: 0 }] })), ["lines.0.amountMinor"], "a line of nothing moves no money")
     assert.deepEqual(issues(BankLines.safeParse({ projectId: ID, lines: [{ ...line, key: "x" }] })), ["lines.0"], "the key is the server's to compute")
   })
 
-  test("answer line by line: matched to an invoice and how much of it, unmatched, or a line already imported", () => {
+  test("answer line by line: matched to an invoice and how much of it, or to the refund it pays out, unmatched, skipped, or a line already imported", () => {
     const result = {
       dryRun: false,
       lines: [
-        { row: 2, outcome: "matched", paymentId: ID, invoiceId: OTHER, allocatedMinor: 62_500, by: "reference" },
-        { row: 3, outcome: "unmatched", paymentId: OTHER, invoiceId: null, allocatedMinor: 0, by: null },
-        { row: 4, outcome: "duplicate", paymentId: ID, invoiceId: null, allocatedMinor: 0, by: null },
+        { row: 2, outcome: "matched", paymentId: ID, invoiceId: OTHER, allocatedMinor: 62_500, by: "reference", refundId: null },
+        { row: 3, outcome: "unmatched", paymentId: OTHER, invoiceId: null, allocatedMinor: 0, by: null, refundId: null },
+        { row: 4, outcome: "duplicate", paymentId: ID, invoiceId: null, allocatedMinor: 0, by: null, refundId: null },
+        { row: 5, outcome: "matched", paymentId: null, invoiceId: null, allocatedMinor: 0, by: null, refundId: OTHER },
+        { row: 6, outcome: "skipped", paymentId: null, invoiceId: null, allocatedMinor: 0, by: null, refundId: null },
       ],
-      counts: { matched: 1, unmatched: 1, duplicate: 1 },
+      counts: { matched: 2, unmatched: 1, duplicate: 1, skipped: 1 },
     }
     assert.deepEqual(BankLinesResult.parse(result), result)
   })
 })
 
 describe("a customer's statement", () => {
-  test("opens with a balance, runs line by line through invoices, credit notes and payments, and closes with the balance", () => {
+  test("opens with a balance, runs line by line through invoices, credit notes, payments and refunds, and closes with the balance", () => {
     const statement = {
       customerId: ID,
       currency: "DKK",
@@ -96,9 +100,10 @@ describe("a customer's statement", () => {
       openingBalanceMinor: 0,
       lines: [
         { on: "2026-10-05", kind: "invoice", documentId: ID, label: "INV-26007188", amountMinor: 125_000, balanceMinor: 125_000 },
-        { on: "2026-10-12", kind: "payment", documentId: OTHER, label: "000000260071881", amountMinor: -62_500, balanceMinor: 62_500 },
+        { on: "2026-10-12", kind: "payment", documentId: OTHER, label: "000000260071881", amountMinor: -162_500, balanceMinor: -37_500 },
+        { on: "2026-10-14", kind: "refund", documentId: ID, label: "RF-7", amountMinor: 37_500, balanceMinor: 0 },
       ],
-      closingBalanceMinor: 62_500,
+      closingBalanceMinor: 0,
     }
     assert.deepEqual(CustomerStatement.parse(statement), statement)
   })

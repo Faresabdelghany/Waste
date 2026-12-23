@@ -5,9 +5,8 @@
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 
-import { Ticket } from "@waste/contracts/tickets"
-import { RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
-import { PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
+import { NamedTicket, Ticket, TicketAssignees, TicketDetail } from "@waste/contracts/tickets"
+import { DUE_BEFORE_OCCURRED, OCCURRED_NOT_AHEAD, PICKUP_WITH_ITS_ROUTE } from "@waste/domain/resolution/tickets"
 
 import { createApp } from "../app"
 import { type Call } from "./calls"
@@ -176,7 +175,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const errorsOf = async (values: Record<string, unknown>, call = olivia) => (await refused(await open(values, call), 400)).errors
       assert.deepEqual(await errorsOf({ projectId: a.projects.harbor.id }, viewer), [{ path: "projectId", message: "Not a project this account works in" }])
       assert.deepEqual(await errorsOf({}, lars), [{ path: "links.routeId", message: "A ticket NordRen ApS raises names a route NordRen ApS runs" }], "the provider's manager raises a ticket about a route it runs alone (#291 slice 23b), and this suite awards it none")
-      assert.deepEqual(await errorsOf({ occurredAt: new Date(NOON.getTime() + 6 * 60_000).toISOString() }), [{ path: "occurredAt", message: RECORDED_AFTER_IT_HAPPENED }])
+      assert.deepEqual(await errorsOf({ occurredAt: new Date(NOON.getTime() + 6 * 60_000).toISOString() }), [{ path: "occurredAt", message: OCCURRED_NOT_AHEAD }], "a case is recorded once it has happened (#767)")
       assert.equal((await opened({ occurredAt: new Date(NOON.getTime() + 4 * 60_000).toISOString() })).occurredAt, new Date(NOON.getTime() + 4 * 60_000).toISOString(), "four minutes ahead is a clock's skew")
       assert.deepEqual(await errorsOf({ source: "driver-app" }).then((errors) => errors?.map((error) => error.path)), ["source"], "the consumer's source is not the office's")
       assert.ok((await errorsOf({ status: "in-progress" }))?.some((error) => /status/.test(error.message)), "the status is the server's")
@@ -219,6 +218,18 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const refusedThenOpened = await opened()
       assert.equal(refusedThenOpened.number, numberBefore + 1, "a refused create leaves nothing behind, the counter's step included")
     })
+
+    test("refuses a due before the case occurred at dueAt, the request's clock standing in for an occurredAt not named, and takes the same instant (#740)", async () => {
+      const early = await refused(await open({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-03T08:00:00Z" }), 400)
+      assert.deepEqual(early.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }])
+      const beforeNow = await refused(await open({ dueAt: "2026-10-05T11:59:59Z" }), 400)
+      assert.deepEqual(beforeNow.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }], "no occurredAt is the request's clock, noon")
+      const same = await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-04T10:00:00Z" })
+      assert.deepEqual([same.occurredAt, same.dueAt], ["2026-10-04T10:00:00.000Z", "2026-10-04T10:00:00.000Z"], "the same instant is on time")
+      const atNoon = await opened({ dueAt: NOON.toISOString() })
+      assert.equal(atNoon.dueAt, NOON.toISOString())
+      assert.equal((await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: null })).dueAt, null, "no due orders nothing")
+    })
   })
 
   describe("GET /tickets/:id", () => {
@@ -244,8 +255,62 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
     })
   })
 
+  describe("the names a ticket's reader is told (QA of the Pilot's demo)", () => {
+    test("a role that works tickets and reads no other module is told every name its ticket and its history name (a provider's: provider-doors.test.ts)", async () => {
+      const route = ex.routes.completed
+      const fresh = await opened({
+        assigneeUserAccountId: a.users.viewer.id,
+        answerFromRecord: false,
+        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, customerId: portal.anna, propertyId: portal.annas, sharedCollectionPointId: registry.point, agreementId: registry.agreement, driverId: fleet.drivers.mads.id },
+      })
+      await commanded(fresh.id, "assign", { assigneeUserAccountId: a.users.olivia.id, note: "Over to Olivia" })
+      const response = await viewer(`/tickets/${fresh.id}`)
+      assert.equal(response.status, 200)
+      const detail = TicketDetail.parse(await response.json())
+      assert.deepEqual(detail.names, {
+        [a.users.olivia.id]: "Olivia Larsen",
+        [a.users.viewer.id]: "Vera Viewer",
+        [route.id]: route.label,
+        [route.pickupIds[1]]: "Stop 2 · BIN-2",
+        [ex.containers.bin2.id]: "BIN-2",
+        [portal.anna]: "Anna Andersen",
+        [portal.annas]: "Rosenvej 4",
+        [registry.point]: "Rosenvej point",
+        [registry.agreement]: "AGR-1",
+        [fleet.drivers.mads.id]: "Mads Jensen",
+      })
+      // The list and every command answer each row with its own names, so a row the office moved reads as it did before.
+      const listed = NamedTicket.array().parse(((await (await viewer(`/tickets?routeId=${route.id}&limit=200`)).json()) as { items: unknown[] }).items).find((row) => row.id === fresh.id)
+      assert.equal(listed?.names[a.users.olivia.id], "Olivia Larsen")
+      assert.equal(listed?.names[ex.containers.bin2.id], "BIN-2")
+      assert.equal(listed?.names[a.users.viewer.id], undefined, "a row names only its assignee and its creator: the history's people are the detail's")
+      const moved = await viewer(`/tickets/${fresh.id}/start`, { method: "POST", body: {} })
+      assert.equal(NamedTicket.parse(await moved.json()).names[route.id], route.label)
+
+    })
+
+    test("GET /ticket-assignees answers who a project's tickets may be assigned to, by name, under the tickets' view", async () => {
+      const read = async (call: Call, projectId: string) => {
+        const response = await call(`/ticket-assignees?projectId=${projectId}`)
+        assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
+        return TicketAssignees.parse(await response.json()).items
+      }
+      const copenhagen = await read(viewer, a.projects.copenhagen.id)
+      const ids = copenhagen.map((row) => row.id)
+      assert.ok(ids.includes(a.users.olivia.id) && ids.includes(a.users.viewer.id), "every project's account and the project's own")
+      assert.ok(!ids.includes(a.users.deactivated.id), "never a deactivated account")
+      assert.ok(!ids.includes(a.users.lars.id), "never an account that works in no project")
+      assert.deepEqual(copenhagen.find((row) => row.id === a.users.olivia.id), { id: a.users.olivia.id, fullName: "Olivia Larsen" })
+      assert.deepEqual(copenhagen.map((row) => row.fullName), [...copenhagen.map((row) => row.fullName)].sort((x, y) => x.localeCompare(y)), "by name")
+      assert.ok(!(await read(olivia, a.projects.harbor.id)).some((row) => row.id === a.users.viewer.id), "the viewer works in Copenhagen alone")
+      assert.deepEqual((await refused(await viewer(`/ticket-assignees?projectId=${a.projects.harbor.id}`), 400)).errors?.map((error) => error.path), ["projectId"])
+      assert.deepEqual((await refused(await viewer("/ticket-assignees"), 400)).errors?.map((error) => error.path), ["projectId"])
+      assert.match((await refused(await ungranted(`/ticket-assignees?projectId=${b.projects.copenhagen.id}`), 403)).detail ?? "", /view on operate\.tickets/)
+    })
+  })
+
   describe("PATCH /tickets/:id", () => {
-    test("moves the case's own fields and the links, moves the stamp, appends nothing, and holds the pickup rule against the row it leaves behind", async () => {
+    test("moves the case's own fields and the links, moves the stamp, appends an edited row naming what moved, and holds the pickup rule against the row it leaves behind", async () => {
       const fresh = await opened({ links: { routeId: ex.routes.completed.id, pickupId: ex.routes.completed.pickupIds[0] } })
       await nextMillisecond()
       const moved = await patched(fresh.id, { subject: "Bin still not emptied", description: "Second week running.", kind: "complaint", priority: "high", dueAt: "2026-10-07T12:00:00Z", links: { containerId: ex.containers.bin1.id } })
@@ -253,13 +318,29 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual([moved.links.routeId, moved.links.pickupId, moved.links.containerId], [ex.routes.completed.id, ex.routes.completed.pickupIds[0], ex.containers.bin1.id], "a link the body did not name stands")
       assert.ok(moved.updatedAt > fresh.updatedAt, "the stamp moves")
       assert.deepEqual([moved.status, moved.source, moved.assigneeUserAccountId, moved.number], [fresh.status, fresh.source, fresh.assigneeUserAccountId, fresh.number], "nothing the machine or the assignment owns")
-      assert.equal((await history(fresh.id)).length, 1, "a field edit appends nothing: the audit log's, not the history's")
+      const [, edit] = await history(fresh.id)
+      assert.equal(edit?.kind, "edited", "a field edit is a line in the history (#767)")
+      assert.deepEqual(edit?.changes, {
+        subject: [fresh.subject, "Bin still not emptied"],
+        description: [fresh.description, "Second week running."],
+        kind: [fresh.kind, "complaint"],
+        ticketTypeId: [fresh.ticketTypeId, moved.ticketTypeId],
+        priority: [fresh.priority, "high"],
+        dueAt: [fresh.dueAt, "2026-10-07T12:00:00.000Z"],
+        containerId: [null, ex.containers.bin1.id],
+      }, "each field it moved, from what to what, and nothing it left")
+      assert.deepEqual([edit?.status, edit?.assigneeUserAccountId, edit?.recordedBy, edit?.body, edit?.visibility], [moved.status, moved.assigneeUserAccountId, a.users.olivia.id, null, "internal"], "the snapshot after it, by the caller")
       assert.equal((await eventsAbout(fresh.id)).length, 1, "and is nobody else's news")
+      await patched(fresh.id, { subject: "Bin still not emptied" })
+      assert.equal((await history(fresh.id)).length, 2, "a patch that moves nothing appends nothing")
 
       const otherStop = await patched(fresh.id, { links: { pickupId: ex.routes.completed.pickupIds[1] } })
       assert.equal(otherStop.links.pickupId, ex.routes.completed.pickupIds[1], "a pickup moved alone names the stored route")
       const cleared = await patched(fresh.id, { dueAt: null, links: { routeId: null, pickupId: null } })
       assert.deepEqual([cleared.dueAt, cleared.links.routeId, cleared.links.pickupId], [null, null, null], "null clears")
+      assert.deepEqual((await history(fresh.id)).at(-1)?.changes, { dueAt: ["2026-10-07T12:00:00.000Z", null], routeId: [ex.routes.completed.id, null], pickupId: [ex.routes.completed.pickupIds[1], null] })
+      const detail = await read(fresh.id)
+      assert.equal(detail.names[ex.routes.completed.id], ex.routes.completed.label, "the read names the rows an edit moved the ticket from, though it names them no more")
     })
 
     test("refuses a link out of reach, a route moved under a pickup, a route cleared under one, its own parent, a closed ticket, and a body that changes nothing", async () => {
@@ -285,6 +366,16 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.match((await refused(await patch(harbors.id, { subject: "Mine" }, lars), 403)).detail ?? "", /edit on operate\.tickets/, "the provider manager's charter grants view and create, not edit")
       assert.match((await refused(await patch(harbors.id, { subject: "Mine" }, ungranted), 403)).detail ?? "", /edit on operate\.tickets/)
       assert.deepEqual((await read(fresh.id)).links.routeId, ex.routes.completed.id, "no refused body wrote anything")
+    })
+
+    test("holds a due the patch names to the stored occurredAt, which never moves: before it is refused at dueAt, the same instant taken (#740)", async () => {
+      const fresh = await opened({ occurredAt: "2026-10-04T10:00:00Z", dueAt: "2026-10-06T10:00:00Z" })
+      const early = await refused(await patch(fresh.id, { dueAt: "2026-10-04T09:59:59Z" }), 400)
+      assert.deepEqual(early.errors, [{ path: "dueAt", message: DUE_BEFORE_OCCURRED }], "the due alone, against the stored occurredAt")
+      assert.equal((await read(fresh.id)).dueAt, "2026-10-06T10:00:00.000Z", "the refused body wrote nothing")
+      assert.equal((await patched(fresh.id, { dueAt: "2026-10-04T10:00:00Z" })).dueAt, "2026-10-04T10:00:00.000Z", "the same instant is on time")
+      assert.equal((await patched(fresh.id, { subject: "Still due as it was" })).dueAt, "2026-10-04T10:00:00.000Z", "a patch not naming the due leaves it unjudged and as it stands")
+      assert.ok((await refused(await patch(fresh.id, { occurredAt: "2026-10-03T10:00:00Z" }), 400)).errors?.some((error) => /occurredAt/.test(error.message)), "the moment it occurred is the create's alone")
     })
   })
 })

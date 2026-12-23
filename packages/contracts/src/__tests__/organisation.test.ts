@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { A_WORKING_DAY } from "@waste/domain/access/projects"
 import { DEFAULT_WEEKEND, SERVICE_DAYS } from "@waste/domain/planning/vocabulary"
 
-import { Company, CompanyPatch, ProjectBranding, ProjectBrandingReplace, Project, ProjectCreate, ProjectPatch, ServiceProvider, ServiceProviderCreate, ServiceProviderPatch } from "../organisation"
+import { Company, CompanyPatch, ProjectBranding, ProjectBrandingReplace, Project, ProjectCreate, ProjectPatch, ServiceProvider, ServiceProviderCreate, ServiceProviderListQuery, ServiceProviderPatch } from "../organisation"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
 const STAMPS = { createdAt: "2026-09-24T13:41:00.000Z", updatedAt: "2026-09-24T13:41:00.000Z" }
@@ -50,6 +50,7 @@ const provider = {
   country: "DK",
   contactName: "Lars Mikkelsen",
   contactEmail: "lars.mikkelsen@nordren.example",
+  status: "active",
   ...STAMPS,
 }
 
@@ -210,6 +211,19 @@ describe("ProjectCreate", () => {
     assert.match(refusal(ProjectCreate.safeParse({ ...body, createdAt: STAMPS.createdAt }))[0].message, /createdAt/)
   })
 
+  test("takes a timezone Intl knows and refuses one of the shape that names no zone; a read keeps what is stored", () => {
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, publicSlug: _publicSlug, branding: _branding, ...body } = project
+    for (const timezone of ["Europe/Copenhagen", "Africa/Cairo", "Europe/Oslo", "Pacific/Auckland", "America/New_York", "Asia/Kolkata", "Etc/GMT+2", "UTC"]) {
+      assert.equal(ProjectCreate.parse({ ...body, timezone }).timezone, timezone, timezone)
+    }
+    assert.match(refusal(ProjectCreate.safeParse({ ...body, timezone: "Mars/Olympus" }))[0].message, /an IANA timezone that exists/)
+    assert.match(refusal(ProjectPatch.safeParse({ timezone: "Mars/Olympus" }))[0].message, /an IANA timezone that exists/)
+    assert.equal(Project.parse({ ...project, timezone: "Mars/Olympus" }).timezone, "Mars/Olympus")
+    // One issue a field: a name off the shape is told the shape alone, one of the shape that names no zone the zone alone.
+    assert.deepEqual(refusal(ProjectPatch.safeParse({ timezone: "Copenhagen" })).map((issue) => [issue.path, issue.message]), [["timezone", "an IANA timezone name, such as Europe/Copenhagen"]])
+    assert.deepEqual(refusal(ProjectPatch.safeParse({ timezone: "Mars/Olympus" })).map((issue) => [issue.path, issue.message]), [["timezone", "an IANA timezone that exists, such as Europe/Copenhagen"]])
+  })
+
   test("defaults the status to onboarding, and says so in the schema", () => {
     const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, publicSlug: _publicSlug, branding: _branding, status: _status, ...body } = project
     assert.equal(ProjectCreate.parse(body).status, "onboarding")
@@ -333,6 +347,13 @@ describe("ServiceProvider", () => {
     assert.equal(ServiceProvider.safeParse({ ...provider, country: "dk" }).success, false)
   })
 
+  test("stands active or inactive, and nothing else (#739)", () => {
+    assert.equal(ServiceProvider.parse({ ...provider, status: "inactive" }).status, "inactive")
+    assert.equal(ServiceProvider.safeParse({ ...provider, status: "retired" }).success, false)
+    assert.deepEqual(ServiceProviderListQuery.parse({ status: "inactive" }).status, "inactive")
+    assert.equal(ServiceProviderListQuery.safeParse({ status: "retired" }).success, false)
+  })
+
   test("needs every member: a provider without a contact is a provider nobody can call", () => {
     for (const key of Object.keys(provider)) {
       const { [key]: _dropped, ...without } = provider as Record<string, unknown>
@@ -343,13 +364,15 @@ describe("ServiceProvider", () => {
 
 describe("ServiceProviderCreate", () => {
   test("requires the contact too: both columns are NOT NULL", () => {
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...body } = provider
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, status: _status, ...body } = provider
     assert.deepEqual(ServiceProviderCreate.parse(body), body)
     for (const key of ["legalName", "registrationNumber", "country", "contactName", "contactEmail"]) {
       const { [key]: _dropped, ...without } = body as Record<string, unknown>
       assert.deepEqual(refusal(ServiceProviderCreate.safeParse(without)).map((issue) => issue.path), [key])
     }
     assert.match(refusal(ServiceProviderCreate.safeParse({ ...body, id: ID }))[0].message, /id/)
+    // The status is the server's, moved by its two commands (#739).
+    assert.match(refusal(ServiceProviderCreate.safeParse({ ...body, status: "inactive" }))[0].message, /status/)
   })
 })
 
@@ -359,5 +382,6 @@ describe("ServiceProviderPatch", () => {
     assert.deepEqual(refusal(ServiceProviderPatch.safeParse({})), [{ path: "", message: "Give at least one field to change" }])
     assert.equal(ServiceProviderPatch.safeParse({ contactEmail: "nobody" }).success, false)
     assert.match(refusal(ServiceProviderPatch.safeParse({ legalName: "x", id: ID }))[0].message, /id/)
+    assert.match(refusal(ServiceProviderPatch.safeParse({ status: "inactive" }))[0].message, /status/)
   })
 })

@@ -11,8 +11,11 @@
 // credit note is an Invoice of `kind = credit-note`: the prototype's
 // "Corrections use cancellation or full or partial credit notes" makes it an
 // issued customer financial document too, and one series with two prefixes
-// is how a company numbers them (§7.13). "Sent" is the export's own row and
-// not here.
+// is how a company numbers them (§7.13). How its e-mail to the payer stands
+// (#291 C16) is `delivery`, a reading of its latest delivery's message like
+// `paymentStatus` of its allocations, never a column; the deliveries
+// themselves are `InvoiceDelivery`, one row per time it was sent, read at
+// `GET /invoices/:id/deliveries`, and `POST` there sends it again.
 //
 // A line charges for one Billable Event or credits one line, never both and
 // never neither (`oneSource`), with the product's invoice name and the service
@@ -26,19 +29,27 @@
 // `CREDIT_LINES_MAX`; the route holds each to the line's remaining quantity.
 // A credit is by quantity, never by amount (§7.25): the amount follows from
 // the line's unit price.
+import { INVOICE_DELIVERY_STATUSES, INVOICE_DELIVERY_TRIGGERS } from "@waste/domain/finance/vocabulary"
 import { CREDIT_LINES_MAX, EACH_LINE_ONCE, GROSS_IS_NET_PLUS_VAT, LABEL_IS_THE_NUMBER, ONE_SOURCE, oneSource, totalsAgree } from "@waste/domain/finance/invoices"
 import { invoiceLabel } from "@waste/domain/numbering"
 import { eachOnce } from "@waste/domain/requests"
 import * as z from "zod"
 
 import { Currency } from "./codes"
-import { IsoDate } from "./dates"
+import { IsoDate, IsoDateTime } from "./dates"
 import { CreditReason, InvoiceKind, PaymentReference } from "./finance"
 import { Id } from "./ids"
 import { dayWindow, ProjectScopedListQuery } from "./queries"
 import { InvoicePaymentStatus } from "./payments"
 import { Minor, NonNegativeMinor, NonNegativeTotal, PositiveInt, recorded } from "./resource"
 import { Paragraph } from "./text"
+
+/** How a document's e-mail stands (#291 C16): sending, sent, or failed. */
+export const InvoiceDeliveryStatus = z.enum(INVOICE_DELIVERY_STATUSES)
+export type InvoiceDeliveryStatus = z.infer<typeof InvoiceDeliveryStatus>
+/** Why a document was delivered: on its issue, or sent again by the office. */
+export const InvoiceDeliveryTrigger = z.enum(INVOICE_DELIVERY_TRIGGERS)
+export type InvoiceDeliveryTrigger = z.infer<typeof InvoiceDeliveryTrigger>
 
 const labelIsTheNumber = { message: LABEL_IS_THE_NUMBER, path: ["label"] }
 
@@ -84,6 +95,8 @@ const invoiceFields = {
   outstandingMinor: NonNegativeTotal,
   /** Open, partially paid, paid, overdue or credited; null on a credit note, which nobody pays. */
   paymentStatus: InvoicePaymentStatus.nullable(),
+  /** How its latest e-mail to the payer stands (#291 C16): a reading of the delivery's message, never a column; null where it was never delivered — its project e-mails no such document, or it was issued before it did. */
+  delivery: InvoiceDeliveryStatus.nullable(),
 }
 
 export const Invoice = z.object(invoiceFields).refine(labelMatches, labelIsTheNumber).refine(totalsAgree, grossIsNetPlusVat)
@@ -158,3 +171,42 @@ export const InvoiceListQuery = dayWindow(
   }),
 )
 export type InvoiceListQuery = z.infer<typeof InvoiceListQuery>
+
+/**
+ * One delivery of a document to its payer (#291 C16), a ledger row: why it
+ * was sent, by whom where the office sent it again, the message of the
+ * delivery log it was queued as and the address it went to, and how it
+ * stands — read from the message, so `sending` becomes `sent` or `failed` as
+ * the worker sends it. A delivery the worker could not queue — the payer had
+ * no e-mail address, the template was inactive — names no message and is
+ * `failed` with the reason.
+ */
+export const InvoiceDelivery = z.object({
+  ...recorded,
+  projectId: Id,
+  invoiceId: Id,
+  trigger: InvoiceDeliveryTrigger,
+  /** The user who sent it again; null on the worker's delivery on issue. */
+  requestedBy: Id.nullable(),
+  /** The message of the delivery log; null where none could be queued. */
+  messageId: Id.nullable(),
+  /** The contact person it went to; null for the customer's own address. */
+  contactId: Id.nullable(),
+  /** The address it went to, as the message copied it; null where none could be queued. */
+  recipient: z.string().nullable(),
+  status: InvoiceDeliveryStatus,
+  /** Why it failed: the message's last attempt, or why none could be queued. */
+  reason: z.string().nullable(),
+  sentAt: IsoDateTime.nullable(),
+})
+export type InvoiceDelivery = z.infer<typeof InvoiceDelivery>
+
+/** A document's deliveries, oldest first. */
+export const InvoiceDeliveryHistory = z.object({ items: z.array(InvoiceDelivery) })
+export type InvoiceDeliveryHistory = z.infer<typeof InvoiceDeliveryHistory>
+
+/** `POST /invoices/:id/deliveries`: send the document again, to the payer's billing address or to one of its contact persons. */
+export const InvoiceDeliveryCreate = z.strictObject({
+  contactId: Id.nullable().optional().describe("A contact person of the payer to send it to; null or absent sends it where it goes on issue: the payer's billing contact, else the payer's own address."),
+})
+export type InvoiceDeliveryCreate = z.infer<typeof InvoiceDeliveryCreate>

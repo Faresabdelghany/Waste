@@ -135,3 +135,33 @@ export function routeShift(input: RouteShiftInput): RouteShift {
   const late = Math.max(0, start + workSeconds - secondsOfDay(shift.to))
   return { shift, startsAt, workSeconds, overShiftSeconds: early + late }
 }
+
+/**
+ * Where a route's planned day lies against a shift (#769): how long before
+ * the shift's start it begins and how long past its end it runs, and
+ * whether it lies wholly outside the shift — ended by the shift's start or
+ * begun at its end — so the office is told the work lies outside the shift
+ * rather than over it. `routeShift`'s `overShiftSeconds` is the sum of the
+ * two; this says which side each lies on.
+ */
+export type ShiftFit = {
+  /** When the planned day ends, `HH:MM` within the day. */
+  endsAt: string
+  /** Seconds it begins before the shift's start, 0 where it begins inside the shift. */
+  earlySeconds: number
+  /** Seconds it runs past the shift's end, 0 where it ends inside the shift. */
+  lateSeconds: number
+  /** The whole planned day lies before the shift's start or after its end: no minute of it inside the shift. */
+  outside: boolean
+}
+
+export function shiftFit(shift: Pick<DriverShift, "from" | "to">, startsAt: string, workSeconds: number): ShiftFit {
+  const start = secondsOfDay(startsAt)
+  const end = start + workSeconds
+  const from = secondsOfDay(shift.from)
+  const to = secondsOfDay(shift.to)
+  return { endsAt: timeOfDay(end), earlySeconds: Math.max(0, from - start), lateSeconds: Math.max(0, end - to), outside: end <= from || start >= to }
+}
+
+/** Whether the planned day lies wholly inside the shift. */
+export const fitsShift = (fit: ShiftFit): boolean => fit.earlySeconds === 0 && fit.lateSeconds === 0

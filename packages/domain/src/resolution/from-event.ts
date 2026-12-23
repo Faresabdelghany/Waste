@@ -11,13 +11,23 @@
 // address. A `pickup-failed` is a stop the driver worked and could not
 // collect; a `pickup-skipped` with `route-ended` or `route-cancelled` is a
 // stop closed by the day ending or the dispatcher's cancellation, with nobody
-// having looked at it; both are a `missed-collection`. A `pickup-skipped` with
+// having looked at it; both are a `missed-collection`. A cancellation is one
+// only where it lost a collection that was due (#672): the route's day had
+// come on the project's clock when it was cancelled — its service date, or
+// the operating date the office moved it to where that is earlier, since a
+// route cancelled weeks ahead missed nothing yet and is the office's to plan
+// again — and its reason code does not say the work stands elsewhere
+// (`duplicate`, `merged`: `WORK_KEPT_CANCEL_REASON_CODES`). A cancellation
+// the worker could not read is taken as due, the rule before #672, so a miss
+// is never lost to a missing row. A `pickup-skipped` with
 // any other reason is a decision — the driver's own skip (`inaccessible`,
 // `not-presented`, …), the dispatcher's removal, generation's regeneration —
 // that the proof or the note records, and makes nothing. A
 // `pickup-problem-reported` is a `reported-problem` on the stop it named, a
 // `route-problem-reported` one on the route, naming no stop; a
-// `command-rejected` is a `rejected-command`, the driver's. Which case the
+// `command-rejected` is a `rejected-command`, the driver's — but for a refused
+// `record-positions`, which the device sends on its own and the receipt
+// records (#719). Which case the
 // ticket then belongs to — the driver's open one a rejection folds into, the
 // stop's open one a stop's event folds into or supersedes — is `cases.ts` (§3, #258). The route's own events, the completions, the corrections and the
 // unloads are news nobody has to act on here — a `route-cancelled` makes
@@ -42,7 +52,7 @@
 // `occurredAt` is the event's, `dueAt` the project's SLA (O4 of #290), `createdBy` null
 // and `sourceEventId` the event's id, which `ticket_origin_shape` ties
 // together.
-import { CLOSING_REASONS, type ClosingReason, type PickupReason, type PickupService } from "../execution/vocabulary"
+import { CLOSING_REASONS, type ClosingReason, type DriverCommandKind, type OfficeCancelReasonCode, type PickupReason, type PickupService, type RouteCancelReasonCode } from "../execution/vocabulary"
 import type { OutboxKind } from "../outbox/vocabulary"
 import { LABEL_MAX, PARAGRAPH_MAX } from "../text"
 import type { TicketKind, TicketPriority, TicketSource } from "./vocabulary"
@@ -78,7 +88,49 @@ export type PickupEventFacts = {
   /** Read beside the payload: the agreement the container served under on the route's service date — its placement valid that day, through the placement's subscription — and the agreement's customer, where it has one. */
   agreementId: string | null
   customerId: string | null
+  /** Read beside the payload of a stop the dispatcher's cancellation closed (#672): when and why its route was cancelled, and the route's days. Absent on every other event, and where the worker found no route, when the stop is taken as due. */
+  cancellation?: RouteCancellationFacts
 }
+
+/** A route's cancellation as the worker reads it beside a stop it closed (#672): the day it was cancelled on the project's clock, the route's service date and operating date, and the cancel's reason code — null on a route cancelled before the codes (O5 of #290). */
+export type RouteCancellationFacts = {
+  cancelledOn: string
+  serviceDate: string
+  operatingDate: string
+  reasonCode: RouteCancelReasonCode | null
+}
+
+/**
+ * The cancel reason codes that say the route's work is not lost (#672): the
+ * route was a copy of another, whose own stops are the collections, or its
+ * stops moved onto the route it was merged into (O23 of #290). A cancellation
+ * under one misses nothing, whatever the day. A value of the office's codes,
+ * not a vocabulary, like Execution's `CLOSING_REASONS`.
+ */
+export const WORK_KEPT_CANCEL_REASON_CODES = ["duplicate", "merged"] as const satisfies readonly OfficeCancelReasonCode[]
+
+/**
+ * Whether a cancellation lost the stops it closed (#672): its reason code
+ * does not say the work stands elsewhere, and the route's day had come on the
+ * project's clock when it was cancelled — its service date, the day the
+ * collection was due, or the operating date the office moved it to where that
+ * is earlier, the day it was to be driven. A route cancelled before both
+ * missed nothing yet: its stops are the office's to plan again.
+ */
+export function cancellationMisses(cancellation: RouteCancellationFacts): boolean {
+  if (cancellation.reasonCode !== null && (WORK_KEPT_CANCEL_REASON_CODES as readonly string[]).includes(cancellation.reasonCode)) return false
+  const routeDay = cancellation.operatingDate < cancellation.serviceDate ? cancellation.operatingDate : cancellation.serviceDate
+  return routeDay <= cancellation.cancelledOn
+}
+
+/**
+ * Whether a skip is a stop missed: closed by the route's end, or by a
+ * cancellation that lost it (`cancellationMisses`), one the worker could not
+ * read taken as due. Every other skip is a decision. The worker asks it too,
+ * before it reads what only a case needs.
+ */
+export const skipMisses = (reason: PickupReason | null, cancellation: RouteCancellationFacts | undefined): reason is ClosingReason =>
+  reason !== null && isClosingReason(reason) && (reason !== "route-cancelled" || cancellation === undefined || cancellationMisses(cancellation))
 
 /** A problem reported on the route, naming no stop, as the worker reads it: the problem proof's reason and note, and the route's driver. */
 export type RouteProblemFacts = {
@@ -93,6 +145,8 @@ export type RouteProblemFacts = {
 /** A rejected command as the worker reads it off the receipt. */
 export type CommandRejectedFacts = {
   kind: "command-rejected"
+  /** The kind of command the device sent: a refused `record-positions` is no case (#719). */
+  command: DriverCommandKind
   /** The route the receipt names, where it names one the driver reaches. */
   routeId: string | null
   pickupId: string | null
@@ -163,7 +217,7 @@ export const boundedSubject = (subject: string): string => bounded(subject, LABE
 /** A description cut to `PARAGRAPH_MAX` the same way: a 5000-character note from a device is a note cut short, not a ticket the API's create refuses. */
 export const boundedDescription = (description: string): string => bounded(description, PARAGRAPH_MAX)
 
-const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", bulky: "Bulky collection" }
+const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", bulky: "Bulky collection", clear: "Clearance" }
 
 /** "Wash not done: BIN-82014 at Parkvej 18": a work order the stop did not get done, with whichever of the two the worker found. */
 export const workOrderNotDoneSubject = (service: Exclude<PickupService, "empty">, containerLabel: string | null, address: string | null): string =>
@@ -185,18 +239,36 @@ const missOf = (facts: PickupEventFacts): { kind: TicketKind; subject: string } 
 export const missedCollectionSubject = (containerLabel: string | null, address: string | null): string =>
   boundedSubject(`Missed collection${containerLabel === null ? "" : `: ${containerLabel}`}${address === null ? "" : ` at ${address}`}`)
 
-/** "Problem reported: inaccessible at BIN-82014", the place after the reason where the worker found one. */
+/**
+ * A stop's reason as a ticket's reader reads it: the Driver App's words for
+ * the driver's six ("Over capacity" for `capacity`), and the system's four
+ * spelled out, never the wire's token.
+ */
+export const PICKUP_REASON_LABELS: Readonly<Record<PickupReason, string>> = {
+  inaccessible: "Inaccessible",
+  contamination: "Contamination",
+  "not-presented": "Not presented",
+  capacity: "Over capacity",
+  safety: "Safety",
+  other: "Other",
+  "route-ended": "Route ended",
+  "route-cancelled": "Route cancelled",
+  "removed-by-dispatcher": "Removed by the dispatcher",
+  regeneration: "Regeneration",
+}
+
+/** "Problem reported: Inaccessible at BIN-82014", the place after the reason's label where the worker found one. */
 export const reportedProblemSubject = (reason: PickupReason | null, containerLabel: string | null, address: string | null): string => {
   const where = containerLabel ?? address
-  return boundedSubject(`Problem reported${reason === null ? "" : `: ${reason}`}${where === null ? "" : ` at ${where}`}`)
+  return boundedSubject(`Problem reported${reason === null ? "" : `: ${PICKUP_REASON_LABELS[reason]}`}${where === null ? "" : ` at ${where}`}`)
 }
 
 /** "Rejected command: Pickup 12 is already completed", cut to the bound where the detail runs long. */
 export const rejectedCommandSubject = (detail: string): string => boundedSubject(`Rejected command: ${detail}`)
 
-/** The description: the sentence, then the reason and the note where there are any, each its own sentence, cut to the bound. */
-export const describe = (sentence: string, reason: string | null, note: string | null): string =>
-  boundedDescription([`${sentence}.`, reason === null ? undefined : `Reason: ${reason}.`, note === null ? undefined : `Note: ${note}`].filter((part) => part !== undefined).join(" "))
+/** The description: the sentence, then the reason's label and the note where there are any, each its own sentence, cut to the bound. */
+export const describe = (sentence: string, reason: PickupReason | null, note: string | null): string =>
+  boundedDescription([`${sentence}.`, reason === null ? undefined : `Reason: ${PICKUP_REASON_LABELS[reason]}.`, note === null ? undefined : `Note: ${note}`].filter((part) => part !== undefined).join(" "))
 
 const pickupLinks = (facts: PickupEventFacts, driverId: string | null): TicketDraftLinks => ({
   routeId: facts.routeId,
@@ -242,7 +314,7 @@ export function ticketFor(event: EventFacts): TicketDraft | undefined {
         links: pickupLinks(event, event.actualDriverId),
       }
     case "pickup-skipped": {
-      if (event.reason === null || !isClosingReason(event.reason)) return undefined
+      if (!skipMisses(event.reason, event.cancellation)) return undefined
       const closing = CLOSED_BY_ROUTE[event.reason]
       return {
         ...missOf(event),
@@ -258,6 +330,8 @@ export function ticketFor(event: EventFacts): TicketDraft | undefined {
     case "route-problem-reported":
       return reportedProblem(event, reportedProblemSubject(event.reason, null, null), routeLinks(event.routeId, event.actualDriverId))
     case "command-rejected":
+      // A refused batch of positions is no action of the driver's and nothing the office can mend — the phone's last batch reaching the door after the route ended, most often (#719) — so its receipt is the record and it opens no case.
+      if (event.command === "record-positions") return undefined
       return {
         kind: "rejected-command",
         priority: "low",

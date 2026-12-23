@@ -56,7 +56,7 @@ import { groupReleases, type HoldRelease } from "@waste/db/commands/route-holds"
 import type { Today } from "@waste/db/query/project-clock"
 import { invalidRequest, problem } from "../problem"
 import { NO_POSITION_LEFT } from "./collection-groups"
-import type { Scope } from "./references"
+import { refuseInactiveServiceProvider, type Scope } from "./references"
 import {
   clearGroupSets,
   groupNameTaken,
@@ -65,6 +65,7 @@ import {
   referencesOf,
   requireFleetInService,
   requireFleetThere,
+  requireGroupCarries,
   requireGroupDriver,
   requireGroupReferences,
   requireNotPickedTwice,
@@ -129,6 +130,8 @@ export async function requireGroupEdit(
   for (const [n, restating] of edit.entries()) {
     const crewMoved = moves(restating, "vehicleId") || moves(restating, "driverId")
     if (crewMoved || scheme.startsLater) await requireGroupDriver(tx, scope, scheme, restating.entry, { path: crewMoved ? `${path(n)}driverId` : "validFrom", rows, today })
+    const ruleMoved = restating.group === undefined || JSON.stringify(restating.entry.rule?.wasteFractionIds ?? null) !== JSON.stringify(restating.group.rule?.wasteFractionIds ?? null)
+    if (moves(restating, "vehicleId") || ruleMoved) await requireGroupCarries(tx, scope.companyId, restating.entry, moves(restating, "vehicleId") ? `${path(n)}vehicleId` : `${path(n)}rule.wasteFractionIds`)
   }
   // A group the list leaves out keeps its crew parked, and un-parking it asks no licence, so a later start judges it too, as the patch without the list judges every stored group.
   if (scheme.startsLater) for (const group of leftOut) await requireGroupDriver(tx, scope, scheme, group, { path: "validFrom", today })
@@ -140,6 +143,11 @@ export async function requireGroupEdit(
     return { vehicleId: named("vehicleId"), driverId: named("driverId"), days: entry.days }
   })
   requireFleetInService(mergeReferences(crews.map((crew, n) => referencesOf(crew, { prefix: path(n) }))), rows)
+  // A provider an entry names afresh is active (#739): an added group's, one that moves, and the stored one of a group un-parked here.
+  for (const { entry, group } of edit) {
+    const unparking = group !== undefined && isParked(group.days) && groupRuns(entry)
+    if (group === undefined || unparking || (entry.serviceProviderId ?? null) !== group.serviceProviderId) await refuseInactiveServiceProvider(tx, scope.companyId, entry.serviceProviderId, "a collection group")
+  }
   await requireFleetThere(tx, scope, scheme, crews, today)
   // The structure over the groups as the edit leaves them, in the order they stand — the order a read lists them in, position then id, an added group after the stored ones — since its sentences name groups in that order.
   const standing = [...edit.map(({ entry, group, position }) => ({ ...entry, position, id: group?.id })), ...leftOut.map((group) => ({ ...group, days: [] }))]

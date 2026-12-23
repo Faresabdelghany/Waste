@@ -31,10 +31,9 @@ import { Page } from "@waste/contracts/pagination"
 import { ProjectScopedListQuery } from "@waste/contracts/queries"
 import type { Tx } from "@waste/db/client"
 import { product } from "@waste/db/schema/catalogue"
-import { visitRule, visitRuleStep } from "@waste/db/schema/site-visits"
 import { project } from "@waste/db/schema/organisation"
 import { FREE_DAYS_ARE_A_HIRES } from "@waste/domain/finance/hire"
-import { and, count, eq, inArray, or } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { lockRow, refuseDuplicate, strengthFor } from "@waste/db/commands/shared"
 import { stampsOf } from "@waste/db/shapes/times"
@@ -42,7 +41,7 @@ import { requireProject } from "../auth/projects"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
-import { describeProblem, invalidRequest, problem } from "../problem"
+import { describeProblem, invalidRequest } from "../problem"
 import { scoped } from "../scoped"
 import { requireContainerType, requireServiceFrequency, requireWasteFraction } from "./references"
 
@@ -51,10 +50,6 @@ const ProductPage = Page(Product)
 
 /** A product with free days is a hire's (M14 of #293), which the database holds to the day. */
 export const FREE_DAYS_KEEP_THE_DAY = "A product with free days is a hire product sold by the day; it keeps the day while it has them"
-
-/** What a unit change of a product a Visit Rule names is told (M4 of #293). */
-export const visitRulesChargeAt = (count: number): string =>
-  `${count === 1 ? "A visit rule names" : `${count} visit rules name`} this product, so it stays sold as it is; name another product in ${count === 1 ? "it" : "them"} first`
 
 const columns = {
   id: product.id,
@@ -226,24 +221,11 @@ export function productRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
 
         const found = await getProduct(tx, principal, id)
-        // The rules below read the row and what names it, so they are judged under its lock — the project's first, parent before child, which a project's Visit Rules are written under too.
+        // The rules below read the row, so they are judged under its lock — the project's first, parent before child.
         await lockRow(tx, project, { companyId: principal.companyId, id: found.projectId })
         await lockRow(tx, product, { companyId: principal.companyId, id }, strengthFor(product, patch))
         const current = (await findProduct(tx, principal, id)) ?? found
         await requireReferences(tx, { companyId: principal.companyId, projectId: current.projectId }, patch)
-        // A Visit Rule's step, its business per-visit product and its annual access keep the unit they were named with (M4 of #293): a visit charged by the month, or access sold per visit, would be charged unseen.
-        if (patch.unit !== undefined && patch.unit !== current.unit) {
-          const steps = tx
-            .select({ ruleId: visitRuleStep.ruleId })
-            .from(visitRuleStep)
-            .where(and(eq(visitRuleStep.companyId, principal.companyId), eq(visitRuleStep.productId, id)))
-          const [rules] = await tx
-            .select({ rows: count() })
-            .from(visitRule)
-            .where(and(eq(visitRule.companyId, principal.companyId), eq(visitRule.projectId, current.projectId), or(eq(visitRule.businessVisitProductId, id), eq(visitRule.annualAccessProductId, id), inArray(visitRule.id, steps))))
-          const named = rules?.rows ?? 0
-          if (named > 0) throw problem(409, { detail: visitRulesChargeAt(named) })
-        }
         // Free days are a hire's (M14 of #293): judged on the row as the patch leaves it, at the field the patch moved.
         const freeDays = patch.freeDays === undefined ? current.freeDays : patch.freeDays
         if (freeDays !== null && (patch.unit ?? current.unit) !== "day") throw invalidRequest("body", [patch.freeDays === undefined ? { path: "unit", message: FREE_DAYS_KEEP_THE_DAY } : { path: "freeDays", message: FREE_DAYS_ARE_A_HIRES }])

@@ -68,16 +68,20 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   await expect(details.getByText("No stock record").first()).toBeVisible()
   await expect(details.getByText("No stock movement yet.")).toBeVisible()
 
-  const received = await runCommand(page, "Receive", new RegExp(`^/containers/${container.id}/receive$`), () => pick(page, "Warehouse", /^Nordhavn Warehouse/))
+  // Receive offers the container's project's warehouses alone (#746): Harbor Commercial's is never one the API would take.
+  const received = await runCommand(page, "Receive", new RegExp(`^/containers/${container.id}/receive$`), async () => {
+    await page.getByRole("dialog").getByRole("combobox", { name: /^Warehouse/ }).click()
+    await expect(page.getByRole("option", { name: /^Nordhavn Warehouse/ })).toBeVisible()
+    await expect(page.getByRole("option", { name: /^Harbor Satellite Warehouse/ })).toHaveCount(0)
+    await page.getByRole("option", { name: /^Nordhavn Warehouse/ }).first().click()
+  })
   expect(received.status()).toBe(201)
   await expect(details.getByText("In warehouse").first()).toBeVisible()
 
-  const again = await runCommand(page, "Receive", new RegExp(`^/containers/${container.id}/receive$`), () => pick(page, "Warehouse", /^Warehouse West/))
-  expect(again.status()).toBe(409)
-  const refusal = (await again.json()) as { detail?: string }
-  await expect(page.getByText(`${label} was not received`)).toBeVisible()
-  await expect(page.getByText(refusal.detail ?? "")).toBeVisible()
-  await page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Receive" }) }).getByRole("button", { name: "Cancel" }).click()
+  // A container in stock is not received again: its state offers only the movements that leave a warehouse.
+  const commands = details.getByTestId("container-commands")
+  await expect(commands.getByRole("button", { name: "Receive", exact: true })).toHaveCount(0)
+  await expect(commands.getByRole("button", { name: "Transfer", exact: true })).toBeVisible()
 
   const transferred = await runCommand(page, "Transfer", new RegExp(`^/containers/${container.id}/transfer$`), async () => {
     await pick(page, "Warehouse", /^Nordhavn Warehouse/)

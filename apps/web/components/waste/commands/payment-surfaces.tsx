@@ -8,8 +8,9 @@
 // in the browser (`bankFileOf`, @waste/domain/finance/payments), and asks the
 // API for a dry run of its lines a batch at a time: each line's outcome — the
 // invoice it pays and how it was found, unmatched, or a line a statement
-// already brought — beside the rows the file could not read. Only then does
-// Import write them; the payments and the invoices are read again after.
+// already brought, and for an outgoing line the refund it pays out or that it
+// is skipped — beside the rows the file could not read. Only then does Import
+// write them; the payments and the invoices are read again after.
 //
 // A payment's details read it with its allocations, each undone by Undo
 // match while it stands, and offer Match to invoice while anything of it
@@ -26,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
-import { useBusinessRecordStore, useServerModuleState } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "@/components/platform/business-record-store"
 import { useCommercialPickers, useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
@@ -34,17 +35,20 @@ import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
+import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
 import { formatMinor } from "@/lib/commercial/money"
-import type { BusinessFormValues } from "@/lib/data/business-form-types"
+import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import { INVOICES_MODULE, PAYMENTS_MODULE } from "@/lib/data/commercial"
-import { allocateForm, BANK_IMPORT_FORM, blankNone, createPaymentRecord, PAYMENT_FORM, STATEMENT_FORM, text } from "@/lib/data/commercial-forms"
+import { allocateForm, BANK_FILE_HINT, BANK_IMPORT_FORM, invoiceMatchesPayment, blankNone, createPaymentRecord, PAYMENT_FORM, paymentFills, STATEMENT_FORM, statementCurrencyOf, text } from "@/lib/data/commercial-forms"
+import { ORGANISATION_MODULE } from "@/lib/data/containers"
+import { projectRecordsOf } from "@/lib/data/project-scope"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
 export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
   const pickers = useCommercialPickers()
   const { refreshModule } = useBusinessRecordStore()
+  const invoices = useModuleRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
   return (
     <div className="flex flex-wrap gap-2">
       <CreateSurface
@@ -53,6 +57,8 @@ export function PaymentsPrimarySurface({ label }: PrimarySurfaceProps) {
         schema={PAYMENT_FORM}
         pickers={pickers}
         make={createPaymentRecord}
+        // An invoice picked names its payer.
+        fills={(fieldId, values) => paymentFills(fieldId, values, invoices.records)}
         created={() => ({ title: "Payment registered", description: "The invoice it names is paid what it owes at most; the rest is a credit on the payer's balance." })}
         // What it paid moves the invoice's standing.
         onCreated={() => void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)}
@@ -77,19 +83,13 @@ async function sendLines(client: ApiClient, projectId: string, file: BankFile, d
   return outcomes
 }
 
-function outcomeText(outcome: BankLineResult, invoiceName: (serverId: string) => string, currency: string): string {
-  if (outcome.outcome === "duplicate") return "Imported already"
-  if (outcome.outcome === "unmatched" || outcome.invoiceId === null) return "Unmatched: the office matches it"
-  return `${invoiceName(outcome.invoiceId)} by its ${outcome.by === "reference" ? "payment reference" : "label"}, ${formatMinor(outcome.allocatedMinor, currency)}`
-}
-
 function ImportBankStatement() {
   const client = useApiClient()
   const { refreshModule } = useBusinessRecordStore()
   const pickers = useCommercialPickers()
   const resolve = useCommercialResolver()
   const moduleReady = useModuleReady(PAYMENTS_MODULE)
-  const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
+  const invoiceName = useServerNames(INVOICES_MODULE)
   const [step, setStep] = useState<"closed" | "project" | "file">("closed")
   const [projectId, setProjectId] = useState<string | null>(null)
   const [read, setRead] = useState<{ name: string; file: BankFile } | null>(null)
@@ -138,7 +138,8 @@ function ImportBankStatement() {
       void refreshModule(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId)
       void refreshModule(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId)
       close()
-      toast.success("Bank statement imported", { description: `${count("matched")} matched, ${count("unmatched")} unmatched, ${count("duplicate")} imported already.` })
+      // A refund paid out reads so on its customer's details, which read it when opened.
+      toast.success("Bank statement imported", { description: `${count("matched")} matched, ${count("unmatched")} unmatched, ${count("duplicate")} imported already, ${count("skipped")} outgoing skipped.` })
     } catch (error) {
       // A batch the API took stays taken: importing the file again adds only what it has not.
       void refreshModule(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId)
@@ -160,13 +161,13 @@ function ImportBankStatement() {
           <DialogContent className="sm:max-w-3xl" data-testid="bank-import">
             <DialogHeader>
               <DialogTitle>Import bank statement</DialogTitle>
-              <DialogDescription>Our CSV: booked_on, amount, currency, reference and text, separated by semicolons.</DialogDescription>
+              <DialogDescription>{BANK_FILE_HINT}</DialogDescription>
             </DialogHeader>
             <input type="file" accept=".csv,text/csv" aria-label="Bank statement file" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
             {read !== null && (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground" data-testid="bank-import-summary">
-                  {read.name}: {read.file.lines.length} incoming line{read.file.lines.length === 1 ? "" : "s"}, {read.file.skipped.length} outgoing skipped, {read.file.refusals.length} not read.
+                  {bankFileSummary(read.name, read.file)}
                 </p>
                 {read.file.refusals.length > 0 && (
                   <ul className="text-sm text-destructive" data-testid="bank-import-refusals">
@@ -199,7 +200,7 @@ function ImportBankStatement() {
                               <TableCell className="whitespace-nowrap text-sm">{line?.bookedOn}</TableCell>
                               <TableCell className="whitespace-nowrap text-sm">{line === undefined ? "" : formatMinor(line.amountMinor, line.currency)}</TableCell>
                               <TableCell className="text-sm">{line?.reference || line?.text}</TableCell>
-                              <TableCell className="text-sm">{outcomeText(outcome, invoiceName, line?.currency ?? "DKK")}</TableCell>
+                              <TableCell className="text-sm">{bankOutcomeText(outcome, invoiceName, line?.currency ?? "DKK")}</TableCell>
                             </TableRow>
                           )
                         })}
@@ -213,7 +214,7 @@ function ImportBankStatement() {
               <Button variant="outline" disabled={busy} onClick={() => setStep("project")}>
                 Back
               </Button>
-              <Button disabled={busy || outcomes === null || outcomes.every((outcome) => outcome.outcome === "duplicate")} onClick={() => void importIt()}>
+              <Button disabled={busy || outcomes === null || outcomes.every((outcome) => outcome.outcome === "duplicate" || outcome.outcome === "skipped")} onClick={() => void importIt()}>
                 Import
               </Button>
             </DialogFooter>
@@ -237,8 +238,17 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
   const moduleReady = useModuleReady(PAYMENTS_MODULE)
   const { busy, version, run } = useCommandRunner(PAYMENTS_MODULE, record.id)
   const read = useRowHistory(PAYMENTS_MODULE.workspaceId, PAYMENTS_MODULE.moduleId, record, version, readPayment)
-  const invoiceName = useServerNames(INVOICES_MODULE, "invoice")
+  const invoiceName = useServerNames(INVOICES_MODULE)
   const [matching, setMatching] = useState(false)
+  const { getRecords } = useBusinessRecordStore()
+  // Only the invoices the API would take for this payment: of its payer and currency, owing something.
+  const matchable = (options: readonly BusinessFormOption[]) => {
+    const invoices = new Map(getRecords(INVOICES_MODULE.workspaceId, INVOICES_MODULE.moduleId).map((invoice) => [invoice.id, invoice]))
+    return options.filter((option) => {
+      const invoice = invoices.get(option.value)
+      return invoice === undefined || invoiceMatchesPayment(record, invoice)
+    })
+  }
   const detail = read.rows?.[0]
   const live = standing(detail?.allocations ?? [])
   const money = (minor: number) => formatMinor(minor, detail?.currency ?? record.facts.Currency ?? "DKK")
@@ -283,16 +293,17 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
           )}
         />
       </div>
-      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => pickers.options(field, values, record.projectIds?.[0], {})} />}
+      {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => matchable(pickers.options(field, values, record.projectIds?.[0], {}))} />}
     </section>
   )
 }
 
-const KIND_LABELS: Readonly<Record<CustomerStatement["lines"][number]["kind"], string>> = { invoice: "Invoice", "credit-note": "Credit note", payment: "Payment" }
+const KIND_LABELS: Readonly<Record<CustomerStatement["lines"][number]["kind"], string>> = { invoice: "Invoice", "credit-note": "Credit note", payment: "Payment", refund: "Refund" }
 
 export function CustomerStatementSurface({ record }: RowSurfaceProps) {
   const client = useApiClient()
   const serverId = useServerModuleState(CONTACTS_MODULE.workspaceId, CONTACTS_MODULE.moduleId)?.serverIds.get(record.id)
+  const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const [asking, setAsking] = useState(false)
   const [statement, setStatement] = useState<CustomerStatement | null>(null)
   const [busy, setBusy] = useState(false)
@@ -300,7 +311,7 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
   const ask = (values: BusinessFormValues) => {
     if (client === null || serverId === undefined || busy) return
     setBusy(true)
-    customerStatement(client, serverId, { currency: text(values, "currency").toUpperCase(), from: text(values, "from"), to: text(values, "to") })
+    customerStatement(client, serverId, { currency: text(values, "currency"), from: text(values, "from"), to: text(values, "to") })
       .then(
         (read) => {
           setAsking(false)
@@ -318,7 +329,7 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
       <Button variant="outline" size="sm" disabled={client === null || serverId === undefined || busy} onClick={() => setAsking(true)}>
         Statement
       </Button>
-      {asking && <BusinessRecordFormDialog schema={STATEMENT_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(false)} onSubmit={ask} relationOptions={(field) => field.options ?? []} />}
+      {asking && <BusinessRecordFormDialog schema={STATEMENT_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(false)} onSubmit={ask} relationOptions={(field) => field.options ?? []} initialValueOverrides={statementCurrencyOf(projectRecordsOf(organisation.records))} />}
       {statement !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && setStatement(null)}>
           <DialogContent className="sm:max-w-2xl" data-testid="statement">

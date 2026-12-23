@@ -15,7 +15,9 @@
 // defective container, the glossary's complaint and task, and the two the
 // outbox's consumer writes — `reported-problem` for a problem reported on a
 // stop or the route and `rejected-command` for a `command-rejected`,
-// ADR-0004). `TICKET_STATUSES`
+// ADR-0004 — and `fly-tipping`, waste dumped where nobody serves it, which
+// sits at the ticket's own point and is cleared by a stop there, M12 of
+// #293). `TICKET_STATUSES`
 // is the prototype's seven less `Created`, which folds into `open` the way
 // `Draft` folded into `planned` (#104 §2): a ticket is created for zero
 // seconds, and `created_at` says when; `pending` is waiting on the customer,
@@ -28,8 +30,10 @@
 // `completed` ticket ended in — a re-collection arranged, the request
 // fulfilled, information given, nothing to do, a duplicate — and a `rejected`
 // ticket has a reason and no resolution. `TICKET_EVENT_KINDS` is what a
-// history row is; there is no `edited`, since the history of a field edit is
-// the audit log's and not the domain model's (ADR-0005). `TICKET_VISIBILITIES`
+// history row is; `edited` is the patch of the case's own fields (#767),
+// carrying each field it moved from what to what, since a ticket is no
+// audited table: its history is this ledger, every write to its row
+// appending a row of it. `TICKET_VISIBILITIES`
 // is who may read a comment: the office, the office and the customer the
 // ticket is about, or the office and the Service Provider that runs the
 // ticket's route (#291 slice 23b, migration 0025) — the one thread a
@@ -79,15 +83,15 @@ import { PROPERTY_PARTY_ROLES } from "../registry/vocabulary"
 /** Where a Ticket stands: the prototype's seven less `Created`, which is `created_at`. */
 export const TICKET_STATUSES = ["open", "in-progress", "pending", "on-hold", "completed", "rejected"] as const
 /** What kind of case a Ticket is: the prototype's five, the repair ticket, the glossary's complaint and task, the consumer's two, and other. */
-export const TICKET_KINDS = ["missed-collection", "overflow", "access-issue", "container-request", "container-defect", "proof-follow-up", "complaint", "reported-problem", "rejected-command", "internal-task", "other"] as const
+export const TICKET_KINDS = ["missed-collection", "overflow", "access-issue", "container-request", "container-defect", "proof-follow-up", "complaint", "reported-problem", "rejected-command", "internal-task", "fly-tipping", "other"] as const
 /** How urgent: the prototype's five, `none` the default. */
 export const TICKET_PRIORITIES = ["critical", "high", "medium", "low", "none"] as const
 /** Where a Ticket came from: the office's doors, the driver's device as Execution spells it, the dispatcher's word, two machines, a Service Provider's workspace, and a counting rule's limit reached (#547 of #544). */
 export const TICKET_SOURCES = ["office", "phone", "email", "portal", "driver-app", "dispatch", "import", "integration", "service-provider", "counting-rule"] as const
 /** What a completed Ticket ended in; a rejected one has a reason and no resolution. */
 export const TICKET_RESOLUTIONS = ["recollected", "serviced", "answered", "no-action", "duplicate"] as const
-/** What a row of a Ticket's history is; there is no `edited` (ADR-0005). */
-export const TICKET_EVENT_KINDS = ["created", "assigned", "status-changed", "comment"] as const
+/** What a row of a Ticket's history is; `edited` the patch of its own fields, with what moved (#767). */
+export const TICKET_EVENT_KINDS = ["created", "assigned", "status-changed", "comment", "edited"] as const
 /** Who may read a comment: the office, the office and the customer, or the office and the Service Provider running the ticket's route. */
 export const TICKET_VISIBILITIES = ["internal", "customer", "service-provider"] as const
 /** What an Alert is about: the prototype's six condition types, verbatim as tokens. */

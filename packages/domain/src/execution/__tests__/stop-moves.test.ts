@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { pickupChanges, type ExistingPickup, type PlannedStop } from "../../planning/generation"
-import { emptiedAlready, emptiedThereAlready, leavesNoStop, mergedInto, movedTo, movingInOrder, notOpenStopsOf, openStopsInOrder, strangersAmong, type MovingStop } from "../stop-moves"
+import { dayIsOver, dayIsOverFor, emptiedAlready, emptiedThereAlready, leavesNoStop, takesMovedStops, mergedInto, movedTo, movingInOrder, notOpenStopsOf, openStopsInOrder, strangersAmong, type MovingStop } from "../stop-moves"
 
 const stop = (id: string, position: number, values: Partial<MovingStop> = {}): MovingStop => ({ id, position, status: "planned", containerId: `c-${id}`, service: "empty", ...values })
 
@@ -80,5 +80,24 @@ describe("a moved stop and the next generation run", () => {
   test("the notes say where it went, and why a merged route was cancelled", () => {
     assert.equal(movedTo("RC-1043"), "Moved to route RC-1043")
     assert.equal(mergedInto("RC-1042"), "Merged into route RC-1042")
+  })
+})
+
+describe("the routes stops are moved onto", () => {
+  test("a route that has not started takes them on the project's today or later, never on a day that is over", () => {
+    assert.equal(takesMovedStops({ status: "planned", operatingDate: "2026-10-05" }, "2026-10-05"), true)
+    assert.equal(takesMovedStops({ status: "ready", operatingDate: "2026-10-06" }, "2026-10-05"), true)
+    assert.equal(takesMovedStops({ status: "planned", operatingDate: "2026-10-04" }, "2026-10-05"), false)
+    assert.equal(takesMovedStops({ status: "ready", operatingDate: "2026-10-04" }, "2026-10-05"), false)
+  })
+
+  test("a route that runs or has ended takes none, whatever its day", () => {
+    for (const status of ["active", "completed", "cancelled"] as const) assert.equal(takesMovedStops({ status, operatingDate: "2026-10-09" }, "2026-10-05"), false)
+  })
+
+  test("a day before today is over, and the move onto it is told so", () => {
+    assert.equal(dayIsOver("2026-10-04", "2026-10-05"), true)
+    assert.equal(dayIsOver("2026-10-05", "2026-10-05"), false)
+    assert.equal(dayIsOverFor("RC-1042", "2026-10-04"), "Route RC-1042 runs on 2026-10-04, a day that is over; move the stops onto a route of today or later")
   })
 })

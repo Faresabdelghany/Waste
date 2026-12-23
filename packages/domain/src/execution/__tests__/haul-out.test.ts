@@ -66,7 +66,12 @@ describe("a receipt", () => {
 
 describe("what a transfer station holds", () => {
   test("is what was tipped in, less what was sent on, plus the counts' adjustments, and may read below zero", () => {
-    assert.equal(materialOnHand({ inKg: 48_000, outKg: 40_000, adjustedKg: -1_500 }), 6_500)
-    assert.equal(materialOnHand({ inKg: 10_000, outKg: 12_000, adjustedKg: 0 }), -2_000)
+    assert.equal(materialOnHand({ inKg: 48_000, outKg: 40_000, baledKg: 0, adjustedKg: -1_500 }), 6_500)
+    assert.equal(materialOnHand({ inKg: 10_000, outKg: 12_000, baledKg: 0, adjustedKg: 0 }), -2_000)
+  })
+
+  test("less what was pressed into bales, which the commodity stock counts instead (M25 of #293)", () => {
+    assert.equal(materialOnHand({ inKg: 48_000, outKg: 10_000, baledKg: 30_000, adjustedKg: 0 }), 8_000)
+    assert.equal(materialOnHand({ inKg: 5_000, outKg: 0, baledKg: 6_000, adjustedKg: 0 }), -1_000, "a bale weighed heavier than the loose reading leaves the reading below zero")
   })
 })

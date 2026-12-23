@@ -52,6 +52,31 @@ export const systemRoleScopeKept = (name: string): string => `${name} is a syste
  */
 export const PROVIDER_ROLE_SCOPE = "Own service provider"
 
+/**
+ * The one office charter a provider's team door also gives: the Driver's, so
+ * a provider's manager sets up his own driver end to end (providers-5 of the
+ * QA run). It is safe to give where the provider's roles' "no wider than
+ * yours" rule would refuse it, for three reasons the code holds: its grants
+ * are the platform's (a system role's matrix is refused a change, and every
+ * seed restores it), and they reach the driver door alone
+ * (`operate.driver-app`); that door is fenced by the assignment, not the
+ * grants — a login reaches the routes planned for or started by the driver
+ * profile bound to it (apps/api/src/auth/driver.ts) — and a provider's
+ * manager binds only his own team to his own drivers and crews only the
+ * routes his provider runs; and the account it is given stays his
+ * provider's, since the team door gives no other access.
+ */
+export const TEAM_DRIVER_ROLE_KEY: SystemRoleKey = "driver"
+
+/** A role as the team door reads it: what decides whether a provider's manager may give it. */
+export type TeamRoleFacts = { key: string | null; system: boolean; scope: string }
+
+/** Whether it is the seeded Driver: a system role with the Driver's key, never a custom role that only shares its name or scope. */
+export const isTeamDriverRole = (role: Pick<TeamRoleFacts, "key" | "system">): boolean => role.system && role.key === TEAM_DRIVER_ROLE_KEY
+
+/** Whether a provider's team door gives the role at all: a provider's (`PROVIDER_ROLE_SCOPE`), or the seeded Driver. */
+export const teamMayHold = (role: TeamRoleFacts): boolean => role.scope === PROVIDER_ROLE_SCOPE || isTeamDriverRole(role)
+
 /** A seeded role: its key, the copy Settings shows, and the grants it starts with. */
 export type SystemRole = {
   key: SystemRoleKey
@@ -76,11 +101,8 @@ function workspace(id: WorkspaceKey, actions: readonly Action[], except: readonl
     .map((moduleKey) => ({ moduleKey, actions }))
 }
 
-/** The modules of the recycling centres' visits (M4 of #293): the plates, the cards and a household's visit history are personal data the office keeps, never a Service Provider's to read. */
-const VISIT_MODULES: readonly ModuleKey[] = ["operate.site-visits", "customers.site-access"]
-
-/** The Operate modules a Service Provider never reads: the visits', the scale house's window (M16a of #293), whose tickets name the office's customers and walk-ins, and the inspections' (M23 of #293), whose photos and findings at a customer's bins are the office's to follow up. */
-const OFFICE_OPERATE: readonly ModuleKey[] = [...VISIT_MODULES, "operate.scale-house", "operate.inspections"]
+/** The Operate modules a Service Provider never reads: the scale house's window (M16a of #293), whose tickets name the office's customers and walk-ins, and the inspections' (M23 of #293), whose photos and findings at a customer's bins are the office's to follow up. */
+const OFFICE_OPERATE: readonly ModuleKey[] = ["operate.scale-house", "operate.inspections"]
 
 function only(moduleKey: ModuleKey, actions: readonly Action[]): Grant {
   return { moduleKey, actions }
@@ -132,6 +154,8 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       only("configure.templates", VIEW_EDIT),
       // A provider's coordination (#474): it raises the follow-ups and notes, and decides the proposals with its schemes' create.
       only("service-providers.activities", VIEW_EDIT_CREATE),
+      // A sorting facility's yard (M25 of #293): it records the bales pressed there, re-weighs and moves them, and voids a mistake.
+      only("resources.bales", VIEW_EDIT_CREATE),
     ),
   },
   {
@@ -217,6 +241,8 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("service-providers", VIEW),
       workspace("improve", VIEW),
       only("configure.finance", VIEW_EDIT),
+      // The bales and the commodity stock its sales contracts sell from (M25 of #293), read and never made.
+      only("resources.bales", VIEW),
     ),
   },
   {
@@ -261,6 +287,9 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("fleet", VIEW_EDIT),
       workspace("route-studio", VIEW),
       workspace("operate", VIEW, OFFICE_OPERATE),
+      // What its provider is paid, read on its own Prices & settlements page as the manager reads it: never set, calculated or closed from a provider's account.
+      only("commercial.service-provider-prices", VIEW),
+      only("commercial.settlements", VIEW),
     ),
   },
   {
@@ -294,10 +323,9 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "site-attendant",
     name: "Site attendant",
     scope: "Assigned projects",
-    description: "Recycling-centre check-in and the visit ledger",
+    description: "The scale house's window at our own sites",
     system: true,
-    // A recycling centre's staff (M4 of #293): the check-in records a visit and the ledger reads it, the register of plates and cards is read to answer a visitor, and nothing else. The web lands the role on `/check-in`, as a driver's lands on `/driver`.
-    // The scale house's window too (M16a of #293): the tare register and the tickets, weighed in, completed and voided at the site.
-    grants: charter(only("operate.site-visits", ["view", "create"]), only("customers.site-access", VIEW), only("operate.scale-house", VIEW_EDIT_CREATE)),
+    // A site's staff at the scale house's window (M16a of #293): the tare register and the tickets, weighed in, completed and voided at the site, and nothing else.
+    grants: charter(only("operate.scale-house", VIEW_EDIT_CREATE)),
   },
 ]

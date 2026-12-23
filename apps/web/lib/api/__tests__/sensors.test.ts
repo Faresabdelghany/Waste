@@ -16,6 +16,7 @@ import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { CHANGE_PAIRING, PAIR_SENSOR, pairingLine, readingLine, SENSOR_COMMANDS, sensorAdapter } from "../records/sensors"
 import { loaded, resolverOver } from "../records/server-records"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-10-29T09:00:00Z")
 const STAMPS = { createdAt: "2026-10-20T09:00:00.000Z", updatedAt: "2026-10-21T09:30:00.000Z" }
@@ -47,11 +48,17 @@ describe("a sensor on the adapter", () => {
     assert.deepEqual([record.name, record.status, record.value, record.recordKind], ["70B3D57ED0051A2F", "Active", "62%", "Sensor"])
     assert.equal(record.facts.Network, "LoRaWAN")
     assert.equal(record.facts["Last measurement"], "2026-10-29 08:40", "on the project's clock")
-    assert.equal(record.facts.Container, `asset-${BIN} from 2026-10-01 to 2026-10-31 · full at 85% · books an emptying`)
+    assert.equal(record.facts.Container, `${NAME_AWAITED} from 2026-10-01 to 2026-10-31 · full at 85% · books an emptying`)
     assert.deepEqual([record.facts["Fill level"], record.facts.Battery, record.facts.RSSI], ["62%", "91%", "-97 dBm"])
     assert.deepEqual([record.submittedValues?.pairingId, record.submittedValues?.lastDayIn, record.submittedValues?.booksEmptying], [sensor.pairing!.id, "2026-10-31", true])
     const bare = recordFrom(sensorAdapter, { ...sensor, pairing: null, lastReading: null }, context)
     assert.deepEqual([bare.facts.Container, bare.facts["Fill level"], bare.facts["Last measurement"], bare.submittedValues?.pairingId], ["Not paired today", "No reading yet", "Never", ""])
+  })
+
+  test("owns the row the generic create mints, `sensors-sensor-<now>`, by its kind until the server answers, and its own `sensor-<uuid>`", () => {
+    assert.equal(sensorAdapter.owns({ id: "sensors-sensor-1797508387644", recordKind: "Sensor" } as BusinessRecord), true)
+    assert.equal(sensorAdapter.owns({ id: `sensor-${sensor.id}` } as BusinessRecord), true)
+    assert.equal(sensorAdapter.owns({ id: "bales-bale-1797508387644", recordKind: "Bale" } as BusinessRecord), false)
   })
 
   test("is registered from the form by project, identifier and network, active, and corrected or retired by a patch the contracts take", () => {

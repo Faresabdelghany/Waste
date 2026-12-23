@@ -9,10 +9,12 @@
 // the adapter itself. The window is a wall-clock time on the project's clock,
 // the shape the scheme-save conflict check reads. A status is never a field of
 // a change: confirm and release are the row's commands.
+import { ACTIVE_DRIVER_STATUSES, PLANNABLE_VEHICLE_STATUSES } from "@waste/domain/resources/vocabulary"
+
 import { moduleAt } from "@/lib/modules/keys"
 
 import type { BusinessRecord } from "./business-modules"
-import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
+import type { BusinessFormField, BusinessFormSchema, BusinessFormValues, BusinessRelationTarget } from "./business-form-types"
 import { mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { MASTER_DATA_MODULE } from "./master-data"
 
@@ -20,11 +22,16 @@ export const VEHICLES_MODULE = moduleAt("fleet.vehicles")
 export const DRIVERS_MODULE = moduleAt("fleet.drivers")
 export const DEPOTS_MODULE = moduleAt("resources.depots")
 
+/** A vehicle or a trailer an allocation names afresh: one not retired, which the API refuses; one in maintenance or unavailable passes, as the domain plans it. */
+const PLANNABLE_VEHICLES: BusinessRelationTarget = { ...VEHICLES_MODULE, allowedStatuses: PLANNABLE_VEHICLE_STATUSES }
+/** A driver an allocation names afresh: an active one; the API refuses an inactive or a suspended driver. */
+const ACTIVE_DRIVERS: BusinessRelationTarget = { ...DRIVERS_MODULE, allowedStatuses: ACTIVE_DRIVER_STATUSES }
+
 const RESERVATION_FIELDS: readonly BusinessFormField[] = [
   { id: "projectId", label: "Project", type: "select", required: true, relation: ORGANISATION_MODULE },
-  { id: "vehicleId", label: "Vehicle", type: "select", required: true, relation: VEHICLES_MODULE },
-  { id: "driverId", label: "Driver", type: "select", relation: DRIVERS_MODULE },
-  { id: "trailerId", label: "Trailer", type: "select", relation: VEHICLES_MODULE },
+  { id: "vehicleId", label: "Vehicle", type: "select", required: true, relation: PLANNABLE_VEHICLES },
+  { id: "driverId", label: "Driver", type: "select", relation: ACTIVE_DRIVERS },
+  { id: "trailerId", label: "Trailer", type: "select", relation: PLANNABLE_VEHICLES },
   { id: "depotId", label: "Depot", type: "select", relation: DEPOTS_MODULE },
   { id: "plannedFraction", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE },
   { id: "requiredCapacity", label: "Required capacity", type: "number", min: 1, unit: "kg" },

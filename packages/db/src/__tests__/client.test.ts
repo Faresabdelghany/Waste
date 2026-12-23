@@ -3,7 +3,9 @@ import { once } from "node:events"
 import net from "node:net"
 import { after, before, describe, test } from "node:test"
 
-import { createDb, type Database } from "../client"
+import { sql } from "drizzle-orm"
+
+import { createDb, statementBudget, type Database } from "../client"
 import { databaseUnderTest } from "./database"
 
 const database = databaseUnderTest()
@@ -42,6 +44,29 @@ describe("createDb", { skip: database.skip }, () => {
       assert.deepEqual({ path: row.path, source: row.source }, { path: "wms, extensions", source: "client" })
     } finally {
       await pinned.close()
+    }
+  })
+
+  test("prepare names Drizzle's statements, on the pool and in its transactions; unasked, nothing is named (#707)", async () => {
+    const namedTexts = async (pool: Database) => {
+      // One connection, so the statements below and pg_prepared_statements are the same session's.
+      const marker = `marker-${Math.random().toString(36).slice(2)}`
+      await pool.db.execute(sql`select ${marker}::text as marker`)
+      await pool.db.transaction(async (tx) => {
+        await tx.execute(sql`select ${marker}::text as in_transaction`)
+        await tx.transaction((savepoint) => savepoint.execute(sql`select ${marker}::text as in_savepoint`))
+      })
+      const rows = await pool.db.execute<{ statement: string }>(sql`select statement from pg_prepared_statements where statement like '%::text as %' and statement not like '%pg_prepared_statements%'`)
+      return rows.map((row) => row.statement).sort()
+    }
+    const preparing = createDb(database.adminUrl, { max: 1, prepare: true })
+    const unprepared = createDb(database.adminUrl, { max: 1 })
+    try {
+      assert.deepEqual(await namedTexts(preparing), ["select $1::text as in_savepoint", "select $1::text as in_transaction", "select $1::text as marker"])
+      assert.deepEqual(await namedTexts(unprepared), [])
+    } finally {
+      await preparing.close()
+      await unprepared.close()
     }
   })
 
@@ -101,5 +126,12 @@ describe("createDb's dial options, which need no database", () => {
     } finally {
       await refused.close()
     }
+  })
+})
+
+describe("statementBudget", () => {
+  test("names a text already named and new ones while the budget lasts, then runs new texts unnamed", () => {
+    const mayName = statementBudget(2)
+    assert.deepEqual(["a", "b", "a", "c", "b", "c"].map(mayName), [true, true, true, false, true, false])
   })
 })

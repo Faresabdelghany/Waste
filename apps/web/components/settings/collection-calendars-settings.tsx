@@ -14,6 +14,7 @@ import { useMemo, useState } from "react"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
+import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
 import { useLinkedRecord } from "@/components/settings/use-linked-record"
@@ -32,9 +33,11 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import {
   useBusinessRecordStore,
   useBusinessRecordsHydrated,
+  useMeProjects,
   useModuleRecords,
   whenSaved,
 } from "@/components/platform/business-record-store"
+import { calendarProjectsOf } from "@/lib/api/records/me-projects"
 import { recordStatusTone } from "@/components/platform/business-record-views"
 import { useActorName } from "@/components/platform/shell-identity"
 import { densityClass, detailsColumn, listView, RECENT_ORDERS, RecordToolbar, sortByView } from "@/components/platform/record-toolbar"
@@ -64,7 +67,7 @@ import { SERVICE_DAY_SHORT_LABELS, SERVICE_DAYS } from "@waste/domain/days"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { isHolidayListRecord } from "@/lib/prototype/route-schemes/holiday-list-records"
 import { calendarRowSummary } from "@/lib/prototype/route-schemes/calendar-list"
-import { resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
+import { resolveProjectCalendar, UNKNOWN_CALENDAR_LABEL } from "@/lib/prototype/route-schemes/project-calendar"
 import { moduleReadSentence } from "@/lib/api/read-state"
 
 export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
@@ -92,23 +95,27 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
   // The pane's own module and the projects it names: on the Pilot, the API's
   // rows once they are here and nothing before (Issue #175).
   const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const narrowing = useProjectNarrowing()
   // The module holds the company's Holiday Lists too (holiday-lists-settings.tsx); this pane lists the per-year calendars alone.
   const calendarRecords = calendars.records.filter((record) => !isSoftDeleted(record) && !isHolidayListRecord(record))
   const organisation = useModuleRecords("configure", "organization")
   const projectRecords = organisation.records.filter(
     (record) => !isSoftDeleted(record) && record.id.startsWith("project-"),
   )
+  // A role that views the calendars and not the organisation reads its projects' weekends off `/me` (#777), never a default.
+  const meProjects = useMeProjects()
+  const calendarProjects = calendarProjectsOf(projectRecords, meProjects)
 
   const lookups: CollectionCalendarLookups = {
     projectName: (projectId) =>
-      projectRecords.find((record) => record.id === projectId)?.name,
+      calendarProjects.find((record) => record.id === projectId)?.name,
     recordName: (relation, recordId) =>
       relationRecords(relation).find((record) => record.id === recordId)?.name,
   }
 
   const relationOptions = (field: BusinessFormField): readonly BusinessFormOption[] => {
     if (!field.relation) return field.options ?? []
-    const records = field.id === "projectId" ? projectRecords : relationRecords(field.relation)
+    const records = field.id === "projectId" ? calendarProjects : relationRecords(field.relation)
     return records.map((record) => ({ value: record.id, label: record.name }))
   }
 
@@ -132,16 +139,18 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     return "—"
   }
 
-  const rows = calendarRecords.map((record) => {
+  // The calendars listed: the sidebar switcher's project's and the company-wide ones once it has chosen one (insight-4); a linked calendar opens whatever its project.
+  const listedCalendars = narrowing.narrow(calendarRecords)
+  const rows = listedCalendars.map((record) => {
     const projectId = record.projectIds?.length === 1 ? record.projectIds[0] : undefined
     const workingWeek = resolveProjectCalendar(projectId, {
-      projects: projectRecords,
+      projects: calendarProjects,
       calendars: calendarRecords,
     })
     return {
       record,
       project: projectLabel(record),
-      workingDays: workingWeek.weekend.length > 0 ? workingDaysLabel(workingWeek.weekend) : "All days",
+      workingDays: projectId === undefined ? "—" : !workingWeek.known ? UNKNOWN_CALENDAR_LABEL : workingWeek.weekend.length > 0 ? workingDaysLabel(workingWeek.weekend) : "All days",
       ...calendarRowSummary(record),
     }
   })
@@ -187,7 +196,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     })
   }
 
-  const narrowed = calendarRecords.length > 0
+  const narrowed = listedCalendars.length > 0
   const unread = moduleReadSentence(calendars, "collection calendars")
   const emptyMessage = unread ?? (narrowed ? "No collection calendars match this search." : "No collection calendars yet.")
   // Nothing was read for a role that does not view the module: the store's sentence says why, beneath.
@@ -200,7 +209,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
           placeholder="Search collection calendars"
           query={query}
           onQueryChange={setQuery}
-          records={calendarRecords}
+          records={listedCalendars}
           readers={readers}
           filters={filters}
           onFiltersChange={setFilters}
@@ -216,8 +225,9 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     >
       <RecordsSection
         shown={filtered.length}
-        total={calendarRecords.length}
+        total={listedCalendars.length}
         answered={unread === null}
+        scope={narrowing.label}
         actions={
           <Button size="sm" onClick={() => setIsCreateOpen(true)} disabled={!calendars.ready || !organisation.ready}>
             <Plus className="h-4 w-4" weight="bold" />
@@ -234,7 +244,8 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                 <TableHead>Working days</TableHead>
                 <TableHead>Validity</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-16" />
+                {/* The row actions stay in view while the wide table scrolls sideways under a narrow window. */}
+                <TableHead className="sticky right-0 w-16 bg-muted" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -263,7 +274,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                         {row.record.status}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
+                    <TableCell className="sticky right-0 whitespace-nowrap bg-background text-right">
                       <Button
                         variant="ghost"
                         size="icon"
@@ -295,6 +306,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
         onOpenChange={setIsCreateOpen}
         onSubmit={handleCreate}
         relationOptions={relationOptions}
+        initialValueOverrides={narrowing.projectId === undefined ? undefined : { projectId: narrowing.projectId }}
       />
       {editingCalendar && (
         <BusinessRecordFormDialog

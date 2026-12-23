@@ -22,16 +22,16 @@ import { modulesMayView } from "@/lib/modules/grants"
 import { keptOnApi } from "@/lib/api/records/server-records"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import { cn } from "@/lib/utils"
-import { projectWebIdOf } from "@/lib/api/records/me-projects"
+import { projectTimezoneIn, projectWebIdOf } from "@/lib/api/records/me-projects"
 import type { ReportWindowQuery } from "@/lib/api/reports"
 import { mayView as mayViewImports } from "@/lib/imports/import-file"
 import { dayIn } from "@/lib/format/clock"
-import { timezoneOfProject } from "@/lib/data/route-schemes"
 import { DASHBOARD_RANGES, DEFAULT_RANGE, intervalLabel, PERFORMANCE_MODULE, previousWindow, rangeOf, windowEnding, type DashboardRangeId } from "@/lib/insight/dashboard"
 
 import { PerformanceCards } from "./performance-cards"
 import { ReportNotice } from "./report-card"
 import { useGrants } from "@/components/platform/use-grants"
+import { useProjectChoice } from "@/components/platform/project-choice-store"
 
 const ALL = "all"
 
@@ -46,12 +46,16 @@ export function DashboardOnApi() {
   const grants = useGrants()
   // In fixture mode the Dashboard is the prototype's control room: no report, no Imports.
   const viewed = useMemo(() => (onApi ? modulesMayView(grants) : new Set<ModuleKey>()), [onApi, grants])
-  const projectId = projects.some((candidate) => candidate.id === projectChoice) ? projectChoice : undefined
+  // The sidebar's project switcher where it is offered (one state, two controls): this select chooses in it, and it reads the switcher's project; an account of one project keeps a pick of its own.
+  const switcher = useProjectChoice()
+  const picked = switcher.offered ? (switcher.chosenServerId ?? ALL) : projectChoice
+  const pickProject = (value: string) => (switcher.offered ? switcher.chooseServerId(value === ALL ? null : value) : setProjectChoice(value))
+  const projectId = projects.some((candidate) => candidate.id === picked) ? picked : undefined
   const projectName = (id: string) => projects.find((candidate) => candidate.id === id)?.name ?? id
 
   // Today on the project's clock where the store holds its timezone — the one asked for, else the person's first — and the browser's otherwise.
   const clockProject = projects.find((candidate) => candidate.id === projectId) ?? projects[0]
-  const timezone = clockProject === undefined ? undefined : timezoneOfProject(getRecords("configure", "organization"), projectWebIdOf(clockProject))
+  const timezone = clockProject === undefined ? undefined : projectTimezoneIn(projectWebIdOf(clockProject), getRecords("configure", "organization"), projects)
   const today = dayIn(new Date(), timezone)
 
   const range = rangeOf(rangeId)
@@ -82,7 +86,7 @@ export function DashboardOnApi() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={projectId ?? ALL} onValueChange={setProjectChoice}>
+            <Select value={projectId ?? ALL} onValueChange={pickProject}>
               <SelectTrigger className="h-8 w-[200px] bg-transparent text-xs" aria-label="Project">
                 <SelectValue />
               </SelectTrigger>
@@ -115,7 +119,7 @@ export function DashboardOnApi() {
         </div>
       </header>
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <div className="min-w-0 flex-1 overflow-y-auto">
         {!onApi ? (
           <ReportNotice empty={keptOnApi("The Dashboard")} />
         ) : me === null ? (
@@ -125,7 +129,7 @@ export function DashboardOnApi() {
         ) : (
           <PerformanceCards current={current} previous={previous} against={against} viewed={viewed} projectName={projectName} fileStem={fileStem} />
         )}
-      </main>
+      </div>
     </div>
   )
 }

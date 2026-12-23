@@ -8,13 +8,14 @@
 // again against the rows as they stand, applies what holds, records what does
 // not, and the server's rows win on the way back down.
 //
-// Five routes under `operate.driver-app`, `view` to read and `edit` to
+// Six routes under `operate.driver-app`, `view` to read and `edit` to
 // command. Every statement carries the tenant and the **assignment**
 // (auth/driver.ts: `planned_driver_id` or `actual_driver_id` is this driver),
 // never `inProjects` — a Service Provider's driver, whose account works in no
 // project, reaches its assigned routes here and nothing anywhere else. The
 // start screen's pick lists name no route, so they carry the driver
-// profile's project, or the company alone, in its place (`pickLists`). The
+// profile's project, or the company alone, in its place (`pickLists`) — a
+// Service Provider's driver its provider's own vehicles alone. The
 // driver is resolved on every request from the principal's account
 // (`resolveDriver`, 403 for the whole request when no active profile is bound
 // to the login), so a driver set inactive stops the next batch.
@@ -147,6 +148,7 @@ import {
   DriverIdentifyQuery,
   DriverMe,
   DriverRouteDetail,
+  DriverRoutePath,
   type CommandResult,
   type DriverCommandEnvelope,
   type DriverIdentifiedStop,
@@ -165,25 +167,27 @@ import type { Tx } from "@waste/db/client"
 import { recordUnload, stationTakes } from "@waste/db/commands/unloads"
 import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
-import { wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
 import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { driverCommand, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
+import { ticket, ticketBooking } from "@waste/db/schema/resolution"
 import { tankInstallation } from "@waste/db/schema/tanks"
-import { dayOnClock, todayOnClock } from "@waste/db/query/project-clock"
+import { dayOnClock, projectTimezone, todayOnClock } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { project } from "@waste/db/schema/organisation"
 import { unloadingStation } from "@waste/db/schema/places"
-import { alreadyOnRoute, assignedTo, decide, OCCURRED_AT_SKEW_MS, PROOF_COMMAND_KINDS, type Clock, type Command, type CommandDriver, type Effect, type Lookups, type PickupState, type RouteState, type SessionState, type VehicleState } from "@waste/domain/execution/commands"
+import { alreadyOnRoute, assignedTo, decide, takesOutVehicle, OCCURRED_AT_SKEW_MS, PROOF_COMMAND_KINDS, type Clock, type Command, type CommandDriver, type Effect, type Lookups, type PickupState, type RouteState, type SessionState, type VehicleState } from "@waste/domain/execution/commands"
 import { alreadyActive, closingReasonOf } from "@waste/domain/execution/transitions"
-import { DISPATCHED_ROUTE_STATUSES, DRIVER_COMMAND_KINDS, type DriverCommandKind } from "@waste/domain/execution/vocabulary"
+import { ADDED_PROOF_KINDS, type AddedProofKind, DISPATCHED_ROUTE_STATUSES, DRIVER_COMMAND_KINDS, type DriverCommandKind } from "@waste/domain/execution/vocabulary"
 import { isOneOf } from "@waste/domain/lists"
 import { identifiedBy } from "@waste/domain/registry/container-identity"
-import { ACTIVE_VEHICLE_STATUSES } from "@waste/domain/resources/vocabulary"
-import { and, asc, eq, getTableName, gt, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm"
+import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES } from "@waste/domain/resources/vocabulary"
+import { and, asc, eq, getTableName, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 import { alias, type PgTable } from "drizzle-orm/pg-core"
 import { isDeepStrictEqual } from "node:util"
+import { misfitOf, routeFitStops } from "@waste/db/commands/fleet-fit"
 import { emit } from "@waste/db/commands/outbox"
 import { lockRow, replayed } from "@waste/db/commands/shared"
 import { stopOutcomeChanged } from "@waste/db/commands/stop-outcomes"
@@ -204,10 +208,14 @@ import { afterCursor, fetchLimit, mapPage, pageAt, pageOf } from "../pagination"
 import { describeProblem, invalidRequest, problemBody } from "../problem"
 import { namedByCode } from "./container-identity"
 import { driverColumns, driverOf } from "./drivers"
-import { driverRouteScope, findAssignedRoute, listReceipts, noSuchAssignedRoute, routeWithSessions, sessionColumns, sessionOf, type SessionRow } from "./execution-shapes"
-import { planContextOf, sequencedPickups } from "./plan-shapes"
+import { driverRouteScope, findAssignedRoute, listReceipts, noSuchAssignedRoute, pointAddressOf, routeWithSessions, sessionColumns, sessionOf, type SessionRow } from "./execution-shapes"
+import { planContextOf, roadOfPlan, sequencedPickups } from "./plan-shapes"
 import { vehicleColumns } from "./fleet-lookups"
+
+/** A vehicle as the door reads it, with its owner: the fleet `takesOutVehicle` holds a Service Provider's driver to. */
+const ownedVehicleColumns = { ...vehicleColumns, serviceProviderId: vehicle.serviceProviderId }
 import { idsColumn } from "./id-sets"
+import { servesProjectSql, stationServing } from "./references"
 import { fractions as stationFractions } from "./unloading-stations"
 import { tellOfficeNotTaken } from "./unload-writes"
 
@@ -302,29 +310,43 @@ type PickLists = Pick<DriverMe, "vehicles" | "unloadingStations" | "wasteFractio
  * project — `start-route` takes a vehicle and a trailer of the route's
  * project, and the assignment's key puts every route of this driver in the
  * profile's (#125, Q5) — and `active`, the one status a start accepts; the
- * stations and the fractions by the company alone, since `record-unload`
- * takes any of the company's, and the stations `closed` left out. Never
+ * fractions by the company alone, since `record-unload` takes any of the
+ * company's; the stations by the company, those that receive loads, and those
+ * that serve the driver profile's project (#759: a station naming no project
+ * serves every one), since `record-unload` takes a station that serves the
+ * route's project and every route of this driver is the profile's. Never
  * Project Access, like the rest of the door: a Service Provider's driver,
  * whose account works in no project, picks from the same lists as the
  * employee beside them, the company's stations included, which the office's
  * station reads do not show their account (routes/unloading-stations.ts).
  * Each list is by id, and so is each station's set of fractions, the order
  * every set of this API is read in (routes/id-sets.ts).
+ *
+ * The one list a provider's driver picks from apart from the employee is the
+ * vehicles: a driver a Service Provider employs is shown its provider's own
+ * vehicles and trailers, and the ones the office planned on the routes in
+ * front of them (`plannedVehicleIds`), never the company's or another
+ * provider's fleet by name — the domain's `takesOutVehicle`, the rule
+ * `start-route` refuses another fleet's by, asked of each of the project's
+ * active vehicles, so the list and the command never disagree. An
+ * employee's list is the project's, as ever.
  */
-async function pickLists(tx: Tx, companyId: string, profile: DriverProfile): Promise<PickLists> {
-  const [vehicles, stations, wasteFractions] = await Promise.all([
+async function pickLists(tx: Tx, companyId: string, profile: DriverProfile, plannedVehicleIds: readonly string[] = []): Promise<PickLists> {
+  const [projectVehicles, stations, wasteFractions] = await Promise.all([
     tx
-      .select(vehicleColumns)
+      .select(ownedVehicleColumns)
       .from(vehicle)
       .where(and(eq(vehicle.companyId, companyId), eq(vehicle.projectId, profile.projectId), inArray(vehicle.status, [...ACTIVE_VEHICLE_STATUSES])))
       .orderBy(asc(vehicle.id)),
     tx
       .select({ id: unloadingStation.id, name: unloadingStation.name, location: unloadingStation.location, weighbridge: unloadingStation.weighbridge, wasteFractionIds: idsColumn(tx, stationFractions, companyId, unloadingStation.id) })
       .from(unloadingStation)
-      .where(and(eq(unloadingStation.companyId, companyId), ne(unloadingStation.status, "closed")))
+      .where(and(eq(unloadingStation.companyId, companyId), inArray(unloadingStation.status, [...RECEIVING_STATION_STATUSES]), servesProjectSql(companyId, profile.projectId)))
       .orderBy(asc(unloadingStation.id)),
     tx.select({ id: wasteFraction.id, key: wasteFraction.key, name: wasteFraction.name }).from(wasteFraction).where(eq(wasteFraction.companyId, companyId)).orderBy(asc(wasteFraction.id)),
   ])
+  // The rule `start-route` judges the vehicle by (`takesOutVehicle`), asked of each of the project's: the list offers nothing the command refuses.
+  const vehicles = projectVehicles.filter((row) => takesOutVehicle(profile.employer?.id, row, plannedVehicleIds))
   return {
     vehicles: vehicles.map((row) => ({ id: row.id, label: vehicleLabel(row), kind: row.kind, requiredLicenceClass: row.requiredLicenceClass })),
     // A station's column is `geometry(Point, 4326)`, flat: what it holds is the contracts' `FlatPoint`, however the column's type spells the altitude as optional.
@@ -357,12 +379,16 @@ async function openSessionOf(tx: Tx, companyId: string, profile: DriverProfile):
  * container is a left join: an address-only stop the office added (#111)
  * names none, and is on the list with its address and a null label; a bulky
  * collection (O11 of #290) carries its booking's items, what the driver
- * takes away; and a stop at a tank (M11 of #293) the tank its container
- * stands for on the route's service date, what the driver pumps.
+ * takes away; a stop at a tank (M11 of #293) the tank its container
+ * stands for on the route's service date, what the driver pumps; and a
+ * clearance of fly-tipping (M12 of #293), which stands at a point and at no
+ * address, carries its point as `location` and the point's coordinates as its
+ * address, what the driver's map opens at.
  */
 async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string): Promise<DriverPickup[]> {
   // A swap's replacement, by its label (O3b of #290): what the driver brings.
   const replacement = alias(container, "replacement")
+  const replacementType = alias(containerType, "replacement_type")
   const rows = await tx
     .select({
       ...pickupColumns,
@@ -373,12 +399,18 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
       pointLocation: sharedCollectionPoint.location,
       pointInstructions: sharedCollectionPoint.driverInstructions,
       containerLabel: container.label,
+      containerTypeName: containerType.name,
+      containerVolume: containerType.volumeLitres,
       replacementContainerLabel: replacement.label,
+      replacementTypeName: replacementType.name,
+      replacementVolume: replacementType.volumeLitres,
       wasteFractionName: wasteFraction.name,
     })
     .from(pickup)
     .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
+    .leftJoin(containerType, and(eq(containerType.companyId, container.companyId), eq(containerType.id, container.containerTypeId)))
     .leftJoin(replacement, and(eq(replacement.companyId, pickup.companyId), eq(replacement.id, pickup.replacementContainerId)))
+    .leftJoin(replacementType, and(eq(replacementType.companyId, replacement.companyId), eq(replacementType.id, replacement.containerTypeId)))
     .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
     .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
@@ -391,19 +423,53 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
   )
   const confirmed = await confirmationsOfRoute(tx, companyId, routeId)
   const tanks = await tanksOfRoute(tx, companyId, routeId)
-  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, replacementContainerLabel, wasteFractionName, ...stop }) => {
-    const address = propertyAddress ?? pointAddress
-    if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
+  const faults = await faultsOfRoute(tx, companyId, routeId)
+  const added = await recordedOfRoute(tx, companyId, routeId)
+  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, containerTypeName, containerVolume, replacementContainerLabel, replacementTypeName, replacementVolume, wasteFractionName, ...stop }) => {
     // The columns are `geometry(Point, 4326)`, flat: what they hold is the contracts' `FlatPoint`, however the column's type spells the altitude as optional.
-    const location = (propertyLocation ?? pointLocation) as FlatPoint | null
+    const location = (stop.location ?? propertyLocation ?? pointLocation) as FlatPoint | null
+    const address = propertyAddress ?? pointAddress ?? (stop.location === null ? null : pointAddressOf(stop.location as FlatPoint))
+    if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
     // The place's own words for the driver; a property's `notes` are the office's and never reach a phone.
     const driverInstructions = propertyInstructions ?? pointInstructions
     const bulkyItems = stop.bulkyBookingId === null ? [] : (items.get(stop.bulkyBookingId) ?? [])
     const containerConfirmedAt = confirmed.get(stop.id)?.toISOString() ?? null
     const tank = stop.containerId === null ? null : (tanks.get(stop.containerId) ?? null)
-    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank }
+    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank, containerSize: sizeOf(containerTypeName, containerVolume), replacementContainerSize: sizeOf(replacementTypeName, replacementVolume), fault: faults.get(stop.id) ?? null, recorded: added.get(stop.id) ?? [] }
   })
 }
+
+/** A container's size off its type's joined columns; null where the stop names no container. */
+const sizeOf = (name: string | null, volumeLitres: number | null): DriverPickup["containerSize"] => (name === null ? null : { name, volumeLitres })
+
+/** What is broken at each repair of the route booked for a ticket: that ticket's description, by stop. */
+async function faultsOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, string>> {
+  const rows = await tx
+    .select({ pickupId: pickup.id, description: ticket.description })
+    .from(pickup)
+    .innerJoin(ticketBooking, and(eq(ticketBooking.companyId, pickup.companyId), eq(ticketBooking.pickupId, pickup.id)))
+    .innerJoin(ticket, and(eq(ticket.companyId, ticketBooking.companyId), eq(ticket.id, ticketBooking.ticketId)))
+    .where(and(eq(pickup.companyId, companyId), eq(pickup.routeId, routeId), eq(pickup.service, "repair")))
+  return new Map(rows.map((row) => [row.pickupId, row.description]))
+}
+
+/** The proofs added at each stop of the route beside its outcome, in recording order. */
+async function recordedOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, DriverPickup["recorded"]>> {
+  const rows = await tx
+    .select({ pickupId: proofOfService.pickupId, id: proofOfService.id, kind: proofOfService.kind, weightKg: proofOfService.weightKg, volumeLitres: proofOfService.volumeLitres })
+    .from(proofOfService)
+    .where(and(eq(proofOfService.companyId, companyId), eq(proofOfService.routeId, routeId), inArray(proofOfService.kind, [...ADDED_PROOF_KINDS])))
+    .orderBy(asc(proofOfService.id))
+  const byStop = new Map<string, DriverPickup["recorded"]>()
+  for (const { pickupId, kind, ...measured } of rows) {
+    if (pickupId === null) continue
+    byStop.set(pickupId, [...(byStop.get(pickupId) ?? []), { ...measured, kind: kind as AddedProofKind }])
+  }
+  return byStop
+}
+
+/** A point as the driver reads it in place of an address (M12 of #293), the rule every read of a stop shares. */
+export { pointAddressOf }
 
 /** The tanks a route's containers stand for on its service date (M11 of #293), by container. */
 async function tanksOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, NonNullable<DriverPickup["tank"]>>> {
@@ -526,16 +592,16 @@ async function findRouteInCompany(tx: Tx, companyId: string, id: string): Promis
 /** A vehicle or a trailer the body names, of the route's project, as the start rule reads it; undefined when it is not there. */
 async function findVehicleState(tx: Tx, companyId: string, projectId: string, id: string): Promise<VehicleState | undefined> {
   const [row] = await tx
-    .select(vehicleColumns)
+    .select(ownedVehicleColumns)
     .from(vehicle)
     .where(and(eq(vehicle.companyId, companyId), eq(vehicle.projectId, projectId), eq(vehicle.id, id)))
     .limit(1)
   if (row === undefined) return undefined
-  return { id: row.id, label: vehicleLabel(row), kind: row.kind, status: row.status, requiredLicenceClass: row.requiredLicenceClass }
+  return { id: row.id, label: vehicleLabel(row), kind: row.kind, status: row.status, requiredLicenceClass: row.requiredLicenceClass, serviceProviderId: row.serviceProviderId }
 }
 
-/** Whether a row of this company exists in a company-wide table: the station and the fraction a `record-unload` names. */
-async function knownToCompany(tx: Tx, table: typeof unloadingStation | typeof wasteFraction, companyId: string, id: string): Promise<boolean> {
+/** Whether a row of this company exists in a company-wide table: the fraction a `record-unload` names. */
+async function knownToCompany(tx: Tx, table: typeof wasteFraction, companyId: string, id: string): Promise<boolean> {
   const [row] = await tx.select({ id: table.id }).from(table).where(and(eq(table.companyId, companyId), eq(table.id, id))).limit(1)
   return row !== undefined
 }
@@ -569,7 +635,7 @@ const pickupState = (row: PickupRow): PickupState => ({ id: row.id, position: ro
  */
 async function readLookups(tx: Tx, applier: Applier, envelope: DriverCommandEnvelope, routeRow: RouteRow | undefined, body: unknown): Promise<Read> {
   const { companyId } = applier.principal
-  const lookups: Lookups = { companyId, route: undefined, session: undefined, driverOpenOn: undefined, pickup: undefined, vehicle: undefined, trailer: undefined, stationKnown: false, fractionKnown: false }
+  const lookups: Lookups = { companyId, route: undefined, session: undefined, driverOpenOn: undefined, pickup: undefined, vehicle: undefined, trailer: undefined, station: undefined, fractionKnown: false }
   if (routeRow === undefined) return { lookups, route: undefined, session: undefined, pickup: undefined }
   lookups.route = routeState(routeRow)
   if (!assignedTo(routeRow, applier.profile.id)) return { lookups, route: routeRow, session: undefined, pickup: undefined }
@@ -599,6 +665,10 @@ async function readLookups(tx: Tx, applier: Applier, envelope: DriverCommandEnve
     const { vehicleId, trailerId } = fields
     if (typeof vehicleId === "string") lookups.vehicle = await findVehicleState(tx, companyId, routeRow.projectId, vehicleId)
     if (typeof trailerId === "string") lookups.trailer = await findVehicleState(tx, companyId, routeRow.projectId, trailerId)
+    // What the office planned on the route, which a Service Provider's driver may take out whoever owns it (`takesOutVehicle`).
+    lookups.plannedVehicleIds = [routeRow.plannedVehicleId, routeRow.plannedTrailerId].filter((planned): planned is string => planned !== null)
+    // The fleet rules over the route's planned stops, as the office's assign judges the same pair (O7 of #290); read only for a powered vehicle of the project, the one `decide` goes on to judge.
+    if (lookups.vehicle?.kind === "powered-vehicle") lookups.vehicleMisfit = await misfitOf(tx, companyId, lookups.vehicle.id, await routeFitStops(tx, companyId, routeRow.id), `route ${labelOf(routeRow)}`)
   }
 
   // An arrival that confirms its container (O19 of #290): the stop's container and the company's containers the code names, the rule `decide` judges between.
@@ -616,7 +686,16 @@ async function readLookups(tx: Tx, applier: Applier, envelope: DriverCommandEnve
 
   if (envelope.kind === "record-unload") {
     const { unloadingStationId, wasteFractionId } = fields
-    lookups.stationKnown = typeof unloadingStationId === "string" && (await knownToCompany(tx, unloadingStation, companyId, unloadingStationId))
+    if (typeof unloadingStationId === "string") {
+      const [station] = await tx
+        .select({ status: unloadingStation.status })
+        .from(unloadingStation)
+        .where(and(eq(unloadingStation.companyId, companyId), eq(unloadingStation.id, unloadingStationId)))
+        .limit(1)
+      // The projects it serves against the route's project (#759), which the station's own read answers with its name.
+      const serving = station === undefined ? undefined : await stationServing(tx, companyId, unloadingStationId, routeRow.projectId)
+      if (station !== undefined && serving !== undefined) lookups.station = { name: serving.name, status: station.status, projectIds: serving.projectIds, routeProject: serving.project }
+    }
     lookups.fractionKnown = typeof wasteFractionId === "string" && (await knownToCompany(tx, wasteFraction, companyId, wasteFractionId))
   }
 
@@ -1048,7 +1127,7 @@ async function applyOne(tx: Tx, applier: Applier, envelope: DriverCommandEnvelop
   const read = await readLookups(tx, applier, envelope, routeRow, parsed.data)
   // The body was parsed by its kind's schema, which is the shape the domain's `CommandBodies[kind]` spells.
   const command = { id: envelope.id, kind: envelope.kind, routeId: envelope.routeId, occurredAt: envelope.occurredAt, deviceId: envelope.deviceId, body: parsed.data } as Command
-  const driving: CommandDriver = { id: profile.id, name: profile.name, licenceClass: profile.licenceClass, licenceExpiry: profile.licenceExpiry }
+  const driving: CommandDriver = { id: profile.id, name: profile.name, licenceClass: profile.licenceClass, licenceExpiry: profile.licenceExpiry, employer: profile.employer }
   const decision = decide(command, driving, read.lookups, applier.clock)
   if ("reject" in decision) {
     const { status, detail, errors } = decision.reject
@@ -1088,7 +1167,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverMe",
         summary: "The driver's start screen",
         description:
-          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project, each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that are not `closed`, each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same lists as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
+          "The caller's own driver profile, the session they are on or null, the routes assigned to them that are `ready` or `active`, or `completed` today on their project's clock, and the three lists a start and an unload pick from: `vehicles`, the `active` powered vehicles and trailers of the driver profile's project — for a driver a Service Provider employs, only its provider's own and those planned on the driver's routes listed here — each with its `label` (the callsign, else the registration), `kind` and `requiredLicenceClass`; `unloadingStations`, the company's stations that receive loads — `active` or `seasonal` — and serve the driver profile's project — name it, or name no project and so serve every one (#759) — each with its `location`, whether it has a `weighbridge`, and the `wasteFractionIds` it accepts; and `wasteFractions`, the company's, each with its `key` and `name` — every list, and every station's fractions, by id — and `timezone`, the driver profile's project's clock, which the start screen tells a time on. The caller is a driver: the account is bound to an active driver profile of the company (403 for the whole request otherwise), and the routes are the ones planned for or started by that driver — the assignment, never Project Access — so a service provider's driver, whose account works in no project, reads their assigned routes here, and picks from the same stations and fractions as any driver of their profile's project. The connected client's start screen; the offline one reads its synced buckets.",
         module: MODULE,
         action: "view",
         forbidden: NO_DRIVER_PROFILE,
@@ -1105,7 +1184,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         if (row === undefined) throw new Error(`driver ${profile.id} resolved and then not found`)
         const open = await openSessionOf(tx, principal.companyId, profile)
         const routes = await dayRoutes(tx, principal, profile, now(), {})
-        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile)) }
+        const body: DriverMe = { driver: driverOf(row), openSession: open === undefined ? null : sessionOf(open), routes: await routesOf(tx, principal.companyId, routes), ...(await pickLists(tx, principal.companyId, profile, routes.flatMap((day) => [day.plannedVehicleId, day.plannedTrailerId].filter((id): id is string => id !== null)))), timezone: await projectTimezone(tx, principal.companyId, profile.projectId) }
         return c.json(body)
       },
     )
@@ -1142,7 +1221,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverRoute",
         summary: "One of the driver's routes, with its stops and their places",
         description:
-          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name` — the open session or null, every session oldest first, and its unloads oldest first: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
+          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name`, with the size of its container and of a swap's replacement (`containerSize`, `replacementContainerSize`: the Container Type's `name` and `volumeLitres`), the `fault` of a repair booked for a ticket (the ticket's description, else null), and what was `recorded` at it beside its outcome, oldest first (each weight, volume, photo, note and problem by its proof's `id`, a weight and a volume with their figure) — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -1159,10 +1238,37 @@ export function driverDoorRoutes(deps: RouteDeps) {
         const profile = await resolveDriver(tx, principal)
         const row = await findAssignedRoute(tx, principal, profile, id)
         if (row === undefined) throw noSuchAssignedRoute(id)
-        const [answered, pickups] = await Promise.all([routeWithSessions(tx, principal.companyId, row), driverPickupsOfRoute(tx, principal.companyId, id)])
+        const [answered, pickups, timezone] = await Promise.all([routeWithSessions(tx, principal.companyId, row), driverPickupsOfRoute(tx, principal.companyId, id), projectTimezone(tx, principal.companyId, row.projectId)])
         // The driver door orders by sequence and reads only the active Plan of a route assigned to them (#124 §5).
         const context = await planContextOf(tx, principal.companyId, row, pickups)
-        const body: DriverRouteDetail = { ...answered, pickups: sequencedPickups(pickups, context), activePlan: context.activePlan }
+        const body: DriverRouteDetail = { ...answered, pickups: sequencedPickups(pickups, context), activePlan: context.activePlan, timezone }
+        return c.json(body)
+      },
+    )
+    .get(
+      "/driver/routes/:id/path",
+      {
+        operationId: "getDriverRoutePath",
+        summary: "The road of one of the driver's routes",
+        description:
+          "The routed road of the route's active Plan for the driver's map: `planId`, and `legs` in driving order, each with its `path` (a line string) and `to`, where it leads — the stop (`pickup`), the unload visit on the way (`unload`, named by the stop it follows, as `activePlan.unloads` names it), or `home`, the station and the depot a full trip ends at; `to` is null on every leg where the Plan's legs no longer fit its stops, a place having moved since. `planId` is null and `legs` empty for a route with no active Plan, and `legs` empty for a Plan not measured yet. Kept off `GET /driver/routes/:id`, which a device polls: the road changes only with the Plan, so a device reads it once per `activePlan.id`. A route not assigned to the caller's driver profile, of another company, or not there at all is answered 404, as `GET /driver/routes/:id` answers it.",
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        forbidden: NO_DRIVER_PROFILE,
+        responses: {
+          200: describeJson("The active Plan's legs in driving order, each with where it leads.", DriverRoutePath),
+          404: describeProblem("No route with that id is assigned to this driver."),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const profile = await resolveDriver(tx, principal)
+        const row = await findAssignedRoute(tx, principal, profile, id)
+        if (row === undefined) throw noSuchAssignedRoute(id)
+        const body: DriverRoutePath = await roadOfPlan(tx, principal.companyId, row.activePlanId)
         return c.json(body)
       },
     )
@@ -1204,7 +1310,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         description:
           "The driver door of ADR-0004. The body is one to two hundred commands, each `{ id, kind, routeId, occurredAt, deviceId, body }` with an id the device minted (a UUIDv7, the command's idempotency key and the id of the row it makes), applied in body order, each in its own savepoint, and answered 200 with one outcome per command in order — `applied` with the row it made, `replayed` with the first outcome for an id this driver's devices already sent (nothing written, a command that differs in kind, route, instant, device or body logged and ignored), or `rejected` with the problem, which is recorded in the command's receipt as well. An id that another device's command already holds — another driver's, whatever its company — is refused (409, `That command id belongs to another device's command`) and never replayed, since a replay would hand that command's rows to a device that did not send it; it is the one rejection no receipt can hold, the receipt's key being that id, so it is logged instead. A 400 is for a batch that does not parse (an id twice, more than two hundred, an envelope out of shape): then nothing is applied and nothing recorded. A body that fails its kind's schema is one command's rejection, never the batch's. The " +
           DRIVER_COMMAND_KINDS.length +
-          " kinds and their bodies: `start-route` (`vehicleId`, `trailerId?`, `appVersion?`, `location?`) opens the session and moves the route `ready → active`; `arrive` (`pickupId`, `identification?`, `location?`, `accuracyM?`) appends an arrival and sets the pickup's first `arrivedAt`, and with an `identification` (`{ code, method }`: a code read off the bin by the `camera` or `typed`) confirms the stop's container — refused at `body.identification.code` when the code names no container of the stop (400, `WH82014 is not the container of pickup 12`) and at `body.identification` on a stop with no container (400), the receipt of an applied one being the confirmation `GET /driver/routes/:id` reads as the stop's `containerConfirmedAt`; `complete-pickup`, `skip-pickup` and `fail-pickup` (`pickupId`, a `reason` for the last two, `note?`, `location?`) append the proof and move the pickup out of `planned`; `report-problem` (`pickupId?`, `reason`, `note`, `location?`) appends a problem and moves nothing; `add-photo` and `add-signature` (`pickupId` — optional for a photo — and `objectKey`) and `add-weight` (`pickupId`, `weightKg`), `record-volume` (`pickupId`, `volumeLitres`: the whole litres a tank was emptied of, M11 of #293) and `add-note` (`pickupId?`, `note`) append evidence; `record-unload` (`unloadingStationId`, `wasteFractionId`, `netKg`, `grossKg?`, `tareKg?`, `weighbridgeTicket?`, `objectKey?`, `location?`, `note?`) appends an unload; `pause` and `resume` (`{}`) set and clear the session's `pausedAt`, idempotently; `end-route` (`location?`, `note?`) closes every planned pickup as `skipped · route-ended`, moves the route `active → completed` and ends the session; `record-positions` (`points`: one to sixty fixes, each `{ at, location, accuracyM, speedKmh?, headingDeg? }`, in the order they were taken) appends where the session's vehicle was, one position per fix, and writes no event. The rules, judged in this order and each answering its sentence: the route is one of this driver's (404, `No route <id> assigned to this driver`); `occurredAt` is at most five minutes ahead of the request's clock (400, `Recorded after it happened`) and at most forty-eight hours behind it (400, `Recorded more than 48 hours after it happened`); `start-route` wants a `ready` route (409, `Route RC-1042 is not dispatched; a driver starts a ready route` / `… is already active` / `… is completed and does not change`), a driver on no other route (409, `Mads Jensen is already on route RC-1039; end it first` — held again at the write: two of the driver's routes started at once, each batch under its own route's lock, meet on the one-live-session-per-driver index once the first commits, and the second is that command's rejection with this sentence naming the route that won, the rest of its batch standing), a powered vehicle of the route's project (400 at `body.vehicleId`, `Not a powered vehicle of this project`) and a trailer where one is named (400 at `body.trailerId`), the licence the vehicle requires on the operating date (400 at `body.vehicleId`, `Freja Holm needs a C licence for WH-24`), and a vehicle and trailer in service (409, `WH-99 is retired; a route needs a vehicle in service`); every later command wants an `active` route with this driver's open session on it (409, `Route RC-1042 is not active`) and an instant at or after the session started (400, `Before the session started`), and every fix of a `record-positions` the same two clock bounds and the session's start at its own field (400 at `body.points.<n>.at`), a paused session taking them all the same; a command naming a pickup wants one of the route's (404, `No pickup <id> on route RC-1042`), and an outcome wants a `planned` one (409, `Pickup 12 is already completed`: the first outcome stands and a second is a rejection, not a change); `record-unload` wants a station and a fraction of the company (400 at `body.unloadingStationId` / `body.wasteFractionId`); an `objectKey` is `<companyId>/<routeId>/<commandId>.<jpg|jpeg|png|webp>` for this command (400 at `body.objectKey`, `The object key names another route or another command`). A vehicle or trailer not in service is refused naming its status (409, `WH-99 is retired; a route needs a vehicle in service`). Every applied command moves the session's `lastSeenAt` to the request's clock and writes its outbox events — a pickup's event carries the pickup with the proofs this command made, a route-level `report-problem`'s `route-problem-reported` the route with its problem proof as `proofs` the same way, so the reason and the note travel with it, and the route's other events the route alone; every command's receipt is written with the body verbatim, but a `record-positions`'s, which keeps the count of its fixes and none of their points (`{ points: <count> }`), a position being personal data the receipt would otherwise outlive — a rejection for a route of another project, another company or none is recorded without a route, in the driver's project, the claimed route id kept beside the body as `{ routeId, body }`, and one for a route of their project assigned to another driver names that route — which `GET /driver/routes/:id` still answers 404 for — and no session and no pickup, since nothing of a route the driver was not given is read for it. An `end-route` on a route the office cancelled meanwhile is applied as nothing, so the device is not locked out. `record-fill` (`pickupId`, `fill`: `empty`, `quarter`, `half`, `three-quarters`, `full` or `overflowing`, M23 of #293) sets how full the stop's container was, whatever the stop's outcome, a later estimate replacing it, and answers the stop; a stop with no container is refused at `body.pickupId` (400, `Pickup 12 names no container whose fill to estimate`).",
+          " kinds and their bodies: `start-route` (`vehicleId`, `trailerId?`, `appVersion?`, `location?`) opens the session and moves the route `ready → active`; `arrive` (`pickupId`, `identification?`, `location?`, `accuracyM?`) appends an arrival and sets the pickup's first `arrivedAt`, and with an `identification` (`{ code, method }`: a code read off the bin by the `camera` or `typed`) confirms the stop's container — refused at `body.identification.code` when the code names no container of the stop (400, `WH82014 is not the container of pickup 12`) and at `body.identification` on a stop with no container (400), the receipt of an applied one being the confirmation `GET /driver/routes/:id` reads as the stop's `containerConfirmedAt`; `complete-pickup`, `skip-pickup` and `fail-pickup` (`pickupId`, a `reason` for the last two, `note?`, `location?`) append the proof and move the pickup out of `planned`; `report-problem` (`pickupId?`, `reason`, `note`, `location?`) appends a problem and moves nothing; `add-photo` and `add-signature` (`pickupId` — optional for a photo — and `objectKey`) and `add-weight` (`pickupId`, `weightKg`), `record-volume` (`pickupId`, `volumeLitres`: the whole litres a tank was emptied of, M11 of #293) and `add-note` (`pickupId?`, `note`) append evidence; `record-unload` (`unloadingStationId`, `wasteFractionId`, `netKg`, `grossKg?`, `tareKg?`, `weighbridgeTicket?`, `objectKey?`, `location?`, `note?`) appends an unload; `pause` and `resume` (`{}`) set and clear the session's `pausedAt`, idempotently; `end-route` (`location?`, `note?`) closes every planned pickup as `skipped · route-ended`, moves the route `active → completed` and ends the session; `record-positions` (`points`: one to sixty fixes, each `{ at, location, accuracyM, speedKmh?, headingDeg? }`, in the order they were taken) appends where the session's vehicle was, one position per fix, and writes no event. The rules, judged in this order and each answering its sentence: the route is one of this driver's (404, `No route <id> assigned to this driver`); `occurredAt` is at most five minutes ahead of the request's clock (400, `Recorded after it happened`) and at most forty-eight hours behind it (400, `Recorded more than 48 hours after it happened`); `start-route` wants a `ready` route (409, `Route RC-1042 is not dispatched; a driver starts a ready route` / `… is already active` / `… is completed and does not change`), a driver on no other route (409, `Mads Jensen is already on route RC-1039; end it first` — held again at the write: two of the driver's routes started at once, each batch under its own route's lock, meet on the one-live-session-per-driver index once the first commits, and the second is that command's rejection with this sentence naming the route that won, the rest of its batch standing), a powered vehicle of the route's project (400 at `body.vehicleId`, `Not a powered vehicle of this project`) and a trailer where one is named (400 at `body.trailerId`), for a Service Provider's driver a vehicle and trailer of its provider's own fleet or the ones the office planned on the route, the pick list's rule (400 at the field, `WH-24 is not NordRen ApS's; a driver of NordRen ApS takes out its own fleet or what the office planned on the route`), the licence the vehicle requires on the operating date (400 at `body.vehicleId`, `Freja Holm needs a C licence for WH-24`), a vehicle and trailer in service (409, `WH-99 is retired; a route needs a vehicle in service`), and a vehicle that serves the route's planned stops as the office's assign judges it (409, `WH-24 has no compartment for Glass, which a stop of route RC-1042 collects`); every later command wants an `active` route with this driver's open session on it (409, `Route RC-1042 is not active`) and an instant at or after the session started (400, `Before the session started`), and every fix of a `record-positions` the same two clock bounds and the session's start at its own field (400 at `body.points.<n>.at`), a paused session taking them all the same; a command naming a pickup wants one of the route's (404, `No pickup <id> on route RC-1042`), and an outcome wants a `planned` one (409, `Pickup 12 is already completed`: the first outcome stands and a second is a rejection, not a change); `record-unload` wants a station and a fraction of the company (400 at `body.unloadingStationId` / `body.wasteFractionId`), and, after every 400, a station that receives loads, `active` or `seasonal` (409, `ARC Amager is closed; an unload is recorded at a station that is active or seasonal`), and one that serves the route's project, a station naming no project serving every one (409, `Prøvestenen Transfer Station doesn't serve Cairo Operations; an unload is recorded at a station that serves the route's project`, #759); an `objectKey` is `<companyId>/<routeId>/<commandId>.<jpg|jpeg|png|webp>` for this command (400 at `body.objectKey`, `The object key names another route or another command`). A vehicle or trailer not in service is refused naming its status (409, `WH-99 is retired; a route needs a vehicle in service`). Every applied command moves the session's `lastSeenAt` to the request's clock and writes its outbox events — a pickup's event carries the pickup with the proofs this command made, a route-level `report-problem`'s `route-problem-reported` the route with its problem proof as `proofs` the same way, so the reason and the note travel with it, and the route's other events the route alone; every command's receipt is written with the body verbatim, but a `record-positions`'s, which keeps the count of its fixes and none of their points (`{ points: <count> }`), a position being personal data the receipt would otherwise outlive — a rejection for a route of another project, another company or none is recorded without a route, in the driver's project, the claimed route id kept beside the body as `{ routeId, body }`, and one for a route of their project assigned to another driver names that route — which `GET /driver/routes/:id` still answers 404 for — and no session and no pickup, since nothing of a route the driver was not given is read for it. An `end-route` on a route the office cancelled meanwhile is applied as nothing, so the device is not locked out. `record-fill` (`pickupId`, `fill`: `empty`, `quarter`, `half`, `three-quarters`, `full` or `overflowing`, M23 of #293) sets how full the stop's container was, whatever the stop's outcome, a later estimate replacing it, and answers the stop; a stop with no container is refused at `body.pickupId` (400, `Pickup 12 names no container whose fill to estimate`).",
         module: MODULE,
         action: "edit",
         body: DriverCommandBatch,

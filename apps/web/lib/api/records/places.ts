@@ -12,12 +12,16 @@
 // new row apart; the two coordinates are a `FlatPoint` on the wire, both or
 // neither (a depot and a station are always located, a warehouse until it
 // is geocoded may not be); the form's one "Operating hours" text carries two
-// `HH:MM` times, read out of it whatever else it says ("Mon–Fri 05:00–22:00")
-// and written back as `05:00–22:00`, the fixtures' own spelling; a station's
+// `HH:MM` times and nothing else, the same every day — a weekday part ("Mon–Fri
+// 05:00–22:00") is refused rather than dropped (#725) — and is written back as
+// `05:00–22:00`, the fixtures' own spelling; a station's
 // fractions are the form's multiselect over the master module, by web id
 // through the resolver, replaced whole through `PUT …/fractions` as a
 // vehicle type's container types are. A depot and a warehouse are a
-// project's; a station is the company's and shows in every scope.
+// project's; a station is the company's and shows in every scope, and the
+// projects it serves (#759) are the form's multiselect over the projects
+// (`STATION_PROJECTS_KEY`), none being every project, replaced whole through
+// `PUT …/projects`.
 //
 // Refusals come before the API where the API would refuse: what is set once
 // (a place's code, its project, its kind of location), a provider that does
@@ -33,30 +37,74 @@ import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Depot, UnloadingStation, Warehouse } from "@waste/contracts/places"
 import { moduleAt } from "@/lib/modules/keys"
 import { splitList } from "@/lib/prototype/record-values"
-import { BOTH_HOURS_OR_NEITHER, PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
+import { DEPOT_LIFECYCLE, UNLOADING_STATION_LIFECYCLE, WAREHOUSE_LIFECYCLE } from "@waste/domain/resources/lifecycles"
+import { PROVIDER_WITH_PROVIDER_OWNERSHIP } from "@waste/domain/resources/places"
 import { DEPOT_OWNERSHIPS, DEPOT_STATUSES, UNLOADING_STATION_OWNERSHIPS, UNLOADING_STATION_STATUSES, WAREHOUSE_STATUSES } from "@waste/domain/resources/vocabulary"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
+import { HOURS_EVERY_DAY, hoursRefusal, timesIn, TWO_TIMES_OR_NOTHING } from "@/lib/data/field-formats"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
+import { EVERY_PROJECT, STATION_PROJECTS_KEY } from "@/lib/data/place-pickers"
 
 import { create, get, listAll, patch, put } from "../client"
 import { patchOf, type Client, type MappingContext, type ResourceAdapter, type ServerModule } from "./adapter"
-import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, NAME_AWAITED, NAME_UNKNOWN, type LocalRefusal } from "@/lib/records/fields"
 import { HAUL_OUT_ACTIONS } from "./haul-out"
 import { SET_STOCK_MINIMUMS, SET_STOCK_MINIMUMS_ACTION } from "./stock"
 
 export const refusal = (path: string, message: string): LocalRefusal => ({ path, message })
 
-/** A loaded record a server id stands for: the web id the store knows it under, or `<prefix>-<uuid>` when nothing loaded carries it, and its name where loaded. */
-export function referenced(context: MappingContext, prefix: string, serverId: string): { webId: string; name?: string } {
-  const record = context.resolve.byServerId(serverId)
-  return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name }
+/** What a reference the store holds no row of reads as: "…" while its module may still bring it, else "—" — never its id chip, which is no name for a person (#720). */
+export const unnamed = (context: MappingContext, prefix: string): string => (context.resolve.awaits?.(prefix) === true ? NAME_AWAITED : NAME_UNKNOWN)
+
+/** A row another names, by server id: its web id (the loaded row's, else its id chip, for the wire), its name where loaded, and what a person reads for it (`label`), its name or `unnamed`'s placeholder. */
+export function referenced(context: MappingContext, prefix: string, serverId: string): { webId: string; name?: string; label: string } {
+  const record = context.resolve.byServerId(serverId, prefix)
+  return { webId: record?.id ?? webIdOf(prefix, serverId), name: record?.name, label: record?.name ?? unnamed(context, prefix) }
+}
+
+/**
+ * A reference named by the store, else by the name its read carried beside
+ * the id (a type's, a depot's, a fraction's for a Service Provider's account,
+ * whose role reads none of them), else `referenced`'s placeholder: a
+ * reference the account cannot resolve never shows its web id.
+ */
+export function namedBy(found: { webId: string; name?: string; label: string }, carried: string | null | undefined): { webId: string; name?: string; label: string } {
+  const name = found.name ?? carried ?? undefined
+  return { ...found, name, label: name ?? found.label }
+}
+
+/**
+ * The names of rows a record lists, joined; undefined where there are none or
+ * the reader's role does not read every one of them (a Service Provider or a
+ * Dispatcher reads no master data), so a list is never half names, half ids.
+ */
+export function namesOf(rows: ReadonlyArray<{ name?: string }>): string | undefined {
+  if (rows.length === 0 || rows.some((row) => row.name === undefined)) return undefined
+  return rows.map((row) => row.name).join(" · ")
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * The server id a web id spells as `<prefix>-<uuid>` for a row the store does
+ * not hold, or undefined: what a Service Provider's fleet form names a
+ * project, a vehicle type or a waste fraction by, picked from the API's
+ * names-only options (`GET /fleet/options`) of modules its role does not read.
+ * Only a server row's spelling passes — a fixture's id is no uuid — and the
+ * API holds the id to the company and the caller's reach again on the write.
+ */
+export function unheldServerId(webId: string, prefix: string): string | undefined {
+  const head = `${prefix}-`
+  if (!webId.startsWith(head)) return undefined
+  const rest = webId.slice(head.length)
+  return UUID.test(rest) ? rest : undefined
 }
 
 /** The project a record names — the form's `projectId`, else the scope it was made in — as a server id, or a refusal. */
 export function projectServerIdOf(record: BusinessRecord, context: MappingContext): string | LocalRefusal {
   const webId = typed(record, "projectId") ?? record.projectIds?.[0]
-  const serverId = webId === undefined ? undefined : context.resolve.serverIdOf(webId)
+  const serverId = webId === undefined ? undefined : (context.resolve.serverIdOf(webId) ?? unheldServerId(webId, "project"))
   return serverId ?? refusal("projectId", "Pick a project")
 }
 
@@ -82,17 +130,26 @@ export function depotServerIdOf(record: BusinessRecord, key: string, context: Ma
   const webId = typed(record, key)
   if (webId === undefined) return null
   const serverId = context.resolve.serverIdOf(webId)
-  const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
-  if (serverId === undefined || named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot the API holds")
+  // A depot picked from the fleet options by a Service Provider's account, which reads no depots: its server row's spelling, held to its reach by the API.
+  if (serverId === undefined) return unheldServerId(webId, "depot") ?? refusal(key, "Pick a depot the API holds")
+  const named = context.resolve.byServerId(serverId)
+  if (named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot the API holds")
   return serverId
 }
 
 /** The waste fractions a record names under `key` — the form's multiselect over the master module — as server ids, or a refusal for one the store does not hold. */
 export function fractionServerIdsOf(record: BusinessRecord, key: string, context: MappingContext): string[] | LocalRefusal {
   const ids: string[] = []
+  const prefix = MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix
   for (const webId of splitList(typed(record, key))) {
     const serverId = context.resolve.serverIdOf(webId)
     const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
+    // A fraction the store does not hold, picked by name from the fleet options (a provider's form), is its id.
+    const unheld = serverId === undefined ? unheldServerId(webId, prefix) : undefined
+    if (unheld !== undefined) {
+      ids.push(unheld)
+      continue
+    }
     if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "waste-fraction") return refusal(key, "Pick waste fractions the API holds")
     ids.push(serverId)
   }
@@ -122,23 +179,22 @@ export const coordinatesOf = (point: FlatPoint | null) => (point === null ? { la
 /** `55.7091, 12.5958`: the point as a fact, latitude first as a person reads it. */
 export const coordinatesFact = (point: FlatPoint) => `${point.coordinates[1]}, ${point.coordinates[0]}`
 
-const TIME = /\b(\d{1,2}):(\d{2})\b/g
-
-export const TWO_TIMES_OR_NOTHING = "Give the opening and the closing time as HH:MM, such as 05:00–22:00, or leave the hours out"
+// The form's field says the same before Submit (`format: "hours"`, #728): one rule, lib/data/field-formats.ts.
+export { HOURS_EVERY_DAY, TWO_TIMES_OR_NOTHING }
 
 /**
- * The two times an "Operating hours" text carries, whatever else it says
- * around them ("Mon–Fri 05:00–22:00"); none for a blank; the contract's
- * refusal for one time; a refusal for a text that says something else — a
- * third time, hours without minutes — since a text the adapter cannot read
- * must not clear or cut what is on record.
+ * The two times an "Operating hours" text carries; none for a blank; the
+ * contract's refusal for one time; a refusal for a text that says something
+ * else — a third time, hours without minutes, days around the times ("Mon–Fri
+ * 05:00–22:00") — since a text the adapter cannot read whole must not clear or
+ * cut what is on record, nor keep half of what was typed.
  */
 export function hoursOf(text: string | undefined): { opensAt: string | null; closesAt: string | null } | LocalRefusal {
   const trimmed = (text ?? "").trim()
   if (trimmed === "") return { opensAt: null, closesAt: null }
-  const times = [...trimmed.matchAll(TIME)].map((match) => `${match[1].padStart(2, "0")}:${match[2]}`)
-  if (times.length === 1) return refusal("operatingHours", BOTH_HOURS_OR_NEITHER)
-  if (times.length !== 2) return refusal("operatingHours", TWO_TIMES_OR_NOTHING)
+  const refused = hoursRefusal(trimmed)
+  if (refused !== undefined) return refusal("operatingHours", refused)
+  const times = timesIn(trimmed)
   return { opensAt: times[0], closesAt: times[1] }
 }
 
@@ -198,7 +254,8 @@ export function requiredText(record: BusinessRecord, key: string, noun: string, 
 
 const isStationRecord = (record: Pick<BusinessRecord, "id" | "submittedValues">) => typed(record, "locationType") === "unloading"
 
-const LOCATION_KIND = "Operational Location"
+// The depots form's kind (resources.depots), which a row it made in this session is owned by.
+const LOCATION_KIND = "Depot or Unloading Station"
 
 /** What the two coordinates of a place that is always located are told when one is missing. */
 const depotLocated = "A depot has a location: give the latitude and longitude"
@@ -216,6 +273,7 @@ export const depotAdapter: ResourceAdapter<Depot> = {
   auditTable: "depot",
   owns: (record) => hasPrefix("depot")(record) || (record.recordKind === LOCATION_KIND && !isStationRecord(record)),
   statuses: DEPOT_STATUSES,
+  lifecycle: DEPOT_LIFECYCLE,
   list: (client) => listAll<Depot>(client, "/depots"),
   toRecord: (depot, context) => {
     const project = referenced(context, "project", depot.projectId)
@@ -334,19 +392,34 @@ export const depotAdapter: ResourceAdapter<Depot> = {
 type StationWrite = {
   station?: object
   wasteFractionIds?: string[]
+  projectIds?: string[]
 }
 
 const FRACTIONS_KEY = "acceptedFractionIds"
+
+/** The projects a record names under `STATION_PROJECTS_KEY`, as server ids, or a refusal for one the store does not hold. */
+function stationProjectServerIdsOf(record: BusinessRecord, context: MappingContext): string[] | LocalRefusal {
+  const ids: string[] = []
+  for (const webId of splitList(typed(record, STATION_PROJECTS_KEY))) {
+    const serverId = context.resolve.serverIdOf(webId)
+    if (serverId === undefined) return refusal(STATION_PROJECTS_KEY, "Pick projects the API holds")
+    ids.push(serverId)
+  }
+  return ids
+}
 
 export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown, StationWrite> = {
   prefix: "station",
   auditTable: "unloading_station",
   owns: (record) => hasPrefix("station")(record) || (record.recordKind === LOCATION_KIND && isStationRecord(record)),
   statuses: UNLOADING_STATION_STATUSES,
+  lifecycle: UNLOADING_STATION_LIFECYCLE,
   list: (client) => listAll<UnloadingStation>(client, "/unloading-stations"),
   toRecord: (station, context) => {
     const provider = station.serviceProviderId === null ? undefined : referenced(context, "service-provider", station.serviceProviderId)
     const fractions = station.wasteFractionIds.map((id) => referenced(context, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, id))
+    // A row from before #759 carries no set: it serves every project.
+    const projects = (station.projectIds ?? []).map((id) => referenced(context, "project", id))
     const hours = hoursLabel(station.opensAt, station.closesAt)
     const facts: Record<string, string> = {
       Kind: "Unloading station",
@@ -359,7 +432,9 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     facts.Weighbridge = station.weighbridge ? "Yes" : "No"
     // A transfer station holds what is tipped there and sends it on (M17 of #293); its stock and loads are in its details.
     if (station.transfer) facts["Transfer station"] = "Yes"
-    if (fractions.length > 0) facts.Fractions = fractions.map((fraction) => fraction.name ?? fraction.webId).join(" · ")
+    const fractionNames = namesOf(fractions)
+    if (fractionNames !== undefined) facts.Fractions = fractionNames
+    facts.Projects = projects.length === 0 ? EVERY_PROJECT : projects.map((project) => project.label).join(" · ")
     return {
       name: station.name,
       context: `Unloading station · ${statusLabel(station.ownership).toLowerCase()}`,
@@ -380,6 +455,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
         serviceProviderId: provider?.webId ?? "",
         operatingHours: hours,
         [FRACTIONS_KEY]: fractions.map((fraction) => fraction.webId).join(","),
+        [STATION_PROJECTS_KEY]: projects.map((project) => project.webId).join(","),
         weighbridgeAvailable: station.weighbridge,
         transferStation: station.transfer,
       },
@@ -404,6 +480,8 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     if (isLocalRefusal(hours)) return hours
     const wasteFractionIds = fractionServerIdsOf(record, FRACTIONS_KEY, context)
     if (isLocalRefusal(wasteFractionIds)) return wasteFractionIds
+    const projectIds = stationProjectServerIdsOf(record, context)
+    if (isLocalRefusal(projectIds)) return projectIds
     const status = createStatusOf(record, UNLOADING_STATION_STATUSES, "an unloading station")
     if (isLocalRefusal(status)) return status
     return {
@@ -418,6 +496,7 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
       transfer: typedFlag(record, "transferStation") ?? false,
       ...(status === undefined ? {} : { status }),
       wasteFractionIds,
+      projectIds,
     }
   },
   toPatchBody: (before, after, context) => {
@@ -438,6 +517,9 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     const is = fractionServerIdsOf(after, FRACTIONS_KEY, context)
     if (isLocalRefusal(is)) return is
     const was = fractionServerIdsOf(before, FRACTIONS_KEY, context)
+    const serves = stationProjectServerIdsOf(after, context)
+    if (isLocalRefusal(serves)) return serves
+    const served = stationProjectServerIdsOf(before, context)
     const station = withStatus(
       patchOf(before, after, (record) => {
         const point = pointOf(record, "")
@@ -462,18 +544,21 @@ export const unloadingStationAdapter: ResourceAdapter<UnloadingStation, unknown,
     // A set the store could not read before (a row loaded while the master data had failed) is replaced only when the form changed it.
     const wasIds = isLocalRefusal(was) ? undefined : was
     const wasteFractionIds = wasIds !== undefined && sameSet(wasIds, is) ? undefined : is
-    if (station === null && wasteFractionIds === undefined) return null
-    const write: StationWrite = { ...(station === null ? {} : { station }), ...(wasteFractionIds === undefined ? {} : { wasteFractionIds }) }
+    const servedIds = isLocalRefusal(served) ? undefined : served
+    const projectIds = servedIds !== undefined && sameSet(servedIds, serves) ? undefined : serves
+    if (station === null && wasteFractionIds === undefined && projectIds === undefined) return null
+    const write: StationWrite = { ...(station === null ? {} : { station }), ...(wasteFractionIds === undefined ? {} : { wasteFractionIds }), ...(projectIds === undefined ? {} : { projectIds }) }
     return write
   },
   create: (client, body) => create<UnloadingStation>(client, "/unloading-stations", body).then((created) => created.body),
-  // The station first, then the whole set through its own route; the answer
+  // The station first, then each whole set through its own route; the answer
   // is the station as it now stands. Two requests are two, as the vehicle
   // types' update says.
   update: async (client, serverId, write) => {
     let station: UnloadingStation | undefined
     if (write.station !== undefined) station = await patch<UnloadingStation>(client, `/unloading-stations/${serverId}`, write.station)
     if (write.wasteFractionIds !== undefined) station = await put<UnloadingStation>(client, `/unloading-stations/${serverId}/fractions`, { wasteFractionIds: write.wasteFractionIds })
+    if (write.projectIds !== undefined) station = await put<UnloadingStation>(client, `/unloading-stations/${serverId}/projects`, { projectIds: write.projectIds })
     return station ?? (await get<UnloadingStation>(client, `/unloading-stations/${serverId}`))
   },
   // A transfer station's stock adjustments and its loads (M17 of #293): requests about the station that answer another resource.
@@ -485,13 +570,14 @@ export const warehouseAdapter: ResourceAdapter<Warehouse> = {
   auditTable: "warehouse",
   owns: ofKind("warehouse", ["Warehouse"]),
   statuses: WAREHOUSE_STATUSES,
+  lifecycle: WAREHOUSE_LIFECYCLE,
   list: (client) => listAll<Warehouse>(client, "/warehouses"),
   toRecord: (warehouse, context) => {
     const project = referenced(context, "project", warehouse.projectId)
     const depot = warehouse.depotId === null ? undefined : referenced(context, "depot", warehouse.depotId)
     const facts: Record<string, string> = { Code: warehouse.code, Address: warehouse.address }
     if (warehouse.location !== null) facts.Coordinates = coordinatesFact(warehouse.location)
-    if (depot !== undefined) facts["Colocated depot"] = depot.name ?? depot.webId
+    if (depot !== undefined) facts["Colocated depot"] = depot.label
     if (project.name !== undefined) facts.Project = project.name
     return {
       name: warehouse.name,

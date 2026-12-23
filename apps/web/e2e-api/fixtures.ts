@@ -122,6 +122,54 @@ export async function chainLanded(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle")
 }
 
+/**
+ * The record store's watcher (`watchReads`, record-store.ts) reads a module
+ * again a second after what its mapping read has moved, so a page that has
+ * gone quiet for `networkidle`'s half second can still send a read after it
+ * (#793: `/properties` some 700 ms on). A quiet stretch longer than that
+ * second, with no API or Auth call out, leaves no read armed.
+ */
+export const STORE_QUIET_MS = 2_000
+
+/**
+ * Waits until the page has had no `/waste-api` or `/auth/v1` request out for
+ * `STORE_QUIET_MS`: what a spec that then refuses the account itself waits
+ * for, since any read still to come would meet the refusal first and end the
+ * session before the test asks for it (account-refusal.spec.ts).
+ */
+export async function storeSettled(page: Page, quietMs: number = STORE_QUIET_MS, budgetMs: number = 30_000): Promise<void> {
+  await chainLanded(page)
+  const watched = (url: string) => {
+    const path = new URL(url).pathname
+    return path.startsWith("/waste-api/") || path.startsWith("/auth/v1/")
+  }
+  const out = new Set<unknown>()
+  let lastActivity = Date.now()
+  const began = (request: { url(): string }) => {
+    if (!watched(request.url())) return
+    out.add(request)
+    lastActivity = Date.now()
+  }
+  const ended = (request: { url(): string }) => {
+    if (!out.delete(request)) return
+    lastActivity = Date.now()
+  }
+  page.on("request", began)
+  page.on("requestfinished", ended)
+  page.on("requestfailed", ended)
+  try {
+    const deadline = Date.now() + budgetMs
+    while (out.size > 0 || Date.now() - lastActivity < quietMs) {
+      if (Date.now() > deadline) throw new Error(`the page's API reads did not settle within ${budgetMs} ms (${out.size} still out)`)
+      await page.waitForTimeout(100)
+    }
+  } finally {
+    page.off("request", began)
+    page.off("requestfinished", ended)
+    page.off("requestfailed", ended)
+  }
+}
+
 type Fixtures = {
   /** The API as the administrator the setup project signed in: the token the browser under test holds. */
   api: APIRequestContext

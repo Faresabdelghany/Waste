@@ -2,7 +2,9 @@ import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
+import { SALES_SCHEMA } from "@/lib/data/sales"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
+import { BALE_STATION_FIELD, NO_TRANSFER_STATION, TRANSFER_STATION_WHERE } from "@/lib/data/commodities"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
 const projectRelation = moduleAt("configure.organization")
@@ -501,11 +503,11 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
   {
     key: "customers.contacts",
     mode: "create",
-    recordKind: "Contact or Customer Organization",
-    title: "Create contact or company",
+    recordKind: "Customer",
+    title: "Create customer",
     description:
       "Create a person or organization and connect it to Properties through explicit roles, authorization, and effective dates.",
-    submitLabel: "Create party",
+    submitLabel: "Create customer",
     nameField: "displayName",
     contextFieldIds: ["partyType", "projectScope", "relationshipRole"],
     validationRules: [{ type: "filled", fields: ["email", "phone"], when: { fieldId: "partyType", oneOf: ["person"] }, at: ["email"], message: "A person needs an email address or phone number." }],
@@ -585,6 +587,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "phone",
             label: "Phone",
             type: "text",
+            format: "phone",
+            placeholder: "+45 33 11 22 33",
           },
           {
             id: "billingAddress",
@@ -662,37 +666,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     ],
   },
   {
-    // The register of plates and cards (#393): on the Pilot the module's own
-    // dialog registers one under its holder
-    // (components/waste/commands/site-visit-surfaces.tsx); this schema names
-    // the record's fields.
-    key: "customers.site-access",
-    mode: "create",
-    recordKind: "Access credential",
-    title: "Register a plate or card",
-    description: "A vehicle plate or an access card a project's recycling centres admit by: a household's under its property, a business's under its customer and the agreement its visits are charged to.",
-    submitLabel: "Register",
-    contextFieldIds: ["kind", "propertyId"],
-    sections: [
-      {
-        id: "credential",
-        title: "Credential",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: "kind", label: "Kind", type: "select", required: true, defaultValue: "plate", options: [{ value: "plate", label: "Plate" }, { value: "card", label: "Card" }] },
-          { id: "value", label: "Plate or card number", type: "text", required: true },
-          { id: "label", label: "Label", type: "text" },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties"), description: "A household's; or the business and its agreement below." },
-          { id: "customerId", label: "Customer", type: "select", relation: moduleAt("customers.contacts") },
-          { id: "agreementId", label: "Agreement", type: "select", relation: moduleAt("customers.agreements") },
-          { id: "validFrom", label: "First day in force", type: "date", required: true },
-          { id: "lastDay", label: "Last day in force", type: "date" },
-        ],
-      },
-    ],
-    execution: { kind: "create-record", initialStatus: "In force", completionMessage: "Credential registered." },
-  },
-  {
     // The Applications (#293 M7): a customer's written request as it reached
     // the office, on the API; its decision is a command of its own.
     key: "customers.applications",
@@ -702,6 +675,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     description: "A customer's written request to change how they are served or billed, as it reached the office. The office reviews and decides it; a decision is appended and never rewritten.",
     submitLabel: "Record application",
     // No nameField: the generic form holds a name unique in its module, and two customers may well ask in the same words; the server numbers the Application and names it.
+    // Until it answers, the row is told by this name, never by the minute it was made (#748).
+    pendingName: "The new application",
     contextFieldIds: ["kind", "customerId"],
     sections: [
       {
@@ -840,16 +815,14 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             ],
           },
           {
+            // Any ISO 4217 code, checked by shape as the contracts check it, and the project's own once one is picked (#747): never a list that leaves a project's currency out.
             id: "currency",
             label: "Currency",
-            type: "select",
+            type: "text",
             required: true,
-            defaultValue: "DKK",
-            options: [
-              { value: "DKK", label: "DKK" },
-              { value: "NOK", label: "NOK" },
-              { value: "EUR", label: "EUR" },
-            ],
+            format: "currency",
+            placeholder: "DKK",
+            description: "The project's currency when a project is picked. The price list is one in this currency.",
           },
         ],
       },
@@ -1645,7 +1618,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
   {
     key: "resources.depots",
     mode: "create",
-    recordKind: "Operational Location",
+    recordKind: "Depot or Unloading Station",
     title: "Create depot or unloading station",
     description:
       "Create an effective operational location. The current mixed tab is transitional: Depot belongs to Fleet planning, while Unloading Station belongs to route master data.",
@@ -1662,6 +1635,15 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             label: "Operating project",
             type: "select",
             required: true,
+            relation: projectRelation,
+          },
+          {
+            // The projects an unloading station serves (#759): none is every
+            // project of the company, as a station shared by every project is.
+            id: "servedProjectIds",
+            label: "Serves projects",
+            type: "multiselect",
+            description: "The projects whose routes may unload here; none means every project.",
             relation: projectRelation,
           },
           {
@@ -1764,8 +1746,9 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "operatingHours",
             label: "Operating hours",
             type: "text",
-            placeholder: "Mon–Fri 05:00–22:00",
-            description: "Two times, opening and closing, or none.",
+            placeholder: "05:00–22:00",
+            format: "hours",
+            description: "Opening and closing as HH:MM–HH:MM, or none.",
           },
           {
             // The master module's waste fractions by id (#180): what the
@@ -1818,7 +1801,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Sensor",
     title: "New sensor",
     description: "A fill-level sensor the company owns, by the identifier its network knows it by: the key a vendor's integration sends its readings under.",
-    submitLabel: "Save sensor",
+    submitLabel: "Add sensor",
     nameField: "identifier",
     contextFieldIds: ["projectId", "network"],
     sections: [
@@ -1846,6 +1829,35 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     ],
   },
   {
+    // The Bales a sorting facility presses (M25 of #293): at a transfer
+    // station, of a grade of the company's master data, on the project's clock.
+    key: "resources.bales",
+    mode: "create",
+    recordKind: "Bale",
+    title: "Press bale",
+    description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
+    submitLabel: "Press bale",
+    nameField: "location",
+    // Its number is the server's; a bale with no place typed is the new bale until then.
+    pendingName: "The new bale",
+    contextFieldIds: ["gradeId", BALE_STATION_FIELD],
+    sections: [
+      {
+        id: "bale",
+        title: "Bale",
+        fields: [
+          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
+          { id: BALE_STATION_FIELD, label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), emptyLabel: NO_TRANSFER_STATION, description: TRANSFER_STATION_WHERE },
+          { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
+          { id: "netKg", label: "Net", type: "number", required: true, min: 1, unit: "kg" },
+          { id: "baledAt", label: "Pressed", type: "datetime", required: true, description: "On the project's clock." },
+          { id: "location", label: "Where it stands", type: "text", placeholder: "Bay 3" },
+          { id: "note", label: "Note", type: "textarea" },
+        ],
+      },
+    ],
+  },
+  {
     // The Drop-off Points (#293 M3c): a project's recycling centres and bring
     // banks, on the API. The weekly hours and the exceptions are typed as text
     // and read by lib/data/drop-off-points.ts in the domain's words.
@@ -1854,7 +1866,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Drop-off Point",
     title: "New drop-off point",
     description: "A place residents bring waste to themselves: a staffed recycling centre or a bring bank on a street. An active point of a published project is on its public map.",
-    submitLabel: "Save drop-off point",
+    submitLabel: "Create drop-off point",
     nameField: "name",
     contextFieldIds: ["projectId", "kind"],
     sections: [
@@ -1923,6 +1935,8 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
       },
     ],
   },
+  // The leads and their quotations (M9 of #293): each kind is recorded by its own dialog, beside its words.
+  SALES_SCHEMA,
 ]
 
 export function getCustomerResourceBusinessFormSchema(

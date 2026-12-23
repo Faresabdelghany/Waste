@@ -11,6 +11,7 @@ import { withCompany } from "@waste/db/tenant"
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
 import { OVERRIDE_WITH_A_REASON } from "@waste/domain/finance/billable-events"
 import type { BillableEventStatus } from "@waste/domain/finance/vocabulary"
+import { unbillableProduct } from "@waste/domain/registry/catalogue"
 import { and, eq } from "drizzle-orm"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 
@@ -133,7 +134,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
         "the negotiated row always wins for the housing association",
       )
       assert.deepEqual([housing.blockReason, housing.createdBy, housing.sourceEventId, housing.overrideReason, housing.note, housing.subscriptionId], [null, a.users.olivia.id, null, null, "Extra emptying agreed by phone", null])
-      assert.deepEqual(housing.links, { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null })
+      assert.deepEqual(housing.links, { routeId: null, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null })
       assert.deepEqual([housing.cancelledAt, housing.cancelledBy, housing.cancelReason, housing.invoiceLineId], [null, null, null, null])
 
       const anna = await entered(manual({ agreementId: fx.agreements.anna.id, quantity: 2 }))
@@ -196,7 +197,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
       assert.deepEqual(owned.errors?.map((error) => error.path), ["status"])
 
       const unoffered = await refused(await olivia("/billable-events", { method: "POST", body: manual({ productId: fx.products.inactive.id }) }), 409)
-      assert.equal(unoffered.detail, "The product is inactive; only an active product can be subscribed to")
+      assert.equal(unoffered.detail, unbillableProduct("inactive"))
 
       await refused(await ungranted("/billable-events", { method: "POST", body: manual() }), 403)
     })
@@ -250,7 +251,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
       const foreign = await refused(await command(ticket.id, "reprice", { productId: fx.products.harborBulky.id }), 400)
       assert.deepEqual(foreign.errors, [{ path: "productId", message: "Not a product of this project" }])
       const unoffered = await refused(await command(ticket.id, "reprice", { productId: fx.products.inactive.id }), 409)
-      assert.equal(unoffered.detail, "The product is inactive; only an active product can be subscribed to")
+      assert.equal(unoffered.detail, unbillableProduct("inactive"))
 
       const priced = await commanded(ticket.id, "reprice", { productId: fx.products.residual.id })
       assert.deepEqual([priced.status, priced.productId, priced.unitPriceMinor, priced.netMinor, priced.vatMinor, priced.priceListRowId, priced.kind], ["ready", fx.products.residual.id, 10_000, 10_000, 2_500, fx.rows.residualHousing.id, "ticket"])
@@ -263,7 +264,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
     test("answers an event blocked with no subscription as it stands: there is no agreement to price under", async () => {
       const orphan = await consumerEvent(pool, a, {
         projectId: copenhagen,
-        draft: { kind: "pickup", serviceDate: fx.day, agreementId: null, subscriptionId: null, productId: null, quantity: 1, price: null, blockReason: "no-subscription", links: { routeId: ex.routes.completed.id, pickupId: ex.routes.completed.pickupIds[1], ticketId: null, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null } },
+        draft: { kind: "pickup", serviceDate: fx.day, agreementId: null, subscriptionId: null, productId: null, quantity: 1, price: null, blockReason: "no-subscription", links: { routeId: ex.routes.completed.id, pickupId: ex.routes.completed.pickupIds[1], ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null } },
       })
       const same = await commanded(orphan.id, "reprice")
       assert.deepEqual([same.status, same.blockReason, same.updatedAt], ["blocked", "no-subscription", orphan.updatedAt])
@@ -448,7 +449,7 @@ describe("the billable event endpoints", { skip: database.skip || owner.skip }, 
   describe("the consumer's door", () => {
     test("records an event with no person and the outbox event's id, and the database refuses the same event twice: the idempotency key", async () => {
       const sourceEventId = testId()
-      const first = await consumerEvent(pool, a, { projectId: copenhagen, draft: { kind: "ticket", serviceDate: fx.day, agreementId: fx.agreements.anna.id, subscriptionId: null, productId: null, quantity: 1, price: null, blockReason: "no-product", links: { routeId: null, pickupId: null, ticketId: (await ticketEvent(pool, a, fx)).links.ticketId, reversesEventId: null, proofId: null, visitId: null, unloadId: null, scaleTicketLineId: null } }, sourceEventId })
+      const first = await consumerEvent(pool, a, { projectId: copenhagen, draft: { kind: "ticket", serviceDate: fx.day, agreementId: fx.agreements.anna.id, subscriptionId: null, productId: null, quantity: 1, price: null, blockReason: "no-product", links: { routeId: null, pickupId: null, ticketId: (await ticketEvent(pool, a, fx)).links.ticketId, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null } }, sourceEventId })
       assert.deepEqual([first.createdBy, first.sourceEventId, first.status], [null, sourceEventId, "blocked"])
       assert.deepEqual(await read(first.id), first, "the row as recorded is the row as read")
       await assert.rejects(

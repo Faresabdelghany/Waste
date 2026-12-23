@@ -16,12 +16,13 @@ import { allocationConflictSourceFromValues } from "@/lib/prototype/route-scheme
 import { type BusinessRecord } from "../../data/business-modules"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
-import { allocationAdapter, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, vehiclePlanningModule } from "../records/allocations"
+import { allocationAdapter, allocationCommandsOffered, allocationEventWords, allocationEvents, CONFIRM_ALLOCATION, RELEASE_ALLOCATION, vehiclePlanningModule } from "../records/allocations"
 import { wasteFractionAdapter } from "../records/master-data"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
+import { NAME_AWAITED } from "@/lib/records/fields"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -52,7 +53,7 @@ const planned: VehicleAllocation = {
 
 // What the store has loaded when allocations load: the organisation, master
 // data, and the fleet as 5a's modules answer it (a vehicle and a driver by
-// their web ids); the depot is not loaded, so it stays an id chip.
+// their web ids); the depot is not loaded, so it reads "…".
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 const residualRecord = recordFrom(wasteFractionAdapter, residual, { resolve: NOTHING_RESOLVED, now: NOW })
 const fleetRecord = (id: string, name: string): BusinessRecord => ({ ...projectRecord, id, name, recordKind: undefined, submittedValues: {} })
@@ -108,10 +109,10 @@ describe("an allocation", () => {
     assert.ok(allocationAdapter.owns(record))
   })
 
-  test("names what it reserves by label where the module is loaded, and by id chip where it is not", () => {
+  test("names what it reserves by label where the module is loaded, and by … where it is not, never its id chip (#720)", () => {
     assert.equal(record.facts.Vehicle, "WH-24")
     assert.equal(record.facts.Driver, "Mads Jensen")
-    assert.equal(record.facts.Depot, `depot-${nordhavnDepot}`)
+    assert.equal(record.facts.Depot, NAME_AWAITED)
     assert.equal(record.facts["Waste fraction"], "Residual")
     assert.equal(record.facts.Window, "2026-10-01 05:30 – 2026-10-01 16:00")
     assert.equal(record.facts.Note, "Central residual")
@@ -246,5 +247,20 @@ describe("the allocation's commands", () => {
     const { fetch, calls } = scripted([() => pageOf([event])])
     assert.deepEqual(await allocationEvents(clientOver(fetch), planned.id), [event])
     assert.equal(calls[0].url, `http://api.test/vehicle-allocations/${planned.id}/events?limit=200`)
+  })
+})
+
+describe("an allocation's details", () => {
+  test("offer only the commands its status takes: all on a planned one, no Confirm on a confirmed one, none on a released one", () => {
+    assert.deepEqual(allocationCommandsOffered("planned"), ["change", CONFIRM_ALLOCATION, RELEASE_ALLOCATION])
+    assert.deepEqual(allocationCommandsOffered("confirmed"), ["change", RELEASE_ALLOCATION])
+    assert.deepEqual(allocationCommandsOffered("released"), [])
+  })
+
+  test("say each history event in the UI's words", () => {
+    assert.equal(allocationEventWords({ action: "allocate", status: "planned", reason: null }), "Allocated → Planned")
+    assert.equal(allocationEventWords({ action: "change", status: "confirmed", reason: "Longer shift" }), "Changed → Confirmed · Longer shift")
+    assert.equal(allocationEventWords({ action: "release", status: "released", reason: "Work cancelled" }), "Released · Work cancelled")
+    assert.equal(allocationEventWords({ action: "confirm", status: "confirmed", reason: null }), "Confirmed")
   })
 })

@@ -22,6 +22,7 @@ import {
   masterDataFormValues,
   masterDataKindForField,
   masterDataKindOf,
+  masterDataRelationOptions,
   masterDataSchema,
   NO_TREATMENT,
   SERVICE_SECONDS_REFUSAL,
@@ -223,7 +224,7 @@ describe("the rules a form is held to, inline", () => {
     assert.deepEqual(masterDataFieldErrors("waste-fraction", { name: "Hard plastic", key: "hard-plastic" }), {})
     assert.deepEqual(masterDataFieldErrors("container-type", { name: "Skip", volumeLitres: "2.5" }), { volumeLitres: "A volume is a whole number of litres" })
     assert.deepEqual(masterDataFieldErrors("container-type", { name: "Skip", volumeLitres: "240.0" }), {}, "a whole number a number input spells with a decimal point is whole")
-    assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "project-copenhagen", weeksBetween: "2" }), { collectionsPerWeek: "Give collectionsPerWeek with at most one of weeksBetween and daysBetween, or none of the three (on demand)" })
+    assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "project-copenhagen", weeksBetween: "2" }), { collectionsPerWeek: "Give Collections per week with at most one of Weeks between and Days between, or leave all three blank for on demand" }, "the cadence rule names the form's labels, never the wire's members (#749)")
     assert.deepEqual(masterDataFieldErrors("service-frequency", { name: "Weekly", projectId: "", weeksBetween: "1.5" }), { projectId: "Pick a project", weeksBetween: "Weeks between is a whole number, 1 or more" }, "a count that is no count is named before the cadence is judged")
     assert.deepEqual(masterDataFieldErrors("vehicle-type", { name: "Side loader", key: "side-loader" }), {})
   })
@@ -239,5 +240,27 @@ describe("a master data row's link", () => {
   test("lands on the pane for a row of a kind", () => {
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "master" }, "fraction-01"), "/settings?pane=master-data&record=fraction-01")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "master" }), "/settings?pane=master-data")
+  })
+})
+
+describe("a master-data form's relation fields", () => {
+  const relations = {
+    projects: [{ id: "project-1", name: "Copenhagen Central" }],
+    containerTypes: [{ id: "container-type-1", name: "Two-wheel bin · 240 L" }],
+    wasteFractions: [{ id: "waste-fraction-1", name: "Cardboard" }, { id: "waste-fraction-2", name: "Plastic" }],
+  }
+
+  test("a grade's Sorted from offers the waste fractions, as a contaminant code's fractions do", () => {
+    const sortedFrom = masterDataSchema("commodity-grade").sections.flatMap((section) => section.fields).find((field) => field.id === "wasteFractionId")
+    assert.ok(sortedFrom)
+    const fractions = [{ value: "waste-fraction-1", label: "Cardboard" }, { value: "waste-fraction-2", label: "Plastic" }]
+    assert.deepEqual(masterDataRelationOptions(sortedFrom, relations), fractions)
+    assert.deepEqual(masterDataRelationOptions({ id: "wasteFractionIds" }, relations), fractions)
+  })
+
+  test("the projects and container types are offered by name; any other field keeps its own options", () => {
+    assert.deepEqual(masterDataRelationOptions({ id: "projectId" }, relations), [{ value: "project-1", label: "Copenhagen Central" }])
+    assert.deepEqual(masterDataRelationOptions({ id: "containerTypeIds" }, relations), [{ value: "container-type-1", label: "Two-wheel bin · 240 L" }])
+    assert.deepEqual(masterDataRelationOptions({ id: "status", options: [{ value: "active", label: "Active" }] }, relations), [{ value: "active", label: "Active" }])
   })
 })

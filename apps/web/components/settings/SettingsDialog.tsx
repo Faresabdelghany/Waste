@@ -7,11 +7,13 @@ import { CaretLeft, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 import { fixtureSettingsTerms } from "@/components/settings/fixture-settings-controls"
 import { SettingsPaneFrameProvider } from "@/components/settings/settings-pane-frame"
 import { AssetPanelShell } from "@/components/settings/settings-pane-kit"
-import { SETTINGS_PANE_ICONS, SETTINGS_PANE_VIEWS } from "@/components/settings/settings-pane-views"
+import { IconTile } from "@/components/icon-tile"
+import { SETTINGS_PANE_ICONS, SETTINGS_PANE_TONES, SETTINGS_PANE_VIEWS } from "@/components/settings/settings-pane-views"
 import { ReportNotice } from "@/components/insight/report-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useApiConfigured } from "@/components/platform/api-session-store"
+import { useGrants } from "@/components/platform/use-grants"
 import { CONTENT_FRAME } from "@/components/page-layout"
 import { keptOnApi } from "@/lib/api/records/server-records"
 import { settingsAddressHref, settingsAddressShown, settingsNav, settingsPane, settingsPaneDrawnWithoutApi, type SettingsAddress, type SettingsPaneId, type SettingsParams } from "@/lib/modules/settings-panes"
@@ -38,7 +40,9 @@ export function SettingsWorkspace({ pane, params, returnTo }: SettingsWorkspaceP
     setShown(addressed)
   }
   const [search, setSearch] = useState("")
-  const nav = settingsNav(search, fixtureSettingsTerms)
+  // On the Pilot the nav lists the panes the role views anything of; fixture mode lists every one.
+  const grants = useGrants()
+  const nav = settingsNav(search, fixtureSettingsTerms, configured ? grants : null)
 
   const go = (next: SettingsAddress, how: "push" | "replace" = "replace") => {
     setShown(next)
@@ -70,18 +74,17 @@ export function SettingsWorkspace({ pane, params, returnTo }: SettingsWorkspaceP
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search settings"
             aria-label="Search settings"
-            className="h-9 rounded-md border-sidebar-border bg-sidebar-accent/45 pl-9 text-sm text-sidebar-foreground shadow-none placeholder:text-sidebar-foreground/50 focus-visible:border-sidebar-ring focus-visible:ring-1 focus-visible:ring-sidebar-ring/25"
+            className="h-9 border-sidebar-border bg-sidebar-accent/45 pl-9 text-sm text-sidebar-foreground shadow-none placeholder:text-sidebar-foreground/50 focus-visible:border-sidebar-ring focus-visible:ring-1 focus-visible:ring-sidebar-ring/25"
           />
         </div>
 
         <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 text-sm" aria-label="Settings sections">
           {nav.map((section) => (
             <div key={section.id}>
-              <div className="flex h-6 items-center px-2.5 text-sm font-medium text-sidebar-foreground/55">{section.label}</div>
-              <div className="flex flex-col gap-0.5">
+              <div className="flex h-6 items-center px-2.5 text-sm font-medium text-sidebar-muted">{section.label}</div>
+              <div className="flex flex-col gap-[3px]">
                 {section.panes.map((item) => {
                   const isActive = item.id === shown.pane
-                  const Icon = SETTINGS_PANE_ICONS[item.icon]
                   return (
                     <Button
                       key={item.id}
@@ -90,11 +93,11 @@ export function SettingsWorkspace({ pane, params, returnTo }: SettingsWorkspaceP
                       onClick={() => go({ pane: item.id, params: {} })}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "flex h-7 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-xs font-normal text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                        "flex h-[34px] cursor-pointer items-center gap-2.5 rounded-[10px] pl-1.5 pr-2 text-left text-[13px] font-normal text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
                         isActive && "bg-sidebar-accent font-medium text-sidebar-foreground",
                       )}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
+                      <IconTile icon={SETTINGS_PANE_ICONS[item.icon]} tone={SETTINGS_PANE_TONES[item.id]} />
                       <span className="truncate">{item.label}</span>
                     </Button>
                   )

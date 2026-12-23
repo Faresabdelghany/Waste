@@ -43,6 +43,12 @@ export function accountGrants(account: SignedInAccount): Grants | null {
 export const mayOn = (grants: Grants | null, moduleKey: ModuleKey, action: Action): boolean =>
   grants === null || allows(grants, moduleKey, action)
 
+/** What a role may write on a module, as a pane offers it: a New button with `create`, a row's Edit with `edit`. With no grants (fixture mode) both. */
+export const writesOn = (grants: Grants | null, moduleKey: ModuleKey): { create: boolean; edit: boolean } => ({
+  create: mayOn(grants, moduleKey, "create"),
+  edit: mayOn(grants, moduleKey, "edit"),
+})
+
 /** An action on a workspace module: the grant an API route checks before it answers. */
 export type ModuleAction = { module: ModuleLocation; action: Action }
 

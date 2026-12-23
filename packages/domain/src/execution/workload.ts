@@ -9,7 +9,7 @@
 // the stops still planned, the set the optimiser's Plan orders — and as the
 // load it compares with its planned vehicle's payload, over the stops it
 // serves, planned or completed, that load waste: an emptying, a swap and a
-// bulky collection (O11), never
+// bulky collection (O11) and a clearance of fly-tipping (M12 of #293), never
 // a delivery's empty container, a repair or a wash. Where the load runs
 // over the payload on a full trip, the route's Plan unloads on the way
 // (O15 of #290, @waste/domain/routing/reloads), each stop's load read here
@@ -42,6 +42,9 @@ export const WORK_ORDER_SERVICE_SECONDS = {
 /** A bulky collection's time at the stop (O11 of #290): items carried out by hand, whatever they are. */
 export const BULKY_SERVICE_SECONDS = 600
 
+/** A clearance's time at the stop (M12 of #293): fly-tipped waste loaded by hand, whatever it is. */
+export const CLEAR_SERVICE_SECONDS = 900
+
 /** An unload visit's time at the station (O15 of #290), weighing in and emptying: a typical figure, like a work order's. */
 export const UNLOAD_SECONDS = 900
 
@@ -53,6 +56,7 @@ export function expectedKg(stop: { volumeLitres: number | null; densityKgPerCubi
 
 export function serviceSecondsOf(stop: { service: PickupService; containerServiceSeconds: number | null }): number {
   if (stop.service === "bulky") return BULKY_SERVICE_SECONDS
+  if (stop.service === "clear") return CLEAR_SERVICE_SECONDS
   if (stop.service !== "empty") return WORK_ORDER_SERVICE_SECONDS[stop.service]
   return stop.containerServiceSeconds ?? UNKNOWN_SERVICE_SECONDS
 }
@@ -84,8 +88,8 @@ export type RouteWorkload = {
 
 const serves = (stop: WorkloadStop) => stop.status === "planned" || stop.status === "completed"
 
-/** Whether the stop puts waste on the truck: an emptying, a swap's full container and a bulky collection's items, whose weight nothing says; a delivery's is empty, and a repair or a wash loads nothing. */
-export const loadsWaste = (stop: Pick<WorkloadStop, "service">): boolean => stop.service === "empty" || stop.service === "swap" || stop.service === "bulky"
+/** Whether the stop puts waste on the truck: an emptying, a swap's full container, a bulky collection's items and a clearance's fly-tipped waste, whose weight nothing says; a delivery's is empty, and a repair or a wash loads nothing. */
+export const loadsWaste = (stop: Pick<WorkloadStop, "service">): boolean => stop.service === "empty" || stop.service === "swap" || stop.service === "bulky" || stop.service === "clear"
 
 /** The kilograms a stop puts on the truck, as a Plan's reloads read it: its expected weight where it loads waste, nothing where it loads none, null where its weight cannot be expected. */
 export function stopLoadKg(stop: Pick<WorkloadStop, "service" | "volumeLitres" | "densityKgPerCubicMetre">): number | null {

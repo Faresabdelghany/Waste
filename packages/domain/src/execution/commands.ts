@@ -52,8 +52,9 @@
 // because this package depends on nothing; a body that failed its schema
 // never reaches `decide`, since the route records that rejection itself with
 // the schema's issues.
-import { licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
-import { ACTIVE_VEHICLE_STATUSES, type LicenceClass, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
+import { combinationOf, licenceRefusal, licenceSentence, type Licence } from "../resources/licence"
+import { doesNotServe, servesProject, UNLOAD_STATION_RULE } from "../resources/places"
+import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES, type LicenceClass, type UnloadingStationStatus, type VehicleKind, type VehicleStatus } from "../resources/vocabulary"
 import { takesReference } from "../status-gates"
 import type { PositionFix } from "./positions"
 import { alreadyDecided, notActive, PICKUP_OUTCOME_OF, routeTransition, type PickupCommand, type PickupOutcome } from "./transitions"
@@ -108,7 +109,12 @@ export type Command<Kind extends DriverCommandKind = DriverCommandKind> = {
 }[Kind]
 
 /** The driver sending the batch: the profile the principal's login resolved to, with the licence the start rule reads. */
-export type CommandDriver = Licence & { id: string; name: string }
+/**
+ * The driver a command is from: their licence, and the Service Provider that
+ * employs them (`employer`), whose fleet a `start-route` is held to
+ * (`takesOutVehicle`); null or absent for the company's own driver.
+ */
+export type CommandDriver = Licence & { id: string; name: string; employer?: { id: string; name: string } | null }
 
 /** The route as the applier read it under the driver's assignment. */
 export type RouteState = {
@@ -129,7 +135,22 @@ export type SessionState = { id: string; driverId: string; startedAt: string; en
 export type PickupState = { id: string; position: number; status: PickupStatus; arrivedAt: string | null; containerId: string | null }
 
 /** A vehicle or a trailer the body names, as read in the route's project. */
-export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass }
+export type VehicleState = { id: string; label: string; kind: VehicleKind; status: VehicleStatus; requiredLicenceClass: LicenceClass; serviceProviderId: string | null }
+
+/**
+ * Whether a driver may take this vehicle or trailer out (#801): the
+ * company's own driver any of the project's, a Service Provider's driver one
+ * of that provider's own fleet or one the office planned on the route in
+ * front of them (`plannedIds`), which is the office's to decide. The one rule
+ * the Driver App's pick list (`GET /driver/me`) and `start-route` both read,
+ * so the list never offers what the command refuses.
+ */
+export function takesOutVehicle(employerId: string | null | undefined, vehicle: { id: string; serviceProviderId: string | null }, plannedIds: readonly string[]): boolean {
+  if (employerId == null) return true
+  return vehicle.serviceProviderId === employerId || plannedIds.includes(vehicle.id)
+}
+/** The station a `record-unload` names, as its status gate reads it, with the projects it names (none: it serves every project, #759) and the route's project it is judged against. */
+export type StationState = { name: string; status: UnloadingStationStatus; projectIds: readonly string[]; routeProject: { id: string; name: string } }
 
 /**
  * What the applier read for this command, each lookup bounded the way the
@@ -152,8 +173,19 @@ export type Lookups = {
   vehicle: VehicleState | undefined
   /** The trailer a `start-route` names, of the route's project. */
   trailer: VehicleState | undefined
-  /** Whether the station a `record-unload` names is the company's. */
-  stationKnown: boolean
+  /** For a `start-route`, the vehicle and trailer the office planned on the route, which a Service Provider's driver may take out whoever owns them (`takesOutVehicle`). */
+  plannedVehicleIds?: readonly string[]
+  /**
+   * For a `start-route`, the fleet rules' sentence (`firstMisfit`,
+   * resources/fleet-fit) where the vehicle it names cannot serve a stop of the
+   * route still planned — a fraction no compartment carries, a container its
+   * type does not lift, a stop heavier than one trip — as the office's
+   * `assign` refuses the same pair. Absent where it fits, and for every other
+   * command.
+   */
+  vehicleMisfit?: string
+  /** The station a `record-unload` names, of the company; undefined where it names none of the company's. */
+  station: StationState | undefined
   /** Whether the fraction a `record-unload` names is the company's. */
   fractionKnown: boolean
   /** For an `arrive` that confirms its container (O19 of #290): the container the pickup names (null for an address-only stop), and the company's containers the code names. Absent for every other command. */
@@ -254,11 +286,15 @@ export const BEFORE_THE_SESSION_STARTED = "Before the session started"
 export const alreadyOnRoute = (driver: string, label: string): string => `${driver} is already on route ${label}; end it first`
 export const NOT_A_POWERED_VEHICLE = "Not a powered vehicle of this project"
 export const NOT_A_TRAILER = "Not a trailer of this project"
+/** A Service Provider's driver starting a route with a vehicle or trailer of another fleet: neither the provider's own nor the one the office planned on the route. */
+export const notTheProvidersFleet = (label: string, provider: string): string => `${label} is not ${provider}'s; a driver of ${provider} takes out its own fleet or what the office planned on the route`
 /** A `start-route` naming a vehicle or trailer that is not `active`: the fleet's status gate in the route's words, the status named since each is corrected differently. */
 export const notInService = (label: string, status: VehicleStatus, as: "vehicle" | "trailer"): string => `${label} is ${status}; a route needs a ${as} in service`
 /** A device ending a route the office cancelled meanwhile: applied as nothing, so the driver is not locked out, and the log says why. */
 export const ROUTE_CANCELLED_NOTHING_TO_END = "The route was cancelled; nothing to end"
 export const NOT_A_STATION = "Not an unloading station of this company"
+/** A `record-unload` naming a station that receives no load (#759): a draft is not open yet, a closed one no longer takes loads. */
+export const stationNotReceiving = (name: string, status: UnloadingStationStatus): string => `${name} is ${status}; an unload is recorded at a station that is active or seasonal`
 export const NOT_A_FRACTION = "Not a waste fraction of this company"
 /** An `objectKey` outside the command's own prefix. */
 export const OBJECT_KEY_NAMES_ANOTHER = "The object key names another route or another command"
@@ -385,9 +421,13 @@ export function decide(command: Command, driver: CommandDriver, state: Lookups, 
       return { apply: [{ kind: "append-proof", proof: proof(command, "note", { pickupId: pickup?.id, note: command.body.note }) }] }
     case "record-unload": {
       const { body } = command
-      if (!state.stationKnown) return invalid("body.unloadingStationId", NOT_A_STATION)
+      if (state.station === undefined) return invalid("body.unloadingStationId", NOT_A_STATION)
       if (!state.fractionKnown) return invalid("body.wasteFractionId", NOT_A_FRACTION)
       if (body.objectKey !== undefined && !objectKeyNames(body.objectKey, { companyId: state.companyId, routeId: route.id, commandId: command.id })) return invalid("body.objectKey", OBJECT_KEY_NAMES_ANOTHER)
+      // The station's status after every 400 (#759): a status gates a new reference, and an unload is one.
+      if (!takesReference(state.station.status, RECEIVING_STATION_STATUSES)) return reject(409, stationNotReceiving(state.station.name, state.station.status))
+      // And it serves the route's project (#759): a station that names projects is no other project's.
+      if (!servesProject(state.station.projectIds, state.station.routeProject.id)) return reject(409, doesNotServe(state.station.name, state.station.routeProject.name, UNLOAD_STATION_RULE))
       const unload: UnloadDraft = {
         id: command.id,
         unloadingStationId: body.unloadingStationId,
@@ -445,7 +485,7 @@ function decidePositions(command: Command<"record-positions">, session: SessionS
   return { apply: [{ kind: "append-positions", points: command.body.points }] }
 }
 
-/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's and active, the driver holds the class the vehicle requires on the operating date. */
+/** `start-route`: the route is ready, the driver is on no other route, the vehicle and the trailer are the project's — for a Service Provider's driver, its own fleet's or the route's planned ones — and active, the driver holds the class the vehicle — with the trailer, the combination — requires on the operating date, and the vehicle serves the route's planned stops. */
 function decideStart(command: Command<"start-route">, driver: CommandDriver, route: RouteState, state: Lookups): Decision {
   const transition = routeTransition(route.status, "start", route.label)
   if (transition.kind !== "move") return reject(409, transition.kind === "refuse" ? transition.sentence : notActive(route.label))
@@ -454,11 +494,23 @@ function decideStart(command: Command<"start-route">, driver: CommandDriver, rou
   const { body } = command
   if (vehicle === undefined || vehicle.id !== body.vehicleId || vehicle.kind !== "powered-vehicle") return invalid("body.vehicleId", NOT_A_POWERED_VEHICLE)
   if (body.trailerId !== undefined && (trailer === undefined || trailer.id !== body.trailerId || trailer.kind !== "trailer")) return invalid("body.trailerId", NOT_A_TRAILER)
-  const refusal = licenceRefusal(driver, vehicle.requiredLicenceClass, route.operatingDate)
-  if (refusal !== undefined) return invalid("body.vehicleId", licenceSentence(refusal, { driver: driver.name, vehicle: vehicle.label }, THE_OPERATING_DATE))
+  // A Service Provider's driver takes out its own fleet, or what the office planned on the route: the pick list's rule, so a vehicle it never offered is refused by name.
+  const { employer } = driver
+  const planned = state.plannedVehicleIds ?? []
+  if (employer != null && !takesOutVehicle(employer.id, vehicle, planned)) return invalid("body.vehicleId", notTheProvidersFleet(vehicle.label, employer.name))
+  if (employer != null && trailer !== undefined && body.trailerId !== undefined && !takesOutVehicle(employer.id, trailer, planned)) return invalid("body.trailerId", notTheProvidersFleet(trailer.label, employer.name))
+  // The driver holds the class of what they take out (#756): the vehicle, and with a trailer the higher of the two — refused at the trailer where it is the trailer that raises it.
+  const combination = combinationOf(vehicle, body.trailerId === undefined ? null : trailer)
+  const refusal = licenceRefusal(driver, combination.requiredLicenceClass, route.operatingDate)
+  if (refusal !== undefined) {
+    const path = licenceRefusal(driver, vehicle.requiredLicenceClass, route.operatingDate) === undefined ? "body.trailerId" : "body.vehicleId"
+    return invalid(path, licenceSentence(refusal, { driver: driver.name, vehicle: combination.label }, THE_OPERATING_DATE))
+  }
   // Only an active vehicle goes out: one in the workshop or otherwise unavailable is planned with for next month, not driven today.
   if (!takesReference(vehicle.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(vehicle.label, vehicle.status, "vehicle"))
   if (trailer !== undefined && body.trailerId !== undefined && !takesReference(trailer.status, ACTIVE_VEHICLE_STATUSES)) return reject(409, notInService(trailer.label, trailer.status, "trailer"))
+  // The vehicle serves the stops it is taken out to: the office's assign refuses a vehicle that does not, and a start is no way around it.
+  if (state.vehicleMisfit !== undefined) return reject(409, state.vehicleMisfit)
   return {
     apply: [
       { kind: "start-route", sessionId: command.id, vehicleId: vehicle.id, trailerId: body.trailerId ?? null, appVersion: body.appVersion ?? null, at: command.occurredAt },

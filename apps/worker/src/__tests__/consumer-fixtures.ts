@@ -45,7 +45,7 @@ import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEve
 import { plan, planLeg, planStop, routingQuota } from "@waste/db/schema/routing"
 import { collectionGroup, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
 import { withCompany } from "@waste/db/tenant"
-import type { PickupOrigin, PickupReason, PickupStatus, RouteStatus } from "@waste/domain/execution/vocabulary"
+import type { OfficeCancelReasonCode, PickupOrigin, PickupReason, PickupStatus, RouteStatus } from "@waste/domain/execution/vocabulary"
 import type { AggregateOf, OutboxKind } from "@waste/domain/outbox/vocabulary"
 import { eq } from "drizzle-orm"
 
@@ -107,7 +107,7 @@ export async function seedConsumerTenant(pool: Database): Promise<ConsumerTenant
   const productId = testId()
   const subscriptionId = testId()
   await withCompany(pool.db, companyId, async (tx: Tx) => {
-    await tx.insert(company).values({ id: companyId, companyId, name: `Consumer Test ${slug}`, legalName: `Consumer Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), country: "DK", status: "active" })
+    await tx.insert(company).values({ id: companyId, companyId, name: `Consumer Test ${slug}`, legalName: `Consumer Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), postalAddress: "Havnegade 4\n2100 København Ø", country: "DK", status: "active" })
     await tx.insert(project).values({ id: tenant.projectId, companyId, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
     await tx.insert(driver).values([
       { id: tenant.driverId, companyId, projectId: tenant.projectId, name: "Mads Jensen", employment: "employee", licenceClass: "ce", licenceExpiry: "2030-12-31", status: "active" },
@@ -129,7 +129,7 @@ export async function seedConsumerTenant(pool: Database): Promise<ConsumerTenant
     await tx.insert(role).values({ id: roleId, companyId, key: null, name: "Dispatcher", scope: "Company", description: "Works the tickets", system: false })
     await tx.insert(userAccount).values({ id: tenant.officeUserId, companyId, authUserId: randomUUID(), email: `lars.mikkelsen@${slug}.example`, fullName: "Lars Mikkelsen", roleId, allProjects: true })
     const scoped = { companyId, projectId: tenant.projectId }
-    await tx.insert(customer).values({ id: tenant.customerId, companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
+    await tx.insert(customer).values({ id: tenant.customerId, companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), billingAddress: "Parkvej 18\n2100 København Ø", status: "active" })
     await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L weekly", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: tenant.containerTypeId, wasteFractionId: tenant.fractionId })
     await tx.insert(agreement).values({ id: tenant.agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-1", customerId: tenant.customerId, payerCustomerId: tenant.customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
     await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId: tenant.agreementId, productId, propertyId: tenant.properties.parkvej.id })
@@ -147,6 +147,11 @@ export type RouteSeed = {
   pickups?: StopSeed[]
   /** The office's ad-hoc route (#111): no scheme and no group. */
   adHoc?: boolean
+  /** The route's days, `FIXTURE_DAY` unless said; the operating date the service date unless said, as generation writes it. */
+  serviceDate?: string
+  operatingDate?: string
+  /** Why a `cancelled` route was cancelled: one of the office's codes, or none, as a route cancelled before the codes (O5 of #290). */
+  cancelReasonCode?: OfficeCancelReasonCode
 }
 
 /** One stop: a bin, or none for an address-only stop; generation's unless said, and an address-only one is always the office's. */
@@ -192,8 +197,9 @@ export async function seedRoute(pool: Database, tenant: ConsumerTenant, seed: Ro
       projectId,
       routeSchemeId: seed.adHoc === true ? null : tenant.schemeId,
       collectionGroupId: seed.adHoc === true ? null : collectionGroupId,
-      serviceDate: FIXTURE_DAY,
-      operatingDate: FIXTURE_DAY,
+      serviceDate: seed.serviceDate ?? FIXTURE_DAY,
+      operatingDate: seed.operatingDate ?? seed.serviceDate ?? FIXTURE_DAY,
+      cancelReasonCode: seed.cancelReasonCode ?? null,
       status,
       number,
       plannedDriverId: tenant.driverId,
@@ -248,6 +254,7 @@ export function pickupPayload(tenant: ConsumerTenant, routeId: string, pickupId:
     note: stop.note ?? null,
     propertyId: place.id,
     sharedCollectionPointId: null,
+    location: null,
     wasteFractionId: tenant.fractionId,
     subscriptionId: null,
     warehouseId: null,

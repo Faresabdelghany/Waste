@@ -46,21 +46,23 @@ import { pickup, route, session } from "@waste/db/schema/execution"
 import { priceList, serviceAreaAssignment } from "@waste/db/schema/finance"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { vehicleType } from "@waste/db/schema/fleet-types"
-import { serviceProvider } from "@waste/db/schema/organisation"
-import { depot, unloadingStation, warehouse } from "@waste/db/schema/places"
+import { project, serviceProvider } from "@waste/db/schema/organisation"
+import { depot, unloadingStation, unloadingStationProject, warehouse } from "@waste/db/schema/places"
 import { planningArea } from "@waste/db/schema/planning-areas"
 import { team, ticket } from "@waste/db/schema/resolution"
 import { NOT_A_FRACTION, NOT_A_POWERED_VEHICLE, NOT_A_STATION, NOT_A_TRAILER } from "@waste/domain/execution/commands"
+import { doesNotServe, servesProject } from "@waste/domain/resources/places"
 import type { DriverStatus, VehicleKind, VehicleStatus, WarehouseStatus } from "@waste/domain/resources/vocabulary"
 import { retiredTeam } from "@waste/domain/resolution/teams"
+import { refuseInactiveProvider, type ProviderReference } from "@waste/domain/service-providers/lifecycle"
 import { ACTIVE_TEAM_STATUSES } from "@waste/domain/resolution/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
-import { and, eq, inArray, isNull, type SQL } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"
 import type { TenantTable } from "@waste/db/commands/shared"
 import { NOT_A_SERVICE_FREQUENCY, NOT_A_WAREHOUSE } from "@waste/db/commands/stock-ledger"
 
-import { invalidRequest } from "../problem"
+import { invalidRequest, problem } from "../problem"
 
 /** What a body is told when it names a customer this company does not have; one sentence, wherever the id sat. */
 export const NOT_A_CUSTOMER = "Not a customer of this company"
@@ -208,6 +210,20 @@ export async function requireServiceProvider(tx: Tx, companyId: string, id: stri
   await requireRow(tx, serviceProvider, inCompany(companyId, id), { path, message: NOT_A_SERVICE_PROVIDER })
 }
 
+/**
+ * A Service Provider named afresh is active (#739, @waste/domain/status-gates):
+ * an inactive one is a 409 naming it and what needs an active one. A door
+ * runs it after every 400, for an id its body names anew — a patch restating
+ * the provider a row already carries names nothing new — and an id that is
+ * null, absent or not the company's is nothing to gate, the 400s having said
+ * so already.
+ */
+export async function refuseInactiveServiceProvider(tx: Tx, companyId: string, id: string | null | undefined, by: ProviderReference): Promise<void> {
+  if (id == null) return
+  const [row] = await tx.select({ legalName: serviceProvider.legalName, status: serviceProvider.status }).from(serviceProvider).where(and(eq(serviceProvider.companyId, companyId), eq(serviceProvider.id, id))).limit(1)
+  if (row !== undefined) refuseInactiveProvider(row.status, row.legalName, by)
+}
+
 /** The same check as the field error or nothing (`rowIssue`, below), for a route listing it beside other refusals in one 400 (a place patch, routes/place-rules.ts); an id that is null or absent names nothing and is no issue. */
 export async function serviceProviderIssue(tx: Tx, companyId: string, id: string | null | undefined, path = "serviceProviderId"): Promise<ProblemFieldError | undefined> {
   if (id == null) return undefined
@@ -280,10 +296,58 @@ export async function requireDepot(tx: Tx, scope: Scope, id: string | null | und
   await requireRow(tx, depot, inProject(depot, scope, id), { path, message: NOT_A_DEPOT })
 }
 
-/** An Unloading Station a body names: the company's, since every project of the company unloads at the same plants. */
+/** An Unloading Station a body names: the company's, since a station is the company's and serves the projects it names, or every one (#759, `refuseStationNotServing` below). */
 export async function requireUnloadingStation(tx: Tx, companyId: string, id: string | null | undefined, path = "unloadingStationId"): Promise<void> {
   if (id == null) return
   await requireRow(tx, unloadingStation, inCompany(companyId, id), { path, message: NOT_A_STATION })
+}
+
+/** What a station's set naming a project of no company of the caller's is told, at `projectIds.N`. */
+export const NOT_A_COMPANY_PROJECT = "Not a project of this company"
+
+/** A project a station's set names: the company's, whichever projects the caller works in, since the station is the company's. */
+export async function requireCompanyProject(tx: Tx, companyId: string, id: string, path = "projectId"): Promise<void> {
+  await requireRow(tx, project, inCompany(companyId, id), { path, message: NOT_A_COMPANY_PROJECT })
+}
+
+/**
+ * The projects an Unloading Station serves as a condition on a statement over
+ * `unloading_station` (#759): it names none, so it serves every project of
+ * the company, or it names `projectId`. The pick lists of `GET /driver/me`
+ * and the check below read it, so the two never disagree.
+ */
+export const servesProjectSql = (companyId: string, projectId: string): SQL =>
+  sql`(not exists (select 1 from ${unloadingStationProject} where ${unloadingStationProject.companyId} = ${companyId} and ${unloadingStationProject.unloadingStationId} = ${unloadingStation.id})
+    or exists (select 1 from ${unloadingStationProject} where ${unloadingStationProject.companyId} = ${companyId} and ${unloadingStationProject.unloadingStationId} = ${unloadingStation.id} and ${unloadingStationProject.projectId} = ${projectId}))`
+
+/** The station a body names, as the serving rule reads it: its name, the projects it names (none: every project) and the name of the project the work is the project of. Undefined for a station or a project that is not the company's, which a 400 has said already. */
+export async function stationServing(tx: Tx, companyId: string, stationId: string, projectId: string): Promise<{ name: string; projectIds: string[]; project: { id: string; name: string } } | undefined> {
+  const [row] = await tx
+    .select({
+      name: unloadingStation.name,
+      projectIds: sql<string[]>`array(select ${unloadingStationProject.projectId} from ${unloadingStationProject} where ${unloadingStationProject.companyId} = ${companyId} and ${unloadingStationProject.unloadingStationId} = ${unloadingStation.id} order by ${unloadingStationProject.projectId})`,
+      projectName: project.name,
+    })
+    .from(unloadingStation)
+    .innerJoin(project, and(eq(project.companyId, companyId), eq(project.id, projectId)))
+    .where(and(eq(unloadingStation.companyId, companyId), eq(unloadingStation.id, stationId)))
+    .limit(1)
+  return row === undefined ? undefined : { name: row.name, projectIds: row.projectIds, project: { id: projectId, name: row.projectName } }
+}
+
+/**
+ * A station named afresh for a project's work serves that project (#759,
+ * `@waste/domain/resources/places`): a station that names projects and not
+ * this one is a 409 naming both, `Prøvestenen Transfer Station doesn't serve
+ * Cairo Operations; a route empties at a station that serves its project`,
+ * after every 400 — the 409 that needs the body. `rule` is the sentence's
+ * second half in the caller's words. A station or a project that is not the
+ * company's is nothing to judge, the 400s having said so.
+ */
+export async function refuseStationNotServing(tx: Tx, companyId: string, stationId: string | null | undefined, projectId: string, rule: string): Promise<void> {
+  if (stationId == null) return
+  const station = await stationServing(tx, companyId, stationId, projectId)
+  if (station !== undefined && !servesProject(station.projectIds, projectId)) throw problem(409, { detail: doesNotServe(station.name, station.project.name, rule) })
 }
 
 // Resources, slice 4 (Issue #101): the fleet. A vehicle and a driver are the
@@ -353,7 +417,8 @@ export const NOT_A_USER_ACCOUNT = "Not a user account of this company"
 /** A user account a body names as a driver's login: this company's, active or invited — a deactivated account is no login to drive under. */
 export async function requireUserAccount(tx: Tx, companyId: string, id: string | null | undefined, path = "userAccountId"): Promise<void> {
   if (id == null) return
-  await requireRow(tx, userAccount, { companyId, id, also: isNull(userAccount.deactivatedAt) }, { path, message: NOT_A_USER_ACCOUNT })
+  // A person's account alone (M8 of #293): an API Client signs in as nobody and drives nothing.
+  await requireRow(tx, userAccount, { companyId, id, also: and(isNull(userAccount.deactivatedAt), eq(userAccount.kind, "person")) }, { path, message: NOT_A_USER_ACCOUNT })
 }
 
 /** What a provider's account naming a login outside its own team is told. */
@@ -530,7 +595,8 @@ export type PriceListRef = { id: string; currency: string }
  * project's. Answers the row's currency, since the route holds the agreement's
  * to it next ("The price list is in EUR; the agreement is billed in DKK"), and
  * one statement that says both is better than two; undefined for an id that
- * is null or absent, which is the project's default list and names nothing.
+ * is null or absent, which is the project's default list, the agreement's
+ * route reading that list's currency itself (#755).
  */
 export async function requirePriceList(tx: Tx, scope: Scope, id: string | null | undefined, path = "priceListId"): Promise<PriceListRef | undefined> {
   if (id == null) return undefined

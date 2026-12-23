@@ -3,10 +3,10 @@ import { describe, test } from "node:test"
 
 import { normaliseGrants } from "../grants"
 import { ACTIONS, MODULE_KEYS } from "../modules"
-import { SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRoleKept, systemRoleScopeKept } from "../system-roles"
+import { isTeamDriverRole, PROVIDER_ROLE_SCOPE, SYSTEM_ROLES, SYSTEM_ROLE_KEYS, systemRoleKept, systemRoleScopeKept, TEAM_DRIVER_ROLE_KEY, teamMayHold } from "../system-roles"
 
 describe("the seeded system roles", () => {
-  test("the eleven roles of the spec and the Site attendant (M4 of #293), in order, each with its copy and system true", () => {
+  test("the eleven roles of the spec and the Site attendant, in order, each with its copy and system true", () => {
     assert.deepEqual(
       SYSTEM_ROLES.map((role) => role.key),
       [...SYSTEM_ROLE_KEYS],
@@ -101,11 +101,33 @@ describe("the seeded system roles", () => {
     for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key), undefined, key)
   })
 
+  test("the sales pipeline (#293, M9) is the customers' workspace's: Customer Service works the leads and quotations, the administrator holds all, the roles that view the customers read them, and no provider or driver does", () => {
+    const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "customers.sales")?.actions
+    assert.deepEqual(actionsOn("customer-service"), ["view", "edit", "create"])
+    assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])
+    for (const key of ["operations-manager", "dispatcher", "route-planner", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
+    for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key), undefined, key)
+  })
+
   test("the Service Provider Activities (#474) are opened by both sides' managers and decided by the office: the Operations Manager and the provider's manager create, the foreman reads", () => {
     const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "service-providers.activities")?.actions
     assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])
     for (const key of ["operations-manager", "service-provider-manager"]) assert.deepEqual(actionsOn(key), ["view", "edit", "create"], key)
     for (const key of ["service-provider-foreman", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
+  })
+
+  test("what a provider is paid is read by both of its system roles and set by the office alone: the provider's manager and foreman view the provider prices and the settlements, never more, and the driver reads neither", () => {
+    const actionsOn = (key: string, moduleKey: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
+    for (const moduleKey of ["commercial.service-provider-prices", "commercial.settlements"]) {
+      for (const key of ["service-provider-manager", "service-provider-foreman"]) assert.deepEqual(actionsOn(key, moduleKey), ["view"], `${key} on ${moduleKey}`)
+      for (const key of ["driver", "integration-writer"]) assert.equal(actionsOn(key, moduleKey), undefined, `${key} on ${moduleKey}`)
+    }
+    const foreman = SYSTEM_ROLES.find((role) => role.key === "service-provider-foreman")
+    assert.deepEqual(
+      foreman?.grants.filter((grant) => grant.moduleKey.startsWith("commercial.")).map((grant) => grant.moduleKey),
+      ["commercial.service-provider-prices", "commercial.settlements"],
+      "and no other module of the Price Engine: no customer price, event, run or invoice",
+    )
   })
 
   test("every office role that may move a route may make one: edit on route-studio.routes comes with create, the ad-hoc route being a dispatcher's daily job (#111); the provider's manager crews the routes it runs and makes none (#291 slice 23b)", () => {
@@ -133,26 +155,34 @@ describe("the seeded system roles", () => {
     )
   })
 
-  test("the Site attendant (M4 of #293) checks visitors in, reads the ledger and the register, and works the scale house's window (M16a), and nothing else", () => {
+  test("the Site attendant works the scale house's window (M16a of #293), and nothing else", () => {
     const attendant = SYSTEM_ROLES.find((role) => role.key === "site-attendant")
     assert.ok(attendant)
     assert.deepEqual(
       attendant.grants.map((grant) => ({ moduleKey: grant.moduleKey, actions: [...grant.actions] })),
-      [
-        { moduleKey: "customers.site-access", actions: ["view"] },
-        { moduleKey: "operate.scale-house", actions: ["view", "edit", "create"] },
-        { moduleKey: "operate.site-visits", actions: ["view", "create"] },
-      ],
+      [{ moduleKey: "operate.scale-house", actions: ["view", "edit", "create"] }],
     )
   })
 
-  test("the recycling centres' visits and register (M4 of #293) go to the office's roles and never to a Service Provider's", () => {
+  test("the scale house's window (M16a of #293) goes to the office's roles and never to a Service Provider's", () => {
     const actionsOn = (key: string, moduleKey: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
-    for (const moduleKey of ["operate.site-visits", "customers.site-access", "operate.scale-house"]) {
-      for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key, moduleKey), undefined, `${key} on ${moduleKey}`)
-      assert.deepEqual(actionsOn("company-administrator", moduleKey), ["view", "edit", "create", "delete"])
-    }
-    assert.deepEqual(actionsOn("customer-service", "customers.site-access"), ["view", "edit", "create"])
-    assert.deepEqual(actionsOn("dispatcher", "operate.site-visits"), ["view", "edit", "create"])
+    for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key, "operate.scale-house"), undefined, key)
+    assert.deepEqual(actionsOn("company-administrator", "operate.scale-house"), ["view", "edit", "create", "delete"])
+  })
+})
+
+describe("the roles a provider's team door gives", () => {
+  test("a provider's scope, or the seeded Driver alone", () => {
+    const driver = SYSTEM_ROLES.find((role) => role.key === TEAM_DRIVER_ROLE_KEY)
+    assert.ok(driver !== undefined, "the Driver is seeded")
+    // Its charter reaches the driver door alone: the reason it may be given beyond the giver's own grants.
+    assert.deepEqual(driver.grants.map((grant) => grant.moduleKey), ["operate.driver-app"])
+    assert.equal(teamMayHold({ key: TEAM_DRIVER_ROLE_KEY, system: true, scope: driver.scope }), true)
+    assert.equal(teamMayHold({ key: null, system: false, scope: PROVIDER_ROLE_SCOPE }), true)
+    // A custom role sharing the Driver's scope, or a key without the system flag, is not the Driver.
+    assert.equal(teamMayHold({ key: null, system: false, scope: driver.scope }), false)
+    assert.equal(isTeamDriverRole({ key: TEAM_DRIVER_ROLE_KEY, system: false }), false)
+    assert.equal(teamMayHold({ key: "dispatcher", system: true, scope: "Assigned projects" }), false)
+    assert.equal(teamMayHold({ key: "company-administrator", system: true, scope: "Company" }), false)
   })
 })

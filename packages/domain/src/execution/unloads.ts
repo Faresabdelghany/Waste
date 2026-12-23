@@ -22,13 +22,13 @@ export type Weights = { netKg: number; grossKg?: number | null; tareKg?: number 
 export const weightsPaired = (weights: Weights): boolean => (weights.grossKg == null) === (weights.tareKg == null)
 
 /** What a weighing giving one of gross and tare without the other is told, at the tare. */
-export const BOTH_GROSS_AND_TARE = "Give grossKg and tareKg together or neither"
+export const BOTH_GROSS_AND_TARE = "Give the gross and the tare together, or neither"
 
 /** Where both are given, net is gross less tare; a half-given pair is judged by `weightsPaired` and not here. */
 export const weightsAddUp = (weights: Weights): boolean => weights.grossKg == null || weights.tareKg == null || weights.netKg === weights.grossKg - weights.tareKg
 
 /** What a weighing whose net is not gross less tare is told, at the net. */
-export const NET_IS_GROSS_LESS_TARE = "netKg is grossKg less tareKg where both are given"
+export const NET_IS_GROSS_LESS_TARE = "The net is the gross less the tare"
 
 /** What a refusal for another reason is told without the station's words. */
 export const SAY_WHY_REFUSED = "Say why the station refused the load"

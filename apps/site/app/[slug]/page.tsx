@@ -1,9 +1,8 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { Pill } from "@/components/pill"
-import { ScreenShot } from "@/components/screen-shot"
+import { PillLink } from "@/components/pill-link"
+import { Specimen } from "@/components/specimens"
 import { featureBySlug, features } from "@/lib/features"
-import { sampleCompany } from "@/lib/screens"
 
 export const dynamicParams = false
 
@@ -15,6 +14,8 @@ interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+const grounds = ["forest", "clay", "stone"]
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const feature = featureBySlug((await params).slug)
   if (!feature) return {}
@@ -24,7 +25,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function FeaturePage({ params }: PageProps) {
   const feature = featureBySlug((await params).slug)
   if (!feature) notFound()
-  const next = features[(features.indexOf(feature) + 1) % features.length]
+  const index = features.indexOf(feature)
+  const next = features[(index + 1) % features.length]
 
   return (
     <article>
@@ -35,21 +37,14 @@ export default async function FeaturePage({ params }: PageProps) {
         </div>
         <div>
           <p>{feature.lede}</p>
-          <Pill href="/contact" tone="ink">
-            Book a walkthrough
-          </Pill>
+          <PillLink href="/contact">Book a walkthrough</PillLink>
         </div>
       </header>
 
       <div className="wrap">
-        <div className={`ground ground--wide ground--${feature.ground}`}>
-          <div className={feature.screens.length > 1 ? "shots" : "shots shots--one"}>
-            {feature.screens.map((screen, index) => (
-              <ScreenShot key={screen.src} screen={screen} priority={index === 0} />
-            ))}
-          </div>
+        <div className={`ground ground--wide ground--${grounds[index % grounds.length]}`}>
+          <Specimen name={feature.slug} />
         </div>
-        <p className="note">Captured from Waste, signed in to {sampleCompany}, the sample company every walkthrough uses.</p>
       </div>
 
       <section className="wrap section" aria-label="What it does">
@@ -84,9 +79,9 @@ export default async function FeaturePage({ params }: PageProps) {
         <p className="kicker">Next</p>
         <h2>{next.nav}</h2>
         <p>{next.summary}</p>
-        <Pill href={`/${next.slug}`} tone="glass">
+        <PillLink href={`/${next.slug}`} tone="glass">
           Keep reading
-        </Pill>
+        </PillLink>
       </section>
     </article>
   )
