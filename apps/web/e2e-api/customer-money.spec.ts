@@ -80,7 +80,7 @@ function dayOfItsOwn(): string {
 }
 
 /** A fact of a record's details, the row its label heads (`StatRow`). */
-const factOf = (details: Locator, label: string) => details.getByText(label, { exact: true }).locator("xpath=../..")
+const factOf = (details: Locator, label: string) => details.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("xpath=..")
 
 async function openModule(page: Page, moduleId: string, listPath: RegExp) {
   const loaded = answerOf(page, "GET", listPath)
@@ -298,7 +298,7 @@ test("Billing Runs: a run previewed, then run over a day of its own; its invoice
   await expect(runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} · `))).toBeVisible()
   await runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} · `)).click()
   await page.waitForURL(/module=invoices/)
-  const invoiceDetails = page.getByTestId("invoice-commands")
+  const invoiceDetails = page.getByRole("dialog").filter({ has: page.getByTestId("invoice-commands") })
   await expect(invoiceDetails.getByTestId("invoice-lines").getByText(line.description)).toBeVisible()
 
   await invoiceDetails.getByRole("button", { name: "New credit note" }).click()

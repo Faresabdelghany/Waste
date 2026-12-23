@@ -17,9 +17,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandOffered } from "@/components/platform/provider-account"
 import { useModuleReady, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { PanelRows } from "@/components/platform/record-panel"
 import { SET_STOCK_MINIMUMS, setStockMinimums, stockLine, warehouseStock, type MinimumDraft } from "@/lib/api/records/stock"
 import { WAREHOUSES_MODULE } from "@/lib/data/containers"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
@@ -57,16 +57,17 @@ export function WarehouseStockSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="warehouse-stock">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Stock</h3>
-        {offered && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || !master.ready || stock.rows === null || busy} onClick={edit}>
-            Edit minimums
-          </Button>
-        )}
-      </div>
-      <ReadRows
+    <>
+      <PanelRows
+        title="Stock"
+        sectionTestId="warehouse-stock"
+        actions={
+          offered && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || !master.ready || stock.rows === null || busy} onClick={edit}>
+              Edit minimums
+            </Button>
+          )
+        }
         read={stock}
         label="Reading the warehouse's stock…"
         empty="No containers stand here, and no minimum is set."
@@ -116,6 +117,6 @@ export function WarehouseStockSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }

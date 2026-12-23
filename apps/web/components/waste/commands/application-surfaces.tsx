@@ -14,8 +14,8 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useProjectTimezone, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import { applicationDecisions } from "@/lib/api/records/applications"
 import { shownOn } from "@/lib/format/clock"
 import { APPLICATION_SERVER_ID_KEY, applicationCommandsOffered, APPLICATIONS_MODULE, DECIDE_FORM, decisionLetterHref, letterOffered, outcomeLabel, periodText, type ApplicationOffer } from "@/lib/data/applications"
@@ -47,27 +47,25 @@ export function ApplicationCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-4" data-testid="application-commands">
-      <h3 className="text-sm font-semibold">Application</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("applications", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        {applicationCommandsOffered(record).map((offer) => (
-          <Button key={offer.command} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (offer.command === "decide" ? setDeciding(true) : send(offer))}>
-            {offer.label}
-          </Button>
-        ))}
-        {letterOffered(record) && typeof applicationId === "string" && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link href={decisionLetterHref(applicationId)} target="_blank" rel="noopener">
-              Decision letter
-            </Link>
-          </Button>
-        )}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Decisions</h4>
-        <ReadRows read={decisions} label="Reading the decisions…" empty="Not decided yet." testId="application-decisions" line={(decision) => decisionLine(decision, timezone)} />
-      </div>
+    <>
+      <PanelCommands title="Application" testId="application-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("applications", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {applicationCommandsOffered(record).map((offer) => (
+            <Button key={offer.command} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (offer.command === "decide" ? setDeciding(true) : send(offer))}>
+              {offer.label}
+            </Button>
+          ))}
+          {letterOffered(record) && typeof applicationId === "string" && (
+            <Button variant="ghost" size="sm" asChild>
+              <Link href={decisionLetterHref(applicationId)} target="_blank" rel="noopener">
+                Decision letter
+              </Link>
+            </Button>
+          )}
+        </div>
+      </PanelCommands>
+      <PanelRows title="Decisions" read={decisions} label="Reading the decisions…" empty="Not decided yet." testId="application-decisions" line={(decision) => decisionLine(decision, timezone)} />
       {deciding && (
         <BusinessRecordFormDialog
           schema={DECIDE_FORM}
@@ -78,6 +76,6 @@ export function ApplicationCommandsSurface({ record }: RowSurfaceProps) {
           submitting={busy}
         />
       )}
-    </section>
+    </>
   )
 }

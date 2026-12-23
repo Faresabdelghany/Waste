@@ -21,6 +21,7 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useModuleReady, useRelationPickers, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelList } from "@/components/platform/record-panel"
 import { cancelPause, changeService, moveContainers, pauseSubscription, resumePause, subscriptionPauses, terminateAgreement } from "@/lib/api/records/agreements"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { dayIn } from "@/lib/format/clock"
@@ -111,8 +112,7 @@ function TerminateSurface({ record }: RowSurfaceProps) {
     })
   }
   return (
-    <section className="space-y-3" data-testid="agreement-lifecycle">
-      <h3 className="text-sm font-semibold">Agreement lifecycle</h3>
+    <PanelCommands title="Agreement lifecycle" testId="agreement-lifecycle">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("agreements", "their commands follow")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("terminate")}>
@@ -124,7 +124,7 @@ function TerminateSurface({ record }: RowSurfaceProps) {
       </div>
       {open === "terminate" && <BusinessRecordFormDialog schema={TERMINATE_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={terminate} relationOptions={options} submitting={busy} />}
       {open === "move" && <MoveContainersDialog record={record} sources={agreementSources(record, subscriptions.records)} busy={busy} setBusy={setBusy} reread={reread} onClose={() => setOpen(null)} />}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -165,28 +165,28 @@ function SubscriptionLifecycleSurface({ record }: RowSurfaceProps) {
   const cancel = (pauseId: string) => send(cancelPause(sendAction, record.id, pauseId), () => toast.success("Pause cancelled", { description: "Its days are planned again." }))
 
   return (
-    <section className="space-y-4" data-testid="subscription-lifecycle">
-      <h3 className="text-sm font-semibold">Subscription lifecycle</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("subscriptions", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("change")}>
-          Change service
-        </Button>
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("pause")}>
-          Pause
-        </Button>
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("move")}>
-          Move containers
-        </Button>
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Pauses</h4>
+    <>
+      <PanelCommands title="Subscription lifecycle" testId="subscription-lifecycle">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("subscriptions", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("change")}>
+            Change service
+          </Button>
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("pause")}>
+            Pause
+          </Button>
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("move")}>
+            Move containers
+          </Button>
+        </div>
+      </PanelCommands>
+      <PanelList title="Pauses" empty={pauses.problem === null && pauses.rows?.length === 0 ? "No pause." : null}>
         <PauseList read={pauses} today={today} disabled={busy} onResume={resume} onCancel={cancel} />
-      </div>
+      </PanelList>
       {open === "change" && <BusinessRecordFormDialog schema={changeForm} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={change} relationOptions={options} submitting={busy} />}
       {open === "move" && <MoveContainersDialog record={record} sources={[subscriptionSource(record)].flatMap((source) => source ?? [])} busy={busy} setBusy={setBusy} reread={reread} onClose={() => setOpen(null)} />}
       {open === "pause" && <BusinessRecordFormDialog schema={PAUSE_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={pause} relationOptions={options} submitting={busy} />}
-    </section>
+    </>
   )
 }
 
@@ -194,7 +194,6 @@ function SubscriptionLifecycleSurface({ record }: RowSurfaceProps) {
 function PauseList({ read, today, disabled, onResume, onCancel }: { read: { rows: SubscriptionPause[] | null; problem: string | null }; today: string; disabled: boolean; onResume: (id: string) => void; onCancel: (id: string) => void }) {
   if (read.problem !== null) return <p className="text-sm text-muted-foreground">The pauses could not be read: {read.problem}</p>
   if (read.rows === null) return <p className="text-sm text-muted-foreground">Reading the pauses…</p>
-  if (read.rows.length === 0) return <p className="text-sm text-muted-foreground">No pause.</p>
   return (
     <ul className="divide-y divide-border/60 border-y border-border/60" data-testid="subscription-pauses">
       {read.rows.map((pause) => {

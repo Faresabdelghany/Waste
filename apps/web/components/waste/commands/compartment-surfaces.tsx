@@ -23,6 +23,7 @@ import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { VehicleUnavailabilitySurface } from "@/components/waste/commands/availability-surfaces"
 import { VehicleMaintenanceSurface } from "@/components/waste/commands/maintenance-surfaces"
 import { useCommandRunner, useModuleReady } from "@/components/platform/use-command-support"
+import { PanelList } from "@/components/platform/record-panel"
 import { compartmentDraftsOf, compartmentFractionNamesOf, SET_COMPARTMENTS, type CompartmentDraft } from "@/lib/api/records/fleet"
 import { VEHICLES_MODULE } from "@/lib/data/allocations"
 import { isTrailerRecord } from "@/lib/modules/fleet"
@@ -66,20 +67,23 @@ export function VehicleCompartmentsSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="vehicle-compartments">
-      <h3 className="text-sm font-semibold">Compartments</h3>
-      {stored.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{isTrailerRecord(record) ? "No compartment: the trailer carries nothing of its own." : "No compartment recorded: the vehicle is taken to carry any fraction."}</p>
-      ) : (
+    <>
+      <PanelList
+        title="Compartments"
+        testId="vehicle-compartments"
+        actions={
+          <Button variant="outline" size="sm" disabled={!moduleReady || !master.ready || busy} onClick={() => setDrafts(stored.length === 0 ? [blank()] : stored)}>
+            Edit compartments
+          </Button>
+        }
+        empty={stored.length > 0 ? null : isTrailerRecord(record) ? "No compartment: the trailer carries nothing of its own." : "No compartment recorded: the vehicle is taken to carry any fraction."}
+      >
         <ul className="space-y-1 text-sm" data-testid="vehicle-compartments-list">
           {stored.map((draft, index) => (
             <li key={index}>{compartmentLine(draft, index, fractionName)}</li>
           ))}
         </ul>
-      )}
-      <Button variant="outline" size="sm" disabled={!moduleReady || !master.ready || busy} onClick={() => setDrafts(stored.length === 0 ? [blank()] : stored)}>
-        Edit compartments
-      </Button>
+      </PanelList>
       {drafts !== null && (
         <Dialog open onOpenChange={(open) => !open && setDrafts(null)}>
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
@@ -134,7 +138,7 @@ export function VehicleCompartmentsSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }
 

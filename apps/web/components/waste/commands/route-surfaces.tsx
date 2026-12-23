@@ -70,11 +70,12 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
-import { ReadRows } from "@/components/waste/commands/read-rows"
+import { ReadRows } from "@/components/platform/read-rows"
 import { useCommandRunner, useModuleReady, useOpenRecord, useProjectServerIdOf, useRecordsByServerId, useRelationPickers, useRowHistory, useServerNames, type RelationPickers } from "@/components/platform/use-command-support"
 import { useCommandOffered, useIsProviderAccount } from "@/components/platform/provider-account"
 import { ProofObject } from "@/components/platform/proof-object"
 import { useProofObjectLinks } from "@/components/platform/use-proof-object-links"
+import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { PLAN_POLL_MS } from "@/lib/map-planning/plan-readings"
@@ -1386,48 +1387,47 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-4" data-testid="pickup-commands">
-      <h3 className="text-sm font-semibold">Stop commands</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("stops", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        {offered(REMOVE_PICKUP) && taken.remove && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("remove")}>
-            Remove stop
-          </Button>
-        )}
-        {offered(CORRECT_PICKUP) && taken.correct && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("correct")}>
-            Correct outcome
-          </Button>
-        )}
-        {routeId !== undefined && (
-          <Button variant="ghost" size="sm" className="gap-1" onClick={() => openRoute(routeId)}>
-            Open route
-            <ArrowSquareOut className="h-3.5 w-3.5" />
-          </Button>
-        )}
-      </div>
-      {(offered(REMOVE_PICKUP) || offered(CORRECT_PICKUP)) && taken.heldBack !== undefined && (
-        <p className="text-sm text-muted-foreground" data-testid="pickup-held-back">
-          {taken.heldBack}.
-        </p>
-      )}
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Proofs of service</h4>
-        <ReadRows
-          read={proofs}
-          label="Reading the stop's proofs…"
-          empty="No proof yet."
-          testId="pickup-proofs"
-          line={(proof) => (
-            <>
-              <span>{proofLine(proof, timezone)}</span>
-              <ProofObject proof={proof} links={objects} />
-            </>
+    <>
+      <PanelCommands title="Stop commands" testId="pickup-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("stops", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {offered(REMOVE_PICKUP) && taken.remove && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("remove")}>
+              Remove stop
+            </Button>
           )}
-        />
-        {objects.problem !== null && proofs.rows?.some((proof) => proof.objectKey !== null) && <p className="text-xs text-muted-foreground">{objects.problem}</p>}
-      </div>
+          {offered(CORRECT_PICKUP) && taken.correct && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen("correct")}>
+              Correct outcome
+            </Button>
+          )}
+          {routeId !== undefined && (
+            <Button variant="ghost" size="sm" className="gap-1" onClick={() => openRoute(routeId)}>
+              Open route
+              <ArrowSquareOut className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+        {(offered(REMOVE_PICKUP) || offered(CORRECT_PICKUP)) && taken.heldBack !== undefined && (
+          <p className="text-sm text-muted-foreground" data-testid="pickup-held-back">
+            {taken.heldBack}.
+          </p>
+        )}
+      </PanelCommands>
+      <PanelRows
+        title="Proofs of service"
+        read={proofs}
+        label="Reading the stop's proofs…"
+        empty="No proof yet."
+        testId="pickup-proofs"
+        line={(proof) => (
+          <>
+            <span>{proofLine(proof, timezone)}</span>
+            <ProofObject proof={proof} links={objects} />
+          </>
+        )}
+      />
+      {objects.problem !== null && proofs.rows?.some((proof) => proof.objectKey !== null) && <p className="text-xs text-muted-foreground">{objects.problem}</p>}
       {open !== null && (open === "remove" ? taken.remove : taken.correct) && (
         <BusinessRecordFormDialog
           schema={PICKUP_COMMAND_FORMS[open]}
@@ -1439,7 +1439,7 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
           initialValueOverrides={open === "correct" && typeof record.submittedValues?.contaminantCodeId === "string" ? { contaminantCodeId: record.submittedValues.contaminantCodeId } : undefined}
         />
       )}
-    </section>
+    </>
   )
 }
 

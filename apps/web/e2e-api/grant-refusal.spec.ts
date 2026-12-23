@@ -59,7 +59,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     await page.getByRole("button", { name: `Open ${name}` }).click()
     const sheet = page.getByRole("dialog")
     await expect(sheet.getByRole("heading", { name })).toBeVisible()
-    await sheet.getByRole("button", { name: "Inactive" }).click()
+    await sheet.getByRole("button", { name: /^Deactivate / }).click()
     const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Inactive" }) })
     await expect(governed.getByRole("button", { name: "Confirm inactive" })).toBeEnabled()
 
@@ -81,7 +81,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     await expect(governed.getByRole("button", { name: "Confirm inactive" })).toBeEnabled()
     await governed.getByRole("button", { name: "Cancel" }).click()
     await expect(governed).toBeHidden()
-    await expect(sheet.getByRole("button", { name: "Inactive" })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: /^Deactivate / })).toBeVisible()
 
     await expect(page).toHaveURL(/\/customers/)
     const token = await accessTokenOf(context)
@@ -105,7 +105,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(name)
     await page.getByRole("button", { name: `Open ${name}` }).click()
     await expect(sheet.getByRole("heading", { name })).toBeVisible()
-    await expect(sheet.getByRole("button", { name: "Inactive" })).toHaveCount(0)
+    await expect(sheet.getByRole("button", { name: /^Deactivate / })).toHaveCount(0)
   } finally {
     await context.close()
     // Back to the tester's own shape, which the other specs stand on.

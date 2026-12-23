@@ -24,6 +24,7 @@ import { MovePropertySection } from "@/components/waste/commands/move-surface"
 import { PropertyZonesSection } from "@/components/waste/commands/property-zones-section"
 import { TanksSection } from "@/components/waste/commands/tank-section"
 import { useModuleReady, useRelationPickers } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { ModuleLocation } from "@/lib/data/business-modules"
 import { waitingSentence } from "@/lib/api/read-state"
@@ -116,7 +117,7 @@ function EditSurface({ record, module, schema, noun }: RowSurfaceProps & { modul
   }
 
   return (
-    <section className="space-y-3" data-testid="place-commands">
+    <PanelCommands title="Details" testId="place-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("rows", "the edit follows")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={!moduleReady || busy || !pickers.readyFor(schema)} onClick={() => setOpened(formValuesOf(schema, record))}>
@@ -126,7 +127,7 @@ function EditSurface({ record, module, schema, noun }: RowSurfaceProps & { modul
       {opened !== null && (
         <BusinessRecordFormDialog schema={schema} open onOpenChange={(isOpen) => !isOpen && setOpened(null)} onSubmit={save} relationOptions={options} initialValueOverrides={opened} />
       )}
-    </section>
+    </PanelCommands>
   )
 }
 

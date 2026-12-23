@@ -8,6 +8,7 @@ import { zonesReadable, zonesSentence } from "@/lib/data/property-zones"
 import { propertyZones } from "@/lib/api/property-details"
 import { readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelList } from "@/components/platform/record-panel"
 
 export function PropertyZonesSection({ record, module }: { record: BusinessRecord; module: ModuleLocation }) {
   const grants = useGrants()
@@ -16,13 +17,13 @@ export function PropertyZonesSection({ record, module }: { record: BusinessRecor
   const zones = useRowHistory(module.workspaceId, module.moduleId, record, readable ? `read|${point}` : "not-granted", readable ? propertyZones : NO_ZONES)
   const read = zones.rows?.[0] ?? null
 
+  const none = readable && zones.problem === null && read !== null && read.items.length === 0
+  const sentence = readSentence({ viewed: readable, problem: zones.problem, answered: read !== null }, "notification zones") ?? (read === null ? null : zonesSentence(read, point !== ""))
+
   return (
-    <section className="space-y-2" data-testid="property-zones" aria-label="Notification zones">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notification zones</h3>
-      <p className="text-sm text-muted-foreground">
-        {readSentence({ viewed: readable, problem: zones.problem, answered: read !== null }, "notification zones") ?? (read === null ? null : zonesSentence(read, point !== ""))}
-      </p>
-    </section>
+    <PanelList title="Notification zones" testId="property-zones" empty={none ? sentence : null}>
+      <p className="text-sm text-muted-foreground">{sentence}</p>
+    </PanelList>
   )
 }
 

@@ -31,8 +31,8 @@ import { useBusinessRecordStore, useModuleRecords, useServerModuleState } from "
 import { useCommercialPickers, useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import type { ApiClient } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { bankFileSummary, bankOutcomeText, customerStatement, importBankLines, paymentDetail, wireLinesOf } from "@/lib/api/records/payments"
@@ -263,38 +263,37 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
     run("reverse", { allocationId: allocation.id }, () => toast.success("Match undone", { description: `${invoiceName(allocation.invoiceId)} owes ${money(allocation.amountMinor)} again.` }))
 
   return (
-    <section className="space-y-3" data-testid="payment-commands">
-      <h3 className="text-sm font-semibold">Payment</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("payments", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={!moduleReady || busy || !remains || !pickers.readyFor(allocateForm(record))} onClick={() => setMatching(true)}>
-          Match to invoice
-        </Button>
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Allocations</h4>
-        <ReadRows
-          read={{ rows: detail === undefined ? null : detail.allocations, problem: read.problem }}
-          label="Reading the payment…"
-          empty="Matched to no invoice yet."
-          testId="payment-allocations"
-          line={(allocation) => (
-            <span className="flex flex-wrap items-center gap-2">
-              <span>
-                {invoiceName(allocation.invoiceId)} · {money(allocation.amountMinor)}
-                {allocation.reversesAllocationId !== null ? " · undoes a match" : live.has(allocation.id) ? "" : " · undone"}
-              </span>
-              {live.has(allocation.id) && (
-                <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(allocation)}>
-                  Undo match
-                </Button>
-              )}
+    <>
+      <PanelCommands title="Payment" testId="payment-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("payments", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={!moduleReady || busy || !remains || !pickers.readyFor(allocateForm(record))} onClick={() => setMatching(true)}>
+            Match to invoice
+          </Button>
+        </div>
+      </PanelCommands>
+      <PanelRows
+        title="Allocations"
+        read={{ rows: detail === undefined ? null : detail.allocations, problem: read.problem }}
+        label="Reading the payment…"
+        empty="Matched to no invoice yet."
+        testId="payment-allocations"
+        line={(allocation) => (
+          <span className="flex flex-wrap items-center gap-2">
+            <span>
+              {invoiceName(allocation.invoiceId)} · {money(allocation.amountMinor)}
+              {allocation.reversesAllocationId !== null ? " · undoes a match" : live.has(allocation.id) ? "" : " · undone"}
             </span>
-          )}
-        />
-      </div>
+            {live.has(allocation.id) && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(allocation)}>
+                Undo match
+              </Button>
+            )}
+          </span>
+        )}
+      />
       {matching && <BusinessRecordFormDialog schema={allocateForm(record)} open onOpenChange={(isOpen) => !isOpen && setMatching(false)} onSubmit={match} relationOptions={(field, values) => matchable(pickers.options(field, values, record.projectIds?.[0], {}))} />}
-    </section>
+    </>
   )
 }
 
@@ -324,8 +323,7 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
 
   const money = (minor: number) => formatMinor(minor, statement?.currency ?? "DKK")
   return (
-    <section className="space-y-3" data-testid="customer-statement">
-      <h3 className="text-sm font-semibold">Balance</h3>
+    <PanelCommands title="Balance" testId="customer-statement">
       <Button variant="outline" size="sm" disabled={client === null || serverId === undefined || busy} onClick={() => setAsking(true)}>
         Statement
       </Button>
@@ -383,6 +381,6 @@ export function CustomerStatementSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </PanelCommands>
   )
 }

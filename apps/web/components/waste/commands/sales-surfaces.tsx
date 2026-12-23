@@ -30,7 +30,7 @@ import { useGrants } from "@/components/platform/use-grants"
 import { useReport } from "@/components/platform/use-report"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { ExplainPrice } from "@/components/waste/commands/pricing-surfaces"
-import { ReadRows } from "@/components/waste/commands/read-rows"
+import { PanelCommands, PanelList, PanelRows } from "@/components/platform/record-panel"
 import { waitingSentence } from "@/lib/api/read-state"
 import { activeTemplates } from "@/lib/api/records/messages"
 import { acceptQuotation, DECLINE_QUOTATION, leadActivities, LOSE_LEAD, recordLeadActivity, SEND_QUOTATION, SET_LINES, WITHDRAW_QUOTATION } from "@/lib/api/records/sales"
@@ -240,45 +240,37 @@ function LeadSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="lead-commands">
-      <h3 className="text-sm font-semibold">Lead</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("leads", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        {offers.map((offer) => (
-          <Button key={offer.command} variant="outline" size="sm" disabled={disabled} onClick={() => (offer.asks ? setOpen("lose") : run(offer.command, undefined, () => toast.success(offer.done, { description: record.name })))}>
-            {offer.label}
-          </Button>
-        ))}
-        {edits && leadEditable(record) && (
-          <Button variant="ghost" size="sm" disabled={disabled || !pickers.readyFor(LEAD_EDIT_FORM)} onClick={() => setOpen("edit")}>
-            Edit
-          </Button>
-        )}
-        {edits && (
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("activity")}>
-            Record activity
-          </Button>
-        )}
-        {creates && leadQuotable(record) && <NewQuotation label="New quotation" lead={record} />}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Activities</h4>
-        <ReadRows read={activities} label="Reading the activities…" empty="Nothing recorded yet." testId="lead-activities" line={(activity) => activityLine(activity, timezone)} />
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Quotations</h4>
-        {quotations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No quotation yet.</p>
-        ) : (
-          <ol className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="lead-quotations">
-            {quotations.map((row) => (
-              <li key={row.id} className="py-2">
-                {row.name} · {row.context} · {row.value}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+    <>
+      <PanelCommands title="Lead" testId="lead-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("leads", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {offers.map((offer) => (
+            <Button key={offer.command} variant="outline" size="sm" disabled={disabled} onClick={() => (offer.asks ? setOpen("lose") : run(offer.command, undefined, () => toast.success(offer.done, { description: record.name })))}>
+              {offer.label}
+            </Button>
+          ))}
+          {edits && leadEditable(record) && (
+            <Button variant="ghost" size="sm" disabled={disabled || !pickers.readyFor(LEAD_EDIT_FORM)} onClick={() => setOpen("edit")}>
+              Edit
+            </Button>
+          )}
+          {edits && (
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("activity")}>
+              Record activity
+            </Button>
+          )}
+          {creates && leadQuotable(record) && <NewQuotation label="New quotation" lead={record} />}
+        </div>
+      </PanelCommands>
+      <PanelRows title="Activities" read={activities} label="Reading the activities…" empty="Nothing recorded yet." testId="lead-activities" line={(activity) => activityLine(activity, timezone)} />
+      <PanelRows
+        title="Quotations"
+        read={{ rows: quotations, problem: null }}
+        label="Reading the quotations…"
+        empty="No quotation yet."
+        testId="lead-quotations"
+        line={(row) => `${row.name} · ${row.context} · ${row.value}`}
+      />
       {open === "lose" && (
         <BusinessRecordFormDialog
           schema={LOSE_FORM}
@@ -307,7 +299,7 @@ function LeadSurface({ record }: RowSurfaceProps) {
         />
       )}
       {open === "activity" && <BusinessRecordFormDialog schema={ACTIVITY_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={recordActivity} relationOptions={() => []} submitting={acting} />}
-    </section>
+    </>
   )
 }
 
@@ -381,31 +373,29 @@ function QuotationSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-4" data-testid="quotation-commands">
-      <h3 className="text-sm font-semibold">Quotation</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("quotations", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        {offers.map((offer) => (
-          <Button key={offer.command} variant={offer.command === "accept" || offer.command === "send" ? "default" : "outline"} size="sm" disabled={disabled} onClick={() => setOpen(offer.command)}>
-            {offer.label}
-          </Button>
-        ))}
-        {edits && draft && (
-          <>
-            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("edit")}>
-              Edit
+    <>
+      <PanelCommands title="Quotation" testId="quotation-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("quotations", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {offers.map((offer) => (
+            <Button key={offer.command} variant={offer.command === "accept" || offer.command === "send" ? "default" : "outline"} size="sm" disabled={disabled} onClick={() => setOpen(offer.command)}>
+              {offer.label}
             </Button>
-            <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("lines")}>
-              Edit lines
-            </Button>
-          </>
-        )}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Lines</h4>
-        {lines.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{draft ? "No lines yet: add the products and the places they are delivered at." : "No lines."}</p>
-        ) : (
+          ))}
+          {edits && draft && (
+            <>
+              <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("edit")}>
+                Edit
+              </Button>
+              <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen("lines")}>
+                Edit lines
+              </Button>
+            </>
+          )}
+        </div>
+      </PanelCommands>
+      <PanelList title="Lines" empty={lines.length > 0 ? null : draft ? "No lines yet: add the products and the places they are delivered at." : "No lines."}>
+        {lines.length > 0 && (
           <ol className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="quotation-lines">
             {lines.map((line) => (
               <li key={line.position} className="space-y-1 py-2" data-blocked={line.blockReason !== null}>
@@ -429,7 +419,7 @@ function QuotationSurface({ record }: RowSurfaceProps) {
             Net {formatMinor(totals.netMinor, currency)} · VAT {formatMinor(totals.vatMinor, currency)} · <span className="font-medium">Gross {formatMinor(totals.grossMinor, currency)}</span>
           </p>
         )}
-      </div>
+      </PanelList>
       {open === "edit" && (
         <BusinessRecordFormDialog
           schema={quotationEditForm(listsOf(projectId))}
@@ -468,7 +458,7 @@ function QuotationSurface({ record }: RowSurfaceProps) {
       {open === "withdraw" && (
         <BusinessRecordFormDialog schema={WITHDRAW_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(WITHDRAW_QUOTATION, values, done("Quotation withdrawn"))} relationOptions={() => []} submitting={busy} />
       )}
-    </section>
+    </>
   )
 }
 

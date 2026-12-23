@@ -14,6 +14,7 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { APPROVE_PROPOSAL, approveChangesTheProduct, DISMISS_PROPOSAL, proposalCommandsOffered, runRightSizing } from "@/lib/api/records/right-sizing"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
@@ -73,10 +74,8 @@ export function RightSizingSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-3" data-testid="right-sizing-commands">
-      <h3 className="text-sm font-semibold">Right-sizing</h3>
+    <PanelCommands title="Right-sizing" testId="right-sizing-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("proposals", "their commands follow")}</p>}
-      {offered.length === 0 && moduleReady && <p className="text-sm text-muted-foreground">{record.description}</p>}
       {offered.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => (sized ? setOpen("approve") : send(APPROVE_PROPOSAL, {}, "Proposal approved"))}>
@@ -99,6 +98,6 @@ export function RightSizingSurface({ record }: RowSurfaceProps) {
       {open === "dismiss" && (
         <BusinessRecordFormDialog schema={DISMISS_FORM} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => send(DISMISS_PROPOSAL, values, "Proposal dismissed")} relationOptions={(field) => field.options ?? []} />
       )}
-    </section>
+    </PanelCommands>
   )
 }

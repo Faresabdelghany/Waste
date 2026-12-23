@@ -17,8 +17,8 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommandRunner, useModuleReady, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
+import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import { shownOn } from "@/lib/format/clock"
 import { containerMovements } from "@/lib/api/records/containers"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
@@ -108,29 +108,27 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
   const editForm = containerEditForm(record)
 
   return (
-    <section className="space-y-4" data-testid="container-commands">
-      <h3 className="text-sm font-semibold">Container commands</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("containers", "their commands follow")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={!offered(editForm)} onClick={() => openEdit(record)}>
-          Edit
-        </Button>
-        {containerCommandsTaken(record.status).map((name) => (
-          <Button key={name} variant="outline" size="sm" disabled={!offered(CONTAINER_COMMAND_FORMS[name])} onClick={() => setOpen({ kind: "command", name })}>
-            {CONTAINER_COMMAND_FORMS[name].submitLabel}
+    <>
+      <PanelCommands title="Container commands" testId="container-commands">
+        {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("containers", "their commands follow")}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={!offered(editForm)} onClick={() => openEdit(record)}>
+            Edit
           </Button>
-        ))}
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Stock movements</h4>
-        <ReadRows read={ledger} label="Reading the ledger…" empty="No stock movement yet." testId="container-ledger" line={(movement) => movementLine(movement, warehouseName, timezone)} />
-      </div>
+          {containerCommandsTaken(record.status).map((name) => (
+            <Button key={name} variant="outline" size="sm" disabled={!offered(CONTAINER_COMMAND_FORMS[name])} onClick={() => setOpen({ kind: "command", name })}>
+              {CONTAINER_COMMAND_FORMS[name].submitLabel}
+            </Button>
+          ))}
+        </div>
+      </PanelCommands>
+      <PanelRows title="Stock movements" read={ledger} label="Reading the ledger…" empty="No stock movement yet." testId="container-ledger" line={(movement) => movementLine(movement, warehouseName, timezone)} />
       {open?.kind === "edit" && (
         <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={saveEdit} relationOptions={options} initialValueOverrides={open.values} />
       )}
       {open?.kind === "command" && (
         <BusinessRecordFormDialog schema={CONTAINER_COMMAND_FORMS[open.name]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(open.name, values)} relationOptions={open.name === "issue" ? issueOptions : options} />
       )}
-    </section>
+    </>
   )
 }

@@ -56,7 +56,7 @@ test("an application recorded, reviewed and decided in part, its letter printed,
   const name = `Application ${application.number} · Fee correction`
   const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name }) })
   const commands = sheet.getByTestId("application-commands")
-  await expect(commands.getByText("Not decided yet.")).toBeVisible()
+  await expect(sheet.getByText("Not decided yet.")).toBeVisible()
   const [reviewed] = await Promise.all([answerOf(page, "POST", `/applications/${application.id}/review`), commands.getByRole("button", { name: "Take into review" }).click()])
   expect(reviewed.status()).toBe(200)
 
@@ -72,7 +72,7 @@ test("an application recorded, reviewed and decided in part, its letter printed,
   expect(decided.status()).toBe(200)
   expect(decided.request().postDataJSON()).toEqual({ outcome: "partly-granted", conditions: "Half the fee is refunded.", validFrom: day(7), validTo: day(37), appealText: "Write to the municipality within four weeks." })
   const decision = ((await decided.json()) as Application).decision
-  await expect(commands.getByTestId("application-decisions").getByRole("listitem")).toHaveText([new RegExp(`Partly granted · ${day(7)} to ${day(36)}$`)])
+  await expect(sheet.getByTestId("application-decisions").getByRole("listitem")).toHaveText([new RegExp(`Partly granted · ${day(7)} to ${day(36)}$`)])
 
   const [letterPage] = await Promise.all([page.context().waitForEvent("page"), commands.getByRole("link", { name: "Decision letter" }).click()])
   const letter = letterPage.getByTestId("decision-letter")

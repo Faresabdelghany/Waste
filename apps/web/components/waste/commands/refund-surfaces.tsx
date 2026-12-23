@@ -21,8 +21,8 @@ import { useBusinessRecordStore } from "@/components/platform/business-record-st
 import { useGrants } from "@/components/platform/use-grants"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useRowHistory } from "@/components/platform/use-command-support"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
+import { PanelRows } from "@/components/platform/record-panel"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import {
   blankRefundDraft,
@@ -112,53 +112,49 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
   const said = (field: keyof RefundDraft) => (drawing?.refusal?.field === field ? <p className="text-xs text-destructive">{drawing.refusal.message}</p> : null)
 
   return (
-    <section className="space-y-3" data-testid="customer-refunds">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Refunds</h3>
-        <Button variant="ghost" size="sm" disabled={sources.rows === null && sources.problem === null} onClick={() => setVersion((count) => count + 1)}>
-          Refresh
-        </Button>
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Credit to refund</h4>
-        <ReadRows
-          read={sources}
-          label="Reading the credit…"
-          empty="No payment or credit note holds anything to refund."
-          testId="customer-refundable"
-          line={(source) => (
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              <span>{refundableLine(source)}</span>
-              {records && (
-                <Button variant="outline" size="sm" disabled={busy || client === null} onClick={() => setDrawing({ source, draft: blankRefundDraft(source, todayOf(source)), refusal: null })}>
-                  Refund
-                </Button>
-              )}
+    <>
+      <PanelRows
+        title="Credit to refund"
+        sectionTestId="customer-refunds"
+        actions={
+          <Button variant="ghost" size="sm" disabled={sources.rows === null && sources.problem === null} onClick={() => setVersion((count) => count + 1)}>
+            Refresh
+          </Button>
+        }
+        read={sources}
+        label="Reading the credit…"
+        empty="No payment or credit note holds anything to refund."
+        testId="customer-refundable"
+        line={(source) => (
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span>{refundableLine(source)}</span>
+            {records && (
+              <Button variant="outline" size="sm" disabled={busy || client === null} onClick={() => setDrawing({ source, draft: blankRefundDraft(source, todayOf(source)), refusal: null })}>
+                Refund
+              </Button>
+            )}
+          </span>
+        )}
+      />
+      <PanelRows
+        title="Paid back"
+        read={refunds}
+        label="Reading the refunds…"
+        empty="Nothing has been refunded to this customer."
+        testId="customer-refund-rows"
+        line={(refund) => (
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {refundLine(refund)} · {REFUND_STATUS_LABELS[refund.status]}
             </span>
-          )}
-        />
-      </div>
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium text-muted-foreground">Paid back</h4>
-        <ReadRows
-          read={refunds}
-          label="Reading the refunds…"
-          empty="Nothing has been refunded to this customer."
-          testId="customer-refund-rows"
-          line={(refund) => (
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {refundLine(refund)} · {REFUND_STATUS_LABELS[refund.status]}
-              </span>
-              {records && refundUndoable(refund) && (
-                <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(refund)}>
-                  Undo refund
-                </Button>
-              )}
-            </span>
-          )}
-        />
-      </div>
+            {records && refundUndoable(refund) && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(refund)}>
+                Undo refund
+              </Button>
+            )}
+          </span>
+        )}
+      />
       {drawing !== null && (
         <Dialog open onOpenChange={(open) => !open && !busy && setDrawing(null)}>
           <DialogContent className="sm:max-w-lg" data-testid="refund-dialog">
@@ -218,6 +214,6 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }
