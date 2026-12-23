@@ -6,7 +6,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, type ComponentType, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
@@ -22,8 +22,10 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTooltip,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { IconTile, type AreaIcon } from "@/components/icon-tile"
 import { ProgressCircle } from "@/components/progress-circle"
 import type { ActiveRouteSummary } from "@/lib/data/sidebar"
 import { SEARCH_MIN_LENGTH, searchPages, searchRecords, type SearchPage, type SearchSource } from "@/lib/data/global-search"
@@ -33,14 +35,14 @@ import type { ModuleLocation } from "@/lib/modules/manifest"
 export function SidebarBrand({ scope }: { scope: ReactNode }) {
   return (
     <SidebarHeader className="px-3 pb-2 pt-3">
-      <div className="flex items-center">
+      <div className="flex items-center group-data-[collapsible=icon]:justify-center">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
             <Image src="/logo-wrapper.png" alt="Waste" width={16} height={16} />
           </div>
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold">Waste</span>
-            {typeof scope === "string" ? <span className="text-xs text-sidebar-foreground/60">{scope}</span> : scope}
+            {typeof scope === "string" ? <span className="text-xs text-sidebar-muted">{scope}</span> : scope}
           </div>
         </div>
       </div>
@@ -52,7 +54,7 @@ export function SidebarBrand({ scope }: { scope: ReactNode }) {
 export type SidebarSearchModule = { location: ModuleLocation; label: string; page?: string }
 
 const SEARCH_FIELD_CLASS =
-  "flex h-9 w-full items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/45 pl-8 pr-2 text-left text-sm text-sidebar-foreground/50 hover:bg-sidebar-accent/70 focus-visible:border-sidebar-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/25"
+  "flex h-9 w-full items-center gap-2 rounded-[10px] border border-sidebar-border bg-sidebar-accent/45 pl-9 pr-2 text-left text-sm text-sidebar-muted hover:bg-sidebar-accent/70 focus-visible:border-sidebar-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/25"
 
 /**
  * The sidebar's Search (#648): the field, or ⌘K / Ctrl+K anywhere, opens a
@@ -95,11 +97,13 @@ export function SidebarSearch({ pages, modules }: { pages: readonly SearchPage[]
   return (
     <SidebarGroup className="px-2 py-1.5">
       <div className="relative px-0 py-0">
-        <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/55" />
-        <Button variant="unstyled" type="button" className={SEARCH_FIELD_CLASS} aria-keyshortcuts="Meta+K Control+K" onClick={() => setOpen(true)}>
-          Search
-        </Button>
-        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-[10px] font-medium text-sidebar-foreground/60 sm:flex">
+        <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sidebar-muted group-data-[collapsible=icon]:left-1/2 group-data-[collapsible=icon]:-translate-x-1/2" />
+        <SidebarTooltip label="Search">
+          <Button variant="unstyled" type="button" aria-label="Search" className={SEARCH_FIELD_CLASS} aria-keyshortcuts="Meta+K Control+K" onClick={() => setOpen(true)}>
+            <span className="group-data-[collapsible=icon]:hidden">Search</span>
+          </Button>
+        </SidebarTooltip>
+        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-[10px] font-medium text-sidebar-muted group-data-[collapsible=icon]:hidden sm:flex">
           <span className="text-xs">⌘</span>K
         </kbd>
       </div>
@@ -150,10 +154,13 @@ export function SidebarSearch({ pages, modules }: { pages: readonly SearchPage[]
   )
 }
 
+/** A row of the sidebar: its tile, then its name, which the current page alone says in the full text colour. */
+export const SIDEBAR_ROW_CLASS = "h-[34px] gap-2.5 rounded-[10px] py-0 pl-1.5 pr-2 font-normal text-sidebar-muted"
+
 export type SidebarPage = {
   href: string
   label: string
-  icon: ComponentType<{ className?: string }>
+  icon: AreaIcon
   active: boolean
   badge?: number
 }
@@ -163,25 +170,22 @@ export function SidebarPages({ pages }: { pages: readonly SidebarPage[] }) {
   return (
     <SidebarGroup className="px-2 py-1">
       <SidebarGroupContent>
-        <SidebarMenu className="gap-0.5">
-          {pages.map((page) => {
-            const Icon = page.icon
-            return (
-              <SidebarMenuItem key={page.href}>
-                <SidebarMenuButton asChild isActive={page.active} className="h-7 rounded-md px-2.5 font-normal text-sidebar-foreground/70">
-                  <Link href={page.href} onClick={() => setOpenMobile(false)}>
-                    <Icon className="h-4 w-4" />
-                    <span>{page.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-                {page.badge ? (
-                  <SidebarMenuBadge className="rounded-full bg-sidebar-accent px-2 text-sidebar-foreground/65">
-                    {page.badge}
-                  </SidebarMenuBadge>
-                ) : null}
-              </SidebarMenuItem>
-            )
-          })}
+        <SidebarMenu className="gap-[3px]">
+          {pages.map((page) => (
+            <SidebarMenuItem key={page.href}>
+              <SidebarMenuButton asChild isActive={page.active} tooltip={page.label} className={SIDEBAR_ROW_CLASS}>
+                <Link href={page.href} aria-label={page.label} aria-current={page.active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
+                  <IconTile {...page.icon} />
+                  <span className="group-data-[collapsible=icon]:hidden">{page.label}</span>
+                </Link>
+              </SidebarMenuButton>
+              {page.badge ? (
+                <SidebarMenuBadge className="top-[7px] right-2 rounded-full bg-sidebar-badge px-[7px] text-sidebar-foreground group-data-[collapsible=icon]:top-0 group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:min-w-4 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:text-[11px] group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar">
+                  {page.badge}
+                </SidebarMenuBadge>
+              ) : null}
+            </SidebarMenuItem>
+          ))}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
@@ -191,13 +195,13 @@ export function SidebarPages({ pages }: { pages: readonly SidebarPage[] }) {
 export function SidebarActiveRoutes({ routes, hint }: { routes: readonly ActiveRouteSummary[]; hint: string }) {
   const { setOpenMobile } = useSidebar()
   return (
-    <SidebarGroup className="px-2 pb-1 pt-2">
-      <SidebarGroupLabel className="h-6 px-2.5 text-[11px] font-medium text-sidebar-foreground/55">
+    <SidebarGroup className="px-2 pb-1 pt-2 group-data-[collapsible=icon]:hidden">
+      <SidebarGroupLabel className="h-6 px-2.5 text-[11px] font-medium text-sidebar-muted">
         Active Routes
       </SidebarGroupLabel>
       <SidebarGroupContent>
         {routes.length === 0 ? (
-          <p className="px-2.5 py-1 text-xs text-sidebar-foreground/50">{hint}</p>
+          <p className="px-2.5 py-1 text-xs text-sidebar-muted">{hint}</p>
         ) : (
           <SidebarMenu className="gap-0.5">
             {routes.map((route) => (

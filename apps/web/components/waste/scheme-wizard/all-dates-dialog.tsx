@@ -52,7 +52,7 @@ export function AllDatesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl bg-background p-0 sm:max-w-3xl"
+        className="flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-3xl"
         data-testid="all-dates-dialog"
       >
         <DialogHeader className="px-6 pb-4 pt-6 text-left">

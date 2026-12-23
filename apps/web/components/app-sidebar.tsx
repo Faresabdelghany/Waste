@@ -12,19 +12,21 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { SidebarActiveRoutes, SidebarBrand, SidebarPages, SidebarSearch } from "@/components/sidebar-parts"
+import { IconTile, type AreaIcon } from "@/components/icon-tile"
+import { SIDEBAR_ROW_CLASS, SidebarActiveRoutes, SidebarBrand, SidebarPages, SidebarSearch } from "@/components/sidebar-parts"
 import {
-  Tray,
-  Users,
-  ChartBar,
-  CreditCard,
-  Gear,
-  Layout,
-  MapPinArea,
-  MapTrifold,
-  Truck,
   Buildings,
   CaretUpDown,
+  ChartBar,
+  ChatText,
+  Gear,
+  MapPinArea,
+  Package,
+  Path,
+  Tag,
+  Ticket,
+  Truck,
+  Users,
 } from "@phosphor-icons/react/dist/ssr"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,21 +57,21 @@ import { ALL_PROJECTS, isProjectRecordId, projectScopeLabel, selectedProjectIds 
 import { officeSearchModules } from "@/lib/data/global-search"
 import { isServerBacked } from "@/lib/api/records/modules"
 
-const navItemIcons: Record<NavItemId, React.ComponentType<{ className?: string }>> = {
-  operate: Tray,
-  plan: MapPinArea,
-  "route-studio": MapTrifold,
-  fleet: Truck,
-  customers: Users,
-  resources: Layout,
-  "service-providers": Buildings,
-  commercial: CreditCard,
-  improve: ChartBar,
+const navItemIcons: Record<NavItemId, AreaIcon> = {
+  improve: { icon: ChartBar, tone: "violet" },
+  operate: { icon: Ticket, tone: "red" },
+  plan: { icon: MapPinArea, tone: "teal" },
+  "route-studio": { icon: Path, tone: "blue" },
+  fleet: { icon: Truck, tone: "amber" },
+  customers: { icon: Users, tone: "pink" },
+  resources: { icon: Package, tone: "cyan" },
+  "service-providers": { icon: Buildings, tone: "indigo" },
+  commercial: { icon: Tag, tone: "green" },
 }
 
-const footerItemIcons: Record<SidebarFooterItemId, React.ComponentType<{ className?: string }>> = {
-  settings: Gear,
-  templates: Layout,
+const footerItemIcons: Record<SidebarFooterItemId, AreaIcon> = {
+  settings: { icon: Gear, tone: "slate" },
+  templates: { icon: ChatText, tone: "slate" },
 }
 
 // The office searches every module of its workspaces; the store holds rows only of those its role views.
@@ -98,7 +100,7 @@ function ProjectSwitcher({ choice }: { choice: ProjectChoice }) {
           type="button"
           aria-label={`Project: ${label}. Switch project`}
           data-testid="project-switcher"
-          className="-mx-1 flex min-w-0 items-center gap-1 rounded px-1 text-left text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          className="-mx-1 flex min-w-0 items-center gap-1 rounded px-1 text-left text-xs text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground"
         >
           <span className="truncate">{label}</span>
           <CaretUpDown className="size-3 shrink-0" />
@@ -151,7 +153,7 @@ export function AppSidebar() {
   )
 
   return (
-    <Sidebar className="border-none shadow-none">
+    <Sidebar collapsible="icon" className="border-none shadow-none">
       <SidebarBrand scope={projectChoice.offered ? <ProjectSwitcher choice={projectChoice} /> : projectLabel} />
 
       <SidebarContent className="px-0 gap-0">
@@ -163,22 +165,16 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border p-2">
-        <SidebarMenu className="gap-0.5">
+        <SidebarMenu className="gap-[3px]">
           {footer.map((item) => {
             const href = settingsHref(item.pane, { from: pathname })
 
             return (
               <SidebarMenuItem key={item.label}>
-                <SidebarMenuButton
-                  asChild
-                  className="h-7 rounded-md px-2.5 text-sidebar-foreground/70"
-                >
-                  <Link href={href} onClick={() => setOpenMobile(false)}>
-                    {(() => {
-                      const Icon = footerItemIcons[item.id]
-                      return Icon ? <Icon className="h-4 w-4" /> : null
-                    })()}
-                    <span>{item.label}</span>
+                <SidebarMenuButton asChild tooltip={item.label} className={SIDEBAR_ROW_CLASS}>
+                  <Link href={href} aria-label={item.label} onClick={() => setOpenMobile(false)}>
+                    <IconTile {...footerItemIcons[item.id]} />
+                    <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

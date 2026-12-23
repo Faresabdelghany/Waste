@@ -108,7 +108,7 @@ export function LoginView() {
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border bg-background shadow-2xl">
+      <div className="w-full max-w-md overflow-hidden rounded-4xl border border-border bg-background shadow-2xl">
         <div className="px-6 pt-8 pb-6">
           <div className="flex flex-col items-center gap-1.5 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">

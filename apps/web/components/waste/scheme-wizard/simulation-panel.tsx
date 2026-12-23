@@ -220,7 +220,7 @@ export function SimulationPanel({
           <Input
             id="scheme-simulation-from"
             type="date"
-            className="h-10 rounded-xl"
+            className="h-10"
             value={fields.effectiveFrom}
             min={today}
             aria-invalid={issue?.field === "effectiveFrom" || undefined}
@@ -238,7 +238,7 @@ export function SimulationPanel({
           <Input
             id="scheme-simulation-to"
             type="date"
-            className="h-10 rounded-xl"
+            className="h-10"
             value={fields.effectiveTo}
             min={fields.effectiveFrom || today}
             aria-invalid={issue?.field === "effectiveTo" || undefined}
