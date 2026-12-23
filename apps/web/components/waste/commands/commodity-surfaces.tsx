@@ -14,7 +14,7 @@ import { BusinessRecordFormDialog } from "@/components/platform/business-record-
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useGrants } from "@/components/platform/use-grants"
 import { useCommandRunner, useModuleReady, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
-import { ReadRows } from "@/components/waste/commands/read-rows"
+import { PanelCommands, PanelList, PanelRows } from "@/components/platform/record-panel"
 import { commodityStockLine, stationCommodityStock } from "@/lib/api/records/bales"
 import type { BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -53,10 +53,8 @@ function CommandButtons({ record, location, offered, forms, noun, heading, testI
     })
   const form = open === null ? undefined : forms[open]
   return (
-    <section className="space-y-3" data-testid={testId}>
-      <h3 className="text-sm font-semibold">{heading}</h3>
+    <PanelCommands title={heading} testId={testId}>
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence(noun, "their commands follow")}</p>}
-      {offered.length === 0 && moduleReady && <p className="text-sm text-muted-foreground">{record.description}</p>}
       <div className="flex flex-wrap gap-2">
         {offered.map((name) => (
           <Button key={name} variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setOpen(name)}>
@@ -67,7 +65,7 @@ function CommandButtons({ record, location, offered, forms, noun, heading, testI
       {open !== null && form !== undefined && (
         <BusinessRecordFormDialog schema={form} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => send(open, values)} relationOptions={(field) => field.options ?? []} />
       )}
-    </section>
+    </PanelCommands>
   )
 }
 
@@ -95,7 +93,7 @@ export function SalesContractSurface({ record }: RowSurfaceProps) {
     sections: CHANGE_PRICE_FORM.sections.map((section) => ({ ...section, fields: section.fields.map((field) => (field.id === "price" ? { ...field, description: `In ${currency}.` } : field)) })),
   }
   return (
-    <div className="space-y-4">
+    <>
       <CommandButtons
         record={record}
         location={SALES_CONTRACTS_MODULE}
@@ -105,8 +103,7 @@ export function SalesContractSurface({ record }: RowSurfaceProps) {
         heading="Sales contract"
         testId="sales-contract-commands"
       />
-      <section className="space-y-2" data-testid="sales-contract-prices">
-        <h3 className="text-sm font-semibold">Prices</h3>
+      <PanelList title="Prices" testId="sales-contract-prices">
         <ul className="space-y-1 text-sm text-muted-foreground">
           {(record.facts.Prices ?? "")
             .split("; ")
@@ -115,8 +112,8 @@ export function SalesContractSurface({ record }: RowSurfaceProps) {
               <li key={line}>{line}</li>
             ))}
         </ul>
-      </section>
-    </div>
+      </PanelList>
+    </>
   )
 }
 
@@ -131,22 +128,20 @@ export function StationBalesSection({ record, version }: { record: BusinessRecor
   const projectName = useServerNames(ORGANISATION_MODULE)
   if (!reads) return null
   return (
-    <>
-      <h3 className="text-sm font-semibold">Bales</h3>
-      <ReadRows
-        read={bales}
-        label="Reading the bales standing here…"
-        empty="No bale stands here."
-        testId="transfer-station-bales"
-        line={(row) => (
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-medium">
-              {gradeName(row.gradeId)} · {projectName(row.projectId)}
-            </span>
-            <span className="text-muted-foreground">{commodityStockLine(row)}</span>
-          </div>
-        )}
-      />
-    </>
+    <PanelRows
+      title="Bales"
+      read={bales}
+      label="Reading the bales standing here…"
+      empty="No bale stands here."
+      testId="transfer-station-bales"
+      line={(row) => (
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-medium">
+            {gradeName(row.gradeId)} · {projectName(row.projectId)}
+          </span>
+          <span className="text-muted-foreground">{commodityStockLine(row)}</span>
+        </div>
+      )}
+    />
   )
 }

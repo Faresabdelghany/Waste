@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
 import { useServerModuleState } from "@/components/platform/business-record-store"
 import { useProjectTimezone } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { readCustomerExport } from "@/lib/api/customer-export"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -50,12 +51,7 @@ export function CustomerExportSection({ record }: { record: BusinessRecord }) {
   }
 
   return (
-    <section className="space-y-3" aria-labelledby={`customer-export-${record.id}`}>
-      <div className="space-y-1">
-        <h3 id={`customer-export-${record.id}`} className="text-sm font-semibold">
-          Personal data
-        </h3>
-      </div>
+    <PanelCommands title="Personal data" testId="customer-export">
       <Button variant="outline" size="sm" onClick={exportAll} disabled={exporting || client === null || serverId === undefined}>
         <DownloadSimple className="h-4 w-4" />
         {exporting ? "Exporting…" : "Export customer data"}
@@ -72,6 +68,6 @@ export function CustomerExportSection({ record }: { record: BusinessRecord }) {
           </ul>
         </div>
       )}
-    </section>
+    </PanelCommands>
   )
 }

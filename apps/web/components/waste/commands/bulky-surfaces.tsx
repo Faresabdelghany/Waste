@@ -25,6 +25,7 @@ import { useApiClient } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useModuleRecords, useServerResolver, whenSaved } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady, useOpenRecord, useRelationPickers } from "@/components/platform/use-command-support"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { bulkyAvailability, CANCEL_BOOKING, ROUTE_BOOKING } from "@/lib/api/records/bulky-bookings"
 import { dayIn } from "@/lib/format/clock"
@@ -354,8 +355,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="bulky-booking-commands">
-      <h3 className="text-sm font-semibold">Bulky booking</h3>
+    <PanelCommands title="Bulky booking" testId="bulky-booking-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("bookings", "their commands follow")}</p>}
       {moves ? (
         <div className="flex flex-wrap gap-2">
@@ -464,6 +464,6 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
           </form>
         </DialogContent>
       </Dialog>
-    </section>
+    </PanelCommands>
   )
 }

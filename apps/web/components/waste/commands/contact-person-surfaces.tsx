@@ -19,13 +19,13 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useModuleReady, useRowHistory } from "@/components/platform/use-command-support"
 import { mayOn } from "@/lib/modules/grants"
 import { CONTACT_ROLE_LABELS, contactLine, customerContacts, draftOf, NEW_CONTACT, saveContact, takesContacts, type ContactDraft } from "@/lib/api/records/customer-contacts"
 import { customerKindOf } from "@/lib/api/records/registry"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelRows } from "@/components/platform/record-panel"
 
 const ROLES = Object.entries(CONTACT_ROLE_LABELS) as Array<[ContactDraft["role"], string]>
 
@@ -60,16 +60,17 @@ export function ContactPersonsSurface({ record }: RowSurfaceProps) {
   )
 
   return (
-    <section className="space-y-3" data-testid="contact-persons">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Contact persons</h3>
-        {writes && (
-          <Button variant="outline" size="sm" disabled={!moduleReady || contacts.rows === null || busy} onClick={() => setDraft({ ...NEW_CONTACT })}>
-            Add contact
-          </Button>
-        )}
-      </div>
-      <ReadRows
+    <>
+      <PanelRows
+        title="Contact persons"
+        sectionTestId="contact-persons"
+        actions={
+          writes && (
+            <Button variant="outline" size="sm" disabled={!moduleReady || contacts.rows === null || busy} onClick={() => setDraft({ ...NEW_CONTACT })}>
+              Add contact
+            </Button>
+          )
+        }
         read={contacts}
         label="Reading the contact persons…"
         empty="No one is registered to speak for this organisation yet."
@@ -146,6 +147,6 @@ export function ContactPersonsSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }

@@ -22,6 +22,7 @@ import { savedRow, useBusinessRecordStore, useServerModuleState, whenSaved } fro
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady, useOpenRecord } from "@/components/platform/use-command-support"
 import { useCommandOffered, useProviderWebId } from "@/components/platform/provider-account"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -157,8 +158,7 @@ export function ActivityCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-3" data-testid="activity-commands">
-      <h3 className="text-sm font-semibold">Activity</h3>
+    <PanelCommands title="Activity" testId="activity-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("activities", "their commands follow")}</p>}
       {offers.length === 0 && !correctable && moduleReady && <p className="text-sm text-muted-foreground">Nothing for you to do here.</p>}
       <div className="flex flex-wrap gap-2">
@@ -187,6 +187,6 @@ export function ActivityCommandsSurface({ record }: RowSurfaceProps) {
           submitting={busy}
         />
       )}
-    </section>
+    </PanelCommands>
   )
 }

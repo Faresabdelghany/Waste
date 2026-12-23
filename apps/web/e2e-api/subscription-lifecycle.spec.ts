@@ -58,7 +58,7 @@ test("a subscription paused and the pause cancelled, its service changed from a 
   await openRow(page, subscriptionName)
   const sheet = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: subscriptionName }) })
   const lifecycle = sheet.getByTestId("subscription-lifecycle")
-  await expect(lifecycle.getByText("No pause.")).toBeVisible()
+  await expect(sheet.getByText("No pause.")).toBeVisible()
 
   // Paused for a week from a week on: the dialog's last day in, the wire's end the day after.
   await lifecycle.getByRole("button", { name: "Pause", exact: true }).click()
@@ -69,12 +69,12 @@ test("a subscription paused and the pause cancelled, its service changed from a 
   expect(paused.status()).toBe(201)
   expect(paused.request().postDataJSON()).toEqual({ validFrom: day(7), validTo: day(14) })
   const pause = ((await paused.json()) as { pause: Pause }).pause
-  const pauses = lifecycle.getByTestId("subscription-pauses")
+  const pauses = sheet.getByTestId("subscription-pauses")
   await expect(pauses.getByRole("listitem")).toHaveText([new RegExp(`^Paused ${day(7)} – ${day(13)} · planned`)])
 
   const [cancelled] = await Promise.all([answerOf(page, "POST", `/subscription-pauses/${pause.id}/cancel`), pauses.getByRole("button", { name: "Cancel pause" }).click()])
   expect(cancelled.status()).toBe(200)
-  await expect(lifecycle.getByText("No pause.")).toBeVisible()
+  await expect(sheet.getByText("No pause.")).toBeVisible()
   expect((await api.get(`/subscription-pauses/${pause.id}`)).status()).toBe(404)
 
   await lifecycle.getByRole("button", { name: "Change service" }).click()

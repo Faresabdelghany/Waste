@@ -19,7 +19,6 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useModuleReady, useRowHistory } from "@/components/platform/use-command-support"
 import { mayOn } from "@/lib/modules/grants"
 import { problemSentence } from "@/lib/api/problem"
@@ -29,6 +28,7 @@ import { typed } from "@/lib/records/fields"
 import { CHANNEL_LABELS } from "@/lib/data/message-templates"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelRows } from "@/components/platform/record-panel"
 
 const STATUS_TONES: Readonly<Record<string, string>> = {
   sent: "border-success/30 bg-success/10 text-success-foreground",
@@ -66,21 +66,22 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
   }
 
   return (
-    <section className="space-y-3" data-testid="customer-messages">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Messages</h3>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" disabled={messages.rows === null} onClick={() => setVersion((count) => count + 1)}>
-            Refresh
-          </Button>
-          {sends && (
-            <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setDraft({ templateId: "", recipient: "" })}>
-              Send message
+    <>
+      <PanelRows
+        title="Messages"
+        sectionTestId="customer-messages"
+        actions={
+          <>
+            <Button variant="ghost" size="sm" disabled={messages.rows === null} onClick={() => setVersion((count) => count + 1)}>
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
-      <ReadRows
+            {sends && (
+              <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => setDraft({ templateId: "", recipient: "" })}>
+                Send message
+              </Button>
+            )}
+          </>
+        }
         read={messages}
         label="Reading the messages…"
         empty="No message has been sent to this customer."
@@ -152,6 +153,6 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </>
   )
 }

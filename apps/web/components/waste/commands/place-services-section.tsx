@@ -8,14 +8,13 @@
 import Link from "next/link"
 
 import { useModuleRecords } from "@/components/platform/business-record-store"
+import { PanelList } from "@/components/platform/record-panel"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { containersAt, subscriptionsAt } from "@/lib/data/place-services"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { moduleReadSentence } from "@/lib/api/read-state"
-
-const heading = "text-xs font-semibold uppercase tracking-wide text-muted-foreground"
 
 export function PlaceServicesSection({ record, noun }: { record: BusinessRecord; noun: string }) {
   const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
@@ -27,10 +26,9 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
 
   return (
     <>
-      <section className="space-y-2" data-testid="place-subscriptions" aria-label="Subscriptions">
-        <h3 className={heading}>Subscriptions</h3>
-        {subscriptionsUnread !== null || subscriptions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{subscriptionsUnread ?? `No subscription is delivered at this ${noun}.`}</p>
+      <PanelList title="Subscriptions" testId="place-subscriptions" empty={subscriptionsUnread === null && subscriptions.length === 0 ? `No subscription is delivered at this ${noun}.` : null}>
+        {subscriptionsUnread !== null ? (
+          <p className="text-sm text-muted-foreground">{subscriptionsUnread}</p>
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border">
             {subscriptions.map((subscription) => (
@@ -48,11 +46,10 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
             ))}
           </ul>
         )}
-      </section>
-      <section className="space-y-2" data-testid="place-containers" aria-label="Containers">
-        <h3 className={heading}>Containers</h3>
-        {containersUnread !== null || placed.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{containersUnread ?? `No container is placed at this ${noun} today.`}</p>
+      </PanelList>
+      <PanelList title="Containers" testId="place-containers" empty={containersUnread === null && placed.length === 0 ? `No container is placed at this ${noun} today.` : null}>
+        {containersUnread !== null ? (
+          <p className="text-sm text-muted-foreground">{containersUnread}</p>
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border">
             {placed.map((container) => (
@@ -65,7 +62,7 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
             ))}
           </ul>
         )}
-      </section>
+      </PanelList>
     </>
   )
 }

@@ -20,6 +20,7 @@ import { savedRow, useBusinessRecordStore, useModuleRecords, useServerModuleStat
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady, useOpenRecord } from "@/components/platform/use-command-support"
 import { useCommandOffered, useProviderWebId, useProviderWorkspace } from "@/components/platform/provider-account"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { DEACTIVATE_USER, REACTIVATE_USER } from "@/lib/api/records/organisation"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { createTeamMemberRecord, TEAM_MODULE, teamInviteForm, teamRoleOptions } from "@/lib/data/provider-workspace"
@@ -80,8 +81,7 @@ export function TeamMemberCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-4" data-testid="team-member-commands">
-      <h3 className="text-sm font-semibold">Account</h3>
+    <PanelCommands title="Account" testId="team-member-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("team", "its commands follow", { is: true })}</p>}
       <div className="flex flex-wrap gap-2">
         {deactivated ? (
@@ -94,6 +94,6 @@ export function TeamMemberCommandsSurface({ record }: RowSurfaceProps) {
           </Button>
         )}
       </div>
-    </section>
+    </PanelCommands>
   )
 }

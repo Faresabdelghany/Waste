@@ -19,8 +19,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { ReadRows } from "@/components/waste/commands/read-rows"
 import { useModuleReady, useRowHistory } from "@/components/platform/use-command-support"
+import { PanelRows } from "@/components/platform/record-panel"
 import {
   addMaintenancePlan,
   cancelMaintenanceOrder,
@@ -37,7 +37,6 @@ import type { ActionOutcome } from "@/lib/api/records/server-records"
 import { VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { COMPLETE_FORM, orderFormOf, PLAN_FORM } from "@/lib/data/maintenance"
-import { waitingSentence } from "@/lib/api/read-state"
 import type { MaintenanceOrder } from "@waste/contracts/maintenance"
 
 const text = (values: BusinessFormValues, key: string): string => (typeof values[key] === "string" ? (values[key] as string) : "")
@@ -117,18 +116,15 @@ export function VehicleMaintenanceSurface({ record }: RowSurfaceProps) {
   const retire = (planId: string, name: string) => settle(retireMaintenancePlan(sendAction, record.id, planId), () => toast.success("Maintenance plan retired", { description: `${record.name}: ${name}` }))
 
   return (
-    <section className="space-y-4" data-testid="vehicle-maintenance">
-      <h3 className="text-sm font-semibold">Maintenance plans</h3>
-      {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("rows", "the vehicle's maintenance follows")}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={!offered} onClick={() => setForm("plan")}>
-          Add plan
-        </Button>
-        <Button variant="outline" size="sm" disabled={!offered || plans.rows === null} onClick={() => setForm("order")}>
-          Open order
-        </Button>
-      </div>
-      <ReadRows
+    <>
+      <PanelRows
+        title="Maintenance plans"
+        sectionTestId="vehicle-maintenance"
+        actions={
+          <Button variant="outline" size="sm" disabled={!offered} onClick={() => setForm("plan")}>
+            Add plan
+          </Button>
+        }
         read={plans}
         label="Reading the plans…"
         empty="No maintenance plan."
@@ -149,8 +145,13 @@ export function VehicleMaintenanceSurface({ record }: RowSurfaceProps) {
           </div>
         )}
       />
-      <h3 className="text-sm font-semibold">Maintenance orders</h3>
-      <ReadRows
+      <PanelRows
+        title="Maintenance orders"
+        actions={
+          <Button variant="outline" size="sm" disabled={!offered || plans.rows === null} onClick={() => setForm("order")}>
+            Open order
+          </Button>
+        }
         read={orders}
         label="Reading the orders…"
         empty="No maintenance order."
@@ -196,6 +197,6 @@ export function VehicleMaintenanceSurface({ record }: RowSurfaceProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </>
   )
 }

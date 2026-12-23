@@ -31,6 +31,7 @@ import { containersAtProperty, dueSentence, inspectionBodyOf, lastEmptyingSenten
 import { inspectionsOf, recordInspection, registerTank, tanksOfProperty } from "@/lib/api/property-details"
 import { readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { PanelList } from "@/components/platform/record-panel"
 
 export function TanksSection({ record, module }: { record: BusinessRecord; module: ModuleLocation }) {
   const grants = useGrants()
@@ -45,31 +46,35 @@ export function TanksSection({ record, module }: { record: BusinessRecord; modul
   const today = dayIn(new Date(), project === undefined ? undefined : typed(project, "timezone"))
   const containerName = useServerNames(CONTAINERS_MODULE)
   const [registering, setRegistering] = useState(false)
+  const answered = readable && tanks.problem === null && tanks.rows !== null
 
   return (
-    <section className="space-y-2" data-testid="property-tanks" aria-label="Tanks">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tanks</h3>
-      {tanks.rows === null || !readable || tanks.problem !== null ? (
-        <p className="text-sm text-muted-foreground">{readSentence({ viewed: readable, problem: tanks.problem, answered: tanks.rows !== null }, "tanks")}</p>
-      ) : (
-        <>
-          {tanks.rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No septic tank, holding tank or separator is registered here.</p>
-          ) : (
-            <ul className="space-y-2">
-              {tanks.rows.map((tank) => (
-                <TankItem key={tank.id} tank={tank} today={today} containerName={containerName} editable={editable} />
-              ))}
-            </ul>
-          )}
-          {editable && propertyServerId !== undefined && (
+    <>
+      <PanelList
+        title="Tanks"
+        testId="property-tanks"
+        actions={
+          answered &&
+          editable &&
+          propertyServerId !== undefined && (
             <Button variant="outline" size="sm" onClick={() => setRegistering(true)}>
               <Drop className="h-4 w-4" />
               Register tank…
             </Button>
-          )}
-        </>
-      )}
+          )
+        }
+        empty={answered && tanks.rows?.length === 0 ? "No septic tank, holding tank or separator is registered here." : null}
+      >
+        {answered ? (
+          <ul className="space-y-2">
+            {tanks.rows?.map((tank) => (
+              <TankItem key={tank.id} tank={tank} today={today} containerName={containerName} editable={editable} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{readSentence({ viewed: readable, problem: tanks.problem, answered: tanks.rows !== null }, "tanks")}</p>
+        )}
+      </PanelList>
       {registering && propertyServerId !== undefined && (
         <RegisterTankDialog
           record={record}
@@ -82,7 +87,7 @@ export function TanksSection({ record, module }: { record: BusinessRecord; modul
           }}
         />
       )}
-    </section>
+    </>
   )
 }
 

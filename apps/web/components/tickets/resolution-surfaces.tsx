@@ -19,6 +19,7 @@ import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform
 import { useCommandRunner, useModuleReady, useOpenRecord, type RelationPickers } from "@/components/platform/use-command-support"
 import { ACKNOWLEDGE_ALERT, ALERTS_MODULE, LINK_ALERT_TICKET, RESOLVE_ALERT } from "@/lib/api/records/alerts"
 import { useIsProviderAccount } from "@/components/platform/provider-account"
+import { PanelCommands } from "@/components/platform/record-panel"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { ticketOpened } from "@/lib/api/records/tickets"
 import { createTicketRecord, TICKET_FORM, TICKETS_MODULE } from "@/lib/data/tickets"
@@ -171,8 +172,7 @@ export function AlertCommandsSurface({ record }: RowSurfaceProps) {
     })
 
   return (
-    <section className="space-y-4" data-testid="alert-commands">
-      <h3 className="text-sm font-semibold">Alert commands</h3>
+    <PanelCommands title="Alert commands" testId="alert-commands">
       {!moduleReady && <p className="text-sm text-muted-foreground">{waitingSentence("alerts", "their commands follow")}</p>}
       <div className="flex flex-wrap gap-2">
         {status === "new" && (
@@ -225,6 +225,6 @@ export function AlertCommandsSurface({ record }: RowSurfaceProps) {
           onSaved={() => void refreshRecord(ALERTS_MODULE.workspaceId, ALERTS_MODULE.moduleId, record.id)}
         />
       )}
-    </section>
+    </PanelCommands>
   )
 }

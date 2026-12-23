@@ -44,6 +44,7 @@ import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
 import { containerAddress } from "@/lib/data/containers"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
+import { panelFactsOf, panelMoves } from "@/lib/data/record-panel"
 import { planAheadToggledSentence, quickSchemeLicenceDay, quickSchemeRecurrenceCalendar, ROUTE_SCHEMES_MODULE, schemeValuesOfDraft, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import {
   asEditField,
@@ -206,7 +207,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { StatRow } from "@/components/ui/stat-row"
 import { WeekTimeline, type TimelineItem } from "@/components/ui/week-timeline"
 import { ProgressCircle } from "@/components/progress-circle"
 import { CheckRow } from "@/components/ui/check-row"
@@ -219,6 +219,7 @@ import {
   type BusinessFilters,
 } from "@/lib/prototype/business-filters"
 import { RecordHistory } from "@/components/waste/record-history"
+import { PanelEmptyLists, PanelFactGroups, PanelKeyFacts, RecordPanelSlots, useRecordPanelSlots } from "@/components/platform/record-panel"
 import {
   canonicalServiceFrequencyName,
 } from "@/lib/prototype/service-frequencies"
@@ -4254,6 +4255,7 @@ export function BusinessWorkspace({
         <LiveTicketDetailsDialog record={selectedRecord} onClose={closeRecord} />
       ) : (
         <RecordDetailsDialog
+          workspaceId={workspace.id}
           module={activeModule}
           record={detailsRecord}
           onClose={closeRecord}
@@ -4417,6 +4419,7 @@ function SchemeAttentionBadge({ warnings }: { warnings?: string[] }) {
 }
 
 function RecordDetailsDialog({
+  workspaceId,
   module,
   record,
   onClose,
@@ -4433,6 +4436,7 @@ function RecordDetailsDialog({
   onApi = false,
   lifecycle = module.lifecycle,
 }: {
+  workspaceId: WorkspaceId
   module: ModuleDefinition
   record: BusinessRecord | null
   onClose: () => void
@@ -4455,14 +4459,20 @@ function RecordDetailsDialog({
   /** The states the Lifecycle strip walks (`lifecycleStatesOf`); none draws the record's status alone. */
   lifecycle?: readonly string[]
 }) {
+  const { slots, setActions, setEmpty } = useRecordPanelSlots()
   const key = record === null ? undefined : readableKey(record.id)
-  // A status the lifecycle does not list: said alone where the module's statuses are the API's, which the strip does not walk.
-  const offLifecycle = record !== null && !lifecycle.some((state) => statusToken(state) === statusToken(record.status))
+  const facts = record === null ? null : panelFactsOf(moduleKeyOf(workspaceId, module.id), record.facts)
+  // A status the lifecycle does not list — one of the wire's — is on the badge above and no step of the strip; and
+  // a record that moves no further has no lifecycle to show.
+  const onLifecycle = record !== null && lifecycle.some((state) => statusToken(state) === statusToken(record.status))
+  const showsLifecycle = onLifecycle && transitions.length > 0
+  const deepLink = showDeepLinks ? record?.deepLink : undefined
+  const related = record === null ? [] : [...new Set(record.related)]
   return (
     <Sheet open={Boolean(record)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
-        {record && (
-          <>
+        {record && facts && (
+          <RecordPanelSlots slots={slots}>
             <SheetHeader className="border-b border-border px-5 py-4 pr-12 text-left">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
@@ -4474,44 +4484,79 @@ function RecordDetailsDialog({
                     {key}
                   </Badge>
                 )}
-                <RecordActionsMenu
-                  record={record}
-                  entityLabel={module.entityLabel}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  extraActions={extraActions}
-                  className="ml-auto"
-                />
               </div>
               <SheetTitle className="pt-1 text-xl">{record.name}</SheetTitle>
-              <SheetDescription>{record.description}</SheetDescription>
+              <SheetDescription className="empty:hidden">{record.description}</SheetDescription>
+              {/* Every action of the record in one row, its Edit first: the generic ones, then its surface's (`PanelCommands`). */}
+              <div className="flex flex-wrap items-start gap-2 pt-2">
+                {onEdit && (
+                  <Button variant="outline" size="sm" onClick={() => onEdit(record)}>
+                    <PencilSimple className="h-4 w-4" />
+                    Edit {module.entityLabel.toLowerCase()}
+                  </Button>
+                )}
+                {extraActions?.map((action) => (
+                  <Button key={action.label} variant="outline" size="sm" onClick={() => action.onSelect(record)}>
+                    {action.icon}
+                    {action.label}
+                  </Button>
+                ))}
+                <div ref={setActions} className="contents" />
+                {deepLink && (
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={deepLink}>
+                      Open dedicated view
+                      <ArrowSquareOut className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                )}
+                <RecordActionsMenu record={record} entityLabel={module.entityLabel} onDelete={onDelete} />
+              </div>
             </SheetHeader>
 
             <div className="flex-1 space-y-8 overflow-y-auto px-5 py-6">
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold">Business record</h3>
-                <div className="divide-y divide-border/60 border-y border-border/60 py-1">
-                  {Object.entries(record.facts).map(([label, value]) => (
-                    <StatRow key={label} label={label} value={value} className="py-3" />
-                  ))}
-                </div>
-              </section>
+              <PanelKeyFacts facts={facts.key} />
+              <PanelFactGroups groups={facts.groups} />
 
               {commands}
 
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold">Lifecycle</h3>
-                {offLifecycle && (
-                  <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
-                    Current status · {record.status}
-                  </StatusBadge>
-                )}
-                {!(onApi && offLifecycle) && (
-                  <div className="flex flex-wrap items-center gap-2">
+              <PanelEmptyLists slotRef={setEmpty} />
+
+              {related.length > 0 && (
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold">Linked records</h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {related.map((item) => {
+                      const link = showDeepLinks ? resolveBusinessRelation(item, { onApi }) : null
+                      return (
+                        <li key={item}>
+                          {link ? (
+                            <Link
+                              href={link.href}
+                              className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm hover:bg-accent"
+                              aria-label={`Open ${item}`}
+                            >
+                              {item}
+                              <ArrowSquareOut aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                            </Link>
+                          ) : (
+                            <span className="block rounded-full border border-border px-3 py-1 text-sm">{item}</span>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
+
+              {showsLifecycle && (
+                <section className="space-y-3">
+                  <h3 className="text-sm font-semibold">Lifecycle</h3>
+                  <ol className="flex flex-wrap items-center gap-2">
                     {lifecycle.map((state, index) => {
                       const isCurrent = statusToken(state) === statusToken(record.status)
                       return (
-                        <div key={state} className="flex items-center gap-2">
+                        <li key={state} aria-current={isCurrent ? "step" : undefined} className="flex items-center gap-2">
                           <span
                             className={cn(
                               "flex h-7 items-center rounded-full border px-3 text-xs",
@@ -4522,63 +4567,15 @@ function RecordDetailsDialog({
                           >
                             {state}
                           </span>
-                          {index < lifecycle.length - 1 && (
-                            <span className="h-px w-3 bg-border" />
-                          )}
-                        </div>
+                          {index < lifecycle.length - 1 && <span className="h-px w-3 bg-border" />}
+                        </li>
                       )
                     })}
-                  </div>
-                )}
-              </section>
+                  </ol>
+                </section>
+              )}
 
               {history}
-
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Related context</h3>
-                  {showDeepLinks && record.deepLink && (
-                    <Button variant="ghost" size="sm" asChild>
-                      <Link href={record.deepLink}>
-                        Open dedicated view
-                        <ArrowSquareOut className="h-4 w-4" />
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-                <div className="divide-y divide-border border-y border-border/60">
-                  {record.related.map((item, index) => {
-                    const relatedLink = showDeepLinks
-                      ? resolveBusinessRelation(item, { onApi })
-                      : null
-
-                    if (!relatedLink) {
-                      return (
-                        // A reference still loading reads "…", so two of a record's can read alike: keyed by place too.
-                        <div key={`${index}-${item}`} className="flex items-center py-3">
-                          <span className="text-sm">{item}</span>
-                        </div>
-                      )
-                    }
-
-                    return (
-                      <Link
-                        key={`${index}-${item}`}
-                        href={relatedLink.href}
-                        className="group flex items-center justify-between py-3 text-sm hover:text-primary"
-                        aria-label={`Open ${item}`}
-                      >
-                        <span>{item}</span>
-                        <ArrowSquareOut
-                          aria-hidden="true"
-                          className="h-4 w-4 text-muted-foreground group-hover:text-primary"
-                        />
-                      </Link>
-                    )
-                  })}
-                </div>
-              </section>
-
             </div>
 
             <SheetFooter className="flex-row items-center justify-between border-t border-border px-5 py-4">
@@ -4586,28 +4583,20 @@ function RecordDetailsDialog({
                 Close
               </Button>
               <div className="flex flex-wrap justify-end gap-2">
-                {extraActions?.map((action) => (
-                  <Button
-                    key={action.label}
-                    variant="outline"
-                    onClick={() => action.onSelect(record)}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
                 {showActions &&
-                  transitions.map((action) => (
+                  panelMoves(transitions, isSubscriptionRecord(record) ? SUBSCRIPTION_RECORD_KIND : module.entityLabel).map((move) => (
                     <Button
-                      key={action}
-                      variant={action === "Rejected" || action === "Cancelled" ? "outline" : "default"}
-                      onClick={() => onAction(action)}
+                      key={move.status}
+                      variant="outline"
+                      className={cn(move.ends && "text-destructive-foreground hover:text-destructive-foreground")}
+                      onClick={() => onAction(move.status)}
                     >
-                      {action}
+                      {move.label}
                     </Button>
                   ))}
               </div>
             </SheetFooter>
-          </>
+          </RecordPanelSlots>
         )}
       </SheetContent>
     </Sheet>

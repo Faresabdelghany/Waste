@@ -58,20 +58,22 @@ test("an inspection of a property: recorded with its findings, photographed and 
   await page.goto(`/operate?module=inspections&record=field-inspection-${inspection.id}`)
   const details = page.getByRole("dialog").filter({ has: page.getByTestId("inspection-commands") })
   const commands = details.getByTestId("inspection-commands")
+  const photos = details.getByTestId("inspection-photos")
   await expect(details).toContainText("Minor finding")
-  await expect(commands.getByRole("button", { name: "Add photo" })).toBeEnabled({ timeout: 30_000 })
+  await expect(photos.getByRole("button", { name: "Add photo" })).toBeEnabled({ timeout: 30_000 })
   const [appended] = await Promise.all([
     answerOf(page, "POST", `/field-inspections/${inspection.id}/photos`),
-    commands.getByTestId("inspection-photo-file").setInputFiles({ name: "bin.png", mimeType: "image/png", buffer: PIXEL }),
+    photos.getByTestId("inspection-photo-file").setInputFiles({ name: "bin.png", mimeType: "image/png", buffer: PIXEL }),
   ])
   expect(appended.status(), await appended.text()).toBe(201)
   await expect(toasts(page)).toContainText("Photo added")
-  await expect(commands.getByRole("img", { name: "Inspection photo" })).toBeVisible({ timeout: 30_000 })
+  await expect(photos.getByRole("img", { name: "Inspection photo" })).toBeVisible({ timeout: 30_000 })
 
-  const [closed] = await Promise.all([answerOf(page, "POST", `/field-inspections/${inspection.id}/close`), commands.getByRole("button", { name: "Close" }).click()])
+  const [closed] = await Promise.all([answerOf(page, "POST", `/field-inspections/${inspection.id}/close`), commands.getByRole("button", { name: "Close inspection" }).click()])
   expect(closed.status(), await closed.text()).toBe(200)
   await expect(commands).toContainText("Closed: the inspection changes no more.")
   await expect(commands.getByRole("button")).toHaveCount(0)
+  await expect(photos.getByRole("button")).toHaveCount(0)
   const read = (await (await api.get(`/field-inspections/${inspection.id}`)).json()) as Inspection
   expect([read.status, read.photos.length]).toEqual(["closed", 1])
 })

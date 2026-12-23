@@ -8,11 +8,14 @@
 // change made from the sheet shows once the API has kept it. A kind whose
 // table keeps no history shows no section at all.
 
+import { CaretRight } from "@phosphor-icons/react/dist/ssr"
 import type { AuditEvent } from "@waste/contracts/audit"
+import { count } from "@waste/domain/text"
 
 import { useApiSession } from "@/components/platform/api-session-store"
 import { useServerModuleState, useServerResolver } from "@/components/platform/business-record-store"
 import { useReport } from "@/components/platform/use-report"
+import { PanelList } from "@/components/platform/record-panel"
 import { problemSentence } from "@/lib/api/problem"
 import { typed } from "@/lib/records/fields"
 import { historyPage, historySubjectOf } from "@/lib/api/records/audit"
@@ -20,6 +23,7 @@ import { shownOn } from "@/lib/format/clock"
 import { serverModuleOf } from "@/lib/api/records/modules"
 import { historyEntriesOf, historyFieldsOf } from "@/lib/data/audit-history"
 import { getBusinessFormSchema } from "@/lib/data/business-form-schemas"
+import { cn } from "@/lib/utils"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
 
 /** Each row object the store hands out, numbered the first time it is seen: a replaced row is a new number, and its history is read again. */
@@ -63,45 +67,63 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
           currencyOf: (event) => row.facts.Currency ?? me?.projects.find((own) => own.id === event.projectId)?.currency,
         })
 
+  if (read.problem === null && read.shown !== null && entries.length === 0) return <PanelList title="History" empty="No change has been recorded." />
+  if (entries.length === 0) {
+    return (
+      <PanelList title="History">
+        <p className="text-sm text-muted-foreground">{read.problem !== null ? `The history could not be read: ${problemSentence(read.problem)}` : "Reading the history…"}</p>
+      </PanelList>
+    )
+  }
+
+  // Closed until asked for: its summary says how much there is and what happened last.
+  const [latest] = entries
+  const more = read.shown?.nextCursor != null
   return (
-    <section className="space-y-4" aria-labelledby="record-history">
-      <h3 id="record-history" className="text-sm font-semibold">
-        History
-      </h3>
-      {read.problem !== null && <p className="text-sm text-muted-foreground">The history could not be read: {problemSentence(read.problem)}</p>}
-      {read.problem === null && read.shown === null && <p className="text-sm text-muted-foreground">Reading the history…</p>}
-      {read.shown !== null && entries.length === 0 && <p className="text-sm text-muted-foreground">No change has been recorded.</p>}
-      {entries.length > 0 && (
-        <ol className={read.loading ? "divide-y divide-border/60 border-y border-border/60 opacity-60" : "divide-y divide-border/60 border-y border-border/60"}>
-          {entries.map((entry) => (
-            <li key={entry.key} className="space-y-1.5 py-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{entry.who}</span>
-                <span>{entry.when}</span>
-              </div>
-              {entry.lines.map((line, index) => (
-                <div key={index} className="space-y-1">
-                  <p className="text-sm">{line.what}</p>
-                  {line.changes.length > 0 && (
-                    <dl className="space-y-0.5 text-xs">
-                      {line.changes.map((change) => (
-                        <div key={change.label} className="flex flex-wrap gap-x-2">
-                          <dt className="text-muted-foreground">{change.label}</dt>
-                          <dd>
-                            {change.before ?? "—"} → {change.after ?? "—"}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
+    <section aria-labelledby="record-history">
+      <details className="group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-lg [&::-webkit-details-marker]:hidden">
+          <CaretRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+          <h3 id="record-history" className="text-sm font-semibold">
+            History
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            {more ? `The last ${entries.length} changes` : count(entries.length, "change")} · latest {latest.when} by {latest.who}
+          </span>
+        </summary>
+        <div className="space-y-3 pt-3">
+          {read.problem !== null && <p className="text-sm text-muted-foreground">The history could not be read: {problemSentence(read.problem)}</p>}
+          <ol className={cn("divide-y divide-border/60 border-y border-border/60", read.loading && "opacity-60")}>
+            {entries.map((entry) => (
+              <li key={entry.key} className="space-y-1.5 py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{entry.who}</span>
+                  <span>{entry.when}</span>
                 </div>
-              ))}
-              {entry.reason !== null && <p className="text-xs text-muted-foreground">Reason: {entry.reason}</p>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {read.shown?.nextCursor != null && <p className="text-xs text-muted-foreground">Older changes are not shown.</p>}
+                {entry.lines.map((line, index) => (
+                  <div key={index} className="space-y-1">
+                    <p className="text-sm">{line.what}</p>
+                    {line.changes.length > 0 && (
+                      <dl className="space-y-0.5 text-xs">
+                        {line.changes.map((change) => (
+                          <div key={change.label} className="flex flex-wrap gap-x-2">
+                            <dt className="text-muted-foreground">{change.label}</dt>
+                            <dd>
+                              {change.before ?? "—"} → {change.after ?? "—"}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </div>
+                ))}
+                {entry.reason !== null && <p className="text-xs text-muted-foreground">Reason: {entry.reason}</p>}
+              </li>
+            ))}
+          </ol>
+          {more && <p className="text-xs text-muted-foreground">Older changes are not shown.</p>}
+        </div>
+      </details>
     </section>
   )
 }
