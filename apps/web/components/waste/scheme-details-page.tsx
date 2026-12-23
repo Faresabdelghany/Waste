@@ -42,37 +42,28 @@ import {
 import {
   attentionWarnings,
   schemeCanGenerateRoutes,
-  schemeFuturePlanningStopped,
   schemeLiveAssessment,
   type SchemeRelatedRecords,
 } from "@/lib/prototype/route-schemes/lifecycle"
-import { schemeGroupPlans } from "@/lib/prototype/route-schemes/groups"
 import { schemeHolidayPolicy, schemeProjectId } from "@/lib/prototype/route-schemes/holidays"
 import { holidayListCountry } from "@/lib/prototype/route-schemes/holiday-list-records"
 import {
-  holidayListLabel,
   NO_HOLIDAY_LIST_LABEL,
   resolveProjectCalendar,
-  UNKNOWN_CALENDAR_LABEL,
   UNKNOWN_CALENDAR_SENTENCE,
   weekendLabel,
   type ProjectCalendar,
 } from "@/lib/prototype/route-schemes/project-calendar"
 import { settingsHref } from "@/lib/modules/settings-panes"
 import { workspaceHref } from "@/lib/data/workspace-href"
-import { SCHEME_EDIT_POLICY_LABELS } from "@/lib/prototype/route-schemes/creation"
-import { schemeEditPolicy } from "@/lib/prototype/route-schemes/edit"
 import { HOLIDAY_POLICY_LABELS, type HolidayPolicy } from "@waste/domain/planning/occurrences"
-import { stopRuleSummary } from "@/lib/prototype/route-schemes/matching"
 import { isPlanAheadEnabled, setPlanAhead } from "@/lib/prototype/route-schemes/plan-ahead"
-import { schemeAreaName } from "@/lib/prototype/route-schemes/scheme-list"
 import {
   SCHEME_ROUTE_FILTER_READERS,
   SCHEME_STOP_FILTER_READERS,
   routeDeviationNote,
   schemeGeneratedRoutes,
   schemeHolidayChips,
-  schemePlannedStartTime,
   schemeVersionOf,
   stringValueOf,
   routeWasteFractionsLabel,
@@ -81,11 +72,8 @@ import {
   withRouteWasteFractions,
   withStopServiceDate,
 } from "@/lib/prototype/route-schemes/scheme-tabs"
-import { recurrenceSentence } from "@waste/domain/planning/recurrence"
-import { formatShortDay, SERVICE_DAY_SHORT_LABELS } from "@waste/domain/days"
-import { stringValue } from "@/lib/prototype/route-schemes/validation"
+import { formatShortDay } from "@waste/domain/days"
 import { recordCountLabel } from "@/lib/table-copy"
-import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
@@ -116,10 +104,10 @@ import { SchemeArchiveDialog, SchemePlanAheadWindowDialog, SchemeSuccessorDialog
 import { dayIn } from "@/lib/format/clock"
 import { ROUTES_MODULE } from "@/lib/data/routes"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
-import { planAheadToggledSentence, schemeOwnerOf, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
-import { SchemeSeasonsCard } from "@/components/waste/scheme-seasons"
+import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
 import {
   SchemeGenerateDialog,
   SchemeGenerationRunsSection,
@@ -131,7 +119,6 @@ import {
   recordStatusTone,
 } from "@/components/platform/business-record-views"
 import { readableKey } from "@/lib/data/record-key"
-import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
 import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
 
@@ -152,37 +139,6 @@ function SchemeAttentionBadge({ warnings }: { warnings: readonly string[] }) {
       Attention
     </Badge>
   )
-}
-
-function DetailCard({
-  title,
-  children,
-  className,
-}: {
-  title: string
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <section
-      className={cn("rounded-xl border border-border/60 p-4", className)}
-    >
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        {title}
-      </h3>
-      <div className="mt-3 space-y-3">{children}</div>
-    </section>
-  )
-}
-
-/** "1 Jun 2026 → ongoing" — canonical effective period, open-ended aware (D23). */
-function effectivePeriodLabel(
-  effectiveFrom: string | undefined,
-  effectiveTo: string | undefined,
-): string {
-  if (!effectiveFrom) return "—"
-  const from = formatShortDay(effectiveFrom)
-  return effectiveTo ? `${from} → ${formatShortDay(effectiveTo)}` : `${from} → ongoing`
 }
 
 export function SchemeDetailsPage({
@@ -207,6 +163,8 @@ export function SchemeDetailsPage({
   const { upsertRecord } = useBusinessRecordStore()
   // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before, under the dates the API plans.
   const routesRead = useServerModuleState("route-studio", "routes")?.status === "ready"
+  // Held here because the Details tab leads on to the Routes tab.
+  const [tab, setTab] = useState("details")
   const [generateOpen, setGenerateOpen] = useState(false)
   // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the next version, the archive.
   const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "successor" | "archive" | null>(null)
@@ -365,7 +323,7 @@ export function SchemeDetailsPage({
       {lifecycleDialog === "successor" && <SchemeSuccessorDialog record={record} today={projectToday} open onOpenChange={(open) => !open && setLifecycleDialog(null)} />}
       {lifecycleDialog === "archive" && <SchemeArchiveDialog record={record} today={projectToday} open onOpenChange={(open) => !open && setLifecycleDialog(null)} onArchived={onBack} />}
 
-      <Tabs defaultValue="details" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-4 py-3">
           <div className="min-w-0 overflow-x-auto">
             <PillTabsList>
@@ -460,6 +418,7 @@ export function SchemeDetailsPage({
             draftPendingResave={draftPendingResave}
             onEdit={onEdit}
             onEditGroups={onEditGroups}
+            onViewCollections={() => setTab("routes")}
           />
         </TabsContent>
         <TabsContent value="routes" className="mt-0 min-h-0 flex-1 overflow-y-auto">
@@ -487,303 +446,6 @@ export function SchemeDetailsPage({
       {generateOpen && (
         <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} timezone={schemeTimezone} />
       )}
-    </div>
-  )
-}
-
-function SchemeDetailsTab({
-  record,
-  values,
-  areas,
-  containers,
-  vehicles,
-  drivers,
-  projectCalendar,
-  holidayPolicy,
-  planAheadOn,
-  storedRecord,
-  version,
-  blockingIssues,
-  draftPendingResave,
-  onEdit,
-  onEditGroups,
-}: {
-  record: BusinessRecord
-  values: NonNullable<BusinessRecord["submittedValues"]>
-  areas: readonly BusinessRecord[]
-  containers: readonly BusinessRecord[]
-  vehicles: readonly BusinessRecord[]
-  drivers: readonly BusinessRecord[]
-  projectCalendar: ProjectCalendar
-  holidayPolicy: HolidayPolicy
-  planAheadOn: boolean
-  /** The record as the store holds it, which a write starts from: the display record carries render-time readings. */
-  storedRecord: BusinessRecord
-  /** Its place among the versions of its name (`schemeVersionOf`). */
-  version: string
-  blockingIssues: readonly string[]
-  draftPendingResave: boolean
-  onEdit?: () => void
-  onEditGroups?: () => void
-}) {
-  const serviceProviders = useModuleRecords("service-providers", "service-providers").records
-  const facts = record.facts ?? {}
-  const recurrence = recurrenceFromValues(values)
-  const serviceDays = serviceDaysFromValues(values)
-
-  // Canonical reads with legacy-fact fallbacks (D28i): structured
-  // submittedValues and live related records first; the stored display fact
-  // only where a legacy record has no structured value at all. Area
-  // resolution is the shared list/detail policy (issue #30).
-  const areaName = schemeAreaName(record, areas)
-  const effectiveFrom = stringValue(values, "effectiveFrom")
-  // D16: display "—" for legacy schemes without a planned start time —
-  // never invent a default. Resolved through the same helper generation
-  // uses (issue #32) so the page and the engine cannot disagree.
-  const plannedStartTime = schemePlannedStartTime(record) ?? "—"
-
-  // Collection groups (D33): the record's groups — implicit for the legacy
-  // single-assignment shape, explicit when stored — resolved per day against
-  // the live containers through the same seam generation reads.
-  const { groups, resolution } = schemeGroupPlans(record, serviceDays, containers)
-  const groupVehicleName = (group: (typeof groups)[number]) =>
-    vehicles.find((vehicle) => vehicle.id === group.vehicleId)?.name ??
-    group.vehicleName ??
-    // A vehicle of a module not read from the API yet shows as its id chip.
-    group.vehicleId ??
-    "Not assigned"
-  const groupDriverName = (group: (typeof groups)[number]) =>
-    drivers.find((driver) => driver.id === group.driverId)?.name ??
-    group.driverName ??
-    group.driverId ??
-    "Not assigned"
-  const groupProviderName = (group: (typeof groups)[number]) =>
-    serviceProviders.find((provider) => provider.id === group.serviceProviderId)?.name ??
-    group.serviceProviderName ??
-    (facts.Hauler ?? facts["Service provider"] ?? "In-house")
-  const groupPlans = (group: (typeof groups)[number]) =>
-    resolution.plans.filter((plan) => plan.groupId === group.id)
-
-  // Edit-save reconciliation aftermath (issue #33, SPEC G): a Draft with
-  // generation evidence had its future refreshable routes cancelled by the
-  // invalidating save — explain why future planning stopped and that a valid
-  // save re-creates them.
-  const futurePlanningStopped = schemeFuturePlanningStopped(record)
-  const futurePlanningStoppedNote =
-    "Future planning stopped when this scheme became invalid: its future planned routes were cancelled but kept as records, and a valid save re-creates them automatically."
-
-  return (
-    <div className="space-y-4 p-4">
-      {blockingIssues.length > 0 && (
-        <section className="rounded-xl border border-destructive/40 bg-destructive/10 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <Warning className="mt-0.5 h-4 w-4 shrink-0 text-destructive-foreground" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-destructive-foreground">
-                  Route generation is blocked by scheme validation
-                </p>
-                <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-destructive-foreground/90">
-                  {blockingIssues.map((issue) => (
-                    <li key={issue}>{issue}</li>
-                  ))}
-                </ul>
-                {futurePlanningStopped && (
-                  <p className="mt-2 text-xs text-destructive-foreground/90">
-                    {futurePlanningStoppedNote}
-                  </p>
-                )}
-              </div>
-            </div>
-            {onEdit && (
-              <Button size="sm" variant="outline" onClick={onEdit}>
-                <PencilSimple className="h-4 w-4" />
-                Resolve via Edit
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
-
-      {draftPendingResave && (
-        <section className="rounded-xl border border-warning/40 bg-warning/10 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <Warning className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-warning-foreground">
-                  Draft — configuration now passes validation
-                </p>
-                <p className="mt-1 text-xs text-warning-foreground/90">
-                  Save the scheme via Edit to validate it — a valid save
-                  reconciles its future routes automatically; generation stays
-                  off until then.
-                </p>
-                {futurePlanningStopped && (
-                  <p className="mt-1 text-xs text-warning-foreground/90">
-                    {futurePlanningStoppedNote}
-                  </p>
-                )}
-              </div>
-            </div>
-            {onEdit && (
-              <Button size="sm" variant="outline" onClick={onEdit}>
-                <PencilSimple className="h-4 w-4" />
-                Resolve via Edit
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <DetailCard title="Scheme & scope">
-          <StatRow label="Scheme" value={record.name} />
-          <StatRow label="Version" value={version} />
-          {facts.Project && <StatRow label="Project" value={facts.Project} />}
-          <StatRow label="Planning area" value={areaName ?? "—"} />
-          <StatRow
-            label="Effective period"
-            value={
-              effectiveFrom
-                ? effectivePeriodLabel(
-                    effectiveFrom,
-                    stringValue(values, "effectiveTo"),
-                  )
-                : facts.Effective ?? "—"
-            }
-          />
-          {schemeOwnerOf(record) !== null && <StatRow label="Owner" value={schemeOwnerOf(record)} />}
-          <StatRow label="Plan Ahead" value={planAheadOn ? (facts["Plan ahead window"] ? `On · ${facts["Plan ahead window"]} ahead` : "On") : "Off"} />
-          {/* How an edit of the running scheme applies (issue #38), read the way the edit-save planner reads it. */}
-          <StatRow
-            label="Changes to a running scheme"
-            value={SCHEME_EDIT_POLICY_LABELS[schemeEditPolicy(values)]}
-          />
-        </DetailCard>
-
-        <DetailCard title="Holidays">
-          <StatRow
-            label="Holiday list"
-            value={holidayListLabel(projectCalendar)}
-          />
-          <StatRow label="Weekend" value={projectCalendar.known ? weekendLabel(projectCalendar.weekend) : UNKNOWN_CALENDAR_LABEL} />
-          <StatRow label="Policy" value={HOLIDAY_POLICY_LABELS[holidayPolicy]} />
-          <StatRow label="Dates" value={projectCalendar.known ? String(projectCalendar.list?.dates.size ?? 0) : UNKNOWN_CALENDAR_LABEL} />
-        </DetailCard>
-
-        <DetailCard title="Recurrence">
-          <StatRow
-            label="Recurrence"
-            value={
-              recurrence ? recurrenceSentence(recurrence) : facts.Recurrence ?? "—"
-            }
-          />
-          <StatRow
-            label="Service days"
-            value={
-              serviceDays.length > 0
-                ? serviceDays
-                    .map((day) => SERVICE_DAY_SHORT_LABELS[day])
-                    .join(", ")
-                : "—"
-            }
-          />
-          {recurrence?.frequency === "every-2-weeks" && (
-            <StatRow
-              label="Week rotation"
-              value={
-                recurrence.weekRotation
-                  ? `${recurrence.weekRotation === "odd" ? "Odd" : "Even"} ISO weeks`
-                  : "—"
-              }
-            />
-          )}
-          <StatRow label="Planned start time" value={plannedStartTime} />
-        </DetailCard>
-
-        {/* The cadence for part of every year (O17 of #290). */}
-        <SchemeSeasonsCard record={storedRecord} frequency={recurrence?.frequency ?? stringValue(values, "frequency")} canEdit={onEdit !== undefined} />
-
-        <DetailCard
-          title={`Collection groups (${groups.length})`}
-          className="md:col-span-2 xl:col-span-2"
-        >
-          {onEditGroups && (
-            <div className="flex justify-end">
-              <Button type="button" variant="outline" size="sm" onClick={onEditGroups}>
-                <PencilSimple className="h-4 w-4" />
-                Edit collection groups
-              </Button>
-            </div>
-          )}
-          <div className="divide-y divide-border/60">
-            {groups.map((group) => {
-              const plans = groupPlans(group)
-              const stopCounts =
-                plans.length > 0
-                  ? plans
-                      .map(
-                        (plan) =>
-                          `${SERVICE_DAY_SHORT_LABELS[plan.day]} ${plan.containerIds.length}`,
-                      )
-                      .join(" · ")
-                  : "No service days"
-              const claimed = plans.reduce((sum, plan) => sum + plan.claimedByOthers.length, 0)
-              const pickedNames = group.containerIds.map(
-                (id) => containers.find((candidate) => candidate.id === id)?.name ?? id,
-              )
-              return (
-                <div key={group.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-foreground">
-                      {group.implicit && groups.length === 1 ? "Planned assignment" : group.name}
-                    </p>
-                    <span className="text-xs text-muted-foreground">
-                      {group.days.map((day) => SERVICE_DAY_SHORT_LABELS[day]).join(", ") ||
-                        "No days"}
-                    </span>
-                    <Badge variant="outline" className="rounded-full text-[11px]">
-                      {group.stopSource === "rule" ? "Matched by rule" : "Picked containers"}
-                    </Badge>
-                  </div>
-                  <StatRow label="Vehicle" value={groupVehicleName(group)} />
-                  <StatRow label="Driver" value={groupDriverName(group)} />
-                  <StatRow label="Service provider" value={groupProviderName(group)} />
-                  {group.stopSource === "rule" ? (
-                    <StatRow
-                      label="Stop rule"
-                      value={`${stopRuleSummary({
-                        fractions: group.fractions,
-                        ...(group.ruleVehicleType ? { vehicleType: group.ruleVehicleType } : {}),
-                      })} — ${stopCounts} currently matched${
-                        claimed > 0 ? ` · ${claimed} left to other groups on shared days` : ""
-                      }`}
-                    />
-                  ) : (
-                    <StatRow
-                      label="Picked containers"
-                      value={`${pickedNames.length}${
-                        pickedNames.length > 0
-                          ? ` — ${pickedNames.slice(0, 4).join(", ")}${
-                              pickedNames.length > 4 ? ` and ${pickedNames.length - 4} more` : ""
-                            }`
-                          : ""
-                      }`}
-                    />
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          {facts["Departure depot"] && (
-            <StatRow label="Departure depot" value={facts["Departure depot"]} />
-          )}
-          {facts["Unloading station"] && (
-            <StatRow label="Unloading station" value={facts["Unloading station"]} />
-          )}
-        </DetailCard>
-      </div>
     </div>
   )
 }

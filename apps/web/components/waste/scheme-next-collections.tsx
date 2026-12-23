@@ -5,7 +5,7 @@
 // coming eight weeks, holidays applied by its policy. The read runs the one
 // `generateOccurrences` the generation job runs, so a row here and a route
 // the job writes for it agree by construction. It stands in the Routes tab,
-// above the routes; the wizard's preview, before a scheme exists, stays the
+// above the routes, and its first rows on the Details tab; the wizard's preview, before a scheme exists, stays the
 // domain's own call.
 import { useEffect, useState } from "react"
 
@@ -13,6 +13,7 @@ import type { Occurrence } from "@waste/contracts/route-schemes"
 import { todayIso } from "@waste/domain/planning/recurrence"
 import { addDays, formatShortDay } from "@waste/domain/days"
 
+import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
@@ -28,6 +29,9 @@ import { SCHEME_SEASONS_KEY } from "@/lib/prototype/route-schemes/recurrence-val
 /** How far ahead the tab looks: eight weeks, the fortnightly scheme's four collections. */
 const WINDOW_DAYS = 56
 
+/** The dates the Details tab shows before it leads to the Routes tab. */
+const PREVIEW_ROWS = 6
+
 const STATUS_LABELS: Record<Occurrence["status"], string> = {
   planned: "Planned",
   shifted: "Shifted",
@@ -42,7 +46,14 @@ const NO_ROWS: Occurrence[] = []
 /** What an occurrence depends on in a scheme's values: a change of any reads the dates again. */
 const OCCURRENCE_KEYS = ["frequency", "weekRotation", "serviceDays", "effectiveFrom", "effectiveTo", "holidayPolicy", "projectId", SCHEME_SEASONS_KEY] as const
 
-export function SchemeNextCollections({ record }: { record: BusinessRecord }) {
+export function SchemeNextCollections({
+  record,
+  onViewAll,
+}: {
+  record: BusinessRecord
+  /** Shows the first dates alone, with this as the way to the rest. */
+  onViewAll?: () => void
+}) {
   const recordId = record.id
   const client = useApiClient()
   const serverId = useServerModuleState(ROUTE_SCHEMES_MODULE.workspaceId, ROUTE_SCHEMES_MODULE.moduleId)?.serverIds.get(recordId)
@@ -69,16 +80,35 @@ export function SchemeNextCollections({ record }: { record: BusinessRecord }) {
   // The Season column stands only for a scheme some of whose dates fall in a season (O17 of #290).
   const seasonal = current !== null && "rows" in current && current.rows.some((row) => row.season !== undefined)
 
+  const preview = onViewAll !== undefined
+  const shownRows = preview ? pageRows.slice(0, PREVIEW_ROWS) : pageRows
+
   return (
-    <section className="space-y-3 rounded-xl border border-border/60 p-4" aria-labelledby="scheme-next-collections">
-      <div>
-        <h3 id="scheme-next-collections" className="text-sm font-semibold">
-          Next collections
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          The dates the scheme plans from {formatShortDay(from)} to {formatShortDay(to)}.
-        </p>
-      </div>
+    <section className={preview ? undefined : "space-y-3 rounded-xl border border-border/60 p-4"} aria-labelledby="scheme-next-collections">
+      {preview ? (
+        <div className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2">
+            <h2 id="scheme-next-collections" className="text-sm font-semibold">
+              Next collections
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {formatShortDay(from)} to {formatShortDay(to)}
+            </span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onViewAll}>
+            View all
+          </Button>
+        </div>
+      ) : (
+        <div>
+          <h3 id="scheme-next-collections" className="text-sm font-semibold">
+            Next collections
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The dates the scheme plans from {formatShortDay(from)} to {formatShortDay(to)}.
+          </p>
+        </div>
+      )}
       {serverId === undefined ? (
         <p className="text-sm text-muted-foreground">This scheme is not on the API yet.</p>
       ) : current === null ? (
@@ -91,35 +121,37 @@ export function SchemeNextCollections({ record }: { record: BusinessRecord }) {
         <p className="text-sm text-muted-foreground">No collection falls in these eight weeks.</p>
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">#</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Week</TableHead>
-                {seasonal && <TableHead>Season</TableHead>}
-                <TableHead>Status</TableHead>
-                <TableHead>Note</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pageRows.map((row) => (
-                <TableRow key={`${row.plannedDate}:${row.date}`}>
-                  <TableCell className="tabular-nums text-muted-foreground">{row.n ?? "—"}</TableCell>
-                  <TableCell>{formatShortDay(row.date)}</TableCell>
-                  <TableCell className="tabular-nums">{row.week}</TableCell>
-                  {seasonal && <TableCell className="text-muted-foreground">{row.season ?? "—"}</TableCell>}
-                  <TableCell>
-                    <Badge variant={row.status === "planned" ? "secondary" : "outline"}>{STATUS_LABELS[row.status]}</Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {[row.status === "shifted" ? `from ${formatShortDay(row.plannedDate)}` : null, row.note ?? null].filter(Boolean).join(" · ") || "—"}
-                  </TableCell>
+          <div className={preview ? "overflow-hidden rounded-xl border border-border" : undefined}>
+            <Table>
+              <TableHeader>
+                <TableRow className={preview ? "bg-card/60 text-xs hover:bg-card/60 [&>th]:h-10" : undefined}>
+                  {!preview && <TableHead className="w-12">#</TableHead>}
+                  <TableHead>Date</TableHead>
+                  <TableHead>Week</TableHead>
+                  {seasonal && <TableHead>Season</TableHead>}
+                  <TableHead>Status</TableHead>
+                  <TableHead>Note</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <TablePagination page={page} pageCount={pageCount} totalCount={totalCount} onPageChange={setPage} />
+              </TableHeader>
+              <TableBody>
+                {shownRows.map((row) => (
+                  <TableRow key={`${row.plannedDate}:${row.date}`}>
+                    {!preview && <TableCell className="tabular-nums text-muted-foreground">{row.n ?? "—"}</TableCell>}
+                    <TableCell className={preview ? "font-medium" : undefined}>{formatShortDay(row.date)}</TableCell>
+                    <TableCell className="tabular-nums">{row.week}</TableCell>
+                    {seasonal && <TableCell className="text-muted-foreground">{row.season ?? "—"}</TableCell>}
+                    <TableCell>
+                      <Badge variant={row.status === "planned" ? "secondary" : "outline"}>{STATUS_LABELS[row.status]}</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {[row.status === "shifted" ? `from ${formatShortDay(row.plannedDate)}` : null, row.note ?? null].filter(Boolean).join(" · ") || "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {!preview && <TablePagination page={page} pageCount={pageCount} totalCount={totalCount} onPageChange={setPage} />}
         </>
       )}
     </section>

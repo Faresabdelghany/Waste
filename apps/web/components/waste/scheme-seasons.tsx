@@ -181,35 +181,29 @@ const YEAR = MONTH_DAYS.flatMap((days, month) => Array.from({ length: days }, (_
 const lastDayOf = (endsOn: string) => YEAR[(YEAR.indexOf(endsOn) + YEAR.length - 1) % YEAR.length]
 const dayAfter = (last: string) => YEAR[(YEAR.indexOf(last) + 1) % YEAR.length]
 
-export function SchemeSeasonsCard({ record, frequency, canEdit }: { record: BusinessRecord; frequency: string | undefined; canEdit: boolean }) {
+/** The scheme's seasons as one fact of its page, with the way to their editor beside them. */
+export function SchemeSeasonsFact({ record, frequency, canEdit }: { record: BusinessRecord; frequency: string | undefined; canEdit: boolean }) {
   const [open, setOpen] = useState(false)
   const seasons = storedSeasonsFromValues(record.submittedValues)
-  const daily = frequency === "daily"
+  if (frequency === "daily") return <span className="text-xs font-normal text-muted-foreground">{DAILY_HAS_NO_SEASONS}.</span>
   return (
-    <section className="space-y-2 rounded-xl border border-border/60 p-4" aria-labelledby="scheme-seasons">
-      <div className="flex items-center justify-between gap-2">
-        <h3 id="scheme-seasons" className="text-sm font-semibold">
-          Seasons
-        </h3>
-        {canEdit && !daily && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-            Edit seasons
-          </Button>
-        )}
-      </div>
-      {daily ? (
-        <p className="text-xs text-muted-foreground">{DAILY_HAS_NO_SEASONS}.</p>
-      ) : seasons.length === 0 ? (
-        <p className="text-xs text-muted-foreground">None: the scheme runs at its own cadence all year.</p>
+    <>
+      {seasons.length === 0 ? (
+        "None, all year"
       ) : (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1">
           {seasons.map((season) => (
             <li key={season.name}>{seasonLine(season)}</li>
           ))}
-          <li className="text-xs text-muted-foreground">Outside these, the scheme&apos;s own cadence.</li>
+          <li className="text-xs font-normal text-muted-foreground">Outside these, the scheme&apos;s own cadence.</li>
         </ul>
       )}
+      {canEdit && (
+        <Button type="button" variant="link" className={seasons.length === 0 ? "ml-2 h-auto p-0 text-xs" : "mt-1 h-auto p-0 text-xs"} onClick={() => setOpen(true)}>
+          Edit seasons
+        </Button>
+      )}
       {open && <SeasonsDialog record={record} onClose={() => setOpen(false)} />}
-    </section>
+    </>
   )
 }
