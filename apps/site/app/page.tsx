@@ -13,12 +13,12 @@ const people = [
   {
     who: "Drivers",
     where: "The Driver App",
-    what: "See their own assigned Routes and nothing of the office. It runs in the phone's browser and keeps working without signal.",
+    what: "See their own assigned Routes and nothing of the office. It is an app for Android and iOS, and it keeps working without signal.",
   },
   {
     who: "Customers and residents",
     where: "The portal and a project's public pages",
-    what: "Follow their Tickets, book bulky waste, and look up their Collection Day by address.",
+    what: "See their properties in the portal, and look up their Collection Day by address.",
   },
   {
     who: "Service providers",
