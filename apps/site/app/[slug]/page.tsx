@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { ScreenShot } from "@/components/screen-shot"
 import { Specimen } from "@/components/specimens"
 import { featureBySlug, features } from "@/lib/features"
+import { sampleCompany } from "@/lib/screens"
 
 export const dynamicParams = false
 
@@ -46,6 +48,22 @@ export default async function FeaturePage({ params }: PageProps) {
                 <h2>{section.heading}</h2>
                 <p>{section.body}</p>
               </section>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="band band--tight band--deep" aria-labelledby="product-title">
+        <div className="wrap">
+          <h2 id="product-title" className="band__title">
+            In the product
+          </h2>
+          <p className="band__lede">
+            Captured from Waste itself, signed in to {sampleCompany}, the sample company every walkthrough uses.
+          </p>
+          <div className="shots">
+            {feature.screens.map((screen) => (
+              <ScreenShot key={screen.src} screen={screen} />
             ))}
           </div>
         </div>

@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { RouteSheet } from "@/components/route-sheet"
+import { ScreenShot } from "@/components/screen-shot"
 import { featureBySlug, lifecycle } from "@/lib/features"
+import { sampleCompany, screens } from "@/lib/screens"
 
 const people = [
   {
@@ -95,6 +97,23 @@ export default function HomePage() {
               )
             })}
           </ol>
+        </div>
+      </section>
+
+      <section className="band band--deep" aria-labelledby="product-title">
+        <div className="wrap">
+          <h2 id="product-title" className="band__title">
+            The office and the cab, on the same route
+          </h2>
+          <p className="band__lede">
+            The same Route, RC-1002, as the office follows it and as the driver works it. When the driver failed stop 3,
+            the office saw it at once and a Ticket was opened for it. Captured from Waste, signed in to {sampleCompany},
+            the sample company.
+          </p>
+          <div className="shots shots--pair">
+            <ScreenShot screen={screens.route} />
+            <ScreenShot screen={screens.driverStops} />
+          </div>
         </div>
       </section>
 

@@ -2,6 +2,8 @@
 // definitions follow CONTEXT.md, the glossary: a page says Route Scheme,
 // Agreement, Warehouse and Ticket as the product does.
 
+import { type Screen, screens } from "./screens"
+
 export type SpecimenKey =
   | "planning"
   | "execution"
@@ -22,11 +24,14 @@ export interface Feature {
   lede: string
   sections: { heading: string; body: string }[]
   terms: { term: string; meaning: string }[]
+  /** Captures of the product for this step, from the sample company. */
+  screens: Screen[]
 }
 
 export const features: Feature[] = [
   {
     slug: "planning",
+    screens: [screens.scheme],
     nav: "Planning",
     step: "Plan",
     summary:
@@ -69,6 +74,7 @@ export const features: Feature[] = [
   },
   {
     slug: "execution",
+    screens: [screens.route, screens.driverRoute, screens.driverStops],
     nav: "Collection day",
     step: "Collect",
     summary:
@@ -111,6 +117,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resources",
+    screens: [screens.containers],
     nav: "Containers and fleet",
     step: "Equip",
     summary:
@@ -153,6 +160,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resolution",
+    screens: [screens.ticket],
     nav: "Tickets and alerts",
     step: "Resolve",
     summary:
@@ -195,6 +203,7 @@ export const features: Feature[] = [
   },
   {
     slug: "billing",
+    screens: [screens.events],
     nav: "Billing",
     step: "Bill",
     summary:
@@ -237,6 +246,7 @@ export const features: Feature[] = [
   },
   {
     slug: "customers",
+    screens: [screens.agreements],
     nav: "Customers and residents",
     step: "Serve",
     summary:

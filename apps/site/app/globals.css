@@ -1297,3 +1297,84 @@ a {
     scroll-behavior: auto;
   }
 }
+
+/* Captured screens of the product, framed as a browser window or a phone. */
+.band--deep {
+  background: var(--paper-deep);
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  align-items: start;
+  margin-top: 2rem;
+}
+
+.shots > .shot--desktop {
+  grid-column: 1 / -1;
+}
+
+.shots--pair {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+.shots--pair > .shot--desktop {
+  grid-column: auto;
+}
+
+.shot {
+  margin: 0;
+}
+
+.shot--phone {
+  max-width: 20rem;
+  justify-self: center;
+  width: 100%;
+}
+
+.shot__frame {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--rule);
+  box-shadow: 0 1px 0 rgba(14, 34, 48, 0.04), 0 18px 40px -24px rgba(14, 34, 48, 0.45);
+}
+
+.shot--desktop .shot__frame {
+  border-radius: var(--radius);
+}
+
+.shot__bar {
+  display: block;
+  height: 1.75rem;
+  border-bottom: 1px solid var(--rule);
+  background:
+    radial-gradient(circle at 1rem 50%, var(--rule) 0.3rem, transparent 0.32rem),
+    radial-gradient(circle at 1.9rem 50%, var(--rule) 0.3rem, transparent 0.32rem),
+    radial-gradient(circle at 2.8rem 50%, var(--rule) 0.3rem, transparent 0.32rem),
+    var(--paper);
+}
+
+.shot--phone .shot__frame {
+  border: 0.55rem solid var(--ink);
+  border-radius: 2rem;
+}
+
+.shot__frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shot figcaption {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  max-width: 60ch;
+}
+
+@media (max-width: 48rem) {
+  .shots--pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
