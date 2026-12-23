@@ -4,7 +4,7 @@
 
 import { type Screen, screens } from "./screens"
 
-export type SpecimenKey =
+export type FeatureSlug =
   | "planning"
   | "execution"
   | "resources"
@@ -13,7 +13,7 @@ export type SpecimenKey =
   | "customers"
 
 export interface Feature {
-  slug: SpecimenKey
+  slug: FeatureSlug
   /** The label in the navigation. */
   nav: string
   /** The step's name in the day, as the home page lists it. */
@@ -24,6 +24,8 @@ export interface Feature {
   lede: string
   sections: { heading: string; body: string }[]
   terms: { term: string; meaning: string }[]
+  /** The coloured ground the page's product screen stands on. */
+  ground: "forest" | "clay" | "stone"
   /** Captures of the product for this step, from the sample company. */
   screens: Screen[]
 }
@@ -31,6 +33,7 @@ export interface Feature {
 export const features: Feature[] = [
   {
     slug: "planning",
+    ground: "forest",
     screens: [screens.scheme],
     nav: "Planning",
     step: "Plan",
@@ -74,6 +77,7 @@ export const features: Feature[] = [
   },
   {
     slug: "execution",
+    ground: "clay",
     screens: [screens.route, screens.driverRoute, screens.driverStops],
     nav: "Collection day",
     step: "Collect",
@@ -117,6 +121,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resources",
+    ground: "stone",
     screens: [screens.containers],
     nav: "Containers and fleet",
     step: "Equip",
@@ -160,6 +165,7 @@ export const features: Feature[] = [
   },
   {
     slug: "resolution",
+    ground: "forest",
     screens: [screens.ticket],
     nav: "Tickets and alerts",
     step: "Resolve",
@@ -203,6 +209,7 @@ export const features: Feature[] = [
   },
   {
     slug: "billing",
+    ground: "clay",
     screens: [screens.events],
     nav: "Billing",
     step: "Bill",
@@ -246,6 +253,7 @@ export const features: Feature[] = [
   },
   {
     slug: "customers",
+    ground: "stone",
     screens: [screens.agreements],
     nav: "Customers and residents",
     step: "Serve",
@@ -291,7 +299,7 @@ export const features: Feature[] = [
 
 // The home page follows one service from the day it is agreed to the day it
 // is invoiced, which is not the order the navigation lists the pages in.
-export const lifecycle: SpecimenKey[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
+export const lifecycle: FeatureSlug[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
 
 export function featureBySlug(slug: string): Feature | undefined {
   return features.find((feature) => feature.slug === slug)

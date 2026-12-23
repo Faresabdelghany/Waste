@@ -1,17 +1,18 @@
-import Link from "next/link"
+import { Pill } from "@/components/pill"
 
 export default function NotFound() {
   return (
-    <section className="feature-head">
-      <div className="wrap">
+    <header className="wrap hero__head hero__head--page">
+      <div>
+        <p className="kicker">Not found</p>
         <h1>This page is not on the round.</h1>
-        <p className="feature-head__lede">The address may have changed, or the page was never here.</p>
-        <p>
-          <Link className="button" href="/">
-            Go to the home page
-          </Link>
-        </p>
       </div>
-    </section>
+      <div>
+        <p>The address may have changed, or the page was never here.</p>
+        <Pill href="/" tone="ink">
+          Go to the home page
+        </Pill>
+      </div>
+    </header>
   )
 }
