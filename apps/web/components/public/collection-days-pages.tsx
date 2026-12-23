@@ -161,7 +161,7 @@ export async function CollectionDaysPage({ params, searchParams, embed }: { para
         </header>
         {next.length === 0 ? <p className="mt-4 text-sm text-foreground">{COPY.noDays}</p> : <DateList dates={next} language={project.language} className="mt-4" />}
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href={calendarHrefOf(slug, { addressId: address })} target="_blank" rel="noopener" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link href={calendarHrefOf(slug, { addressId: address })} target="_blank" rel="noopener" className="font-medium text-primary-text underline-offset-4 hover:underline">
             {COPY.fullCalendar}
           </Link>
           <Link href={calendarHrefOf(slug, { embed: true })} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
@@ -240,7 +240,7 @@ function DateList({ dates, language, className }: { dates: CalendarDate[]; langu
             {date.collections.map((collection, index) => (
               <div key={`${collection.serviceDate}-${index}`} className="space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {collection.status === "skipped" && <span className="text-sm font-medium text-destructive">{COPY.skipped}:</span>}
+                  {collection.status === "skipped" && <span className="text-sm font-medium text-destructive-foreground">{COPY.skipped}:</span>}
                   {collection.fractions.map((fraction) => (
                     <Badge key={fraction} lang={language} variant={collection.status === "skipped" ? "outline" : "secondary"} className={cn("text-sm print:border-black/40", collection.status === "skipped" && "line-through")}>
                       {fraction}

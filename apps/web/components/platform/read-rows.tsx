@@ -10,7 +10,7 @@ export type RowsRead<T> = { rows: T[] | null; problem: string | null }
  * one line each (`useRowHistory` in use-command-support.ts answers the read).
  */
 export function ReadRows<T>({ read, empty, label, testId, line }: { read: RowsRead<T>; empty: string; label: string; testId: string; line: (row: T, index: number) => ReactNode }) {
-  if (read.problem !== null) return <p className="text-sm text-destructive">{read.problem}</p>
+  if (read.problem !== null) return <p className="text-sm text-destructive-foreground">{read.problem}</p>
   if (read.rows === null) return <p className="text-sm text-muted-foreground">{label}</p>
   if (read.rows.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (

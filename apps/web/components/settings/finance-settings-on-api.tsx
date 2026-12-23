@@ -157,7 +157,7 @@ function CompanyIdentity({ company }: { company: BusinessRecord }) {
               aria-invalid={refusals[field.key] !== null}
               onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
             />
-            {refusals[field.key] !== null && <p className="text-xs text-destructive">{refusals[field.key]}</p>}
+            {refusals[field.key] !== null && <p className="text-xs text-destructive-foreground">{refusals[field.key]}</p>}
           </div>
         ))}
         <div className="grid gap-1.5 md:col-span-2">
@@ -211,7 +211,7 @@ function ProjectTermsDialog({ project, hasCreditor, onClose }: { project: Busine
           <div className="grid gap-1.5">
             <Label htmlFor="finance-project-terms">Payment terms (days)</Label>
             <Input id="finance-project-terms" inputMode="numeric" value={terms} aria-invalid={refusal !== null} onChange={(event) => setTerms(event.target.value)} />
-            {refusal !== null && <p className="text-xs text-destructive">{refusal}</p>}
+            {refusal !== null && <p className="text-xs text-destructive-foreground">{refusal}</p>}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="finance-project-scheme">Payment reference</Label>

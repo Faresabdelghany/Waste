@@ -109,7 +109,7 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
   }
 
   const set = (patch: Partial<RefundDraft>) => drawing !== null && setDrawing({ ...drawing, draft: { ...drawing.draft, ...patch }, refusal: null })
-  const said = (field: keyof RefundDraft) => (drawing?.refusal?.field === field ? <p className="text-xs text-destructive">{drawing.refusal.message}</p> : null)
+  const said = (field: keyof RefundDraft) => (drawing?.refusal?.field === field ? <p className="text-xs text-destructive-foreground">{drawing.refusal.message}</p> : null)
 
   return (
     <>

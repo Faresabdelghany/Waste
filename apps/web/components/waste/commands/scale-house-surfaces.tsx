@@ -198,7 +198,7 @@ function AmountDue({ record }: RowSurfaceProps) {
       <Button variant="outline" size="sm" disabled={read.status === "reading"} onClick={ask}>
         {answer === null ? "Amount due" : "Read again"}
       </Button>
-      {read.status === "refused" && <p className="text-sm text-destructive">{read.sentence}</p>}
+      {read.status === "refused" && <p className="text-sm text-destructive-foreground">{read.sentence}</p>}
       {answer !== null && (
         <div className="space-y-1 text-sm">
           {answer.lines.map((line, index) => (

@@ -53,7 +53,7 @@ function CustomerPropertiesSection({ record }: RowSurfaceProps) {
       {properties.notGranted ? (
         said("Your role does not read the properties.")
       ) : properties.problem !== null ? (
-        said(problemSentence(properties.problem), "text-destructive")
+        said(problemSentence(properties.problem), "text-destructive-foreground")
       ) : !properties.ready ? (
         said("Reading the properties…")
       ) : (

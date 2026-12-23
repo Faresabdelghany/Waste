@@ -57,7 +57,7 @@ export function TopAccountMenu() {
           <Button variant="ghost" size="icon-sm" className="rounded-full p-0" aria-label={`Account: ${name}`}>
             <Avatar className="h-8 w-8">
               {!apiConfigured && fixture.avatarUrl && <AvatarImage src={fixture.avatarUrl} alt="" />}
-              <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">{initials}</AvatarFallback>
+              <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary-text">{initials}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
@@ -65,7 +65,7 @@ export function TopAccountMenu() {
           <DropdownMenuLabel className="flex items-center gap-3 py-2 font-normal">
             <Avatar className="h-10 w-10">
               {!apiConfigured && fixture.avatarUrl && <AvatarImage src={fixture.avatarUrl} alt="" />}
-              <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">{initials}</AvatarFallback>
+              <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary-text">{initials}</AvatarFallback>
             </Avatar>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{name}</span>
@@ -112,7 +112,7 @@ export function TopAccountMenu() {
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            className="cursor-pointer text-destructive focus:text-destructive"
+            className="cursor-pointer text-destructive-foreground focus:text-destructive-foreground"
             onSelect={() => (apiConfigured ? void signOut() : router.push("/login"))}
           >
             <SignOut className="h-4 w-4" />

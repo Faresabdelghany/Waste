@@ -365,7 +365,7 @@ export function ContainerDetailsSheet({
                     {record.status !== "In storage" ? <DropdownMenuItem onSelect={() => onAction("In storage")}>Move to storage</DropdownMenuItem> : null}
                     {record.status !== "In transit" ? <DropdownMenuItem onSelect={() => onAction("In transit")}>Move in transit</DropdownMenuItem> : null}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-destructive" onSelect={() => onAction("Delete container")}><Trash className="h-4 w-4" /> Delete container</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive-foreground" onSelect={() => onAction("Delete container")}><Trash className="h-4 w-4" /> Delete container</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

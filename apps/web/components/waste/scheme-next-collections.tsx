@@ -114,7 +114,7 @@ export function SchemeNextCollections({
       ) : current === null ? (
         <p className="text-sm text-muted-foreground">Reading the next collections…</p>
       ) : "problem" in current ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive-foreground">
           The next collections could not be read: {current.problem}
         </p>
       ) : current.rows.length === 0 ? (

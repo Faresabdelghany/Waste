@@ -119,7 +119,7 @@ export function LoginView() {
 
           {refusal !== null && (
             <>
-              <p role="alert" aria-describedby={accountRefused ? "login-refusal-help" : undefined} className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <p role="alert" aria-describedby={accountRefused ? "login-refusal-help" : undefined} className="mt-6 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-foreground">
                 {refusal}
               </p>
               {/* The API's sentence is accurate and no help on its own: a deactivated account is the office's to restore (#261). */}
@@ -132,7 +132,7 @@ export function LoginView() {
           )}
 
           {apiConfigured && !passwordSignInAvailable && (
-            <p role="alert" className="mt-6 text-sm text-destructive">
+            <p role="alert" className="mt-6 text-sm text-destructive-foreground">
               Password sign-in is not configured: set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
             </p>
           )}
@@ -281,7 +281,7 @@ function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, pa
         />
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       )}
@@ -309,7 +309,7 @@ function SignedIn({ email, busy, retry, error, onContinue, onSignOut }: { email:
     <div className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
       <p className="text-sm">Signed in{email ? ` as ${email}` : ""}.</p>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       )}

@@ -39,7 +39,7 @@ export const customThemePresets: readonly CustomThemePreset[] = [
       surface: "#151516",
       surfaceForeground: "#EEEFF1",
       accent: "#D25E65",
-      accentForeground: "#FFFFFF",
+      accentForeground: "#0F0F10",
     },
   },
   {

@@ -403,7 +403,7 @@ function TicketTypePage({
             ) : undefined
           }
         />
-        {refusal !== null && <p className="border-b border-border px-4 py-2 text-sm text-destructive">{refusal}</p>}
+        {refusal !== null && <p className="border-b border-border px-4 py-2 text-sm text-destructive-foreground">{refusal}</p>}
         <div className="overflow-x-auto px-4 py-3">
           <PillTabsList aria-label="Ticket type">
             <PillTab value="details">
@@ -610,7 +610,7 @@ function TicketTypePage({
                   }}
                   disabled={!editable || team === null || saving || teamDefaults.saving}
                 />
-                {teamDefaults.problem !== null && <p className="text-xs text-destructive">{problemSentence(teamDefaults.problem)}</p>}
+                {teamDefaults.problem !== null && <p className="text-xs text-destructive-foreground">{problemSentence(teamDefaults.problem)}</p>}
               </div>
             </div>
           </div>

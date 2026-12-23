@@ -79,7 +79,7 @@ function PortalOnApi() {
               <ul className="space-y-2">
                 {read.properties.map((property) => (
                   <li key={property.id} className="flex items-start gap-3 rounded-xl border border-border p-4">
-                    <House className="mt-0.5 size-5 text-primary" weight="duotone" aria-hidden />
+                    <House className="mt-0.5 size-5 text-primary-text" weight="duotone" aria-hidden />
                     <div className="min-w-0">
                       <p className="font-medium">{property.name}</p>
                       <p className="text-sm text-muted-foreground">{property.address}</p>

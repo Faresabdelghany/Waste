@@ -112,7 +112,7 @@ export function ApplyIndexDialog({
           <div className="space-y-1.5">
             <Label htmlFor="apply-index-percent">Change (%)</Label>
             <Input id="apply-index-percent" value={percent} placeholder="3.2" inputMode="decimal" aria-invalid={percentRefused} onChange={(event) => setPercent(event.target.value)} />
-            {percentRefused && <p className="text-xs text-destructive">{INDEX_REFUSAL}</p>}
+            {percentRefused && <p className="text-xs text-destructive-foreground">{INDEX_REFUSAL}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="apply-index-from">From</Label>

@@ -31,7 +31,7 @@ const OUTCOME_TONE: Record<ImportRowResult["outcome"], string> = {
   created: "border-success/30 bg-success/10 text-success-foreground",
   updated: "border-info/30 bg-info/10 text-info-foreground",
   unchanged: "border-border bg-muted/40 text-muted-foreground",
-  refused: "border-destructive/30 bg-destructive/10 text-destructive",
+  refused: "border-destructive/30 bg-destructive/10 text-destructive-foreground",
 }
 
 export function OutcomeBadge({ outcome }: { outcome: ImportRowResult["outcome"] }) {

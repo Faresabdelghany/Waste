@@ -111,7 +111,7 @@ function Assigned({ name, note, module, record }: { name: string; note?: string;
     <>
       <div className="font-medium">
         {module && record ? (
-          <Link href={workspaceHref(module, record.id)} className="text-primary underline-offset-4 hover:underline">
+          <Link href={workspaceHref(module, record.id)} className="text-primary-text underline-offset-4 hover:underline">
             {name}
           </Link>
         ) : (

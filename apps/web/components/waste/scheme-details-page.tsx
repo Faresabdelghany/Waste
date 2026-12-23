@@ -390,7 +390,7 @@ export function SchemeDetailsPage({
                       New version…
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setLifecycleDialog("archive")}>
+                    <DropdownMenuItem className="text-destructive-foreground focus:text-destructive-foreground" onSelect={() => setLifecycleDialog("archive")}>
                       <Trash className="h-4 w-4" />
                       Archive scheme…
                     </DropdownMenuItem>

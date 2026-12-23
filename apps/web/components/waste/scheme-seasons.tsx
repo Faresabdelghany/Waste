@@ -157,7 +157,7 @@ function SeasonsDialog({ record, onClose }: { record: BusinessRecord; onClose: (
             Add season
           </Button>
           {problems.length > 0 && (
-            <ul role="alert" className="list-disc space-y-1 pl-4 text-xs text-destructive">
+            <ul role="alert" className="list-disc space-y-1 pl-4 text-xs text-destructive-foreground">
               {problems.map((problem) => (
                 <li key={problem}>{problem}</li>
               ))}

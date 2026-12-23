@@ -191,7 +191,7 @@ export function RecordActionsMenu({
         {onEdit && onDelete && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
+            className="text-destructive-foreground focus:text-destructive-foreground"
             onSelect={() => onDelete(record)}
           >
             <Trash className="h-4 w-4" />

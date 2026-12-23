@@ -749,11 +749,11 @@ export function BusinessRecordFormDialog({
                               >
                                 {field.label}
                                 {required && (
-                                  <span className="ml-1 text-destructive">*</span>
+                                  <span className="ml-1 text-destructive-foreground">*</span>
                                 )}
                               </Label>
                               {error && (
-                                <p className="text-xs text-destructive">{error}</p>
+                                <p className="text-xs text-destructive-foreground">{error}</p>
                               )}
                             </div>
                           </div>
@@ -771,7 +771,7 @@ export function BusinessRecordFormDialog({
                           <Label htmlFor={`business-form-${field.id}`}>
                             {field.label}
                             {required && (
-                              <span className="ml-1 text-destructive">*</span>
+                              <span className="ml-1 text-destructive-foreground">*</span>
                             )}
                           </Label>
 
@@ -881,7 +881,7 @@ export function BusinessRecordFormDialog({
                           )}
 
                           {error && (
-                            <p className="text-xs text-destructive">{error}</p>
+                            <p className="text-xs text-destructive-foreground">{error}</p>
                           )}
                           {!error && notices[field.id] && (
                             <FieldNoticeLine fieldId={field.id} notice={notices[field.id]} />
@@ -964,7 +964,7 @@ export function BusinessRecordFormDialog({
               {heldBecause}
             </p>
           ) : failedBecause !== undefined && !submitting ? (
-            <p role="alert" className="mr-auto self-center text-xs text-destructive">
+            <p role="alert" className="mr-auto self-center text-xs text-destructive-foreground">
               {failedBecause}
             </p>
           ) : null}

@@ -161,7 +161,7 @@ export function NewRoleDialog({
               </Select>
             </div>
             {refusal !== null && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-destructive-foreground">
                 {refusal}
               </p>
             )}
