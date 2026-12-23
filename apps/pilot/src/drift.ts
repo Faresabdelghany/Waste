@@ -3,7 +3,7 @@
 // the deploy branch, moved only by a release (release.ts). On 2026-12-13
 // Vercel's build of one commit failed and the web stayed a commit behind the
 // API and the database for hours, unnoticed. .github/workflows/pilot-drift.yml
-// runs this after every release and every half hour: it reads the web's
+// runs this after every release and once a day: it reads the web's
 // public/version.json (apps/web/scripts/version-file.mjs) and the API's
 // `build.commit` on /healthz, asked through the web's own /waste-api door, so
 // what is compared is the API the web reaches.
