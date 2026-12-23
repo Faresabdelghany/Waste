@@ -5,8 +5,11 @@
 // is to the sign-in.
 //
 // The server is the source of truth and the queue never is (CONTEXT.md,
-// Command Queue; ADR-0004). So the screens show the door's last reads, and
-// nothing a tap did until the server says so: there is no local `decide`.
+// Command Queue; ADR-0004). So this state holds the door's last reads as they
+// came, and what the driver pressed beside them (`waiting`): the screens lay
+// the one over the other (`withTaps`, route-view.ts), so a stop shows as done
+// from the press. Nothing here judges a press: a rejection takes it off again
+// and the stop stands as the server has it.
 //
 // The display cache (O25 of #290). Every read the door answers is kept on the
 // phone under the signed-in login (read-snapshot.ts), and on load — or when
@@ -37,10 +40,10 @@
 //                 `replayed` are silent, but a replay carrying its first
 //                 rejection's problem, which is told as that rejection;
 //                 `rejected` shows its sentence on the
-//                 stop or the route it names, dismissible, until the next
-//                 successful read after the one that follows the batch (the
-//                 server holds its receipt and Resolution hears of it). Then
-//                 the start screen and every route on screen are re-read;
+//                 stop or the route it names until the driver dismisses it or
+//                 tries again there: they have usually driven on, so no read
+//                 may clear it unseen. Then the start screen and every route
+//                 on screen are re-read;
 //   out of reach — no answer, a timeout, a rate limit or a 5xx (reads.ts):
 //                 everything stays, the banner says "Can't reach the server ·
 //                 N actions waiting", and the triggers above try again;
@@ -51,7 +54,17 @@
 //                 and a confirmed Discard waiting actions, the only way a
 //                 person empties the queue. The triggers keep trying.
 //
-// A photo or a signature (O1 of #290). The tap holds its bytes in the row, and
+// Undo after Complete. The server never opens a completed stop again, so a
+// Complete is held here for `UNDO_SECONDS` before it is sent (`complete`): it
+// is in the queue and on the phone from the press, under the press's instant,
+// and the drain stops short of it, so what is tapped after it keeps its place
+// behind. `undo` takes it out again. It is let go early by the next outcome,
+// by a pause or the route's end, which it goes before, and by `sendHeld`: the
+// driver leaving the app, whose timers the phone may stop. The hold is this
+// page's alone: a page closed on it leaves an ordinary row, which the next
+// page sends.
+//
+// A photo (O1 of #290). The tap holds its bytes in the row, and
 // the drain puts them to Storage before the batch that carries the command:
 // `POST /driver/uploads` names the key and signs an upload URL, the bytes go
 // to it, and the command, naming the key, goes in the batch. An object Storage
@@ -81,7 +94,7 @@
 // be refused (#719). Positions are no action of the driver's: they are not
 // counted among the actions waiting, nor is a rejection of one shown — the
 // server keeps its receipt.
-import type { DriverIdentification, DriverMe, DriverRouteDetail } from "@waste/contracts/driver-commands"
+import type { DriverMe, DriverRouteDetail, DriverRoutePath } from "@waste/contracts/driver-commands"
 import { BATCH_MAX, carriesLocation } from "@waste/domain/execution/command-batches"
 import { NO_PROOF_STORAGE } from "@waste/domain/storage-objects"
 
@@ -94,10 +107,14 @@ import { EMPTY_SNAPSHOT, kept, type ReadSnapshot, type ReadSnapshotStore } from 
 import { createCommandIds, pickupIdOf, type ObjectKind, type PilotBody, type PilotCommand, type PilotCommandKind, type ProofBytes } from "./commands"
 import { lookupFix } from "./location"
 import { createPositionRecorder, sessionRecords, type PositionBatch, type PositionWatcher } from "./position-recorder"
-import { identifyOnRoute, outOfReach, readDriverMe, readDriverRoute, sendCommands, signProofUpload } from "./reads"
+import { OUTCOMES, withTaps } from "./route-view"
+import { callWithin, outOfReach, readDriverMe, readDriverRoute, readDriverRoutePath, sendCommands, signProofUpload } from "./reads"
 import { BROWSER_TIMERS, type Timers } from "@waste/client/timers"
 
 export const DRAIN_RETRY_MS = 30_000
+
+/** How long a Complete can be taken back. */
+export const UNDO_SECONDS = 5
 
 /** How long a request may go unanswered before it counts as the server out of reach: a weak signal can hold a fetch open for minutes, and one batch in flight at a time would hold the queue with it. A batch the server did apply is replayed when it is sent again. */
 export const REQUEST_TIMEOUT_MS = 30_000
@@ -108,7 +125,16 @@ export const UPLOAD_TIMEOUT_MS = 120_000
 /** Who is signed in — `whoOf` their session — and the client for their token, null while it has expired unrefreshed. */
 export type DriverSession = { who: string; client: ApiClient | null }
 
-/** A command the server rejected, shown on the stop it names or else on its route until the next successful read. */
+/** A Complete still held on the phone: the stop it closes, and the whole seconds left to take it back. */
+export type HeldComplete = { commandId: string; routeId: string; pickupId: string; secondsLeft: number }
+
+/** Whether a Complete was pressed within the last second: what stands in its place then takes no press, so a double tap never closes two stops. */
+export const justCompleted = (undo: HeldComplete | null): boolean => undo?.secondsLeft === UNDO_SECONDS
+
+/** Where the phone is and the way it is heading, while a route records. */
+export type VehicleAt = { location: readonly [longitude: number, latitude: number]; headingDeg: number | null }
+
+/** A command the server rejected, shown on the stop it names or else on its route until it is dismissed or tried again. */
 export type Rejection = { commandId: string; kind: PilotCommandKind; routeId: string; pickupId: string | null; sentence: string }
 
 /** A route on screen: the door's last read of it, or its sentence for a route it no longer answers for (cancelled, reassigned). */
@@ -126,8 +152,12 @@ export type DriverAppState = {
   refusal: string | null
   me: DriverMe | null
   routes: Readonly<Record<string, RouteRead>>
+  /** Each route's road as last read, for the map alone: a route without one is drawn as its stops. */
+  roads: Readonly<Record<string, DriverRoutePath>>
   /** The signed-in login's queued commands, in order: "N actions waiting", and "Sending" on what they name. */
   waiting: readonly QueueEntry[]
+  /** The Complete that can still be taken back; it is among `waiting` too. */
+  undo: HeldComplete | null
   /** The last contact found no server: the banner. */
   unreachable: boolean
   /** The sentence of a batch refused whole, beside Discard waiting actions. */
@@ -139,20 +169,17 @@ export type DriverAppState = {
 
 const NOTHING_KEPT: DriverAppState["shownFrom"] = { me: null, routes: {} }
 
-const INITIAL: DriverAppState = { status: "loading", refusal: null, me: null, routes: {}, waiting: [], unreachable: false, refused: null, rejections: [], shownFrom: NOTHING_KEPT }
+const INITIAL: DriverAppState = { status: "loading", refusal: null, me: null, routes: {}, roads: {}, waiting: [], undo: null, unreachable: false, refused: null, rejections: [], shownFrom: NOTHING_KEPT }
 
 /** What the server owns on a start, the key the API names for an object, and a position, which the controller adds: never part of a tap. */
 type Added<Kind extends PilotCommandKind> = "location" | "accuracyM" | (Kind extends "start-route" ? "appVersion" : never) | (Kind extends ObjectKind ? "objectKey" : never)
 
 const without = <Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> => Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key))
 
-/** One tap: the kind, the route, the body as the screen fills it, and a photo's or a signature's bytes. */
+/** One tap: the kind, the route, the body as the screen fills it, and a photo's bytes. */
 export type Tap = {
   [Kind in PilotCommandKind]: { kind: Kind; routeId: string; body: Omit<PilotBody<Kind>, Added<Kind>> } & (Kind extends ObjectKind ? { object: ProofBytes } : unknown)
 }[PilotCommandKind]
-
-/** What the door answered of a code read off a bin (O19 of #290): the stops it names, the server out of reach, or its refusal's sentence. */
-export type IdentifyAnswer = { status: "answered"; answer: DriverIdentification } | { status: "unreachable" } | { status: "refused"; sentence: string }
 
 export type DriverAppOptions = {
   /** The Command Queue's storage; a failure to open it leaves this page's commands in memory. */
@@ -173,6 +200,8 @@ export type DriverAppOptions = {
 
 export type DriverAppController = {
   readonly store: ExternalStore<DriverAppState>
+  /** The vehicle on the map, null while nothing records. A store of its own: it moves every second, which nothing but the map draws. */
+  readonly vehicle: ExternalStore<VehicleAt | null>
   /** The session changed: a new person starts afresh, and a new token drains what waited for it. */
   setSession: (session: DriverSession | null) => void
   /** Opens the queue, reads the start screen and every route on screen, and drains. */
@@ -183,10 +212,14 @@ export type DriverAppController = {
   refresh: () => Promise<void>
   /** Retry: a read, then a drain. */
   retry: () => Promise<void>
-  /** Asks the door which stop of the route a code names (O19 of #290); a read, so nothing is queued. */
-  identify: (routeId: string, code: string) => Promise<IdentifyAnswer>
   /** Queues a command and answers its id once it is persisted. */
   tap: (tap: Tap) => Promise<string>
+  /** Completes a stop, held `UNDO_SECONDS` for `undo` before it is sent. Answers the command's id; a stop whose outcome already waits is not completed twice. */
+  complete: (routeId: string, pickupId: string) => Promise<string>
+  /** Takes the held Complete back: nothing of it is sent. Answers the stop it had closed, or null when it is too late. */
+  undo: () => string | null
+  /** Closes the Undo and sends the held Complete now: the driver leaves the app. */
+  sendHeld: () => void
   drain: () => Promise<void>
   /** The browser's `online` event. */
   online: () => void
@@ -200,6 +233,7 @@ export type DriverAppController = {
 
 export function createDriverApp({ openQueue, openSnapshot, geolocation = null, now = Date.now, fill, timers = BROWSER_TIMERS, appVersion = null, mintDeviceId = () => `web-${crypto.randomUUID()}`, log = console.warn }: DriverAppOptions): DriverAppController {
   const store = createExternalStore<DriverAppState>(INITIAL)
+  const vehicle = createExternalStore<VehicleAt | null>(null)
   let session: DriverSession | null = null
   let queue: CommandQueueStore | null = null
   let opening: Promise<void> | null = null
@@ -213,10 +247,6 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
   /** Every row the database holds for this installation, whoever's, in id order. */
   let entries: QueueEntry[] = []
   const watched = new Map<string, number>()
-  /** Rejections a successful read has already seen: the next one clears them. */
-  const aged = new Set<string>()
-  /** Rejections the drain in progress answered: kept through the reads of its own later batches, so none is read away before the drain is over. */
-  const fresh = new Set<string>()
   /** A read the screens wait on that no token could make, or that the door answered 401: the next token makes it. */
   let owed = false
   let loaded = false
@@ -224,6 +254,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
   let again = false
   let retryTimer: unknown = null
   let disposed = false
+  let holdTimer: unknown = null
 
   const mine = (): QueueEntry[] => (session === null ? [] : entries.filter((entry) => entry.owner === session?.who))
   /** The driver's own actions waiting: what the banner counts and a stop shows as sending, positions left out. */
@@ -265,6 +296,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
   let sequence = 0
   const stoppedAt = new Map<string, number>()
   const stops = (kind: PilotCommandKind) => kind === "pause" || kind === "end-route"
+  const decides = (kind: PilotCommandKind) => OUTCOMES.includes(kind)
 
   /** The open batch's row, and whose it is: rewritten on every kept fix so a reload finds it. */
   let collecting: QueueEntry | null = null
@@ -294,6 +326,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       if (owner === undefined) return
       void queuePositions(owner, batch).then(drain)
     },
+    seen: (fix) => vehicle.set(fix === null ? null : { location: [fix.location.coordinates[0], fix.location.coordinates[1]], headingDeg: fix.headingDeg ?? null }),
   })
 
   /**
@@ -421,6 +454,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
         ...state,
         ...(shownMe ? { me: me.answer, status: state.status === "not-a-driver" ? state.status : "ready" } : {}),
         routes: { ...state.routes, ...Object.fromEntries(shownRoutes.map(([id, route]) => [id, { status: "ready", detail: route.answer } satisfies RouteRead])) },
+        roads: { ...Object.fromEntries(Object.entries(routes).flatMap(([id, route]) => (route.road === undefined ? [] : [[id, route.road]]))), ...state.roads },
         shownFrom: {
           me: shownMe ? me.readAt : state.shownFrom.me,
           routes: { ...state.shownFrom.routes, ...Object.fromEntries(shownRoutes.map(([id, route]) => [id, route.readAt])) },
@@ -430,42 +464,36 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     syncRecording()
   }
 
-  const ageRejections = () => {
-    store.set((state) => {
-      const kept = state.rejections.filter((rejection) => fresh.has(rejection.commandId) || !aged.has(rejection.commandId))
-      aged.clear()
-      for (const rejection of kept) aged.add(rejection.commandId)
-      return state.rejections.length === 0 ? state : { ...state, rejections: kept }
-    })
-  }
+  const withDeadline = <Answer>(client: ApiClient, call: (client: ApiClient) => Promise<Answer>, ms = REQUEST_TIMEOUT_MS): Promise<Answer> => callWithin(timers, client, call, ms)
 
-  /** A call under a deadline of its own: past it the request is aborted, which the client answers as the server out of reach. */
-  const withDeadline = async <Answer>(client: ApiClient, call: (client: ApiClient) => Promise<Answer>, ms = REQUEST_TIMEOUT_MS): Promise<Answer> => {
-    const deadline = new AbortController()
-    const handle = timers.set(() => deadline.abort(), ms)
-    try {
-      return await call({ ...client, signal: deadline.signal })
-    } finally {
-      timers.clear(handle)
-    }
-  }
-
-  /** Whether the start screen was read; a failure leaves the last read standing. */
-  const readMe = async (client: ApiClient): Promise<boolean> => {
+  /** Reads the start screen; a failure leaves the last read standing. */
+  const readMe = async (client: ApiClient): Promise<void> => {
     try {
       const me = await withDeadline(client, readDriverMe)
       store.set((state) => ({ ...state, me, status: "ready", refusal: null, unreachable: false, shownFrom: { ...state.shownFrom, me: null } }))
       syncRecording()
       const readAt = new Date(now()).toISOString()
       void keep((kept) => ({ ...kept, me: { answer: me, readAt } }))
-      return true
     } catch (error) {
       failedRead(problemOfError(error))
-      return false
     }
   }
 
-  const readRoute = async (client: ApiClient, id: string): Promise<boolean> => {
+  /** Reads the road of a route whose Plan is not the one last read; one that cannot be read leaves the map without its line, and is asked for again with the route. */
+  const readRoad = async (client: ApiClient, id: string, { activePlan }: DriverRouteDetail): Promise<void> => {
+    if (activePlan === null || activePlan.status !== "ready" || store.getSnapshot().roads[id]?.planId === activePlan.id) return
+    const who = session?.who
+    try {
+      const road = await withDeadline(client, (under) => readDriverRoutePath(under, id))
+      if (session?.who !== who) return
+      store.set((state) => ({ ...state, roads: { ...state.roads, [id]: road } }))
+      void keep((kept) => (kept.routes[id] === undefined ? kept : { ...kept, routes: { ...kept.routes, [id]: { ...kept.routes[id], road } } }))
+    } catch {
+      // The road is for the map alone: nothing the driver does waits on it.
+    }
+  }
+
+  const readRoute = async (client: ApiClient, id: string): Promise<void> => {
     const begun = ++sequence
     try {
       const detail = await withDeadline(client, (under) => readDriverRoute(under, id))
@@ -474,19 +502,18 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       store.set((state) => ({ ...state, routes: { ...state.routes, [id]: { status: "ready", detail } }, unreachable: false, shownFrom: { ...state.shownFrom, routes: without(state.shownFrom.routes, id) } }))
       syncRecording()
       const readAt = new Date(now()).toISOString()
-      void keep((kept) => ({ ...kept, routes: { ...kept.routes, [id]: { answer: detail, readAt } } }))
-      return true
+      void keep((kept) => ({ ...kept, routes: { ...kept.routes, [id]: { ...kept.routes[id], answer: detail, readAt } } }))
+      void readRoad(client, id, detail)
     } catch (error) {
       const problem = problemOfError(error)
       if (problem.status !== 404) {
         failedRead(problem)
-        return false
+        return
       }
       store.set((state) => ({ ...state, routes: { ...state.routes, [id]: { status: "missing", sentence: problemSentence(problem) } }, unreachable: false, shownFrom: { ...state.shownFrom, routes: without(state.shownFrom.routes, id) } }))
       syncRecording()
       // The door no longer answers for it: what was kept of it is not the driver's to read.
       void keep((kept) => ({ ...kept, routes: without(kept.routes, id) }))
-      return true
     }
   }
 
@@ -497,7 +524,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       return
     }
     if (problem.status === 403) {
-      store.set((state) => ({ ...state, status: "not-a-driver", refusal: problemSentence(problem), me: null, routes: {}, shownFrom: NOTHING_KEPT }))
+      store.set((state) => ({ ...state, status: "not-a-driver", refusal: problemSentence(problem), me: null, routes: {}, roads: {}, shownFrom: NOTHING_KEPT }))
       void forgetKept()
       return
     }
@@ -512,8 +539,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       return
     }
     owed = false
-    const reads = await Promise.all([readMe(client), ...[...watched.keys()].map((id) => readRoute(client, id))])
-    if (reads.every(Boolean)) ageRejections()
+    await Promise.all([readMe(client), ...[...watched.keys()].map((id) => readRoute(client, id))])
   }
 
   const scheduleRetry = () => {
@@ -556,10 +582,9 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
         store.set((state) => ({ ...state, unreachable: true }))
         return "unreachable"
       }
-      const sentence = atStorage ? `Storage refused the ${command.kind === "add-photo" ? "photo" : "signature"}: ${problemSentence(problem)}` : problemSentence(problem)
+      const sentence = atStorage ? `Storage refused the photo: ${problemSentence(problem)}` : problemSentence(problem)
       const rejection: Rejection = { commandId: command.id, kind: command.kind, routeId: command.routeId, pickupId: pickupIdOf(command), sentence }
       entries = entries.filter((candidate) => candidate.command.id !== command.id)
-      fresh.add(command.id)
       store.set((state) => ({ ...state, unreachable: false, rejections: [...state.rejections, rejection], waiting: actions() }))
       await forget([command.id])
       return "refused"
@@ -579,12 +604,13 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     for (const entry of mine()) {
       // The open batch is not sent as it stands, and holds nothing back: it takes its place in the order when it closes.
       if (entry.state === "collecting") continue
-      if (entry.state !== "ready") break
+      // A Complete that can still be taken back is not sent, nor what was tapped after it.
+      if (entry.state !== "ready" || entry.command.id === store.getSnapshot().undo?.commandId) break
       sendable.push(entry)
     }
     if (sendable.length === 0) return
     const batch = sendable.slice(0, BATCH_MAX)
-    // A photo's or a signature's bytes reach Storage before the batch carrying its command is sent.
+    // A photo's bytes reach Storage before the batch carrying its command is sent.
     let heldBack = false
     for (const [index, entry] of batch.entries()) {
       if (entry.object === undefined) continue
@@ -639,8 +665,16 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       await forget([...doneIds])
       return
     }
-    for (const rejection of rejections) fresh.add(rejection.commandId)
-    store.set((state) => ({ ...state, unreachable: false, refused: null, rejections: [...state.rejections, ...rejections] }))
+    // What the server took is laid into the last read of its route, so a stop done stays done when the read that follows finds no signal.
+    const refusedIds = new Set(rejections.map((rejection) => rejection.commandId))
+    const taken = done.filter((entry) => !refusedIds.has(entry.command.id))
+    store.set((state) => ({
+      ...state,
+      unreachable: false,
+      refused: null,
+      rejections: [...state.rejections, ...rejections],
+      routes: Object.fromEntries(Object.entries(state.routes).map(([id, read]) => [id, read.status === "ready" ? { ...read, detail: withTaps(read.detail, taken) } : read])),
+    }))
     await forget([...doneIds])
     // The answered leave the screen's queue once the route is read again, never before: off a read from before their answer a stop would offer again what was just done, and an arrival is applied twice.
     try {
@@ -666,7 +700,6 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       } while (again && !disposed)
     } finally {
       draining = false
-      fresh.clear()
       scheduleRetry()
     }
   }
@@ -684,17 +717,77 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     void drain()
   }
 
+  /** Closes the Undo without a word on what becomes of the Complete. */
+  const closeUndo = () => {
+    if (holdTimer !== null) timers.clear(holdTimer)
+    holdTimer = null
+    if (store.getSnapshot().undo !== null) store.set((state) => ({ ...state, undo: null }))
+  }
+  const sendHeld = () => {
+    if (store.getSnapshot().undo === null) return
+    closeUndo()
+    void drain()
+  }
+  /** Counts the held Complete down, second by second, and sends it at none. */
+  const countDown = () => {
+    holdTimer = timers.set(() => {
+      holdTimer = null
+      const { undo } = store.getSnapshot()
+      if (undo === null) return
+      if (undo.secondsLeft <= 1) return sendHeld()
+      store.set((state) => ({ ...state, undo: { ...undo, secondsLeft: undo.secondsLeft - 1 } }))
+      countDown()
+    }, 1000)
+  }
+
+  const press = async (tap: Tap, held = false): Promise<string> => {
+    const owner = session?.who
+    if (owner === undefined) throw new Error("Nobody is signed in")
+    await open()
+    const pickupId = pickupIdOf(tap)
+    if (held) {
+      const already = mine().find((entry) => entry.command.routeId === tap.routeId && decides(entry.command.kind) && pickupIdOf(entry.command) === pickupId)
+      if (already !== undefined) return already.command.id
+    }
+    // The next outcome, a pause and the route's end each go after the Complete they follow, which can be taken back no longer.
+    if (decides(tap.kind) || stops(tap.kind)) sendHeld()
+    // The fixes kept before a pause or the route's end go first, so the door takes them while the session still runs; the watch stops with them, so no fix is kept after the tap (#719).
+    if (stops(tap.kind)) recorder.follow(null)
+    const occurredAt = new Date(now()).toISOString()
+    const id = nextId()
+    const located = carriesLocation(tap.kind)
+    const object = "object" in tap ? tap.object : undefined
+    // An object's key is the API's to name at the upload, which comes before the command is sent.
+    const body = tap.kind === "start-route" && appVersion ? { ...tap.body, appVersion } : object === undefined ? tap.body : { ...tap.body, objectKey: "" }
+    const command = { id, kind: tap.kind, routeId: tap.routeId, occurredAt, deviceId, body } as PilotCommand
+    const entry: QueueEntry = { owner, state: located ? "location-pending" : "ready", command, ...(object === undefined ? {} : { object }) }
+    entries = [...entries, entry]
+    store.set((state) => ({
+      ...state,
+      waiting: actions(),
+      undo: held && pickupId !== null ? { commandId: id, routeId: tap.routeId, pickupId, secondsLeft: UNDO_SECONDS } : state.undo,
+      // Tried again on the stop, or the same thing on the route: what was refused there is behind the driver.
+      rejections: state.rejections.filter((rejection) => rejection.routeId !== tap.routeId || rejection.pickupId !== pickupId || (pickupId === null && rejection.kind !== tap.kind)),
+    }))
+    if (held) countDown()
+    await persist(entry)
+    syncRecording()
+    if (located) void locate(entry)
+    void drain()
+    return id
+  }
+
   return {
     store,
+    vehicle,
     setSession: (next) => {
       const before = session
       // Another person, or none: the open batch is closed under the one who was signed in, and the recording stops until the next one's reads.
       if (before?.who !== next?.who) recorder.follow(null)
       session = next
       if (before?.who !== next?.who) {
-        // Another person: nothing the last one read or was told stays on screen.
-        aged.clear()
-        fresh.clear()
+        // Another person: nothing the last one read or was told stays on screen, and their Complete waits for them as any action does.
+        closeUndo()
         stoppedAt.clear()
         store.set({ ...INITIAL, waiting: actions() })
         if (loaded && next !== null) void showKept()
@@ -732,40 +825,19 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       await refresh()
       await drain()
     },
-    identify: async (routeId, code) => {
-      const client = session?.client
-      if (!client) return { status: "unreachable" }
-      try {
-        return { status: "answered", answer: await withDeadline(client, (under) => identifyOnRoute(under, routeId, code)) }
-      } catch (error) {
-        const problem = problemOfError(error)
-        // A lapsed token waits for its refresh as the reads do; the screen offers to queue the arrival meanwhile.
-        if (problem.status === 401 || outOfReach(problem.status)) return { status: "unreachable" }
-        return { status: "refused", sentence: problemSentence(problem) }
-      }
-    },
-    tap: async (tap) => {
-      const owner = session?.who
-      if (owner === undefined) throw new Error("Nobody is signed in")
-      await open()
-      // The fixes kept before a pause or the route's end go first, so the door takes them while the session still runs; the watch stops with them, so no fix is kept after the tap (#719).
-      if (stops(tap.kind)) recorder.follow(null)
-      const occurredAt = new Date(now()).toISOString()
-      const id = nextId()
-      const located = carriesLocation(tap.kind)
-      const object = "object" in tap ? tap.object : undefined
-      // An object's key is the API's to name at the upload, which comes before the command is sent.
-      const body = tap.kind === "start-route" && appVersion ? { ...tap.body, appVersion } : object === undefined ? tap.body : { ...tap.body, objectKey: "" }
-      const command = { id, kind: tap.kind, routeId: tap.routeId, occurredAt, deviceId, body } as PilotCommand
-      const entry: QueueEntry = { owner, state: located ? "location-pending" : "ready", command, ...(object === undefined ? {} : { object }) }
-      entries = [...entries, entry]
+    tap: (tap) => press(tap),
+    complete: (routeId, pickupId) => press({ kind: "complete-pickup", routeId, body: { pickupId } }, true),
+    undo: () => {
+      const { undo } = store.getSnapshot()
+      if (undo === null) return null
+      closeUndo()
+      entries = entries.filter((entry) => entry.command.id !== undo.commandId)
       publishWaiting()
-      await persist(entry)
-      syncRecording()
-      if (located) void locate(entry)
-      void drain()
-      return id
+      // What was tapped after it goes on without it.
+      void forget([undo.commandId]).then(drain)
+      return undo.pickupId
     },
+    sendHeld,
     drain,
     online: () => {
       void drain().then(() => {
@@ -774,7 +846,6 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       })
     },
     dismiss: (commandId) => {
-      aged.delete(commandId)
       store.set((state) => ({ ...state, rejections: state.rejections.filter((rejection) => rejection.commandId !== commandId) }))
     },
     forgetReads: async () => {
@@ -782,6 +853,7 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
       await forgetKept()
     },
     discardWaiting: async () => {
+      closeUndo()
       const discarded = owing().map((entry) => entry.command.id)
       const gone = new Set(discarded)
       entries = entries.filter((entry) => !gone.has(entry.command.id))
@@ -791,6 +863,8 @@ export function createDriverApp({ openQueue, openSnapshot, geolocation = null, n
     },
     dispose: () => {
       disposed = true
+      if (holdTimer !== null) timers.clear(holdTimer)
+      holdTimer = null
       recorder.dispose()
       if (retryTimer !== null) timers.clear(retryTimer)
       retryTimer = null

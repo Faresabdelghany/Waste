@@ -13,6 +13,8 @@ Three public values, inlined when the JavaScript is bundled, from `apps/driver/.
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | The project's publishable key. |
 | `EXPO_PUBLIC_DRIVER_STOP_PHOTOS` | `true` to offer a photo on any stop, not only with an exception. Optional. |
 
+The map's streets are read from OpenFreeMap (`tiles.openfreemap.org`), which takes no key; with no signal the pins and the road stand on a plain ground.
+
 A build that names no API says so on its sign-in screen and shows nothing else.
 
 ## Running it against the local stack

@@ -75,7 +75,7 @@ export type PhoneGeolocationOptions = {
   feed: PositionFeed
   /** The background task's name, as position-task.ts defined it. */
   taskName: string
-  /** The notification's colour on Android: the theme's primary. */
+  /** The notification's colour on Android: the theme's accent. */
   notificationColor: string
   now?: () => number
   log?: (message: string, cause?: unknown) => void
@@ -84,6 +84,8 @@ export type PhoneGeolocationOptions = {
 export type PhoneGeolocation = Pick<Geolocation, "getCurrentPosition" | "watchPosition" | "clearWatch"> & {
   /** The app is in front again: a watch the system would only run in the foreground is tried as the background task once more. */
   resume: () => void
+  /** Whether the driver has refused the app their position for good: only the phone's settings change it now. */
+  refused: () => Promise<boolean>
   /** Settles once the watch stands as its watchers want it: a test's seam. */
   settled: () => Promise<void>
 }
@@ -244,6 +246,14 @@ export function createPhoneGeolocation({ location, feed, taskName, notificationC
     },
     resume: () => {
       if (watches.size > 0 && mode !== "task") void reconcile(true)
+    },
+    refused: async () => {
+      try {
+        const held = await location.getForegroundPermissionsAsync()
+        return !held.granted && !held.canAskAgain
+      } catch {
+        return false
+      }
     },
     settled: () => working,
   }

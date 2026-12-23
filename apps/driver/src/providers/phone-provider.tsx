@@ -9,8 +9,10 @@ import { createContext, useContext, useEffect, useSyncExternalStore, type ReactN
 import { AppState } from "react-native"
 import { addNetworkStateListener } from "expo-network"
 
-import type { DriverAppController, DriverAppState } from "@waste/driver-app/driver-app"
+import type { DriverAppController, DriverAppState, VehicleAt } from "@waste/driver-app/driver-app"
+import type { MessageOutbox, MessageOutboxState } from "@waste/driver-app/message-outbox"
 
+import { buzzRefused } from "../device/haptics"
 import type { DriverSessionController, SessionState } from "../session"
 import type { Phone, PhoneWiring } from "../wiring"
 
@@ -23,6 +25,8 @@ export function PhoneProvider({ phone, children }: { phone: ProvidedPhone; child
     const stop = phone.wiring.start()
     const state = AppState.addEventListener("change", (next) => {
       if (next === "active") void phone.wiring.woke()
+      // The driver left the app, for the maps or a locked phone: a Complete held for its Undo goes now, since the phone may stop the app's clock. Not on "inactive", which a glance at the notifications is on iOS.
+      if (next === "background") phone.app.sendHeld()
     })
     // The network back is the phone's `online` event: only its coming, never its going, which the next request finds out.
     let reachable: boolean | null = null
@@ -36,6 +40,16 @@ export function PhoneProvider({ phone, children }: { phone: ProvidedPhone; child
       network.remove()
       stop()
     }
+  }, [phone])
+  // A refusal is felt whatever screen it finds the driver on.
+  useEffect(() => {
+    let before = phone.app.store.getSnapshot()
+    return phone.app.store.subscribe(() => {
+      const now = phone.app.store.getSnapshot()
+      const known = new Set(before.rejections.map((rejection) => rejection.commandId))
+      if (now.rejections.some((rejection) => !known.has(rejection.commandId)) || (now.refused !== null && before.refused === null)) buzzRefused()
+      before = now
+    })
   }, [phone])
   return <PhoneContext.Provider value={phone}>{children}</PhoneContext.Provider>
 }
@@ -56,6 +70,21 @@ export function useDriverAppState(): DriverAppState {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot)
 }
 
+/** The driver's words to the office that the server has not taken yet. */
+export function useMessageOutbox(): MessageOutbox & { state: MessageOutboxState } {
+  const { messages } = usePhone()
+  const { store } = messages
+  return { ...messages, state: useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot) }
+}
+
+/** Retry, as a button does it: the reads, the taps and the messages. */
+export function useRetry(): () => Promise<void> {
+  const { app, messages } = usePhone()
+  return async () => {
+    await Promise.all([app.retry(), messages.drain()])
+  }
+}
+
 /** The session, and the sign-out that forgets the driver's day first. */
 export function useSession(): DriverSessionController & { signOutOfPhone: () => Promise<void> } {
   const { session, wiring } = usePhone()
@@ -65,4 +94,16 @@ export function useSession(): DriverSessionController & { signOutOfPhone: () => 
 export function useSessionState(): SessionState {
   const { store } = usePhone().session
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot)
+}
+
+/** Where the vehicle is while a route records; null while nothing does. It moves by the second: only the map reads it. */
+export function useVehicle(): VehicleAt | null {
+  const { vehicle } = usePhone().app
+  return useSyncExternalStore(vehicle.subscribe, vehicle.getSnapshot, vehicle.getServerSnapshot)
+}
+
+/** Whether the phone's settings keep the position from the app, asked at the moment it matters. */
+export function usePositionRefused(): () => Promise<boolean> {
+  const { positionRefused } = usePhone()
+  return () => (positionRefused === null ? Promise.resolve(false) : positionRefused())
 }

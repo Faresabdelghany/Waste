@@ -33,7 +33,7 @@ const DEVICE = "device"
  * lib/api/session.ts, so a phone handed to another driver never sends the
  * last one's commands under the new one's token), whether a location lookup
  * may still enrich it, the envelope exactly as the door takes it, and a
- * photo's or a signature's bytes until Storage has them.
+ * photo's bytes until Storage has them.
  */
 export type QueueEntry = {
   owner: string

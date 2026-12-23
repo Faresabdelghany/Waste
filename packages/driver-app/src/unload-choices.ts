@@ -10,6 +10,10 @@
 import type { DriverPickup, DriverUnloadingStation } from "@waste/contracts/driver-commands"
 import type { Route } from "@waste/contracts/routes"
 
+import { SAY_WHY_REFUSED } from "@waste/domain/execution/unloads"
+
+import { wholeKilograms } from "./commands"
+
 type Planned = Pick<Route, "planned">
 
 /** The stations in the door's order, the route's own first. */
@@ -31,4 +35,29 @@ export function routeFraction(pickups: readonly Pick<DriverPickup, "wasteFractio
   let most: string | undefined
   for (const [id, stops] of counts) if (most === undefined || stops > counts.get(most)!) most = id
   return most
+}
+
+/** The weighbridge's figures as typed: a gross and a tare together, or a net alone where that is all the station gives. */
+export type UnloadWeights = { gross: string; tare: string; net: string }
+
+/** What a load weighs: the pair's difference, or the net typed; undefined until it is a kilogram or more. */
+export function netOf({ gross, tare, net }: UnloadWeights): number | undefined {
+  const paired = gross !== "" || tare !== ""
+  const [full, empty] = [wholeKilograms(gross), wholeKilograms(tare)]
+  const kilograms = !paired ? wholeKilograms(net) : full === undefined || empty === undefined || empty < 1 ? undefined : full - empty
+  return kilograms !== undefined && kilograms >= 1 ? kilograms : undefined
+}
+
+/** Beneath the tare's title: the net it leaves, or that it leaves none. */
+export function tareLine(gross: string, tare: string): string | undefined {
+  if (tare === "") return undefined
+  const net = netOf({ gross, tare, net: "" })
+  return net === undefined ? "Tare must be less than gross" : `Net is ${net} kg`
+}
+
+/** What the form still asks for, or null once it holds. */
+export function unloadMissing({ station, weighed, refusal }: { station: boolean; weighed: boolean; refusal: "unpicked" | "wordless" | null }): string | null {
+  if (!station) return weighed ? "Pick the station." : "Pick the station and fill in the weights."
+  if (!weighed) return "Fill in the weights."
+  return refusal === "unpicked" ? "Pick why it was refused." : refusal === "wordless" ? `${SAY_WHY_REFUSED}.` : null
 }

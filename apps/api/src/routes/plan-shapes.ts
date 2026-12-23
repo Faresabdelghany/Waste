@@ -11,12 +11,16 @@
 // (#124 §2), the job sent in the request's transaction under the Plan-id
 // singleton (#132 §3) — asked `interactive`, since a dispatcher waits on it
 // (#132 §1), at the priority that class gives it.
+import type { DriverRoutePath } from "@waste/contracts/driver-commands"
 import type { ActivePlan, Plan, PlanLeg } from "@waste/contracts/plans"
 import type { Tx } from "@waste/db/client"
 import { ensurePlan as ensureCompanyPlan, type EnsuredPlan, type PlanRoute } from "@waste/db/commands/plans"
 import type { JobSender } from "@waste/db/jobs"
+import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
+import { unloadingStation } from "@waste/db/schema/places"
 import { plan, planLeg, planStop } from "@waste/db/schema/routing"
+import { type LegEnd, legEnds } from "@waste/domain/routing/path"
 import type { PlanSolver, PlanStopWarning } from "@waste/domain/routing/vocabulary"
 import { executionOrder, planIsStale } from "@waste/domain/routing/plans"
 import { DEFAULT_PROFILE, type RoutingIdentity } from "@waste/routing/provider"
@@ -86,6 +90,49 @@ export async function legsOfPlan(tx: Tx, companyId: string, planId: string): Pro
     .where(and(eq(planLeg.companyId, companyId), eq(planLeg.planId, planId)))
     .orderBy(asc(planLeg.position))
   return rows
+}
+
+/**
+ * The road of a route's active Plan for its driver's map: each leg with where
+ * it leads (`legEnds`), over the visits' places as they stand today. A visit
+ * whose stop is off the route is a visit all the same: its leg was measured.
+ */
+export async function roadOfPlan(tx: Tx, companyId: string, planId: string | null): Promise<DriverRoutePath> {
+  if (planId === null) return { planId: null, legs: [] }
+  const [[row], legs, visits] = await Promise.all([
+    tx
+      .select({ trip: plan.trip })
+      .from(plan)
+      .where(and(eq(plan.companyId, companyId), eq(plan.id, planId)))
+      .limit(1),
+    legsOfPlan(tx, companyId, planId),
+    tx
+      .select({ kind: planStop.kind, pickupId: planStop.pickupId, own: pickup.location, property: property.location, point: sharedCollectionPoint.location, station: unloadingStation.location })
+      .from(planStop)
+      .leftJoin(pickup, and(eq(pickup.companyId, planStop.companyId), eq(pickup.id, planStop.pickupId)))
+      .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
+      .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
+      .leftJoin(unloadingStation, and(eq(unloadingStation.companyId, planStop.companyId), eq(unloadingStation.id, planStop.unloadingStationId)))
+      .where(and(eq(planStop.companyId, companyId), eq(planStop.planId, planId)))
+      .orderBy(asc(planStop.position)),
+  ])
+  if (row === undefined) return { planId: null, legs: [] }
+  const at = ({ own, property: placed, point, station }: (typeof visits)[number]): [number, number] | null => {
+    const location = own ?? placed ?? point ?? station
+    return location === null ? null : [location.coordinates[0], location.coordinates[1]]
+  }
+  const ends = legEnds(
+    row.trip,
+    visits.map((visit) => ({ at: at(visit) })),
+    legs.length,
+  )
+  const leadsTo = (end: LegEnd): DriverRoutePath["legs"][number]["to"] => {
+    if (end === "home") return { kind: "home" }
+    const { pickupId } = visits[end]
+    if (pickupId !== null) return { kind: "pickup", pickupId }
+    return { kind: "unload", afterPickupId: visits.slice(0, end).findLast((visit) => visit.pickupId !== null)?.pickupId ?? null }
+  }
+  return { planId, legs: legs.map(({ path }, index) => ({ path, to: ends === null ? null : leadsTo(ends[index]) })) }
 }
 
 /** What the sequence and the staleness are read from: a stop's id, baseline place and state, however a caller spells the rest of it. */

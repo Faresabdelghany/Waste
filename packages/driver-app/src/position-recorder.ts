@@ -42,6 +42,8 @@ export type PositionRecorderOptions = {
   changed: (batch: PositionBatch | null) => void
   /** A batch closed with its fixes: queue it. */
   closed: (batch: PositionBatch) => void
+  /** Where the phone is now, for the map: every fix good enough to record, kept or not; null once the recording stops. */
+  seen?: (fix: PositionFix | null) => void
 }
 
 export type PositionRecorder = {
@@ -75,7 +77,7 @@ export function fixOf({ coords, timestamp }: Pick<GeolocationPosition, "coords" 
   return fix
 }
 
-export function createPositionRecorder({ geolocation, now = Date.now, timers = BROWSER_TIMERS, changed, closed }: PositionRecorderOptions): PositionRecorder {
+export function createPositionRecorder({ geolocation, now = Date.now, timers = BROWSER_TIMERS, changed, closed, seen }: PositionRecorderOptions): PositionRecorder {
   let followed: string | null = null
   let since = Number.NEGATIVE_INFINITY
   let watchId: number | null = null
@@ -103,6 +105,7 @@ export function createPositionRecorder({ geolocation, now = Date.now, timers = B
     // A fix from ahead of the phone's own clock, or a cached one from before the session started, is a reading the door would refuse.
     const at = Date.parse(fix.at)
     if (at > now() || at < since) return
+    if (fix.accuracyM <= POSITION_RULES.accuracyM) seen?.(fix)
     if (!keepsFix(last, fix)) return
     last = fix
     if (batch === null) {
@@ -127,6 +130,7 @@ export function createPositionRecorder({ geolocation, now = Date.now, timers = B
       followed = routeId
       since = from === undefined ? Number.NEGATIVE_INFINITY : Date.parse(from)
       last = null
+      seen?.(null)
       if (routeId === null || geolocation?.watchPosition === undefined) return
       try {
         // A fix up to ten seconds old is as good as a new one for a track kept every thirty.

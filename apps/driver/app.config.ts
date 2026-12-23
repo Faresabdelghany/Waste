@@ -1,7 +1,7 @@
 // The native Driver App's build configuration (ADR-0014). What the app asks
 // of a phone is said here once, in the words a driver reads when the system
 // asks: the position while a route is recorded, the camera for a stop's
-// photo and a container's code. It never asks for "all the time" location —
+// photo. It never asks for "all the time" location —
 // a route is started with the app open, and the recording is carried on with
 // the screen off by Android's foreground service and iOS's location
 // background mode, both under the "while using the app" permission — and
@@ -12,15 +12,22 @@
 // to a stack on plain http, for a local run; a store build never sets it.
 import type { ConfigContext, ExpoConfig } from "expo/config"
 
-/** The theme's primary (src/ui/theme.ts), which the icons are drawn on. */
-const PRIMARY = "#0044c0"
+/** The theme's accent (src/ui/theme.ts), which the icons are drawn on. */
+const ACCENT = "#ff7a2f"
+
+/** The app's typeface, built in: nothing is loaded when it starts. The weights are the theme's. */
+const FIGTREE = [
+  { weight: 500, path: "./node_modules/@expo-google-fonts/figtree/500Medium/Figtree_500Medium.ttf" },
+  { weight: 600, path: "./node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf" },
+  { weight: 700, path: "./node_modules/@expo-google-fonts/figtree/700Bold/Figtree_700Bold.ttf" },
+]
 
 const applicationId = process.env.DRIVER_APP_ID?.trim() || "app.waste.driver"
 const cleartext = process.env.DRIVER_ALLOW_CLEARTEXT?.trim() === "true"
 
 const WORDS = {
   location: "Waste Driver records the vehicle's position while you drive a route, so the office can follow the route and each stop is marked where it was served.",
-  camera: "Waste Driver uses the camera to photograph a stop and to scan a container's code.",
+  camera: "Waste Driver uses the camera to photograph a stop.",
 } as const
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -44,7 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: applicationId,
     adaptiveIcon: {
-      backgroundColor: PRIMARY,
+      backgroundColor: ACCENT,
       foregroundImage: "./assets/adaptive-foreground.png",
       monochromeImage: "./assets/adaptive-monochrome.png",
     },
@@ -53,7 +60,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "expo-router",
-    ["expo-splash-screen", { backgroundColor: PRIMARY, image: "./assets/splash-icon.png", imageWidth: 120 }],
+    ["expo-splash-screen", { backgroundColor: ACCENT, image: "./assets/splash-icon.png", imageWidth: 120 }],
     "expo-status-bar",
     "expo-sqlite",
     // The session is the phone's alone: never in a backup another phone could restore.
@@ -71,7 +78,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["expo-camera", { cameraPermission: WORDS.camera, microphonePermission: false, recordAudioAndroid: false }],
-    ["expo-image-picker", { cameraPermission: WORDS.camera, photosPermission: false, microphonePermission: false }],
+    ["expo-font", { android: { fonts: [{ fontFamily: "Figtree", fontDefinitions: FIGTREE }] }, ios: { fonts: FIGTREE.map((font) => font.path) } }],
+    "@maplibre/maplibre-react-native",
     ["expo-build-properties", { android: { usesCleartextTraffic: cleartext } }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },

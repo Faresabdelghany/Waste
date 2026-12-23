@@ -253,6 +253,12 @@ export function createDriverSession({ api, auth, keeper, fetch: doFetch, now = D
   }
 }
 
+/** A refused sign-in for the driver: a wrong pair in the app's own words, which say what to check, and anything else in Auth's. */
+export function refusedSignIn(error: unknown): string {
+  if (!(error instanceof SignInRefused)) return "Sign-in failed"
+  return error.message === "Invalid login credentials" ? "Wrong e-mail or password. Check both." : error.message
+}
+
 /** What the sign-in screen says of how the last session ended; null when there is nothing to say (a first launch, a sign-out the driver asked for). */
 export function endingSentence(ended: SessionEnding | null): string | null {
   if (ended === null || ended.reason === "signed-out") return null

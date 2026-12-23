@@ -14,7 +14,7 @@ appId: ${APP_ID}
 - inputText: "wrong"
 - hideKeyboard
 - tapOn: "Sign in"
-- extendedWaitUntil: { visible: "Invalid login credentials", timeout: 30000 }
+- extendedWaitUntil: { visible: "Wrong e-mail or password. Check both.", timeout: 30000 }
 # With its own it signs in, and is told it drives nothing.
 - tapOn: { id: "sign-in-password" }
 - eraseText: 10
@@ -22,7 +22,7 @@ appId: ${APP_ID}
 - hideKeyboard
 - tapOn: "Sign in"
 - extendedWaitUntil: { visible: "This login does not drive", timeout: 30000 }
-- tapOn: "Sign out"
+- tapOn: "Sign in as someone else"
 - extendedWaitUntil: { visible: "Sign in to drive", timeout: 30000 }
 
 - tapOn: { id: "sign-in-email" }
@@ -31,14 +31,16 @@ appId: ${APP_ID}
 - inputText: ${DRIVER_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+# The routes, or that there is none yet: the last one has ended.
+- extendedWaitUntil: { visible: "Refresh", timeout: 30000 }
 
 # The session is the phone's, not the screen's: it outlives the app.
 - stopApp
 - launchApp
-- extendedWaitUntil: { visible: "Your routes", timeout: 30000 }
+- extendedWaitUntil: { visible: "Refresh", timeout: 30000 }
 
 # The new password
+- tapOn: "Your account"
 - tapOn: "Change password"
 - tapOn: "Current password"
 - inputText: ${DRIVER_PASSWORD}
@@ -46,14 +48,15 @@ appId: ${APP_ID}
 - inputText: ${OTHER_PASSWORD}
 - tapOn: "Confirm new password"
 - inputText: "other"
-- tapOn: { text: "Change password", rightOf: "Cancel" }
-- assertVisible: "The new password and its confirmation are not the same"
+- hideKeyboard
+- tapOn: { text: "Change password", index: 1 }
+- assertVisible: "The two new passwords are not the same."
 - tapOn: "Confirm new password"
 - eraseText: 10
 - inputText: ${OTHER_PASSWORD}
-- tapOn: { text: "Change password", rightOf: "Cancel" }
-- extendedWaitUntil: { visible: "Password changed", timeout: 30000 }
-- tapOn: "Dismiss"
+- hideKeyboard
+- tapOn: { text: "Change password", index: 1 }
+- extendedWaitUntil: { visible: "Your password is changed.*", timeout: 30000 }
 
 # And back, past a current password that is no longer right.
 - tapOn: "Change password"
@@ -63,10 +66,12 @@ appId: ${APP_ID}
 - inputText: ${DRIVER_PASSWORD}
 - tapOn: "Confirm new password"
 - inputText: ${DRIVER_PASSWORD}
-- tapOn: { text: "Change password", rightOf: "Cancel" }
-- extendedWaitUntil: { visible: "The current password is not right", timeout: 30000 }
+- hideKeyboard
+- tapOn: { text: "Change password", index: 1 }
+- extendedWaitUntil: { visible: "The current password is not right.*", timeout: 30000 }
 - tapOn: "Current password"
 - eraseText: 10
 - inputText: ${OTHER_PASSWORD}
-- tapOn: { text: "Change password", rightOf: "Cancel" }
-- extendedWaitUntil: { visible: "Password changed", timeout: 30000 }
+- hideKeyboard
+- tapOn: { text: "Change password", index: 1 }
+- extendedWaitUntil: { visible: "Your password is changed.*", timeout: 30000 }

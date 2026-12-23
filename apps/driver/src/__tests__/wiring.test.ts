@@ -5,11 +5,12 @@ import { describe, test } from "node:test"
 
 import type { ApiSession } from "@waste/client/auth"
 import { createDriverApp } from "@waste/driver-app/driver-app"
-import { commandsOf, DRIVER_ID, driverMe, eventually, fakeDoor, fakeGeolocation, json, NOW, outcomes, pickupId, PROJECT_ID, ROUTE_ID, routeDetail, settle, VEHICLE_ID } from "@waste/driver-app/testing/driver-fixtures"
+import { createMessageOutbox } from "@waste/driver-app/message-outbox"
+import { commandsOf, DRIVER_ID, driverMe, eventually, fakeDoor, fakeGeolocation, json, NOW, offline, outcomes, pickupId, PROJECT_ID, ROUTE_ID, routeDetail, settle, VEHICLE_ID } from "@waste/driver-app/testing/driver-fixtures"
 import { manualTimers } from "@waste/driver-app/testing/manual-timers"
 
 import { createDriverSession, type SessionKeeper } from "../session"
-import { memoryQueue, memorySnapshot } from "../testing/memory-stores"
+import { memoryMessages, memoryQueue, memorySnapshot } from "../testing/memory-stores"
 import { LOAD_WAIT_MS, TOKEN_CHECK_MS, wirePhone } from "../wiring"
 
 const HOUR = 3_600_000
@@ -24,6 +25,7 @@ function phone({ kept = held() as ApiSession | null, snapshot = memorySnapshot()
   const keeper: SessionKeeper = { read: async () => stored, write: async (session) => void (stored = session) }
   const door = fakeDoor()
   const queue = memoryQueue()
+  const words = memoryMessages()
   /** Auth and the API behind one fetch: Auth's paths are scripted here, the door's by the test. */
   const auth: Array<() => Response> = []
   const authCalls: string[] = []
@@ -40,11 +42,12 @@ function phone({ kept = held() as ApiSession | null, snapshot = memorySnapshot()
   const timers = manualTimers()
   const app = createDriverApp({ openQueue: async () => queue, openSnapshot: async () => snapshot, geolocation: position.geolocation, now: () => now, timers, mintDeviceId: () => "test-device", fill: (bytes) => bytes.fill(7), log: () => undefined })
   const resumed: number[] = []
-  const wiring = wirePhone({ session, app, resumePositions: () => resumed.push(now) }, timers)
+  const messages = createMessageOutbox({ openStore: async () => words, now: () => now, timers, fill: (bytes) => bytes.fill(7), log: () => undefined })
+  const wiring = wirePhone({ session, app, messages, positionRefused: null, resumePositions: () => resumed.push(now) }, timers)
   door.always("GET /driver/me", () => json(driverMe()))
   door.always(`GET /driver/routes/${ROUTE_ID}`, () => json(routeDetail({ status: "active" })))
   door.always("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
-  return { session, app, wiring, door, queue, auth, authCalls, timers, position, resumed, stored: () => stored, tick: (ms: number) => void (now += ms) }
+  return { session, app, messages, words, wiring, door, queue, auth, authCalls, timers, position, resumed, stored: () => stored, tick: (ms: number) => void (now += ms) }
 }
 
 const tokensSent = (door: ReturnType<typeof fakeDoor>, path: string) => door.calls.filter((call) => call.path === path).map((call) => call.headers.get("authorization"))
@@ -106,6 +109,26 @@ describe("the phone's wiring", () => {
     await eventually(() => assert.deepEqual(device.queue.rows(), []))
     assert.equal(tokensSent(device.door, "/driver/commands").at(-1), "Bearer access-3")
     assert.equal(device.resumed.length, 1)
+    stop()
+  })
+
+  test("a message the last run left is sent at launch, and one written with no signal goes as the app wakes", async () => {
+    const device = phone()
+    const path = `/driver/routes/${ROUTE_ID}/messages`
+    const takes = () => device.door.always(`POST ${path}`, ({ body }) => json({ ...(body as object), author: "driver" }, 201))
+    const said = () => device.door.calls.filter((call) => call.path === path).map((call) => (call.body as { body: string }).body)
+    await device.words.put({ id: "01950000-0000-7000-8000-000000000601", owner: "user-1", routeId: ROUTE_ID, route: "RC-1042", text: "Gate is locked", refused: null })
+    takes()
+    const stop = device.wiring.start()
+    await eventually(() => assert.deepEqual([said(), device.words.rows()], [["Gate is locked"], []]))
+
+    device.door.always(`POST ${path}`, offline)
+    await device.messages.send({ id: ROUTE_ID, label: "RC-1042" }, "Running late")
+    await eventually(() => assert.equal(device.messages.store.getSnapshot().unreachable, true))
+    takes()
+    await device.wiring.woke()
+    await eventually(() => assert.deepEqual(device.words.rows(), []))
+    assert.deepEqual(said(), ["Gate is locked", "Running late", "Running late"])
     stop()
   })
 

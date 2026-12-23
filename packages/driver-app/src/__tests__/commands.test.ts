@@ -1,4 +1,4 @@
-// The Driver App's commands (Issue #145, O1, O2 and O8 of #290, M11 and M23 of #293): the door's seventeen kinds, which
+// The Driver App's commands (Issue #145, O1, O2 and O8 of #290, M11 and M23 of #293): the door's kinds, which
 // of them carry a position or name an object, and the ids the browser mints for them — UUIDv7
 // through @waste/domain/ids over the browser's clock and randomness, each
 // after the last so the queue's key order is the order of the taps.
@@ -13,10 +13,10 @@ import { createCommandIds, OBJECT_KINDS, pickupIdOf, wholeKilograms } from "../c
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 describe("the pilot's commands", () => {
-  test("name an object in Storage exactly where the body requires a key: the photo and the signature, whose bytes go first", () => {
+  test("name an object in Storage exactly where the body requires a key: the photo, whose bytes go first; a signature, which the door takes too, the app never sends", () => {
     assert.deepEqual(
       DRIVER_COMMAND_KINDS.filter((kind) => "objectKey" in COMMAND_BODIES[kind].shape && !COMMAND_BODIES[kind].shape.objectKey.safeParse(undefined).success),
-      [...OBJECT_KINDS],
+      [...OBJECT_KINDS, "add-signature"],
     )
   })
 

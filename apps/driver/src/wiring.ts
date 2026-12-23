@@ -4,8 +4,8 @@
 // a phone has one app and one session, so it is said once, here, and tested
 // without a screen.
 //
-//   the session  — the controller is handed the signed-in person and the
-//                  client for their token whenever either changes: a sign-in,
+//   the session  — the controller, and the messages beside it, are handed
+//                  the signed-in person and the client for their token whenever either changes: a sign-in,
 //                  a refresh, a token run out with no signal to refresh it
 //                  (who is known, no client: taps are kept, nothing is sent);
 //   the clock    — the token is looked at every half minute and refreshed
@@ -22,14 +22,19 @@
 import { whoOf } from "@waste/client/auth"
 import type { Timers } from "@waste/client/timers"
 import type { DriverAppController } from "@waste/driver-app/driver-app"
+import type { MessageOutbox } from "@waste/driver-app/message-outbox"
 
 import type { DriverSessionController } from "./session"
 
 export type Phone = {
   session: DriverSessionController
   app: DriverAppController
+  /** The driver's words to the office, kept until the server takes them. */
+  messages: MessageOutbox
   /** The app is in front again: what the phone's geolocation makes of it (geolocation.ts). Null where the phone gives no position. */
   resumePositions: (() => void) | null
+  /** Whether the phone's settings keep the position from the app (geolocation.ts). Null where the phone gives no position. */
+  positionRefused: (() => Promise<boolean>) | null
 }
 
 export type PhoneWiring = {
@@ -47,7 +52,7 @@ export const TOKEN_CHECK_MS = 30_000
 /** How long the first read waits on a token being renewed before it goes ahead on the kept copy. */
 export const LOAD_WAIT_MS = 3_000
 
-export function wirePhone({ session, app, resumePositions }: Phone, timers: Timers): PhoneWiring {
+export function wirePhone({ session, app, messages, resumePositions }: Phone, timers: Timers): PhoneWiring {
   /** What the controller was last handed, so it is handed a session only when one changed. */
   let handed: string | null | undefined
   let stop: (() => void) | null = null
@@ -60,7 +65,9 @@ export function wirePhone({ session, app, resumePositions }: Phone, timers: Time
     const key = open === null ? null : `${whoOf(open)}\n${open.accessToken}\n${client === null ? "no client" : "client"}`
     if (key === handed) return
     handed = key
-    app.setSession(open === null ? null : { who: whoOf(open), client })
+    const driver = open === null ? null : { who: whoOf(open), client }
+    app.setSession(driver)
+    messages.setSession(driver)
   }
 
   const check = async () => {
@@ -104,7 +111,7 @@ export function wirePhone({ session, app, resumePositions }: Phone, timers: Time
             })
           })
         })
-        .then(() => app.load())
+        .then(() => Promise.all([app.load(), messages.load()]))
       tick()
       stop = () => {
         stopped = true
@@ -121,6 +128,7 @@ export function wirePhone({ session, app, resumePositions }: Phone, timers: Time
       await check()
       resumePositions?.()
       app.online()
+      void messages.drain()
     },
     signOut: async () => {
       // The day is forgotten first: once the session is gone the controller no longer knows whose it was.

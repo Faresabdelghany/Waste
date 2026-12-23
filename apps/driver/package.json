@@ -16,6 +16,8 @@
     "test:emulator": "tsx e2e/run.ts"
   },
   "dependencies": {
+    "@expo-google-fonts/figtree": "0.4.1",
+    "@maplibre/maplibre-react-native": "11.5.2",
     "@waste/client": "workspace:*",
     "@waste/contracts": "workspace:*",
     "@waste/domain": "workspace:*",
@@ -27,8 +29,9 @@
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",
+    "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
     "expo-image-manipulator": "~58.0.16",
-    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-location": "~58.0.24",
     "expo-network": "~58.0.6",
@@ -48,6 +51,7 @@
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.1",
+    "@types/geojson": "^7946.0.16",
     "@types/jest": "30.0.0",
     "@types/node": "^22",
     "@types/react": "~19.3.0",

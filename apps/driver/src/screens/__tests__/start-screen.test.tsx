@@ -1,214 +1,138 @@
-// The start screen (#145, ADR-0014), on a phone of the test's own: the open
-// Session, the routes in day order, the start form and what the door answers
-// to it, and every empty state.
+// The start screen (#145, ADR-0014), on a phone of the test's own: the routes
+// there is something to drive on, the one underway first, what the phone has
+// to say of the server, and what stands there while there is no day to show.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native"
 import { router } from "expo-router"
 
 import { whoOf } from "@waste/client/auth"
-import { keptNotice } from "@waste/driver-app/route-view"
-import { commandsOf, DRIVER_ID, driverMe, json, NOW, offline, outcomes, PROJECT_ID, route, ROUTE_ID, settle, TRAILER_ID, VEHICLE_ID } from "@waste/driver-app/testing/driver-fixtures"
+import { driverMe, json, offline, pickupId, problem, route, routeDetail, ROUTE_ID, settle } from "@waste/driver-app/testing/driver-fixtures"
 
 import { renderOnPhone, SIGNED_IN, testPhone, type TestPhone } from "../../testing/render-phone"
 import { StartScreen } from "../start-screen"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() } }))
 
-/** Where the fake geolocation puts the phone: the controller adds it to a start. */
-const HERE = { location: { type: "Point", coordinates: [12.58, 55.7] }, accuracyM: 8 }
-
 const SECOND_ID = "01950000-0000-7000-8000-000000000002"
-const OTHER_VEHICLE = "01950000-0000-7000-8000-0000000000e3"
 
 const shown = async (device: TestPhone = testPhone()) => {
   await renderOnPhone(<StartScreen />, device)
-  await screen.findByText("Your routes")
+  await screen.findByRole("button", { name: "Refresh" })
   return device
 }
-
-const card = (label: string) => within(screen.getByLabelText(`Route ${label}`))
-
-/** Presses a card's Start route, and answers the position lookup the start carries. */
-const start = async (device: TestPhone, label = "RC-1042") => {
-  await fireEvent.press(card(label).getByRole("button", { name: "Start route" }))
-  await waitFor(() => expect(device.position.asked).toHaveLength(1))
-  await act(async () => device.position.answer())
-}
-
-/** Picks an option of a card's picker: the field, then the option in the sheet it opens. */
-const pick = async (label: string, field: string, option: string) => {
-  await fireEvent.press(card(label).getByRole("button", { name: field }))
-  await fireEvent.press(screen.getByRole("radio", { name: option }))
-}
+const button = (name: string | RegExp) => screen.getByRole("button", { name })
+const press = (name: string | RegExp) => fireEvent.press(button(name))
+const card = (label: string) => within(button(`Route ${label}`))
+const note = (device: TestPhone) => act(() => device.app.tap({ kind: "add-note", routeId: ROUTE_ID, body: { pickupId: pickupId(1), note: "Gate code 4711" } }))
 
 beforeEach(() => jest.mocked(router.push).mockClear())
 
 describe("the start screen", () => {
-  test("shows nothing until the start screen has been read", async () => {
+  test("says it is loading until the routes have been read, then names the driver", async () => {
     const device = testPhone()
     let answer: (response: Response) => void = () => undefined
     device.door.next("GET /driver/me", () => new Promise<Response>((resolve) => (answer = resolve)))
     await renderOnPhone(<StartScreen />, device)
     await waitFor(() => expect(device.door.calls.map((call) => `${call.method} ${call.path}`)).toContain("GET /driver/me"))
-    expect(screen.queryByText("Your routes")).toBeNull()
+    expect(button("Loading your routes")).toBeBusy()
     answer(json(driverMe()))
-    expect(await screen.findByText("Your routes")).toBeOnTheScreen()
+    expect(await screen.findByRole("button", { name: "Route RC-1042" })).toBeOnTheScreen()
+    expect(screen.getByText("Mads Jensen")).toBeOnTheScreen()
   })
 
-  test("lists the routes in day order, each with its day, start, progress and status, and opens one", async () => {
+  test("the route underway comes first, with how far it has come, and Continue route opens it", async () => {
     const device = testPhone()
-    device.door.always("GET /driver/me", () =>
-      json(
-        driverMe({
-          routes: [
-            route({ id: SECOND_ID, label: "RC-2001", number: 2001, operatingDate: "2027-01-16", plannedStartTime: null, status: "active", progress: { planned: 1, completed: 2, skipped: 0, failed: 0, total: 3, fraction: 0.66 } }),
-            route(),
-          ],
-        }),
-      ),
-    )
+    device.door.always("GET /driver/me", () => json(driverMe({ routes: [route(), route({ id: SECOND_ID, label: "RC-2001", number: 2001, status: "active", progress: { planned: 1, completed: 2, skipped: 0, failed: 0, total: 3, fraction: 0.66 } })] })))
+    device.door.always(`GET /driver/routes/${SECOND_ID}`, () => json(routeDetail({ id: SECOND_ID, status: "active" })))
     await shown(device)
-    const headers = screen.getAllByRole("header").map((header) => header.props.children as string)
-    expect(headers).toEqual(["Your routes", "RC-1042", "RC-2001"])
-    expect(card("RC-1042").getByText("Fri 15 Jan · starts 06:00")).toBeOnTheScreen()
-    expect(card("RC-1042").getByText("0 of 3 stops done")).toBeOnTheScreen()
-    expect(card("RC-1042").getByText("Ready")).toBeOnTheScreen()
-    expect(card("RC-2001").getByText("Sat 16 Jan")).toBeOnTheScreen()
+    expect(screen.getAllByRole("button", { name: /^Route / }).map((node) => node.props.accessibilityLabel as string)).toEqual(["Route RC-2001", "Route RC-1042"])
+    expect(card("RC-2001").getByText("You are on")).toBeOnTheScreen()
     expect(card("RC-2001").getByText("2 of 3 stops done")).toBeOnTheScreen()
-    expect(card("RC-2001").getByText("Active")).toBeOnTheScreen()
-    expect(card("RC-2001").queryByRole("button", { name: "Start route" })).toBeNull()
-    expect(screen.queryByText("You are on")).toBeNull()
-
-    await fireEvent.press(card("RC-2001").getByRole("button", { name: "Open route" }))
-    expect(router.push).toHaveBeenCalledWith({ pathname: "/routes/[id]", params: { id: SECOND_ID } })
+    expect(card("RC-2001").getByLabelText("Stops done")).toHaveAccessibilityValue({ min: 0, max: 3, now: 2 })
+    expect(card("RC-1042").queryByText("You are on")).toBeNull()
+    await press("Continue route")
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: "/routes/[id]", params: { id: SECOND_ID } })
+    await press("Route RC-1042")
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: "/routes/[id]", params: { id: ROUTE_ID } })
   })
 
-  test("with no route dispatched says so", async () => {
+  test("with none underway the first is opened from the foot, and an ended one is not listed", async () => {
     const device = testPhone()
-    device.door.always("GET /driver/me", () => json(driverMe({ routes: [] })))
+    device.door.always("GET /driver/me", () => json(driverMe({ routes: [route({ id: SECOND_ID, label: "RC-2001", status: "completed" }), route()] })))
     await shown(device)
-    expect(screen.getByText("No route is dispatched to you. When the office dispatches one, it appears here.")).toBeOnTheScreen()
-    expect(screen.queryByRole("button", { name: "Open route" })).toBeNull()
-  })
-
-  test("the open Session's route is named on top, and Continue route opens it", async () => {
-    const device = testPhone()
-    device.door.always("GET /driver/me", () =>
-      json(
-        driverMe({
-          routes: [route({ status: "active" })],
-          openSession: {
-            id: "01950000-0000-7000-8000-000000000501",
-            createdAt: "2027-01-15T06:00:00.000Z",
-            updatedAt: "2027-01-15T06:00:00.000Z",
-            projectId: PROJECT_ID,
-            routeId: ROUTE_ID,
-            driverId: DRIVER_ID,
-            vehicleId: VEHICLE_ID,
-            trailerId: null,
-            deviceId: "test-device",
-            appVersion: null,
-            startedAt: "2027-01-15T06:00:00.000Z",
-            endedAt: null,
-            pausedAt: null,
-            lastSeenAt: "2027-01-15T07:55:00.000Z",
-          },
-        }),
-      ),
-    )
-    await shown(device)
-    expect(screen.getByText("You are on")).toBeOnTheScreen()
-    expect(screen.getAllByText("RC-1042")).toHaveLength(2)
-    await fireEvent.press(screen.getByRole("button", { name: "Continue route" }))
+    expect(screen.queryByRole("button", { name: "Route RC-2001" })).toBeNull()
+    await press("Open RC-1042")
     expect(router.push).toHaveBeenCalledWith({ pathname: "/routes/[id]", params: { id: ROUTE_ID } })
   })
 
-  test("Start route starts on the planned vehicle with no trailer", async () => {
-    const device = await shown()
-    expect(card("RC-1042").getByRole("button", { name: "Vehicle" })).toHaveAccessibilityValue({ text: "WH-24 (planned)" })
-    expect(card("RC-1042").getByRole("button", { name: "Trailer" })).toHaveAccessibilityValue({ text: "No trailer" })
-    await start(device)
-    await waitFor(() => expect(device.door.batches()).toHaveLength(1))
-    expect(device.door.batches()[0]?.map((command) => [command.kind, command.body])).toEqual([["start-route", { vehicleId: VEHICLE_ID, ...HERE }]])
-  })
-
-  test("a trailer picked rides with the start, and a planned one is picked already until No trailer is chosen", async () => {
-    const device = await shown()
-    await pick("RC-1042", "Trailer", "TR-03")
-    await start(device)
-    await waitFor(() => expect(device.door.batches()).toHaveLength(1))
-    expect(device.door.batches()[0]?.[0]?.body).toEqual({ vehicleId: VEHICLE_ID, trailerId: TRAILER_ID, ...HERE })
-
-    const planned = testPhone()
-    planned.door.always("GET /driver/me", () => json(driverMe({ routes: [route({ planned: { ...route().planned, trailerId: TRAILER_ID } })] })))
-    await shown(planned)
-    expect(card("RC-1042").getByRole("button", { name: "Trailer" })).toHaveAccessibilityValue({ text: "TR-03 (planned)" })
-    await pick("RC-1042", "Trailer", "No trailer")
-    await start(planned)
-    await waitFor(() => expect(planned.door.batches()).toHaveLength(1))
-    expect(planned.door.batches()[0]?.[0]?.body).toEqual({ vehicleId: VEHICLE_ID, ...HERE })
-  })
-
-  test("another vehicle can be picked; a planned one not in the list falls to the first; no trailers, no Trailer", async () => {
+  test("with no route dispatched says so, and Refresh reads again", async () => {
     const device = testPhone()
-    device.door.always("GET /driver/me", () =>
-      json(
-        driverMe({
-          routes: [route({ planned: { ...route().planned, vehicleId: "01950000-0000-7000-8000-0000000000e9" } })],
-          vehicles: [
-            { id: VEHICLE_ID, kind: "powered-vehicle", requiredLicenceClass: "c", label: "WH-24" },
-            { id: OTHER_VEHICLE, kind: "powered-vehicle", requiredLicenceClass: "c", label: "WH-31" },
-          ],
-        }),
-      ),
-    )
+    device.door.always("GET /driver/me", () => json(driverMe({ routes: [] })))
     await shown(device)
-    expect(card("RC-1042").getByRole("button", { name: "Vehicle" })).toHaveAccessibilityValue({ text: "WH-24" })
-    expect(card("RC-1042").queryByRole("button", { name: "Trailer" })).toBeNull()
-    await pick("RC-1042", "Vehicle", "WH-31")
-    await start(device)
-    await waitFor(() => expect(device.door.batches()).toHaveLength(1))
-    expect(device.door.batches()[0]?.[0]?.body).toEqual({ vehicleId: OTHER_VEHICLE, ...HERE })
+    expect(screen.getByText("When the office dispatches a route to you, it appears here.")).toBeOnTheScreen()
+    device.door.always("GET /driver/me", () => json(driverMe()))
+    await press("Refresh")
+    expect(await screen.findByRole("button", { name: "Route RC-1042" })).toBeOnTheScreen()
   })
 
-  test("with no vehicle to take, Start route is disabled", async () => {
+  test("the account is opened from the top", async () => {
+    await shown()
+    await press("Your account")
+    expect(screen.getByRole("header", { name: "Mads Jensen" })).toBeOnTheScreen()
+  })
+})
+
+describe("what stands in the routes' place", () => {
+  test("a login that drives nothing is told so and signs in as someone else", async () => {
     const device = testPhone()
-    device.door.always("GET /driver/me", () => json(driverMe({ vehicles: [] })))
-    await shown(device)
-    expect(card("RC-1042").getByRole("button", { name: "Start route" })).toBeDisabled()
-    await fireEvent.press(card("RC-1042").getByRole("button", { name: "Start route" }))
-    await act(() => settle())
-    expect(device.door.batches()).toEqual([])
+    device.door.always("GET /driver/me", () => problem(403, "This account is not an active driver's login"))
+    await renderOnPhone(<StartScreen />, device)
+    expect(await screen.findByRole("header", { name: "This login does not drive" })).toBeOnTheScreen()
+    expect(screen.getByText(/mads@kystbyen\.test/)).toBeOnTheScreen()
+    device.auth.push(() => json({}, 204))
+    await press("Sign in as someone else")
+    await waitFor(() => expect(device.session.store.getSnapshot().session).toBeNull())
   })
 
-  test("a start kept on the phone shows Sending and offers no second start", async () => {
+  test("a first read that found no server says so, and Try again reads again", async () => {
+    const device = testPhone()
+    device.door.always("GET /driver/me", offline)
+    await renderOnPhone(<StartScreen />, device)
+    expect(await screen.findByRole("header", { name: "Can’t reach the server" })).toBeOnTheScreen()
+    device.door.always("GET /driver/me", () => json(driverMe()))
+    await press("Try again")
+    expect(await screen.findByRole("button", { name: "Route RC-1042" })).toBeOnTheScreen()
+  })
+})
+
+describe("what the phone has to say", () => {
+  test("a server out of reach stands over the routes, with what waits kept on the phone", async () => {
     const device = await shown()
     device.door.always("POST /driver/commands", offline)
-    await start(device)
-    expect(await card("RC-1042").findByText("Sending")).toBeOnTheScreen()
-    expect(card("RC-1042").queryByRole("button", { name: "Start route" })).toBeNull()
-    expect(device.queue.rows().map((row) => row.command.kind)).toEqual(["start-route"])
+    await note(device)
+    expect(await screen.findByText("No connection")).toBeOnTheScreen()
+    expect(screen.getByText("1 action saved on this phone")).toBeOnTheScreen()
+    expect(button("Route RC-1042")).toBeOnTheScreen()
   })
 
-  test("a start the server refused says its sentence on the route, which stays ready, until dismissed", async () => {
+  test("a batch the server refused whole is said, and discarded only once confirmed", async () => {
     const device = await shown()
-    device.door.always("POST /driver/commands", ({ body }) =>
-      outcomes(commandsOf(body), () => ({ outcome: "rejected", problem: { type: "about:blank", title: "Refused", status: 409, detail: "Another route of yours is still open" } })),
-    )
-    await start(device)
-    expect(await card("RC-1042").findByText("Another route of yours is still open")).toBeOnTheScreen()
-    expect(card("RC-1042").getByRole("button", { name: "Start route" })).toBeOnTheScreen()
-    await fireEvent.press(card("RC-1042").getByRole("button", { name: "Dismiss" }))
-    expect(card("RC-1042").queryByText("Another route of yours is still open")).toBeNull()
+    device.door.always("POST /driver/commands", () => problem(422, "The batch is not one this door takes"))
+    await note(device)
+    expect(await screen.findByText("1 action not accepted")).toBeOnTheScreen()
+    expect(screen.getByText("The batch is not one this door takes")).toBeOnTheScreen()
+    await press("See it")
+    expect(screen.getByRole("header", { name: "Discard this action?" })).toBeOnTheScreen()
+    // What would never be sent is named.
+    expect(within(screen.getByLabelText("Actions")).getByText("RC-1042")).toBeOnTheScreen()
+    await press("Keep it")
+    expect(device.queue.rows()).toHaveLength(1)
+    await press("See it")
+    await press("Discard")
+    await waitFor(() => expect(device.queue.rows()).toHaveLength(0))
+    await waitFor(() => expect(screen.queryByText("1 action not accepted")).toBeNull())
   })
 
-  test("Refresh reads the start screen again", async () => {
-    const device = await shown()
-    device.door.always("GET /driver/me", () => json(driverMe({ routes: [route({ label: "RC-1043" })] })))
-    await fireEvent.press(screen.getByRole("button", { name: "Refresh" }))
-    expect(await screen.findByText("RC-1043")).toBeOnTheScreen()
-  })
-
-  test("a start screen the phone kept says when the server gave it", async () => {
+  test("routes the phone kept say when the server gave them", async () => {
     const device = await shown()
     // The kept read is written after the read lands.
     await act(() => settle())
@@ -222,7 +146,27 @@ describe("the start screen", () => {
       device.app.setSession({ who: whoOf(SIGNED_IN), client })
       await settle()
     })
-    expect(await screen.findByTestId("offline-copy")).toHaveTextContent(keptNotice(new Date(NOW).toISOString(), "Europe/Copenhagen"))
-    expect(screen.getByText("RC-1042")).toBeOnTheScreen()
+    expect(await screen.findByTestId("offline-copy")).toHaveTextContent(/Your routes as of 09:00/)
+    expect(button("Route RC-1042")).toBeOnTheScreen()
+  })
+
+  test("counts a message not sent yet among what the phone has saved, and says what became of one refused until it is dismissed", async () => {
+    const device = testPhone()
+    await shown(device)
+    device.door.always("GET /driver/me", offline)
+    device.door.always(`POST /driver/routes/${ROUTE_ID}/messages`, offline)
+    await act(() => device.phone.messages.send({ id: ROUTE_ID, label: "RC-1042" }, "Gate is locked"))
+    await press("Refresh")
+    expect(await screen.findByText("1 message saved on this phone")).toBeOnTheScreen()
+
+    device.door.always("GET /driver/me", () => json(driverMe({ routes: [] })))
+    device.door.always(`POST /driver/routes/${ROUTE_ID}/messages`, () => problem(404, "No such route"))
+    await press("Retry")
+    const alert = await screen.findByRole("alert")
+    expect(within(alert).getByText("Message about RC-1042 not sent: No such route")).toBeOnTheScreen()
+    expect(within(alert).getByText("Gate is locked")).toBeOnTheScreen()
+    await press("Dismiss")
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    expect(device.words.rows()).toEqual([])
   })
 })

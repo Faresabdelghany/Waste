@@ -181,6 +181,10 @@ export type PickupExceptionReason = (typeof PICKUP_EXCEPTION_REASONS)[number]
 /** The proofs that may name a contaminant code: the ones that record an outcome, the office's correction among them. */
 export const CODED_PROOF_KINDS = ["completion", "skip", "failure", "correction"] as const satisfies readonly ProofKind[]
 
+/** The proofs added to a stop beside its outcome: what the driver's own read of a stop lists as recorded there. */
+export const ADDED_PROOF_KINDS = ["weight", "volume", "photo", "note", "problem"] as const satisfies readonly ProofKind[]
+export type AddedProofKind = (typeof ADDED_PROOF_KINDS)[number]
+
 /** The two reasons the system writes when a route's end or cancellation closes its open pickups; a value beside the lists, like the driver's six. */
 export const CLOSING_REASONS = ["route-ended", "route-cancelled"] as const satisfies readonly PickupReason[]
 export type ClosingReason = (typeof CLOSING_REASONS)[number]

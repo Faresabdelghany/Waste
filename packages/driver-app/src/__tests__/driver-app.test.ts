@@ -5,21 +5,22 @@
 // load, on `online` and every 30 s while anything waits — and every
 // successful batch is followed by a re-read, the server being the source of
 // truth. `applied` and `replayed` are silent, `rejected` leaves the queue with
-// its sentence shown until the next successful read, a batch refused whole
+// its sentence shown until dismissed, a batch refused whole
 // keeps the queue behind Discard, and a 401 waits for the session. A photo's
-// or a signature's bytes go to Storage before their command is sent (O1 of
+// bytes go to Storage before its command is sent (O1 of
 // #290): an object Storage holds already is done, Storage out of reach holds
 // the queue, and a refusal of the bytes is the action's rejection.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
+import type { DriverRouteDetail } from "@waste/contracts/driver-commands"
 import { PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 import { NO_PROOF_STORAGE } from "@waste/domain/storage-objects"
 import { IDBFactory } from "fake-indexeddb"
 
 import { openCommandQueue, type QueueEntry } from "../command-queue"
 import { openReadSnapshot, SNAPSHOT_MAX_AGE_MS } from "../read-snapshot"
-import { createDriverApp, DRAIN_RETRY_MS, REQUEST_TIMEOUT_MS, type DriverAppOptions } from "../driver-app"
+import { createDriverApp, DRAIN_RETRY_MS, justCompleted, REQUEST_TIMEOUT_MS, type DriverAppOptions } from "../driver-app"
 import {
   commandsOf,
   DRIVER_ID,
@@ -116,6 +117,145 @@ async function onRoute(overrides: Partial<DriverAppOptions> = {}) {
 }
 
 const reads = (door: ReturnType<typeof fakeDoor>) => door.calls.filter((call) => call.method === "GET").map((call) => call.path)
+
+describe("Undo after Complete", () => {
+  const kinds = (door: ReturnType<typeof fakeDoor>) => door.batches().map((batch) => batch.map((command) => command.kind))
+  const undoOf = (app: ReturnType<typeof createDriverApp>) => app.store.getSnapshot().undo
+  const accepting = async (overrides: Partial<DriverAppOptions> = {}) => {
+    const device = await onRoute({ geolocation: null, ...overrides })
+    device.door.always("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
+    return device
+  }
+
+  test("a Complete is on the phone from the press, under the press's instant, and sent when its five seconds are up", async () => {
+    const { app, door, timers, tick, stored } = await accepting()
+    const id = await app.complete(ROUTE_ID, pickupId(1))
+    assert.deepEqual(undoOf(app), { commandId: id, routeId: ROUTE_ID, pickupId: pickupId(1), secondsLeft: 5 })
+    assert.equal(justCompleted(undoOf(app)), true)
+    assert.deepEqual((await stored()).map((entry) => entry.command.id), [id])
+    for (const left of [4, 3, 2, 1]) {
+      tick(1000)
+      timers.advance(1000)
+      assert.equal(undoOf(app)?.secondsLeft, left)
+      assert.equal(justCompleted(undoOf(app)), false)
+    }
+    await settle()
+    assert.deepEqual(door.batches(), [], "nothing is sent while it can be taken back")
+    tick(1000)
+    timers.advance(1000)
+    assert.equal(undoOf(app), null)
+    await eventually(() => assert.deepEqual(kinds(door), [["complete-pickup"]]))
+    assert.equal((door.batches()[0][0] as unknown as { occurredAt: string }).occurredAt, new Date(NOW).toISOString())
+  })
+
+  test("Undo takes it out of the queue: nothing of it is sent, and what was tapped after it goes on", async () => {
+    const { app, door, timers, stored } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    await app.tap({ kind: "add-weight", routeId: ROUTE_ID, body: { pickupId: pickupId(1), weightKg: 120 } })
+    await settle()
+    assert.deepEqual(door.batches(), [], "what was tapped after it waits behind it")
+    assert.equal(app.undo(), pickupId(1))
+    assert.equal(undoOf(app), null)
+    await eventually(() => assert.deepEqual(kinds(door), [["add-weight"]]))
+    timers.advance(10_000)
+    await settle()
+    assert.deepEqual(kinds(door), [["add-weight"]])
+    assert.deepEqual(await stored(), [])
+    assert.equal(app.undo(), null, "there is nothing more to take back")
+  })
+
+  test("an Undo while its position is still looked up sends nothing either", async () => {
+    const { app, door, position, stored } = await accepting({ geolocation: fakeGeolocation().geolocation })
+    await app.complete(ROUTE_ID, pickupId(1))
+    app.undo()
+    assert.equal(position.asked.length, 0)
+    await settle()
+    assert.deepEqual(door.batches(), [])
+    assert.deepEqual(await stored(), [])
+  })
+
+  test("the next Complete sends the first straight away and can itself be taken back", async () => {
+    const { app, door } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    const second = await app.complete(ROUTE_ID, pickupId(2))
+    await eventually(() => assert.deepEqual(door.batches().map((batch) => batch.map((command) => command.body.pickupId)), [[pickupId(1)]]))
+    assert.equal(undoOf(app)?.commandId, second)
+    assert.equal(undoOf(app)?.secondsLeft, 5)
+  })
+
+  for (const [what, tap] of [
+    ["a skip", { kind: "skip-pickup", routeId: ROUTE_ID, body: { pickupId: pickupId(2), reason: "other" } }],
+    ["a failure", { kind: "fail-pickup", routeId: ROUTE_ID, body: { pickupId: pickupId(2), reason: "other" } }],
+    ["a pause", { kind: "pause", routeId: ROUTE_ID, body: {} }],
+    ["the route's end", { kind: "end-route", routeId: ROUTE_ID, body: {} }],
+  ] as const) {
+    test(`${what} closes the Undo and goes after the Complete`, async () => {
+      const { app, door } = await accepting()
+      await app.complete(ROUTE_ID, pickupId(1))
+      await app.tap(tap)
+      assert.equal(undoOf(app), null)
+      await eventually(() => assert.deepEqual(kinds(door).flat(), ["complete-pickup", tap.kind]))
+    })
+  }
+
+  test("an arrival, a note or a problem at the next stop leaves the Undo open", async () => {
+    const { app, door } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    await app.tap({ kind: "arrive", routeId: ROUTE_ID, body: { pickupId: pickupId(2) } })
+    await app.tap({ kind: "report-problem", routeId: ROUTE_ID, body: { pickupId: pickupId(2), reason: "other", note: "x" } })
+    await settle()
+    assert.equal(undoOf(app)?.pickupId, pickupId(1))
+    assert.deepEqual(door.batches(), [])
+  })
+
+  test("leaving the app sends it straight away, with no Undo to come back to", async () => {
+    const { app, door } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    app.sendHeld()
+    assert.equal(undoOf(app), null)
+    await eventually(() => assert.deepEqual(kinds(door), [["complete-pickup"]]))
+  })
+
+  test("a phone that stops the app inside the five seconds loses nothing: the next page sends it", async () => {
+    const { app, door, open } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    app.dispose()
+    const next = open()
+    await next.load()
+    await eventually(() => assert.deepEqual(kinds(door), [["complete-pickup"]]))
+    assert.equal(undoOf(next), null)
+  })
+
+  test("a stop is completed once, however often it is pressed", async () => {
+    const { app } = await accepting()
+    const first = await app.complete(ROUTE_ID, pickupId(1))
+    assert.equal(await app.complete(ROUTE_ID, pickupId(1)), first)
+    assert.equal(app.store.getSnapshot().waiting.length, 1)
+  })
+
+  test("another driver on the phone cannot take back the last one's Complete, which waits for its own driver", async () => {
+    const { app, door, timers } = await accepting()
+    await app.complete(ROUTE_ID, pickupId(1))
+    app.setSession({ who: "another-login", client: door.client("other") })
+    assert.equal(undoOf(app), null)
+    assert.equal(app.undo(), null)
+    timers.advance(10_000)
+    await settle()
+    assert.deepEqual(door.batches(), [])
+    app.setSession({ who: WHO, client: door.client() })
+    await eventually(() => assert.deepEqual(kinds(door), [["complete-pickup"]]))
+  })
+
+  test("a Complete the server took stays done when the read that follows finds no signal", async () => {
+    const { app, door } = await accepting()
+    door.always(`GET /driver/routes/${ROUTE_ID}`, offline)
+    await app.complete(ROUTE_ID, pickupId(1))
+    app.sendHeld()
+    await eventually(() => assert.deepEqual(app.store.getSnapshot().waiting, []))
+    const read = app.store.getSnapshot().routes[ROUTE_ID]
+    assert.equal(read.status === "ready" && read.detail.pickups[0].status, "completed")
+  })
+})
 
 describe("loading", () => {
   test("reads the start screen and sends nothing while the queue is empty", async () => {
@@ -371,7 +511,7 @@ describe("the drain", () => {
     await eventually(() => assert.deepEqual(app.store.getSnapshot().waiting, []))
   })
 
-  test("a rejected command leaves the queue, and its sentence stays on its stop through the batch's re-read until the next successful read", async () => {
+  test("a rejected command leaves the queue, and its sentence stays on its stop through every read, until the driver tries again there", async () => {
     const { app, door, position, stored } = await onRoute()
     door.next("POST /driver/commands", ({ body }) =>
       outcomes((body as { commands: { id: string }[] }).commands, () => ({ outcome: "rejected", problem: { type: "about:blank", title: "Conflict", status: 409, detail: "Pickup 2 is already completed" } })),
@@ -385,10 +525,13 @@ describe("the drain", () => {
     const afterBatch = reads(door).length
     await eventually(() => assert.equal(reads(door).length, afterBatch))
     await settle()
-    assert.equal(app.store.getSnapshot().rejections.length, 1, "the batch's own re-read leaves it on screen")
-
     await app.refresh()
-    assert.deepEqual(app.store.getSnapshot().rejections, [], "the next successful read clears it")
+    assert.equal(app.store.getSnapshot().rejections.length, 1, "the driver has driven on: no read clears it unseen")
+
+    await app.tap({ kind: "add-note", routeId: ROUTE_ID, body: { pickupId: pickupId(1), note: "x" } })
+    assert.equal(app.store.getSnapshot().rejections.length, 1, "nor does another stop's tap")
+    await app.tap({ kind: "skip-pickup", routeId: ROUTE_ID, body: { pickupId: pickupId(2), reason: "other" } })
+    assert.deepEqual(app.store.getSnapshot().rejections, [])
   })
 
   test("a replay of a refused command, its first answer lost on the way, tells the rejection's own sentence, never a generic failure; a replay of an applied one stays silent", async () => {
@@ -500,30 +643,6 @@ describe("the drain", () => {
     assert.equal(told, false, "no state the next driver sees ever carried the last one's rejection")
   })
 
-  test("a rejection outlives the next batch of the same drain, and the next read after it clears it", async () => {
-    const { app, door } = await onRoute()
-    let release: () => void = () => {}
-    door.next("POST /driver/commands", ({ body }) =>
-      new Promise<Response>((resolve) => {
-        release = () => resolve(outcomes((body as { commands: { id: string }[] }).commands, () => ({ outcome: "rejected", problem: { type: "about:blank", title: "Conflict", status: 409, detail: "Route RC-1042 is not active" } })))
-      }),
-    )
-    door.next("POST /driver/commands", ({ body }) => outcomes((body as { commands: { id: string }[] }).commands))
-    const paused = await app.tap({ kind: "pause", routeId: ROUTE_ID, body: {} })
-    await eventually(() => assert.equal(door.batches().length, 1))
-    await app.tap({ kind: "resume", routeId: ROUTE_ID, body: {} })
-    release()
-    await eventually(() => {
-      assert.equal(door.batches().length, 2)
-      assert.deepEqual(app.store.getSnapshot().waiting, [])
-    })
-    await settle()
-    assert.deepEqual(app.store.getSnapshot().rejections.map((rejection) => rejection.commandId), [paused])
-
-    await app.refresh()
-    assert.deepEqual(app.store.getSnapshot().rejections, [])
-  })
-
   test("sends and counts only the signed-in login's commands", async () => {
     const device = phone()
     await device.seed([waiting("01950000-0000-7000-8000-00000000c001", { owner: "someone-else" }), waiting("01950000-0000-7000-8000-00000000c002")])
@@ -553,9 +672,8 @@ describe("the drain", () => {
   })
 })
 
-describe("a photo or a signature", () => {
+describe("a photo", () => {
   const photo = () => ({ extension: "jpg", contentType: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x10, 0x4a]).buffer }) as const
-  const signature = () => ({ extension: "png", contentType: "image/png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]).buffer }) as const
   const stored = (key: string) => () => json({ Key: `proofs/${key}` })
   /** Storage's answer to a key it holds already: a 400, the duplicate told by the body's code. */
   const duplicate = () => json({ statusCode: "409", error: "Duplicate", message: "The resource already exists", code: "KeyAlreadyExists" }, 400)
@@ -590,24 +708,24 @@ describe("a photo or a signature", () => {
 
   test("an object Storage holds already is done: the API's `uploaded` puts nothing, and the command goes", async () => {
     const { app, door, position } = await onRoute()
-    door.next("POST /driver/uploads", ({ body }) => json({ state: "uploaded", objectKey: objectKey((body as { commandId: string }).commandId, "png") }))
+    door.next("POST /driver/uploads", ({ body }) => json({ state: "uploaded", objectKey: objectKey((body as { commandId: string }).commandId, "jpg") }))
     door.next("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
-    const id = await app.tap({ kind: "add-signature", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: signature() })
+    const id = await app.tap({ kind: "add-photo", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: photo() })
     position.answer()
     await eventually(() => assert.equal(door.batches().length, 1))
     assert.deepEqual(puts(door), [])
-    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "png"))
+    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "jpg"))
   })
 
   test("and so is Storage's own duplicate, a 400 it tells by the body's code: a put whose answer was lost, or two drains racing", async () => {
     const { app, door, position } = await onRoute()
     door.next("POST /driver/uploads", signedUpload)
     door.next("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
-    const id = await app.tap({ kind: "add-signature", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: signature() })
-    door.next(`PUT ${uploadPath(id, "png")}`, duplicate)
+    const id = await app.tap({ kind: "add-photo", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: photo() })
+    door.next(`PUT ${uploadPath(id, "jpg")}`, duplicate)
     position.answer()
     await eventually(() => assert.equal(door.batches().length, 1))
-    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "png"))
+    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "jpg"))
     assert.deepEqual(app.store.getSnapshot().rejections, [])
   })
 
@@ -707,7 +825,7 @@ describe("a photo or a signature", () => {
   test("a 401 on the way waits for the session, as a batch does, and the new token sends it", async () => {
     const { app, door, position } = await onRoute()
     door.next("POST /driver/uploads", () => problem(401, "The token has expired"))
-    const id = await app.tap({ kind: "add-signature", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: signature() })
+    const id = await app.tap({ kind: "add-photo", routeId: ROUTE_ID, body: { pickupId: pickupId(1) }, object: photo() })
     position.answer()
     await eventually(() => assert.equal(asked(door).length, 1))
     await settle()
@@ -716,11 +834,11 @@ describe("a photo or a signature", () => {
     assert.deepEqual([state.unreachable, state.refused, state.rejections], [false, null, []])
 
     door.next("POST /driver/uploads", signedUpload)
-    door.next(`PUT ${uploadPath(id, "png")}`, stored(objectKey(id, "png")))
+    door.next(`PUT ${uploadPath(id, "jpg")}`, stored(objectKey(id, "jpg")))
     door.next("POST /driver/commands", ({ body }) => outcomes(commandsOf(body)))
     app.setSession({ who: WHO, client: door.client("n3w-t0k3n") })
     await eventually(() => assert.deepEqual(app.store.getSnapshot().waiting, []))
-    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "png"))
+    assert.equal(door.batches()[0][0].body.objectKey, objectKey(id, "jpg"))
   })
 
   test("the bytes stay in the queue until Storage has them, and then only the key does: the next page sends the command without putting it again", async () => {
@@ -800,6 +918,23 @@ describe("positions (O8 of #290)", () => {
     assert.deepEqual(device.app.store.getSnapshot().waiting, [], "no action of the driver's waits")
     await device.app.drain()
     assert.deepEqual(device.door.batches(), [], "the open batch is not sent")
+  })
+
+  test("the map hears where the vehicle is from every good fix, kept or not, and nothing once the recording stops", async () => {
+    const device = await running()
+    const north = () => device.app.vehicle.getSnapshot()?.location[1]
+    assert.equal(device.app.vehicle.getSnapshot(), null)
+    heard(device, 0)
+    assert.deepEqual(device.app.vehicle.getSnapshot(), { location: [12.58, 55.7], headingDeg: null })
+    // The recorder's clock stands at NOW: a reading from before it, too soon after the last to keep.
+    heard(device, -1, 10)
+    assert.ok((north() ?? 0) > 55.7)
+    const before = north()
+    device.position.move(NOW, 56, 12.58, 500)
+    assert.equal(north(), before, "a reading 500 m wide is no place")
+    await device.app.tap({ kind: "pause", routeId: ROUTE_ID, body: {} })
+    assert.equal(device.app.vehicle.getSnapshot(), null)
+    device.app.dispose()
   })
 
   test("two minutes on, the batch closes into a record-positions command minted then, which goes with the next drain and leaves the queue", async () => {
@@ -976,18 +1111,57 @@ describe("positions (O8 of #290)", () => {
   })
 })
 
-describe("a code read off a bin (O19 of #290)", () => {
-  test("is a read of the door, queues nothing, and says when the server is out of reach or refuses", async () => {
-    const { app, door } = await onRoute()
-    const identification = { code: "WH91001", stops: [{ pickupId: pickupId(1), position: 1, containerId: "01950000-0000-7000-8000-000000000201", containerLabel: "BIN-91001", matchedBy: "barcode" as const, replacement: false }] }
-    door.next(`GET /driver/routes/${ROUTE_ID}/identify`, () => json(identification), offline, () => problem(404, `No route ${ROUTE_ID} assigned to this driver`))
-    assert.deepEqual(await app.identify(ROUTE_ID, "WH 91001"), { status: "answered", answer: identification })
-    const asked = door.calls.find((call) => call.path.endsWith("/identify"))
-    assert.ok(asked)
-    assert.deepEqual(await app.identify(ROUTE_ID, "WH91001"), { status: "unreachable" })
-    assert.deepEqual(await app.identify(ROUTE_ID, "WH91001"), { status: "refused", sentence: `No route ${ROUTE_ID} assigned to this driver` })
-    assert.deepEqual(app.store.getSnapshot().waiting, [])
-    assert.deepEqual(door.batches(), [])
+describe("the map", () => {
+  const PLAN_ID = "01950000-0000-7000-8000-0000000000b9"
+  const planned = (id = PLAN_ID, status = "ready") => routeDetail({ status: "active", activePlan: { id, status, unloads: [] } as unknown as DriverRouteDetail["activePlan"] })
+  const road = (planId = PLAN_ID) => ({ planId, legs: [{ path: { type: "LineString", coordinates: [[12.58, 55.7], [12.59, 55.71]] }, to: { kind: "pickup", pickupId: pickupId(1) } }] })
+  const ROAD = `GET /driver/routes/${ROUTE_ID}/path`
+
+  test("the road is read once for a Plan, again for the next, and is there with no signal", async () => {
+    const device = phone()
+    device.door.always("GET /driver/me", () => json(driverMe()))
+    device.door.always(`GET /driver/routes/${ROUTE_ID}`, () => json(planned()))
+    device.door.always(ROAD, () => json(road()))
+    const app = device.open()
+    app.watchRoute(ROUTE_ID)
+    await app.load()
+    await eventually(() => assert.equal(app.store.getSnapshot().roads[ROUTE_ID]?.planId, PLAN_ID))
+    await app.refresh()
+    await settle()
+    const asked = () => device.door.calls.filter((call) => call.path.endsWith("/path")).length
+    assert.equal(asked(), 1)
+    const next = "01950000-0000-7000-8000-0000000000ba"
+    device.door.always(`GET /driver/routes/${ROUTE_ID}`, () => json(planned(next)))
+    device.door.always(ROAD, () => json(road(next)))
+    await app.refresh()
+    await eventually(async () => assert.equal((await (await openReadSnapshot(device.factory)).read(WHO, NOW)).routes[ROUTE_ID]?.road?.planId, next))
+    app.dispose()
+
+    for (const key of ["GET /driver/me", `GET /driver/routes/${ROUTE_ID}`, ROAD]) device.door.always(key, offline)
+    const later = device.open()
+    await later.load()
+    assert.equal(later.store.getSnapshot().roads[ROUTE_ID]?.planId, next)
+    later.setSession({ who: "another", client: device.door.client() })
+    assert.deepEqual(later.store.getSnapshot().roads, {}, "another driver sees nothing of it")
+    later.dispose()
+  })
+
+  test("a road that cannot be read is no trouble of the driver's, and a Plan still measured has none to read", async () => {
+    const device = phone()
+    device.door.always("GET /driver/me", () => json(driverMe()))
+    device.door.next(`GET /driver/routes/${ROUTE_ID}`, () => json(planned(PLAN_ID, "calculating")))
+    device.door.always(`GET /driver/routes/${ROUTE_ID}`, () => json(planned()))
+    device.door.always(ROAD, offline)
+    const app = device.open()
+    app.watchRoute(ROUTE_ID)
+    await app.load()
+    await settle()
+    const asked = () => device.door.calls.filter((call) => call.path.endsWith("/path")).length
+    assert.equal(asked(), 0)
+    await app.refresh()
+    await eventually(() => assert.equal(asked(), 1))
+    await settle()
+    assert.deepEqual([app.store.getSnapshot().unreachable, app.store.getSnapshot().roads], [false, {}])
     app.dispose()
   })
 })

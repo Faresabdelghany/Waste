@@ -3,6 +3,7 @@ description: >-
   pnpm at the version the root package.json's packageManager pins, Node at
   .nvmrc's, and the dependencies from the frozen lockfile: the whole
   workspace's, or one filter's closure. The pnpm store is cached between runs
+  on GitHub's runners (the owner's VM, .github/ci-runner, keeps its own)
   unless `cache` is off, as the protected pilot-database workflow (Issue #152)
   has it: its jobs go on to hold the owner's secret, so they install from the
   lockfile's integrity hashes and restore nothing another run saved.
@@ -20,7 +21,7 @@ runs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .nvmrc
-        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
+        cache: ${{ inputs.cache == 'true' && runner.environment == 'github-hosted' && 'pnpm' || '' }}
     # The filtered install keeps dev dependencies (`--filter`, never `--prod` or `--filter-prod`): every pilot-database job loads packages/db's seed through its phases, and the seed reads its devDependency @waste/fixtures.
     - name: Install the dependencies
       shell: bash

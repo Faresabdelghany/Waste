@@ -1,22 +1,24 @@
 # No signal: an arrival at stop 3 and a completion at stop 4 wait on the phone
-# and the app says so. A stop with a tap waiting takes no second one until the
-# server has answered, which is why the two are at two stops. The app is then
-# stopped and opened again, still with no signal: the day is the phone's kept
-# copy, said so, and the two taps still wait.
+# and the app says so; the driver goes on all the same. The app is then stopped
+# and opened again, still with no signal: the day is the phone's kept copy, said
+# so, and the two taps still wait.
 appId: ${APP_ID}
 ---
-- scrollUntilVisible: { element: "Stop 3", direction: DOWN }
-- scrollUntilVisible: { element: { text: "Arrived", index: 0 }, direction: DOWN }
-- tapOn: { text: "Arrived", index: 0 }
-- extendedWaitUntil: { visible: "Sending", timeout: 15000 }
-- scrollUntilVisible: { element: "Stop 4", direction: DOWN }
-- scrollUntilVisible: { element: { text: "Complete", enabled: true, index: 0 }, direction: DOWN }
-- tapOn: { text: "Complete", enabled: true, index: 0 }
-- scrollUntilVisible: { element: "Can't reach the server · 2 actions waiting", direction: UP }
+- assertVisible: "Stop 3 of .*"
+- tapOn: "Arrived"
+- extendedWaitUntil: { visible: "No connection", timeout: 30000 }
+- assertVisible: "1 action saved on this phone"
+- tapOn: "All stops"
+- tapOn: "4\\. .*"
+- assertVisible: "Stop 4 of .*"
+- tapOn: { text: "Complete", waitToSettleTimeoutMs: 500 }
+- assertVisible: "Stop 4 completed"
+# The five seconds are up: the card is back over the main button.
+- extendedWaitUntil: { visible: "2 actions saved on this phone", timeout: 15000 }
 
 - stopApp
 - launchApp
 - extendedWaitUntil: { visible: "Your routes", timeout: 60000 }
-- assertVisible: "Can't reach the server · 2 actions waiting"
 - assertVisible: { id: "offline-copy" }
-- assertVisible: ${ROUTE_LABEL}
+- assertVisible: "Your routes as of .* 2 actions saved on this phone"
+- assertVisible: "Route ${ROUTE_LABEL}"

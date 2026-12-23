@@ -8,7 +8,7 @@
 // again against the rows as they stand, applies what holds, records what does
 // not, and the server's rows win on the way back down.
 //
-// Five routes under `operate.driver-app`, `view` to read and `edit` to
+// Six routes under `operate.driver-app`, `view` to read and `edit` to
 // command. Every statement carries the tenant and the **assignment**
 // (auth/driver.ts: `planned_driver_id` or `actual_driver_id` is this driver),
 // never `inProjects` — a Service Provider's driver, whose account works in no
@@ -148,6 +148,7 @@ import {
   DriverIdentifyQuery,
   DriverMe,
   DriverRouteDetail,
+  DriverRoutePath,
   type CommandResult,
   type DriverCommandEnvelope,
   type DriverIdentifiedStop,
@@ -166,10 +167,11 @@ import type { Tx } from "@waste/db/client"
 import { recordUnload, stationTakes } from "@waste/db/commands/unloads"
 import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
-import { wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
 import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
 import { driverCommand, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
+import { ticket, ticketBooking } from "@waste/db/schema/resolution"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import { dayOnClock, projectTimezone, todayOnClock } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
@@ -178,7 +180,7 @@ import { project } from "@waste/db/schema/organisation"
 import { unloadingStation } from "@waste/db/schema/places"
 import { alreadyOnRoute, assignedTo, decide, takesOutVehicle, OCCURRED_AT_SKEW_MS, PROOF_COMMAND_KINDS, type Clock, type Command, type CommandDriver, type Effect, type Lookups, type PickupState, type RouteState, type SessionState, type VehicleState } from "@waste/domain/execution/commands"
 import { alreadyActive, closingReasonOf } from "@waste/domain/execution/transitions"
-import { DISPATCHED_ROUTE_STATUSES, DRIVER_COMMAND_KINDS, type DriverCommandKind } from "@waste/domain/execution/vocabulary"
+import { ADDED_PROOF_KINDS, type AddedProofKind, DISPATCHED_ROUTE_STATUSES, DRIVER_COMMAND_KINDS, type DriverCommandKind } from "@waste/domain/execution/vocabulary"
 import { isOneOf } from "@waste/domain/lists"
 import { identifiedBy } from "@waste/domain/registry/container-identity"
 import { ACTIVE_VEHICLE_STATUSES, RECEIVING_STATION_STATUSES } from "@waste/domain/resources/vocabulary"
@@ -207,7 +209,7 @@ import { describeProblem, invalidRequest, problemBody } from "../problem"
 import { namedByCode } from "./container-identity"
 import { driverColumns, driverOf } from "./drivers"
 import { driverRouteScope, findAssignedRoute, listReceipts, noSuchAssignedRoute, pointAddressOf, routeWithSessions, sessionColumns, sessionOf, type SessionRow } from "./execution-shapes"
-import { planContextOf, sequencedPickups } from "./plan-shapes"
+import { planContextOf, roadOfPlan, sequencedPickups } from "./plan-shapes"
 import { vehicleColumns } from "./fleet-lookups"
 
 /** A vehicle as the door reads it, with its owner: the fleet `takesOutVehicle` holds a Service Provider's driver to. */
@@ -386,6 +388,7 @@ async function openSessionOf(tx: Tx, companyId: string, profile: DriverProfile):
 async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string): Promise<DriverPickup[]> {
   // A swap's replacement, by its label (O3b of #290): what the driver brings.
   const replacement = alias(container, "replacement")
+  const replacementType = alias(containerType, "replacement_type")
   const rows = await tx
     .select({
       ...pickupColumns,
@@ -396,12 +399,18 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
       pointLocation: sharedCollectionPoint.location,
       pointInstructions: sharedCollectionPoint.driverInstructions,
       containerLabel: container.label,
+      containerTypeName: containerType.name,
+      containerVolume: containerType.volumeLitres,
       replacementContainerLabel: replacement.label,
+      replacementTypeName: replacementType.name,
+      replacementVolume: replacementType.volumeLitres,
       wasteFractionName: wasteFraction.name,
     })
     .from(pickup)
     .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
+    .leftJoin(containerType, and(eq(containerType.companyId, container.companyId), eq(containerType.id, container.containerTypeId)))
     .leftJoin(replacement, and(eq(replacement.companyId, pickup.companyId), eq(replacement.id, pickup.replacementContainerId)))
+    .leftJoin(replacementType, and(eq(replacementType.companyId, replacement.companyId), eq(replacementType.id, replacement.containerTypeId)))
     .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
     .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
@@ -414,7 +423,9 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
   )
   const confirmed = await confirmationsOfRoute(tx, companyId, routeId)
   const tanks = await tanksOfRoute(tx, companyId, routeId)
-  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, replacementContainerLabel, wasteFractionName, ...stop }) => {
+  const faults = await faultsOfRoute(tx, companyId, routeId)
+  const added = await recordedOfRoute(tx, companyId, routeId)
+  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, containerTypeName, containerVolume, replacementContainerLabel, replacementTypeName, replacementVolume, wasteFractionName, ...stop }) => {
     // The columns are `geometry(Point, 4326)`, flat: what they hold is the contracts' `FlatPoint`, however the column's type spells the altitude as optional.
     const location = (stop.location ?? propertyLocation ?? pointLocation) as FlatPoint | null
     const address = propertyAddress ?? pointAddress ?? (stop.location === null ? null : pointAddressOf(stop.location as FlatPoint))
@@ -424,8 +435,37 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
     const bulkyItems = stop.bulkyBookingId === null ? [] : (items.get(stop.bulkyBookingId) ?? [])
     const containerConfirmedAt = confirmed.get(stop.id)?.toISOString() ?? null
     const tank = stop.containerId === null ? null : (tanks.get(stop.containerId) ?? null)
-    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank }
+    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank, containerSize: sizeOf(containerTypeName, containerVolume), replacementContainerSize: sizeOf(replacementTypeName, replacementVolume), fault: faults.get(stop.id) ?? null, recorded: added.get(stop.id) ?? [] }
   })
+}
+
+/** A container's size off its type's joined columns; null where the stop names no container. */
+const sizeOf = (name: string | null, volumeLitres: number | null): DriverPickup["containerSize"] => (name === null ? null : { name, volumeLitres })
+
+/** What is broken at each repair of the route booked for a ticket: that ticket's description, by stop. */
+async function faultsOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, string>> {
+  const rows = await tx
+    .select({ pickupId: pickup.id, description: ticket.description })
+    .from(pickup)
+    .innerJoin(ticketBooking, and(eq(ticketBooking.companyId, pickup.companyId), eq(ticketBooking.pickupId, pickup.id)))
+    .innerJoin(ticket, and(eq(ticket.companyId, ticketBooking.companyId), eq(ticket.id, ticketBooking.ticketId)))
+    .where(and(eq(pickup.companyId, companyId), eq(pickup.routeId, routeId), eq(pickup.service, "repair")))
+  return new Map(rows.map((row) => [row.pickupId, row.description]))
+}
+
+/** The proofs added at each stop of the route beside its outcome, in recording order. */
+async function recordedOfRoute(tx: Tx, companyId: string, routeId: string): Promise<Map<string, DriverPickup["recorded"]>> {
+  const rows = await tx
+    .select({ pickupId: proofOfService.pickupId, id: proofOfService.id, kind: proofOfService.kind, weightKg: proofOfService.weightKg, volumeLitres: proofOfService.volumeLitres })
+    .from(proofOfService)
+    .where(and(eq(proofOfService.companyId, companyId), eq(proofOfService.routeId, routeId), inArray(proofOfService.kind, [...ADDED_PROOF_KINDS])))
+    .orderBy(asc(proofOfService.id))
+  const byStop = new Map<string, DriverPickup["recorded"]>()
+  for (const { pickupId, kind, ...measured } of rows) {
+    if (pickupId === null) continue
+    byStop.set(pickupId, [...(byStop.get(pickupId) ?? []), { ...measured, kind: kind as AddedProofKind }])
+  }
+  return byStop
 }
 
 /** A point as the driver reads it in place of an address (M12 of #293), the rule every read of a stop shares. */
@@ -1181,7 +1221,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverRoute",
         summary: "One of the driver's routes, with its stops and their places",
         description:
-          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name` — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
+          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name`, with the size of its container and of a swap's replacement (`containerSize`, `replacementContainerSize`: the Container Type's `name` and `volumeLitres`), the `fault` of a repair booked for a ticket (the ticket's description, else null), and what was `recorded` at it beside its outcome, oldest first (each weight, volume, photo, note and problem by its proof's `id`, a weight and a volume with their figure) — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -1202,6 +1242,33 @@ export function driverDoorRoutes(deps: RouteDeps) {
         // The driver door orders by sequence and reads only the active Plan of a route assigned to them (#124 §5).
         const context = await planContextOf(tx, principal.companyId, row, pickups)
         const body: DriverRouteDetail = { ...answered, pickups: sequencedPickups(pickups, context), activePlan: context.activePlan, timezone }
+        return c.json(body)
+      },
+    )
+    .get(
+      "/driver/routes/:id/path",
+      {
+        operationId: "getDriverRoutePath",
+        summary: "The road of one of the driver's routes",
+        description:
+          "The routed road of the route's active Plan for the driver's map: `planId`, and `legs` in driving order, each with its `path` (a line string) and `to`, where it leads — the stop (`pickup`), the unload visit on the way (`unload`, named by the stop it follows, as `activePlan.unloads` names it), or `home`, the station and the depot a full trip ends at; `to` is null on every leg where the Plan's legs no longer fit its stops, a place having moved since. `planId` is null and `legs` empty for a route with no active Plan, and `legs` empty for a Plan not measured yet. Kept off `GET /driver/routes/:id`, which a device polls: the road changes only with the Plan, so a device reads it once per `activePlan.id`. A route not assigned to the caller's driver profile, of another company, or not there at all is answered 404, as `GET /driver/routes/:id` answers it.",
+        module: MODULE,
+        action: "view",
+        params: IdParam,
+        forbidden: NO_DRIVER_PROFILE,
+        responses: {
+          200: describeJson("The active Plan's legs in driving order, each with where it leads.", DriverRoutePath),
+          404: describeProblem("No route with that id is assigned to this driver."),
+        },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const tx = c.get("tx")
+        const principal = c.get("principal")
+        const profile = await resolveDriver(tx, principal)
+        const row = await findAssignedRoute(tx, principal, profile, id)
+        if (row === undefined) throw noSuchAssignedRoute(id)
+        const body: DriverRoutePath = await roadOfPlan(tx, principal.companyId, row.activePlanId)
         return c.json(body)
       },
     )
