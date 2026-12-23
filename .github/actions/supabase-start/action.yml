@@ -32,7 +32,9 @@ runs:
         starts=$(node -p "const { scripts } = require('./package.json'); scripts['db:start'] + '\\n' + scripts['stack:start']" | sha256sum | cut -c1-16)
         echo "key=supabase-images-${{ runner.os }}-${{ runner.arch }}-${version}-${INPUT_NAME}-${starts}-${{ hashFiles('supabase/config.toml') }}" >> "$GITHUB_OUTPUT"
         echo "dir=${RUNNER_TEMP}/supabase-images" >> "$GITHUB_OUTPUT"
+    # The owner's VM (.github/ci-runner) keeps the images in its Docker: nothing is restored or saved there.
     - id: restore
+      if: runner.environment == 'github-hosted'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.key.outputs.dir }}
@@ -53,7 +55,7 @@ runs:
       run: bash -c "$COMMAND"
     - name: Save the images the start pulled
       id: save
-      if: steps.restore.outputs.cache-hit != 'true'
+      if: runner.environment == 'github-hosted' && steps.restore.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail

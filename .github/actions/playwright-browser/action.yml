@@ -14,7 +14,9 @@ runs:
     - id: playwright
       shell: bash
       run: echo "version=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # The owner's VM (.github/ci-runner) keeps the browser on its disk, where the install below finds it.
+    - if: runner.environment == 'github-hosted'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: browser
       with:
         path: ~/.cache/ms-playwright

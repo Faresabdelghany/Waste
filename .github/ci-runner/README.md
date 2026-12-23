@@ -26,4 +26,6 @@ limactl stop waste-ci && limactl start waste-ci   # so a shell is in the docker 
 gh variable set CI_RUNNER --body waste-ci
 ```
 
+The VM keeps the pnpm store, Playwright's browser and Docker's images on its disk, so its jobs neither restore nor save GitHub's Actions cache: over a home connection an upload takes longer than the job.
+
 `before-job.sh` empties the VM's Docker of containers and volumes before each job. `register.sh` copies it in, so a change to it needs that script again, after `limactl delete waste-ci` and a fresh VM.
