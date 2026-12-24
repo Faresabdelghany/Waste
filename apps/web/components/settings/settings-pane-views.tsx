@@ -6,7 +6,6 @@
 // pane navigates: a pane's own state travels in the params it declares.
 
 import type { ComponentType } from "react"
-import type { Icon } from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 import {
   Bell,
@@ -32,10 +31,9 @@ import {
   Warning,
 } from "@phosphor-icons/react/dist/ssr"
 
-import type { IconTone } from "@/components/icon-tile"
 import type { SettingsPaneIcon, SettingsPaneId, SettingsPaneProps } from "@/lib/modules/settings-panes"
 
-export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, Icon> = {
+export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, ComponentType<{ className?: string }>> = {
   bell: Bell,
   buildings: Buildings,
   "calendar-blank": CalendarBlank,
@@ -57,27 +55,6 @@ export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, Icon> = {
   "user-circle": UserCircle,
   "users-three": UsersThree,
   warning: Warning,
-}
-
-/** The colour each pane's icon stands on in the nav. */
-export const SETTINGS_PANE_TONES: Record<SettingsPaneId, IconTone> = {
-  account: "blue",
-  "notifications-on-api": "red",
-  company: "violet",
-  access: "pink",
-  areas: "teal",
-  "collection-calendars": "cyan",
-  "holiday-lists": "indigo",
-  "operations-bulky-schedules": "amber",
-  "master-data": "violet",
-  tickets: "red",
-  "message-templates": "red",
-  "finance-invoicing": "green",
-  "integrations-on-api": "slate",
-  "portals-on-api": "teal",
-  "commercial-products": "blue",
-  "commercial-price-lists": "pink",
-  "pickup-exception-charges": "indigo",
 }
 
 export const SETTINGS_PANE_VIEWS: Record<SettingsPaneId, ComponentType<SettingsPaneProps>> = {
