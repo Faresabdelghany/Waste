@@ -140,7 +140,7 @@ function ServiceProviderManagerSidebar() {
   }
 
   return (
-    <Sidebar className="border-none shadow-none">
+    <Sidebar collapsible="icon" className="border-none shadow-none">
       <SidebarBrand scope={apiConfigured ? provider?.legalName ?? "" : "NordRen ApS"} />
 
       <SidebarContent className="px-0 gap-0">

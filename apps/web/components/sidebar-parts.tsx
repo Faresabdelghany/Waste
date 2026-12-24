@@ -22,6 +22,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTooltip,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { ProgressCircle } from "@/components/progress-circle"
@@ -32,13 +33,13 @@ import type { ModuleLocation } from "@/lib/modules/manifest"
 /** The brand, and under it what the sidebar works in: the office's project, a provider's name. */
 export function SidebarBrand({ scope }: { scope: ReactNode }) {
   return (
-    <SidebarHeader className="px-3 pb-2 pt-3">
+    <SidebarHeader className="px-3 pb-2 pt-3 group-data-[collapsible=icon]:px-2">
       <div className="flex items-center">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
             <Image src="/logo-wrapper.png" alt="Waste" width={16} height={16} />
           </div>
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold">Waste</span>
             {typeof scope === "string" ? <span className="text-xs text-sidebar-foreground/60">{scope}</span> : scope}
           </div>
@@ -52,7 +53,7 @@ export function SidebarBrand({ scope }: { scope: ReactNode }) {
 export type SidebarSearchModule = { location: ModuleLocation; label: string; page?: string }
 
 const SEARCH_FIELD_CLASS =
-  "flex h-9 w-full items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/45 pl-8 pr-2 text-left text-sm text-sidebar-foreground/50 hover:bg-sidebar-accent/70 focus-visible:border-sidebar-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/25"
+  "flex h-9 w-full items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/45 pl-8 pr-2 text-left text-sm text-sidebar-foreground/50 hover:bg-sidebar-accent/70 focus-visible:border-sidebar-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/25 group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:p-0"
 
 /**
  * The sidebar's Search (#648): the field, or ⌘K / Ctrl+K anywhere, opens a
@@ -95,11 +96,13 @@ export function SidebarSearch({ pages, modules }: { pages: readonly SearchPage[]
   return (
     <SidebarGroup className="px-2 py-1.5">
       <div className="relative px-0 py-0">
-        <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/55" />
-        <Button variant="unstyled" type="button" className={SEARCH_FIELD_CLASS} aria-keyshortcuts="Meta+K Control+K" onClick={() => setOpen(true)}>
-          Search
-        </Button>
-        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-[10px] font-medium text-sidebar-foreground/60 sm:flex">
+        <MagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/55 group-data-[collapsible=icon]:left-1/2 group-data-[collapsible=icon]:-translate-x-1/2" />
+        <SidebarTooltip label="Search">
+          <Button variant="unstyled" type="button" aria-label="Search" className={SEARCH_FIELD_CLASS} aria-keyshortcuts="Meta+K Control+K" onClick={() => setOpen(true)}>
+            <span className="group-data-[collapsible=icon]:hidden">Search</span>
+          </Button>
+        </SidebarTooltip>
+        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-[10px] font-medium text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden sm:flex">
           <span className="text-xs">⌘</span>K
         </kbd>
       </div>
@@ -168,14 +171,14 @@ export function SidebarPages({ pages }: { pages: readonly SidebarPage[] }) {
             const Icon = page.icon
             return (
               <SidebarMenuItem key={page.href}>
-                <SidebarMenuButton asChild isActive={page.active} className="h-7 rounded-md px-2.5 font-normal text-sidebar-foreground/70">
-                  <Link href={page.href} onClick={() => setOpenMobile(false)}>
+                <SidebarMenuButton asChild isActive={page.active} tooltip={page.label} className="h-7 rounded-md px-2.5 font-normal text-sidebar-foreground/70">
+                  <Link href={page.href} aria-label={page.label} aria-current={page.active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
                     <Icon className="h-4 w-4" />
-                    <span>{page.label}</span>
+                    <span className="group-data-[collapsible=icon]:hidden">{page.label}</span>
                   </Link>
                 </SidebarMenuButton>
                 {page.badge ? (
-                  <SidebarMenuBadge className="rounded-full bg-sidebar-accent px-2 text-sidebar-foreground/65">
+                  <SidebarMenuBadge className="rounded-full bg-sidebar-accent px-2 text-sidebar-foreground/65 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:-right-1.5 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:h-3.5 group-data-[collapsible=icon]:min-w-3.5 group-data-[collapsible=icon]:px-[3px] group-data-[collapsible=icon]:text-[10px] group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar">
                     {page.badge}
                   </SidebarMenuBadge>
                 ) : null}
@@ -191,7 +194,7 @@ export function SidebarPages({ pages }: { pages: readonly SidebarPage[] }) {
 export function SidebarActiveRoutes({ routes, hint }: { routes: readonly ActiveRouteSummary[]; hint: string }) {
   const { setOpenMobile } = useSidebar()
   return (
-    <SidebarGroup className="px-2 pb-1 pt-2">
+    <SidebarGroup className="px-2 pb-1 pt-2 group-data-[collapsible=icon]:hidden">
       <SidebarGroupLabel className="h-6 px-2.5 text-[11px] font-medium text-sidebar-foreground/55">
         Active Routes
       </SidebarGroupLabel>

@@ -151,7 +151,7 @@ export function AppSidebar() {
   )
 
   return (
-    <Sidebar className="border-none shadow-none">
+    <Sidebar collapsible="icon" className="border-none shadow-none">
       <SidebarBrand scope={projectChoice.offered ? <ProjectSwitcher choice={projectChoice} /> : projectLabel} />
 
       <SidebarContent className="px-0 gap-0">
@@ -171,14 +171,15 @@ export function AppSidebar() {
               <SidebarMenuItem key={item.label}>
                 <SidebarMenuButton
                   asChild
+                  tooltip={item.label}
                   className="h-7 rounded-md px-2.5 text-sidebar-foreground/70"
                 >
-                  <Link href={href} onClick={() => setOpenMobile(false)}>
+                  <Link href={href} aria-label={item.label} onClick={() => setOpenMobile(false)}>
                     {(() => {
                       const Icon = footerItemIcons[item.id]
                       return Icon ? <Icon className="h-4 w-4" /> : null
                     })()}
-                    <span>{item.label}</span>
+                    <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
