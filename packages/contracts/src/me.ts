@@ -38,6 +38,8 @@ const MeUser = z.object({
   allProjects: z.boolean(),
   /** The one account per company that cannot be deactivated, re-roled or scoped down. */
   primaryAdministrator: z.boolean(),
+  /** Runs the platform itself (ADR-0015): sees every company and adds one, through `/platform/companies`. */
+  platformOperator: z.boolean(),
 })
 
 const MeCompany = z.object({

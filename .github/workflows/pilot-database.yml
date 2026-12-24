@@ -25,6 +25,8 @@
 #                   inside the write barrier, after a safety backup
 #   grant-logins    LOGIN for exactly the app roles packages/db/src/roles.ts
 #                   gives a URL of their own, from the environment's URLs
+#   grant-operator  the User Account with the given address marked a Platform
+#                   Operator (ADR-0015), or unmarked
 #   restore         a named run's backup restored inside the write barrier
 #   recover-logins  the LOGIN states a named restore or reset recorded, put
 #                   back after it failed or was cancelled
@@ -79,6 +81,7 @@ on:
           - release
           - reset-to-seed
           - grant-logins
+          - grant-operator
           - restore
           - recover-logins
           - redrive
@@ -94,6 +97,14 @@ on:
         description: "restore, recover-logins: the id of the run whose backup or login record to use"
         type: string
         default: ""
+      operator_email:
+        description: "grant-operator: the address of the User Account to mark a Platform Operator"
+        type: string
+        default: ""
+      operator_withdraw:
+        description: "grant-operator: take the mark away instead"
+        type: boolean
+        default: false
       services_suspended:
         description: "restore, reset-to-seed: the Pilot's Suga service (the API and the worker) is stopped"
         type: boolean
@@ -334,6 +345,28 @@ jobs:
           PILOT_DATABASE_URL: ${{ secrets.PILOT_DATABASE_URL }}
           PILOT_WORKER_DATABASE_URL: ${{ secrets.PILOT_WORKER_DATABASE_URL }}
         run: node --import tsx src/operate.ts grant-logins grant
+
+  grant-operator:
+    name: Mark a Platform Operator
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'grant-operator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: pilot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+        with:
+          filter: "@waste/pilot..."
+          cache: "false"
+      - name: Journal check, then the account marked or unmarked
+        working-directory: apps/pilot
+        env:
+          DATABASE_ADMIN_URL: ${{ secrets.PILOT_DATABASE_ADMIN_URL }}
+          OPERATOR_EMAIL: ${{ inputs.operator_email }}
+          OPERATOR_WITHDRAW: ${{ inputs.operator_withdraw }}
+        run: node --import tsx src/operate.ts grant-operator grant
 
   restore:
     name: Restore the Pilot from a backup

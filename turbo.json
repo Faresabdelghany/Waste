@@ -143,6 +143,7 @@
         "E2E_LOGIN_PASSWORD",
         "E2E_TESTER_EMAIL",
         "E2E_API_URL",
+        "DATABASE_ADMIN_URL",
         "E2E_WORKER_URL",
         "WASTE_API_ORIGIN"
       ]

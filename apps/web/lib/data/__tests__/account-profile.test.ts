@@ -18,7 +18,7 @@ const PROJECTS = [
 ]
 
 const fares: Me = {
-  user: { id: "01a0d2a4-a280-7003-8000-000000000001", email: "fares.abdelghany@kystbyen.example", fullName: "Fares Abdelghany", status: "active", allProjects: true, primaryAdministrator: true },
+  user: { id: "01a0d2a4-a280-7003-8000-000000000001", email: "fares.abdelghany@kystbyen.example", fullName: "Fares Abdelghany", status: "active", allProjects: true, primaryAdministrator: true, platformOperator: false },
   company: COMPANY,
   role: ROLE,
   projects: PROJECTS,
