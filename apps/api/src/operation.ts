@@ -18,6 +18,8 @@
 // route says `portal: true` (#382): its guard is the portal's door, which
 // takes a portal token and no other, and it asks no grant, since a Portal
 // Account has no role; the Customer's Properties are its whole reach.
+// A Platform Operator's route says `operator: true` (ADR-0015): it asks no
+// grant either, and opens its transactions itself, in the company it names.
 import { Id } from "@waste/contracts/ids"
 import { PageRequest } from "@waste/contracts/pagination"
 import type { Action, ModuleKey } from "@waste/domain/access/modules"
@@ -27,6 +29,7 @@ import { describeRoute, resolver } from "hono-openapi"
 import * as z from "zod"
 
 import { BEARER_SECURITY, type AuthEnv, type IdentifiedEnv, type Principal } from "./auth/principal"
+import type { OperatorEnv } from "./auth/operator"
 import type { PortalEnv } from "./auth/portal"
 import type { PublicEnv } from "./auth/public-door"
 import { requireGrant, requireGrantOf } from "./auth/require"
@@ -90,6 +93,8 @@ export type Operation = {
   door?: MiddlewareHandler<PublicEnv>
   /** A citizen portal route (#382): the portal's door, a portal token and no other, and no grant. */
   portal?: true
+  /** A Platform Operator's route (ADR-0015): the operator's door, no grant, and `inCompany` for the company the path names. */
+  operator?: true
   /** Run before the guard: a body's bound, a register read before the transaction opens. */
   before?: readonly MiddlewareHandler[]
   /** Run after the grants and before the validators: an allowance, a grant of the caller's choosing. */
@@ -117,9 +122,11 @@ export type EnvOf<S extends Operation> = S extends { door: MiddlewareHandler<Pub
   ? PublicEnv
   : S extends { portal: true }
     ? PortalEnv
-    : S extends { transaction: false }
-      ? IdentifiedEnv
-      : AuthEnv
+    : S extends { operator: true }
+      ? OperatorEnv
+      : S extends { transaction: false }
+        ? IdentifiedEnv
+        : AuthEnv
 
 export type OperationHandler<Path extends string, S extends Operation> = Handler<EnvOf<S>, Path, { in: Sent<S>; out: Validated<S> }>
 
@@ -129,7 +136,12 @@ export type Guards = {
   identify: MiddlewareHandler<IdentifiedEnv>
   /** The citizen portal's door (#382). */
   portal: MiddlewareHandler<PortalEnv>
+  /** The Platform Operator's door (ADR-0015). */
+  operator: MiddlewareHandler<OperatorEnv>
 }
+
+/** What the operator's door refuses, as every one of its routes' 403 says it. */
+const NOT_AN_OPERATOR_HERE = "No active account here, or the account is not a platform operator."
 
 const NO_TOKEN = "No usable token (see WWW-Authenticate)."
 
@@ -179,6 +191,7 @@ function documented(operation: Operation): Parameters<typeof describeRoute>[0] {
   if (operation.door !== undefined) return { operationId, summary, description, responses }
   responses[401] ??= describeProblem(NO_TOKEN)
   if (operation.portal === true) responses[403] ??= describeProblem(NO_PORTAL_ACCOUNT_HERE)
+  if (operation.operator === true) responses[403] ??= describeProblem(NOT_AN_OPERATOR_HERE)
   if (responses[403] === undefined) responses[403] = describeProblem(forbiddenSentence(operation))
   return { operationId, summary, description, security: BEARER_SECURITY, responses }
 }
@@ -218,7 +231,10 @@ export class Routes {
     if (operation.portal === true && (module !== undefined || operation.door !== undefined || operation.transaction === false)) {
       throw new Error(`${operation.operationId}: a portal route asks no grant, names no other door and keeps its transaction`)
     }
-    const guard = operation.door ?? (operation.portal === true ? this.guards.portal : operation.transaction === false ? this.guards.identify : this.guards.authenticate)
+    if (operation.operator === true && (module !== undefined || operation.door !== undefined || operation.portal === true || operation.transaction === false)) {
+      throw new Error(`${operation.operationId}: an operator's route asks no grant, names no other door and opens its own transactions`)
+    }
+    const guard = operation.door ?? (operation.portal === true ? this.guards.portal : operation.operator === true ? this.guards.operator : operation.transaction === false ? this.guards.identify : this.guards.authenticate)
     const grant = module === undefined || action === undefined ? [] : [typeof module === "function" ? requireGrantOf(module, action) : requireGrant(module, action)]
     if (also !== undefined) grant.push(requireGrant(...also))
     const validators = [

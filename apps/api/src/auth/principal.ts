@@ -59,7 +59,7 @@
 // cannot spend another's allowance.
 import type { Database, Tx } from "@waste/db/client"
 import type { Actor } from "@waste/db/commands/shared"
-import { apiKey, projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
+import { apiKey, platformOperator, projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
 import { driver } from "@waste/db/schema/fleet"
 import { company, project, serviceProvider } from "@waste/db/schema/organisation"
 import { actorSettings, withCompany } from "@waste/db/tenant"
@@ -93,6 +93,8 @@ export type Principal = {
   serviceProvider: { id: string; legalName: string } | null
   /** The driver profile bound to the account (`driver.user_account_id`) while it is `active`; null otherwise. The driver door resolves the whole profile itself (driver.ts). */
   driver: { id: string } | null
+  /** Whether the account runs the platform itself (ADR-0015), marked by the owner alone; never an API Client. What the operator's door (operator.ts) asks. */
+  platformOperator: boolean
   /** The API Key the request presented (M8 of #293); null for a Login's token. The account is the API Client's, in `user`. */
   apiKey: { id: string } | null
 }
@@ -204,7 +206,7 @@ export async function resolveApiClient(tx: Tx, { companyId, keyId, secret }: Pre
     .limit(1)
   if (key === undefined || !secretMatches(secret, key.secretSha256)) return null
   const resolved = await resolveAccount(tx, companyId, and(eq(userAccount.id, key.userAccountId), eq(userAccount.kind, "api-client")), writer)
-  return resolved === null ? null : { ...resolved, grants: machineGrants(resolved.grants), userId: null, apiKey: { id: keyId } }
+  return resolved === null ? null : { ...resolved, grants: machineGrants(resolved.grants), platformOperator: false, userId: null, apiKey: { id: keyId } }
 }
 
 /** A project as `/me` names it, as the account's one statement aggregates it (in the column's own order by name). */
@@ -246,6 +248,7 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined,
         sql`from ${projectAccess} inner join ${project} on ${project.companyId} = ${projectAccess.companyId} and ${project.id} = ${projectAccess.projectId} where ${projectAccess.companyId} = ${companyId} and ${projectAccess.userAccountId} = ${userAccount.id}`,
       )} end, '[]'::json)`,
       serviceProvider: sql<string | null>`(select json_build_object('id', ${serviceProvider.id}, 'legalName', ${serviceProvider.legalName}) from ${serviceProvider} where ${serviceProvider.companyId} = ${companyId} and ${serviceProvider.id} = ${userAccount.serviceProviderId} limit 1)`,
+      platformOperator: sql<boolean>`exists (select 1 from ${platformOperator} where ${platformOperator.companyId} = ${companyId} and ${platformOperator.userAccountId} = ${userAccount.id})`,
       ...(writer === undefined ? {} : { writer: actorSettings(userAccount.id, writer.reason) }),
     })
     .from(userAccount)
@@ -279,6 +282,7 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined,
     projects: parsedJson<Principal["projects"]>(found.projects),
     serviceProvider: parsedJson<Principal["serviceProvider"]>(found.serviceProvider),
     driver: found.driverId === null ? null : { id: found.driverId },
+    platformOperator: found.platformOperator,
   }
 }
 

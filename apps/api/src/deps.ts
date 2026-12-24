@@ -13,6 +13,7 @@ import { QuotaEngine, quotaKnobs } from "@waste/routing/quota"
 import type { Context, MiddlewareHandler } from "hono"
 
 import type { AddressRegister } from "./address-register/register"
+import { operatorDoor } from "./auth/operator"
 import { portalDoor } from "./auth/portal"
 import { authenticate, identify } from "./auth/principal"
 import { Allowance, FEED_ADDRESSES_PER_CLIENT, FEED_REQUESTS_PER_ADDRESS, FeedAllowance, PUBLIC_REQUESTS_PER_MINUTE, publicDoor, type PublicEnv } from "./auth/public-door"
@@ -143,6 +144,7 @@ export function routeDeps({
   return {
     authenticate: authenticate({ pool, verifier, apiKeyAllowance }),
     identify: identify({ pool, verifier, apiKeyAllowance }),
+    operator: operatorDoor({ pool, verifier, apiKeyAllowance }),
     portal: portalDoor({ pool, verifier }),
     now,
     log,

@@ -91,6 +91,7 @@ describe("the request path against the database", { skip: database.skip }, () =>
           status: "active",
           allProjects: true,
           primaryAdministrator: true,
+          platformOperator: false,
         },
         company: { id: a.companyId, name: a.name },
         role: {
@@ -120,6 +121,7 @@ describe("the request path against the database", { skip: database.skip }, () =>
           status: "active",
           allProjects: false,
           primaryAdministrator: false,
+          platformOperator: false,
         },
         company: { id: a.companyId, name: a.name },
         role: {

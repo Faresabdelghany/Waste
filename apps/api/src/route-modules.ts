@@ -56,6 +56,7 @@ import { pickupExceptionRoutes } from "./routes/pickup-exceptions"
 import { pickupRoutes } from "./routes/pickups"
 import { planningAreaRoutes } from "./routes/planning-areas"
 import { planRoutes } from "./routes/plans"
+import { platformRoutes } from "./routes/platform"
 import { positionRoutes } from "./routes/positions"
 import { priceListRoutes } from "./routes/price-lists"
 import { productRoutes } from "./routes/products"
@@ -166,6 +167,7 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   positionRoutes,
   routeRoutes,
   planRoutes,
+  platformRoutes,
   routingQuotaRoutes,
   integrationRoutes,
   routingPreviewRoutes,

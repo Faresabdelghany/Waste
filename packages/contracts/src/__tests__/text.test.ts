@@ -84,7 +84,7 @@ describe("the schemas that take a label", () => {
 
   test("hold GET /me to the same rule, so one spelling covers the resource and the summary of it", () => {
     const me = {
-      user: { id: ID, email: "olivia.larsen@kystbyen.example", fullName: "Olivia Larsen", status: "active", allProjects: true, primaryAdministrator: true },
+      user: { id: ID, email: "olivia.larsen@kystbyen.example", fullName: "Olivia Larsen", status: "active", allProjects: true, primaryAdministrator: true, platformOperator: false },
       company: { id: ID, name: "Kystbyen Renovation" },
       role: { id: ID, key: "company-administrator", name: "Company Administrator", scope: "Company", system: true, grants: [] },
       projects: [{ id: ID, name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday", "sunday"], holidayList: null }],

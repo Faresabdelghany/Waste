@@ -22,104 +22,26 @@
 // pages (M22 of #293) is read with the project and written whole through its
 // own route, `PUT /projects/:id/branding`, under `configure.portals`:
 // Settings › Portals & branding is that module's surface.
-import type { PaymentReferenceScheme } from "@waste/contracts/finance"
 import { Project, ProjectBranding, ProjectBrandingReplace, ProjectCreate, ProjectPatch } from "@waste/contracts/organisation"
 import { Page, PageRequest } from "@waste/contracts/pagination"
-import type { Tx } from "@waste/db/client"
-import { company, project } from "@waste/db/schema/organisation"
+import { project } from "@waste/db/schema/organisation"
 import { and, eq } from "drizzle-orm"
-import { newId } from "@waste/db/ids"
-import { changeProjectCalendars } from "@waste/db/commands/route-holds"
-import { lockRow, refuseDuplicate } from "@waste/db/commands/shared"
-import { stampsOf } from "@waste/db/shapes/times"
 import type { RouteDeps } from "../deps"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
-import { describeProblem, problem } from "../problem"
+import { describeProblem } from "../problem"
 import { forbiddenOrFinance, orFinance, PROJECT_FINANCE_FIELDS, requireFinanceFields, underFinance } from "../auth/finance"
 import { inProjects, requireOwnProject } from "../auth/projects"
 import { scoped } from "../scoped"
-import { requireHolidayList } from "./holiday-lists"
+import { brandingOf, insertProject, noSuchProject, projectColumns, projectOf, updateProject } from "./project-writes"
 
 const MODULE = "configure.organization"
 const ProjectPage = Page(Project)
 
-const columns = {
-  id: project.id,
-  name: project.name,
-  kind: project.kind,
-  language: project.language,
-  currency: project.currency,
-  timezone: project.timezone,
-  status: project.status,
-  weekend: project.weekend,
-  holidayList: project.holidayList,
-  publicSlug: project.publicSlug,
-  paymentTermsDays: project.paymentTermsDays,
-  paymentReferenceScheme: project.paymentReferenceScheme,
-  weightTolerancePercent: project.weightTolerancePercent,
-  holdForReview: project.holdForReview,
-  brandColor: project.brandColor,
-  logoUrl: project.logoUrl,
-  accessibilityStatementUrl: project.accessibilityStatementUrl,
-  createdAt: project.createdAt,
-  updatedAt: project.updatedAt,
-}
-
-type Row = Pick<typeof project.$inferSelect, keyof typeof columns>
-
-/** The row on the wire. `status` is text with a CHECK in the database and this enum here; @waste/domain/access/vocabulary holds the two lists in lockstep. `weekend` is a `text[]` held to the seven by the same tuple the enum reads. */
-function projectOf(row: Row): Project {
-  return {
-    id: row.id,
-    name: row.name,
-    kind: row.kind,
-    language: row.language,
-    currency: row.currency,
-    timezone: row.timezone,
-    status: row.status,
-    weekend: row.weekend,
-    holidayList: row.holidayList,
-    publicSlug: row.publicSlug,
-    paymentTermsDays: row.paymentTermsDays,
-    paymentReferenceScheme: row.paymentReferenceScheme,
-    weightTolerancePercent: row.weightTolerancePercent,
-    holdForReview: row.holdForReview,
-    branding: brandingOf(row),
-    ...stampsOf(row),
-  }
-}
-
-/** The branding's three columns on the wire; null each is none. */
-const brandingOf = (row: Pick<Row, "brandColor" | "logoUrl" | "accessibilityStatementUrl">): ProjectBranding => ({
-  brandColor: row.brandColor,
-  logoUrl: row.logoUrl,
-  accessibilityStatementUrl: row.accessibilityStatementUrl,
-})
-
 /** The module whose `edit` writes a project's branding (M22 of #293). */
 const PORTALS_MODULE = "configure.portals"
 
-/** What a project moved to a FI card's scheme is told while its company has no creditor number (#291 C4). */
-export const NO_FIK_CREDITOR = "Set the company's FIK creditor number first: a FI card names it"
-
-/** A FI card's scheme names the company's creditor number (#291 C4): asked under the company's row lock, which clearing the number takes too, so the two take turns. */
-async function requireFikCreditor(tx: Tx, companyId: string, scheme: PaymentReferenceScheme | undefined): Promise<void> {
-  if (scheme === undefined || scheme === "none") return
-  await lockRow(tx, company, { companyId, id: companyId })
-  const [found] = await tx.select({ creditor: company.fikCreditorNumber }).from(company).where(eq(company.id, companyId)).limit(1)
-  if (found === undefined || found.creditor === null) throw problem(409, { detail: NO_FIK_CREDITOR })
-}
-
-/** `unique (company_id, name)`: a name is one project's inside a company, and free in the next. */
-const NAME_TAKEN = "project_name_key"
-const nameTaken = (name: string) => `This company already has a project called ${JSON.stringify(name)}`
-
-/** `unique (public_slug)`, across every company (ADR-0010): one public address names one project. The sentence names no other company, since the slug is the one thing about that project anyone may know. */
-const SLUG_TAKEN = "project_public_slug_key"
-const slugTaken = (slug: string) => `Another project already publishes itself as ${JSON.stringify(slug)}; choose another slug`
-
-const { noSuch: noSuchProject, get: getProject, list: listProjects } = scoped(project, { noun: "project", reach: "company", columns })
+const { get: getProject, list: listProjects } = scoped(project, { noun: "project", reach: "company", columns: projectColumns })
 
 export function projectRoutes(deps: RouteDeps) {
   return routes(deps)
@@ -164,18 +86,7 @@ export function projectRoutes(deps: RouteDeps) {
       },
       async (c) => {
         const values = c.req.valid("json")
-        await requireFikCreditor(c.get("tx"), c.get("principal").companyId, values.paymentReferenceScheme)
-        await requireHolidayList(c.get("tx"), c.get("principal").companyId, values.holidayList)
-        const [row] = await refuseDuplicate({ [NAME_TAKEN]: nameTaken(values.name) }, () =>
-          c
-            .get("tx")
-            .insert(project)
-            // The body first, the server's own last: a member the strict
-            // schema would have refused still could not take the id or the
-            // tenant from the two that decide them.
-            .values({ ...values, id: newId(), companyId: c.get("principal").companyId })
-            .returning(columns),
-        )
+        const row = await insertProject(c.get("tx"), c.get("principal").companyId, values)
         return created(c, "/projects", projectOf(row))
       },
     )
@@ -229,23 +140,7 @@ export function projectRoutes(deps: RouteDeps) {
         const companyId = principal.companyId
         requireFinanceFields(principal, MODULE, patch, PROJECT_FINANCE_FIELDS)
         if (underFinance(principal, MODULE, "edit")) requireOwnProject(principal, id)
-        // A new weekend or holiday list re-decides the project's held routes (#226): the calendar is read before and after the patch.
-        const changesCalendar = patch.weekend !== undefined || patch.holidayList !== undefined
-        if (changesCalendar || (patch.paymentReferenceScheme !== undefined && patch.paymentReferenceScheme !== "none")) {
-          // The path's row first (404), then the 400 of a list the company does not hold, then the 409 the body's scheme needs.
-          const [found] = await tx.select({ id: project.id }).from(project).where(and(eq(project.companyId, companyId), eq(project.id, id))).limit(1)
-          if (found === undefined) throw noSuchProject(id)
-          await requireHolidayList(tx, companyId, patch.holidayList)
-          if (patch.paymentReferenceScheme !== undefined) await requireFikCreditor(tx, companyId, patch.paymentReferenceScheme)
-        }
-        const sentences: Record<string, string> = {
-          ...(patch.name === undefined ? {} : { [NAME_TAKEN]: nameTaken(patch.name) }),
-          ...(patch.publicSlug == null ? {} : { [SLUG_TAKEN]: slugTaken(patch.publicSlug) }),
-        }
-        const update = () => refuseDuplicate(sentences, () => tx.update(project).set(patch).where(and(eq(project.companyId, companyId), eq(project.id, id))).returning(columns))
-        const [row] = changesCalendar ? await changeProjectCalendars(tx, [{ companyId, projectId: id }], update) : await update()
-        if (row === undefined) throw noSuchProject(id)
-        return c.json(projectOf(row))
+        return c.json(projectOf(await updateProject(tx, companyId, id, patch)))
       },
     )
     .put(
@@ -274,7 +169,7 @@ export function projectRoutes(deps: RouteDeps) {
           .update(project)
           .set(branding)
           .where(and(eq(project.companyId, companyId), eq(project.id, id)))
-          .returning(columns)
+          .returning(projectColumns)
         if (row === undefined) throw noSuchProject(id)
         return c.json(brandingOf(row))
       },
