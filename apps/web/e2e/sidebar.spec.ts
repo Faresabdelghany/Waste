@@ -10,7 +10,7 @@ test("the sidebar collapses to named icons and stays collapsed", async ({ page }
   // The toggle answers once the page is hydrated.
   await expect(async () => {
     await page.getByRole("button", { name: "Toggle Sidebar" }).click()
-    await expect(sidebar).toHaveCSS("width", "68px", { timeout: 1_000 })
+    await expect(sidebar).toHaveCSS("width", "48px", { timeout: 1_000 })
   }).toPass()
   await expect(customers.getByText("Customers")).toBeHidden()
 
@@ -23,9 +23,9 @@ test("the sidebar collapses to named icons and stays collapsed", async ({ page }
 
   await customers.click()
   await expect(page).toHaveURL(/\/customers/)
-  await expect(sidebar).toHaveCSS("width", "68px")
+  await expect(sidebar).toHaveCSS("width", "48px")
   await page.reload()
-  await expect(sidebar).toHaveCSS("width", "68px")
+  await expect(sidebar).toHaveCSS("width", "48px")
   await page.getByRole("button", { name: "Search", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible()
 })
