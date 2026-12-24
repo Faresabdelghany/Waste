@@ -19,7 +19,8 @@
 //   the gate    — with the adapter on, every page but /login and the public
 //                 pages under /p/ (ADR-0010: a published project's, for
 //                 anyone, no account) needs a session:
-//                 nothing renders until the browser's session is read, and a
+//                 nothing but the empty frame (`isFramed`) renders until the
+//                 browser's session is read, and a
 //                 visitor without one is sent to /login, carrying where they
 //                 were going as `?next=`; with the adapter off (fixture mode,
 //                 local development, e2e) every page renders as before;
@@ -160,6 +161,16 @@ export function gateOf({ configured, hydrated, signedIn }: GateState, pathname: 
   if (!configured || pathname === SIGN_IN_PATH || isPublicPath(pathname)) return "show"
   if (!hydrated) return "wait"
   return signedIn ? "show" : "sign-in"
+}
+
+/**
+ * Whether a page is drawn inside the office's frame — the sidebar and the
+ * page beside it —, which the gate shows empty until the page can be drawn:
+ * every page but the sign-in, the public pages, the citizen's portal and an
+ * Application's letter, which is a sheet of paper.
+ */
+export function isFramed(pathname: string): boolean {
+  return pathname !== SIGN_IN_PATH && !isPublicPath(pathname) && !isPortalPath(pathname) && !pathname.startsWith("/applications/")
 }
 
 /**

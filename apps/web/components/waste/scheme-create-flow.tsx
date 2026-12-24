@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { CreateModeChooser, type CreateMode } from "@/components/waste/create-mode-chooser"
 import { whenSaved } from "@/components/platform/business-record-store"
 import type { WriteOutcome } from "@/lib/api/records/server-records"
-import { SchemeWizard } from "@/components/waste/scheme-wizard/scheme-wizard"
+import { lazyComponent } from "@/components/platform/lazy-component"
 import {
   resolvedDraftGroups,
   resolvedDraftPlans,
@@ -31,6 +31,8 @@ import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-creat
 // re-exported here for the existing import sites.
 export type { GuidedSchemeData }
 export { resolvedDraftGroups, resolvedDraftPlans, validateGuidedScheme }
+
+const SchemeWizard = lazyComponent(() => import("@/components/waste/scheme-wizard/scheme-wizard").then((wizard) => wizard.SchemeWizard))
 
 interface SchemeCreateEntryProps {
   submitLabel: string
