@@ -16,6 +16,10 @@ _Avoid_: Workspace, tenant
 A company-scoped user responsible for the tenant and authorized across all of its current and future projects. One Company Administrator is the primary administrator, the company's protected last way in: it cannot be deactivated or narrowed, and the flag moves to another active account that reaches every project.
 _Avoid_: Company manager, company owner, master user
 
+**Platform Operator**:
+A User Account the owner has marked as running Waste itself: it sees every Company, adds one, and adds and changes the Projects inside any of them. It reaches nothing else of a Company but its own. No role grants it.
+_Avoid_: Super admin, Company Administrator, master user
+
 **Project Access**:
 An explicit grant that permits a company user to work within one or more of that company's projects.
 _Avoid_: Company membership, active project

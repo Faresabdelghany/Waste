@@ -13,7 +13,7 @@ import { and, eq } from "drizzle-orm"
 
 import { createApp } from "../app"
 import { fikStillReferenced } from "../routes/company"
-import { NO_FIK_CREDITOR } from "../routes/projects"
+import { NO_FIK_CREDITOR } from "../routes/project-writes"
 import { seedBilling, type BillingFixtures } from "./billing-fixtures"
 import { callingAs, type Call } from "./calls"
 import { created } from "./created"

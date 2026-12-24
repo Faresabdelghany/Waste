@@ -23,7 +23,8 @@
     "db:fingerprint": "pnpm --filter @waste/db fingerprint",
     "db:bootstrap": "pnpm --filter @waste/db bootstrap",
     "db:seed": "pnpm --filter @waste/db seed",
-    "db:provision-company": "pnpm --filter @waste/db provision-company"
+    "db:provision-company": "pnpm --filter @waste/db provision-company",
+    "db:grant-operator": "pnpm --filter @waste/db grant-operator"
   },
   "devDependencies": {
     "@typescript/native": "npm:typescript@^7.0.2",

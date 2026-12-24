@@ -272,8 +272,8 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
       assert.ok(auditBefore >= 6, `the six tables wrote their audit rows (${auditBefore})`)
     })
 
-    test("the head's migration applies it", () => {
-      assert.deepEqual(applied, [REMOVAL])
+    test("the migrator applies it first, ahead of any later migration", () => {
+      assert.equal(applied[0], REMOVAL)
     })
 
     test("the six tables are gone, and so is the billable event's visit column", async () => {

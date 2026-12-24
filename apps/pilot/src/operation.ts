@@ -11,7 +11,7 @@ import { unreachableHint } from "@waste/db/pilot/identity"
 import { failureMessage } from "@waste/db/sqlstate"
 
 /** The operations, as the workflow's `operation` input offers them. */
-export const PILOT_OPERATIONS = ["check", "release", "reset-to-seed", "grant-logins", "restore", "recover-logins", "redrive"] as const
+export const PILOT_OPERATIONS = ["check", "release", "reset-to-seed", "grant-logins", "grant-operator", "restore", "recover-logins", "redrive"] as const
 export type PilotOperation = (typeof PILOT_OPERATIONS)[number]
 
 export type Operation = {

@@ -14,10 +14,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
+import { Refused } from "@waste/domain/refusal"
 import type { Sql } from "postgres"
 
 import { grantLogin } from "../bootstrap"
 import { createDb } from "../client"
+import { setPlatformOperator, spellOperatorChange } from "../commands/platform-operators"
 import { requireFingerprint } from "../fingerprint"
 import { OUTBOX_DEAD_QUEUE, QueueMissing, redriveDeadLetters } from "../jobs"
 import { migrateAndSay, requireJournal } from "../migrate"
@@ -217,6 +219,33 @@ export const redrivePhases = {
         if (unroutable > 0) context.summary(`${unroutable} left in place: the queue they failed on is gone`)
       } catch (error) {
         if (error instanceof QueueMissing) throw new Refusal(`No ${OUTBOX_DEAD_QUEUE} queue on this database: the worker that makes it has not started here`)
+        throw error
+      } finally {
+        await pool.close()
+      }
+    },
+  } satisfies Phase,
+}
+
+/**
+ * grant-operator: the User Account with OPERATOR_EMAIL marked a Platform
+ * Operator (ADR-0015), or unmarked where OPERATOR_WITHDRAW is `true`. Refuses
+ * a database with migrations pending, whose table may not be there yet.
+ */
+export const grantOperatorPhases = {
+  grant: {
+    name: "grant",
+    async run(context) {
+      const url = context.adminUrl()
+      const email = context.required("OPERATOR_EMAIL")
+      const operator = context.env.OPERATOR_WITHDRAW !== "true"
+      const { pending } = await requireJournal(url, context.log)
+      if (pending.length > 0) throw new Refusal(`${pending.length} migration(s) pending: release first`)
+      const pool = createDb(url, { max: 1 })
+      try {
+        context.summary(spellOperatorChange(await setPlatformOperator(pool.db, email, operator), operator))
+      } catch (error) {
+        if (error instanceof Refused) throw new Refusal(error.message)
         throw error
       } finally {
         await pool.close()

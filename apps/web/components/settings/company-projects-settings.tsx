@@ -11,9 +11,12 @@
 // refusal is the API's sentence, toasted by the store over the dialog still
 // open. Once a project is saved, `/me` is read again, so the project
 // pickers that read the person's projects — and the scope the workspace is
-// pinned to — have it at once.
+// pinned to — have it at once. A Platform Operator (ADR-0015) is shown every
+// Company instead (companies-settings.tsx), over the table and the dialog
+// this file draws a company's projects with.
 
 import { useState } from "react"
+import dynamic from "next/dynamic"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
@@ -75,7 +78,16 @@ function timezoneSuggestions(): readonly string[] {
 
 type DialogState = { mode: "create" } | { mode: "edit"; record: BusinessRecord }
 
+const CompaniesSettings = dynamic(() => import("./companies-settings").then((module) => module.CompaniesSettings))
+
 export function CompanyProjectsSettings() {
+  const { me } = useApiSession()
+  return me?.user.platformOperator === true ? <CompaniesSettings /> : <OwnCompanySettings />
+}
+
+function OwnCompanySettings() {
+  const { upsertRecord } = useBusinessRecordStore()
+  const { loadMe } = useApiSession()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
   const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
   const writes = writesOn(useGrants(), "configure.organization")
@@ -93,74 +105,114 @@ export function CompanyProjectsSettings() {
   return (
     <AssetPanelShell toolbar={null}>
       {company !== null && organisation.ready && <CompanyDetails company={company} />}
-      <RecordsSection
-        shown={projects.length}
-        total={projects.length}
+      <ProjectsTable
+        projects={organisation.ready ? projects : []}
         answered={moduleAnswered(organisation)}
-        actions={
-          writes.create && organisation.ready ? (
-            <Button size="sm" onClick={() => setDialog({ mode: "create" })}>
-              <Plus className="h-4 w-4" />
-              New project
-            </Button>
-          ) : null
-        }
-      >
-        <div className="overflow-x-auto">
-          <Table className="min-w-[880px]">
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead>Project</TableHead>
-                <TableHead>Kind</TableHead>
-                <TableHead>Timezone</TableHead>
-                <TableHead>Currency</TableHead>
-                <TableHead>Language</TableHead>
-                <TableHead>Weekend</TableHead>
-                <TableHead>Holiday list</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-16" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!organisation.ready || projects.length === 0 ? (
-                <EmptyRow colSpan={9} message={emptyMessage} hint={organisation.notGranted ? organisation.problem?.detail : ""} />
-              ) : (
-                projects.map((project) => (
-                  <TableRow key={project.id}>
-                    <TableCell className="text-sm font-medium text-foreground">{project.name}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{valueOf(project, "kind")}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{valueOf(project, "timezone")}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{valueOf(project, "currency")}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{languageName(valueOf(project, "language"))}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{project.facts.Weekend || "None"}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{project.facts["Holiday list"] ?? "None"}</TableCell>
-                    <TableCell>
-                      <StatusBadge tone={project.status === "Active" ? "success" : "info"}>{project.status}</StatusBadge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {writes.edit && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${project.name}`} onClick={() => setDialog({ mode: "edit", record: project })}>
-                          <PencilSimple className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </RecordsSection>
+        emptyMessage={emptyMessage}
+        emptyHint={organisation.notGranted ? organisation.problem?.detail : ""}
+        onAdd={writes.create && organisation.ready ? () => setDialog({ mode: "create" }) : undefined}
+        onEdit={writes.edit ? (record) => setDialog({ mode: "edit", record }) : undefined}
+      />
       {dialog !== null && (
         <ProjectDialog
           key={dialog.mode === "edit" ? dialog.record.id : "create"}
           editing={dialog.mode === "edit" ? dialog.record : null}
           holidayLists={holidayLists}
+          addedHint="It can be picked as a project from now on."
+          write={(record, done, settled) =>
+            whenSaved(
+              upsertRecord(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId, record),
+              () => {
+                done()
+                // The person's projects, which the pickers and the pinned scope read, as they now stand.
+                void loadMe().catch(() => undefined)
+              },
+              settled,
+            )
+          }
           hasCreditor={company !== null && valueOf(company, "fikCreditorNumber") !== ""}
           onClose={() => setDialog(null)}
         />
       )}
     </AssetPanelShell>
+  )
+}
+
+/** A company's projects, "New project" and each row's Edit offered where the caller may. */
+export function ProjectsTable({
+  projects,
+  answered,
+  emptyMessage,
+  emptyHint = "",
+  onAdd,
+  onEdit,
+}: {
+  projects: readonly BusinessRecord[]
+  answered: boolean
+  emptyMessage: string
+  emptyHint?: string
+  onAdd?: () => void
+  onEdit?: (project: BusinessRecord) => void
+}) {
+  return (
+    <RecordsSection
+      shown={projects.length}
+      total={projects.length}
+      answered={answered}
+      actions={
+        onAdd !== undefined ? (
+          <Button size="sm" onClick={onAdd}>
+            <Plus className="h-4 w-4" />
+            New project
+          </Button>
+        ) : null
+      }
+    >
+      <div className="overflow-x-auto">
+        <Table className="min-w-[880px]">
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead>Project</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>Timezone</TableHead>
+              <TableHead>Currency</TableHead>
+              <TableHead>Language</TableHead>
+              <TableHead>Weekend</TableHead>
+              <TableHead>Holiday list</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="w-16" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {projects.length === 0 ? (
+              <EmptyRow colSpan={9} message={emptyMessage} hint={emptyHint} />
+            ) : (
+              projects.map((project) => (
+                <TableRow key={project.id}>
+                  <TableCell className="text-sm font-medium text-foreground">{project.name}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{valueOf(project, "kind")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{valueOf(project, "timezone")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{valueOf(project, "currency")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{languageName(valueOf(project, "language"))}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{project.facts.Weekend || "None"}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{project.facts["Holiday list"] ?? "None"}</TableCell>
+                  <TableCell>
+                    <StatusBadge tone={project.status === "Active" ? "success" : "info"}>{project.status}</StatusBadge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {onEdit !== undefined && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${project.name}`} onClick={() => onEdit(project)}>
+                        <PencilSimple className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </RecordsSection>
   )
 }
 
@@ -193,19 +245,41 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
   )
 }
 
-function ProjectDialog({
+/** What a project's Kind and Timezone fields suggest, by the ids their `list` names. */
+export function ProjectFieldLists() {
+  return (
+    <>
+      <datalist id="project-kinds">
+        {PROJECT_KIND_SUGGESTIONS.map((kind) => (
+          <option key={kind} value={kind} />
+        ))}
+      </datalist>
+      <datalist id="project-timezones">
+        {timezoneSuggestions().map((zone) => (
+          <option key={zone} value={zone} />
+        ))}
+      </datalist>
+    </>
+  )
+}
+
+export function ProjectDialog({
   editing,
   holidayLists,
   hasCreditor,
+  addedHint,
+  write,
   onClose,
 }: {
   editing: BusinessRecord | null
   holidayLists: readonly string[]
   hasCreditor: boolean
+  /** Said under "added", for a project the person can now work in. */
+  addedHint?: string
+  /** Sends the record as `whenSaved` does: `done` once it is saved, `settled` either way; a refusal is the sender's to say. */
+  write: (record: BusinessRecord, done: () => void, settled: () => void) => void
   onClose: () => void
 }) {
-  const { upsertRecord } = useBusinessRecordStore()
-  const { loadMe } = useApiSession()
   const [draft, setDraft] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft() : projectDraftOf(editing)))
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -222,13 +296,11 @@ function ProjectDialog({
     const record = projectRecordOf(draft, editing)
     const name = record.name
     setSaving(true)
-    whenSaved(
-      upsertRecord(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId, record),
+    write(
+      record,
       () => {
         onClose()
-        toast.success(editing === null ? `${name} added` : `${name} saved`, { description: editing === null ? "It can be picked as a project from now on." : undefined })
-        // The person's projects, which the pickers and the pinned scope read, as they now stand.
-        void loadMe().catch(() => undefined)
+        toast.success(editing === null ? `${name} added` : `${name} saved`, { description: editing === null ? addedHint : undefined })
       },
       () => setSaving(false),
     )
@@ -269,11 +341,7 @@ function ProjectDialog({
           <DialogSection title="Project">
             {textField("name", "Name", { placeholder: "Copenhagen Central" })}
             {textField("kind", "Kind", { list: "project-kinds", placeholder: "Municipality", note: "A municipality, a contract, a region or a business unit." })}
-            <datalist id="project-kinds">
-              {PROJECT_KIND_SUGGESTIONS.map((kind) => (
-                <option key={kind} value={kind} />
-              ))}
-            </datalist>
+            <ProjectFieldLists />
             <Field label="Status">
               <Select value={draft.status} onValueChange={(value) => set("status", PROJECT_STATUSES.find((status) => status === value) ?? draft.status)}>
                 <SelectTrigger aria-label="Status">
@@ -291,11 +359,6 @@ function ProjectDialog({
           </DialogSection>
           <DialogSection title="Local context">
             {textField("timezone", "Timezone", { list: "project-timezones", placeholder: "Europe/Copenhagen", note: "The clock the project's times are shown on." })}
-            <datalist id="project-timezones">
-              {timezoneSuggestions().map((zone) => (
-                <option key={zone} value={zone} />
-              ))}
-            </datalist>
             {textField("currency", "Currency", { placeholder: "DKK", note: "Its prices and invoices are in it." })}
             {textField("language", "Language", { placeholder: "da", note: "A language tag, such as da or en-GB." })}
           </DialogSection>

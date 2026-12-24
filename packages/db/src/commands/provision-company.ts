@@ -11,7 +11,8 @@
 // Nothing is sent and no Login is made: on the Pilot the Owner makes the
 // Login (supabase/README.md), and automatic delivery waits on the owner's
 // decisions recorded on #390. Who may run this is the caller's question: the
-// owner-only script (scripts/provision-company.ts), never a tenant's request.
+// owner-only script (scripts/provision-company.ts), or a Platform Operator
+// through the API (ADR-0015), never a tenant's request.
 //
 // The seed spells the demo tenant's starting rows through the same builders,
 // on its fixed ids, so "the rows a company starts with" is spelled once while
@@ -27,13 +28,14 @@ import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-ro
 import { Refused } from "@waste/domain/refusal"
 import { and, eq, isNull } from "drizzle-orm"
 
-import type { Db } from "../client"
+import type { Db, Tx } from "../client"
 import { role, roleGrant, userAccount } from "../schema/access"
 import { company, project } from "../schema/organisation"
 import { ticketType } from "../schema/resolution"
 import { decommissionReason } from "../schema/stock"
 import { withCompany } from "../tenant"
 import { companyDefaultRows } from "./company-defaults"
+import { refuseDuplicate } from "./shared"
 
 export type CompanyProvision = {
   company: { name: string; legalName: string; registrationNumber: string; country: string }
@@ -69,19 +71,42 @@ export async function provisionCompany(db: Db, provision: CompanyProvision, newI
   if (invited !== undefined) throw Refused.conflict(invitationOpen(email))
 
   const companyId = newId()
+  return await withCompany(db, companyId, (tx) => insertCompany(tx, companyId, provision, newId))
+}
+
+/** `unique (country, registration_number)`: across every company. */
+const REGISTRATION_TAKEN = "company_country_registration_number_key"
+
+/**
+ * The rows themselves, in a transaction fenced to `companyId`, the new
+ * company's: the owner's `provisionCompany` and a Platform Operator's
+ * `POST /platform/companies` (ADR-0015) both write a company through here.
+ * Each asks first whether the address is invited elsewhere, which the fence
+ * does not let this transaction see; a registration taken meanwhile is
+ * refused by its key.
+ */
+export async function insertCompany(tx: Tx, companyId: string, provision: CompanyProvision, newId: () => string): Promise<ProvisionedCompany> {
   const projectId = newId()
   const administratorId = newId()
   const roleIds = Object.fromEntries(SYSTEM_ROLES.map((systemRole) => [systemRole.key, newId()])) as Record<SystemRoleKey, string>
   const idOf = (key: SystemRoleKey) => roleIds[key]
   const starts = companyDefaultRows(companyId, { role: idOf, next: newId })
-  await withCompany(db, companyId, async (tx) => {
-    await tx.insert(company).values({ id: companyId, companyId, ...provision.company, status: "onboarding" })
-    await tx.insert(role).values(starts.roles)
-    await tx.insert(roleGrant).values(starts.grants)
-    await tx.insert(decommissionReason).values(starts.decommissionReasons)
-    await tx.insert(ticketType).values(starts.ticketTypes)
-    await tx.insert(project).values({ id: projectId, companyId, ...provision.project, status: "onboarding" })
-    await tx.insert(userAccount).values({ id: administratorId, companyId, email, fullName: provision.administrator.fullName, roleId: idOf("company-administrator"), allProjects: true, primaryAdministrator: true })
+  await refuseDuplicate({ [REGISTRATION_TAKEN]: companyRegistered(provision.company.country, provision.company.registrationNumber) }, () =>
+    tx.insert(company).values({ id: companyId, companyId, ...provision.company, status: "onboarding" }),
+  )
+  await tx.insert(role).values(starts.roles)
+  await tx.insert(roleGrant).values(starts.grants)
+  await tx.insert(decommissionReason).values(starts.decommissionReasons)
+  await tx.insert(ticketType).values(starts.ticketTypes)
+  await tx.insert(project).values({ id: projectId, companyId, ...provision.project, status: "onboarding" })
+  await tx.insert(userAccount).values({
+    id: administratorId,
+    companyId,
+    email: provision.administrator.email.trim().toLowerCase(),
+    fullName: provision.administrator.fullName,
+    roleId: idOf("company-administrator"),
+    allProjects: true,
+    primaryAdministrator: true,
   })
   return { companyId, projectId, administratorId, roleIds }
 }
