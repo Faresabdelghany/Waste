@@ -92,7 +92,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
     const webId = picked.propertyId !== "" ? picked.propertyId : picked.sharedCollectionPointId
     const serverId = resolver.serverIdOf(webId)
     if (client === null || serverId === undefined) {
-      setDays({ status: "refused", sentence: "The place is not one the API holds yet." })
+      setDays({ status: "refused", sentence: "The place is not saved yet." })
       return
     }
     const ask = ++asked.current
@@ -329,7 +329,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
     const place = bookingPlaceOf(record)
     const serverId = place === undefined ? undefined : resolver.serverIdOf(place.webId)
     if (client === null || place === undefined || serverId === undefined) {
-      setDays({ status: "refused", sentence: "The place is not one the API holds yet." })
+      setDays({ status: "refused", sentence: "The place is not saved yet." })
       return
     }
     setDays({ status: "reading" })

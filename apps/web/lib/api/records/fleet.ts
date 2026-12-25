@@ -153,7 +153,7 @@ function compartmentsSetBody(input: CommandInput, record: BusinessRecord, contex
       const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
       return named !== undefined && masterDataKindOf(named) === "waste-fraction" ? serverId : undefined
     })
-    if (fractionIds.some((id) => id === undefined)) return refusal(at("wasteFractionIds"), "Pick fractions the API holds")
+    if (fractionIds.some((id) => id === undefined)) return refusal(at("wasteFractionIds"), "Pick fractions")
     const name = draft.name.trim()
     compartments.push(compartmentBody({ name: name === "" ? null : name, capacityKg: capacityKg ?? null, volumeLitres: volumeLitres ?? null }, fractionIds as string[]))
   }
@@ -221,7 +221,7 @@ function vehicleTypeServerIdOf(record: BusinessRecord, context: MappingContext):
   const unheld = webId !== undefined && serverId === undefined ? unheldServerId(webId, MASTER_DATA_KIND_DETAILS["vehicle-type"].prefix) : undefined
   if (unheld !== undefined) return unheld
   const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
-  if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "vehicle-type") return refusal("vehicleType", "Pick a vehicle type the API holds")
+  if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "vehicle-type") return refusal("vehicleType", "Pick a vehicle type")
   return serverId
 }
 
@@ -564,7 +564,7 @@ function accountServerIdOf(record: BusinessRecord, context: MappingContext): str
   if (webId === undefined) return refusal("linkedUserId", "Pick the driver's user account")
   const serverId = context.resolve.serverIdOf(webId)
   const named = serverId === undefined ? undefined : context.resolve.byServerId(serverId)
-  if (serverId === undefined || named === undefined || !userAdapter.owns(named)) return refusal("linkedUserId", "Pick a user account the API holds")
+  if (serverId === undefined || named === undefined || !userAdapter.owns(named)) return refusal("linkedUserId", "Pick a user account")
   return serverId
 }
 

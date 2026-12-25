@@ -237,7 +237,7 @@ function planAheadDaysOf(record: BusinessRecord): number | undefined | LocalRefu
 
 function schemeFieldsOf(record: BusinessRecord, context: MappingContext): SchemeFields | LocalRefusal {
   const areaWebId = typed(record, "planningAreaId")
-  const planningAreaId = areaWebId === undefined ? null : (serverIdFor(context, CHIP.area, areaWebId) ?? refusal("planningAreaId", "Pick a planning area the API holds"))
+  const planningAreaId = areaWebId === undefined ? null : (serverIdFor(context, CHIP.area, areaWebId) ?? refusal("planningAreaId", "Pick a planning area"))
   if (isRefusal(planningAreaId)) return planningAreaId
   const depotId = placeOf(context, record, "depotId", CHIP.depot, "depot")
   if (isRefusal(depotId)) return depotId
@@ -283,7 +283,7 @@ function ruleOf(group: SchemeGroup, context: MappingContext, known: RuleMasterId
   if (isRefusal(vehicleTypeId)) return vehicleTypeId
   // A rule's own planning area (O30 of #290) is said only where it has one: absent is the scheme's, as null is.
   if (group.planningAreaId === undefined) return { wasteFractionIds, containerTypeIds, vehicleTypeId }
-  const planningAreaId = serverIdFor(context, CHIP.area, group.planningAreaId) ?? refusal("collectionGroups", `Pick a planning area the API holds for group ${group.name}`)
+  const planningAreaId = serverIdFor(context, CHIP.area, group.planningAreaId) ?? refusal("collectionGroups", `Pick a planning area for group ${group.name}`)
   if (isRefusal(planningAreaId)) return planningAreaId
   return { wasteFractionIds, containerTypeIds, vehicleTypeId, planningAreaId }
 }

@@ -119,7 +119,7 @@ export function toLeadRecord(lead: Lead, context: MappingContext): RecordFields 
 /** The customer a lead's or a payer's pick names, by server id: null for None or blank, a refusal for a row the API does not hold. */
 function customerIdOf(webId: string | undefined, key: string, context: MappingContext): string | null | LocalRefusal {
   if (webId === undefined || webId === NO_ONE) return null
-  return referencedServerId(webId, CUSTOMER_PREFIX, context, { owns: customerAdapter.owns }) ?? refusal(key, "Pick a customer the API holds")
+  return referencedServerId(webId, CUSTOMER_PREFIX, context, { owns: customerAdapter.owns }) ?? refusal(key, "Pick a customer")
 }
 
 /** What a lead's form says of the prospect, each nullable field null where it is blank: the body a create sends and a patch compares. */
@@ -305,7 +305,7 @@ function termsOf(record: BusinessRecord, context: MappingContext): Omit<Quotatio
   let priceListId: string | null = null
   if (listWebId !== undefined && listWebId !== DEFAULT_LIST) {
     const id = referencedServerId(listWebId, PRICE_LIST_PREFIX, context, { owns: isPriceListRecord })
-    if (id === undefined) return refusal("priceListId", "Pick a price list the API holds")
+    if (id === undefined) return refusal("priceListId", "Pick a price list")
     priceListId = id
   }
   const billingCadence = tokenOf(record, "billingCadence", BILLING_CADENCES, "billing cadence", "a quotation") ?? "monthly"
@@ -326,7 +326,7 @@ function termsOf(record: BusinessRecord, context: MappingContext): Omit<Quotatio
   }
 }
 
-const LEAD_REFUSED = "Pick a lead the API holds, open or qualified"
+const LEAD_REFUSED = "Pick a lead that is open or qualified"
 
 export function toQuotationCreateBody(record: BusinessRecord, context: MappingContext): QuotationCreate | LocalRefusal {
   const leadWebId = typed(record, "leadId")
@@ -355,10 +355,10 @@ export function linesBodyOf(drafts: readonly LineDraft[], context: MappingContex
   const lines: QuotationLines["lines"] = []
   for (const [index, draft] of drafts.entries()) {
     const productId = referencedServerId(draft.productId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productId === undefined) return refusal(`lines.${index}.productId`, "Pick a product the API holds")
+    if (productId === undefined) return refusal(`lines.${index}.productId`, "Pick a product")
     const at = draft.propertyId !== "" ? { key: "propertyId", prefix: PROPERTY_PREFIX, webId: draft.propertyId, owns: isPropertyRecord } : { key: "sharedCollectionPointId", prefix: SHARED_POINT_PREFIX, webId: draft.sharedCollectionPointId, owns: isSharedPointRecord }
     const placeId = referencedServerId(at.webId, at.prefix, context, { owns: at.owns })
-    if (placeId === undefined) return refusal(`lines.${index}.${at.key}`, at.key === "propertyId" ? "Pick a property the API holds" : "Pick a shared collection point the API holds")
+    if (placeId === undefined) return refusal(`lines.${index}.${at.key}`, at.key === "propertyId" ? "Pick a property" : "Pick a shared collection point")
     const note = draft.note.trim()
     lines.push({ productId, quantity: Number(draft.quantity), [at.key]: placeId, ...(note === "" ? {} : { note }) } as QuotationLines["lines"][number])
   }

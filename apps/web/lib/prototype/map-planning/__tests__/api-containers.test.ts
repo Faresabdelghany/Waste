@@ -20,7 +20,7 @@ import { serviceAreaSeedFromSelection } from "../service-areas"
 import { TEST_GAZETTEER } from "./gazetteer-fixture"
 
 function record(id: string, extra: Partial<BusinessRecord> = {}): BusinessRecord {
-  return { id, name: id, context: "", status: "No stock record", owner: "", value: "", updated: "", description: "", facts: {}, related: [], source: "", freshness: "", ...extra }
+  return { id, name: id, context: "", status: "No stock movement", owner: "", value: "", updated: "", description: "", facts: {}, related: [], source: "", freshness: "", ...extra }
 }
 
 const ASOF = "2026-10-24"

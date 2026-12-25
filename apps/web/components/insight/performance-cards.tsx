@@ -13,14 +13,21 @@
 // what a CSV is written from, is only ever the current window's own answer.
 
 import { DownloadSimple } from "@phosphor-icons/react/dist/ssr"
+import type { ServiceScheme } from "@waste/contracts/reports"
 import type { ModuleKey } from "@waste/domain/access/modules"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 
+import { cn } from "@/lib/utils"
+import { rowOpens } from "@/components/platform/row-opens"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { statusLabel } from "@/lib/records/fields"
 import { reportKey, serviceReport, ticketReport, type ReportWindowQuery } from "@/lib/api/reports"
 import { csvFileName, csvOf, downloadCsv } from "@/lib/data/csv"
 import { pickupReasonLabel } from "@/lib/data/route-labels"
+import { ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
+import { workspaceHref } from "@/lib/data/workspace-href"
 import { countChange, percentOf, rateChange, SCHEME_COLUMNS, schemeKeyOf, schemeNameOf, schemeRowOf, schemesByAttention, throughputOf } from "@/lib/insight/dashboard"
 import { countedOf, countOf } from "@/lib/format/counts"
 
@@ -28,6 +35,9 @@ import { ReportCard, ReportNotice } from "./report-card"
 import { comparisonOf, StatRow, StatTile } from "./stat-tile"
 import { ThroughputChart } from "./throughput-chart"
 import { useReport } from "@/components/platform/use-report"
+
+/** A stat tile's own height, kept while the tiles are read, so the cards beneath them hold still. */
+const TILE_HEIGHT = "min-h-[131px]"
 
 type PerformanceProps = {
   current: ReportWindowQuery
@@ -43,6 +53,9 @@ type PerformanceProps = {
 export function PerformanceCards({ current, previous, against, viewed, projectName, fileStem }: PerformanceProps) {
   const routesShown = viewed.has("route-studio.routes")
   const ticketsShown = viewed.has("operate.tickets")
+  const router = useRouter()
+  /** The scheme's page, for a role that views the schemes; the routes no scheme made have none. */
+  const hrefOf = (scheme: ServiceScheme) => (scheme.routeSchemeId === null || !viewed.has("route-studio.schemes") ? null : workspaceHref(ROUTE_SCHEMES_MODULE, scheme.routeSchemeId))
   const service = useReport(routesShown ? reportKey("service", current) : null, (client) => serviceReport(client, current))
   const servicePrevious = useReport(routesShown ? reportKey("service", previous) : null, (client) => serviceReport(client, previous))
   const tickets = useReport(ticketsShown ? reportKey("tickets", current) : null, (client) => ticketReport(client, current))
@@ -107,7 +120,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
             />
           </>
         ) : (
-          <div className="sm:col-span-2 xl:col-span-3">
+          <div className={cn("sm:col-span-2 xl:col-span-3", TILE_HEIGHT)}>
             <ReportNotice notGranted={routesShown ? undefined : "routes"} problem={service.problem} />
           </div>
         )}
@@ -128,7 +141,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
       </StatRow>
 
       <div className="grid gap-3 p-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.95fr)] lg:p-4">
-        <ReportCard title="Pickups collected" subtitle={`Per ${intervalWord}, this period and the period before`} loading={service.loading || servicePrevious.loading} testId="throughput">
+        <ReportCard title="Pickups collected" subtitle={`Per ${intervalWord}, this period and the period before`} loading={service.loading || servicePrevious.loading} testId="throughput" bodyClassName="min-h-[268px]">
           {routesShown && shown !== null && !service.problem ? (
             <ThroughputChart points={throughputOf(shown.intervals, now === null ? undefined : (before?.intervals ?? undefined))} intervalWord={intervalWord} />
           ) : (
@@ -197,9 +210,15 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                   </TableHeader>
                   <TableBody>
                     {schemes.map((scheme) => (
-                      <TableRow key={schemeKeyOf(scheme)}>
+                      <TableRow key={schemeKeyOf(scheme)} {...rowOpens(hrefOf(scheme) === null ? undefined : () => router.push(hrefOf(scheme)!))}>
                         <TableCell>
-                          <span className="block font-medium text-foreground">{schemeNameOf(scheme)}</span>
+                          {hrefOf(scheme) === null ? (
+                            <span className="block font-medium text-foreground">{schemeNameOf(scheme)}</span>
+                          ) : (
+                            <Link href={hrefOf(scheme)!} className="block font-medium text-foreground underline-offset-4 hover:underline">
+                              {schemeNameOf(scheme)}
+                            </Link>
+                          )}
                           <span className="block text-[10px] text-muted-foreground">{projectName(scheme.projectId)}</span>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{countOf(scheme.routes.total)}</TableCell>

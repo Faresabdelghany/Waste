@@ -86,7 +86,6 @@ export const SALES_SCHEMA: BusinessFormSchema = {
   title: "Leads and quotations",
   description: "A lead is recorded by New lead, and a quotation drafted for one by New quotation.",
   submitLabel: "Record",
-  disabledReason: "A lead and a quotation are each recorded by their own dialog.",
   sections: [],
 }
 

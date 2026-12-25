@@ -12,6 +12,7 @@
 // is judged by the domain's shapes (lib/data/finance-settings.ts) before the
 // API is asked. A customer's own terms are its form's, under Customers.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useState } from "react"
 import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
@@ -81,7 +82,7 @@ export function FinanceSettingsOnApi() {
                 <EmptyRow colSpan={5} message={emptyMessage} hint={organisation.notGranted ? organisation.problem?.detail : ""} />
               ) : (
                 projects.map((project) => (
-                  <TableRow key={project.id}>
+                  <TableRow key={project.id} {...rowOpens(() => setEditing(project))}>
                     <TableCell className="text-sm font-medium text-foreground">{project.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{project.facts["Payment terms"]}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{project.facts["Payment reference"]}</TableCell>

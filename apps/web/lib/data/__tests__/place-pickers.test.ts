@@ -184,10 +184,10 @@ describe("the containers Add stop offers", () => {
   const serving = (periods: readonly { from: string; until: string | null }[]) => ({
     submittedValues: { [SERVING_KEY]: JSON.stringify({ asOf: "2026-12-11", periods: periods.map((period) => ({ ...period, areaIds: [], areaNames: [], fractions: ["Glass"] })) }) },
   })
-  const placed = row("container-1", "BIN-91005", "No stock record", serving([{ from: "2026-01-01", until: null }]))
-  const servesLater = row("container-2", "BIN-91006", "No stock record", serving([{ from: "2027-01-04", until: null }]))
-  const inStock = row("container-3", "BIN-91002", "No stock record", serving([]))
-  const ended = row("container-4", "BIN-91007", "No stock record", serving([{ from: "2026-01-01", until: "2026-12-11" }]))
+  const placed = row("container-1", "BIN-91005", "No stock movement", serving([{ from: "2026-01-01", until: null }]))
+  const servesLater = row("container-2", "BIN-91006", "No stock movement", serving([{ from: "2027-01-04", until: null }]))
+  const inStock = row("container-3", "BIN-91002", "No stock movement", serving([]))
+  const ended = row("container-4", "BIN-91007", "No stock movement", serving([{ from: "2026-01-01", until: "2026-12-11" }]))
 
   test("a stop that empties a container offers only those a placement serves today or later, which the API can collect", () => {
     assert.deepEqual(stopContainerRows([placed, servesLater, inStock, ended], "empty").map((record) => record.name), ["BIN-91005", "BIN-91006"])

@@ -239,7 +239,7 @@ describe("the products module", () => {
     assert.deepEqual(refusalOf({ productType: "" }), { path: "productType", message: "Pick a type" })
     assert.deepEqual(refusalOf({ priceUnit: "litre" }), { path: "priceUnit", message: "Pick a unit" })
     for (const vat of ["101", "12.5", "-1", "a"]) assert.deepEqual(refusalOf({ vatPercent: vat }), { path: "vatPercent", message: VAT_REFUSAL }, vat)
-    assert.deepEqual(refusalOf({ wasteFraction: "fraction-paper" }), { path: "wasteFraction", message: "Pick a waste fraction the API holds" })
+    assert.deepEqual(refusalOf({ wasteFraction: "fraction-paper" }), { path: "wasteFraction", message: "Pick a waste fraction" })
   })
 
   test("patches only what moved — a cleared field as null — and refuses a product moved to another project", () => {
@@ -394,8 +394,8 @@ describe("the price rows module: the lists and their rows", () => {
     assert.deepEqual(body.body, { productId: bulky.id, unitPriceMinor: 4500, planningAreaId: AREA, customerKind: "organisation", wasteFractionId: residual.id, note: "Commercial bulky", validFrom: "2026-10-01", validTo: "2027-01-01" })
     assert.ok(PriceListRowCreate.safeParse(body.body).success)
     const refusalOf = (values: Record<string, string>) => priceRowAdapter.toCreateBody!({ ...record, submittedValues: { ...record.submittedValues, ...values } }, context(pricedState))
-    assert.deepEqual(refusalOf({ priceListId: "PL-Copenhagen-2026" }), { path: "priceListId", message: "Pick a price list the API holds" })
-    assert.deepEqual(refusalOf({ productId: "product-bulky" }), { path: "productId", message: "Pick a product the API holds" })
+    assert.deepEqual(refusalOf({ priceListId: "PL-Copenhagen-2026" }), { path: "priceListId", message: "Pick a price list" })
+    assert.deepEqual(refusalOf({ productId: "product-bulky" }), { path: "productId", message: "Pick a product" })
     assert.deepEqual(refusalOf({ amount: "45.005" }), { path: "amount", message: "An amount in DKK, such as 18.50" })
     assert.deepEqual(refusalOf({ customerKind: "municipal" }), { path: "customerKind", message: "Pick a person or an organisation" })
     // A quantity tier (M16b of #293): a whole number of the product's unit, part of the row's key.
@@ -467,8 +467,8 @@ describe("Explain price", () => {
 
   test("refuses a question with no list, no product or no day before the API sees it", () => {
     const resolve = resolverOver(pricedState)
-    assert.deepEqual(explainQuery({ priceListId: "", productId: `product-${res240.id}`, on: "2026-10-01" }, resolve), { path: "priceListId", message: "Pick a price list the API holds" })
-    assert.deepEqual(explainQuery({ priceListId: `price-list-${plCph.id}`, productId: "", on: "2026-10-01" }, resolve), { path: "productId", message: "Pick a product the API holds" })
+    assert.deepEqual(explainQuery({ priceListId: "", productId: `product-${res240.id}`, on: "2026-10-01" }, resolve), { path: "priceListId", message: "Pick a price list" })
+    assert.deepEqual(explainQuery({ priceListId: `price-list-${plCph.id}`, productId: "", on: "2026-10-01" }, resolve), { path: "productId", message: "Pick a product" })
     assert.deepEqual(explainQuery({ priceListId: `price-list-${plCph.id}`, productId: `product-${res240.id}`, on: "" }, resolve), { path: "on", message: "Pick the day the price is asked for" })
   })
 })

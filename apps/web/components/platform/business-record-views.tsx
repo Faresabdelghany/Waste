@@ -29,7 +29,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ProgressCircle } from "@/components/progress-circle"
-import { emptyTableHint } from "@/lib/table-copy"
+import { LoadingRows } from "@/components/platform/loading-rows"
+import { emptyTableHint, LOADING_RECORDS } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
 
 export function recordStatusTone(status: string): StatusTone {
@@ -79,8 +80,6 @@ export function recordStatusTone(status: string): StatusTone {
     normalized.includes("review") ||
     normalized.includes("delayed") ||
     normalized.includes("stale") ||
-    normalized.includes("draft") ||
-    normalized.includes("scheduled") ||
     normalized.includes("low") ||
     normalized.includes("expiring") ||
     normalized.includes("partial") ||
@@ -92,7 +91,9 @@ export function recordStatusTone(status: string): StatusTone {
   return "neutral"
 }
 
-export function recordProgress(record: BusinessRecord): number | null {
+/** How far along the record is, for its ring; none for one that was cancelled, which is going nowhere whatever its stops say. */
+export function recordProgress(record: Pick<BusinessRecord, "status" | "value">): number | null {
+  if (record.status.toLowerCase().includes("cancel")) return null
   const percentage = record.value.match(/(\d+)%/)
   if (percentage) return Math.min(100, Number(percentage[1]))
   const fraction = record.value.match(/(\d+)\s*\/\s*(\d+)/)
@@ -118,6 +119,7 @@ function RecordStatusBadge({ status }: { status: string }) {
  * module's `hint` beneath where it has one.
  */
 export function NoRecordsShown({ narrowed, waiting = null, hint }: { narrowed: boolean; waiting?: string | null; hint?: string }) {
+  if (waiting === LOADING_RECORDS) return <LoadingRows label={waiting} />
   const beneath = emptyTableHint({ narrowed, waiting, moduleHint: hint })
   return (
     <div className="flex h-52 flex-col items-center justify-center gap-2 text-center">

@@ -124,7 +124,7 @@ export const SENSOR_COMMANDS = {
       const webId = said(input, "containerId")
       if (webId === undefined) return refusal("containerId", "Pick the container the sensor measures")
       const containerId = referencedServerId(webId, CONTAINER_PREFIX, context, { owns: containerAdapter.owns })
-      if (containerId === undefined) return refusal("containerId", "Pick a container the API holds")
+      if (containerId === undefined) return refusal("containerId", "Pick a container")
       const from = said(input, "validFrom")
       if (from === undefined) return refusal("validFrom", "Give the first day the sensor measures it")
       const validFrom = dayOf(from, "validFrom")

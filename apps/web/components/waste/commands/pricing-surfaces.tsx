@@ -229,7 +229,7 @@ export function PriceRowCommandsSurface({ record }: RowSurfaceProps) {
           rereadProducts()
           toast.success("Price updated", { description: `${record.context}: ${saved.record.value}.` })
         } else if (saved?.kind === "landed") rereadProducts()
-        else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: "The row is as the API holds it." })
+        else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: "The row is already saved like this." })
       },
       () => setBusy(false),
     )

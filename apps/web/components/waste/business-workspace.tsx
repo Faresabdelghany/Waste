@@ -162,6 +162,7 @@ import { CONTENT_FRAME, PageActions, PageTopBar, PillTab, PillTabsList, TableCar
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { Badge } from "@/components/ui/badge"
+import { sideDock } from "@/components/ui/panel-dock"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -754,9 +755,7 @@ function ContainerSensorState({ record }: { record: BusinessRecord }) {
       <p className="whitespace-nowrap text-sm font-medium text-foreground">
         {hasSensor ? fillLevel : "No sensor"}
       </p>
-      <p className="max-w-[170px] truncate text-xs text-muted-foreground">
-        {hasSensor ? sensor : "No measurements"}
-      </p>
+      {hasSensor && <p className="max-w-[170px] truncate text-xs text-muted-foreground">{sensor}</p>}
     </div>
   )
 }
@@ -3770,10 +3769,7 @@ export function BusinessWorkspace({
             {showPrimaryAction &&
               formSchema?.mode === "disabled" &&
               formSchema.disabledReason && (
-                <p className="mt-2 flex max-w-4xl items-start gap-2 border-l-2 border-border pl-3 text-xs leading-5 text-muted-foreground">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                  {formSchema.disabledReason}
-                </p>
+                <p className="mt-1 max-w-4xl text-xs leading-5 text-muted-foreground">{formSchema.disabledReason}</p>
               )}
           </section>
 
@@ -3978,15 +3974,9 @@ export function BusinessWorkspace({
                                   className="py-2"
                                 >
                                   <div className="flex items-center gap-2">
-                                    {viewOptions.groupBy === "status" ? (
-                                      <StatusBadge tone={recordStatusTone(group.label)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
-                                        {group.label}
-                                      </StatusBadge>
-                                    ) : (
-                                      <span className="text-xs font-semibold text-foreground">
-                                        {group.label}
-                                      </span>
-                                    )}
+                                    <span className="text-xs font-semibold text-foreground">
+                                      {group.label}
+                                    </span>
                                     <span className="text-xs text-muted-foreground">
                                       {group.records.length}{" "}
                                       {group.records.length === 1
@@ -4024,7 +4014,7 @@ export function BusinessWorkspace({
                                     <p className="whitespace-nowrap text-sm font-medium text-foreground">
                                       {recordFactValue(record, "Container ID", record.name)}
                                     </p>
-                                    {viewOptions.showDescription && (
+                                    {viewOptions.showDescription && record.description !== "" && (
                                       <p className="max-w-[240px] truncate text-xs text-muted-foreground">
                                         {record.description}
                                       </p>
@@ -4037,7 +4027,7 @@ export function BusinessWorkspace({
                                   </StatusBadge>
                                 </TableCell>
                                 {viewOptions.showContainerType && (
-                                  <TableCell className="min-w-[190px] text-sm text-muted-foreground">
+                                  <TableCell className="min-w-[190px] whitespace-nowrap text-sm text-muted-foreground">
                                     {recordFactValue(record, "Container type")}
                                   </TableCell>
                                 )}
@@ -4047,7 +4037,7 @@ export function BusinessWorkspace({
                                   </TableCell>
                                 )}
                                 {viewOptions.showAddress && (
-                                  <TableCell className="min-w-[230px]">
+                                  <TableCell className="min-w-[250px] whitespace-nowrap">
                                     <div className="space-y-1">
                                       <p className="text-sm text-foreground">
                                         {containerAddress(record)}
@@ -4122,6 +4112,7 @@ export function BusinessWorkspace({
                                   <div className="space-y-1">
                                     <p className="text-sm font-medium text-foreground">{record.name}</p>
                                     {viewOptions.showDescription &&
+                                      record.description !== "" &&
                                       !isServiceProviderUsersView && (
                                         <p className="max-w-[340px] truncate text-xs text-muted-foreground">
                                           {record.description}
@@ -4261,6 +4252,7 @@ export function BusinessWorkspace({
                   totalCount={tableTotalCount}
                   onPageChange={setTablePage}
                   answered={rowsAnswered}
+                  emptyLabel={narrowed ? "No matching records" : "No records yet"}
                 />
               </>
             )}
@@ -4439,6 +4431,9 @@ function SchemeAttentionBadge({ warnings }: { warnings?: string[] }) {
   )
 }
 
+/** The record panel's own area, `sm:max-w-2xl` wide: what is opened from it takes its place. */
+const RECORD_PANEL_DOCK = sideDock("42rem")
+
 function RecordDetailsDialog({
   workspaceId,
   module,
@@ -4491,7 +4486,7 @@ function RecordDetailsDialog({
   const related = record === null ? [] : [...new Set(record.related)]
   return (
     <Sheet open={Boolean(record)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
+      <SheetContent dock={RECORD_PANEL_DOCK} className="w-full gap-0 p-0 sm:max-w-2xl">
         {record && facts && (
           <RecordPanelSlots slots={slots}>
             <SheetHeader className="border-b border-border px-5 py-4 pr-12 text-left">

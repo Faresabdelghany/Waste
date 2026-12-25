@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils"
  * What a status says, as a colour: the one place a status's colour is chosen.
  * A surface decides which tone a status of its own gets; the tone decides
  * the colour, over the theme's tokens, so it follows dark mode and the themes.
+ * The two tones of a record as it should be, neutral and success, are plain
+ * text: a list's colour is left to the rows that need somebody.
  */
 export type StatusTone =
   | "neutral"
@@ -50,6 +52,12 @@ export const statusToneDotClasses: Record<StatusTone, string> = {
   primary: "bg-primary",
 }
 
+/** The tones drawn as plain text. */
+const PLAIN_TONES: Partial<Record<StatusTone, string>> = {
+  neutral: "text-muted-foreground",
+  success: "text-foreground",
+}
+
 function StatusBadge({
   tone = "neutral",
   dot = false,
@@ -62,6 +70,7 @@ function StatusBadge({
   dot?: boolean
   outlined?: boolean
 }) {
+  const plain = PLAIN_TONES[tone]
   return (
     <Badge
       data-slot="status-badge"
@@ -72,6 +81,7 @@ function StatusBadge({
         outlined ? statusToneBorderClasses[tone] : "border-transparent",
         dot && "gap-1",
         className,
+        plain !== undefined && ["rounded-none border-0 bg-transparent px-0 py-0 text-xs font-normal", plain],
       )}
       {...props}
     >

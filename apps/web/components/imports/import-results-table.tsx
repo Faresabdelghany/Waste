@@ -9,11 +9,10 @@ import { useState } from "react"
 
 import type { ImportRowResult } from "@waste/contracts/imports"
 
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { countsOf } from "@/lib/imports/import-file"
-import { cn } from "@/lib/utils"
 
 const OUTCOMES = [
   { id: "all", label: "All" },
@@ -27,19 +26,10 @@ type OutcomeFilter = (typeof OUTCOMES)[number]["id"]
 
 const OUTCOME_LABEL: Record<ImportRowResult["outcome"], string> = { created: "New", updated: "Changed", unchanged: "Unchanged", refused: "Refused" }
 
-const OUTCOME_TONE: Record<ImportRowResult["outcome"], string> = {
-  created: "border-success/30 bg-success/10 text-success-foreground",
-  updated: "border-info/30 bg-info/10 text-info-foreground",
-  unchanged: "border-border bg-muted/40 text-muted-foreground",
-  refused: "border-destructive/30 bg-destructive/10 text-destructive-foreground",
-}
+const OUTCOME_TONE: Record<ImportRowResult["outcome"], StatusTone> = { created: "success", updated: "success", unchanged: "neutral", refused: "destructive" }
 
 export function OutcomeBadge({ outcome }: { outcome: ImportRowResult["outcome"] }) {
-  return (
-    <Badge variant="outline" className={cn("font-normal", OUTCOME_TONE[outcome])}>
-      {OUTCOME_LABEL[outcome]}
-    </Badge>
-  )
+  return <StatusBadge tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome]}</StatusBadge>
 }
 
 export function ImportResultsTable({ results, testId }: { results: readonly ImportRowResult[]; testId?: string }) {

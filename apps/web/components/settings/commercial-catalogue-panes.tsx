@@ -15,6 +15,7 @@
 // On the Pilot a list's row offers Apply index (#291 C8): the dialog previews
 // what each of its rows becomes from a day and applies it, and the rows and
 // the products' default prices are read again once it lands.
+import { rowOpens } from "@/components/platform/row-opens"
 import { useGrants } from "@/components/platform/use-grants"
 import { writesOn } from "@/lib/modules/grants"
 import { useMemo, useState } from "react"
@@ -22,7 +23,6 @@ import Link from "next/link"
 import { toast } from "sonner"
 import { ArrowSquareOut, PencilSimple, Percent, Plus } from "@phosphor-icons/react/dist/ssr"
 
-import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -74,6 +74,7 @@ export function ProductsPane() {
   const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
   const [view, setView] = useState<BusinessViewOptions>(() => listView("updated"))
   const [editing, setEditing] = useState<Editing | null>(null)
+  const editProduct = (product: BusinessRecord) => setEditing({ schema: productEditForm(product), values: productFormValues(product), record: product })
   const [saving, setSaving] = useState(false)
 
   const filtered = sortByView(
@@ -165,15 +166,13 @@ export function ProductsPane() {
                 <EmptyRow colSpan={8} message={empty.message} hint={empty.hint} narrowed={narrowed} />
               ) : (
                 pageRows.map((product) => (
-                  <TableRow key={product.id}>
+                  <TableRow key={product.id} {...rowOpens(writes.edit && !saving && pickers.readyFor(PRODUCT_FORM) ? () => editProduct(product) : undefined)}>
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{product.name}</p>
                       {view.showDescription && <p className="text-xs text-muted-foreground">{product.facts.Project ?? product.context}</p>}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="rounded-full px-2 py-0.5 text-[11px] font-normal">
-                        {product.facts.Type ?? "—"}
-                      </Badge>
+                      {product.facts.Type ?? "—"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.facts["Container type"] ?? "—"}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.facts["Waste fraction"] ?? "—"}</TableCell>
@@ -186,7 +185,7 @@ export function ProductsPane() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       {writes.edit && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => setEditing({ schema: productEditForm(product), values: productFormValues(product), record: product })} aria-label={`Edit ${product.name}`}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving || !pickers.readyFor(PRODUCT_FORM)} onClick={() => editProduct(product)} aria-label={`Edit ${product.name}`}>
                           <PencilSimple className="h-4 w-4" />
                         </Button>
                       )}
@@ -252,6 +251,7 @@ export function PriceListsPane() {
   const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
   const [view, setView] = useState<BusinessViewOptions>(() => listView("updated"))
   const [editing, setEditing] = useState<Editing | null>(null)
+  const editList = (list: BusinessRecord) => setEditing({ schema: priceListEditForm(list), values: formValuesOf(PRICE_LIST_FORM, list), record: list })
   const [indexing, setIndexing] = useState<BusinessRecord | null>(null)
   const [saving, setSaving] = useState(false)
   const projectOf = useProjectRecords()
@@ -357,7 +357,7 @@ export function PriceListsPane() {
                 pageRows.map((list) => {
                   const values = list.submittedValues ?? {}
                   return (
-                    <TableRow key={list.id}>
+                    <TableRow key={list.id} {...rowOpens(writes.edit && !saving ? () => editList(list) : undefined)}>
                       <TableCell className="min-w-[200px]">
                         <p className="text-sm font-medium text-foreground">{list.name}</p>
                         {view.showDescription && <p className="line-clamp-1 text-xs text-muted-foreground">{list.description || "No notes"}</p>}
@@ -380,7 +380,7 @@ export function PriceListsPane() {
                           </Button>
                         )}
                         {writes.edit && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving} onClick={() => setEditing({ schema: priceListEditForm(list), values: formValuesOf(PRICE_LIST_FORM, list), record: list })} aria-label={`Edit ${list.name}`}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" disabled={saving} onClick={() => editList(list)} aria-label={`Edit ${list.name}`}>
                             <PencilSimple className="h-4 w-4" />
                           </Button>
                         )}

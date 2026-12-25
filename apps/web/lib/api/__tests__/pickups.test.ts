@@ -446,7 +446,7 @@ describe("a stop's contaminant code (M5 of #293)", () => {
     assert.deepEqual(correct?.toBody?.({ outcome: "completed", note: "Emptied, plastic in it", contaminantCodeId: NO_ONE }, record, over()), { outcome: "completed", note: "Emptied, plastic in it", contaminantCodeId: null })
     assert.deepEqual(correct?.toBody?.({ outcome: "completed", note: "x" }, record, over()), { outcome: "completed", note: "x" }, "absent keeps the stop's")
     assert.deepEqual(correct?.toBody?.({ outcome: "failed", reason: "inaccessible", note: "x", contaminantCodeId: codeRecord.id }, record, over()), { path: "contaminantCodeId", message: CODE_WITH_CONTAMINATION })
-    assert.deepEqual(correct?.toBody?.({ outcome: "failed", reason: "contamination", note: "x", contaminantCodeId: "contaminant-code-unknown" }, record, over()), { path: "contaminantCodeId", message: "Pick a contaminant code the API holds" })
+    assert.deepEqual(correct?.toBody?.({ outcome: "failed", reason: "contamination", note: "x", contaminantCodeId: "contaminant-code-unknown" }, record, over()), { path: "contaminantCodeId", message: "Pick a contaminant code" })
   })
 
   test("the picker offers the active codes for the stop's fraction after None, and the stop's own code whatever it is now", () => {

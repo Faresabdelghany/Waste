@@ -5,6 +5,7 @@
 // row, and the field and section of a pane's own dialogs. A list's toolbar is
 // every list's: RecordToolbar (components/platform/record-toolbar.tsx).
 
+import { LoadingRows } from "@/components/platform/loading-rows"
 import type { ReactNode } from "react"
 import { Info, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 
@@ -90,6 +91,16 @@ export function RecordsSection({
  * `NARROWED_HINT` is shown; a caller's own `hint` stands instead of it, and an empty one shows none.
  */
 export function EmptyRow({ colSpan, message, hint, narrowed = false }: { colSpan: number; message: string; hint?: string; narrowed?: boolean }) {
+  // A message that trails off is a read still on its way: empty rows stand in for it, as in a workspace's list.
+  if (message.endsWith("…")) {
+    return (
+      <TableRow className="hover:bg-transparent">
+        <TableCell colSpan={colSpan} className="p-0">
+          <LoadingRows label={message} />
+        </TableCell>
+      </TableRow>
+    )
+  }
   const shownHint = hint ?? (narrowed ? NARROWED_HINT : undefined)
   return (
     <TableRow>

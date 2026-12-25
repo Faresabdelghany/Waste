@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
+import { type PanelDock, useDockHost } from '@/components/ui/panel-dock'
 import { cn } from '@/lib/utils'
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -44,13 +45,27 @@ function SheetOverlay({
   )
 }
 
+/** Mounted inside the open panel alone, so the panel is a dock for as long as it is on the screen. */
+function SheetDock({ dock }: { dock: PanelDock }) {
+  const marker = React.useRef<HTMLSpanElement>(null)
+  const panel = React.useRef<HTMLElement | null>(null)
+  React.useLayoutEffect(() => {
+    panel.current = marker.current?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null
+  }, [])
+  useDockHost(dock, panel)
+  return <span ref={marker} hidden />
+}
+
 function SheetContent({
   className,
   children,
   side = 'right',
+  dock,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
+  /** Where the dialogs opened from this panel are drawn (`sideDock`); without it they float over it. */
+  dock?: PanelDock
 }) {
   return (
     <SheetPortal>
@@ -74,6 +89,7 @@ function SheetContent({
         {...props}
       >
         {children}
+        {dock !== undefined && <SheetDock dock={dock} />}
         <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
           <XIcon className="size-4" />
           <span className="sr-only">Close</span>

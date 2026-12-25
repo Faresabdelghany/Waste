@@ -190,7 +190,7 @@ describe("a command that says something", () => {
           const tag = typeof input.tag === "string" ? input.tag.trim() : ""
           if (tag === "") return { path: "tag", message: "A tag says something" }
           const forUserId = typeof input.forUserId === "string" ? context.resolve.serverIdOf(input.forUserId) : undefined
-          if (forUserId === undefined) return { path: "forUserId", message: "Pick a user the API holds" }
+          if (forUserId === undefined) return { path: "forUserId", message: "Pick a user" }
           return { tag, forUserId }
         },
         run: (client, serverId, body) => command<Thing>(client, `/things/${serverId}/tag`, body),
@@ -224,7 +224,7 @@ describe("a command that says something", () => {
     const blank = await commandRecord(clientOver(fetch), thingModule, held, thingRecord, TAG, { tag: " ", forUserId: viewerRecord.id }, withUsers)
     const unknown = await commandRecord(clientOver(fetch), thingModule, held, thingRecord, TAG, { tag: "urgent", forUserId: "user-nobody" }, withUsers)
     assert.deepEqual(calls, [])
-    for (const [outcome, path, message] of [[blank, "tag", "A tag says something"], [unknown, "forUserId", "Pick a user the API holds"]] as const) {
+    for (const [outcome, path, message] of [[blank, "tag", "A tag says something"], [unknown, "forUserId", "Pick a user"]] as const) {
       assert.equal(outcome.kind, "refused")
       if (outcome.kind !== "refused") continue
       assert.equal(outcome.problem.status, 400)

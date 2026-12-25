@@ -224,7 +224,7 @@ describe("a route", () => {
     assert.equal(record.facts.Project, undefined, "the Routes table's Project column shows no id chip")
     assert.equal(record.facts["Route scheme"], undefined)
     assert.equal(record.context, "", "the route page's subtitle starts at its description")
-    assert.equal(record.description, "Generated from its route scheme for 2026-10-01.")
+    assert.equal(record.description, "")
     assert.equal(record.submittedValues?.projectId, `project-${copenhagen.id}`, "the reference itself still travels back as its id")
   })
 
@@ -235,10 +235,10 @@ describe("a route", () => {
     assert.equal(record.facts["Route scheme"], "RS-Central · Week A")
     assert.equal(record.facts.Area, "Indre By Operations", "the Routes table's Area column")
     assert.equal(record.context, "Copenhagen Central · Indre By Operations")
-    assert.equal(record.description, "Generated from RS-Central · Week A for 2026-10-01.")
+    assert.equal(record.description, "")
     assert.equal(record.submittedValues?.schemeId, schemeRecord.id)
     const moved = recordFrom(routeAdapter, { ...planned, operatingDate: "2026-10-02" }, context(resolverOver(withSchemes)))
-    assert.equal(moved.description, "Generated from RS-Central · Week A for 2026-10-01, running 2026-10-02.")
+    assert.equal(moved.description, "Runs on 2026-10-02")
   })
 
   test("reads each status as the table, the map and the lifecycle spell it", () => {
@@ -286,7 +286,7 @@ describe("a route", () => {
 
   test("held by the office's move, says so on its row and in its details, and what ends the hold (#209)", () => {
     const held = recordFrom(routeAdapter, { ...planned, heldAt: "2026-09-30T08:15:00.000Z" }, context())
-    assert.equal(held.description, "Generated from its route scheme for 2026-10-01. Held by the office since 2026-09-30 10:15.", "the row's line, on the project's clock")
+    assert.equal(held.description, "Held by the office since 2026-09-30 10:15", "the row's line, on the project's clock")
     assert.equal(held.facts.Hold, "Moved by the office 2026-09-30 10:15: generation runs keep its day, its start and its Planned Assignment, and still refresh its stops")
     assert.equal(held.facts["Hold released by"], "Release hold; an edit of its scheme's start, depot or unloading station, or of its group's vehicle, driver or provider; a day taken from its collection; a dispatch or a cancel")
     assert.ok(isHeldRoute(held))
@@ -326,7 +326,7 @@ describe("the office's ad-hoc route (#111)", () => {
     assert.equal(record.facts["Route scheme"], undefined)
     // Its note is New route's, under its own name: no scheme to deviate from.
     assert.deepEqual([record.facts.Note, record.facts.Deviation], ["Re-collections", undefined])
-    assert.equal(record.description, "The office's own route, with no scheme, for 2026-10-01.")
+    assert.equal(record.description, "Added by the office, with no route scheme")
     assert.deepEqual([record.submittedValues?.schemeId, record.submittedValues?.collectionGroupId], ["", ""])
     assert.equal(record.value, "0 stops")
     assert.equal(recordFrom(routeAdapter, planned, context()).facts.Origin, undefined, "a generated route says nothing of the kind")
@@ -347,8 +347,8 @@ describe("the office's ad-hoc route (#111)", () => {
     const refusedFor = (values: Record<string, string>) => routeAdapter.toCreateBody?.(createRouteRecord({ projectId: projectRecord.id, operatingDate: "2026-10-06", ...values }, { now: 3 }), context())
     assert.equal((refusedFor({ operatingDate: "" }) as { path: string }).path, "operatingDate")
     assert.equal((refusedFor({ operatingDate: "Tuesday" }) as { path: string }).path, "operatingDate")
-    assert.deepEqual(refusedFor({ driverId: wh31Record.id }), { path: "driverId", message: "Pick a driver the API holds" }, "a vehicle is no driver; a trailer named as the vehicle is the API's 400, as for assign")
-    assert.deepEqual(refusedFor({ depotId: stationRecord.id }), { path: "depotId", message: "Pick a depot the API holds" })
+    assert.deepEqual(refusedFor({ driverId: wh31Record.id }), { path: "driverId", message: "Pick a driver" }, "a vehicle is no driver; a trailer named as the vehicle is the API's 400, as for assign")
+    assert.deepEqual(refusedFor({ depotId: stationRecord.id }), { path: "depotId", message: "Pick a depot" })
     assert.equal((refusedFor({ projectId: "" }) as { path: string }).path, "projectId")
   })
 
@@ -429,7 +429,7 @@ describe("the route's commands", () => {
     const answering = addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: `ticket-${ticketId}` }, context())
     assert.deepEqual(answering, { containerId: bin, ticketId })
     assert.ok(PickupAdd.safeParse(answering).success)
-    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: "ticket-T-1" }, context()), { path: "ticketId", message: "Pick a ticket the API holds" })
+    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: "ticket-T-1" }, context()), { path: "ticketId", message: "Pick a ticket" })
   })
 
   test("add a stop names a ticket made this session by its server id, the ticket held under the id the workspace minted for it", () => {
@@ -440,13 +440,13 @@ describe("the route's commands", () => {
     assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: minted.id }, context(resolverOver(withTicket))), { containerId: bin, ticketId })
     const notATicket: BusinessRecord = { ...minted, id: "routes-route-1797508092020", recordKind: "Route" }
     const withRoute: ServerRecordsState = new Map([...state, ["route-studio.routes", loaded({ records: [notATicket], serverIds: new Map([[notATicket.id, ticketId]]) }, 1)]])
-    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: notATicket.id }, context(resolverOver(withRoute))), { path: "ticketId", message: "Pick a ticket the API holds" }, "a row of another kind is still refused")
+    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, ticketId: notATicket.id }, context(resolverOver(withRoute))), { path: "ticketId", message: "Pick a ticket" }, "a row of another kind is still refused")
   })
 
   test("add a stop is refused here without what it collects, or with a row the API does not hold", () => {
     assert.deepEqual(addedStopBody({ stopAt: "container" }, context()), { path: "containerId", message: "Pick the container to collect" })
-    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: "asset-bin-1" }, context()), { path: "containerId", message: "Pick a container the API holds" })
-    assert.deepEqual(addedStopBody({ stopAt: "property", wasteFractionId: `fraction-${residual.id}` }, context()), { path: "propertyId", message: "Pick a property the API holds" })
+    assert.deepEqual(addedStopBody({ stopAt: "container", containerId: "asset-bin-1" }, context()), { path: "containerId", message: "Pick a container" })
+    assert.deepEqual(addedStopBody({ stopAt: "property", wasteFractionId: `fraction-${residual.id}` }, context()), { path: "propertyId", message: "Pick a property" })
     assert.deepEqual(addedStopBody({ stopAt: "property", propertyId: "property-01a0d2a4-a280-7011-8000-000000000001" }, context()), { path: "wasteFractionId", message: "Name the waste fraction collected there" })
     assert.deepEqual(addedStopBody({ stopAt: "somewhere" }, context()).path, "stopAt")
   })
@@ -487,10 +487,10 @@ describe("the route's commands", () => {
 
   test("assign is refused here when nothing moved, or a field names no row of its kind the API holds", () => {
     assert.deepEqual(assign?.toBody?.({ ...record.submittedValues }, record, context()), { path: "vehicleId", message: "Nothing to assign: pick another vehicle, driver, trailer, service provider, depot or unloading station" })
-    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, vehicleId: "vehicle-wh-24" }, record, context()), { path: "vehicleId", message: "Pick a vehicle the API holds" })
-    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, driverId: wh31Record.id }, record, context()), { path: "driverId", message: "Pick a driver the API holds" })
-    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, depotId: stationRecord.id }, record, context()), { path: "depotId", message: "Pick a depot the API holds" })
-    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, unloadingStationId: depotRecord.id }, record, context()), { path: "unloadingStationId", message: "Pick an unloading station the API holds" })
+    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, vehicleId: "vehicle-wh-24" }, record, context()), { path: "vehicleId", message: "Pick a vehicle" })
+    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, driverId: wh31Record.id }, record, context()), { path: "driverId", message: "Pick a driver" })
+    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, depotId: stationRecord.id }, record, context()), { path: "depotId", message: "Pick a depot" })
+    assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, unloadingStationId: depotRecord.id }, record, context()), { path: "unloadingStationId", message: "Pick an unloading station" })
     // An id chip the record shows before the fleet loads still travels as its id.
     assert.deepEqual(assign?.toBody?.({ ...record.submittedValues, vehicleId: `vehicle-${wh31.id}` }, record, context(NOTHING_RESOLVED)), { vehicleId: wh31.id })
   })
@@ -521,11 +521,11 @@ describe("the route's commands", () => {
     assert.equal(outcome.record.facts["Route scheme"], "RS-Central · Week A")
     assert.equal(outcome.record.facts.Area, "Indre By Operations")
     assert.equal(outcome.record.context, "Copenhagen Central · Indre By Operations")
-    assert.equal(outcome.record.description, "Generated from RS-Central · Week A for 2026-10-01.")
+    assert.equal(outcome.record.description, "")
     // A row that named another scheme, or none, lends nothing.
     const elsewhere = recordFrom(routeAdapter, { ...planned, routeSchemeId: "01a0d2a4-a280-7016-8000-000000000009" }, { ...context(), replacing: named })
     assert.equal(elsewhere.facts["Route scheme"], undefined)
-    assert.equal(recordFrom(routeAdapter, planned, context()).description, "Generated from its route scheme for 2026-10-01.", "a module's read names only what the store holds")
+    assert.equal(recordFrom(routeAdapter, planned, context()).description, "", "a module's read names only what the store holds")
   })
 
   test("Assign lists a vehicle with no compartment for a fraction the open stops collect disabled, saying why, and keeps the route's own vehicle pickable (#723)", () => {
@@ -701,7 +701,7 @@ describe("the route's commands", () => {
     assert.deepEqual(body, { pickupIds: [second, first] })
     assert.ok(PickupOrderSet.safeParse(body).success)
     assert.deepEqual(reorder?.toBody?.({ pickupIds: [] }, record, context()), { path: "pickupIds", message: "Order the route's open stops" })
-    assert.deepEqual(reorder?.toBody?.({ pickupIds: ["pickup-1042-01"] }, record, context()), { path: "pickupIds", message: "Order the stops the API holds for this route" })
+    assert.deepEqual(reorder?.toBody?.({ pickupIds: ["pickup-1042-01"] }, record, context()), { path: "pickupIds", message: "Order the stops of this route" })
 
     const { fetch, calls } = scripted([() => json(detailOf(planned, { activePlan: { ...plan, status: "calculating", distanceMetres: null, durationSeconds: null } }))])
     const outcome = await commandRecord(clientOver(fetch), routesModule, current, record, REORDER_ROUTE, { pickupIds: [`pickup-${second}`, `pickup-${first}`] }, { ...options, state: withPickups })
@@ -830,7 +830,7 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
     const named = assign?.toBody?.({ serviceProviderId: nordren.id }, record, context(resolverOver(withProvider)))
     assert.deepEqual(named, { serviceProviderId: providerId })
     assert.ok(RouteAssign.safeParse(named).success)
-    assert.deepEqual(assign?.toBody?.({ serviceProviderId: "NordRen" }, record, context(resolverOver(withProvider))), { path: "serviceProviderId", message: "Pick a service provider the API holds" })
+    assert.deepEqual(assign?.toBody?.({ serviceProviderId: "NordRen" }, record, context(resolverOver(withProvider))), { path: "serviceProviderId", message: "Pick a service provider" })
     const provided = recordFrom(routeAdapter, { ...planned, planned: { ...planned.planned, serviceProviderId: providerId } }, context(resolverOver(withProvider)))
     assert.deepEqual([provided.submittedValues?.serviceProviderId, provided.facts["Service provider"]], [nordren.id, "NordRen ApS"])
     assert.deepEqual(assign?.toBody?.({ serviceProviderId: "" }, provided, context(resolverOver(withProvider))), { serviceProviderId: null })

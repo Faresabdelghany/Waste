@@ -39,9 +39,9 @@ describe("the status dialog on a module the API holds (#251, #291)", () => {
     assert.equal(shape.asksEffectiveDate, false)
   })
 
-  test("promises the change now and the API's audit log of who and why; the browser keeps no row of its own", () => {
+  test("promises the change now and a history of who and why; the browser keeps no row of its own", () => {
     assert.equal(shape.keepsBrowserAudit, false)
-    assert.equal(shape.promise, "The status changes now, as the API holds it, and its audit log keeps who changed it and the reason given.")
+    assert.equal(shape.promise, "The status changes now, and its history keeps who changed it and the reason given.")
   })
 
   test("the recorded toast names the move and nothing it did not do", () => {

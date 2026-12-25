@@ -112,7 +112,7 @@ const periodLabel = (validFrom: string, validTo: string | null) => `${validFrom}
 /** A master-data row a field names, as a server id: the loaded row held to its kind, or an id chip; a refusal in the field's words. */
 function masterReference(record: BusinessRecord, key: string, kind: MasterDataKind, context: MappingContext): string | undefined | LocalRefusal {
   const details = MASTER_DATA_KIND_DETAILS[kind]
-  return typedReference(record, key, details.prefix, context, `Pick a ${details.label.toLowerCase()} the API holds`, { owns: (named) => masterDataKindOf(named) === kind })
+  return typedReference(record, key, details.prefix, context, `Pick a ${details.label.toLowerCase()}`, { owns: (named) => masterDataKindOf(named) === kind })
 }
 
 const firstRefusalOf = (values: readonly unknown[]): LocalRefusal | undefined => values.find(isLocalRefusal) as LocalRefusal | undefined
@@ -259,7 +259,7 @@ export const productAdapter: ResourceAdapter<ProductResource> = {
       context: `${kindLabel} · ${UNIT_SUFFIX[product.unit]} · ${project.label}`,
       status: statusLabel(product.status),
       value: defaultPriceOf(product, id, project.webId, context),
-      description: product.invoiceName === null ? "No invoice name yet: an invoice line reads the product's own name." : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,
+      description: product.invoiceName === null ? "" : `Invoiced as ${product.invoiceName}${product.invoiceCode === null ? "" : ` (${product.invoiceCode})`}.`,
       facts: {
         Type: kindLabel,
         Unit: product.unit,
@@ -483,7 +483,7 @@ export const priceRowAdapter: ResourceAdapter<PriceListRow, RowWrite> = {
       context: productName,
       status: periodStatus(row.validFrom, row.validTo, projectDay(row.projectId, context)),
       value: `${formatMinor(row.unitPriceMinor, currency)}${unit === undefined ? "" : UNIT_SUFFIX[unit]}`,
-      description: `Price row on ${productName} (${name}) in ${listName}.`,
+      description: listName,
       facts: {
         Kind: PRICE_ROW_RECORD_KIND,
         Product: productName,
@@ -524,17 +524,17 @@ export const priceRowAdapter: ResourceAdapter<PriceListRow, RowWrite> = {
   },
   toCreateBody: (record, context) => {
     const list = listOf(typed(record, "priceListId"), context)
-    if (list === undefined) return refusal("priceListId", "Pick a price list the API holds")
+    if (list === undefined) return refusal("priceListId", "Pick a price list")
     const productWebId = typed(record, "productId")
     const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+    if (productId === undefined) return refusal("productId", "Pick a product")
     const amount = typed(record, "amount")
     const unitPriceMinor = amount === undefined ? Number.NaN : minorOf(amount, list.currency)
     if (Number.isNaN(unitPriceMinor)) return amountRefusal(list.currency)
-    const planningAreaId = typedReference(record, "planningAreaId", AREA_PREFIX, context, "Pick a planning area the API holds", { owns: planningAreaAdapter.owns })
+    const planningAreaId = typedReference(record, "planningAreaId", AREA_PREFIX, context, "Pick a planning area", { owns: planningAreaAdapter.owns })
     const containerTypeId = masterReference(record, "containerType", "container-type", context)
     const wasteFractionId = masterReference(record, "wasteFraction", "waste-fraction", context)
-    const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+    const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
     const refused = firstRefusalOf([planningAreaId, containerTypeId, wasteFractionId, customerId])
     if (refused !== undefined) return refused
     const kindText = typed(record, "customerKind")
@@ -602,16 +602,16 @@ export function explainQuery(values: BusinessFormValues, resolve: Resolver = NOT
   const context: MappingContext = { resolve }
   const record = { submittedValues: values } as BusinessRecord
   const list = listOf(typed(record, "priceListId"), context)
-  if (list === undefined) return refusal("priceListId", "Pick a price list the API holds")
+  if (list === undefined) return refusal("priceListId", "Pick a price list")
   const productWebId = typed(record, "productId")
   const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-  if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+  if (productId === undefined) return refusal("productId", "Pick a product")
   const on = typed(record, "on")
   if (on === undefined) return refusal("on", "Pick the day the price is asked for")
-  const planningAreaId = typedReference(record, "planningAreaId", AREA_PREFIX, context, "Pick a planning area the API holds", { owns: planningAreaAdapter.owns })
+  const planningAreaId = typedReference(record, "planningAreaId", AREA_PREFIX, context, "Pick a planning area", { owns: planningAreaAdapter.owns })
   const containerTypeId = masterReference(record, "containerType", "container-type", context)
   const wasteFractionId = masterReference(record, "wasteFraction", "waste-fraction", context)
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   const refused = firstRefusalOf([planningAreaId, containerTypeId, wasteFractionId, customerId])
   if (refused !== undefined) return refused
   const customerKind = oneOf(CUSTOMER_KINDS, typed(record, "customerKind"))

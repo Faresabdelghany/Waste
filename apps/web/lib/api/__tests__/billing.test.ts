@@ -238,8 +238,8 @@ describe("the billable events module", () => {
     assert.deepEqual(refusalOf({ overrideReason: "Phone" }), { path: "overrideReason", message: OVERRIDE_WITH_A_REASON })
     assert.deepEqual(refusalOf({ unitPrice: "3.005", overrideReason: "Phone" }), { path: "unitPrice", message: "An amount in DKK, such as 18.50" })
     assert.deepEqual(refusalOf({ quantity: "0" }), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
-    assert.deepEqual(refusalOf({ agreementId: "agreement-9999" }), { path: "agreementId", message: "Pick an agreement the API holds" })
-    assert.deepEqual(refusalOf({ productId: "product-bulky" }), { path: "productId", message: "Pick a product the API holds" })
+    assert.deepEqual(refusalOf({ agreementId: "agreement-9999" }), { path: "agreementId", message: "Pick an agreement" })
+    assert.deepEqual(refusalOf({ productId: "product-bulky" }), { path: "productId", message: "Pick a product" })
     assert.deepEqual(refusalOf({ serviceDate: "" }), { path: "serviceDate", message: "Pick the service date" })
   })
 
@@ -546,7 +546,7 @@ describe("the invoices module", () => {
   test("refuses a credit note against a credit note, and every edit of an issued document", () => {
     const credit = recordFrom(invoiceAdapter, { ...creditNote, createdAt: creditNote.recordedAt, updatedAt: creditNote.recordedAt }, context())
     const withCredit = new Map([...state, ["commercial.invoices", moduleOf([credit], [creditNote.id])]])
-    assert.deepEqual(invoiceAdapter.toCreateBody!(made("invoices-credit-note-1", "Credit note", { creditsInvoiceId: credit.id, reason: "duplicate", scope: "all" }, "Issued"), context(withCredit)), { path: "creditsInvoiceId", message: "Pick an invoice the API holds: a credit note is not credited" })
+    assert.deepEqual(invoiceAdapter.toCreateBody!(made("invoices-credit-note-1", "Credit note", { creditsInvoiceId: credit.id, reason: "duplicate", scope: "all" }, "Issued"), context(withCredit)), { path: "creditsInvoiceId", message: "Pick an invoice: a credit note is not credited" })
     assert.deepEqual(keptRefusal(invoiceAdapter, credit, { ...credit, name: "CN-1" }), { path: "status", message: "An issued document never changes: correct an invoice with a credit note" })
     assert.ok(!spellsStatus(invoicesModule, credit, "Credited"))
   })

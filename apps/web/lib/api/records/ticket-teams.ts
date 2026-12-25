@@ -40,7 +40,7 @@ function memberServerIds(record: BusinessRecord, context: MappingContext): strin
   const ids: string[] = []
   for (const webId of memberWebIdsOf(record)) {
     const serverId = referencedServerId(webId, "user", context, { owns: userAdapter.owns })
-    if (serverId === undefined) return refusal("memberUserAccountIds", "Pick accounts the API holds")
+    if (serverId === undefined) return refusal("memberUserAccountIds", "Pick accounts")
     ids.push(serverId)
   }
   return ids
@@ -60,7 +60,7 @@ export function toTicketTeamRecord(team: Team, context: MappingContext): RecordF
     name: team.name,
     context: members.length === 1 ? "1 member" : `${members.length} members`,
     status: statusLabel(team.status),
-    description: "A team the company's tickets wait with.",
+    description: "",
     facts: { Members: members.length === 0 ? "None" : members.join(", "), Status: statusLabel(team.status) },
     projectIds: [],
     recordKind: "Ticket team",

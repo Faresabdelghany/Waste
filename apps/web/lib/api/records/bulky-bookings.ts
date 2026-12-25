@@ -93,18 +93,18 @@ export function toBulkyBookingRecord(booking: BulkyBooking, context: MappingCont
 
 /** `POST /bulky-bookings` from a record the dialog made: every id by the server's, the items as listed. */
 export function toBulkyBookingCreateBody(record: BusinessRecord, context: MappingContext): BulkyBookingCreate | LocalRefusal {
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   if (isLocalRefusal(customerId)) return customerId
   if (customerId === undefined) return refusal("customerId", "Pick the customer who books")
-  const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement the API holds", { owns: isAgreementRecord })
+  const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement", { owns: isAgreementRecord })
   if (isLocalRefusal(agreementId)) return agreementId
   if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the collection is charged to")
-  const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property the API holds", { owns: isPropertyRecord })
+  const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
-  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point the API holds", { owns: isSharedPointRecord })
+  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point", { owns: isSharedPointRecord })
   if (isLocalRefusal(sharedCollectionPointId)) return sharedCollectionPointId
   if ((propertyId === undefined) === (sharedCollectionPointId === undefined)) return refusal("propertyId", "Pick the property or the shared point, one of the two")
-  const wasteFractionId = typedReference(record, "wasteFractionId", FRACTION_PREFIX, context, "Pick a waste fraction the API holds")
+  const wasteFractionId = typedReference(record, "wasteFractionId", FRACTION_PREFIX, context, "Pick a waste fraction")
   if (isLocalRefusal(wasteFractionId)) return wasteFractionId
   if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick the waste fraction collected")
   const day = typed(record, BULKY_DAY_KEY)

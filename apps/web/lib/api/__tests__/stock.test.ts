@@ -41,7 +41,7 @@ describe("a warehouse's stock minimums (O30 of #290, row 9.8)", () => {
   test("are refused here where the API would refuse them: a zero, a fraction of one, a type the API does not hold", () => {
     assert.deepEqual(stockMinimumsBody({ minimums: [{ containerTypeId: bin.id, minimum: "0" }] }, record, context), { path: "minimums", message: "A minimum is a whole number of at least one; leave it blank for none" })
     assert.deepEqual(stockMinimumsBody({ minimums: [{ containerTypeId: bin.id, minimum: "2.5" }] }, record, context), { path: "minimums", message: "A minimum is a whole number of at least one; leave it blank for none" })
-    assert.deepEqual(stockMinimumsBody({ minimums: [{ containerTypeId: "container-type-nobody", minimum: "3" }] }, record, context), { path: "minimums", message: "Pick a container type the API holds" })
+    assert.deepEqual(stockMinimumsBody({ minimums: [{ containerTypeId: "container-type-nobody", minimum: "3" }] }, record, context), { path: "minimums", message: "Pick a container type" })
   })
 
   test("go out as the warehouse's action, PUT whole, and the row stays as it is", async () => {

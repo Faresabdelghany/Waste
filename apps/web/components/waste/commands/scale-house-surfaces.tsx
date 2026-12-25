@@ -182,7 +182,7 @@ function AmountDue({ record }: RowSurfaceProps) {
   const ask = () => {
     const serverId = resolver.serverIdOf(record.id)
     if (client === null || serverId === undefined) {
-      setRead({ status: "refused", sentence: "The ticket is not one the API holds yet." })
+      setRead({ status: "refused", sentence: "The ticket is not saved yet." })
       return
     }
     setRead({ status: "reading" })

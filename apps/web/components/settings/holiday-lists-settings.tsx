@@ -15,6 +15,7 @@
 // (`/holiday-lists`, lib/api/records/holiday-lists.ts) and a project's list
 // is a key into them, so a rename follows to its projects.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { Fragment, useMemo, useState, type ReactNode } from "react"
 import {
   ArrowSquareOut,
@@ -831,7 +832,7 @@ function HolidayListPage({
                       </TableCell>
                     </TableRow>
                   ) : (
-                    <TableRow key={entry.date} data-testid="holiday-row">
+                    <TableRow key={entry.date} data-testid="holiday-row" {...rowOpens(() => startEdit(entry))}>
                       <TableCell className="text-sm font-medium tabular-nums text-foreground">{entry.date}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{formatShortDay(entry.date)}</TableCell>
                       <TableCell className="text-sm">{entry.name ? entry.name : <span className="text-muted-foreground">{shownHolidayName(entry, country)}</span>}</TableCell>

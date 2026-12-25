@@ -160,7 +160,7 @@ describe("a container", () => {
   test("is its label, its type and project by name, and the ledger's reading as its status", () => {
     assert.equal(record.name, "BIN-91007")
     assert.equal(record.context, "Two-wheel bin · 240 L · Copenhagen Central")
-    assert.equal(record.status, "No stock record", "a container with no movement has no asset state")
+    assert.equal(record.status, "No stock movement", "a container with no movement has no asset state")
     assert.equal(stocked.status, "In warehouse")
     assert.equal(record.recordKind, "Container")
     assert.deepEqual(record.projectIds, [copenhagenWebId])
@@ -186,7 +186,7 @@ describe("a container", () => {
 
   test("at no place today, the list's address is where the ledger has it, never its type and project", () => {
     assert.equal(record.facts.Address, undefined, "the Address fact is a place's alone")
-    assert.equal(containerAddress(record), "No stock record")
+    assert.equal(containerAddress(record), "—", "its status says it has no movement; the address does not say it again")
     assert.equal(containerAddress(stocked), `In warehouse · ${NAME_AWAITED}`)
     const retired = recordFrom(containerAdapter, withPlacements({ ...inStock, assetState: { ...inStock.assetState!, status: "retired", warehouseId: null } }, []), context())
     assert.equal(containerAddress(retired), "Retired")
@@ -233,7 +233,7 @@ describe("a container", () => {
   test("a create is refused here, naming the field, without a project, a Container ID or a type the API holds", () => {
     assert.deepEqual(containerAdapter.toCreateBody?.(formRecord({ containerId: "BIN-1", containerType: bin240WebId }), context()), { path: "projectId", message: "Pick a project" })
     assert.deepEqual(containerAdapter.toCreateBody?.(formRecord({ projectId: copenhagenWebId, containerId: "", containerType: bin240WebId }), context()), { path: "containerId", message: "A container needs its Container ID" })
-    assert.deepEqual(containerAdapter.toCreateBody?.(formRecord({ projectId: copenhagenWebId, containerId: "BIN-1", containerType: "two-wheel-240" }), context()), { path: "containerType", message: "Pick a container type the API holds" })
+    assert.deepEqual(containerAdapter.toCreateBody?.(formRecord({ projectId: copenhagenWebId, containerId: "BIN-1", containerType: "two-wheel-240" }), context()), { path: "containerType", message: "Pick a container type" })
     assert.deepEqual(containerAdapter.toCreateBody?.(formRecord({ projectId: copenhagenWebId, containerId: "BIN-1", containerType: bin240WebId, ownership: "leased" }), context()), { path: "ownership", message: "Ownership is company, customer or unrecorded" })
   })
 
@@ -282,7 +282,7 @@ describe("writing a container", () => {
     assert.equal(outcome.kind, "created")
     if (outcome.kind !== "created") return
     assert.equal(outcome.serverId, created.id)
-    assert.equal(outcome.record.status, "No stock record")
+    assert.equal(outcome.record.status, "No stock movement")
     assert.equal(outcome.record.submittedValues?.placementId, "", "a container just registered serves nowhere")
   })
 
@@ -407,18 +407,18 @@ describe("the container's commands", () => {
   })
 
   test("a command's body is refused here, naming the field, when it names nothing the API holds or leaves out what it needs", () => {
-    assert.deepEqual(bodyFor("receive", {}), { path: "warehouseId", message: "Pick a warehouse the API holds" })
-    assert.deepEqual(bodyFor("receive", { warehouseId: "warehouse-west" }), { path: "warehouseId", message: "Pick a warehouse the API holds" }, "a fixture warehouse is no row of the API's")
-    assert.deepEqual(bodyFor("receive", { warehouseId: organicWebId }), { path: "warehouseId", message: "Pick a warehouse the API holds" }, "a row the store holds, of another kind")
-    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: bin240WebId, validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction the API holds" }, "a container type is no fraction")
+    assert.deepEqual(bodyFor("receive", {}), { path: "warehouseId", message: "Pick a warehouse" })
+    assert.deepEqual(bodyFor("receive", { warehouseId: "warehouse-west" }), { path: "warehouseId", message: "Pick a warehouse" }, "a fixture warehouse is no row of the API's")
+    assert.deepEqual(bodyFor("receive", { warehouseId: organicWebId }), { path: "warehouseId", message: "Pick a warehouse" }, "a row the store holds, of another kind")
+    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: bin240WebId, validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" }, "a container type is no fraction")
     assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId }), { path: "lastDay", message: "Give the last day it serves" })
     assert.deepEqual(bodyFor("transfer", { warehouseId: nordhavn.webId, toKind: "service" }), { path: "toKind", message: "It arrives in a warehouse or in maintenance at one" })
-    assert.deepEqual(bodyFor("decommission", { reason: "Burnt out" }), { path: "decommissionReasonId", message: "Pick a decommission reason the API holds" })
-    assert.deepEqual(bodyFor("decommission", { decommissionReasonId: organicWebId }), { path: "decommissionReasonId", message: "Pick a decommission reason the API holds" }, "a fraction is no reason")
+    assert.deepEqual(bodyFor("decommission", { reason: "Burnt out" }), { path: "decommissionReasonId", message: "Pick a decommission reason" })
+    assert.deepEqual(bodyFor("decommission", { decommissionReasonId: organicWebId }), { path: "decommissionReasonId", message: "Pick a decommission reason" }, "a fraction is no reason")
     assert.deepEqual(bodyFor("adjust", { toKind: "scrap", warehouseId: nordhavn.webId, reason: "x" }), { path: "warehouseId", message: WAREHOUSE_WITH_A_STOCK_PLACE }, "the contract's own sentence")
     assert.deepEqual(bodyFor("adjust", { toKind: "maintenance", reason: "x" }), { path: "warehouseId", message: WAREHOUSE_WITH_A_STOCK_PLACE })
     assert.deepEqual(bodyFor("issue", { wasteFractionId: organicWebId, validFrom: "2026-10-01" }), { path: "subscriptionId", message: "Give the subscription's id" })
-    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction the API holds" })
+    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" })
     assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: organicWebId, validFrom: "1 Oct" }), { path: "validFrom", message: "Give the first day it serves" })
   })
 

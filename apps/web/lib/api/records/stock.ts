@@ -32,7 +32,7 @@ export function stockMinimumsBody(input: CommandInput, _record: BusinessRecord, 
     if (typed === "") continue
     if (!/^\d+$/.test(typed) || Number(typed) < 1) return refusal("minimums", "A minimum is a whole number of at least one; leave it blank for none")
     const containerTypeId = context.resolve.serverIdOf(draft.containerTypeId)
-    if (containerTypeId === undefined) return refusal("minimums", "Pick a container type the API holds")
+    if (containerTypeId === undefined) return refusal("minimums", "Pick a container type")
     minimums.push({ containerTypeId, minimum: Number(typed) })
   }
   return { minimums }

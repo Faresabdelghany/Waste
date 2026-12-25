@@ -81,7 +81,6 @@ function lookupsOver(context: MappingContext): MasterDataLookups {
 }
 
 function recordOf(kind: MasterDataKind, values: BusinessFormValues, context: MappingContext): RecordFields {
-  const details = MASTER_DATA_KIND_DETAILS[kind]
   const fields = masterDataFieldsOf(kind, values)
   const shown = presentMasterData(fields, lookupsOver(context))
   return {
@@ -90,7 +89,7 @@ function recordOf(kind: MasterDataKind, values: BusinessFormValues, context: Map
     // No status on the wire: a row the API holds is in force, in the module's own word.
     status: "Effective",
     value: shown.value,
-    description: `${details.label} of the company's master data.`,
+    description: "",
     facts: shown.facts,
     projectIds: shown.projectIds,
     recordKind: shown.recordKind,
@@ -238,7 +237,7 @@ function containerTypeServerIds(webIds: readonly string[], context: MappingConte
   const ids: string[] = []
   for (const webId of webIds) {
     const serverId = context.resolve.serverIdOf(webId)
-    if (serverId === undefined) return refusal("containerTypeIds", "Pick container types the API holds")
+    if (serverId === undefined) return refusal("containerTypeIds", "Pick container types")
     ids.push(serverId)
   }
   return ids
@@ -319,7 +318,7 @@ function fractionServerIds(webIds: readonly string[], context: MappingContext): 
   const ids: string[] = []
   for (const webId of webIds) {
     const serverId = context.resolve.serverIdOf(webId)
-    if (serverId === undefined) return refusal("wasteFractionIds", "Pick waste fractions the API holds")
+    if (serverId === undefined) return refusal("wasteFractionIds", "Pick waste fractions")
     ids.push(serverId)
   }
   return ids
@@ -436,7 +435,7 @@ export const commodityGradeAdapter: ResourceAdapter<CommodityGrade> = {
     if (refused) return refused
     const fields = fieldsOf("commodity-grade", record)
     const wasteFractionId = context.resolve.serverIdOf(fields.wasteFractionId ?? "")
-    if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+    if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
     return { code: fields.key, name: fields.name, wasteFractionId, status: fields.status ?? "active" }
   },
   toPatchBody: (before, after) => {
