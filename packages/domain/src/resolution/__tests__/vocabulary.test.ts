@@ -12,7 +12,7 @@ import { defineVocabularyTests } from "../../__tests__/vocabulary"
 import { EXECUTION_SOURCES } from "../../execution/vocabulary"
 import * as vocabulary from "../vocabulary"
 
-defineVocabularyTests("Resolution", vocabulary, vocabulary.RESOLUTION_VOCABULARIES, { OPEN_TICKET_STATUSES: "TICKET_STATUSES", CLOSED_TICKET_STATUSES: "TICKET_STATUSES", BILLABLE_RESOLUTIONS: "TICKET_RESOLUTIONS", OFFICE_TICKET_SOURCES: "TICKET_SOURCES", ACTIVE_TEAM_STATUSES: "TEAM_STATUSES", ACTIVE_TICKET_TYPE_STATUSES: "TICKET_TYPE_STATUSES" })
+defineVocabularyTests("Resolution", vocabulary, vocabulary.RESOLUTION_VOCABULARIES, { OPEN_TICKET_STATUSES: "TICKET_STATUSES", CLOSED_TICKET_STATUSES: "TICKET_STATUSES", BILLABLE_RESOLUTIONS: "TICKET_RESOLUTIONS", OFFICE_TICKET_SOURCES: "TICKET_SOURCES", CUSTOMER_TICKET_KINDS: "TICKET_KINDS", ACTIVE_TEAM_STATUSES: "TEAM_STATUSES", ACTIVE_TICKET_TYPE_STATUSES: "TICKET_TYPE_STATUSES" })
 
 describe("the Resolution vocabulary's own rules", () => {
   test("the open and the closed statuses are values of the status list and together make the whole of it, in its order", () => {
@@ -27,6 +27,7 @@ describe("the Resolution vocabulary's own rules", () => {
     for (const source of ["driver-app", "dispatch"] as const) assert.ok((EXECUTION_SOURCES as readonly string[]).includes(source), `${source} is Execution's spelling`)
     assert.equal((vocabulary.TICKET_SOURCES as readonly string[]).includes("driver"), false)
     assert.deepEqual([...vocabulary.OFFICE_TICKET_SOURCES], ["office", "phone", "email", "portal", "import", "integration"], "the office claims no door's own source")
+    assert.deepEqual(vocabulary.TICKET_KINDS.filter((kind) => !(vocabulary.CUSTOMER_TICKET_KINDS as readonly string[]).includes(kind)), ["proof-follow-up", "reported-problem", "rejected-command", "internal-task"], "the office's own work is not the customer's case (#383)")
     assert.equal((vocabulary.TICKET_EVENT_KINDS as readonly string[]).includes("edited"), true, "a ticket is no audited table: its edits are its history's (#767)")
   })
 

@@ -38,10 +38,7 @@
 // what the lock is taken on.
 //
 // `GET /invoices/:id/document` (#291 C5) answers a document's PDF, made of
-// the rows as issued (`@waste/db/commands/invoice-document`) by the domain's
-// model and `@waste/documents`' renderer, whose same bytes for the same rows
-// are its ETag. The renderer — pdf-lib behind it — is imported inside the
-// handler alone, so no other route and no boot holds it (#134's 256 MiB).
+// the rows as issued (routes/invoice-file.ts, which the portal answers by too).
 //
 // `GET /invoices/:id/deliveries` and `POST /invoices/:id/deliveries` (#291
 // C16) are a document's e-mails to its payer: the worker's `invoice-delivery`
@@ -54,16 +51,12 @@
 // Every statement carries the tenant and `inProjects`; the grant is
 // `commercial.invoices`, `view` to read, `create` to issue a credit note or
 // send a document again.
-import { createHash } from "node:crypto"
-
 import { CreditNoteCreate, Invoice, InvoiceDelivery, InvoiceDeliveryCreate, InvoiceDeliveryHistory, InvoiceDetail, InvoiceListQuery } from "@waste/contracts/invoices"
 import { Page } from "@waste/contracts/pagination"
 import type { ProblemFieldError } from "@waste/contracts/problem"
 import type { Tx } from "@waste/db/client"
 import { deliverInvoice } from "@waste/db/commands/invoice-delivery"
-import { invoiceDocumentInputOf } from "@waste/db/commands/invoice-document"
 import { billingRun, invoice, invoiceLine } from "@waste/db/schema/finance"
-import { invoiceDocumentOf } from "@waste/domain/finance/invoice-document"
 import { vatOf } from "@waste/domain/finance/money"
 import { and, eq, gte, inArray, lte, sum } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
@@ -79,6 +72,7 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem, WORKER_QUEUE_MISSING } from "../problem"
 import { getInvoice, listInvoices } from "./billing-shapes"
+import { answerInvoiceFile, INVOICE_FILE_RESPONSES } from "./invoice-file"
 import { requireCustomer } from "./references"
 
 const MODULE = "commercial.invoices"
@@ -266,8 +260,7 @@ export function invoiceRoutes(deps: RouteDeps) {
         action: "view",
         params: IdParam,
         responses: {
-          200: { description: "The PDF.", content: { "application/pdf": { schema: { type: "string" as const, format: "binary" } } } },
-          304: { description: "The ETag named is the document's: nothing has changed, since nothing can." },
+          ...INVOICE_FILE_RESPONSES,
           ...problems,
         },
       },
@@ -276,17 +269,7 @@ export function invoiceRoutes(deps: RouteDeps) {
         const tx = c.get("tx")
         const principal = c.get("principal")
         const row = await getInvoice(tx, principal, id)
-        const model = invoiceDocumentOf(await invoiceDocumentInputOf(tx, principal.companyId, row))
-        const { renderInvoiceDocument } = await import("@waste/documents/invoice")
-        const bytes = await renderInvoiceDocument(model)
-        const etag = `"${createHash("sha256").update(bytes).digest("hex")}"`
-        if (c.req.header("If-None-Match") === etag) return c.body(null, 304, { etag })
-        return c.body(bytes, 200, {
-          "content-type": "application/pdf",
-          "content-disposition": `inline; filename="${labelOf(row)}.pdf"`,
-          etag,
-          "cache-control": "private, no-cache",
-        })
+        return await answerInvoiceFile(c, tx, principal.companyId, row)
       },
     )
     .get(

@@ -1,97 +1,66 @@
 "use client"
 
-// /portal (#382). A portal session — a Customer's Portal Account, signed in
-// by magic link — sees the portal on the API: whom it is signed in as, and
-// the Properties its Customer is a party to today, which is the fence every
-// later portal read stands behind (#383). Every other caller keeps the
-// fixture preview the office's Citizen Portal module opens: fixture mode, and
-// an office session on the Pilot, whose token the portal's door refuses.
-import { useEffect, useState } from "react"
-import { House, SignOut, Warning } from "@phosphor-icons/react/dist/ssr"
-import type { PortalMe, PortalProperty } from "@waste/contracts/portal"
+// /portal: the Properties the signed-in Customer is a party to today, each
+// with the day its containers are next collected. That line is a read of its
+// own per Property, so it is left out where there are many (a housing
+// association's), whose days are one click away.
+import Link from "next/link"
+import { CaretRight } from "@phosphor-icons/react/dist/ssr"
+import type { PortalCollectionDays, PortalProperty } from "@waste/contracts/portal"
 
-import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { RestrictedWorkspaceShell } from "@/components/waste/restricted-workspace-shell"
+import { PortalAnswer } from "@/components/portal/portal-shell"
+import { usePortalRead } from "@/components/portal/use-portal-read"
 import { get, listAll } from "@/lib/api/client"
-import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { portalRolesSentence } from "@/lib/api/portal-session"
+import { PORTAL_PATH, portalRolesSentence } from "@/lib/api/portal-session"
+import { dayLabelOf } from "@/lib/public/collection-days"
+
+/** The most properties whose next collection is read for the list. */
+const NEXT_COLLECTION_FOR = 5
 
 export function PortalHome() {
-  const { portal } = useApiSession()
-  return portal ? <PortalOnApi /> : <RestrictedWorkspaceShell persona="citizen" />
+  const read = usePortalRead("properties", (client) => listAll<PortalProperty>(client, "/portal/properties"))
+  return (
+    <section className="space-y-3">
+      <h1 className="text-base font-semibold">Your properties</h1>
+      <PortalAnswer read={read} reading="Reading your properties…">
+        {(properties) =>
+          properties.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No property is yours today. If that is wrong, contact your waste company.</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {properties.map((property) => (
+                <li key={property.id}>
+                  <Link href={`${PORTAL_PATH}/properties/${property.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{property.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {property.address} · {portalRolesSentence(property.roles)}
+                      </p>
+                      {properties.length <= NEXT_COLLECTION_FOR && <NextCollection propertyId={property.id} />}
+                    </div>
+                    <CaretRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </PortalAnswer>
+    </section>
+  )
 }
 
-type PortalRead = { status: "loading" } | { status: "failed"; sentence: string } | { status: "ready"; me: PortalMe; properties: PortalProperty[] }
-
-function PortalOnApi() {
-  const { signOut } = useApiSession()
-  const client = useApiClient()
-  const [read, setRead] = useState<PortalRead>({ status: "loading" })
-  const signedIn = client !== null
-
-  useEffect(() => {
-    if (!signedIn || client === null) return
-    let current = true
-    Promise.all([get<PortalMe>(client, "/portal/me"), listAll<PortalProperty>(client, "/portal/properties")]).then(
-      ([me, properties]) => current && setRead({ status: "ready", me, properties }),
-      (error: unknown) => current && setRead({ status: "failed", sentence: problemSentence(problemOfError(error)) }),
-    )
-    return () => {
-      current = false
-    }
-    // One read per signed-in session: a refreshed token is the same person.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the client changes on every refresh
-  }, [signedIn])
-
+/** The next day something is collected there; nothing where none is planned or it could not be read, which the property's page says. */
+function NextCollection({ propertyId }: { propertyId: string }) {
+  const read = usePortalRead(`next-collection:${propertyId}`, (client) => get<PortalCollectionDays>(client, `/portal/properties/${propertyId}/collection-days`))
+  if (read.status !== "ready") return null
+  const collected = read.value.days.filter((day) => day.status === "collected")
+  const next = collected[0]
+  if (next === undefined) return null
+  const fractions = [...new Set(collected.filter((day) => day.date === next.date).flatMap((day) => day.fractions))]
   return (
-    <div className="min-h-dvh bg-background">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6">
-        <header className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-lg font-semibold leading-tight">{read.status === "ready" ? read.me.customer.name : "Customer portal"}</p>
-            {read.status === "ready" && (
-              <p className="text-sm text-muted-foreground">
-                {read.me.company.name} · {read.me.account.email}
-              </p>
-            )}
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-            <SignOut aria-hidden />
-            Sign out
-          </Button>
-        </header>
-        {read.status === "loading" && <p className="py-8 text-center text-sm text-muted-foreground">Reading your properties…</p>}
-        {read.status === "failed" && (
-          <Alert variant="destructive">
-            <Warning aria-hidden />
-            <AlertTitle>Your portal could not be read</AlertTitle>
-            <AlertDescription>{read.sentence}. Reload the page to try again.</AlertDescription>
-          </Alert>
-        )}
-        {read.status === "ready" && (
-          <section className="space-y-3">
-            <h2 className="text-base font-semibold">Your properties</h2>
-            {read.properties.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No property is yours today. If that is wrong, contact {read.me.company.name}.</p>
-            ) : (
-              <ul className="space-y-2">
-                {read.properties.map((property) => (
-                  <li key={property.id} className="flex items-start gap-3 rounded-xl border border-border p-4">
-                    <House className="mt-0.5 size-5 text-primary-text" weight="duotone" aria-hidden />
-                    <div className="min-w-0">
-                      <p className="font-medium">{property.name}</p>
-                      <p className="text-sm text-muted-foreground">{property.address}</p>
-                      <p className="text-xs text-muted-foreground">{portalRolesSentence(property.roles)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
+    <p className="mt-1 text-sm">
+      Next collection {dayLabelOf(next.date)}: {fractions.join(", ")}
+    </p>
   )
 }
