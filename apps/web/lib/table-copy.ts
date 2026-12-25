@@ -29,6 +29,9 @@ export function emptyTableHint({ narrowed, waiting, moduleHint }: { narrowed: bo
   return narrowed ? NARROWED_HINT : (moduleHint ?? null)
 }
 
+/** What a list says while its rows are on their way: drawn as empty rows, and read aloud. */
+export const LOADING_RECORDS = "Loading records…"
+
 type ModuleRead = { readonly status: string; readonly problem: Problem | null }
 
 /**
@@ -49,7 +52,7 @@ function unreadBecause(problem: Problem | null): string {
 export function awaitedRowsSentence(state: ModuleRead | null): string | null {
   if (state === null) return null
   if (state.status === "kept-on-api") return state.problem === null ? null : problemSentence(state.problem)
-  if (state.status === "idle" || state.status === "loading") return "Loading records…"
+  if (state.status === "idle" || state.status === "loading") return LOADING_RECORDS
   if (state.status === "failed") return `The records could not be read${unreadBecause(state.problem)}. Reload the page to try again.`
   return null
 }

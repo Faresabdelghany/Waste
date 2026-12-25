@@ -65,7 +65,7 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   // The new container's details open on the API's answer, as the generic create opens what it made.
   const details = page.getByRole("dialog").filter({ has: page.getByTestId("container-commands") })
   await expect(details.getByRole("heading", { name: label })).toBeVisible()
-  await expect(details.getByText("No stock record").first()).toBeVisible()
+  await expect(details.getByText("No stock movement").first()).toBeVisible()
   await expect(details.getByText("No stock movement yet.")).toBeVisible()
 
   // Receive offers the container's project's warehouses alone (#746): Harbor Commercial's is never one the API would take.

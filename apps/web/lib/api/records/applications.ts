@@ -103,14 +103,14 @@ export function toApplicationRecord(application: Application, context: MappingCo
 
 /** The subject the form names, by server id: the customer required, the places and the subscription where given, one place at most. */
 function subjectOf(record: BusinessRecord, context: MappingContext): { customerId?: string; propertyId: string | null; sharedCollectionPointId: string | null; subscriptionId: string | null } | LocalRefusal {
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   if (isLocalRefusal(customerId)) return customerId
-  const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property the API holds", { owns: isPropertyRecord })
+  const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
-  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point the API holds", { owns: isSharedPointRecord })
+  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point", { owns: isSharedPointRecord })
   if (isLocalRefusal(sharedCollectionPointId)) return sharedCollectionPointId
   if (propertyId !== undefined && sharedCollectionPointId !== undefined) return refusal("sharedCollectionPointId", ONE_PLACE)
-  const subscriptionId = typedReference(record, "subscriptionId", SUBSCRIPTION_PREFIX, context, "Pick a subscription the API holds", { owns: isSubscriptionRecord })
+  const subscriptionId = typedReference(record, "subscriptionId", SUBSCRIPTION_PREFIX, context, "Pick a subscription", { owns: isSubscriptionRecord })
   if (isLocalRefusal(subscriptionId)) return subscriptionId
   return { customerId, propertyId: propertyId ?? null, sharedCollectionPointId: sharedCollectionPointId ?? null, subscriptionId: subscriptionId ?? null }
 }

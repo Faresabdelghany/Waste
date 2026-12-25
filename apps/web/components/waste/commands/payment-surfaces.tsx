@@ -106,7 +106,7 @@ function ImportBankStatement() {
     const webId = text(blankNone(values), "projectId")
     const serverId = webId === "" ? undefined : resolve.serverIdOf(webId)
     if (serverId === undefined) {
-      toast.error("Pick a project the API holds")
+      toast.error("Pick a project")
       return
     }
     setProjectId(serverId)

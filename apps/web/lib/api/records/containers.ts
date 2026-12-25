@@ -105,10 +105,10 @@ function placementShown(resource: ContainerResource, day: string): ContainerServ
 
 const periodOf = (placement: ContainerServicePlacement) => (placement.validTo === null ? `From ${placement.validFrom}, open` : `From ${placement.validFrom} to ${lastDayIn(placement.validTo)}`)
 
-const PICK_CONTAINER_TYPE = "Pick a container type the API holds"
-const PICK_FRACTION = "Pick a waste fraction the API holds"
-const PICK_REASON = "Pick a decommission reason the API holds"
-const PICK_FREQUENCY = "Pick a service frequency the API holds"
+const PICK_CONTAINER_TYPE = "Pick a container type"
+const PICK_FRACTION = "Pick a waste fraction"
+const PICK_REASON = "Pick a decommission reason"
+const PICK_FREQUENCY = "Pick a service frequency"
 const OWNERSHIP_WORDS = `Ownership is ${CONTAINER_OWNERSHIPS.slice(0, -1).join(", ")} or ${CONTAINER_OWNERSHIPS.at(-1)}`
 export const PLACEMENT_ENDS_BY_THE_LEDGER = "A placement ends when its container is returned or decommissioned"
 const PLACEMENT_END_KEPT = "A placement's end is corrected, never taken back"
@@ -212,7 +212,7 @@ function occurredOf(input: CommandInput, record: BusinessRecord, context: Mappin
 /** The optional words a movement carries: the paper it quotes and why. */
 const wordsOf = (input: CommandInput, keys: readonly ("reason" | "reference")[]) => Object.fromEntries(keys.flatMap((key) => (said(input, key) === undefined ? [] : [[key, said(input, key)]])))
 
-const PICK_WAREHOUSE = "Pick a warehouse the API holds"
+const PICK_WAREHOUSE = "Pick a warehouse"
 const IN_STOCK = "It arrives in a warehouse or in maintenance at one"
 
 function warehouseOf(input: CommandInput, context: MappingContext): string | LocalRefusal {
@@ -311,7 +311,7 @@ export const CONTAINER_COMMANDS = {
     // Under a subscription, or a public placement at one of the project's shared points (M12 of #293).
     const publicly = said(input, "servedBy") === SERVED_PUBLICLY
     const served = publicly ? inputReference(input, "sharedPointId", SHARED_POINT_PREFIX, context, KIND.sharedPoint) : inputReference(input, "subscriptionId", "subscription", context, KIND.subscription)
-    if (served === undefined) return publicly ? refusal("sharedPointId", "Pick a shared collection point the API holds") : refusal("subscriptionId", "Give the subscription's id")
+    if (served === undefined) return publicly ? refusal("sharedPointId", "Pick a shared collection point") : refusal("subscriptionId", "Give the subscription's id")
     const wasteFractionId = inputReference(input, "wasteFractionId", "fraction", context, KIND.fraction)
     if (wasteFractionId === undefined) return refusal("wasteFractionId", PICK_FRACTION)
     const frequencyNamed = said(input, "serviceFrequencyId") !== undefined
@@ -326,7 +326,7 @@ export const CONTAINER_COMMANDS = {
   moveSubscription: {
     toBody: (input, _record, context) => {
       const subscriptionId = inputReference(input, "toSubscriptionId", "subscription", context, KIND.subscription)
-      if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription the API holds")
+      if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription")
       const on = said(input, "from")
       if (on === undefined || !ISO_DAY.test(on)) return refusal("from", "Give the first day under the new subscription")
       return { subscriptionId, on } satisfies SubscriptionMove
@@ -402,7 +402,7 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
       name: resource.label,
       context: [typeName, project?.name].filter(Boolean).join(" · "),
       status,
-      description: "A container of the registry; where it stands is its Stock Movement ledger's reading.",
+      description: "",
       facts,
       projectIds: [projectWebId],
       recordKind: "Container",
@@ -559,7 +559,7 @@ export const stockMovementAdapter: ResourceAdapter<LedgerRow> = {
       context: `${from} → ${to}`,
       status: kind,
       value: shownOn(movement.occurredAt, timezone).slice(0, 10),
-      description: "A Stock Movement of the container ledger, append-only.",
+      description: "",
       facts,
       projectIds: [projectWebId],
       recordKind: "Stock movement",

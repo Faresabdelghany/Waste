@@ -455,7 +455,7 @@ describe("a vehicle type", () => {
     const none = vehicleTypeAdapter.toCreateBody?.(made({ name: "Side loader", key: "side-loader" }), context(resolveTypes))
     assert.deepEqual(none, { key: "side-loader", name: "Side loader", containerTypeIds: [] })
     assert.ok(VehicleTypeCreate.safeParse(none).success)
-    assert.deepEqual(vehicleTypeAdapter.toCreateBody?.(made({ name: "Side loader", key: "side-loader", containerTypeIds: "container-type-nowhere" }), context(resolveTypes)), { path: "containerTypeIds", message: "Pick container types the API holds" })
+    assert.deepEqual(vehicleTypeAdapter.toCreateBody?.(made({ name: "Side loader", key: "side-loader", containerTypeIds: "container-type-nowhere" }), context(resolveTypes)), { path: "containerTypeIds", message: "Pick container types" })
     assert.deepEqual(vehicleTypeAdapter.toCreateBody?.(made({ name: "Side loader", key: "Side Loader" }), context(resolveTypes)), { path: "key", message: "A key is a lowercase slug of letters, digits and single hyphens, such as hard-plastic" })
   })
 

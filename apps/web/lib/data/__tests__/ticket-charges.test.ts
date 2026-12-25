@@ -65,7 +65,7 @@ describe("a project's ticket charges on the web (#291 C3)", () => {
       ],
     })
     assert.ok(TicketChargesSet.safeParse(body).success)
-    assert.deepEqual(ticketChargesBody(PROJECT, { "kind:overflow": "product-unknown" }, () => undefined), { path: "kind:overflow", message: "Pick a product the API holds" })
+    assert.deepEqual(ticketChargesBody(PROJECT, { "kind:overflow": "product-unknown" }, () => undefined), { path: "kind:overflow", message: "Pick a product" })
   })
 
   test("lists each active type beneath the kinds, and a retired one the set names, a type at As its kind charged at its kind's (#548 of #544)", () => {

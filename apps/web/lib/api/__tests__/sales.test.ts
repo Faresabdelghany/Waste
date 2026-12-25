@@ -231,7 +231,7 @@ describe("a lead's bodies", () => {
     })
     const person = toLeadCreateBody(withValues(leadRecord, { kind: "person" }), context)
     assert.ok(!isLocalRefusal(person) && person.registrationNumber === undefined, "a person carries no registration number")
-    assert.deepEqual(toLeadCreateBody(withValues(leadRecord, { customerId: "customer-fixture" }), context), { path: "customerId", message: "Pick a customer the API holds" })
+    assert.deepEqual(toLeadCreateBody(withValues(leadRecord, { customerId: "customer-fixture" }), context), { path: "customerId", message: "Pick a customer" })
     assert.equal((toLeadCreateBody(withValues(leadRecord, { customerId: `company-${CUSTOMER}` }), context) as LeadCreate).customerId, CUSTOMER)
   })
 
@@ -305,7 +305,7 @@ describe("a quotation's bodies", () => {
     const body = toQuotationCreateBody(withValues(record, { priceListId: DEFAULT_LIST }), context)
     assert.deepEqual(QuotationCreate.parse(body), { leadId: lead.id, billingCadence: "quarterly", serviceStartsOn: "2027-01-01", validTo: "2027-01-01" })
     assert.equal((toQuotationCreateBody(record, context) as QuotationCreate).priceListId, LIST)
-    assert.deepEqual(toQuotationCreateBody(withValues(record, { leadId: "" }), context), { path: "leadId", message: "Pick a lead the API holds, open or qualified" })
+    assert.deepEqual(toQuotationCreateBody(withValues(record, { leadId: "" }), context), { path: "leadId", message: "Pick a lead that is open or qualified" })
     assert.ok(isLocalRefusal(toQuotationCreateBody(withValues(record, { offerLastDay: "31/12/2026" }), context)))
   })
 
@@ -330,7 +330,7 @@ describe("a quotation's bodies", () => {
     assert.deepEqual(linesBodyOf([{ ...at, propertyId: `property-${PROPERTY}`, sharedCollectionPointId: `shared-point-${POINT}` }], context), { path: "lines.0.propertyId", message: ONE_PLACE_A_LINE })
     assert.deepEqual(linesBodyOf([{ ...at, propertyId: `property-${PROPERTY}` }, { ...at, propertyId: `property-${PROPERTY}` }], context), { path: "lines.1.productId", message: EACH_LINE_ONCE })
     assert.deepEqual(linesBodyOf([{ ...at, propertyId: `property-${PROPERTY}`, quantity: "0" }], context), { path: "lines.0.quantity", message: QUANTITY_SENTENCE })
-    assert.deepEqual(linesBodyOf([{ ...at, productId: "product-fixture", propertyId: `property-${PROPERTY}` }], context), { path: "lines.0.productId", message: "Pick a product the API holds" })
+    assert.deepEqual(linesBodyOf([{ ...at, productId: "product-fixture", propertyId: `property-${PROPERTY}` }], context), { path: "lines.0.productId", message: "Pick a product" })
   })
 
   test("a send names its template or none, a decline why, a withdrawal why where given", () => {

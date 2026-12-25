@@ -83,7 +83,7 @@ describe("a ticket team", () => {
     const body = ticketTeamAdapter.toCreateBody?.(made, context)
     assert.deepEqual(body, { name: "Phones", status: "active", memberUserAccountIds: [oliviaId, larsId] })
     assert.ok(TeamCreate.safeParse(body).success)
-    assert.deepEqual(ticketTeamAdapter.toCreateBody?.(createTicketTeamRecord({ name: "Night", memberUserAccountIds: "user-unknown" }, { now: 2 }), context), { path: "memberUserAccountIds", message: "Pick accounts the API holds" })
+    assert.deepEqual(ticketTeamAdapter.toCreateBody?.(createTicketTeamRecord({ name: "Night", memberUserAccountIds: "user-unknown" }, { now: 2 }), context), { path: "memberUserAccountIds", message: "Pick accounts" })
     assert.deepEqual(ticketTeamAdapter.toCreateBody?.(createTicketTeamRecord({ name: "  " }, { now: 3 }), context), { path: "name", message: "Name the team" })
   })
 
@@ -162,7 +162,7 @@ describe("a ticket's team", () => {
     assert.ok(TicketPatch.safeParse(handed).success)
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, updateTicketRecord(record, { teamId: NO_ONE }), withTeams), { teamId: null })
     assert.equal(ticketAdapter.toPatchBody?.(record, updateTicketRecord(record, { priority: "none" }), withTeams), null)
-    assert.deepEqual(ticketAdapter.toPatchBody?.(record, updateTicketRecord(record, { teamId: "team-unknown" }), withTeams), { path: "teamId", message: "Pick a team the API holds" })
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, updateTicketRecord(record, { teamId: "team-unknown" }), withTeams), { path: "teamId", message: "Pick a team" })
     // A role that may not read the teams holds the ticket's team as its id chip, and an edit of something else moves nothing of it.
     const chipped = recordFrom(ticketAdapter, ticket, context)
     assert.deepEqual(ticketAdapter.toPatchBody?.(chipped, updateTicketRecord(chipped, { priority: "high" }), context), { priority: "high" })

@@ -228,7 +228,7 @@ const PANES = [
     label: "Products",
     icon: "package",
     title: "Products",
-    description: "The sellable catalogue of each project, as the API holds it: what an invoice line calls a product, the code a ledger books it under, and its VAT rate. Prices are rows of a price list, added in Price Engine with Add price.",
+    description: "The sellable catalogue of each project: what an invoice line calls a product, the code a ledger books it under, and its VAT rate. Prices are rows of a price list, added in Price Engine with Add price.",
     absorbs: { pricing: null },
   },
   {

@@ -136,6 +136,7 @@ function NewQuotation({ label, lead }: { label: string; lead?: BusinessRecord })
 
   return (
     <>
+      {sales.ready && leads.length === 0 && <span className="text-xs text-muted-foreground">A quotation needs an open lead.</span>}
       <Button size="sm" variant="outline" disabled={!sales.ready || leads.length === 0} onClick={() => setOpen(true)}>
         <Plus className="h-4 w-4" weight="bold" />
         {label}

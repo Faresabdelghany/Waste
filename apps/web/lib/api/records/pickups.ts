@@ -228,7 +228,7 @@ export const PICKUP_COMMANDS = {
     else if (codeWebId !== undefined) {
       const row = context.resolve.byServerId(context.resolve.serverIdOf(codeWebId) ?? "")
       const serverId = row !== undefined && masterDataKindOf(row) === "contaminant-code" ? context.resolve.serverIdOf(codeWebId) : undefined
-      if (serverId === undefined) return refusal("contaminantCodeId", "Pick a contaminant code the API holds")
+      if (serverId === undefined) return refusal("contaminantCodeId", "Pick a contaminant code")
       if (outcome !== "completed" && reason !== "contamination") return refusal("contaminantCodeId", CODE_WITH_CONTAMINATION)
       contaminantCodeId = serverId
     }

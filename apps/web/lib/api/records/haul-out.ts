@@ -102,12 +102,12 @@ export function sendLoadBody(input: CommandInput, record: BusinessRecord, contex
   if (isRefusal(wasteFractionId)) return wasteFractionId
   const vehicle = text(input, "vehicleId")
   const vehicleId = vehicle === "" ? undefined : context.resolve.serverIdOf(vehicle)
-  if (vehicle !== "" && vehicleId === undefined) return refusal("vehicleId", "Pick a vehicle the API holds")
+  if (vehicle !== "" && vehicleId === undefined) return refusal("vehicleId", "Pick a vehicle")
   const plate = optional(text(input, "vehicleRegistration"))
   if (vehicleId === undefined && plate === undefined) return refusal("vehicleRegistration", NAME_THE_CARRIER)
   const provider = text(input, "serviceProviderId")
   const serviceProviderId = provider === "" ? undefined : context.resolve.serverIdOf(provider)
-  if (provider !== "" && serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a hauler the API holds")
+  if (provider !== "" && serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a hauler")
   const departedAt = instant(input, "departedAt", "Give when the load left")
   if (isRefusal(departedAt)) return departedAt
   const netKg = kilograms(input, "netKg", GIVE_THE_NET)

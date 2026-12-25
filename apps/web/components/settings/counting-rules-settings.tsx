@@ -13,6 +13,7 @@
 // still reads by its name; the rows and bodies are
 // lib/data/counting-rules.ts's. Offered on the Pilot alone.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useState, type ReactNode } from "react"
 import { Calculator, FloppyDisk, PencilSimple, Plus, Trash } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
@@ -144,7 +145,7 @@ export function CountingRulesSettings({ tabs, onOpenTeams }: { tabs?: ReactNode;
                 <EmptyRow colSpan={5} message={emptyMessage} hint={!access.create || rules.report === null ? "" : noTeam ? "Add a team on the Teams tab of Users & roles first: a rule's tickets wait with one. Then add a rule, simulate it, and switch it on." : "Add a rule, simulate it, then switch it on."} />
               ) : (
                 rows.map((rule) => (
-                  <TableRow key={rule.id} aria-label={rule.name}>
+                  <TableRow key={rule.id} aria-label={rule.name} {...rowOpens(() => setEditing(rule))}>
                     <TableCell className="font-medium">{rule.name}</TableCell>
                     <TableCell>{countingRuleSentence(rule, { wasteFraction: nameIn(choices.fractions, rule.wasteFractionId), containerType: nameIn(choices.containerTypes, rule.containerTypeId) })}</TableCell>
                     <TableCell>

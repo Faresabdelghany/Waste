@@ -67,8 +67,8 @@ function setOf(record: BusinessRecord, key: string, prefix: string, owns: (named
   return ids
 }
 
-const planningAreasOf = (record: BusinessRecord, context: MappingContext) => setOf(record, "zoneIds", AREA_PREFIX, planningAreaAdapter.owns, "Pick planning areas the API holds", context)
-const fractionsOf = (record: BusinessRecord, context: MappingContext) => setOf(record, "wasteFractionIds", FRACTION_PREFIX, (named) => masterDataKindOf(named) === "waste-fraction", "Pick waste fractions the API holds", context)
+const planningAreasOf = (record: BusinessRecord, context: MappingContext) => setOf(record, "zoneIds", AREA_PREFIX, planningAreaAdapter.owns, "Pick planning areas", context)
+const fractionsOf = (record: BusinessRecord, context: MappingContext) => setOf(record, "wasteFractionIds", FRACTION_PREFIX, (named) => masterDataKindOf(named) === "waste-fraction", "Pick waste fractions", context)
 
 const sameSet = (a: readonly string[], b: readonly string[]) => [...a].sort().join(",") === [...b].sort().join(",")
 
@@ -195,7 +195,7 @@ export const serviceAreaAdapter: ResourceAdapter<ServiceAreaResource, unknown, A
     if (fields.validFrom === undefined) return refusal("validFrom", "An award needs the first day it is in force")
     const providerWebId = typed(record, "serviceProviderId")
     const serviceProviderId = providerWebId === undefined ? undefined : referencedServerId(providerWebId, PROVIDER_PREFIX, context, { owns: serviceProviderAdapter.owns })
-    if (providerWebId !== undefined && serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a service provider the API holds")
+    if (providerWebId !== undefined && serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a service provider")
     return {
       projectId,
       code,
@@ -271,7 +271,7 @@ export const assignmentAdapter: ResourceAdapter<ServiceAreaAssignment, Assignmen
       context: periodLabel(assignment.validFrom, assignment.validTo),
       status: periodReading(assignment.validFrom, assignment.validTo, projectDay(assignment.projectId, context)),
       value: periodLabel(assignment.validFrom, assignment.validTo),
-      description: `${providerName} holds ${area?.name ?? code}.`,
+      description: area?.name ?? "",
       facts: {
         "Service area": area?.name ?? code,
         "Service provider": providerName,
@@ -295,10 +295,10 @@ export const assignmentAdapter: ResourceAdapter<ServiceAreaAssignment, Assignmen
   toCreateBody: (record, context) => {
     const areaWebId = typed(record, "serviceAreaId")
     const serviceAreaId = areaWebId === undefined ? undefined : referencedServerId(areaWebId, SERVICE_AREA_PREFIX, context, { owns: isServiceAreaRecord })
-    if (serviceAreaId === undefined) return refusal("serviceAreaId", "Pick a service area the API holds")
+    if (serviceAreaId === undefined) return refusal("serviceAreaId", "Pick a service area")
     const providerWebId = typed(record, "serviceProviderId")
     const serviceProviderId = providerWebId === undefined ? undefined : referencedServerId(providerWebId, PROVIDER_PREFIX, context, { owns: serviceProviderAdapter.owns })
-    if (serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a service provider the API holds")
+    if (serviceProviderId === undefined) return refusal("serviceProviderId", "Pick a service provider")
     const validFrom = typed(record, "validFrom")
     if (validFrom === undefined) return refusal("validFrom", "An assignment needs the first day it holds the area")
     // Left open, it ends with its award, as the form's hint says: the API refuses an open end under a bounded award.

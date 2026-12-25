@@ -55,7 +55,7 @@ export function ticketChargesBody(projectId: string, picks: TicketChargePicks, s
     const pick = picks[row.key]
     if (pick === undefined || pick === NO_ONE || pick === "") continue
     const productId = serverIdOf(pick)
-    if (productId === undefined) return { path: row.key, message: "Pick a product the API holds" }
+    if (productId === undefined) return { path: row.key, message: "Pick a product" }
     charges.push({ kind: row.kind, ticketTypeId: row.ticketTypeId, productId })
   }
   return { projectId, charges }

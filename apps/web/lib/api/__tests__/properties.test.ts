@@ -336,8 +336,8 @@ describe("a property", () => {
     assert.deepEqual(made({ propertyType: "castle" }), { path: "propertyType", message: 'The API has no kind "castle" for a property; it knows residential, commercial, public, mixed, other' })
     assert.deepEqual(made({ latitude: "" }), { path: "latitude", message: "Give both the latitude and the longitude, or neither" })
     assert.deepEqual(made({ longitude: "east" }), { path: "longitude", message: "A coordinate is a number" })
-    assert.deepEqual(made({ ownerIds: "company-nowhere" }), { path: "ownerIds", message: "Pick customers the API holds" })
-    assert.deepEqual(made({ tenantIds: COPENHAGEN }), { path: "tenantIds", message: "Pick customers the API holds" }, "a row the store holds that is no customer is refused as one")
+    assert.deepEqual(made({ ownerIds: "company-nowhere" }), { path: "ownerIds", message: "Pick customers" })
+    assert.deepEqual(made({ tenantIds: COPENHAGEN }), { path: "tenantIds", message: "Pick customers" }, "a row the store holds that is no customer is refused as one")
   })
 
   test("an address found in the register goes as its id, its designation the API's to write; typed over, the id goes as a null (#291 C13)", () => {
@@ -398,7 +398,7 @@ describe("a property", () => {
     const edit = (values: Record<string, string>): BusinessRecord => ({ ...record, submittedValues: { ...record.submittedValues, ...values } })
     assert.deepEqual(propertyAdapter.toPatchBody?.(record, edit({ projectId: "project-harbor" }), context()), { path: "projectId", message: "A property stays in its project" })
     assert.deepEqual(propertyAdapter.toPatchBody?.(record, edit({ longitude: "" }), context()), { path: "longitude", message: "Give both the latitude and the longitude, or neither" })
-    assert.deepEqual(propertyAdapter.toPatchBody?.(record, edit({ payerIds: "company-nowhere" }), context()), { path: "payerIds", message: "Pick customers the API holds" })
+    assert.deepEqual(propertyAdapter.toPatchBody?.(record, edit({ payerIds: "company-nowhere" }), context()), { path: "payerIds", message: "Pick customers" })
   })
 
   test("the update patches the property, then replaces its parties through their own route, and answers the property as the last request left it", async () => {
@@ -536,8 +536,8 @@ describe("a property group", () => {
     assert.deepEqual(made({ purpose: "" }), { path: "purpose", message: "A property group needs a purpose" })
     assert.deepEqual(made({ purpose: "fun" }), { path: "purpose", message: 'The API has no purpose "fun" for a property group; it knows administration, reporting, service, agreement' })
     assert.deepEqual(made({ status: "archived" }), { path: "status", message: 'The API has no status "archived" for a property group; it knows draft, active, inactive' })
-    assert.deepEqual(made({ responsibleCustomerId: "company-nowhere" }), { path: "responsibleCustomerId", message: "Pick a customer the API holds" })
-    assert.deepEqual(made({ memberPropertyIds: "property-parkvej-18" }), { path: "memberPropertyIds", message: "Pick properties the API holds" }, "an id no row carries names no row of the API")
+    assert.deepEqual(made({ responsibleCustomerId: "company-nowhere" }), { path: "responsibleCustomerId", message: "Pick a customer" })
+    assert.deepEqual(made({ memberPropertyIds: "property-parkvej-18" }), { path: "memberPropertyIds", message: "Pick properties" }, "an id no row carries names no row of the API")
     assert.deepEqual(made({ memberPropertyIds: `property-${parkvej.id}`, memberRole: "boss" }), { path: "memberRole", message: 'The API has no role "boss" for a group member; it knows member, administrator, payer, reporting' })
   })
 
@@ -555,7 +555,7 @@ describe("a property group", () => {
     assert.equal(propertyGroupAdapter.toPatchBody?.(record, edit({ memberRole: "reporting" }), contextAll()), null, "the role for new members moves nobody already there")
     assert.equal(propertyGroupAdapter.toPatchBody?.(record, edit({ memberPropertyIds: `property-${ryesgade.id}, property-${parkvej.id}` }), contextAll()), null, "the order the members were ticked in is not a change")
     assert.deepEqual(propertyGroupAdapter.toPatchBody?.(record, edit({ projectId: "project-harbor" }), contextAll()), { path: "projectId", message: "A property group stays in its project" })
-    assert.deepEqual(propertyGroupAdapter.toPatchBody?.(record, edit({ memberPropertyIds: "property-nowhere" }), contextAll()), { path: "memberPropertyIds", message: "Pick properties the API holds" })
+    assert.deepEqual(propertyGroupAdapter.toPatchBody?.(record, edit({ memberPropertyIds: "property-nowhere" }), contextAll()), { path: "memberPropertyIds", message: "Pick properties" })
   })
 
   test("the update patches the group, then replaces its members through their own route", async () => {

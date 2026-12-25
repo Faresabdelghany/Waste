@@ -111,7 +111,7 @@ describe("the service provider prices module", () => {
     assert.deepEqual(body, { serviceAreaAssignmentId: ASSIGNMENT, productId: residual.id, bidMinor: 1120, notes: "Tender 2026", validFrom: "2026-01-01" })
     assert.ok(ServiceProviderPriceCreate.safeParse(body).success)
     const refusalOf = (values: Record<string, string>) => providerPriceAdapter.toCreateBody!({ ...record, submittedValues: { ...record.submittedValues, ...values } }, context())
-    assert.deepEqual(refusalOf({ serviceAreaAssignmentId: "assignment-unknown" }), { path: "serviceAreaAssignmentId", message: "Pick a service area assignment the API holds" })
+    assert.deepEqual(refusalOf({ serviceAreaAssignmentId: "assignment-unknown" }), { path: "serviceAreaAssignmentId", message: "Pick a service area assignment" })
     assert.deepEqual(refusalOf({ bid: "11.205" }), { path: "bid", message: "An amount in DKK, such as 18.50" })
   })
 

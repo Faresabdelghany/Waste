@@ -346,7 +346,7 @@ describe("the office's create", () => {
     const body = ticketAdapter.toCreateBody?.(minted({ subject: "Stale position", description: "x", kind: "other", alertId: raised.id, containerId: added.id }), context(resolverOver(withMinted))) as Record<string, unknown>
     assert.equal(body.alertId, alertId)
     assert.deepEqual(body.links, { containerId: "01a0d2a4-a280-7020-8000-000000000002" })
-    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "other", alertId: added.id }), context(resolverOver(withMinted))), { path: "alertId", message: "Pick an alert the API holds" }, "a container's row is no alert")
+    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "other", alertId: added.id }), context(resolverOver(withMinted))), { path: "alertId", message: "Pick an alert" }, "a container's row is no alert")
   })
 
   test("may name the case it is a sub-ticket of, by server id and held to a ticket (7.10 of #290)", () => {
@@ -354,7 +354,7 @@ describe("the office's create", () => {
     const body = ticketAdapter.toCreateBody?.(minted({ subject: "Replace the lock", description: "The gate's lock is broken", kind: "other", parentTicketId: record.id }), context(resolverOver(withParent)))
     assert.deepEqual(body, { projectId: copenhagen.id, subject: "Replace the lock", description: "The gate's lock is broken", kind: "other", links: { parentTicketId: missed.id } })
     assert.ok(TicketCreate.safeParse(body).success)
-    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "other", parentTicketId: bin.id }), context(resolverOver(withParent))), { path: "parentTicketId", message: "Pick a parent ticket the API holds" }, "a container's row is no ticket")
+    assert.deepEqual(ticketAdapter.toCreateBody?.(minted({ subject: "x", description: "x", kind: "other", parentTicketId: bin.id }), context(resolverOver(withParent))), { path: "parentTicketId", message: "Pick a parent ticket" }, "a container's row is no ticket")
   })
 
   test("is refused here, naming the field, before the API sees a body it would refuse", () => {
@@ -362,9 +362,9 @@ describe("the office's create", () => {
     assert.deepEqual(create?.(minted({ ...typedValues, subject: " " }), context()), { path: "subject", message: "A ticket needs a subject" })
     assert.deepEqual(create?.(minted({ ...typedValues, kind: "" }), context()), { path: "kind", message: "Pick the type or the kind of case" })
     assert.deepEqual(create?.(minted({ ...typedValues, source: "driver-app" }), context()), { path: "source", message: "Pick where the case came from: office, phone, email, portal, import, integration" })
-    assert.deepEqual(create?.(minted({ ...typedValues, routeId: "route-1042" }), context()), { path: "routeId", message: "Pick a route the API holds" })
-    assert.deepEqual(create?.(minted({ ...typedValues, routeId: bin.id }), context()), { path: "routeId", message: "Pick a route the API holds" }, "a container's row is no route")
-    assert.deepEqual(create?.(minted({ ...typedValues, assigneeUserAccountId: "user-somebody" }), context()), { path: "assigneeUserAccountId", message: "Pick an account the API holds" })
+    assert.deepEqual(create?.(minted({ ...typedValues, routeId: "route-1042" }), context()), { path: "routeId", message: "Pick a route" })
+    assert.deepEqual(create?.(minted({ ...typedValues, routeId: bin.id }), context()), { path: "routeId", message: "Pick a route" }, "a container's row is no route")
+    assert.deepEqual(create?.(minted({ ...typedValues, assigneeUserAccountId: "user-somebody" }), context()), { path: "assigneeUserAccountId", message: "Pick an account" })
     assert.deepEqual(create?.(minted({ ...typedValues, dueAt: "tomorrow" }), context()), { path: "dueAt", message: "Give the time as a date and a time" })
     // #728: a due before the case occurred, as the form's field says it.
     assert.deepEqual(create?.(minted({ ...typedValues, occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T08:00" }), context()), { path: "dueAt", message: DUE_BEFORE_OCCURRED })
@@ -424,7 +424,7 @@ describe("the patch of a case's own fields", () => {
     assert.ok(TicketPatch.safeParse(moved).success)
     // A link the store cannot name, left as it was, is not resolved: the patch never waits on a module the role reads none of.
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ priority: "low" }), context(NOTHING_RESOLVED)), { priority: "low" })
-    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ customerId: "company-somebody" }), context()), { path: "customerId", message: "Pick a customer the API holds" })
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ customerId: "company-somebody" }), context()), { path: "customerId", message: "Pick a customer" })
     // The route cleared under the stop the ticket names: the stop goes with its route, as the API would refuse it.
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ routeId: NO_ONE, pickupId: NO_ONE }), context()), { links: { routeId: null, pickupId: null } })
   })
@@ -460,7 +460,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(unassigned, { assigneeUserAccountId: null })
     assert.ok(TicketAssign.safeParse(unassigned).success)
     assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: "none" }), { assigneeUserAccountId: null }, "the picker's None is nobody")
-    assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: housing.id }), { path: "assigneeUserAccountId", message: "Pick an account the API holds" })
+    assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: housing.id }), { path: "assigneeUserAccountId", message: "Pick an account" })
   })
 
   test("start may say nothing; wait, hold, reject and reopen say why, or are refused here", () => {
@@ -487,7 +487,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(recollected, { resolution: "recollected", note: "On tomorrow's route", recollectionRouteId: routeId })
     assert.ok(TicketComplete.safeParse(recollected).success)
     assert.deepEqual(body("complete", { resolution: "recollected", note: "x" }), { path: "recollectionRouteId", message: "Pick the route the re-collection rides on" })
-    assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: "RC-1042" }), { path: "recollectionRouteId", message: "Pick a route the API holds" })
+    assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: "RC-1042" }), { path: "recollectionRouteId", message: "Pick a route" })
     assert.deepEqual(body("complete", { note: "x" }), { path: "resolution", message: "Pick what the ticket ended in" })
     assert.deepEqual(body("complete", { resolution: "fixed", note: "x" }), { path: "resolution", message: "Pick what the ticket ended in: recollected, serviced, answered, no-action, duplicate" })
     assert.deepEqual(body("complete", { resolution: "answered" }), { path: "note", message: "Say how the case was resolved" })
@@ -498,7 +498,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(withStop, { resolution: "recollected", note: "On the added stop", recollectionRouteId: routeId, recollectionPickupId: pickupId })
     assert.ok(TicketComplete.safeParse(withStop).success)
     assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: NO_ONE }), { resolution: "recollected", note: "x", recollectionRouteId: routeId })
-    assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: "Stop 4" }), { path: "recollectionPickupId", message: "Pick a stop the API holds" })
+    assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: "Stop 4" }), { path: "recollectionPickupId", message: "Pick a stop" })
     assert.deepEqual(body("complete", { resolution: "serviced", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: `pickup-${pickupId}` }), { resolution: "serviced", note: "x" }, "a stop rides with recollected alone, as its route does")
   })
 
@@ -514,7 +514,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(recollected, { resolution: "recollected", note: "Emptied again", recollectionRouteId: routeId, productId }, "beside the route the re-collection rides on")
     assert.deepEqual(complete({ resolution: "serviced", productId: NO_ONE }), { resolution: "serviced", note: "Emptied again" }, "None: the kind's charge stands in")
     assert.deepEqual(complete({ resolution: "answered", productId: bulky.id }), { resolution: "answered", note: "Emptied again" }, "a product rides with a resolution Finance charges for alone")
-    assert.deepEqual(complete({ resolution: "serviced", productId: "Bulky pickup" }), { path: "productId", message: "Pick a product the API holds" })
+    assert.deepEqual(complete({ resolution: "serviced", productId: "Bulky pickup" }), { path: "productId", message: "Pick a product" })
   })
 
   test("complete · recollected refuses a loaded stop of another route — picked before the route was changed — at the stop", () => {

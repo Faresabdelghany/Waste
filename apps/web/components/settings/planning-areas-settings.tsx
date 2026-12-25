@@ -6,6 +6,7 @@
 // Schemes, containers, and Service Areas keep referencing them; the record
 // shape written here is lib/data/planning-areas.ts's.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useMemo, useState } from "react"
 import { ListBullets, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
@@ -14,7 +15,6 @@ import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings
 import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
 import { useLinkedRecord } from "@/components/settings/use-linked-record"
-import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -252,7 +252,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                 <EmptyRow colSpan={8} message={emptyMessage} hint={emptyHint} narrowed={narrowed} />
               ) : (
                 pageRows.map(({ record, row }) => (
-                  <TableRow key={record.id}>
+                  <TableRow key={record.id} {...rowOpens(() => setEditingArea(record))}>
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{record.name}</p>
                       {view.showDescription && (
@@ -263,9 +263,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                       {row.code}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="rounded-full px-2 py-0.5 text-[11px] font-normal">
-                        {row.purpose}
-                      </Badge>
+                      {row.purpose}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                       {row.project}

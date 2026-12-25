@@ -136,7 +136,7 @@ function useRowWrite(module: ModuleLocation) {
       upsertRecord(module.workspaceId, module.moduleId, record),
       (saved) => {
         const changed = saved?.kind !== "unchanged"
-        if (!changed) toast.info("Nothing to change", { description: "The row is as the API holds it." })
+        if (!changed) toast.info("Nothing to change", { description: "The row is already saved like this." })
         done(savedRow(saved, record), changed)
       },
       () => setBusy(false),
@@ -318,7 +318,7 @@ function ProviderApplyIndex({ initial, onClose }: { initial?: IndexScope; onClos
       scopeKey={scope === undefined ? "" : scopeValue(scope)}
       scope={{
         ready: scope !== undefined && serverIdOf(scope) !== undefined,
-        waiting: scope === undefined ? undefined : "This provider or award is not one the API holds; pick another.",
+        waiting: scope === undefined ? undefined : "This provider or award is not in the list any more; pick another.",
         field: (
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="apply-index-scope">Prices of</Label>
@@ -356,7 +356,7 @@ function ProviderApplyIndex({ initial, onClose }: { initial?: IndexScope; onClos
       nameOf={(line) => priceOf(line.id)?.name ?? line.id}
       send={(typed, dryRun) => {
         const serverId = scope === undefined ? undefined : serverIdOf(scope)
-        if (client === null || scope === undefined || serverId === undefined) return Promise.reject(new Error("Pick a provider or an award the API holds"))
+        if (client === null || scope === undefined || serverId === undefined) return Promise.reject(new Error("Pick a provider or an award"))
         return indexProviderPrices(client, { ...(scope.kind === "provider" ? { serviceProviderId: serverId } : { serviceAreaAssignmentId: serverId }), label: typed.label, basisPoints: typed.basisPoints, base: typed.base, appliedFrom: typed.appliedFrom, dryRun })
       }}
       onApplied={() => {

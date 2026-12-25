@@ -155,7 +155,7 @@ describe("a container placed today", () => {
 
   test("is a stop the rule preview matches in each area that contains it, by its fraction's and its type's names, whatever its asset state (#207)", () => {
     const record = placed("BIN-91008", 8, atParkvej, "2026-01-01")
-    assert.equal(record.status, "No stock record", "no movement yet, as every seeded container")
+    assert.equal(record.status, "No stock movement", "no movement yet, as every seeded container")
     for (const area of [areaId, blockId]) {
       const preview = resolveStopMatches({ rule: { fractions: ["Residual"], containerTypes: ["Two-wheel bin · 240 L"], vehicleType: "Rear loader" }, areaId: area, projectIds: [webIdOf("project", copenhagen.id)], containers: [record] })
       assert.deepEqual([preview.scopeTotal, preview.matched.map((profile) => profile.name), preview.excluded], [1, ["BIN-91008"], []], area)
@@ -260,8 +260,8 @@ describe("a public placement (M12 of #293)", () => {
     const issue = containerAdapter.commands?.issue?.toBody
     const residualWebId = masterRecords[0].id
     assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: pointWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { sharedCollectionPointId: kongens.id, wasteFractionId: residual.id, validFrom: "2026-10-01" })
-    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point the API holds" })
-    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: residualWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point the API holds" }, "a fraction is no point")
+    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point" })
+    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: residualWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point" }, "a fraction is no point")
   })
 })
 

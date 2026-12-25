@@ -73,7 +73,7 @@ describe("the weighbridge in the office (O9 of #290)", () => {
     assert.equal(measured.facts.Refused, "Contamination: Plastic bags")
     assert.deepEqual([measured.facts["On board"], measured.facts.Difference, measured.facts.Tolerance], ["6,700 kg", "+7.5%", "Above tolerance"])
     assert.equal(measured.submittedValues?.tolerance, "Above tolerance")
-    assert.equal(measured.description, "Residual refused at ARC Amager off RC-1042 · 2026-09-29: contamination.")
+    assert.equal(measured.description, "Refused: contamination")
     const within = recordFrom(unloadAdapter, { ...unload, refusal: { reason: "overweight", note: null }, load: { onBoardKg: 7_300, deviationPercent: -1.4, withinTolerance: true } }, context)
     assert.deepEqual([within.facts.Refused, within.facts.Difference, within.facts.Tolerance], ["Overweight", "-1.4%", "Within tolerance"])
     const unmeasured = recordFrom(unloadAdapter, unload, context)
@@ -169,7 +169,7 @@ describe("the weights module", () => {
     assert.equal(record.facts.Occurred, "2026-09-29 15:05")
     assert.deepEqual(REVIEW_LABELS, { captured: "Needs review", approved: "Approved", rejected: "Rejected", corrected: "Corrected" })
     assert.equal(recordFrom(unloadAdapter, { ...unload, grossKg: null, tareKg: null, weighbridgeTicket: null }, context).name, "Residual at ARC Amager")
-    assert.equal(record.description, "Residual unloaded at ARC Amager off RC-1042 · 2026-09-29.", "CONTEXT.md: an Unload, never a tip")
+    assert.equal(record.description, "", "its row names the fraction, the station and the route already")
     assert.ok(!spellsStatus(weightsModule, record, "Approved"), "a review is a command, never a patch")
   })
 

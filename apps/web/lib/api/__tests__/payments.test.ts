@@ -112,7 +112,7 @@ describe("the payments module", () => {
     const fieldIds = PAYMENT_FORM.sections.flatMap((section) => section.fields.map((field) => field.id))
     assert.deepEqual(fieldIds.filter((id) => !(id in values)), [], "every field of the form is a key the adapter reads")
     const refuse = (changes: Record<string, string>) => paymentAdapter.toCreateBody!(createPaymentRecord({ ...values, ...changes }, 2), context())
-    assert.deepEqual(refuse({ invoiceId: creditNoteRecord.id }), { path: "invoiceId", message: "Pick an invoice the API holds: a credit note is paid by nobody" })
+    assert.deepEqual(refuse({ invoiceId: creditNoteRecord.id }), { path: "invoiceId", message: "Pick an invoice: a credit note is paid by nobody" })
     assert.deepEqual(refuse({ amount: "0" }), { path: "amount", message: "An amount in DKK, such as 18.50" })
     assert.deepEqual(refuse({ paidOn: "" }), { path: "paidOn", message: "Pick the day it was paid" })
     assert.deepEqual(paymentAdapter.toCreateBody!(createPaymentRecord({ ...values, invoiceId: "", customerId: osterbroRecord.id }, 3), context()), { projectId: copenhagen.id, amountMinor: 25000, currency: "DKK", paidOn: "2026-10-12", customerId: osterbro.id, reference: "Kontant" }, "without an invoice, in the project's currency")

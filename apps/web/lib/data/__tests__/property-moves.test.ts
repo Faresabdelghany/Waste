@@ -48,7 +48,7 @@ describe("moveBodyOf", () => {
     assert.deepEqual(moveBodyOf({ ...typed, outgoing: "" }, serverIdOf, true), { path: "outgoing", message: "Pick who moves out" })
     assert.deepEqual(moveBodyOf({ ...typed, incoming: "" }, serverIdOf, true), { path: "incoming", message: "Pick who moves in" })
     assert.deepEqual(moveBodyOf({ ...typed, incoming: "customer-ida" }, serverIdOf, true), { path: "incoming", message: "A customer does not move into the property they move out of" })
-    assert.deepEqual(moveBodyOf({ ...typed, incoming: "customer-new" }, serverIdOf, true), { path: "incoming", message: "This customer is not one the API holds yet" })
+    assert.deepEqual(moveBodyOf({ ...typed, incoming: "customer-new" }, serverIdOf, true), { path: "incoming", message: "This customer is not saved yet" })
   })
 })
 

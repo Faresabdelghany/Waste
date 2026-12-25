@@ -95,7 +95,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
     save(outcome, (saved) => {
       setOpen(null)
       if (saved?.kind === "updated") toast.success("Container updated", { description: `${edited.name} was updated.` })
-      else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: `${edited.name} is as the API holds it.` })
+      else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: `${edited.name} is already saved like this.` })
     })
   }
 

@@ -264,7 +264,7 @@ export const billableEventAdapter: ResourceAdapter<BillableEvent, BillableEventC
       context: `${customerName ?? agreementNumber ?? "No agreement"} · ${event.serviceDate}`,
       status: statusLabel(event.status),
       value: net ?? (event.status === "blocked" ? block : undefined) ?? "",
-      description: block === undefined ? `A ${EVENT_KIND_LABELS[event.kind].toLowerCase()} event of ${event.serviceDate}.` : `Blocked: ${block}. ${event.status === "blocked" ? "Reprice it once what blocks it is put right, or cancel it." : ""}`.trim(),
+      description: block === undefined ? "" : `Blocked: ${block}. ${event.status === "blocked" ? "Reprice it once what blocks it is put right, or cancel it." : ""}`.trim(),
       facts: {
         Kind: EVENT_KIND_LABELS[event.kind],
         "Service date": event.serviceDate,
@@ -325,13 +325,13 @@ export const billableEventAdapter: ResourceAdapter<BillableEvent, BillableEventC
     const agreementWebId = typed(record, "agreementId")
     const agreementId = agreementWebId === undefined ? undefined : context.resolve.serverIdOf(agreementWebId)
     const agreement = agreementId === undefined ? undefined : context.resolve.byServerId(agreementId)
-    if (agreementId === undefined || agreement === undefined || !isAgreementRecord(agreement)) return refusal("agreementId", "Pick an agreement the API holds")
+    if (agreementId === undefined || agreement === undefined || !isAgreementRecord(agreement)) return refusal("agreementId", "Pick an agreement")
     const projectWebId = typed(agreement, "projectId") ?? agreement.projectIds?.[0]
     const projectId = projectWebId === undefined ? undefined : context.resolve.serverIdOf(projectWebId)
-    if (projectId === undefined) return refusal("agreementId", "The agreement's project is not one the API holds")
+    if (projectId === undefined) return refusal("agreementId", "The agreement's project is not in the list any more")
     const productWebId = typed(record, "productId")
     const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+    if (productId === undefined) return refusal("productId", "Pick a product")
     const quantityText = typed(record, "quantity")
     const quantity = quantityText === undefined ? 1 : countOf(quantityText)
     if (Number.isNaN(quantity)) return refusal("quantity", QUANTITY_REFUSAL)
@@ -363,7 +363,7 @@ export const billableEventAdapter: ResourceAdapter<BillableEvent, BillableEventC
         const productWebId = said(input, "productId")
         if (productWebId === undefined) return {}
         const productId = referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-        return productId === undefined ? refusal("productId", "Pick a product the API holds") : { productId }
+        return productId === undefined ? refusal("productId", "Pick a product") : { productId }
       },
       run: (client, serverId, body) => command<BillableEvent>(client, `/billable-events/${serverId}/reprice`, body),
       refused: (record) => `${record.name} was not repriced`,
@@ -475,7 +475,7 @@ export const billingRunAdapter: ResourceAdapter<BillingRun, BillingRunCreate> = 
       context: `${project.name} · ${run.eventCount} event${run.eventCount === 1 ? "" : "s"}`,
       status: statusLabel(run.status),
       value: `${run.invoiceCount} invoice${run.invoiceCount === 1 ? "" : "s"}`,
-      description: `The ready events of ${project.name} with service dates ${period}, bundled per payer.`,
+      description: "",
       facts: {
         Project: project.name,
         Period: period,
@@ -582,7 +582,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
       context: `${customer.name} · ${isInvoice ? (period ?? document.issuedOn) : `credits ${credits?.name ?? "an invoice"}`}`,
       status: isInvoice ? standing.status : "Credit note",
       value: money(document.grossMinor),
-      description: isInvoice ? `Issued to ${customer.name} on ${document.issuedOn}, due ${document.dueOn}.` : `Credits ${credits?.name ?? "an invoice"} of ${customer.name}.`,
+      description: isInvoice ? `Due ${document.dueOn}` : "",
       facts: {
         Kind: isInvoice ? INVOICE_RECORD_KIND : CREDIT_NOTE_RECORD_KIND,
         Customer: customer.name,
@@ -622,7 +622,7 @@ export const invoiceAdapter: ResourceAdapter<InvoiceResource, CreditNoteWrite> =
     const invoiceId = invoiceWebId === undefined ? undefined : context.resolve.serverIdOf(invoiceWebId)
     const invoice = invoiceId === undefined ? undefined : context.resolve.byServerId(invoiceId)
     if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") {
-      return refusal("creditsInvoiceId", "Pick an invoice the API holds: a credit note is not credited")
+      return refusal("creditsInvoiceId", "Pick an invoice: a credit note is not credited")
     }
     const reason = CREDIT_REASONS.find((candidate) => candidate === typed(record, "reason"))
     if (reason === undefined) return refusal("reason", "Pick a reason")

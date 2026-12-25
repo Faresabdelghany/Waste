@@ -411,7 +411,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // The status is all the body takes (#251), and no effective date is offered; a reason, not required, rides in the change-reason header for the API's audit log (#291), and the browser promises no audit row of its own.
   await expect(governed.getByLabel("Decision or action reason")).toHaveCount(0)
   await expect(governed.getByLabel("Effective date")).toHaveCount(0)
-  await expect(governed).toContainText("The status changes now, as the API holds it, and its audit log keeps who changed it and the reason given.")
+  await expect(governed).toContainText("The status changes now, and its history keeps who changed it and the reason given.")
   await expect(governed).not.toContainText("audit history")
   const reason = "E2E: signed by the board – Østerbro"
   await governed.getByLabel("Reason (optional)").fill(reason)

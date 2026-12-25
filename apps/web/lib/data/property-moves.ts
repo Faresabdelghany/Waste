@@ -40,11 +40,11 @@ export function moveBodyOf(typed: MoveTyped, serverIdOf: (webId: string) => stri
   if (typed.incoming === "") return { path: "incoming", message: "Pick who moves in" }
   if (typed.incoming === typed.outgoing) return { path: "incoming", message: ANOTHER_CUSTOMER_MOVES_IN }
   const outgoingCustomerId = serverIdOf(typed.outgoing)
-  if (outgoingCustomerId === undefined) return { path: "outgoing", message: "This customer is not one the API holds yet" }
+  if (outgoingCustomerId === undefined) return { path: "outgoing", message: "This customer is not saved yet" }
   const incomingCustomerId = serverIdOf(typed.incoming)
-  if (incomingCustomerId === undefined) return { path: "incoming", message: "This customer is not one the API holds yet" }
+  if (incomingCustomerId === undefined) return { path: "incoming", message: "This customer is not saved yet" }
   const payer = typed.payer === "" || typed.payer === typed.incoming ? undefined : serverIdOf(typed.payer)
-  if (typed.payer !== "" && typed.payer !== typed.incoming && payer === undefined) return { path: "payer", message: "This customer is not one the API holds yet" }
+  if (typed.payer !== "" && typed.payer !== typed.incoming && payer === undefined) return { path: "payer", message: "This customer is not saved yet" }
   const agreementNumber = typed.agreementNumber.trim()
   return {
     on: typed.on,

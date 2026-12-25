@@ -162,14 +162,14 @@ describe("an allocation", () => {
 
   test("a create is refused here, naming the field", () => {
     const base = { projectId: projectRecord.id, vehicleId: "vehicle-wh31", plannedStart: "2026-11-02T05:30", plannedEnd: "2026-11-02T13:00" }
-    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, vehicleId: "" }), context()), { path: "vehicleId", message: "Pick a vehicle the API holds" })
-    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, driverId: "driver-freja" }), context()), { path: "driverId", message: "Pick a driver the API holds" })
+    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, vehicleId: "" }), context()), { path: "vehicleId", message: "Pick a vehicle" })
+    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, driverId: "driver-freja" }), context()), { path: "driverId", message: "Pick a driver" })
     assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, plannedEnd: "2026-11-02T05:30" }), context()), { path: "plannedEnd", message: "The planned end comes after the planned start" })
     assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, plannedStart: "" }), context()), { path: "plannedStart", message: "Give the planned start" })
     assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, requiredCapacity: "12.5" }), context()), { path: "requiredCapacity", message: "Required capacity is whole kilograms, 1 or more" })
     assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, allocationStatus: "released" }), context()), { path: "allocationStatus", message: "An allocation is released by its release command" })
-    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, vehicleId: "driver-mads" }), context()), { path: "vehicleId", message: "Pick a vehicle the API holds" })
-    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, depotId: residualRecord.id }), context()), { path: "depotId", message: "Pick a depot the API holds" })
+    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, vehicleId: "driver-mads" }), context()), { path: "vehicleId", message: "Pick a vehicle" })
+    assert.deepEqual(allocationAdapter.toCreateBody?.(allocateRecord({ ...base, depotId: residualRecord.id }), context()), { path: "depotId", message: "Pick a depot" })
   })
 
   test("an edit is the change command: what moved, and the reason, which is the event's", () => {

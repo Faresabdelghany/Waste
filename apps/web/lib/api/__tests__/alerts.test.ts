@@ -173,7 +173,7 @@ describe("the office's raise", () => {
     const create = alertAdapter.toCreateBody
     assert.deepEqual(create?.(minted({ ...typedValues, vehicleId: "" }), context()), { path: "routeId", message: NAMES_A_SUBJECT })
     assert.deepEqual(create?.(minted({ ...typedValues, vehicleId: "none", driverId: "none" }), context()), { path: "routeId", message: NAMES_A_SUBJECT }, "a picker's None names nothing")
-    assert.deepEqual(create?.(minted({ ...typedValues, vehicleId: "vehicle-wh-24" }), context()), { path: "vehicleId", message: "Pick a vehicle the API holds" })
+    assert.deepEqual(create?.(minted({ ...typedValues, vehicleId: "vehicle-wh-24" }), context()), { path: "vehicleId", message: "Pick a vehicle" })
     assert.deepEqual(create?.(minted({ ...typedValues, severity: "" }), context()), { path: "severity", message: "Pick the alert's severity" })
     assert.deepEqual(create?.(minted({ ...typedValues, kind: "telemetry" }), context()), { path: "kind", message: "Pick a kind the API knows: route-exception, resource, service-risk, asset, weight, other" })
   })
@@ -191,7 +191,7 @@ describe("the alert's commands", () => {
     assert.deepEqual(body(LINK_ALERT_TICKET, { ticketId: t1001.id }), { ticketId })
     assert.ok(AlertLinkTicket.safeParse(body(LINK_ALERT_TICKET, { ticketId: t1001.id })).success)
     assert.deepEqual(body(LINK_ALERT_TICKET, {}), { path: "ticketId", message: "Pick the ticket the alert belongs to" })
-    assert.deepEqual(body(LINK_ALERT_TICKET, { ticketId: "ticket-8831" }), { path: "ticketId", message: "Pick a ticket the API holds" })
+    assert.deepEqual(body(LINK_ALERT_TICKET, { ticketId: "ticket-8831" }), { path: "ticketId", message: "Pick a ticket" })
   })
 
   test("post to their paths, and the alert the API answers replaces the row", async () => {

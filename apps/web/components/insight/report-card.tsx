@@ -11,7 +11,7 @@ import type { ReactNode } from "react"
 import { problemSentence, type Problem } from "@/lib/api/problem"
 import { cn } from "@/lib/utils"
 
-export function ReportCard({ title, subtitle, actions, children, loading = false, className, testId }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode; loading?: boolean; className?: string; testId?: string }) {
+export function ReportCard({ title, subtitle, actions, children, loading = false, className, bodyClassName, testId }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode; loading?: boolean; className?: string; /** What the body keeps of its height before its first answer. */ bodyClassName?: string; testId?: string }) {
   return (
     <section className={cn("min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card/55", className)} data-testid={testId} aria-busy={loading}>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 px-4 py-3">
@@ -21,7 +21,7 @@ export function ReportCard({ title, subtitle, actions, children, loading = false
         </div>
         {actions !== undefined && <div className="flex items-center gap-2">{actions}</div>}
       </div>
-      <div className={cn("transition-opacity", loading && "opacity-60")}>{children}</div>
+      <div className={cn("transition-opacity", loading && "opacity-60", bodyClassName)}>{children}</div>
     </section>
   )
 }

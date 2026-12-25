@@ -168,9 +168,9 @@ describe("the service areas module", () => {
     assert.ok(ServiceAreaCreate.safeParse(body).success)
     const refusalOf = (values: Record<string, string>) => serviceAreaAdapter.toCreateBody!(made("service-areas-service-area-1", "Service area", { ...AREA_FORM, ...values }), context(loadedState))
     assert.deepEqual(refusalOf({ zoneIds: "" }), { path: "zoneIds", message: NO_PLANNING_AREA })
-    assert.deepEqual(refusalOf({ zoneIds: "area-unknown" }), { path: "zoneIds", message: "Pick planning areas the API holds" })
-    assert.deepEqual(refusalOf({ wasteFractionIds: "fraction-glass" }), { path: "wasteFractionIds", message: "Pick waste fractions the API holds" })
-    assert.deepEqual(refusalOf({ serviceProviderId: "service-provider-nobody" }), { path: "serviceProviderId", message: "Pick a service provider the API holds" })
+    assert.deepEqual(refusalOf({ zoneIds: "area-unknown" }), { path: "zoneIds", message: "Pick planning areas" })
+    assert.deepEqual(refusalOf({ wasteFractionIds: "fraction-glass" }), { path: "wasteFractionIds", message: "Pick waste fractions" })
+    assert.deepEqual(refusalOf({ serviceProviderId: "service-provider-nobody" }), { path: "serviceProviderId", message: "Pick a service provider" })
     const unassigned = serviceAreaAdapter.toCreateBody!(made("service-areas-service-area-1", "Service area", { ...AREA_FORM, serviceProviderId: "" }), context(loadedState)) as Record<string, unknown>
     assert.equal(unassigned.assignment, undefined, "an area may be registered first and assigned later")
   })

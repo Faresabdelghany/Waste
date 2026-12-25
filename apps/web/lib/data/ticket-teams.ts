@@ -98,7 +98,7 @@ export function defaultsWithTeam(defaults: TicketTeamDefaults, scope: TicketScop
   return { defaults: others.length === defaults.defaults.length ? [...others, named] : defaults.defaults.map((entry) => (scopeKey(entry) === scopeKey(scope) ? named : entry)) }
 }
 
-export const PICK_A_HELD_TEAM = "Pick a team the API holds"
+export const PICK_A_HELD_TEAM = "Pick a team"
 
 /** The team a picker's value names, by server id and null for none; or the refusal where the API does not hold it. */
 export function pickedTeamOf(teamId: string, serverIdOf: (webId: string) => string | undefined): { teamId: string | null } | { message: string } {

@@ -83,9 +83,9 @@ export function toInspectionRecord(inspection: FieldInspection, context: Mapping
 
 /** `POST /field-inspections` from a record the dialog made: one subject, by the server's id. */
 export function toInspectionCreateBody(record: Parameters<typeof typed>[0] & { id: string }, context: MappingContext): FieldInspectionCreate | LocalRefusal {
-  const containerId = typedReference(record as never, "containerId", CONTAINER_PREFIX, context, "Pick a container the API holds")
+  const containerId = typedReference(record as never, "containerId", CONTAINER_PREFIX, context, "Pick a container")
   if (isLocalRefusal(containerId)) return containerId
-  const propertyId = typedReference(record as never, "propertyId", PROPERTY_PREFIX, context, "Pick a property the API holds", { owns: isPropertyRecord })
+  const propertyId = typedReference(record as never, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
   if ((containerId === undefined) === (propertyId === undefined)) return refusal("containerId", "Pick a container or a property, one of the two")
   const outcome = typed(record, "outcome")

@@ -113,7 +113,7 @@ export function SidebarSearch({ pages, modules }: { pages: readonly SearchPage[]
           if (!next) setQuery("")
         }}
       >
-        <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
+        <DialogContent floats className="overflow-hidden p-0" showCloseButton={false}>
           <DialogHeader className="sr-only">
             <DialogTitle>Search</DialogTitle>
             <DialogDescription>Search the pages and the records you can open.</DialogDescription>
