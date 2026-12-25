@@ -93,7 +93,7 @@ export const rightSizingAdapter: ResourceAdapter<RightSizingProposal> = {
         if (on === undefined) return refusal("on", "Pick the first day of the new product")
         const productWebId = said(input, "productId")
         const productId = productWebId === undefined ? undefined : context.resolve.serverIdOf(productWebId)
-        if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+        if (productId === undefined) return refusal("productId", "Pick a product")
         return { on, productId }
       },
       run: (client, serverId, body) => command<RightSizingProposal>(client, `/right-sizing-proposals/${serverId}/approve`, body),

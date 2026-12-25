@@ -163,10 +163,10 @@ export function toScaleTicketCreateBody(record: BusinessRecord, context: Mapping
   const optional = (key: string) => typed(record, key) ?? null
   const body = { projectId, unloadingStationId, vehiclePlate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), grossKg, note: optional("note") }
   if (party === "cash") return { ...body, party, visitorName: optional("visitorName") }
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   if (isLocalRefusal(customerId)) return customerId
   if (customerId === undefined) return refusal("customerId", "Pick the account customer")
-  const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement the API holds", { owns: isAgreementRecord })
+  const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement", { owns: isAgreementRecord })
   if (isLocalRefusal(agreementId)) return agreementId
   if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the ticket is charged under")
   return { ...body, party, customerId, agreementId }
@@ -190,14 +190,14 @@ export function toCompleteBody(input: CommandInput, context: MappingContext): Sc
     const net = said(input, `net${n}`)
     if (fractionWebId === undefined && net === undefined) continue
     const wasteFractionId = fractionWebId === undefined ? undefined : referencedServerId(fractionWebId, FRACTION_PREFIX, context)
-    if (wasteFractionId === undefined) return refusal(`fraction${n}`, "Pick a waste fraction the API holds")
+    if (wasteFractionId === undefined) return refusal(`fraction${n}`, "Pick a waste fraction")
     const netKg = weightIn(net)
     if (netKg === undefined || Number.isNaN(netKg)) return refusal(`net${n}`, KILOGRAMS)
     const origin = said(input, `origin${n}`)
     if (origin !== undefined && !new RegExp(FOUR_DIGITS_PATTERN).test(origin)) return refusal(`origin${n}`, MUNICIPALITY_CODE_SHAPE)
     const productWebId = said(input, `product${n}`)
     const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productWebId !== undefined && productId === undefined) return refusal(`product${n}`, "Pick a product the API holds")
+    if (productWebId !== undefined && productId === undefined) return refusal(`product${n}`, "Pick a product")
     const volume = said(input, `volume${n}`)
     const volumeLitres = volume === undefined ? undefined : Math.round(Number(volume) * LITRES_PER_M3)
     if (volumeLitres !== undefined && !(Number.isFinite(volumeLitres) && volumeLitres >= 1)) return refusal(`volume${n}`, "A volume is cubic metres above 0: 1.5")
@@ -304,7 +304,7 @@ export function toVehicleTareCreateBody(record: BusinessRecord, context: Mapping
   if (tareKg === undefined || Number.isNaN(tareKg)) return refusal("tareKg", KILOGRAMS)
   const weighedOn = typed(record, "weighedOn")
   if (weighedOn === undefined) return refusal("weighedOn", "Pick the day it was weighed empty")
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer the API holds", { owns: customerAdapter.owns })
+  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   if (isLocalRefusal(customerId)) return customerId
   const optional = (key: string) => typed(record, key) ?? null
   return { projectId, plate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), tareKg, weighedOn, customerId: customerId ?? null, label: optional("label") }

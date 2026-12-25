@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { sideDock } from "@/components/ui/panel-dock"
 import {
   Sheet,
   SheetContent,
@@ -183,6 +184,8 @@ function DetailSection({ title, children }: { title: string; children: React.Rea
   )
 }
 
+const CONTAINER_PANEL_DOCK = sideDock("64rem")
+
 export function ContainerDetailsSheet({
   record,
   onClose,
@@ -201,7 +204,7 @@ export function ContainerDetailsSheet({
 
   return (
     <Sheet open={Boolean(record)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 p-0 sm:max-w-5xl">
+      <SheetContent dock={CONTAINER_PANEL_DOCK} className="w-full gap-0 p-0 sm:max-w-5xl">
         {record && profile ? (
           <>
             <SheetHeader className="border-b border-border px-5 py-4 pr-12 text-left">

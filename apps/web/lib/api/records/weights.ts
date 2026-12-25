@@ -128,7 +128,7 @@ export const unloadAdapter: ResourceAdapter<UnloadResource> = {
       context: `${route} · ${station}`,
       status: REVIEW_LABELS[unload.weightReview.status],
       value: kilograms(unload.netKg),
-      description: refusal === null ? `${fraction} unloaded at ${station} off ${route}.` : `${fraction} refused at ${station} off ${route}: ${REFUSAL_LABELS[refusal.reason].toLowerCase()}.`,
+      description: refusal === null ? "" : `Refused: ${REFUSAL_LABELS[refusal.reason].toLowerCase()}`,
       facts: {
         Route: route,
         Station: station,
@@ -160,13 +160,13 @@ export const unloadAdapter: ResourceAdapter<UnloadResource> = {
     const routeWebId = typed(record, "routeId")
     const routeId = routeWebId === undefined ? undefined : context.resolve.serverIdOf(routeWebId)
     const route = routeId === undefined ? undefined : context.resolve.byServerId(routeId)
-    if (routeId === undefined || route === undefined) return refusal("routeId", "Pick a route the API holds")
+    if (routeId === undefined || route === undefined) return refusal("routeId", "Pick a route")
     const stationWebId = typed(record, "unloadingStationId")
     const unloadingStationId = stationWebId === undefined ? undefined : context.resolve.serverIdOf(stationWebId)
-    if (unloadingStationId === undefined) return refusal("unloadingStationId", "Pick an unloading station the API holds")
+    if (unloadingStationId === undefined) return refusal("unloadingStationId", "Pick an unloading station")
     const fractionWebId = typed(record, "wasteFractionId")
     const wasteFractionId = fractionWebId === undefined ? undefined : referencedServerId(fractionWebId, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, context)
-    if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+    if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
     const values: CommandInput = record.submittedValues ?? {}
     const netKg = weightOf(values, "netKg")
     if (netKg === undefined || Number.isNaN(netKg)) return refusal("netKg", KILOGRAMS)

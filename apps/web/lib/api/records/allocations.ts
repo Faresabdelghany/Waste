@@ -63,15 +63,15 @@ function projectOf(record: BusinessRecord, context: MappingContext): { webId: st
 const isFraction = (record: BusinessRecord) => masterDataKindOf(record) === "waste-fraction"
 /** The fleet's and the depot's id chips a dialog may name — the prefix, the refusal a miss is told in, the kind a loaded row is held to — shared with the routes' assign (routes.ts, #179). */
 export const FLEET_AND_DEPOT_PICKS = {
-  vehicleId: ["vehicle", "Pick a vehicle the API holds", { owns: vehicleAdapter.owns }],
-  driverId: ["driver", "Pick a driver the API holds", { owns: driverAdapter.owns }],
-  trailerId: ["vehicle", "Pick a trailer the API holds", { owns: vehicleAdapter.owns }],
-  depotId: ["depot", "Pick a depot the API holds", { owns: depotAdapter.owns }],
+  vehicleId: ["vehicle", "Pick a vehicle", { owns: vehicleAdapter.owns }],
+  driverId: ["driver", "Pick a driver", { owns: driverAdapter.owns }],
+  trailerId: ["vehicle", "Pick a trailer", { owns: vehicleAdapter.owns }],
+  depotId: ["depot", "Pick a depot", { owns: depotAdapter.owns }],
 } as const satisfies Record<string, readonly [string, string, ReferenceRule]>
 
 const PICK = {
   ...FLEET_AND_DEPOT_PICKS,
-  plannedFraction: ["fraction", "Pick a waste fraction the API holds", { owns: isFraction }],
+  plannedFraction: ["fraction", "Pick a waste fraction", { owns: isFraction }],
 } as const satisfies Record<string, readonly [string, string, ReferenceRule]>
 type ReferenceField = keyof typeof PICK
 
@@ -154,7 +154,7 @@ export const allocationAdapter: ResourceAdapter<VehicleAllocation> = {
       context: `${driver ?? "No driver"} · ${start.slice(11)}–${end.slice(11)}`,
       status: statusLabel(allocation.status),
       value: capacity,
-      description: "A time-bounded reservation of a vehicle, and where it applies a driver, for expected work.",
+      description: "",
       facts,
       projectIds: [projectWebId],
       recordKind: "Vehicle allocation",

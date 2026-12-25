@@ -264,8 +264,8 @@ describe("an agreement", () => {
   test("is refused here, naming the field, without a project, a customer or a payer the store holds, a number, a start, a cadence or a currency", () => {
     const made = (values: Record<string, string>) => agreementAdapter.toCreateBody?.(madeAgreement({ ...AGREEMENT_FORM, ...values }), context())
     assert.deepEqual(made({ projectId: "project-nowhere" }), { path: "projectId", message: "Pick a project" })
-    assert.deepEqual(made({ customerId: "company-nowhere" }), { path: "customerId", message: "Pick a customer the API holds" })
-    assert.deepEqual(made({ payerId: "" }), { path: "payerId", message: "Pick a payer the API holds" })
+    assert.deepEqual(made({ customerId: "company-nowhere" }), { path: "customerId", message: "Pick a customer" })
+    assert.deepEqual(made({ payerId: "" }), { path: "payerId", message: "Pick a payer" })
     assert.deepEqual(made({ agreementNumber: " " }), { path: "agreementNumber", message: "An agreement needs a number" })
     assert.deepEqual(made({ effectiveFrom: "" }), { path: "effectiveFrom", message: "An agreement needs the first day it is in force" })
     assert.deepEqual(made({ billingCadence: "" }), { path: "billingCadence", message: "Pick a billing cadence" })
@@ -294,7 +294,7 @@ describe("an agreement", () => {
     assert.ok(AgreementCreate.safeParse(priced).success)
     const byDefault = agreementAdapter.toCreateBody?.(madeAgreement({ ...AGREEMENT_FORM, priceListId: PROJECT_DEFAULT_LIST }), context()) as Record<string, unknown>
     assert.equal("priceListId" in byDefault, false, "absent is the project's default list")
-    assert.deepEqual(agreementAdapter.toCreateBody?.(madeAgreement({ ...AGREEMENT_FORM, priceListId: "price-list-copenhagen-2026" }), context()), { path: "priceListId", message: "Pick a price list the API holds" })
+    assert.deepEqual(agreementAdapter.toCreateBody?.(madeAgreement({ ...AGREEMENT_FORM, priceListId: "price-list-copenhagen-2026" }), context()), { path: "priceListId", message: "Pick a price list" })
 
     const running = recordFrom(agreementAdapter, agr2408, context(resolverOver(withPriceLists)))
     const moved: BusinessRecord = { ...running, submittedValues: { ...running.submittedValues, priceListId: PRICE_LIST_WEB_ID } }
@@ -303,7 +303,7 @@ describe("an agreement", () => {
     assert.ok(AgreementPatch.safeParse(onto).success)
     assert.deepEqual(agreementAdapter.toPatchBody?.(moved, running, context(resolverOver(withPriceLists))), { priceListId: null }, "back to the project's default list")
     const lost: BusinessRecord = { ...running, submittedValues: { ...running.submittedValues, priceListId: "price-list-nowhere" } }
-    assert.deepEqual(agreementAdapter.toPatchBody?.(running, lost, context()), { path: "priceListId", message: "Pick a price list the API holds" })
+    assert.deepEqual(agreementAdapter.toPatchBody?.(running, lost, context()), { path: "priceListId", message: "Pick a price list" })
   })
 
   test("a product named on the agreement form is refused: a subscription is its own row, added once the agreement is saved", () => {
@@ -336,7 +336,7 @@ describe("an agreement", () => {
     const moved: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, projectId: "project-harbor" } }
     assert.deepEqual(agreementAdapter.toPatchBody?.(record, moved, context()), { path: "projectId", message: "An agreement stays in its project" })
     const lost: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, customerId: "company-nowhere" } }
-    assert.deepEqual(agreementAdapter.toPatchBody?.(record, lost, context()), { path: "customerId", message: "Pick a customer the API holds" })
+    assert.deepEqual(agreementAdapter.toPatchBody?.(record, lost, context()), { path: "customerId", message: "Pick a customer" })
     const subscribed: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, productId: "product-res-240" } }
     assert.deepEqual(agreementAdapter.toPatchBody?.(record, subscribed, context()), { path: "productId", message: INITIAL_SUBSCRIPTION_REFUSAL }, "the same rule on the edit as on the create")
   })
@@ -460,18 +460,18 @@ describe("a subscription", () => {
 
   test("is refused here, naming the field, for an agreement or a product the API does not hold, a place that is not one, a quantity that is no count, or no start", () => {
     const made = (values: Partial<typeof SUBSCRIPTION_FORM>) => subscriptionAdapter.toCreateBody?.(madeSubscription({ ...SUBSCRIPTION_FORM, ...values }), context(resolveLoaded))
-    assert.deepEqual(made({ agreementId: "agreement-nowhere" }), { path: "agreementId", message: "Pick an agreement the API holds" })
+    assert.deepEqual(made({ agreementId: "agreement-nowhere" }), { path: "agreementId", message: "Pick an agreement" })
     assert.deepEqual(
       made({ agreementId: "agreements-agreement-1700000000000" }),
       { path: "agreementId", message: "The agreement is not on the API yet: wait for it to be saved, then try again" },
       "an agreement the workspace minted whose create has not answered is told to wait, not that the API lacks it",
     )
-    assert.deepEqual(made({ productId: "product-res-240" }), { path: "productId", message: "Pick a product the API holds" })
-    assert.deepEqual(made({ productId: "" }), { path: "productId", message: "Pick a product the API holds" })
+    assert.deepEqual(made({ productId: "product-res-240" }), { path: "productId", message: "Pick a product" })
+    assert.deepEqual(made({ productId: "" }), { path: "productId", message: "Pick a product" })
     assert.deepEqual(made({ propertyId: "", sharedPointId: "" }), { path: "propertyId", message: ONE_PLACE })
     assert.deepEqual(made({ sharedPointId: `shared-point-${POINT}` }), { path: "propertyId", message: ONE_PLACE }, "both places named is not one place")
-    assert.deepEqual(made({ propertyId: "property-parkvej-18" }), { path: "propertyId", message: "Pick a property the API holds" })
-    assert.deepEqual(made({ propertyId: "", sharedPointId: "shared-point-kongens-nytorv" }), { path: "sharedPointId", message: "Pick a shared collection point the API holds" })
+    assert.deepEqual(made({ propertyId: "property-parkvej-18" }), { path: "propertyId", message: "Pick a property" })
+    assert.deepEqual(made({ propertyId: "", sharedPointId: "shared-point-kongens-nytorv" }), { path: "sharedPointId", message: "Pick a shared collection point" })
     assert.deepEqual(made({ quantity: "0" }), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
     assert.deepEqual(made({ quantity: "1.5" }), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
     assert.deepEqual(made({ validFrom: "" }), { path: "validFrom", message: "A subscription needs the first day it is in force" })

@@ -147,7 +147,7 @@ export function toAlertCreateBody(record: BusinessRecord, context: MappingContex
     // Blank, or the picker's None: the alert is not about this one.
     if (webId === undefined || webId === NO_ONE) continue
     const serverId = referencedServerId(webId, prefix, context, { owns })
-    if (serverId === undefined) return refusal(key, `Pick a ${fact.toLowerCase()} the API holds`)
+    if (serverId === undefined) return refusal(key, `Pick a ${fact.toLowerCase()}`)
     subjects[key] = serverId
   }
   if (Object.keys(subjects).length === 0) return refusal("routeId", NAMES_A_SUBJECT)
@@ -172,7 +172,7 @@ export const ALERT_COMMANDS = {
     const webId = said(input, "ticketId")
     if (webId === undefined) return refusal("ticketId", "Pick the ticket the alert belongs to")
     const ticketId = ticketServerIdOf(webId, context)
-    return ticketId === undefined ? refusal("ticketId", "Pick a ticket the API holds") : { ticketId }
+    return ticketId === undefined ? refusal("ticketId", "Pick a ticket") : { ticketId }
   }),
 } satisfies Record<string, RecordCommand<Alert>>
 

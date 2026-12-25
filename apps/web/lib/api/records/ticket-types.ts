@@ -37,10 +37,10 @@ const refusal = (path: string, message: string): LocalRefusal => ({ path, messag
 
 /** The references an action names, each a prefix of the web's and how a loaded row of it is told — asked when a write maps, since the teams' module imports this one. */
 const ACTION_REFERENCES = [
-  { key: "teamId", prefix: TICKET_TEAM_PREFIX, owns: (record: BusinessRecord) => isTicketTeamRecord(record), refused: "Pick a team the API holds" },
-  { key: "userAccountId", prefix: "user", owns: (record: BusinessRecord) => userAdapter.owns(record), refused: "Pick a person the API holds" },
-  { key: "followUpTypeId", prefix: TICKET_TYPE_PREFIX, owns: (record: BusinessRecord) => isTicketTypeRecord(record), refused: "Pick a ticket type the API holds" },
-  { key: "vehicleId", prefix: "vehicle", owns: (record: BusinessRecord) => vehicleAdapter.owns(record), refused: "Pick a vehicle the API holds" },
+  { key: "teamId", prefix: TICKET_TEAM_PREFIX, owns: (record: BusinessRecord) => isTicketTeamRecord(record), refused: "Pick a team" },
+  { key: "userAccountId", prefix: "user", owns: (record: BusinessRecord) => userAdapter.owns(record), refused: "Pick a person" },
+  { key: "followUpTypeId", prefix: TICKET_TYPE_PREFIX, owns: (record: BusinessRecord) => isTicketTypeRecord(record), refused: "Pick a ticket type" },
+  { key: "vehicleId", prefix: "vehicle", owns: (record: BusinessRecord) => vehicleAdapter.owns(record), refused: "Pick a vehicle" },
 ] as const
 
 const actionByWebIds = (action: TicketTypeAction, context: MappingContext): TicketTypeAction =>
@@ -68,7 +68,7 @@ export function toTicketTypeRecord(type: TicketType, context: MappingContext): R
     name: type.name,
     context: type.isDefault ? `${ticketKindLabel(type.kind)} · default` : ticketKindLabel(type.kind),
     status: statusLabel(type.status),
-    description: type.description ?? "A type of case the company keeps.",
+    description: type.description ?? "",
     facts: {
       Kind: ticketKindLabel(type.kind),
       Fields: type.fields.length === 0 ? "None" : type.fields.map((field) => field.label).join(", "),
@@ -106,7 +106,7 @@ function permissionServerIds(record: BusinessRecord, context: MappingContext): T
     const roleIds: string[] = []
     for (const webId of entry.roleIds) {
       const serverId = referencedServerId(webId, "role", context, { owns: roleAdapter.owns })
-      if (serverId === undefined) return refusal("permissions", "Pick roles the API holds")
+      if (serverId === undefined) return refusal("permissions", "Pick roles")
       roleIds.push(serverId)
     }
     if (roleIds.length > 0) permissions.push({ command: entry.command, roleIds })

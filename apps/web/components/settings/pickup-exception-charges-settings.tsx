@@ -11,6 +11,7 @@
 // The form and the bodies it becomes are lib/data/pickup-exception-rules.ts'.
 // Offered on the Pilot alone.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import type { FormEvent } from "react"
 import { PencilSimple, Plus, Trash } from "@phosphor-icons/react/dist/ssr"
 
@@ -140,7 +141,7 @@ export function PickupExceptionChargesSettings() {
                 <EmptyRow colSpan={5} message={emptyMessage} hint={access.create && shown !== null ? "Add a rule for each exception your tariff charges." : ""} />
               ) : (
                 rules.map((rule) => (
-                  <TableRow key={rule.id} aria-label={ruleMatchSentence(rule, codeName)}>
+                  <TableRow key={rule.id} aria-label={ruleMatchSentence(rule, codeName)} {...rowOpens(access.edit ? () => open(rule) : undefined)}>
                     <TableCell className="font-medium">{ruleMatchSentence(rule, codeName)}</TableCell>
                     <TableCell className="text-muted-foreground">{allowanceSentence(rule)}</TableCell>
                     <TableCell>{ladderSentence(rule.ladder, productName)}</TableCell>

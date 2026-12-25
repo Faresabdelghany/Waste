@@ -236,7 +236,7 @@ function linkOf(record: BusinessRecord, key: string, prefix: string, fact: strin
   const webId = typed(record, key)
   if (webId === undefined || webId === NO_ONE) return undefined
   const noun = fact.toLowerCase()
-  return referencedServerId(webId, prefix, context, { owns }) ?? refusal(key, `Pick ${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun} the API holds`)
+  return referencedServerId(webId, prefix, context, { owns }) ?? refusal(key, `Pick ${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`)
 }
 
 function routeOfStop(stopServerId: string, context: MappingContext): string | undefined {
@@ -262,7 +262,7 @@ const isAlertRecord = ofKind("alert", ["Alert"])
 
 function assigneeOf(webId: string | undefined, key: string, context: MappingContext): string | null | LocalRefusal {
   if (webId === undefined || webId === NO_ONE) return null
-  return referencedServerId(webId, "user", context, { owns: userAdapter.owns }) ?? refusal(key, "Pick an account the API holds")
+  return referencedServerId(webId, "user", context, { owns: userAdapter.owns }) ?? refusal(key, "Pick an account")
 }
 
 const KIND_SENTENCE = `Pick a kind the API knows: ${TICKET_KINDS.join(", ")}`
@@ -352,7 +352,7 @@ export function toTicketCreateBody(record: BusinessRecord, context: MappingConte
 function ticketTypeIdOf(record: BusinessRecord, context: MappingContext): string | undefined | LocalRefusal {
   const webId = typed(record, "ticketTypeId")
   if (webId === undefined || webId === NO_ONE) return undefined
-  return referencedServerId(webId, TICKET_TYPE_PREFIX, context, { owns: isTicketTypeRecord }) ?? refusal("ticketTypeId", "Pick a ticket type the API holds")
+  return referencedServerId(webId, TICKET_TYPE_PREFIX, context, { owns: isTicketTypeRecord }) ?? refusal("ticketTypeId", "Pick a ticket type")
 }
 
 /** The ticket type a create names, with its record for the fields its form asked for: a type is picked from the loaded ones, so a create names one the store holds. */
@@ -360,7 +360,7 @@ function ticketTypeOf(record: BusinessRecord, context: MappingContext): { server
   const serverId = ticketTypeIdOf(record, context)
   if (serverId === undefined || isLocalRefusal(serverId)) return serverId
   const type = context.resolve.byServerId(serverId)
-  return type === undefined ? refusal("ticketTypeId", "Pick a ticket type the API holds") : { serverId, record: type }
+  return type === undefined ? refusal("ticketTypeId", "Pick a ticket type") : { serverId, record: type }
 }
 
 /** The values a ticket's record carries (#545 of #544): the wire's object, kept as JSON. */
@@ -389,7 +389,7 @@ function fieldValuesPatch(before: BusinessRecord, after: BusinessRecord): Record
 function teamOf(webId: string | undefined, context: MappingContext): string | null | undefined | LocalRefusal {
   if (webId === undefined) return undefined
   if (webId === NO_ONE) return null
-  return referencedServerId(webId, TICKET_TEAM_PREFIX, context, { owns: isTicketTeamRecord }) ?? refusal("teamId", "Pick a team the API holds")
+  return referencedServerId(webId, TICKET_TEAM_PREFIX, context, { owns: isTicketTeamRecord }) ?? refusal("teamId", "Pick a team")
 }
 
 function teamRead(record: BusinessRecord, context: MappingContext): string | null | undefined {
@@ -496,7 +496,7 @@ function chargeOf(input: CommandInput, resolution: TicketResolution, context: Ma
   const webId = said(input, "productId")
   if (!isBillableResolution(resolution) || webId === undefined || webId === NO_ONE) return {}
   const productId = referencedServerId(webId, "product", context, { owns: productAdapter.owns })
-  return productId === undefined ? refusal("productId", "Pick a product the API holds") : { productId }
+  return productId === undefined ? refusal("productId", "Pick a product") : { productId }
 }
 
 export const TICKET_COMMANDS_BY_NAME = {
@@ -527,12 +527,12 @@ export const TICKET_COMMANDS_BY_NAME = {
     const routeWebId = said(input, "recollectionRouteId")
     if (routeWebId === undefined) return refusal("recollectionRouteId", "Pick the route the re-collection rides on")
     const recollectionRouteId = referencedServerId(routeWebId, "route", context, { owns: routeAdapter.owns })
-    if (recollectionRouteId === undefined) return refusal("recollectionRouteId", "Pick a route the API holds")
+    if (recollectionRouteId === undefined) return refusal("recollectionRouteId", "Pick a route")
     // And, where the office added one for it, the stop of that route the re-collection is (#111); None names the route alone.
     const stopWebId = said(input, "recollectionPickupId")
     if (stopWebId === undefined || stopWebId === NO_ONE) return { resolution, note, recollectionRouteId, ...charge }
     const recollectionPickupId = referencedServerId(stopWebId, "pickup", context, { owns: pickupAdapter.owns })
-    if (recollectionPickupId === undefined) return refusal("recollectionPickupId", "Pick a stop the API holds")
+    if (recollectionPickupId === undefined) return refusal("recollectionPickupId", "Pick a stop")
     // A stop picked before the route was changed is another route's, where its row is loaded to say so: refused here as the API would (400, Not a pickup of this route).
     const stopRouteId = routeOfStop(recollectionPickupId, context)
     if (stopRouteId !== undefined && stopRouteId !== recollectionRouteId) return refusal("recollectionPickupId", "Pick a stop on the re-collection route")

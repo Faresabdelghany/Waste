@@ -32,6 +32,8 @@ import Link from "next/link"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
+import { recordStatusTone } from "@/components/platform/business-record-views"
+import type { PanelDock } from "@/components/ui/panel-dock"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -122,10 +124,16 @@ type Visibility = keyof typeof COMPOSER
 const OFFICE_THREADS: readonly Visibility[] = ["internal", "customer"]
 const PROVIDER_THREADS: readonly Visibility[] = ["service-provider"]
 
-function ticketStatusTone(status: string): StatusTone {
-  if (/completed/i.test(status)) return "success"
-  if (/progress|open/i.test(status)) return "info"
-  return "neutral"
+/** The window's right edge, where its Details stand: a command's form takes their place. The window's own size, below, in one place each way. */
+const TICKET_WINDOW_DOCK: PanelDock = {
+  style: {
+    top: "max(var(--edge), calc((100dvh - 980px) / 2))",
+    right: "max(var(--edge), calc((100vw - 1500px) / 2))",
+    height: "min(calc(100dvh - 2 * var(--edge)), 980px)",
+    minWidth: "min(42rem, calc(100vw - 2 * var(--edge)))",
+  },
+  // On a phone it covers the whole window, whose left corners it then takes too.
+  className: "rounded-4xl [--edge:0.5rem] sm:[--edge:1rem] md:rounded-l-none md:border-l",
 }
 
 function ticketPriorityTone(priority: string): StatusTone {
@@ -292,6 +300,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent
+        dock={TICKET_WINDOW_DOCK}
         showCloseButton={false}
         className="h-[calc(100dvh-1rem)] max-h-[980px] w-[calc(100vw-1rem)] max-w-none gap-0 overflow-hidden p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[1500px]"
       >
@@ -305,7 +314,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <div className="min-w-0">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <DialogTitle className="truncate text-lg font-semibold">{live.name}</DialogTitle>
-                    <StatusBadge outlined tone={ticketStatusTone(live.status)} className="rounded-full text-[11px]">
+                    <StatusBadge outlined tone={recordStatusTone(live.status)} className="rounded-full text-[11px]">
                       {live.status}
                     </StatusBadge>
                   </div>
@@ -337,10 +346,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       ))}
                     </ul>
                   )}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge variant="outline" className="rounded-full font-normal">
-                      {live.facts.Kind}
-                    </Badge>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{live.facts.Kind}</span>
                     {/* A ticket with no priority shows no priority chip. */}
                     {(live.facts.Priority ?? "None") === "None" ? null : (
                       <StatusBadge outlined tone={ticketPriorityTone(live.facts.Priority ?? "")} className="rounded-full font-normal">

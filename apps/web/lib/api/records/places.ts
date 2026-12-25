@@ -115,7 +115,7 @@ export const projectMoved = (before: BusinessRecord, after: BusinessRecord) => (
 export function providerServerIdOf(record: BusinessRecord, context: MappingContext): string | null | LocalRefusal {
   const webId = typed(record, "serviceProviderId")
   if (webId === undefined) return null
-  return context.resolve.serverIdOf(webId) ?? refusal("serviceProviderId", "Pick a service provider the API holds")
+  return context.resolve.serverIdOf(webId) ?? refusal("serviceProviderId", "Pick a service provider")
 }
 
 /** The contracts' provider rule, as a create body sees it: the provider is named exactly when `owner` — an ownership, an employment — says `service-provider`. */
@@ -131,9 +131,9 @@ export function depotServerIdOf(record: BusinessRecord, key: string, context: Ma
   if (webId === undefined) return null
   const serverId = context.resolve.serverIdOf(webId)
   // A depot picked from the fleet options by a Service Provider's account, which reads no depots: its server row's spelling, held to its reach by the API.
-  if (serverId === undefined) return unheldServerId(webId, "depot") ?? refusal(key, "Pick a depot the API holds")
+  if (serverId === undefined) return unheldServerId(webId, "depot") ?? refusal(key, "Pick a depot")
   const named = context.resolve.byServerId(serverId)
-  if (named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot the API holds")
+  if (named === undefined || !depotAdapter.owns(named)) return refusal(key, "Pick a depot")
   return serverId
 }
 
@@ -150,7 +150,7 @@ export function fractionServerIdsOf(record: BusinessRecord, key: string, context
       ids.push(unheld)
       continue
     }
-    if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "waste-fraction") return refusal(key, "Pick waste fractions the API holds")
+    if (serverId === undefined || named === undefined || masterDataKindOf(named) !== "waste-fraction") return refusal(key, "Pick waste fractions")
     ids.push(serverId)
   }
   return ids
@@ -402,7 +402,7 @@ function stationProjectServerIdsOf(record: BusinessRecord, context: MappingConte
   const ids: string[] = []
   for (const webId of splitList(typed(record, STATION_PROJECTS_KEY))) {
     const serverId = context.resolve.serverIdOf(webId)
-    if (serverId === undefined) return refusal(STATION_PROJECTS_KEY, "Pick projects the API holds")
+    if (serverId === undefined) return refusal(STATION_PROJECTS_KEY, "Pick projects")
     ids.push(serverId)
   }
   return ids

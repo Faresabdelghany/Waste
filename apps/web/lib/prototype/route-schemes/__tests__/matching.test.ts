@@ -186,7 +186,7 @@ describe("a container the API holds (#207, #232)", () => {
   const server = (id: string, periods: Period[] = [{ from: "2026-01-01" }], over: { fraction?: string; type?: string } = {}) => ({
     id,
     name: id.toUpperCase(),
-    status: "No stock record",
+    status: "No stock movement",
     facts: { "Waste fractions": over.fraction ?? "Residual", "Container type": over.type ?? "Two-wheel bin · 240 L" },
     submittedValues: {
       wasteFraction: "fraction-01a0d2a4-a280-7007-8000-000000000001",
@@ -204,7 +204,7 @@ describe("a container the API holds (#207, #232)", () => {
     assert.deepEqual(containerMatchProfile(server("asset-1")), {
       id: "asset-1",
       name: "ASSET-1",
-      status: "No stock record",
+      status: "No stock movement",
       inService: true,
       areaIds: ["area-indreby"],
       fractions: ["Residual"],

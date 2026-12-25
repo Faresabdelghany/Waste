@@ -15,6 +15,7 @@
 // Company instead (companies-settings.tsx), over the table and the dialog
 // this file draws a company's projects with.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useState } from "react"
 import dynamic from "next/dynamic"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
@@ -188,7 +189,7 @@ export function ProjectsTable({
               <EmptyRow colSpan={9} message={emptyMessage} hint={emptyHint} />
             ) : (
               projects.map((project) => (
-                <TableRow key={project.id}>
+                <TableRow key={project.id} {...rowOpens(onEdit === undefined ? undefined : () => onEdit(project))}>
                   <TableCell className="text-sm font-medium text-foreground">{project.name}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "kind")}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "timezone")}</TableCell>

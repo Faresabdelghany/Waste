@@ -110,7 +110,7 @@ function EditSurface({ record, module, schema, noun }: RowSurfaceProps & { modul
       (saved) => {
         setOpened(null)
         if (saved?.kind === "updated") toast.success(`${noun} updated`, { description: `${edited.name} was updated.` })
-        else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: `${edited.name} is as the API holds it.` })
+        else if (saved?.kind === "unchanged") toast.info("Nothing to change", { description: `${edited.name} is already saved like this.` })
       },
       () => setBusy(false),
     )

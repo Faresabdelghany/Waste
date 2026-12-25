@@ -139,7 +139,7 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
   toCreateBody: (record, context) => {
     const projectWebId = typed(record, "projectId") ?? record.projectIds?.[0]
     const projectId = projectWebId === undefined ? undefined : context.resolve.serverIdOf(projectWebId)
-    if (projectId === undefined) return refusal("projectId", "Pick a project the API holds")
+    if (projectId === undefined) return refusal("projectId", "Pick a project")
     const invoiceWebId = typed(record, "invoiceId")
     let invoiceId: string | undefined
     // The invoice's currency, else the project's: never one the web presumes (#747), since a payment is booked in what it says.
@@ -147,11 +147,11 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
     if (invoiceWebId !== undefined) {
       invoiceId = context.resolve.serverIdOf(invoiceWebId)
       const invoice = invoiceId === undefined ? undefined : context.resolve.byServerId(invoiceId)
-      if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") return refusal("invoiceId", "Pick an invoice the API holds: a credit note is paid by nobody")
+      if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") return refusal("invoiceId", "Pick an invoice: a credit note is paid by nobody")
       currency = typed(invoice, "currency") ?? currency
     }
     if (currency === undefined) return refusal("projectId", "The project's currency is not read yet: try again once the projects have loaded")
-    const customerId = typedReference(record, "customerId", "customer", context, "Pick a customer the API holds")
+    const customerId = typedReference(record, "customerId", "customer", context, "Pick a customer")
     if (typeof customerId === "object") return customerId
     const amount = typed(record, "amount")
     const amountMinor = amount === undefined ? Number.NaN : minorOf(amount, currency)
@@ -180,7 +180,7 @@ export const paymentAdapter: ResourceAdapter<PaymentResource, PaymentCreate> = {
         const invoiceWebId = said(input, ALLOCATION_KEYS.invoiceId)
         const invoiceId = invoiceWebId === undefined ? undefined : context.resolve.serverIdOf(invoiceWebId)
         const invoice = invoiceId === undefined ? undefined : context.resolve.byServerId(invoiceId)
-        if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") return refusal(ALLOCATION_KEYS.invoiceId, "Pick an invoice the API holds")
+        if (invoiceId === undefined || invoice === undefined || !isInvoiceDocument(invoice) || typed(invoice, "kind") !== "invoice") return refusal(ALLOCATION_KEYS.invoiceId, "Pick an invoice")
         const currency = typed(record, "currency") ?? "DKK"
         const amount = said(input, ALLOCATION_KEYS.amount)
         const amountMinor = amount === undefined ? Number(typed(record, "unallocatedMinor")) : minorOf(amount, currency)

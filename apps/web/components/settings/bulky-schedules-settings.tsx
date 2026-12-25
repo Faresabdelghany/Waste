@@ -10,6 +10,7 @@
 // it. The form and the bodies it becomes are lib/data/bulky.ts'. Offered on
 // the Pilot alone.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import type { FormEvent } from "react"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 
@@ -143,7 +144,7 @@ export function BulkySchedulesSettings() {
                 <EmptyRow colSpan={6} message={emptyMessage} hint={access.create && shown !== null ? "Add a schedule for each area that collects bulky waste by booking." : ""} />
               ) : (
                 schedules.map((schedule) => (
-                  <TableRow key={schedule.id} aria-label={`${areaName(schedule.planningAreaId)} bulky schedule`}>
+                  <TableRow key={schedule.id} aria-label={`${areaName(schedule.planningAreaId)} bulky schedule`} {...rowOpens(access.edit ? () => open(schedule) : undefined)}>
                     <TableCell className="font-medium">{areaName(schedule.planningAreaId)}</TableCell>
                     <TableCell>{recurrenceSentence(schedule)}</TableCell>
                     <TableCell className="text-muted-foreground">{slotsSentence(schedule.slotsPerDay)}</TableCell>

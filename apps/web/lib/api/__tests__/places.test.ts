@@ -224,7 +224,7 @@ describe("a depot", () => {
     assert.deepEqual(body({ ownership: "external" }), { path: "ownership", message: 'The API has no ownership "external" for a depot; it knows company, service-provider' })
     assert.deepEqual(body({ ownership: "service-provider" }), { path: "serviceProviderId", message: PROVIDER_WITH_PROVIDER_OWNERSHIP })
     assert.deepEqual(body({ serviceProviderId: nordrenWebId }), { path: "serviceProviderId", message: PROVIDER_WITH_PROVIDER_OWNERSHIP })
-    assert.deepEqual(body({ ownership: "service-provider", serviceProviderId: "service-provider-nowhere" }), { path: "serviceProviderId", message: "Pick a service provider the API holds" })
+    assert.deepEqual(body({ ownership: "service-provider", serviceProviderId: "service-provider-nowhere" }), { path: "serviceProviderId", message: "Pick a service provider" })
     assert.deepEqual(body({ vehicleCapacity: "0" }), { path: "vehicleCapacity", message: "Vehicle capacity is a whole number, 1 or more" })
     assert.deepEqual(body({ projectId: "project-nowhere" }), { path: "projectId", message: "Pick a project" })
     assert.deepEqual(body({ code: "" }), { path: "code", message: "A depot needs a code" })
@@ -351,9 +351,9 @@ describe("an unloading station", () => {
     const served = unloadingStationAdapter.toCreateBody?.({ ...paper, submittedValues: { ...paper.submittedValues, servedProjectIds: `${harborWebId},${copenhagenWebId}` } }, context()) as { projectIds: string[] }
     assert.deepEqual(served.projectIds, [harbor.id, copenhagen.id], "the projects it serves by server id (#759)")
     const refuse = (over: Record<string, string | boolean>) => unloadingStationAdapter.toCreateBody?.({ ...paper, submittedValues: { ...paper.submittedValues, ...over } }, context())
-    assert.deepEqual(refuse({ servedProjectIds: "project-nowhere" }), { path: "servedProjectIds", message: "Pick projects the API holds" })
+    assert.deepEqual(refuse({ servedProjectIds: "project-nowhere" }), { path: "servedProjectIds", message: "Pick projects" })
     assert.deepEqual(refuse({ ownership: "" }), { path: "ownership", message: "Say whose the station is: the company's, a service provider's or external" })
-    assert.deepEqual(refuse({ acceptedFractionIds: "fraction-nowhere" }), { path: "acceptedFractionIds", message: "Pick waste fractions the API holds" })
+    assert.deepEqual(refuse({ acceptedFractionIds: "fraction-nowhere" }), { path: "acceptedFractionIds", message: "Pick waste fractions" })
     assert.deepEqual(refuse({ latitude: "" }), { path: "latitude", message: "An unloading station has a location: give the latitude and longitude" })
     // A station registered before it accepts anything is a set of none, as the
     // API has it; a browser that still holds the form's old static key under
@@ -461,7 +461,7 @@ describe("a warehouse", () => {
     assert.ok(WarehouseCreate.safeParse(body).success)
     const refuse = (over: Record<string, string>) => warehouseAdapter.toCreateBody?.({ ...valby, submittedValues: { ...valby.submittedValues, ...over } }, context(resolveDepots))
     assert.deepEqual(refuse({ latitude: "55.66" }), { path: "longitude", message: "Give both the latitude and the longitude, or neither" })
-    assert.deepEqual(refuse({ colocatedDepotId: `station-${arc.id}` }), { path: "colocatedDepotId", message: "Pick a depot the API holds" })
+    assert.deepEqual(refuse({ colocatedDepotId: `station-${arc.id}` }), { path: "colocatedDepotId", message: "Pick a depot" })
     assert.deepEqual(refuse({ status: "open" }), { path: "status", message: 'The API has no status "open" for a warehouse; it knows draft, active, restricted, closed' })
     assert.deepEqual(refuse({ code: "" }), { path: "code", message: "A warehouse needs a code" })
     const located = refuse({ latitude: "55.66", longitude: "12.5", colocatedDepotId: "" })

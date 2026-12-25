@@ -45,20 +45,22 @@ export type OfferedContainerCommand = (typeof CONTAINER_COMMANDS_OFFERED)[number
 /** The command that moves a container to another subscription where it stands (#771): no Stock Movement, so offered in service alone. */
 export const MOVE_SUBSCRIPTION = "moveSubscription" satisfies OfferedContainerCommand
 
-/** What a container with no movement yet reads as: it has no asset state. */
-export const NO_STOCK_RECORD = "No stock record"
+/** What a container with no Stock Movement yet reads as: it has no asset state. */
+export const NO_STOCK_RECORD = "No stock movement"
 
 /**
  * What a container's row says under Address: its place's address, else where
  * it serves (a place not located yet), else where the ledger has it — its
- * asset state and warehouse — and only a row with none of these, a fixture's,
- * its own context line, which is its type and project on the Pilot.
+ * asset state and warehouse, nothing before its first movement, which its
+ * status says — and only a row with none of these, a fixture's, its own
+ * context line, which is its type and project on the Pilot.
  */
 export function containerAddress(record: Pick<BusinessRecord, "facts" | "context">): string {
   const place = record.facts.Address ?? record.facts["Serves at"]
   if (place !== undefined && place !== "") return place
   const state = record.facts["Asset state"]
   if (state === undefined) return record.context
+  if (state === NO_STOCK_RECORD) return "—"
   const warehouse = record.facts.Warehouse
   return warehouse === undefined ? state : `${state} · ${warehouse}`
 }
@@ -143,7 +145,7 @@ export function containerFormValues(record: BusinessRecord): BusinessFormValues 
 /** A container the create form made: the generic create path's id and kind, so the adapter owns it until the API's answer replaces it. */
 export function createContainerRecord(values: BusinessFormValues, { now }: { now: number }): BusinessRecord {
   const label = typeof values.containerId === "string" ? values.containerId.trim() : ""
-  return mintedRecord({ id: `resources-container-${now}`, name: label, status: "No stock record", recordKind: "Container", facts: { "Container ID": label }, values })
+  return mintedRecord({ id: `resources-container-${now}`, name: label, status: NO_STOCK_RECORD, recordKind: "Container", facts: { "Container ID": label }, values })
 }
 
 /**

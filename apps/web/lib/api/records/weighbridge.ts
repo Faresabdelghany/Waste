@@ -126,10 +126,10 @@ export const weighbridgeTicketAdapter: ResourceAdapter<WeighbridgeTicket> = {
       toBody: (input, _record, context) => {
         const routeWebId = said(input, "routeId")
         const routeId = routeWebId === undefined ? undefined : context.resolve.serverIdOf(routeWebId)
-        if (routeId === undefined) return refusal("routeId", "Pick a route the API holds")
+        if (routeId === undefined) return refusal("routeId", "Pick a route")
         const fractionWebId = said(input, "wasteFractionId")
         const wasteFractionId = fractionWebId === undefined ? undefined : referencedServerId(fractionWebId, MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix, context)
-        if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+        if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
         return { routeId, wasteFractionId }
       },
       run: (client, serverId, body) => command<WeighbridgeTicket>(client, `/weighbridge-tickets/${serverId}/match`, body),

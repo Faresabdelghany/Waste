@@ -10,6 +10,7 @@
 // (ticket-types-settings.tsx). The teams themselves are added, edited and
 // retired on Settings › Users & roles' Teams tab. Offered on the Pilot alone.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import type { ReactNode } from "react"
 import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
 
@@ -107,7 +108,7 @@ export function TicketDefaultTeamsSettings({ tabs, pick, onOpenTeams }: { tabs?:
                 <EmptyRow colSpan={3} message={emptyMessage} />
               ) : (
                 rows.map((row) => (
-                  <TableRow key={row.key} aria-label={row.label}>
+                  <TableRow key={row.key} aria-label={row.label} {...rowOpens(access.edit ? () => setting.edit({ row, teamId: row.teamId }) : undefined)}>
                     <TableCell className="text-sm font-medium text-foreground">{row.label}</TableCell>
                     <TableCell className={row.teamId === NO_TEAM ? "text-sm text-muted-foreground" : "text-sm"}>{teamShownOf(row, teams, teamsReading)}</TableCell>
                     <TableCell className="text-right">

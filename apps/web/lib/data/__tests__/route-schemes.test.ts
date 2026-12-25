@@ -77,7 +77,7 @@ describe("the wizard's validation over the API's containers", () => {
   const held = (serves: "yes" | "no" | { from: string }) => ({
     id: "container-01a0d2a4-a280-7014-8000-000000000001",
     name: "BIN-91001",
-    status: "No stock record",
+    status: "No stock movement",
     facts: { "Waste fractions": "Residual", "Container type": "Two-wheel bin · 240 L" },
     submittedValues: { wasteFraction: "fraction-01a0d2a4-a280-7007-8000-000000000001", containerType: "container-type-01a0d2a4-a280-7008-8000-000000000002", [SERVING_KEY]: JSON.stringify({ asOf: "2026-10-01", periods: serves === "no" ? [] : [{ from: serves === "yes" ? "2026-01-01" : serves.from, until: null, areaIds: ["area-osterbro", "area-indre-by"] }] }) },
     projectIds: ["project-copenhagen"],

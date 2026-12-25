@@ -37,7 +37,7 @@ type TablePaginationProps = {
   onPageChange: (page: number) => void
   pageSize?: number
   emptyLabel?: string
-  /** False while the table's read has not answered: no range and no empty label beneath it (#655). */
+  /** False while the table's read has not answered: there are no pages to turn yet, and a footer drawn now would jump as the rows arrive (#655). */
   answered?: boolean
   className?: string
 }
@@ -52,6 +52,7 @@ export function TablePagination({
   answered = true,
   className,
 }: TablePaginationProps) {
+  if (!answered) return null
   return (
     <div
       className={cn(

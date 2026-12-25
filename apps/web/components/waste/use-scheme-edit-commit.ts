@@ -165,7 +165,7 @@ export function useSchemeEditCommit({
         onSaved(scheme)
         // An edit the API was sent nothing for says so, rather than that the scheme was updated.
         if (saved?.kind === "unchanged") {
-          toast.info("Nothing to change", { description: `${scheme.name} is as the API holds it.` })
+          toast.info("Nothing to change", { description: `${scheme.name} is already saved like this.` })
           return
         }
         // The office's holds the save handed back are reported with it (#780), after what the next generation brings.

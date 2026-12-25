@@ -148,7 +148,7 @@ export const providerPriceAdapter: ResourceAdapter<ServiceProviderPrice, IndexWr
       context: assignment.name,
       status: periodReading(price.validFrom, price.validTo, projectDay(price.projectId, context)),
       value: `${money(price.unitPriceMinor)}${unit === undefined ? "" : UNIT_SUFFIX[unit]}`,
-      description: `What ${assignment.provider} is paid per ${unit ?? "unit"} of ${productName} under ${assignment.name}.`,
+      description: "",
       facts: {
         Product: productName,
         "Service provider": assignment.provider,
@@ -185,7 +185,7 @@ export const providerPriceAdapter: ResourceAdapter<ServiceProviderPrice, IndexWr
     if (record.recordKind === INDEXED_PRICE_RECORD_KIND) {
       const indexedWebId = typed(record, "indexesPriceId")
       const indexes = indexedWebId === undefined ? undefined : referencedServerId(indexedWebId, PROVIDER_PRICE_PREFIX, context, { owns: isProviderPriceRecord })
-      if (indexes === undefined) return refusal("indexesPriceId", "Pick a service provider price the API holds")
+      if (indexes === undefined) return refusal("indexesPriceId", "Pick a service provider price")
       const label = typed(record, "label")
       if (label === undefined) return refusal("label", "Name the index: CPI, fuel")
       const basisPoints = basisPointsOf(typed(record, "percent") ?? "")
@@ -198,10 +198,10 @@ export const providerPriceAdapter: ResourceAdapter<ServiceProviderPrice, IndexWr
       return write
     }
     const assignment = assignmentOf(record, "serviceAreaAssignmentId", context)
-    if (assignment === undefined) return refusal("serviceAreaAssignmentId", "Pick a service area assignment the API holds")
+    if (assignment === undefined) return refusal("serviceAreaAssignmentId", "Pick a service area assignment")
     const productWebId = typed(record, "productId")
     const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+    if (productId === undefined) return refusal("productId", "Pick a product")
     const currency = projectFacts(assignment.record.projectIds?.[0], context).currency
     if (currency === undefined) return refusal("serviceAreaAssignmentId", "The assignment's project is not one the store holds")
     const amount = (key: string) => {
@@ -340,7 +340,7 @@ export const settlementAdapter: ResourceAdapter<Settlement | SettlementDetail> =
       context: assignment.name,
       status: statusLabel(settlement.status),
       value: money(settlement.netMinor),
-      description: `What ${assignment.provider} is paid for ${assignment.name} over ${period}.`,
+      description: "",
       facts: {
         ...(assignment.area === undefined ? {} : { "Service area": assignment.area }),
         "Service provider": assignment.provider,
@@ -361,7 +361,7 @@ export const settlementAdapter: ResourceAdapter<Settlement | SettlementDetail> =
   },
   toCreateBody: (record, context) => {
     const assignment = assignmentOf(record, "serviceAreaAssignmentId", context)
-    if (assignment === undefined) return refusal("serviceAreaAssignmentId", "Pick a service area assignment the API holds")
+    if (assignment === undefined) return refusal("serviceAreaAssignmentId", "Pick a service area assignment")
     const validFrom = typed(record, "validFrom")
     if (validFrom === undefined) return refusal("validFrom", "A settlement settles a period: give its first day")
     const lastDay = typed(record, "validTo")

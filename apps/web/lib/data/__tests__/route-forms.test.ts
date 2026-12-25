@@ -221,10 +221,10 @@ describe("the route's dialogs", () => {
 
     const atBin = { stopAt: "container", containerId: `asset-${bin}` }
     assert.deepEqual(toBody({ ...atBin, service: "deliver" }), { path: "subscriptionId", message: "Pick the subscription it will serve under" })
-    assert.deepEqual(toBody({ ...atBin, service: "deliver", subscriptionId: "subscription-sub-1" }), { path: "subscriptionId", message: "Pick a subscription the API holds" })
+    assert.deepEqual(toBody({ ...atBin, service: "deliver", subscriptionId: "subscription-sub-1" }), { path: "subscriptionId", message: "Pick a subscription" })
     assert.deepEqual(toBody({ ...atBin, service: "remove" }), { path: "warehouseId", message: "Pick the warehouse it goes back to" })
     assert.deepEqual(toBody({ ...atBin, service: "swap", warehouseId: `warehouse-${warehouse}` }), { path: "replacementContainerId", message: "Pick the container that replaces it" })
-    assert.deepEqual(toBody({ ...atBin, service: "swap", replacementContainerId: `asset-${replacement}`, warehouseId: "warehouse-1" }), { path: "warehouseId", message: "Pick a warehouse the API holds" })
+    assert.deepEqual(toBody({ ...atBin, service: "swap", replacementContainerId: `asset-${replacement}`, warehouseId: "warehouse-1" }), { path: "warehouseId", message: "Pick a warehouse" })
   })
 
   test("cancel asks why as one of the office's codes, and in words; the two are the body (O5 of #290)", () => {

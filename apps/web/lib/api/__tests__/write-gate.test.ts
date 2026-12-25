@@ -39,7 +39,7 @@ describe("the workspace's write gate", () => {
   test("holds an edit of a row the API does not hold: shown while the module loaded, it would go out as a create", () => {
     assert.deepEqual(writeGate({ ...form, target: ready, editing: { id: "service-provider-seed-1", name: "Seed Provider" } }), {
       kind: "held",
-      description: "Seed Provider is not a row the API holds; close the form and open it again from the list.",
+      description: "Seed Provider is not in the list any more; close the form and open it again from the list.",
     })
   })
 })

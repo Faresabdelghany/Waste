@@ -10,13 +10,14 @@
 // table, the project's customer notices (O16 of #290, part b,
 // customer-notices-section.tsx): which template each notice is sent from.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 
 import type { MessageTemplate } from "@waste/contracts/messaging"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { ProjectPicker, useProjectSetting } from "@/components/settings/use-project-setting"
 import { CustomerNoticesSection } from "@/components/settings/customer-notices-section"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -83,7 +84,7 @@ export function MessageTemplatesSettings() {
         </div>
       }
     >
-      <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">Messages go through a log-only sender for now: nothing reaches anyone yet.</p>
+      <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">Sending is not switched on yet: a message is recorded, and reaches nobody.</p>
       <RecordsSection
         shown={templates.length}
         total={templates.length}
@@ -111,14 +112,12 @@ export function MessageTemplatesSettings() {
                 <EmptyRow colSpan={5} message={emptyMessage} hint={access.create && base !== null ? "Add a template for each message the office sends." : ""} />
               ) : (
                 templates.map((template) => (
-                  <TableRow key={template.id}>
+                  <TableRow key={template.id} {...rowOpens(access.edit ? () => open(templateDraftOf(template)) : undefined)}>
                     <TableCell className="font-medium">{template.name}</TableCell>
                     <TableCell>{CHANNEL_LABELS[template.channel]}</TableCell>
                     <TableCell>{PURPOSE_LABELS[template.purpose]}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="rounded-full">
-                        {template.status === "active" ? "Active" : "Inactive"}
-                      </Badge>
+                      <StatusBadge tone={template.status === "active" ? "success" : "neutral"}>{template.status === "active" ? "Active" : "Inactive"}</StatusBadge>
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${template.name}`} disabled={!access.edit} onClick={() => open(templateDraftOf(template))}>

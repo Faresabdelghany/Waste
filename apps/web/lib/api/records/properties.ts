@@ -117,9 +117,9 @@ const CUSTOMER_CHIP = "customer"
 /** A customer of the contacts module — a person or an organisation — and never the tenant's own company, which carries `company-` too. */
 const isCustomer = (record: BusinessRecord) => customerAdapter.owns(record) && !isCompanyRecord(record)
 
-const PICK_CUSTOMERS = "Pick customers the API holds"
-const PICK_CUSTOMER = "Pick a customer the API holds"
-const PICK_PROPERTIES = "Pick properties the API holds"
+const PICK_CUSTOMERS = "Pick customers"
+const PICK_CUSTOMER = "Pick a customer"
+const PICK_PROPERTIES = "Pick properties"
 const BOTH_OR_NEITHER = "Give both the latitude and the longitude, or neither"
 const POINT_LOCATED = "A shared collection point has a location: give the latitude and longitude"
 const POINT_KEEPS_LOCATION = "A shared collection point keeps a location: give the latitude and longitude"

@@ -1,5 +1,6 @@
 "use client"
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   DotsThree,
@@ -20,7 +21,6 @@ import { InviteUserDialog } from "@/components/settings/invite-user-dialog"
 import { EditUserDialog } from "@/components/settings/edit-user-dialog"
 import { NewRoleDialog } from "@/components/settings/new-role-dialog"
 import { PilotRolePermissionsPanel } from "@/components/settings/pilot-role-permissions"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -48,6 +48,7 @@ import {
   TablePagination,
   useTablePagination,
 } from "@/components/ui/table-pagination"
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Tabs } from "@/components/ui/tabs"
 import { PillTab, PillTabsList } from "@/components/page-layout"
 import {
@@ -86,7 +87,6 @@ import { settingsTabsOf, type SettingsTabOf } from "@/lib/modules/settings-panes
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
 import { type BusinessOrderingOption, type BusinessViewOptions } from "@/components/platform/business-view-options-popover"
 import { emptyBusinessFilters, matchesBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
-import { cn } from "@/lib/utils"
 import { countOnceRead, moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
 import { writesOn } from "@/lib/modules/grants"
@@ -145,22 +145,12 @@ function UserRowActions({
   )
 }
 
-function statusClassName(status: string) {
+/** A user's or a team's status: an invitation out, and an account somebody should look at, stand out from the active ones. */
+function accountStatusTone(status: string): StatusTone {
   const normalized = status.toLowerCase()
-  if (normalized === "active") {
-    return "border-success/20 bg-success/10 text-success-foreground"
-  }
-  if (normalized === "invited") {
-    return "border-info/20 bg-info/10 text-info-foreground"
-  }
-  if (
-    normalized.includes("review") ||
-    normalized.includes("issue") ||
-    normalized.includes("restricted")
-  ) {
-    return "border-warning/20 bg-warning/10 text-warning-foreground"
-  }
-  return "border-border bg-muted text-muted-foreground"
+  if (normalized === "active") return "success"
+  if (normalized === "invited") return "info"
+  return /review|issue|restricted/.test(normalized) ? "warning" : "neutral"
 }
 
 const defaultUserView = listView("name")
@@ -330,13 +320,11 @@ function TeamsPanel({ tabs, teams, rows, table }: { tabs: ReactNode; teams: Pane
             </TableHeader>
             <TableBody>
               {pageRows.map((team) => (
-                <TableRow key={team.id}>
+                <TableRow key={team.id} {...rowOpens(access.edit && !saving ? () => setEditing(team) : undefined)}>
                   <TableCell className="min-w-52 py-3 font-medium text-foreground">{team.name}</TableCell>
                   {view.showDescription && <TableCell className="min-w-64 text-muted-foreground">{team.facts.Members ?? "None"}</TableCell>}
                   <TableCell>
-                    <Badge variant="outline" className={cn("whitespace-nowrap", statusClassName(team.status))}>
-                      {team.status}
-                    </Badge>
+                    <StatusBadge tone={accountStatusTone(team.status)}>{team.status}</StatusBadge>
                   </TableCell>
                   <TableCell className="w-12 text-right">
                     <TeamRowActions team={team} disabled={!access.edit || saving} onEdit={() => setEditing(team)} onStatus={(status) => setStatus(team, status)} />
@@ -656,14 +644,12 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
               </TableHeader>
               <TableBody>
                 {usersPageRows.map((user) => (
-                  <TableRow key={user.id}>
+                  <TableRow key={user.id} {...rowOpens(editsUsers ? () => setEditingUser(user) : undefined)}>
                     <TableCell className="min-w-52 py-3">
                       <div className="flex items-center gap-2 font-medium text-foreground">
                         {user.name}
                         {user.primaryAdministrator && (
-                          <Badge variant="muted" className="font-normal">
-                            Primary administrator
-                          </Badge>
+                          <span className="text-xs font-normal text-muted-foreground">Primary administrator</span>
                         )}
                       </div>
                       {userView.showDescription && (
@@ -676,12 +662,7 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
                     <TableCell className="min-w-40">{user.organization}</TableCell>
                     <TableCell className="min-w-44">{user.projectAccess}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={cn("whitespace-nowrap", statusClassName(user.status))}
-                      >
-                        {user.status}
-                      </Badge>
+                      <StatusBadge tone={accountStatusTone(user.status)}>{user.status}</StatusBadge>
                     </TableCell>
                     <TableCell className="w-12 text-right">
                       <UserRowActions
@@ -806,7 +787,7 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
                       {roleDefinition.name}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="muted">{roleDefinition.type}</Badge>
+                      {roleDefinition.type}
                     </TableCell>
                     <TableCell>{roleUserCount(roleDefinition.name)}</TableCell>
                     <TableCell className="min-w-40">

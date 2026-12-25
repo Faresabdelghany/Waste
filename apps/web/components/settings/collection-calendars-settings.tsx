@@ -10,6 +10,7 @@
 // dialog with the module's own schema; the record shape is owned by
 // lib/data/collection-calendars.ts.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useMemo, useState } from "react"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
@@ -253,7 +254,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                 <EmptyRow colSpan={6} message={emptyMessage} hint={emptyHint} narrowed={narrowed} />
               ) : (
                 pageRows.map((row) => (
-                  <TableRow key={row.record.id}>
+                  <TableRow key={row.record.id} {...rowOpens(() => setEditingCalendar(row.record))}>
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{row.record.name}</p>
                       {view.showDescription && (

@@ -377,7 +377,12 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
     status: statusLabel(route.status),
     owner: driver ?? "Unassigned",
     value: stopsValue(route.progress),
-    description: `${route.routeSchemeId === null ? "The office's own route, with no scheme," : `Generated from ${scheme?.name ?? "its route scheme"}`} for ${route.serviceDate}${route.operatingDate === route.serviceDate ? "" : `, running ${route.operatingDate}`}.${held === undefined ? "" : ` Held by the office since ${held}.`}`,
+    // Only what its row does not say already: that no scheme made it, that it runs on another day, that the office holds it.
+    description: [
+      route.routeSchemeId === null ? "Added by the office, with no route scheme" : undefined,
+      route.operatingDate === route.serviceDate ? undefined : `Runs on ${route.operatingDate}`,
+      held === undefined ? undefined : `Held by the office since ${held}`,
+    ].filter(Boolean).join(" · "),
     facts,
     projectIds: [project.webId],
     ...(route.planned.serviceProviderId === null ? {} : { serviceProviderId: webIdVia(context, "service-provider", route.planned.serviceProviderId) }),
@@ -421,8 +426,8 @@ export function toRouteRecord(route: RouteRead, context: MappingContext): Record
 /** What an assign may move — the field, the id chip's prefix, the sentence a miss is refused in, the kind a loaded row is held to: the fleet's and the depot's chips as the allocations name them (allocations.ts), the unloading station, and the service provider (O5 of #290). */
 const ASSIGNED: ReadonlyArray<readonly [string, string, string, ReferenceRule]> = [
   ...(Object.entries(FLEET_AND_DEPOT_PICKS) as ReadonlyArray<[string, readonly [string, string, ReferenceRule]]>).map(([field, [prefix, sentence, rule]]) => [field, prefix, sentence, rule] as const),
-  ["unloadingStationId", "station", "Pick an unloading station the API holds", { owns: unloadingStationAdapter.owns }],
-  ["serviceProviderId", "service-provider", "Pick a service provider the API holds", { owns: (record) => serviceProviderAdapter.owns(record) }],
+  ["unloadingStationId", "station", "Pick an unloading station", { owns: unloadingStationAdapter.owns }],
+  ["serviceProviderId", "service-provider", "Pick a service provider", { owns: (record) => serviceProviderAdapter.owns(record) }],
 ]
 
 const NOTHING_TO_ASSIGN = "Nothing to assign: pick another vehicle, driver, trailer, service provider, depot or unloading station"
@@ -522,7 +527,7 @@ export const ROUTE_COMMANDS = {
       const ids = Array.isArray(input.pickupIds) ? input.pickupIds.filter((id): id is string => typeof id === "string") : []
       if (ids.length === 0) return refusal("pickupIds", "Order the route's open stops")
       const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: ofKind(PICKUP_PREFIX, ["Pickup"]) }))
-      if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Order the stops the API holds for this route")
+      if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Order the stops of this route")
       return { pickupIds: serverIds }
     },
     run: (client, serverId, body) => put<RouteDetail>(client, `/routes/${serverId}/pickup-order`, body),
@@ -573,14 +578,14 @@ function movedStops(input: Record<string, unknown>, context: MappingContext): { 
   const ids = Array.isArray(input.pickupIds) ? input.pickupIds.filter((id): id is string => typeof id === "string") : []
   if (ids.length === 0) return refusal("pickupIds", "Pick the stops to move")
   const serverIds = ids.map((id) => referencedServerId(id, PICKUP_PREFIX, context, { owns: ofKind(PICKUP_PREFIX, ["Pickup"]) }))
-  if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Pick stops the API holds for this route")
+  if (serverIds.some((id) => id === undefined)) return refusal("pickupIds", "Pick stops of this route")
   return { pickupIds: serverIds as string[] }
 }
 
 function otherRouteOf(input: Record<string, unknown>, field: "toRouteId" | "routeId", context: MappingContext): string | ReturnType<typeof refusal> {
   const picked = said(input, field)
   if (picked === undefined) return refusal(field, "Pick the other route")
-  return referencedServerId(picked, ROUTE_PREFIX, context, { owns: ofKind(ROUTE_PREFIX, ["Route"]) }) ?? refusal(field, "Pick a route the API holds")
+  return referencedServerId(picked, ROUTE_PREFIX, context, { owns: ofKind(ROUTE_PREFIX, ["Route"]) }) ?? refusal(field, "Pick a route")
 }
 
 const isOfficeStopService = (value: string): value is OfficeStopService => (OFFICE_STOP_SERVICES as readonly string[]).includes(value)
@@ -589,15 +594,15 @@ const FRACTION_RULE: ReferenceRule = { owns: (record) => masterDataKindOf(record
 
 /** The places an address-only stop names, by what the form says it collects at: the field, the web id's prefix, the kind, the sentence a miss is told in. */
 const STOP_PLACES: Readonly<Record<string, readonly [string, string, ReferenceRule, string]>> = {
-  [STOP_AT_PROPERTY]: ["propertyId", PROPERTY_PREFIX, { owns: isPropertyRecord }, "Pick a property the API holds"],
-  [STOP_AT_POINT]: ["sharedCollectionPointId", SHARED_POINT_PREFIX, { owns: isSharedPointRecord }, "Pick a shared collection point the API holds"],
+  [STOP_AT_PROPERTY]: ["propertyId", PROPERTY_PREFIX, { owns: isPropertyRecord }, "Pick a property"],
+  [STOP_AT_POINT]: ["sharedCollectionPointId", SHARED_POINT_PREFIX, { owns: isSharedPointRecord }, "Pick a shared collection point"],
 }
 
 /** What a ledger work order books beside its container (O3b of #290), by the field the form names it in: the web id's prefix, the kind, the sentence for none and for one the API does not hold. */
 const BOOKINGS: Readonly<Record<BookedField, readonly [string, ReferenceRule, string, string]>> = {
-  subscriptionId: [SUBSCRIPTION_PREFIX, { owns: isSubscriptionRecord }, "Pick the subscription it will serve under", "Pick a subscription the API holds"],
-  replacementContainerId: ["asset", { owns: containerAdapter.owns }, "Pick the container that replaces it", "Pick a container the API holds"],
-  warehouseId: ["warehouse", { owns: warehouseAdapter.owns }, "Pick the warehouse it goes back to", "Pick a warehouse the API holds"],
+  subscriptionId: [SUBSCRIPTION_PREFIX, { owns: isSubscriptionRecord }, "Pick the subscription it will serve under", "Pick a subscription"],
+  replacementContainerId: ["asset", { owns: containerAdapter.owns }, "Pick the container that replaces it", "Pick a container"],
+  warehouseId: ["warehouse", { owns: warehouseAdapter.owns }, "Pick the warehouse it goes back to", "Pick a warehouse"],
 }
 
 function bookedWith(service: OfficeStopService, input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
@@ -613,7 +618,7 @@ function bookedWith(service: OfficeStopService, input: Record<string, unknown>, 
   const fraction = service === "deliver" ? said(input, "deliveryFractionId") : undefined
   if (fraction === undefined) return body
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
-  return wasteFractionId === undefined ? refusal("deliveryFractionId", "Pick a waste fraction the API holds") : { ...body, wasteFractionId }
+  return wasteFractionId === undefined ? refusal("deliveryFractionId", "Pick a waste fraction") : { ...body, wasteFractionId }
 }
 
 /**
@@ -642,13 +647,13 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   // The ticket the stop is booked to answer (O3c of #290), where Book a stop names one.
   const ticketWebId = said(input, "ticketId")
   const ticketId = ticketWebId === undefined ? undefined : referencedServerId(ticketWebId, "ticket", context, { owns: ofKind("ticket", ["Ticket"]) })
-  if (ticketWebId !== undefined && ticketId === undefined) return refusal("ticketId", "Pick a ticket the API holds")
+  if (ticketWebId !== undefined && ticketId === undefined) return refusal("ticketId", "Pick a ticket")
   const withNote = (body: Record<string, string>) => ({ ...(service === "empty" ? {} : { service }), ...body, ...(note === undefined ? {} : { note }), ...(ticketId === undefined ? {} : { ticketId }) })
   if (at === STOP_AT_CONTAINER) {
     const picked = said(input, "containerId")
     if (picked === undefined) return refusal("containerId", "Pick the container to collect")
     const containerId = referencedServerId(picked, "asset", context, { owns: containerAdapter.owns })
-    if (containerId === undefined) return refusal("containerId", "Pick a container the API holds")
+    if (containerId === undefined) return refusal("containerId", "Pick a container")
     const booked = bookedWith(service, input, context)
     return isLocalRefusal(booked) ? booked : withNote({ containerId, ...booked })
   }
@@ -662,7 +667,7 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
   const fraction = said(input, "wasteFractionId")
   if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction collected there")
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
-  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
   return withNote({ [field]: placeId, wasteFractionId })
 }
 
@@ -674,7 +679,7 @@ function clearanceBody(input: Record<string, unknown>, context: MappingContext):
   const fraction = said(input, "wasteFractionId")
   if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction the clearance collects")
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
-  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction the API holds")
+  if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
   const note = said(input, "note")
   return { service: "clear", ticketId, wasteFractionId, ...(note === undefined ? {} : { note }) }
 }

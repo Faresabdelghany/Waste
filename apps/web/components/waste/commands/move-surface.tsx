@@ -91,7 +91,7 @@ function MoveDialog({ record, onClose }: { record: BusinessRecord; onClose: () =
       return
     }
     if (propertyServerId === undefined) {
-      toast.error("The move was not asked", { description: "This property is not one the API holds yet" })
+      toast.error("The move was not asked", { description: "This property is not saved yet" })
       return
     }
     setBusy(true)

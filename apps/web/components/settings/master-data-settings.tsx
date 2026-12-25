@@ -9,6 +9,7 @@
 // exists for the Pilot: the prototype never had a surface for the module,
 // whose fixture records are coarse master-data sets, so where no API is
 // configured the pane says its subject is kept on the API (`keptOnApi`).
+import { rowOpens } from "@/components/platform/row-opens"
 import { useMemo, useState } from "react"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
@@ -277,7 +278,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
                 <EmptyRow colSpan={kind === "waste-fraction" ? 6 : 5} message={emptyMessage} hint={emptyHint} narrowed={ofKind.length > 0} />
               ) : (
                 pageRows.map(({ record, detail, scope }) => (
-                  <TableRow key={record.id}>
+                  <TableRow key={record.id} {...rowOpens(writes.edit ? () => setEditing(record) : undefined)}>
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{record.name}</p>
                       {view.showDescription && (

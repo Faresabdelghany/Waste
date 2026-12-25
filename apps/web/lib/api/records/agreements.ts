@@ -138,7 +138,7 @@ const changeServiceAction: RecordAction<Subscription> = {
     if (on === undefined) return refusal("from", "Pick the first day of the new service")
     const picked = textOf(input.productId)
     const productId = picked === undefined ? undefined : chipServerId(picked, PRODUCT_PREFIX, context)
-    if (picked !== undefined && productId === undefined) return refusal("productId", "Pick a product the API holds")
+    if (picked !== undefined && productId === undefined) return refusal("productId", "Pick a product")
     const quantity = countOf(textOf(input.quantity))
     if (Number.isNaN(quantity)) return refusal("quantity", QUANTITY_REFUSAL)
     if (productId === undefined && quantity === undefined) return refusal("productId", CHANGE_NAMES_NOTHING)
@@ -215,7 +215,7 @@ const moveContainersAction = (family: "subscriptions" | "agreements"): RecordAct
     const on = dayOf(input.from)
     if (on === undefined) return refusal("from", "Pick the first day under the new subscription")
     const subscriptionId = chipServerId(textOf(input.toSubscriptionId), SUBSCRIPTION_PREFIX, context)
-    if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription the API holds")
+    if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription")
     return { subscriptionId, on } satisfies SubscriptionMove
   },
   run: (client, serverId, body) => post<SubscriptionMoved>(client, `/${family}/${serverId}/move-containers`, body).then((answer) => answer.body),
@@ -248,7 +248,7 @@ export const subscriptionPauses = (client: Client, serverId: string): Promise<Su
 const partyServerId = (record: BusinessRecord, key: string, context: MappingContext) => chipServerId(typed(record, key), "customer", context)
 
 /** What a price list the store does not hold is refused with. */
-export const PRICE_LIST_REFUSAL = "Pick a price list the API holds"
+export const PRICE_LIST_REFUSAL = "Pick a price list"
 
 /** The price list the record names, as the server's id: null for the project's default list — blank, or the default picked — undefined for a list the store does not hold. */
 function priceListServerId(record: BusinessRecord, context: MappingContext): string | null | undefined {
@@ -297,7 +297,7 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
       context: `${customer.name} · ${samePayer ? "same payer" : `payer ${payer.name}`}`,
       status: statusLabel(agreement.status),
       value: period,
-      description: `Agreement of ${customer.name}${samePayer ? "" : `, billed to ${payer.name}`}.`,
+      description: "",
       facts: {
         Kind: AGREEMENT_RECORD_KIND,
         Number: agreement.number,
@@ -337,8 +337,8 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     if (projectId === undefined) return refusal("projectId", "Pick a project")
     const fields = agreementFields(record, context)
     if (fields.number === undefined) return refusal("agreementNumber", "An agreement needs a number")
-    if (fields.customerId === undefined) return refusal("customerId", "Pick a customer the API holds")
-    if (fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer the API holds")
+    if (fields.customerId === undefined) return refusal("customerId", "Pick a customer")
+    if (fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer")
     if (typed(record, "productId") !== undefined) return refusal("productId", INITIAL_SUBSCRIPTION_REFUSAL)
     if (fields.validFrom === undefined) return refusal("effectiveFrom", "An agreement needs the first day it is in force")
     if (fields.billingCadence === undefined || !(BILLING_CADENCES as readonly string[]).includes(fields.billingCadence)) return refusal("billingCadence", "Pick a billing cadence")
@@ -367,8 +367,8 @@ export const agreementAdapter: ResourceAdapter<Agreement> = {
     if ((typed(after, "projectId") ?? after.projectIds?.[0]) !== (typed(before, "projectId") ?? before.projectIds?.[0])) return refusal("projectId", "An agreement stays in its project")
     if (typed(after, "productId") !== typed(before, "productId")) return refusal("productId", INITIAL_SUBSCRIPTION_REFUSAL)
     const fields = agreementFields(after, context)
-    if (typed(after, "customerId") !== undefined && fields.customerId === undefined) return refusal("customerId", "Pick a customer the API holds")
-    if (typed(after, "payerId") !== undefined && fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer the API holds")
+    if (typed(after, "customerId") !== undefined && fields.customerId === undefined) return refusal("customerId", "Pick a customer")
+    if (typed(after, "payerId") !== undefined && fields.payerCustomerId === undefined) return refusal("payerId", "Pick a payer")
     if (fields.currency !== undefined && currencyRefusal(fields.currency) !== undefined) return refusal("currency", A_CURRENCY)
     if (fields.priceListId === undefined) return refusal("priceListId", PRICE_LIST_REFUSAL)
     if (isLocalRefusal(fields.serviceWindow)) return fields.serviceWindow
@@ -416,7 +416,7 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
       context: agreement?.context ?? number,
       status: SUBSCRIPTION_STATUS[periodOn(subscription, day)],
       value: periodLabel(subscription.validFrom, subscription.validTo),
-      description: `One product delivered at one place under ${number}.`,
+      description: "",
       facts: {
         Kind: SUBSCRIPTION_RECORD_KIND,
         Agreement: number,
@@ -453,17 +453,17 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
     if (agreementId === undefined) {
       // A row the workspace minted this session (`<moduleId>-<kind>-<clock>`, business-workspace.tsx) whose create has not answered yet holds no server id: the wait is the remedy, as the store's commands say.
       if (agreementWebId?.startsWith(`${AGREEMENTS_MODULE.moduleId}-`)) return refusal("agreementId", "The agreement is not on the API yet: wait for it to be saved, then try again")
-      return refusal("agreementId", "Pick an agreement the API holds")
+      return refusal("agreementId", "Pick an agreement")
     }
     const productId = chipServerId(typed(record, "productId"), PRODUCT_PREFIX, context)
-    if (productId === undefined) return refusal("productId", "Pick a product the API holds")
+    if (productId === undefined) return refusal("productId", "Pick a product")
     const propertyText = typed(record, "propertyId")
     const pointText = typed(record, "sharedPointId")
     if ((propertyText === undefined) === (pointText === undefined)) return refusal("propertyId", ONE_PLACE)
     const propertyId = chipServerId(propertyText, PROPERTY_PREFIX, context)
-    if (propertyText !== undefined && propertyId === undefined) return refusal("propertyId", "Pick a property the API holds")
+    if (propertyText !== undefined && propertyId === undefined) return refusal("propertyId", "Pick a property")
     const sharedCollectionPointId = chipServerId(pointText, SHARED_POINT_PREFIX, context)
-    if (pointText !== undefined && sharedCollectionPointId === undefined) return refusal("sharedPointId", "Pick a shared collection point the API holds")
+    if (pointText !== undefined && sharedCollectionPointId === undefined) return refusal("sharedPointId", "Pick a shared collection point")
     const quantity = countOf(typed(record, "quantity"))
     if (Number.isNaN(quantity)) return refusal("quantity", QUANTITY_REFUSAL)
     const validFrom = typed(record, "validFrom")

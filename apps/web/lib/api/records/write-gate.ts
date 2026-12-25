@@ -28,7 +28,7 @@ export function writeGate({ target, label, when, editing }: { target: ModuleStat
   const unread = unreadModule(target, label, when)
   if (unread !== null) return { kind: "held", description: unread }
   if (editing !== undefined && !target.serverIds.has(editing.id)) {
-    return { kind: "held", description: `${editing.name} is not a row the API holds; close the form and open it again from the list.` }
+    return { kind: "held", description: `${editing.name} is not in the list any more; close the form and open it again from the list.` }
   }
   return { kind: "write" }
 }

@@ -9,11 +9,12 @@
 // whenever the screen has just committed (`version`), the last list held,
 // greyed, while the next is on its way or after it failed, the failure said.
 
+import { rowOpens } from "@/components/platform/row-opens"
 import { useState } from "react"
 
 import type { ImportRun } from "@waste/contracts/imports"
 
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -61,7 +62,7 @@ export function ImportRuns({ version, projects }: { version: number; projects: r
           </TableHeader>
           <TableBody>
             {runs.map((run) => (
-              <TableRow key={run.id} data-testid="import-run">
+              <TableRow key={run.id} data-testid="import-run" {...rowOpens(run.counts.refused > 0 ? () => setOpened(run) : undefined)}>
                 <TableCell className="whitespace-nowrap text-xs">{when(run.createdAt)}</TableCell>
                 <TableCell className="text-xs">{kindOption(run.kind).label}</TableCell>
                 <TableCell className="max-w-[200px] truncate text-xs" title={run.fileName}>
@@ -72,9 +73,9 @@ export function ImportRuns({ version, projects }: { version: number; projects: r
                   {run.counts.created} new · {run.counts.updated} changed · {run.counts.unchanged} unchanged · {run.counts.refused} refused
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline" className="font-normal">
+                  <StatusBadge tone={run.status === "completed" ? "success" : "warning"}>
                     {run.status === "completed" ? "Complete" : `${run.counts.created + run.counts.updated + run.counts.unchanged + run.counts.refused} of ${run.rowCount}`}
-                  </Badge>
+                  </StatusBadge>
                 </TableCell>
                 <TableCell className="text-right">
                   {run.counts.refused > 0 && (
