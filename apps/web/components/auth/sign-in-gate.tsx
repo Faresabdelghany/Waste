@@ -12,7 +12,7 @@
 // (lib/api/portal-session.ts), and a visitor to them signs in at the
 // portal's own sign-in.
 import { usePathname, useRouter } from "next/navigation"
-import { Suspense, useDeferredValue, useEffect, type ReactNode } from "react"
+import { Suspense, useEffect, type ReactNode } from "react"
 
 import { ShellFrame } from "@/components/shell-frame"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
@@ -39,8 +39,6 @@ function PilotGate({ children }: { children: ReactNode }) {
   const elsewhere = gate === "show" && session !== null ? (portalRedirectOf(portal, pathname) ?? landingRedirectOf(me, pathname)) : null
 
   const open = gate === "show" && elsewhere === null
-  // Opened as a deferred update, closed at once: the frame already on screen stays until the page's code is in. Opened outright the page would suspend, its boundary fall back to the same frame, and React hold a boundary that has just fallen back for 300 ms however soon the code lands.
-  const opened = useDeferredValue(open)
 
   useEffect(() => {
     if (gate === "sign-in") router.replace(signInTarget(ended, `${window.location.pathname}${window.location.search}`))
@@ -49,5 +47,6 @@ function PilotGate({ children }: { children: ReactNode }) {
 
   // While the session is read, and while the page's own chunk is on its way, the office's frame stands empty in its place (`ShellFrame`): never a record, a name or a number.
   const frame = isFramed(pathname) ? <ShellFrame /> : null
-  return <Suspense fallback={frame}>{open && opened ? children : frame}</Suspense>
+  // Opened outright, never as a deferred update: every module the record store lands starts a deferred render again, and a slow machine then keeps the frame until the load pauses.
+  return <Suspense fallback={frame}>{open ? children : frame}</Suspense>
 }
