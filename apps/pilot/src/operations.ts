@@ -8,7 +8,7 @@
 // operation.ts; the context a phase gets (the Pilot-target check, the layout
 // of files and artifacts) is @waste/db's src/pilot/phase.ts.
 import { BACKUP_ARTIFACT, LOGIN_STATE_ARTIFACT, removePlaintext, writeSourceRun, type ArtifactKind, type Context, type Phase } from "@waste/db/pilot/phase"
-import { checkPhases, grantLoginsPhases, recoverLoginsPhases, redrivePhases, releasePhases, resetToSeedPhases, restorePhases } from "@waste/db/pilot/phases"
+import { checkPhases, grantLoginsPhases, grantOperatorPhases, recoverLoginsPhases, redrivePhases, releasePhases, resetToSeedPhases, restorePhases } from "@waste/db/pilot/phases"
 
 import { fetchSourceArtifact } from "./artifacts"
 import { GITHUB_API, type RepositoryOptions } from "./github"
@@ -111,6 +111,7 @@ export const OPERATIONS: readonly Operation[] = [
     phases: [resetToSeedPhases.backUp, resetToSeedPhases.record, resetToSeedPhases.sweep, removePlaintext],
   },
   { name: "grant-logins", admit: operated, phases: [grantLoginsPhases.grant] },
+  { name: "grant-operator", admit: operated, phases: [grantOperatorPhases.grant] },
   {
     name: "restore",
     admit: admitting(operated, servicesSuspended("restore"), sourceRunNamed),

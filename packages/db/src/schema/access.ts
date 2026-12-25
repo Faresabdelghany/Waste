@@ -52,6 +52,11 @@
 // account); `service_provider_access` is a provider user's grant for their
 // provider. What that unlocks (the Service Areas assigned to the provider) is
 // resolved when Finance & Contracting lands.
+//
+// `platform_operator` (ADR-0015) marks the User Accounts that run the platform
+// itself: they see every Company and add one. The owner alone writes it
+// (`grant-operator`); the API's role reads it and may write nothing in it, so
+// no route, and no Company Administrator, can make an operator.
 import { API_KEY_HINT_CHARS } from "@waste/domain/access/api-clients"
 import { USER_ACCOUNT_KINDS } from "@waste/domain/access/vocabulary"
 import { sql } from "drizzle-orm"
@@ -209,3 +214,16 @@ export const serviceProviderAccess = wms.table(
 )
 
 export const serviceProviderAccessPolicies = policies(serviceProviderAccess, { audited: { parent: serviceProviderAccess.userAccountId }, kept: true })
+
+export const platformOperator = wms.table(
+  "platform_operator",
+  {
+    ...id,
+    ...tenant,
+    ...timestamps,
+    userAccountId: uuid().notNull(),
+  },
+  (t) => [tenantReference(t, [t.userAccountId], userAccount), tenantUnique(t, t.userAccountId)],
+)
+
+export const platformOperatorPolicies = policies(platformOperator, { exempt: "the owner alone writes it, outside any request, so there is no Principal to record", kept: true })

@@ -11,6 +11,7 @@ const olivia = {
     status: "active",
     allProjects: true,
     primaryAdministrator: true,
+    platformOperator: false,
   },
   company: { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" },
   role: {
@@ -45,6 +46,7 @@ const lars = {
     status: "active",
     allProjects: false,
     primaryAdministrator: false,
+    platformOperator: false,
   },
   company: { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" },
   role: {

@@ -55,7 +55,7 @@ function calendarOf(calendars: ReadonlyMap<string, ProjectCalendar>, projectId: 
 
 export function meOf(principal: Principal, calendars: ReadonlyMap<string, ProjectCalendar>): Me {
   return {
-    user: { ...principal.user, status: "active" },
+    user: { ...principal.user, status: "active", platformOperator: principal.platformOperator },
     company: principal.company,
     role: {
       ...principal.role,

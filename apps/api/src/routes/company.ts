@@ -4,8 +4,9 @@
 // (auth/principal.ts) — so "the company" is never ambiguous and a caller
 // cannot even spell another one's.
 //
-// A Company is created by the seed or an operator, never through a tenant's
-// request (Issue #70, out of scope), so there is no POST here; and its
+// A Company is created by the seed, the owner or a Platform Operator
+// (platform.ts, ADR-0015), never through a tenant's request, so there is no
+// POST here; and its
 // `status` is not in the patch, because onboarding to active is the
 // operator's act, not the tenant's. What is left is what a Company
 // Administrator maintains about their own organisation: its names, its
