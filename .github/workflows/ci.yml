@@ -54,7 +54,9 @@ jobs:
   verify:
     name: Install, typecheck, lint, test, build
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    # About seventeen minutes on a usual hosted runner; a slow one takes over
+    # one and a half times as long.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-workspace
@@ -221,7 +223,7 @@ jobs:
     # job that times out is cancelled, and a cancelled job uploads nothing.
     # Measured on the first runs: see the pull request that added the job
     # (#151).
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       # The API verifies tokens from the stack's own Auth, behind Kong on
       # 54321 (supabase/config.toml's default): the workflow-level placeholder

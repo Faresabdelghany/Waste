@@ -135,7 +135,7 @@ import { returnQueryOf } from "@/lib/data/route-return"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { accountsLinkedElsewhere } from "@/lib/records/user-accounts"
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
-import { moduleSpecOfKey, moduleSpecOf, type ProviderForm } from "@/lib/modules/manifest"
+import { moduleSpecOfKey, moduleSpecOf, type ModuleDetails, type ProviderForm } from "@/lib/modules/manifest"
 import {
   agreementFills,
   agreementFormSchemaOnApi,
@@ -239,7 +239,8 @@ import {
   recordStatusTone,
   type RecordExtraAction,
 } from "@/components/platform/business-record-views"
-import { BusinessRecordFormDialog, type FieldNotice } from "@/components/platform/business-record-form-dialog"
+import type { FieldNotice } from "@/components/platform/business-record-form-dialog"
+import { lazyComponent, preloadAll } from "@/components/platform/lazy-component"
 import { SchemeEditPolicyDialog } from "@/components/waste/scheme-edit-policy-dialog"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import { useSchemeEditCommit } from "@/components/waste/use-scheme-edit-commit"
@@ -249,8 +250,6 @@ import {
   validateGuidedScheme,
   type GuidedSchemeData,
 } from "@/components/waste/scheme-create-flow"
-import { CollectionGroupsEditorDialog } from "@/components/waste/collection-groups-editor"
-import { SchemeDetailsPage } from "@/components/waste/scheme-details-page"
 import { savedRow, useBusinessRecordsHydrated, useBusinessRecordStore, useLoadFirst, useMeProjects, useModuleRecords, useServerModuleState, whenSaved, type SavedOutcome } from "@/components/platform/business-record-store"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { commandSurfaceFor, genericEditOffered, initialFiltersOf, listShows, primaryGranted, primaryOf, waitingFirst } from "@/components/waste/commands/command-surfaces"
@@ -261,13 +260,11 @@ import { useProjectChoice } from "@/components/platform/project-choice-store"
 import { matchesProjectFacet, projectChoiceLabel, projectFacetOf } from "@/lib/data/project-choice"
 import { isServerBacked, serverModuleOf } from "@/lib/api/records/modules"
 import { statusLabel, statusToken } from "@/lib/records/fields"
-import { CONTAINER_PLACE_MODULES } from "@/lib/api/records/container-places"
+import { MAP_PLANNING_LOAD_FIRST, listLoadFirst } from "@/lib/api/records/page-modules"
 import type { ServerModule } from "@/lib/api/records/adapter"
 import { adapterFor, lifecycleTransitions, spellsStatus, type WriteOutcome } from "@/lib/api/records/server-records"
 import { useActiveRoutes } from "@/components/platform/active-routes-store"
 import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
-import { ServiceProviderDetailsPage } from "@/components/waste/service-provider-details-page"
-import { MapPlanningView } from "@/components/waste/map-planning/map-planning-view"
 import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
 import { isInactiveProvider, providerTakesNewWork, serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
 import { DEACTIVATE_PROVIDER, REACTIVATE_PROVIDER, serviceProviderAdapter } from "@/lib/api/records/organisation"
@@ -285,8 +282,6 @@ import {
   selectedProjectIds,
   type ProjectScope,
 } from "@/lib/data/project-scope"
-import { RouteDetailsOnApi } from "@/components/waste/route-page-on-api"
-import { LiveTicketDetailsDialog } from "@/components/tickets/ticket-details-live"
 import { useGrants } from "@/components/platform/use-grants"
 import { useActorName } from "@/components/platform/shell-identity"
 import { mayOn } from "@/lib/modules/grants"
@@ -339,14 +334,30 @@ const PROVIDER_IDENTITY_SECTION = "company"
 const ACCESS = moduleAt("configure.access")
 const PROVIDER_PRICES = moduleAt("commercial.service-provider-prices")
 
-// What Map Planning draws (`mapPlanningRecords`), in the order the session's
-// load reads it (#707): the containers first, behind the modules a container
-// is placed through (`CONTAINER_PLACE_MODULES`: its subscription, its
-// property or shared point, the planning areas, the master data), since a
-// container mapped before them stands nowhere until the whole load ahead of
-// it in SERVER_MODULES has landed; then the schemes, the routes, the pickups
-// and the service areas.
-const MAP_PLANNING_LOAD_FIRST: readonly ModuleLocation[] = [...CONTAINER_PLACE_MODULES, CONTAINERS, ROUTE_SCHEMES_MODULE, ROUTES, PICKUPS, SERVICE_AREAS_MODULE]
+// What a page draws only once a person asks for it, or on one module alone:
+// each a chunk of its own (`lazyComponent`), so no page waits for another's.
+const BusinessRecordFormDialog = lazyComponent(() => import("@/components/platform/business-record-form-dialog").then((form) => form.BusinessRecordFormDialog))
+const CollectionGroupsEditorDialog = lazyComponent(() => import("@/components/waste/collection-groups-editor").then((editor) => editor.CollectionGroupsEditorDialog))
+const SchemeDetailsPage = lazyComponent(() => import("@/components/waste/scheme-details-page").then((page) => page.SchemeDetailsPage))
+const ServiceProviderDetailsPage = lazyComponent(() => import("@/components/waste/service-provider-details-page").then((page) => page.ServiceProviderDetailsPage))
+const RouteDetailsOnApi = lazyComponent(() => import("@/components/waste/route-page-on-api").then((page) => page.RouteDetailsOnApi))
+const LiveTicketDetailsDialog = lazyComponent(() => import("@/components/tickets/ticket-details-live").then((details) => details.LiveTicketDetailsDialog))
+const MapPlanningView = lazyComponent(() => {
+  // The map the view itself loads, asked for beside it rather than after it.
+  import("@/components/waste/map-planning/planning-map").catch(() => {})
+  return import("@/components/waste/map-planning/map-planning-view").then((view) => view.MapPlanningView)
+})
+
+/** How long after the open module's rows are in its chunks are asked for: past the paint that shows them. */
+const PRELOAD_AFTER_MS = 200
+
+/** The page or dialog a module's rows open in, where it is not the workspace's own panel. */
+const DETAILS_OF: Partial<Record<ModuleDetails, { preload: () => Promise<unknown> }>> = {
+  "route-page": RouteDetailsOnApi,
+  "scheme-page": SchemeDetailsPage,
+  "provider-page": ServiceProviderDetailsPage,
+  "ticket-dialog": LiveTicketDetailsDialog,
+}
 
 // The header no longer offers a project switcher; generic workspaces run in the
 // default project (the sidebar identity "Copenhagen Central") unless a restricted
@@ -1125,12 +1136,20 @@ export function BusinessWorkspace({
   // search, filter, or table rows — the map owns its toolbar.
   const isMapPlanningView = activeModule.layout === "map-planning"
   // The session's load reads what is in front of the person first (#707):
-  // the module's list, or on Map Planning the modules the map is drawn from.
+  // what the module's list reads and the list (`listLoadFirst`), or on Map
+  // Planning the modules the map is drawn from.
   const loadFirst = useMemo<readonly ModuleLocation[]>(
-    () => (isMapPlanningView ? MAP_PLANNING_LOAD_FIRST : [{ workspaceId: workspace.id, moduleId: activeModule.id }]),
+    () => (isMapPlanningView ? MAP_PLANNING_LOAD_FIRST : listLoadFirst({ workspaceId: workspace.id, moduleId: activeModule.id })),
     [isMapPlanningView, workspace.id, activeModule.id],
   )
   useLoadFirst(loadFirst)
+  // What the open module's rows, their details and its form are drawn with, asked for once the page has what it shows: a click finds it there, and the page never waited for it.
+  const rowsSettled = activeModuleOnApi === null || activeModuleOnApi.status === "ready"
+  useEffect(() => {
+    if (!rowsSettled) return
+    const timer = setTimeout(() => preloadAll([RowSurface, activeModule.details && DETAILS_OF[activeModule.details], BusinessRecordFormDialog]), PRELOAD_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [rowsSettled, RowSurface, activeModule.details])
   // A workspace's tabs are the modules the manifest shows as one; the rest of its page's are under More.
   const primaryModules = workspace.modules.filter((module) => module.shown === "tab")
   const secondaryModules = workspace.modules.filter((module) => module.shown !== "tab")
@@ -4294,11 +4313,13 @@ export function BusinessWorkspace({
       )}
         </>
       )}
-      <CollectionGroupsEditorDialog
-        scheme={groupsEditorScheme}
-        onClose={() => setGroupsEditorScheme(null)}
-        onSave={handleSchemeGroupsSave}
-      />
+      {activeModule.details === "scheme-page" && (
+        <CollectionGroupsEditorDialog
+          scheme={groupsEditorScheme}
+          onClose={() => setGroupsEditorScheme(null)}
+          onSave={handleSchemeGroupsSave}
+        />
+      )}
       {/* "Ask each time" (issue #38): the question a scheme edit raised, over
           whichever edit door raised it — the door stays open underneath. */}
       <SchemeEditPolicyDialog

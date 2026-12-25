@@ -81,7 +81,7 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.deepEqual(readers.customers!({ ...event, facts: { ...event.facts, Payer: "Østerbro Housing" } } as unknown as BusinessRecord), ["Østerbro Housing"], "one party once")
   })
 
-  test("the provider-money chain's: the service areas' table lists the awards and never their assignments, the weights list the desk's queue first (#186)", () => {
+  test("the provider-money chain's: the service areas' table lists the awards and never their assignments, the weights list the desk's queue first (#186)", async () => {
     const areas = COMMAND_SURFACES["service-providers.service-areas"].list
     assert.equal(listShows(areas, { id: "service-area-0190", recordKind: "Service area" } as BusinessRecord), true)
     assert.equal(listShows(areas, { id: "service-areas-service-area-1700000000000", recordKind: "Service area" } as BusinessRecord), true, "an award made this session, under its minted id")
@@ -91,7 +91,9 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.deepEqual(areas!.readers({ accountId: null }).planningAreas!(award), ["Østerbro Zone 2", "Nordhavn"])
     assert.deepEqual(COMMAND_SURFACES["route-studio.weights"].list?.first, { statuses: ["Needs review"] })
     // Record unload: the office's capture of a weighbridge ticket the device did not record (O9 of #290).
-    assert.equal(COMMAND_SURFACES["route-studio.weights"].primary, RecordUnloadSurface)
+    const recordUnload = COMMAND_SURFACES["route-studio.weights"].primary
+    assert.ok(typeof recordUnload === "function")
+    assert.equal(await recordUnload.preload?.(), RecordUnloadSurface, "the chunk behind it is Record unload's")
     const weighed = { status: "Needs review", facts: { Tolerance: "Above tolerance" } } as unknown as BusinessRecord
     assert.deepEqual(COMMAND_SURFACES["route-studio.weights"].list!.readers({ accountId: null }).tolerance!(weighed), ["Above tolerance"], "the Tolerance filter reads the load on board against the project's")
   })

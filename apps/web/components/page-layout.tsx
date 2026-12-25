@@ -9,7 +9,7 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
 /** The frame a page's content sits in beside the office's sidebar: what each page adds is its own layout. */
-export const CONTENT_FRAME = "rounded-lg border border-sidebar bg-background"
+export { CONTENT_FRAME } from "@/components/content-frame"
 
 /** The pill strip a page's, a record's or a Settings pane's tabs sit in. */
 export function PillTabsList({ className, ...props }: ComponentProps<typeof TabsList>) {
