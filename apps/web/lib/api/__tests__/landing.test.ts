@@ -8,7 +8,7 @@ import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-ro
 
 import type { Grants } from "@/lib/modules/grants"
 import { navItems } from "@/lib/data/sidebar"
-import { afterSignIn, carriesNext, gateOf, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
+import { afterSignIn, carriesNext, gateOf, isFramed, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const OFFICE = { serviceProvider: null }
@@ -191,5 +191,12 @@ describe("a Service Provider's account on a page not its own (#704)", () => {
       const account = { ...OFFICE, role: { key, grants: SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? [] } }
       assert.equal(landingRedirectOf(account, "/routes"), null, key)
     }
+  })
+})
+
+describe("the empty frame the gate stands in a page's place", () => {
+  test("on the office's and a provider's pages, never on the sign-in, a public page, the portal or a letter", () => {
+    for (const pathname of ["/", "/operate", "/plan", "/settings", "/service-provider-workspace/routes"]) assert.equal(isFramed(pathname), true, pathname)
+    for (const pathname of ["/login", "/p/kystbyen/drop-off", "/portal", "/portal/sign-in", "/applications/application-1/letter"]) assert.equal(isFramed(pathname), false, pathname)
   })
 })

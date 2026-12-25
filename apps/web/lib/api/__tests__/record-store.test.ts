@@ -208,6 +208,7 @@ const LOAD_LISTS: Record<string, string> = {
   "/company": "configure.organization",
   "/projects": "configure.organization",
   "/customers": "customers.contacts",
+  "/properties": "customers.properties",
   "/planning-areas": "configure.areas",
   "/planning-area-boundaries": "configure.areas",
   "/collection-calendars": "configure.calendars",
@@ -279,6 +280,18 @@ describe("the session's load reads the page's module first (#707)", () => {
     assert.notEqual(state.get("fleet.drivers")?.reads?.seen.get("fleet.vehicles"), null, "mapped again against the vehicles")
     assert.deepEqual(readsChanged(state, "fleet.drivers"), [])
     assert.equal(order.filter((module) => module === "fleet.drivers").length, 1, "the drivers were asked for once")
+  })
+
+  test("a module that names rows of one read after it is mapped again as the load ends, never read a second time", { timeout: 10_000 }, async (t) => {
+    const { store, order, settle, answerAll } = heldLoad(["configure.organization", "customers.contacts", "customers.properties"], [], { "/customers": [osterbro] })
+    t.after(store.watch({ onReturn: () => () => {} }))
+    await settle()
+    await answerAll()
+    const state = store.server.getSnapshot()
+    assert.ok(state.get("customers.contacts")?.reads?.scanned.has("customers.properties"), "a customer's mapping reads the properties, which land after it")
+    assert.notEqual(state.get("customers.contacts")?.reads?.seen.get("customers.properties"), null, "mapped again once they had")
+    for (const key of ["customers.contacts", "customers.properties"]) assert.deepEqual(readsChanged(state, key), [], `${key}: nothing left for the watcher`)
+    assert.equal(order.filter((module) => module === "customers.contacts").length, 1, "the customers were asked for once")
   })
 
   test("a page opened while the load is under way takes the next free slot", async () => {

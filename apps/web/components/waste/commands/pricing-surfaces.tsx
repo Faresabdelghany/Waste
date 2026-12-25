@@ -28,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useGrants } from "@/components/platform/use-grants"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { mayTake, type ModuleAction } from "@/lib/modules/grants"
+import { PRICE_ROWS_PRIMARY_ACTIONS } from "@/components/waste/commands/primary-actions"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
 import { useCommercialPickers, useCommercialResolver } from "@/components/waste/commands/commercial-pickers"
@@ -73,12 +74,6 @@ function AddPrice({ label }: PrimarySurfaceProps) {
 export function ProductsPrimarySurface({ label }: PrimarySurfaceProps) {
   return <AddPrice label={label} />
 }
-
-/** Price rows' primary actions, each under the grant its API route checks: Explain price's `GET /price-lists/:id/resolve`, Add price's create. */
-export const PRICE_ROWS_PRIMARY_ACTIONS = {
-  explainPrice: { module: PRICE_ROWS_MODULE, action: "view" },
-  addPrice: { module: PRICE_ROWS_MODULE, action: "create" },
-} as const satisfies Record<string, ModuleAction>
 
 export function PriceRowsPrimarySurface({ label }: PrimarySurfaceProps) {
   const grants = useGrants()

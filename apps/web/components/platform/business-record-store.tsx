@@ -28,6 +28,7 @@ import { type CommandInput, type Resolver } from "@/lib/api/records/adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { ME_PROJECTS } from "@/lib/api/records/me-projects"
 import { serverModuleOf } from "@/lib/api/records/modules"
+import { modulesAtAddress } from "@/lib/api/records/page-modules"
 import { createRecordStore, type RecordStore, type RecordStoreNotices } from "@/lib/api/records/record-store"
 import {
   addressIdOf as addressIdIn,
@@ -266,7 +267,11 @@ export function BusinessRecordStoreProvider({
 
   // The switched modules follow the session, not the token: read again only
   // when the API or the person changes (`useApiSessionIdentity`, `startSession`).
-  useEffect(() => stores.api.startSession(identity !== null, loadMe), [identity, stores, loadMe])
+  useEffect(() => {
+    // Until the page has mounted and named its modules (`useLoadFirst`), the address does: the load may begin before the page's chunk is in.
+    if (stores.api.loadFirst?.getSnapshot().length === 0) stores.api.loadFirst.set(modulesAtAddress(window.location.pathname, window.location.search).map((module) => moduleKeyOf(module.workspaceId, module.moduleId)))
+    return stores.api.startSession(identity !== null, loadMe)
+  }, [identity, stores, loadMe])
 
   // The watcher: what a module's last read read, and the day it read (`watchReads`).
   useEffect(() => stores.api.watch(), [stores])

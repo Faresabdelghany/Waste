@@ -245,6 +245,9 @@ function reportRead(context: RecordStoreContext, module: ServerModule, problem: 
  */
 export const LOAD_READS_IN_FLIGHT = 3
 
+/** How many times over the load, once every module is in, maps again the modules that moved under each other. */
+const SETTLING_PASSES = 4
+
 /**
  * The session load's slots (#649) and the order its modules take them in
  * (#707). At most `size` modules' lists are out at once; when a slot frees,
@@ -397,6 +400,12 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
     const byPrefix = modulesByPrefix(modules)
     const slots = loadSlots(LOAD_READS_IN_FLIGHT, () => readFirst(context.loadFirst?.getSnapshot() ?? [], server.getSnapshot(), byPrefix))
     const landed = new Set<string>()
+    // What each module's read landed with, and the module as its last mapping left it: mapped again from these while the load runs, and once more as it ends.
+    const held = new Map<string, { module: ServerModule; lists: ModuleLists; mapped: ModuleState }>()
+    const remap = (key: string) => {
+      const kept = held.get(key)
+      if (kept !== undefined) kept.mapped = remapModule(server, kept.module, kept.lists, kept.mapped) ?? kept.mapped
+    }
     const reads: { module: ServerModule; read: Promise<Problem | null> }[] = []
     modules.forEach((module, index) => {
       const key = moduleKeyOf(module.workspaceId, module.moduleId)
@@ -411,11 +420,8 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
       const ahead = reads.map((earlier) => earlier.read.catch(() => null))
       const landedWith = (lists: ModuleLists, mapped: ModuleState) => {
         landed.add(key)
+        held.set(key, { module, lists, mapped })
         if (modules.slice(0, index).every((earlier) => landed.has(moduleKeyOf(earlier.workspaceId, earlier.moduleId)))) return
-        let held = mapped
-        const remap = () => {
-          held = remapModule(server, module, lists, held) ?? held
-        }
         // Looked at once the store's change is done, never inside it: a remap is a change of its own.
         let looking = false
         const unsubscribe = server.subscribe(() => {
@@ -424,13 +430,13 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
           queueMicrotask(() => {
             looking = false
             const state = server.getSnapshot()
-            if (!alive() || state.get(key) !== held) unsubscribe()
-            else if (readsChanged(state, key).length > 0) remap()
+            if (!alive() || state.get(key) !== held.get(key)?.mapped) unsubscribe()
+            else if (readsChanged(state, key).length > 0) remap(key)
           })
         })
         void Promise.all(ahead).then(() => {
           unsubscribe()
-          if (alive()) remap()
+          if (alive()) remap(key)
         })
       }
       const read = enqueue(context.pendingReads, key, () =>
@@ -455,6 +461,16 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
       if (problem === null) continue
       if (isAccountRefusal(problem)) return
       reportRead(context, module, problem)
+    }
+    // A module that names rows of one read after it (a customer's properties)
+    // was mapped before they landed. It is mapped again here from the lists it
+    // came with, not left for the watcher to read the whole module again. A
+    // mapping moves the rows of the modules that read it in turn, so a few
+    // passes; what is still behind after them is the watcher's.
+    for (let pass = 0; pass < SETTLING_PASSES; pass += 1) {
+      const behind = [...held.keys()].filter((key) => readsChanged(server.getSnapshot(), key).length > 0)
+      if (behind.length === 0) break
+      behind.forEach(remap)
     }
   }
   void run().finally(() => {

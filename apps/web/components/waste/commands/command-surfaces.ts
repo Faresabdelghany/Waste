@@ -22,9 +22,9 @@
 // lib/api/records/modules.ts).
 import type { ComponentType } from "react"
 
-import { AlertCommandsSurface, NewTicketSurface, RaiseAlertSurface } from "@/components/tickets/resolution-surfaces"
 import { mayTake, type Grants, type ModuleAction } from "@/lib/modules/grants"
 import type { BusinessRecord, ModuleLocation, WorkspaceId } from "@/lib/data/business-modules"
+import { lazyComponent, type Preloadable } from "@/components/platform/lazy-component"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { isServerBacked, type SwitchedModuleKey } from "@/lib/api/records/modules"
@@ -35,33 +35,71 @@ import { isTeamMember } from "@/lib/data/provider-workspace"
 import { TICKET_LIST_INITIAL, ticketListReaders } from "@/lib/data/tickets"
 import { emptyBusinessFilters, matchesBusinessFilters, singleFilterValue, type BusinessFilters, type FilterValueReaders } from "@/lib/prototype/business-filters"
 
-import { AgreementCommandsSurface } from "./agreement-surfaces"
-import { ActivityCommandsSurface, LogActivitySurface } from "./activity-surfaces"
-import { ApplicationCommandsSurface } from "./application-surfaces"
-import { BookBulkySurface, BulkyBookingCommandsSurface } from "./bulky-surfaces"
-import { AllocateSurface, AllocationCommandsSurface } from "./allocation-surfaces"
-import { DriverAbsenceSurface } from "./availability-surfaces"
-import { VehicleRowSurface } from "./compartment-surfaces"
-import { AddManualEventSurface, BillingRunSurface, EventCommandsSurface, InvoiceSurface, RunBillingSurface } from "./billing-surfaces"
 import { BILLING_LIST, EVENTS_LIST, INVOICES_LIST, PAYMENTS_LIST, PRICE_ROWS_LIST } from "./commercial-lists"
-import { AddContainerSurface, ContainerCommandsSurface } from "./container-surfaces"
-import { CustomerCommandsSurface } from "./customer-surfaces"
-import { PaymentCommandsSurface, PaymentsPrimarySurface } from "./payment-surfaces"
-import { AddPropertyGroupSurface, AddPropertySurface, AddSharedPointSurface, PropertyCommandsSurface, PropertyGroupCommandsSurface, SharedPointCommandsSurface } from "./place-surfaces"
-import { PRICE_ROWS_PRIMARY_ACTIONS, PriceRowCommandsSurface, PriceRowsPrimarySurface, ProductCommandsSurface, ProductsPrimarySurface } from "./pricing-surfaces"
+import { PRICE_ROWS_PRIMARY_ACTIONS, ROUTES_PRIMARY_ACTIONS } from "./primary-actions"
 import { PROVIDER_PRICES_LIST, SCALE_HOUSE_LIST, SERVICE_AREAS_LIST, SETTLEMENTS_LIST, WEIGHBRIDGE_LIST, WEIGHTS_LIST } from "./provider-money-lists"
-import { CreateServiceAreaSurface, OpenSettlementSurface, ProviderPriceCommandsSurface, ProviderPricesPrimarySurface, RecordUnloadSurface, ServiceAreaCommandsSurface, ServiceAreasRead, SettlementSurface, WeightReviewSurface } from "./provider-money-surfaces"
-import { InspectionSurface } from "./inspection-surfaces"
-import { ProposeRightSizingSurface, RightSizingSurface } from "./right-sizing-surfaces"
-import { SalesPrimarySurface, SalesRowSurface } from "./sales-surfaces"
-import { ScaleHousePrimarySurface, ScaleHouseRowSurface } from "./scale-house-surfaces"
-import { SensorPairingSurface } from "./sensor-surfaces"
-import { InviteTeamMemberSurface, TeamMemberCommandsSurface } from "./team-surfaces"
-import { PickupCommandsSurface, ROUTES_PRIMARY_ACTIONS, RouteCommandsSurface, RoutesPrimarySurface } from "./route-surfaces"
-import { WarehouseStockSurface } from "./stock-surfaces"
-import { BaleSurface, SalesContractSurface } from "./commodity-surfaces"
-import { TransferStationSurface } from "./haul-out-surfaces"
-import { WeighbridgeTicketSurface } from "./weighbridge-surfaces"
+
+// Each surface is loaded when it is drawn, or when the workspace asks ahead for the open module's (`preload`): the registry is read on every page, and one module's dialogs are no other's to download.
+const AlertCommandsSurface = lazyComponent(() => import("@/components/tickets/resolution-surfaces").then((surfaces) => surfaces.AlertCommandsSurface))
+const NewTicketSurface = lazyComponent(() => import("@/components/tickets/resolution-surfaces").then((surfaces) => surfaces.NewTicketSurface))
+const RaiseAlertSurface = lazyComponent(() => import("@/components/tickets/resolution-surfaces").then((surfaces) => surfaces.RaiseAlertSurface))
+const AgreementCommandsSurface = lazyComponent(() => import("./agreement-surfaces").then((surfaces) => surfaces.AgreementCommandsSurface))
+const ActivityCommandsSurface = lazyComponent(() => import("./activity-surfaces").then((surfaces) => surfaces.ActivityCommandsSurface))
+const LogActivitySurface = lazyComponent(() => import("./activity-surfaces").then((surfaces) => surfaces.LogActivitySurface))
+const ApplicationCommandsSurface = lazyComponent(() => import("./application-surfaces").then((surfaces) => surfaces.ApplicationCommandsSurface))
+const BookBulkySurface = lazyComponent(() => import("./bulky-surfaces").then((surfaces) => surfaces.BookBulkySurface))
+const BulkyBookingCommandsSurface = lazyComponent(() => import("./bulky-surfaces").then((surfaces) => surfaces.BulkyBookingCommandsSurface))
+const AllocateSurface = lazyComponent(() => import("./allocation-surfaces").then((surfaces) => surfaces.AllocateSurface))
+const AllocationCommandsSurface = lazyComponent(() => import("./allocation-surfaces").then((surfaces) => surfaces.AllocationCommandsSurface))
+const DriverAbsenceSurface = lazyComponent(() => import("./availability-surfaces").then((surfaces) => surfaces.DriverAbsenceSurface))
+const VehicleRowSurface = lazyComponent(() => import("./compartment-surfaces").then((surfaces) => surfaces.VehicleRowSurface))
+const AddManualEventSurface = lazyComponent(() => import("./billing-surfaces").then((surfaces) => surfaces.AddManualEventSurface))
+const BillingRunSurface = lazyComponent(() => import("./billing-surfaces").then((surfaces) => surfaces.BillingRunSurface))
+const EventCommandsSurface = lazyComponent(() => import("./billing-surfaces").then((surfaces) => surfaces.EventCommandsSurface))
+const InvoiceSurface = lazyComponent(() => import("./billing-surfaces").then((surfaces) => surfaces.InvoiceSurface))
+const RunBillingSurface = lazyComponent(() => import("./billing-surfaces").then((surfaces) => surfaces.RunBillingSurface))
+const AddContainerSurface = lazyComponent(() => import("./container-surfaces").then((surfaces) => surfaces.AddContainerSurface))
+const ContainerCommandsSurface = lazyComponent(() => import("./container-surfaces").then((surfaces) => surfaces.ContainerCommandsSurface))
+const CustomerCommandsSurface = lazyComponent(() => import("./customer-surfaces").then((surfaces) => surfaces.CustomerCommandsSurface))
+const PaymentCommandsSurface = lazyComponent(() => import("./payment-surfaces").then((surfaces) => surfaces.PaymentCommandsSurface))
+const PaymentsPrimarySurface = lazyComponent(() => import("./payment-surfaces").then((surfaces) => surfaces.PaymentsPrimarySurface))
+const AddPropertyGroupSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddPropertyGroupSurface))
+const AddPropertySurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddPropertySurface))
+const AddSharedPointSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddSharedPointSurface))
+const PropertyCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.PropertyCommandsSurface))
+const PropertyGroupCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.PropertyGroupCommandsSurface))
+const SharedPointCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.SharedPointCommandsSurface))
+const PriceRowCommandsSurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.PriceRowCommandsSurface))
+const PriceRowsPrimarySurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.PriceRowsPrimarySurface))
+const ProductCommandsSurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.ProductCommandsSurface))
+const ProductsPrimarySurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.ProductsPrimarySurface))
+const CreateServiceAreaSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.CreateServiceAreaSurface))
+const OpenSettlementSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.OpenSettlementSurface))
+const ProviderPriceCommandsSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.ProviderPriceCommandsSurface))
+const ProviderPricesPrimarySurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.ProviderPricesPrimarySurface))
+const RecordUnloadSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.RecordUnloadSurface))
+const ServiceAreaCommandsSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.ServiceAreaCommandsSurface))
+const ServiceAreasRead = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.ServiceAreasRead))
+const SettlementSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.SettlementSurface))
+const WeightReviewSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.WeightReviewSurface))
+const InspectionSurface = lazyComponent(() => import("./inspection-surfaces").then((surfaces) => surfaces.InspectionSurface))
+const ProposeRightSizingSurface = lazyComponent(() => import("./right-sizing-surfaces").then((surfaces) => surfaces.ProposeRightSizingSurface))
+const RightSizingSurface = lazyComponent(() => import("./right-sizing-surfaces").then((surfaces) => surfaces.RightSizingSurface))
+const SalesPrimarySurface = lazyComponent(() => import("./sales-surfaces").then((surfaces) => surfaces.SalesPrimarySurface))
+const SalesRowSurface = lazyComponent(() => import("./sales-surfaces").then((surfaces) => surfaces.SalesRowSurface))
+const ScaleHousePrimarySurface = lazyComponent(() => import("./scale-house-surfaces").then((surfaces) => surfaces.ScaleHousePrimarySurface))
+const ScaleHouseRowSurface = lazyComponent(() => import("./scale-house-surfaces").then((surfaces) => surfaces.ScaleHouseRowSurface))
+const SensorPairingSurface = lazyComponent(() => import("./sensor-surfaces").then((surfaces) => surfaces.SensorPairingSurface))
+const InviteTeamMemberSurface = lazyComponent(() => import("./team-surfaces").then((surfaces) => surfaces.InviteTeamMemberSurface))
+const TeamMemberCommandsSurface = lazyComponent(() => import("./team-surfaces").then((surfaces) => surfaces.TeamMemberCommandsSurface))
+const PickupCommandsSurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.PickupCommandsSurface))
+const RouteCommandsSurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.RouteCommandsSurface))
+const RoutesPrimarySurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.RoutesPrimarySurface))
+const WarehouseStockSurface = lazyComponent(() => import("./stock-surfaces").then((surfaces) => surfaces.WarehouseStockSurface))
+const BaleSurface = lazyComponent(() => import("./commodity-surfaces").then((surfaces) => surfaces.BaleSurface))
+const SalesContractSurface = lazyComponent(() => import("./commodity-surfaces").then((surfaces) => surfaces.SalesContractSurface))
+const TransferStationSurface = lazyComponent(() => import("./haul-out-surfaces").then((surfaces) => surfaces.TransferStationSurface))
+const WeighbridgeTicketSurface = lazyComponent(() => import("./weighbridge-surfaces").then((surfaces) => surfaces.WeighbridgeTicketSurface))
 
 export type CommandSurface = {
   /**
@@ -73,7 +111,7 @@ export type CommandSurface = {
    * (#186: Settlements' is disabled); the form, where the module's fixture
    * form offers one (`primaryOf`).
    */
-  primary: "form" | ComponentType<PrimarySurfaceProps> | null
+  primary: "form" | Preloadable<PrimarySurfaceProps> | null
   /**
    * The actions a dialog of the module's own holds where not all are its
    * create, each the grant its API route checks: the dialog stands where any
@@ -81,7 +119,7 @@ export type CommandSurface = {
    */
   primaryActions?: readonly ModuleAction[]
   /** The row's commands, and what they read (a ledger, a history), in its details. */
-  rowActions?: ComponentType<RowSurfaceProps>
+  rowActions?: Preloadable<RowSurfaceProps>
   /**
    * Whether the row keeps the generic Edit beside its surface: a surface
    * changes the row otherwise, so the workspace offers no Edit (#179). The
