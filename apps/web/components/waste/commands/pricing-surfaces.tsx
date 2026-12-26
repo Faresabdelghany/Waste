@@ -145,7 +145,7 @@ export function ExplainPrice({ initial = {}, label = "Explain price" }: { initia
       )}
       {step === "answer" && answer !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && setStep("closed")}>
-          <DialogContent className="sm:max-w-3xl" data-testid="explain-price">
+          <DialogContent className="sm:max-w-3xl" data-testid="explain-price" showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>Why this price</DialogTitle>
               <DialogDescription>

@@ -69,7 +69,7 @@ test("a visitor with no account finds an address of a published project, reads i
     const feedPath = await reader.getByRole("link", { name: "Download (.ics)" }).getAttribute("href")
     expect(feedPath).toMatch(new RegExp(`^/p/${slug}/calendar/[0-9a-f-]{36}/calendar\\.ics$`))
     await expect(reader.getByRole("link", { name: "Subscribe in your calendar" })).toHaveAttribute("href", new RegExp(`^webcal://[^/]+${feedPath!.replaceAll(".", "\\.")}$`))
-    await expect(reader.getByLabel("Calendar address")).toHaveValue(new RegExp(`^https?://[^/]+${feedPath!.replaceAll(".", "\\.")}$`))
+    await expect(reader.getByLabel("Calendar address", { exact: true })).toHaveValue(new RegExp(`^https?://[^/]+${feedPath!.replaceAll(".", "\\.")}$`))
     const feed = await visitor.request.get(feedPath!)
     expect(feed.status()).toBe(200)
     expect(feed.headers()["content-type"]).toBe("text/calendar; charset=utf-8")
