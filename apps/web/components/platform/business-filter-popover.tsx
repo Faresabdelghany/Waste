@@ -368,7 +368,7 @@ export function BusinessFilterPopover({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 gap-2 rounded-lg border-border/60 bg-transparent px-3"
+          className="h-8 gap-2 rounded-lg border-border/60 bg-background px-3"
         >
           <Funnel className="h-4 w-4" />
           Filter

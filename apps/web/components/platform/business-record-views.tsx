@@ -1,6 +1,7 @@
 "use client"
 
-import { noWindowSentence, timeWindowOf, type TimeWindow } from "@/lib/data/time-window"
+import { noWindowSentence, timelineHours, timeWindowOf, type TimeWindow } from "@/lib/data/time-window"
+import type { TimelineFacts } from "@/lib/modules/spec"
 import React, { useEffect, useMemo, useState } from "react"
 import {
   CheckCircle,
@@ -502,36 +503,37 @@ function formatHour(hour: number) {
 
 type BusinessRecordDayTimelineProps = {
   records: BusinessRecord[]
+  /** The facts the module's rows are placed by, where it names them (`timeWindowOf`). */
+  facts?: TimelineFacts
   /** The module has rows the search or filters hide (`NoRecordsShown`). */
   narrowed: boolean
+  /** The rows have not come from the API yet, or why they could not (`NoRecordsShown`). */
+  waiting?: string | null
   onOpenRecord: (record: BusinessRecord) => void
 }
 
 export function BusinessRecordDayTimeline({
   records,
+  facts,
   narrowed,
+  waiting = null,
   onOpenRecord,
 }: BusinessRecordDayTimelineProps) {
   const { scheduled, unscheduled } = useMemo(() => {
     const scheduled: Array<{ record: BusinessRecord; window: TimeWindow }> = []
     const unscheduled: BusinessRecord[] = []
     for (const record of records) {
-      const window = timeWindowOf(record)
+      const window = timeWindowOf(record, facts)
       if (window) scheduled.push({ record, window })
       else unscheduled.push(record)
     }
     scheduled.sort((a, b) => a.window.startMinutes - b.window.startMinutes)
     return { scheduled, unscheduled }
-  }, [records])
+  }, [facts, records])
 
-  if (records.length === 0) return <NoRecordsShown narrowed={narrowed} />
+  if (records.length === 0) return <NoRecordsShown narrowed={narrowed} waiting={waiting} />
 
-  const axisStartHour = scheduled.length
-    ? Math.floor(Math.min(...scheduled.map((row) => row.window.startMinutes)) / 60)
-    : 6
-  const axisEndHour = scheduled.length
-    ? Math.ceil(Math.max(...scheduled.map((row) => row.window.endMinutes)) / 60)
-    : 18
+  const { startHour: axisStartHour, endHour: axisEndHour } = timelineHours(scheduled.map((row) => row.window))
   const axisStart = axisStartHour * 60
   const axisTotal = Math.max(60, axisEndHour * 60 - axisStart)
   const hours = Array.from(
@@ -575,17 +577,15 @@ export function BusinessRecordDayTimeline({
             </div>
             {scheduled.map(({ record, window }) => {
               const left = ((window.startMinutes - axisStart) / axisTotal) * 100
-              const width = Math.max(
-                2,
-                ((window.endMinutes - window.startMinutes) / axisTotal) * 100,
-              )
+              // A moment, and a window too short for its label, is as wide as the label.
+              const width = (((window.endMinutes ?? window.startMinutes) - window.startMinutes) / axisTotal) * 100
               return (
                 <div key={record.id} className="relative h-10">
                   <Button variant="unstyled"
                     type="button"
-                    aria-label={`Open ${record.name}`}
+                    aria-label={`Open ${record.name}, ${window.label}`}
                     className={cn(
-                      "absolute top-1/2 h-6 -translate-y-1/2 cursor-pointer overflow-hidden rounded-full border px-2 text-left text-xs font-medium whitespace-nowrap",
+                      "absolute top-1/2 h-6 min-w-max -translate-y-1/2 cursor-pointer rounded-full border px-2 text-left text-xs font-medium whitespace-nowrap",
                       statusToneClasses[recordStatusTone(record.status)],
                       "border-transparent",
                     )}

@@ -10,7 +10,7 @@
  * workspace's Tickets page render the same rich record table. Persona
  * scoping (which records, which grants) stays in the workspace component.
  */
-import type { ModuleSpec, RichModuleTable } from "@/lib/modules/manifest"
+import type { ModuleSpec, RichModuleTable, TimelineFacts } from "@/lib/modules/manifest"
 
 import type { BusinessRecord } from "./business-modules"
 
@@ -36,6 +36,9 @@ const GOVERNANCE_COLUMN_FACTS: ReadonlySet<string> = new Set([
 function richTable({ view }: Viewed): RichModuleTable | undefined {
   return view === undefined || view === "queue" ? undefined : view
 }
+
+/** The facts the module's Timeline is drawn from, where it names them. */
+export const timelineFactsOf = (module: Viewed): TimelineFacts | undefined => richTable(module)?.timeline
 
 export function resolveModuleViewKind(module: Viewed): BusinessModuleViewKind {
   if (module.view === "queue") return "queue"

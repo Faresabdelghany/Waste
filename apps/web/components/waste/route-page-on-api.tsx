@@ -7,7 +7,6 @@ import { Ticket } from "@phosphor-icons/react/dist/ssr"
 import { PageTopBar } from "@/components/page-layout"
 import { Badge } from "@/components/ui/badge"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
-import { Button } from "@/components/ui/button"
 import { Parts, partsOf } from "@/components/ui/parts"
 import { StatRow } from "@/components/ui/stat-row"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
@@ -235,13 +234,12 @@ function TicketsTab({
                   <TableHead className="text-xs font-medium text-muted-foreground">
                     SLA
                   </TableHead>
-                  <TableHead className="w-20" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {tickets.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-52 text-center">
+                    <TableCell colSpan={5} className="h-52 text-center">
                       <Ticket className="mx-auto h-6 w-6 text-muted-foreground" />
                       <p className="mt-2 text-sm font-medium">No related tickets</p>
                     </TableCell>
@@ -250,10 +248,10 @@ function TicketsTab({
                   ticketsPageRows.map((ticketRecord) => (
                     <TableRow
                       key={ticketRecord.id}
-                      className="hover:bg-muted/60"
+                      className="relative cursor-pointer hover:bg-muted/60"
                     >
                       <TableCell className="min-w-[260px] py-3">
-                        <Link href={ticketHref(ticketRecord.id)} className="block text-sm font-medium text-foreground hover:underline">
+                        <Link href={ticketHref(ticketRecord.id)} className="block text-sm font-medium text-foreground after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary">
                           {ticketRecord.name}
                         </Link>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -278,15 +276,6 @@ function TicketsTab({
                       </TableCell>
                       <TableCell className="py-3 text-sm">
                         {ticketRecord.value}
-                      </TableCell>
-                      <TableCell className="py-3 text-right">
-                        <Button variant="ghost" size="sm" asChild>
-                          <Link
-                            href={ticketHref(ticketRecord.id)}
-                          >
-                            Open ticket
-                          </Link>
-                        </Button>
                       </TableCell>
                     </TableRow>
                   ))
