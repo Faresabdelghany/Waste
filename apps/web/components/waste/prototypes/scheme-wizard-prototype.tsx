@@ -17,6 +17,7 @@ import { ArrowLeft, ArrowRight, Check, X } from "@phosphor-icons/react/dist/ssr"
 import { Stepper } from "@/components/ui/stepper"
 import { businessWorkspaces, type BusinessRecord } from "@/lib/data/business-modules"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { cn } from "@/lib/utils"
 import { formatShortDay, isoWeek, SERVICE_DAY_SHORT_LABELS, SERVICE_DAYS, type ServiceDay } from "@waste/domain/days"
 
@@ -150,7 +151,7 @@ function fractionSummary(ids: string[], containers: BusinessRecord[]): string {
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([f, n]) => `${n} ${f}`)
-    .join(" · ") || "No containers"
+    .join(", ") || "No containers"
 }
 
 /** Deterministic pseudo-position so a container always lands on the same map spot. */
@@ -249,7 +250,7 @@ function DatePreview({ draft, count = 6, className }: { draft: SchemeDraft; coun
         dates.map((d) => (
           <span
             key={d.toISOString()}
-            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary-text"
+            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary-text"
           >
             {fmtDate(d)}
           </span>
@@ -261,7 +262,7 @@ function DatePreview({ draft, count = 6, className }: { draft: SchemeDraft; coun
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="mb-1.5 text-sm font-semibold text-foreground">
       {children}
     </div>
   )
@@ -382,7 +383,7 @@ function ContainerPicker({
         )}
       </div>
       {filtered.length > visible.length && (
-        <div className="mt-1 text-[11px] text-muted-foreground">
+        <div className="mt-1 text-xs text-muted-foreground">
           Showing {visible.length} of {filtered.length} — narrow with search, or add all filtered.
         </div>
       )}
@@ -398,11 +399,11 @@ function CreatedPanel({ draft, onClose }: { draft: SchemeDraft; onClose: () => v
       </div>
       <div className="text-lg font-semibold">“{draft.name || "Untitled scheme"}” looks ready</div>
       <div className="max-w-md text-sm text-muted-foreground">
-        {recurrenceSentence(draft)} ·{" "}
+        {recurrenceSentence(draft)}.{" "}
         {draft.sameAllDays
           ? `${draft.containerIds.length} containers every service day`
-          : effectiveDayPlans(draft).map((p) => `${DAY_LABELS[p.day]} ${p.containerIds.length}`).join(" · ")}{" "}
-        · prototype only, nothing was saved.
+          : effectiveDayPlans(draft).map((p) => `${DAY_LABELS[p.day]} ${p.containerIds.length}`).join(", ")}
+        . Prototype only, nothing was saved.
       </div>
       <Button variant="unstyled"
         type="button"
@@ -702,20 +703,20 @@ function VariantAStepper(props: VariantProps) {
                 {step === 5 && (
                   <div className="space-y-3">
                     {[
-                      ["Scheme", `${draft.name || "Untitled"} · ${draft.project}`, 0],
-                      ["Recurrence", `${recurrenceSentence(draft)} · ${draft.effectiveFrom || "no start"} → ${draft.effectiveTo || "no end"} · starts ${draft.startTime}`, 1],
-                      ["Assignment", `${vehicles.find((v) => v.id === draft.vehicleId)?.name ?? "No vehicle"} · ${drivers.find((d) => d.id === draft.driverId)?.name ?? "No driver"}`, 2],
+                      ["Scheme", <Parts key="scheme" items={[draft.name || "Untitled", draft.project]} />, 0],
+                      ["Recurrence", <Parts key="recurrence" items={[recurrenceSentence(draft), `${draft.effectiveFrom || "no start"} → ${draft.effectiveTo || "no end"}`, `starts ${draft.startTime}`]} />, 1],
+                      ["Assignment", <Parts key="assignment" items={[vehicles.find((v) => v.id === draft.vehicleId)?.name ?? "No vehicle", drivers.find((d) => d.id === draft.driverId)?.name ?? "No driver"]} />, 2],
                       [
                         "Containers",
                         draft.sameAllDays
-                          ? `${draft.containerIds.length} picked · same every day`
-                          : effectiveDayPlans(draft).map((p) => `${DAY_LABELS[p.day]} ${p.containerIds.length}`).join(" · "),
+                          ? `${draft.containerIds.length} picked, same every day`
+                          : effectiveDayPlans(draft).map((p) => `${DAY_LABELS[p.day]} ${p.containerIds.length}`).join(", "),
                         3,
                       ],
                     ].map(([label, value, target]) => (
                       <div key={label as string} className="flex items-center justify-between rounded-md border border-border p-3 text-sm">
                         <div>
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
+                          <div className="text-sm font-semibold text-foreground">{label}</div>
                           <div>{value}</div>
                         </div>
                         <Button variant="unstyled" type="button" onClick={() => goTo(target as number)} className="text-xs font-medium text-primary-text">
@@ -725,7 +726,7 @@ function VariantAStepper(props: VariantProps) {
                     ))}
                     {issues.length > 0 && (
                       <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
-                        {issues.join(" · ")}
+                        {issues.join(". ")}.
                       </div>
                     )}
                   </div>
@@ -906,7 +907,7 @@ function MonthGrid({ year, month, draft }: { year: number; month: number; draft:
       <div className="mb-2 text-sm font-semibold">{label}</div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {DAY_KEYS.map((d) => (
-          <div key={d} className="pb-1 text-[10px] font-semibold uppercase text-muted-foreground">
+          <div key={d} className="pb-1 text-xs font-medium text-muted-foreground">
             {DAY_LABELS[d][0]}
           </div>
         ))}
@@ -964,7 +965,7 @@ function VariantCCalendarFirst(props: VariantProps) {
                 <span className="font-medium">{recurrenceSentence(draft)}.</span>{" "}
                 <span className="text-muted-foreground">
                   {upcoming.length > 0
-                    ? `First routes: ${upcoming.map(fmtDate).join(" · ")}.`
+                    ? `First routes: ${upcoming.map(fmtDate).join(", ")}.`
                     : "Pick at least one service day."}
                 </span>
               </div>
@@ -1028,7 +1029,7 @@ function VariantCCalendarFirst(props: VariantProps) {
                 Create scheme
               </Button>
               {issues.length > 0 && (
-                <div className="text-[11px] text-muted-foreground">{issues.join(" · ")}</div>
+                <div className="text-xs text-muted-foreground">{issues.join(". ")}.</div>
               )}
             </aside>
           </div>
@@ -1116,7 +1117,7 @@ export function SchemeWizardPrototype() {
           <ArrowLeft className="size-4" />
         </Button>
         <span className="min-w-44 px-2 text-center font-mono text-xs">
-          PROTOTYPE · {variant} — {VARIANTS[idx].name}
+          PROTOTYPE {variant} — {VARIANTS[idx].name}
         </span>
         <Button variant="unstyled" type="button" onClick={() => cycle(1)} className="rounded-full p-1.5 hover:bg-background/20" aria-label="Next variant">
           <ArrowRight className="size-4" />

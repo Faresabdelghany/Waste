@@ -94,7 +94,8 @@ test.describe("ticket work priced (#291 C3)", () => {
     await commands.getByRole("button", { name: "Complete" }).click()
     const complete = page.getByRole("dialog", { name: "Complete" })
     await pick(complete, page, "Resolution", "Serviced")
-    await pick(complete, page, "Charged at", residual.name)
+    // The option draws the product's name, "Residual waste · 240L bin", with its values set apart by space.
+    await pick(complete, page, "Charged at", "Residual waste 240L bin")
     await complete.getByRole("textbox", { name: /^How it was resolved/ }).fill("Emptied the residual bin again")
     const [answered] = await Promise.all([answerOf(page, "POST", `/tickets/${ticket.id}/complete`), complete.getByRole("button", { name: "Complete" }).click()])
     expect(answered.status(), await answered.text()).toBe(200)

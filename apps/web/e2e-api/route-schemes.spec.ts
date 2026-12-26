@@ -62,9 +62,9 @@ test("the seeded schemes are the API's: listed under their derived status, opene
   await openSchemes(page)
   await expect(page.getByRole("button", { name: "Open RS-Central · Week A" })).toBeVisible()
   // The scope column starts every row with its project, then the area where the scheme has one (#254).
-  await expect(page.getByRole("columnheader", { name: "Project · area · service days" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Open RS-Central · Week A" })).toContainText("Copenhagen Central · Indre By Operations · Mon–Fri")
-  await expect(page.getByRole("button", { name: "Open RS-Østerbro · Organic B" })).toContainText("Copenhagen Central · Tue/Thu")
+  await expect(page.getByRole("columnheader", { name: "Project, area and service days" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Open RS-Central · Week A" })).toContainText("Copenhagen Central Indre By Operations Mon–Fri")
+  await expect(page.getByRole("button", { name: "Open RS-Østerbro · Organic B" })).toContainText("Copenhagen Central Tue/Thu")
   const occurrences = page.waitForResponse((response) => new URL(response.url()).pathname === `/waste-api/route-schemes/${osterbro?.id}/occurrences`)
   await openScheme(page, "RS-Østerbro · Organic B")
   // No fixture lends a scheme its id: the page is the server's row.
@@ -85,7 +85,7 @@ test("quick create lands as a server row: a POST the API answers with its Locati
   await openSchemes(page)
   await page.getByRole("button", { name: "Create route scheme" }).click()
   await page.getByText("Quick create", { exact: true }).click()
-  await page.getByRole("button", { name: "Continue" }).click()
+  await page.getByRole("button", { name: "Open quick create" }).click()
   const dialog = page.getByRole("dialog", { name: "Create route scheme" })
   await expect(dialog).toBeVisible()
   await dialog.getByRole("textbox", { name: /^Route scheme name/ }).fill(name)
@@ -146,7 +146,7 @@ async function quickCreateTaken(page: Page, api: APIRequestContext) {
   await openSchemes(page)
   await page.getByRole("button", { name: "Create route scheme" }).click()
   await page.getByText("Quick create", { exact: true }).click()
-  await page.getByRole("button", { name: "Continue" }).click()
+  await page.getByRole("button", { name: "Open quick create" }).click()
   const dialog = page.getByRole("dialog", { name: "Create route scheme" })
   await expect(dialog).toBeVisible()
   // Taken after the page loaded, so the form's own check cannot see it.
@@ -180,7 +180,7 @@ test("an edit is the scheme's PATCH: the stored policy and a shaping change land
   await expect(dialog.getByRole("combobox", { name: /^Changes to a running scheme/ })).toContainText("Ask each time")
   await pick(dialog, page, "Changes to a running scheme", "Apply to future collections")
   await dialog.getByRole("textbox", { name: "Planned start time" }).fill("08:15")
-  const [patched] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save route scheme" }).click()])
   expect(patched.status()).toBe(200)
   expect(patched.request().postDataJSON()).toEqual({ editPolicy: "future", plannedStartTime: "08:15" })
   await expect(page.getByRole("dialog", { name: "How should this change apply?" })).toHaveCount(0)
@@ -197,7 +197,7 @@ test("an edit is the scheme's PATCH: the stored policy and a shaping change land
 
   dialog = await openEdit(page)
   await dialog.getByRole("textbox", { name: /^Route scheme name/ }).fill(`${name} renamed`)
-  const [renamed] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save changes" }).click()])
+  const [renamed] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save route scheme" }).click()])
   expect(renamed.status()).toBe(200)
   expect(renamed.request().postDataJSON()).toEqual({ name: `${name} renamed` })
   await expect(toasts(page)).toContainText(`${name} renamed updated`)
@@ -220,7 +220,7 @@ test("a service day added to a validated scheme is one PATCH of the days and the
     const path = new URL(request.url()).pathname
     if (request.method() !== "GET" && /^\/waste-api\/(route-schemes|collection-groups)\//.test(path)) patches.push(`${request.method()} ${path}`)
   })
-  const [patched] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save route scheme" }).click()])
   expect(patched.status(), await patched.text()).toBe(200)
   expect(patched.request().postDataJSON()).toEqual({
     serviceDays: ["monday", "thursday", "saturday"],
@@ -272,7 +272,7 @@ test("a rename the API refuses is its sentence over the dialog, which keeps what
   const taken = uniqueName("E2E Taken")
   await schemeThroughApi(api, taken)
   await dialog.getByRole("textbox", { name: /^Route scheme name/ }).fill(taken)
-  const [refused] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save changes" }).click()])
+  const [refused] = await Promise.all([answerOf(page, "PATCH", `/route-schemes/${scheme.id}`), dialog.getByRole("button", { name: "Save route scheme" }).click()])
   expect(refused.status()).toBe(409)
   await expect(toasts(page)).toContainText(`${taken} was not saved`)
   await expect(toasts(page)).toContainText("A route scheme of this name is already in force over that period")

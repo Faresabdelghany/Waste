@@ -90,11 +90,7 @@ function ThemeChoice({
       </span>
       <span className="mt-2 flex items-center justify-between gap-2">
         <span
-          className={`truncate text-xs ${
-            selected
-              ? "font-medium text-foreground"
-              : "text-muted-foreground"
-          }`}
+          className={`truncate text-xs font-medium ${selected ? "text-foreground" : "text-muted-foreground"}`}
         >
           {preset.label}
         </span>
@@ -183,7 +179,7 @@ export function ThemeCustomizer() {
               >
                 Theme
               </span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 Personal
               </span>
             </div>
@@ -322,7 +318,7 @@ export function ThemeCustomizer() {
                   size="sm"
                   onClick={applyThemeCode}
                 >
-                  Apply
+                  Apply code
                 </Button>
                 <Button
                   type="button"

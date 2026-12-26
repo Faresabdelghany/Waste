@@ -30,6 +30,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Switch } from "@/components/ui/switch"
@@ -149,8 +150,13 @@ export function CountingRulesSettings({ tabs, onOpenTeams }: { tabs?: ReactNode;
                     <TableCell className="font-medium">{rule.name}</TableCell>
                     <TableCell>{countingRuleSentence(rule, { wasteFraction: nameIn(choices.fractions, rule.wasteFractionId), containerType: nameIn(choices.containerTypes, rule.containerTypeId) })}</TableCell>
                     <TableCell>
-                      {typeNameOf(rule.ticketTypeId)} · {nameIn(choices.teams, rule.teamId)}
-                      {rule.notifiesTeam && <span className="text-muted-foreground"> · team told</span>}
+                      <Parts items={[typeNameOf(rule.ticketTypeId), nameIn(choices.teams, rule.teamId)]} />
+                      {rule.notifiesTeam && (
+                        <>
+                          {" "}
+                          <span className="ms-2 text-muted-foreground">team told</span>
+                        </>
+                      )}
                     </TableCell>
                     <TableCell>
                       <StatusBadge tone={rule.status === "active" ? "success" : "neutral"}>{rule.status === "active" ? "Active" : "Inactive"}</StatusBadge>
@@ -422,7 +428,7 @@ function CountingRuleDialog({
           {rule !== undefined && (
             <Button type="button" variant="ghost" className="mr-auto text-destructive-foreground" disabled={!access.delete || busy} onClick={removeRule}>
               <Trash className="h-4 w-4" />
-              Remove
+              Remove rule
             </Button>
           )}
           <Button type="button" variant="outline" onClick={onClose}>

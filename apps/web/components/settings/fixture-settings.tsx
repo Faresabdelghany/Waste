@@ -117,13 +117,13 @@ function FixtureSettingsForm({ groups, action, before }: { groups: readonly Sett
         <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-border bg-background py-4">
           <p className="text-xs text-muted-foreground">
             {dirty.length > 0
-              ? `${dirty.length} unsaved change${dirty.length === 1 ? "" : "s"} · save to keep ${dirty.length === 1 ? "it" : "them"} on this device.`
+              ? `${dirty.length} unsaved change${dirty.length === 1 ? "" : "s"}. Save to keep ${dirty.length === 1 ? "it" : "them"} on this device.`
               : last
-                ? `Saved on this device at ${last.at} · ${last.controls.length} change${last.controls.length === 1 ? "" : "s"}.`
+                ? `Saved on this device at ${last.at} (${last.controls.length} change${last.controls.length === 1 ? "" : "s"}).`
                 : null}
           </p>
           <Button disabled={dirty.length === 0} onClick={save}>
-            Save changes
+            Save on this device
           </Button>
         </div>
       )}
@@ -140,7 +140,7 @@ function ControlRow({ control, value }: { control: SettingControl; value: Settin
           <span id={labelId} className="text-sm font-medium text-foreground">
             {control.label}
           </span>
-          <Badge variant="outline" className="rounded-full px-2 py-0 text-[10px] font-normal">
+          <Badge variant="outline" className="rounded-full px-2 py-0 text-xs font-normal">
             {control.scope}
           </Badge>
         </div>

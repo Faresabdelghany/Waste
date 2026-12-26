@@ -24,6 +24,7 @@ import { IMPORT_BATCH_MAX } from "@waste/domain/imports/vocabulary"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
@@ -280,10 +281,7 @@ export function PaymentCommandsSurface({ record }: RowSurfaceProps) {
         testId="payment-allocations"
         line={(allocation) => (
           <span className="flex flex-wrap items-center gap-2">
-            <span>
-              {invoiceName(allocation.invoiceId)} · {money(allocation.amountMinor)}
-              {allocation.reversesAllocationId !== null ? " · undoes a match" : live.has(allocation.id) ? "" : " · undone"}
-            </span>
+            <Parts items={[invoiceName(allocation.invoiceId), money(allocation.amountMinor), allocation.reversesAllocationId !== null ? "undoes a match" : live.has(allocation.id) ? null : "undone"]} />
             {live.has(allocation.id) && (
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(allocation)}>
                 Undo match

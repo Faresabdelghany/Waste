@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -136,7 +137,7 @@ const STATUS_TONES: Readonly<Record<HolidayListStatus, StatusTone>> = { "In use"
 
 function HolidayListStatusBadge({ status }: { status: HolidayListStatus }) {
   return (
-    <StatusBadge tone={STATUS_TONES[status]} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium">
+    <StatusBadge tone={STATUS_TONES[status]} className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium">
       {status}
     </StatusBadge>
   )
@@ -324,7 +325,7 @@ function HolidayListsIndex({
       csvFileName("Settings", "Holiday lists", todayIso()),
       holidayListsCsv(shownRows, { description: view.showDescription, country: view.showContext, columns }),
     )
-    toast.success(`Exported ${count(shownRows.length, "row")}`, { description: "Holiday lists · the rows and columns shown" })
+    toast.success(`Exported ${count(shownRows.length, "row")}`, { description: "Holiday lists: the rows and columns shown" })
   }
 
   return (
@@ -357,7 +358,7 @@ function HolidayListsIndex({
         <div className="space-y-6">
           <TableCard
             testId="holiday-lists-table"
-            summary={[shownCount(shownRows.length, rows.length, "holiday list"), scope].filter(Boolean).join(" · ")}
+            summary={<Parts items={[shownCount(shownRows.length, rows.length, "holiday list"), scope]} />}
             actions={
               <>
                 <Button variant="ghost" size="sm" onClick={exportRows} disabled={shownRows.length === 0}>
@@ -557,8 +558,7 @@ function HolidayListDialog({
               <SelectContent>
                 {options.map((code) => (
                   <SelectItem key={code} value={code}>
-                    {countryName(code)}
-                    {code === companyCountry ? " · the company's country" : ""}
+                    <Parts items={[countryName(code), code === companyCountry && "the company's country"]} />
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -590,7 +590,7 @@ function HolidayListDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {editing ? "Save" : "Add country"}
+              {editing ? "Save country" : "Add country"}
             </Button>
           </DialogFooter>
         </form>
@@ -694,7 +694,7 @@ function HolidayListPage({
           onBack={onBack}
           name={name}
           badge={<HolidayListStatusBadge status={status} />}
-          line={[country ? countryName(country) : "No country", count(entries.length, "holiday"), projects.length === 0 ? "No project rests on it" : `Used by ${projects.map((project) => project.name).join(", ")}`].join(" · ")}
+          line={<Parts items={[country ? countryName(country) : "No country", count(entries.length, "holiday"), projects.length === 0 ? "No project rests on it" : `Used by ${projects.map((project) => project.name).join(", ")}`]} />}
           actions={
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

@@ -102,7 +102,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
               testId="kpi-missed"
               label="Missed pickups"
               value={countOf(shown.pickups.missed)}
-              helper={`${percentOf(shown.rates.missed)} missed · ${countOf(shown.pickups.open)} still open`}
+              helper={`${percentOf(shown.rates.missed)} missed, ${countOf(shown.pickups.open)} still open`}
               change={now === null ? null : countChange(now.pickups.missed, before?.pickups.missed, false)}
               comparison={serviceComparison}
               against={against}
@@ -112,7 +112,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
               testId="kpi-on-time"
               label="Routes on time"
               value={percentOf(shown.rates.onTime)}
-              helper={`${countOf(shown.routes.onTime)} of ${countOf(shown.routes.onTime + shown.routes.late)} judged · ${countOf(shown.routes.started)} of ${countedOf(shown.routes.total, "route")} went out`}
+              helper={`${countOf(shown.routes.onTime)} of ${countOf(shown.routes.onTime + shown.routes.late)} judged, ${countOf(shown.routes.started)} of ${countedOf(shown.routes.total, "route")} went out`}
               change={now === null ? null : rateChange(now.rates.onTime, before?.rates.onTime, true)}
               comparison={serviceComparison}
               against={against}
@@ -129,7 +129,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
             testId="kpi-tickets"
             label="Tickets opened"
             value={countOf(ticketsNow.opened)}
-            helper={`${countOf(ticketsNow.open)} open now · ${countOf(ticketsNow.overdue)} overdue`}
+            helper={`${countOf(ticketsNow.open)} open now, ${countOf(ticketsNow.overdue)} overdue`}
             change={tickets.report === null ? null : countChange(tickets.report.opened, ticketsPrevious.report?.opened, false)}
             comparison={tickets.loading ? "reading" : comparisonOf(ticketsPrevious)}
             against={against}
@@ -162,7 +162,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                       <div className="flex items-baseline justify-between gap-3 text-xs">
                         <span className="text-foreground">{pickupReasonLabel(reason.reason)}</span>
                         <span className="tabular-nums text-muted-foreground">
-                          <span className="font-medium text-foreground">{countOf(missed)}</span> · {countOf(reason.failed)} failed, {countOf(reason.skipped)} skipped
+                          <span className="font-medium text-foreground">{countOf(missed)}</span> ({countOf(reason.failed)} failed, {countOf(reason.skipped)} skipped)
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 rounded-full bg-muted" aria-hidden>
@@ -219,7 +219,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                               {schemeNameOf(scheme)}
                             </Link>
                           )}
-                          <span className="block text-[10px] text-muted-foreground">{projectName(scheme.projectId)}</span>
+                          <span className="block text-xs text-muted-foreground">{projectName(scheme.projectId)}</span>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{countOf(scheme.routes.total)}</TableCell>
                         <TableCell className="text-right tabular-nums">{percentOf(scheme.rates.onTime)}</TableCell>
@@ -249,7 +249,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                   ["Overdue now", countOf(ticketsNow.overdue)],
                 ].map(([label, value]) => (
                   <div key={label} className="bg-card px-4 py-2.5">
-                    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</dd>
                   </div>
                 ))}

@@ -27,6 +27,7 @@ import { RoutingQuotaBanner } from "@/components/waste/routing/routing-quota-ban
 import { useMinuteClock } from "@/components/waste/routing/use-routing-quota"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { defaultBaseMapForTheme } from "@/lib/map-planning/base-maps"
@@ -62,11 +63,11 @@ const STATUS_BADGE_CLASS: Record<RouteEstimateStatus, string> = {
   "over-capacity": "border-transparent bg-destructive/10 text-destructive-foreground",
 }
 
-function basisLabel(routes: readonly WizardRoute[]): string {
+function basisLabels(routes: readonly WizardRoute[]): string[] {
   const bases = new Set<RouteEstimateBasis>(routes.map((route) => route.estimate.basis))
-  if (bases.size === 0) return routeEstimateAdapter.labels.estimate
-  if (bases.size === 1) return routeEstimateAdapter.labels[[...bases][0]]
-  return `${routeEstimateAdapter.labels.road} · ${routeEstimateAdapter.labels.estimate} while roads load`
+  if (bases.size === 0) return [routeEstimateAdapter.labels.estimate]
+  if (bases.size === 1) return [routeEstimateAdapter.labels[[...bases][0]]]
+  return [routeEstimateAdapter.labels.road, `${routeEstimateAdapter.labels.estimate} while roads load`]
 }
 
 export function StepRouteMap({
@@ -185,9 +186,8 @@ export function StepRouteMap({
                       </Badge>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
-                      <span>
-                        {vehicle?.callsign ?? group.vehicleId} · {driver?.name ?? "Unassigned"}
-                      </span>
+                      <span>{vehicle?.callsign ?? group.vehicleId}</span>
+                      <span>{driver?.name ?? "Unassigned"}</span>
                       <span>{route.estimate.stops.toLocaleString("en-GB")} stops</span>
                       <span>{formatKilometres(route.estimate.km)}</span>
                       <span>{formatMinutes(route.estimate.mins)}</span>
@@ -236,11 +236,15 @@ export function StepRouteMap({
               </span>
             </span>
             <span data-testid="route-map-basis">
-              {basisLabel(routes)}
-              {" · Stops in generation order, not optimised"}
-              {regeneratedAt
-                ? ` · Regenerated ${formatClockTime(`${regeneratedAt.getHours()}:${regeneratedAt.getMinutes()}`)}`
-                : ""}
+              <Parts
+                items={[
+                  ...basisLabels(routes),
+                  "Stops in generation order, not optimised",
+                  regeneratedAt
+                    ? `Regenerated ${formatClockTime(`${regeneratedAt.getHours()}:${regeneratedAt.getMinutes()}`)}`
+                    : null,
+                ]}
+              />
             </span>
           </div>
         </div>

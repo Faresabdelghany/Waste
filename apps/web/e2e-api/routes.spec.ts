@@ -85,8 +85,8 @@ test("the dispatcher's commands: Dispatch waits on a planned driver, assign name
 
   await (await routeCommand(page, details, "Assign")).click()
   const assign = page.getByRole("dialog", { name: "Assign" })
-  await pick(assign, page, "Vehicle", "WH-24 · CN 42 018 · Active")
-  await pick(assign, page, "Driver", "Mads Jensen · Active")
+  await pick(assign, page, "Vehicle", "WH-24 CN 42 018 Active")
+  await pick(assign, page, "Driver", "Mads Jensen Active")
   // The seeded crew runs today's other routes, untimed: planned beside them knowingly (O7 of #290).
   await assign.getByRole("checkbox", { name: /^Plan the crew beside another route of the day/ }).check()
   const [assigned] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/assign`), assign.getByRole("button", { name: "Assign" }).click()])
@@ -246,10 +246,10 @@ test("a route's page reads what the driver's device reports, the old Live Operat
   await page.goto(`/route-studio?module=live&record=route-${route.id}`)
   await expect(page).toHaveURL(new RegExp(`module=routes&record=route-${route.id}`))
   const details = routePage(page, route)
-  await expect(details.getByText(/^\d+ stops? · \d+ open$/)).toBeVisible({ timeout: 30_000 })
+  await expect(details.getByText(/^\d+ stops?, \d+ open$/)).toBeVisible({ timeout: 30_000 })
   await details.getByRole("tab", { name: /^Sessions/ }).click()
   await expect(details.getByTestId("route-sessions").locator("li")).toHaveCount(1)
-  await expect(details.getByTestId("route-sessions")).toContainText(`${started} → open · Mads Jensen · WH-24`)
+  await expect(details.getByTestId("route-sessions")).toContainText(`${started} → open Mads Jensen WH-24`)
   // The track and the estimates the Live board's details read are the route page's, under the same grant.
   await expect(details.getByTestId("route-live")).toBeVisible()
   await expect(details.getByText("Reading the route's track…")).toHaveCount(0, { timeout: 30_000 })
@@ -258,8 +258,8 @@ test("a route's page reads what the driver's device reports, the old Live Operat
   // The office reads the device's log on the route's page, and its cancel ends the session.
   await details.getByRole("tab", { name: /^Activity/ }).click()
   const log = details.getByTestId("route-command-log")
-  await expect(log).toContainText("Start route · Applied")
-  await expect(log).toContainText("Complete pickup · Applied")
+  await expect(log).toContainText("Start route Applied")
+  await expect(log).toContainText("Complete pickup Applied")
   // The route's commands head its stops, on Overview.
   await details.getByRole("tab", { name: "Overview", exact: true }).click()
   await (await routeCommand(page, details, "Cancel route")).click()
@@ -323,7 +323,7 @@ test("a Dispatcher, who views neither the organisation nor the depots, sees the 
     await expect(assign).toBeEnabled({ timeout: 30_000 })
     await assign.click()
     const dialog = page.getByRole("dialog", { name: "Assign" })
-    await pick(dialog, page, "Driver", "Mads Jensen · Active")
+    await pick(dialog, page, "Driver", "Mads Jensen Active")
     await dialog.getByRole("checkbox", { name: /^Plan the crew beside another route of the day/ }).check()
     const [assigned] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/assign`), dialog.getByRole("button", { name: "Assign" }).click()])
     expect(assigned.status()).toBe(200)

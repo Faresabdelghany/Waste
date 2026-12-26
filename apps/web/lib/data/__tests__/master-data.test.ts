@@ -96,7 +96,7 @@ describe("the four forms", () => {
 
   test("the edit form holds the key and the project read-only, since neither moves on the wire", () => {
     const edit = masterDataEditSchema("vehicle-type")
-    assert.equal(edit.submitLabel, "Save changes")
+    assert.equal(edit.submitLabel, "Save vehicle type")
     assert.equal(edit.title, "Edit vehicle type")
     const key = edit.sections.flatMap((section) => section.fields).find((field) => field.id === "key")
     assert.equal(key?.readOnly, true)

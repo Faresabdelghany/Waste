@@ -150,7 +150,7 @@ export function EditUserDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving…" : "Save"}
+              {submitting ? "Saving…" : "Save user"}
             </Button>
           </DialogFooter>
         </form>

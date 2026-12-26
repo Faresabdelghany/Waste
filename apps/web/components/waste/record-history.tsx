@@ -88,7 +88,7 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
             History
           </h3>
           <span className="text-xs text-muted-foreground">
-            {more ? `The last ${entries.length} changes` : count(entries.length, "change")} · latest {latest.when} by {latest.who}
+            {more ? `The last ${entries.length} changes` : count(entries.length, "change")}, latest {latest.when} by {latest.who}
           </span>
         </summary>
         <div className="space-y-3 pt-3">

@@ -84,7 +84,7 @@ test("Move occupant reviews the move through the API's dry run, makes it, and th
   await dialog.getByRole("button", { name: "Move", exact: true }).click()
   expect((await moving).status()).toBe(200)
   await expect(dialog).toBeHidden()
-  await expect(sheet).toContainText(`${leaving.name} leaves as tenant on ${on} · ${arriving.name} joins as tenant on ${on}`, { timeout: 30_000 })
+  await expect(sheet).toContainText(`${leaving.name} leaves as tenant on ${on} ${arriving.name} joins as tenant on ${on}`, { timeout: 30_000 })
 
   const after = (await (await api.get(`/properties/${property.id}`)).json()) as PropertyRead
   expect(after.parties.map((party) => [party.customerId, party.role, party.validFrom, party.validTo]).sort()).toEqual(

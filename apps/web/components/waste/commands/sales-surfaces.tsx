@@ -20,6 +20,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { BusinessRecordFormDialog, type FieldNotice } from "@/components/platform/business-record-form-dialog"
@@ -100,7 +101,7 @@ function useProjectLists(): (projectId: string | undefined) => BusinessFormOptio
     const currency = projectRecord(projectId)?.submittedValues?.currency
     return lists.records
       .filter((record) => isPriceListRecord(record) && (record.projectIds ?? []).includes(projectId) && (typeof currency !== "string" || record.submittedValues?.currency === currency))
-      .map((record) => ({ value: record.id, label: record.status === "Active" ? record.name : `${record.name} · ${record.status}` }))
+      .map((record) => ({ value: record.id, label: record.status === "Active" ? record.name : `${record.name} (${record.status})` }))
   }
 }
 
@@ -198,8 +199,8 @@ export function SalesRowSurface({ record }: RowSurfaceProps) {
   return null
 }
 
-function activityLine(activity: LeadActivity, timezone: string | undefined): string {
-  return `${shownOn(activity.occurredAt, timezone)} · ${activityKindLabel(activity.kind)} · ${activity.summary}`
+function activityLine(activity: LeadActivity, timezone: string | undefined) {
+  return <Parts items={[shownOn(activity.occurredAt, timezone), activityKindLabel(activity.kind), activity.summary]} />
 }
 
 function LeadSurface({ record }: RowSurfaceProps) {
@@ -270,7 +271,7 @@ function LeadSurface({ record }: RowSurfaceProps) {
         label="Reading the quotations…"
         empty="No quotation yet."
         testId="lead-quotations"
-        line={(row) => `${row.name} · ${row.context} · ${row.value}`}
+        line={(row) => <Parts items={[...partsOf(row.name), ...partsOf(row.context), row.value]} />}
       />
       {open === "lose" && (
         <BusinessRecordFormDialog
@@ -405,9 +406,7 @@ function QuotationSurface({ record }: RowSurfaceProps) {
                 </div>
                 <div className={line.unitPriceMinor === null ? "text-destructive-foreground" : ""}>{linePriceText(line, currency)}</div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>
-                    Priced on {line.pricedOn} · {matchedText(line)}
-                  </span>
+                  <Parts items={[`Priced on ${line.pricedOn}`, matchedText(line)]} />
                   {explains && line.priceListId !== null && <ExplainPrice initial={lineQuestion(line, lead)} />}
                 </div>
                 {line.note !== null && <div className="text-xs text-muted-foreground">{line.note}</div>}
@@ -417,7 +416,7 @@ function QuotationSurface({ record }: RowSurfaceProps) {
         )}
         {totals !== null && currency !== "" && (
           <p className="text-sm" data-testid="quotation-totals">
-            Net {formatMinor(totals.netMinor, currency)} · VAT {formatMinor(totals.vatMinor, currency)} · <span className="font-medium">Gross {formatMinor(totals.grossMinor, currency)}</span>
+            Net {formatMinor(totals.netMinor, currency)}, VAT {formatMinor(totals.vatMinor, currency)}, <span className="font-medium">Gross {formatMinor(totals.grossMinor, currency)}</span>
           </p>
         )}
       </PanelList>
@@ -494,12 +493,13 @@ function LinesEditor({ record, busy, onClose, onSave }: { record: BusinessRecord
   const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
   const [drafts, setDrafts] = useState<LineDraft[]>(() => linesOf(record).map(draftOf))
   const productOptions = subscriptionProductOptions(products.records, { projectId: projectId ?? "" })
-  const placeOptions: BusinessFormOption[] = [
-    ...recordsForProject(properties.records, projectId).map((row) => ({ value: `${PROPERTY_PICK}${row.id}`, label: `Property · ${row.name}` })),
-    ...recordsForProject(points.records, projectId).map((row) => ({ value: `${POINT_PICK}${row.id}`, label: `Shared point · ${row.name}` })),
+  const placeOptions: (BusinessFormOption & { kind: string })[] = [
+    ...recordsForProject(properties.records, projectId).map((row) => ({ value: `${PROPERTY_PICK}${row.id}`, label: row.name, kind: "Property" })),
+    ...recordsForProject(points.records, projectId).map((row) => ({ value: `${POINT_PICK}${row.id}`, label: row.name, kind: "Shared point" })),
   ]
   // A line read with a pick no row offers keeps it, by its id chip, as every picker here does.
-  const named = (options: BusinessFormOption[], value: string) => (value === "" || options.some((option) => option.value === value) ? options : [...options, { value, label: value.replace(/^(property|point)\|/, "") }])
+  const named = <Option extends BusinessFormOption>(options: Option[], value: string): (Option | BusinessFormOption)[] =>
+    value === "" || options.some((option) => option.value === value) ? options : [...options, { value, label: value.replace(/^(property|point)\|/, "") }]
   const refusal = linesRefusal(drafts)
   const change = (index: number, next: LineDraft) => setDrafts((current) => current.map((line, at) => (at === index ? next : line)))
 
@@ -549,7 +549,7 @@ function LinesEditor({ record, busy, onClose, onSave }: { record: BusinessRecord
                       <SelectContent>
                         {named(placeOptions, placePickOf(line)).map((option) => (
                           <SelectItem key={option.value} value={option.value}>
-                            {option.label}
+                            <Parts items={["kind" in option ? option.kind : null, option.label]} />
                           </SelectItem>
                         ))}
                       </SelectContent>

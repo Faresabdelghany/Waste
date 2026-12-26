@@ -260,7 +260,7 @@ export const PROPERTY_EDIT_FORM: BusinessFormSchema = {
   ...PROPERTY_FORM,
   title: "Edit property",
   description: "Correct the property and its parties. Its project does not move.",
-  submitLabel: "Save changes",
+  submitLabel: "Save property",
   sections: propertyFields(heldProject),
 }
 
@@ -303,7 +303,7 @@ export const PROPERTY_GROUP_EDIT_FORM: BusinessFormSchema = {
   ...PROPERTY_GROUP_FORM,
   title: "Edit property group",
   description: "Correct the group and its members. Its project does not move.",
-  submitLabel: "Save changes",
+  submitLabel: "Save property group",
   sections: groupSections(heldProject, false),
 }
 
@@ -361,7 +361,7 @@ export const SHARED_POINT_EDIT_FORM: BusinessFormSchema = {
   ...SHARED_POINT_FORM,
   title: "Edit shared collection point",
   description: "Correct the point and its members. Its project does not move.",
-  submitLabel: "Save changes",
+  submitLabel: "Save shared collection point",
   sections: pointSections(heldProject, false),
 }
 

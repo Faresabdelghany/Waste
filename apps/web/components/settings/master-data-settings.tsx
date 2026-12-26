@@ -18,6 +18,7 @@ import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { useProjectNarrowing } from "@/components/platform/project-choice-store"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import {
   Table,
   TableBody,
@@ -76,22 +77,23 @@ import { writesOn } from "@/lib/modules/grants"
 
 const STATUS_READERS: FilterValueReaders = { statuses: (record) => singleFilterValue(record.status) }
 
-function detailOf(record: BusinessRecord, kind: MasterDataKind): string {
+function detailOf(record: BusinessRecord, kind: MasterDataKind): readonly string[] {
+  const retired = record.facts.Status === "Retired" ? "Retired" : undefined
   switch (kind) {
     case "waste-fraction":
-      return record.facts.Key ?? "—"
+      return [record.facts.Key ?? "—"]
     case "container-type":
-      return record.facts.Volume ?? "—"
+      return [record.facts.Volume ?? "—"]
     case "service-frequency":
-      return record.facts.Cadence ?? "—"
+      return [record.facts.Cadence ?? "—"]
     case "vehicle-type":
-      return record.facts["Container types"] ?? "No container types"
+      return [record.facts["Container types"] ?? "No container types"]
     case "contaminant-code":
-      return record.facts.Status === "Retired" ? `${record.facts.Fractions ?? "Every fraction"} · Retired` : (record.facts.Fractions ?? "Every fraction")
+      return [record.facts.Fractions ?? "Every fraction", ...(retired === undefined ? [] : [retired])]
     case "decommission-reason":
-      return record.facts.Status === "Retired" ? `${record.facts.Code ?? "—"} · Retired` : (record.facts.Code ?? "—")
+      return [record.facts.Code ?? "—", ...(retired === undefined ? [] : [retired])]
     case "commodity-grade":
-      return record.facts.Status === "Retired" ? `${record.facts["Sorted from"] ?? "—"} · Retired` : (record.facts["Sorted from"] ?? "—")
+      return [record.facts["Sorted from"] ?? "—", ...(retired === undefined ? [] : [retired])]
   }
 }
 
@@ -157,7 +159,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
   const needle = query.trim().toLowerCase()
   const filtered = sortByView(
     shown
-      .filter(({ record, detail, scope }) => [record.name, record.context, detail, scope, record.facts["Waste code"] ?? ""].join(" ").toLowerCase().includes(needle))
+      .filter(({ record, detail, scope }) => [record.name, record.context, ...detail, scope, record.facts["Waste code"] ?? ""].join(" ").toLowerCase().includes(needle))
       .filter(({ record }) => matchesBusinessFilters(record, filters, STATUS_READERS)),
     view,
     ({ record }) => record.name,
@@ -282,10 +284,10 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{record.name}</p>
                       {view.showDescription && (
-                        <p className="text-xs text-muted-foreground">{record.facts.Description ?? record.context}</p>
+                        <p className="text-xs text-muted-foreground">{record.facts.Description ?? <Parts value={record.context} />}</p>
                       )}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{detail}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground"><Parts items={detail} /></TableCell>
                     {kind === "waste-fraction" && (
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         <span className="font-mono">{record.facts["Waste code"] ?? "—"}</span>

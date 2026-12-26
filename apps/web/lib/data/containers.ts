@@ -129,7 +129,7 @@ export function containerEditForm(record: BusinessRecord): BusinessFormSchema {
     ...CONTAINER_FORM,
     title: "Edit container",
     description: `Correct ${record.name}. Its project does not move, and where it stands moves by its commands.`,
-    submitLabel: "Save changes",
+    submitLabel: "Save container",
     sections: [
       { id: "identity", title: "Identity", fields: IDENTITY_FIELDS.map((field) => (field.id === "projectId" ? { ...field, readOnly: true } : field)) },
       ...(placement.length === 0 ? [] : [{ id: "placement", title: "Where it serves", description: "The placement it serves at.", fields: placement }]),

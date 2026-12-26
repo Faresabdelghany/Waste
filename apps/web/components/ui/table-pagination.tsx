@@ -60,7 +60,7 @@ export function TablePagination({
         className,
       )}
     >
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {pageRangeLabel({ page, pageSize, totalCount, emptyLabel, answered })}
       </p>
       <div className="flex items-center gap-1">

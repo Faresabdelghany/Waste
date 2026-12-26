@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
@@ -127,7 +128,7 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
         testId="customer-refundable"
         line={(source) => (
           <span className="flex flex-wrap items-center justify-between gap-2">
-            <span>{refundableLine(source)}</span>
+            <Parts value={refundableLine(source)} />
             {records && (
               <Button variant="outline" size="sm" disabled={busy || client === null} onClick={() => setDrawing({ source, draft: blankRefundDraft(source, todayOf(source)), refusal: null })}>
                 Refund
@@ -144,9 +145,7 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
         testId="customer-refund-rows"
         line={(refund) => (
           <span className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {refundLine(refund)} · {REFUND_STATUS_LABELS[refund.status]}
-            </span>
+            <Parts items={[...partsOf(refundLine(refund)), REFUND_STATUS_LABELS[refund.status]]} />
             {records && refundUndoable(refund) && (
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => undo(refund)}>
                 Undo refund
@@ -160,7 +159,7 @@ function Refunds({ record, records }: RowSurfaceProps & { records: boolean }) {
           <DialogContent className="sm:max-w-lg" data-testid="refund-dialog">
             <DialogHeader>
               <DialogTitle>Refund to {record.name}</DialogTitle>
-              <DialogDescription>{refundableLine(drawing.source)}. Record the money once it has gone out: this records the refund and moves no money.</DialogDescription>
+              <DialogDescription>{partsOf(refundableLine(drawing.source)).join(", ")}. Record the money once it has gone out: this records the refund and moves no money.</DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
               <div className="space-y-1.5">

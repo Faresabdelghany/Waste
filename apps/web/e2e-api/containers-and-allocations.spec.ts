@@ -55,7 +55,7 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   await expect(dialog.getByRole("heading", { name: "Add container" })).toBeVisible()
   await pick(page, "Operating project", /^Copenhagen Central/)
   await dialog.getByLabel("Container ID").fill(label)
-  await pick(page, "Container type", /^Two-wheel bin · 240 L/)
+  await pick(page, "Container type", /^Two-wheel bin 240 L/)
   const [created] = await Promise.all([answerOf(page, "POST", /^\/containers$/), dialog.getByRole("button", { name: "Add container" }).click()])
   expect(created.status()).toBe(201)
   const container = (await created.json()) as Container
@@ -139,7 +139,7 @@ test("Vehicle Planning: allocated over a window of its own, confirmed and releas
   await expect(details.getByRole("heading", { name: new RegExp(`^${formatDayMonth(date)} · WH-31`) })).toBeVisible()
   await expect(details.getByText(`${date} 06:00 – ${date} 14:00`)).toBeVisible()
 
-  const [confirmed] = await Promise.all([answerOf(page, "POST", new RegExp(`^/vehicle-allocations/${allocation.id}/confirm$`)), details.getByRole("button", { name: "Confirm", exact: true }).click()])
+  const [confirmed] = await Promise.all([answerOf(page, "POST", new RegExp(`^/vehicle-allocations/${allocation.id}/confirm$`)), details.getByRole("button", { name: "Confirm allocation", exact: true }).click()])
   expect(confirmed.status()).toBe(200)
   await expect(details.getByText("Confirmed").first()).toBeVisible()
 

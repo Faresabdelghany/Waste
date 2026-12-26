@@ -8,6 +8,7 @@ import { PageTopBar } from "@/components/page-layout"
 import { Badge } from "@/components/ui/badge"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { StatRow } from "@/components/ui/stat-row"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -48,7 +49,7 @@ export function RouteDetailsOnApi({
   const ticketRecords = useModuleRecords(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId).records
   const tickets = useMemo(() => ticketRecords.filter((ticket) => ticket.submittedValues?.routeId === record.id), [record.id, ticketRecords])
   // Where it runs, then what made it and for which day, and whether the office holds it.
-  const subtitle = [record.context, record.description].filter(Boolean).join(" · ")
+  const subtitle = [...partsOf(record.context), ...partsOf(record.description)]
 
   return (
     <section aria-label={record.name} className="flex min-h-0 flex-1 flex-col" data-testid="route-page">
@@ -56,11 +57,15 @@ export function RouteDetailsOnApi({
         <PageTopBar>
           <div className="flex flex-wrap items-center gap-2">
             <Breadcrumbs items={[{ label: module.label, onClick: onBack }, { label: record.name }]} />
-            <StatusBadge outlined tone={routeStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge outlined tone={routeStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
           </div>
-          {subtitle && <p className="mt-0.5 truncate text-xs text-muted-foreground">{subtitle}</p>}
+          {subtitle.length > 0 && (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              <Parts items={subtitle} />
+            </p>
+          )}
         </PageTopBar>
       </header>
       <RouteSurfacePage
@@ -140,7 +145,7 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
         </div>
         <div className="text-right">
           <p className="text-xs text-muted-foreground">Route status</p>
-          <StatusBadge outlined tone={routeStatusTone(record.status)} className="mt-1 rounded-full text-[11px]">
+          <StatusBadge outlined tone={routeStatusTone(record.status)} className="mt-1 rounded-full text-xs">
             {record.status}
           </StatusBadge>
         </div>
@@ -151,7 +156,7 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
           .filter((section) => section.rows.length > 0)
           .map((section) => (
             <section key={section.title} className="space-y-3.5">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{section.title}</h3>
+              <h3 className="text-sm font-semibold text-foreground">{section.title}</h3>
               <div className="space-y-3.5">
                 {section.rows.map((row) => (
                   <StatRow
@@ -159,10 +164,12 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
                     label={row.label}
                     value={
                       row.href === undefined ? (
-                        <span className="block min-w-0 break-words">{row.value}</span>
+                        <span className="block min-w-0 break-words">
+                          <Parts value={row.value} />
+                        </span>
                       ) : (
                         <Link href={row.href} className="block min-w-0 break-words text-primary-text underline-offset-4 hover:underline">
-                          {row.value}
+                          <Parts value={row.value} />
                         </Link>
                       )
                     }
@@ -259,13 +266,13 @@ function TicketsTab({
                       <TableCell className="py-3">
                         <Badge
                           variant="outline"
-                          className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                          className="rounded-full px-2 py-0.5 text-xs font-medium"
                         >
                           {ticketRecord.facts.Priority ?? "Normal"}
                         </Badge>
                       </TableCell>
                       <TableCell className="py-3">
-                        <StatusBadge outlined tone={routeStatusTone(ticketRecord.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge outlined tone={routeStatusTone(ticketRecord.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {ticketRecord.status}
                         </StatusBadge>
                       </TableCell>
@@ -277,7 +284,7 @@ function TicketsTab({
                           <Link
                             href={ticketHref(ticketRecord.id)}
                           >
-                            Open
+                            Open ticket
                           </Link>
                         </Button>
                       </TableCell>
