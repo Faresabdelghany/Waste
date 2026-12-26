@@ -257,9 +257,15 @@ PATCH /platform/companies/{id}/projects/{projectId} patchPlatformCompanyProject 
 GET /portal-accounts/{id} getPortalAccount bearer 200 400 401 403 404
 POST /portal-accounts/{id}/deactivate deactivatePortalAccount bearer 200 400 401 403 404
 POST /portal-accounts/{id}/reactivate reactivatePortalAccount bearer 200 400 401 403 404
+GET /portal/invoices listPortalInvoices bearer 200 400 401 403
+GET /portal/invoices/{id}/document getPortalInvoiceDocument bearer 200 304 400 401 403 404
 GET /portal/me getPortalMe bearer 200 401 403
 GET /portal/properties listPortalProperties bearer 200 400 401 403
 GET /portal/properties/{id} getPortalProperty bearer 200 400 401 403 404
+GET /portal/properties/{id}/collection-days getPortalCollectionDays bearer 200 400 401 403 404
+GET /portal/properties/{id}/containers listPortalContainers bearer 200 400 401 403 404
+GET /portal/tickets listPortalTickets bearer 200 400 401 403
+GET /portal/tickets/{id} getPortalTicket bearer 200 400 401 403 404
 GET /price-list-rows/{id} getPriceListRow bearer 200 400 401 403 404
 PATCH /price-list-rows/{id} patchPriceListRow bearer 200 400 401 403 404 409
 GET /price-lists listPriceLists bearer 200 400 401 403
