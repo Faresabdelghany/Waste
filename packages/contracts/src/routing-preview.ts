@@ -1,16 +1,14 @@
-// The guided setup's road preview on the wire (#173, decided on #124 §4 and
-// #132 §5): `POST /routing/preview` measures a drafted route's points in the
-// order the wizard draws them — its depot first and its unloading station
-// last where the draft places them — through the routing adapter the
+// A drafted route's road on the wire (#173, decided on #124 §4 and #132 §5):
+// `POST /routing/preview` measures its points in driving order — its depot
+// first and its unloading station last where the draft places them — through the routing adapter the
 // worker's Plans go through, interactive class, and writes nothing: no Plan,
 // since a Plan belongs to a Route and the preview has none, and no job. The
 // answer is the road (`basis: "road"`), one leg per consecutive pair of the
 // body's points, or no road (`basis: "estimate"`) — the directions quota
 // spent until `resumesAt`, the key refused, or the points refused in the
-// provider's own words — which the web draws as the straight dashed line
-// beside its prototype estimate. `provider` names whose geometry it is, for
-// the attribution a map owes it (#124 §6). The two bases are the web's
-// `RouteEstimateBasis` (apps/web/lib/prototype/route-schemes/estimates).
+// provider's own words. `provider` names whose geometry it is, for the
+// attribution a map owes it (#124 §6). The web asks it nowhere: the guided
+// setup's map step, which did, is gone.
 import { PICKUP_ORDER_MAX } from "@waste/domain/execution/routes"
 import { PREVIEW_ENDS, PREVIEW_NEEDS_TWO_POINTS, PREVIEW_POINTS_MIN, previewTakesAtMost } from "@waste/domain/routing/preview"
 import * as z from "zod"

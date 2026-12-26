@@ -18,8 +18,7 @@
 // becomes the active one only once ready (#124 §2), and the route's record
 // is the list's reading until the store reads the list again. Without the
 // API nothing is fetched: every route reads Not measured. The map's drawing
-// code is planning-map.tsx's, fed the same road states the guided setup's
-// preview feeds its map.
+// code is planning-map.tsx's.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -33,10 +32,21 @@ import { isApiProblem, problemSentence } from "@/lib/api/problem"
 import { optimiseRoute, planDetail } from "@/lib/api/routing"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { activePlanOf, nextPlanFetch, PLAN_POLL_MS, planFetchOrder, planReading, routePlanOf, type PlanReading, type RoutePlan } from "@/lib/map-planning/plan-readings"
-import { roadGeometryOfLegs, type RoadGeometry, type RoadSource } from "@/lib/map-planning/road-geometry"
-import type { RoadGeometryState } from "@/lib/map-planning/road-geometry-cache"
+import { roadGeometryOfLegs, type RoadGeometry, type RoadGeometryState, type RoadSource } from "@/lib/map-planning/road-geometry"
+import { persistedStore } from "@/lib/persisted-store"
+import { ROAD_GEOMETRY_STORAGE_KEY } from "@/lib/storage-keys"
 
-import { forgetStoredRoads } from "./use-road-geometries"
+/** The roads the OSRM demo server answered before #173: never read, only forgotten. */
+const retiredRoads = persistedStore<never>(ROAD_GEOMETRY_STORAGE_KEY, { parse: () => null })
+
+let forgotten = false
+
+/** Removes the roads the maps kept in the browser from the OSRM demo server before #173, once a session. In an effect, never in render. */
+function forgetStoredRoads(): void {
+  if (forgotten) return
+  forgotten = true
+  retiredRoads.forget()
+}
 
 export type PlanLegs = {
   /** What the overlay draws per route: the active Plan's legs where it has them, else the stops joined straight. */
@@ -205,8 +215,8 @@ export function usePlanLegs(routes: readonly AreaRoute[], records: readonly Busi
       } else if (plan?.status === "ready") {
         roadStates.set(route.id, { status: "pending" })
       } else {
-        // No road to draw: the Plan's own reading says why; it stands until the Plan moves, which the fetches above follow.
-        roadStates.set(route.id, { status: "estimate", resumesAt: plan?.deferredUntil ?? null, reason: reading.sentence, standsUntil: Number.POSITIVE_INFINITY })
+        // No road to draw: the Plan's own reading says why.
+        roadStates.set(route.id, { status: "none" })
       }
     }
     return { roads: roadStates, readings: routeReadings, sources: drawn }

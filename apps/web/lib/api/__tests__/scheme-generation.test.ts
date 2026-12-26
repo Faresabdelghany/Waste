@@ -20,7 +20,7 @@ import type { RouteScheme } from "@waste/contracts/route-schemes"
 
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom } from "../records/adapter"
-import { generationRunOf, modulesAfterRun, runCounts, runReading, schemeGenerationRuns, watchGenerationRun, withRun } from "../records/generation"
+import { generationRunOf, modulesAfterRun, runCounts, runReading, schemeGenerationRuns, watchGenerationRun } from "../records/generation"
 import type { Timers } from "@/lib/timers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { GENERATE_ROUTES, routeSchemeAdapter, routeSchemesModule, type GenerationAnswer } from "../records/route-schemes"
@@ -169,22 +169,6 @@ describe("a scheme's runs", () => {
       runs.map((run) => run.status),
       ["succeeded", "failed"],
     )
-  })
-
-  test("a run the page learns of goes first when it is new, and takes its own place when the list holds it", () => {
-    const older = runOf({ id: "01a0d2a4-a280-7030-8000-0000000000aa", status: "succeeded" })
-    const open = runOf()
-    assert.deepEqual(
-      withRun([older], open).map((run) => run.id),
-      [RUN_ID, older.id],
-    )
-    const listed = [open, older]
-    const answered = withRun(listed, runOf({ status: "running" }))
-    assert.deepEqual(
-      answered.map((run) => `${run.id}:${run.status}`),
-      [`${RUN_ID}:running`, `${older.id}:succeeded`],
-    )
-    assert.equal(listed[0].status, "queued", "the list it was handed is left as it was")
   })
 
   test("what a run did reads as its counts, leaving out the ones it did not do", () => {

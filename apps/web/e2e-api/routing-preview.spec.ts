@@ -2,14 +2,12 @@ import type { APIRequestContext, Route } from "@playwright/test"
 
 import { expect, test } from "./fixtures"
 
-// The routing the office reads through the API (#173): the guided setup's
-// road preview over the fake routing provider, asked under the signed-in
-// browser's own token as step 4 asks it, and Route Studio's one routing
-// banner off `GET /routing/quota`. The lane cannot script the fake or write
-// a quota row, so the banner's readings are the browser's answer to the
-// quota read; the API suite proves the engine's own paths. Step 4's browser
-// pair — the road drawn along the preview, the spent quota's dashed estimate
-// — is guided-setup.spec.ts' (#178).
+// The routing the office reads through the API (#173): the road preview over
+// the fake routing provider, asked under the signed-in browser's own token,
+// and Route Studio's one routing banner off `GET /routing/quota`. The lane
+// cannot script the fake or write a quota row, so the banner's readings are
+// the browser's answer to the quota read; the API suite proves the engine's
+// own paths.
 
 type Place = { id: string; name: string; location: { type: "Point"; coordinates: [number, number] } | null }
 type PreviewLeg = { path: { type: "LineString"; coordinates: [number, number][] }; metres: number; seconds: number }
@@ -23,7 +21,7 @@ async function placeNamed(api: APIRequestContext, path: "/depots" | "/unloading-
   return place!.location!.coordinates
 }
 
-test("the guided setup's preview answers the road over the fake routing provider, one leg per pair of points, a repeated point a zero leg", async ({ api }) => {
+test("the preview answers the road over the fake routing provider, one leg per pair of points, a repeated point a zero leg", async ({ api }) => {
   const depot = await placeNamed(api, "/depots", "Nordhavn Depot")
   const station = await placeNamed(api, "/unloading-stations", "ARC Amager")
 

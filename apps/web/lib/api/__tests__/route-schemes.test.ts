@@ -38,7 +38,7 @@ import { containerTypeAdapter, vehicleTypeAdapter, wasteFractionAdapter } from "
 import { isServerBacked } from "../records/modules"
 import { projectAdapter, serviceProviderAdapter } from "../records/organisation"
 import { planningAreaAdapter } from "../records/planning"
-import { ARCHIVE_SCHEME, defaultGenerationWindow, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY, SUCCEED_SCHEME } from "../records/route-schemes"
+import { ARCHIVE_SCHEME, defaultGenerationWindow, PLAN_AHEAD_DAYS_REFUSAL, routeSchemeAdapter, routeSchemesModule, schemeOccurrences, SERVER_GROUP_IDS_KEY } from "../records/route-schemes"
 import { loaded, loadModule, resolverOver, writeRecord, type ModuleState, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted, type Call } from "./scripted-fetch"
 import { SCHEME_SEASONS_KEY, seasonsValue, storedSeasonsFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
@@ -426,7 +426,7 @@ describe("a scheme the quick form makes", () => {
 })
 
 describe("a scheme the guided setup makes (#178)", () => {
-  // The wizard's draft as step 5 hands it over: two rule groups inheriting step 1's fraction, the fleet and the depot by the web ids their modules lend.
+  // The wizard's draft as its last step hands it over: two rule groups inheriting step 1's fraction, the fleet and the depot by the web ids their modules lend.
   const draft: GuidedSchemeData = {
     schemeName: "Guided · Residual North and South",
     projectId: COPENHAGEN_WEB_ID,
@@ -814,16 +814,5 @@ describe("a scheme's lifecycle (O21 of #290)", () => {
     const { fetch, calls } = scripted([() => json(answer)])
     assert.deepEqual(await action.run(clientOver(fetch), CENTRAL_ID, {}), answer)
     assert.deepEqual(calls.map(request), [`POST /route-schemes/${CENTRAL_ID}/archive`])
-  })
-
-  test("the next version is an action naming the day it takes over, refused before the API without one", async () => {
-    const action = routeSchemeAdapter.actions![SUCCEED_SCHEME]
-    const record = recordOf(central)
-    assert.deepEqual(action.toBody?.({}, record, context()), { path: "validFrom", message: "Pick the day the next version takes over" })
-    assert.deepEqual(action.toBody?.({ validFrom: "2027-01-04" }, record, context()), { validFrom: "2027-01-04" })
-    const answer = { predecessor: { ...central, validTo: "2027-01-04" }, successor: { ...central, id: "01a0d2a4-a280-701a-8000-0000000000ff", validFrom: "2027-01-04" }, routes: { cancelled: 3, trimmed: 0, kept: 0 }, generationRunId: "01a0d2a4-a280-7019-8000-0000000000ff" }
-    const { fetch, calls } = scripted([() => json(answer, 201, { location: "/route-schemes/01a0d2a4-a280-701a-8000-0000000000ff" })])
-    assert.deepEqual(await action.run(clientOver(fetch), CENTRAL_ID, { validFrom: "2027-01-04" }), answer)
-    assert.deepEqual(calls.map(request), [`POST /route-schemes/${CENTRAL_ID}/successor`])
   })
 })

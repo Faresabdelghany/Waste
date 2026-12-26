@@ -1,8 +1,7 @@
 // The guided setup driven on the Pilot (Issue #178): Route Studio's schemes
 // opened once the API's rows have landed, the wizard's steps filled the way a
 // person fills them, and a crew of the run's own made through the API.
-// guided-setup.spec.ts drives the wizard with them, and a spec that needs the
-// wizard at a later step — step 4's preview (#173) — reaches it the same way.
+// guided-setup.spec.ts drives the wizard with them.
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
 
 import { addDays, dayIn } from "./dispatched-route"

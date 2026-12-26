@@ -3,9 +3,9 @@
 // Route Scheme create flow for the Route Schemes module (spec FR-1/FR-2/FR-5/
 // FR-14/FR-15, tickets #5/#6; collection groups: SPEC area L, D33–D36). "New
 // route scheme" opens a chooser between Quick create (the schema-driven
-// dialog, opened via onQuickCreate) and Guided Setup — the five-step wizard
-// in components/waste/scheme-wizard (2026-09-16 redesign): scheme &
-// scope, recurrence, collection groups, route map, review & create. Guided
+// dialog, opened via onQuickCreate) and Guided Setup — the four-step wizard
+// in components/waste/scheme-wizard (2026-09-16 redesign): scheme and area,
+// recurrence, collection groups, review & create. Guided
 // completion hands the collected draft to onGuidedCreate, which owns record
 // creation and the Validated/Draft decision; on the Pilot the wizard closes
 // once the API has taken the scheme, and stays open on its refusal.
