@@ -1,7 +1,7 @@
 // The routing sentences (#173, on #132 §5 and #124 §6): when the quota
-// resumes, the banner a quota reading calls for, what step 4 says a drafted
-// route's numbers are, and the attribution drawn roads owe. The clock is the
-// test's; the times are the browser's local ones, built so here.
+// resumes, the banner a quota reading calls for and the attribution drawn
+// roads owe. The clock is the test's; the times are the browser's local
+// ones, built so here.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
@@ -11,7 +11,6 @@ import {
   attributionFor,
   KEY_REFUSED_SENTENCE,
   ORS_ATTRIBUTION,
-  previewBasisLabel,
   quotaBanner,
   resumesPhrase,
   VROOM_ATTRIBUTION,
@@ -45,7 +44,7 @@ describe("resumesPhrase: when the quota opens again, as a person reads a clock",
   })
 })
 
-describe("quotaBanner: Route Studio's and step 4's banner, off GET /routing/quota alone (#132 §5)", () => {
+describe("quotaBanner: Route Studio's banner, off GET /routing/quota alone (#132 §5)", () => {
   test("nothing while every family answers, or before the provider was ever asked", () => {
     assert.equal(quotaBanner(quota(reading(), reading({ family: "optimisation" })), NOW), null)
     assert.equal(quotaBanner(quota(), NOW), null)
@@ -74,27 +73,6 @@ describe("quotaBanner: Route Studio's and step 4's banner, off GET /routing/quot
 
   test("a spent family that names no reset still waits, later", () => {
     assert.deepEqual(quotaBanner(quota(reading({ exhaustedAt: at(11).toISOString(), resetAt: null })), NOW), { tone: "waiting", sentence: "Waiting for routing quota: road measurements resume later" })
-  })
-})
-
-describe("previewBasisLabel: what step 4 says a drafted route's numbers are (#39, #173)", () => {
-  const label = (road: Parameters<typeof previewBasisLabel>[0], roadBasis = false, stops = 3) => previewBasisLabel(road, { roadBasis, stops, now: NOW })
-
-  test("the road's numbers, when there is a road", () => {
-    assert.equal(label({ status: "ready" }, true), "Road")
-  })
-
-  test("the estimate, plain where there is nothing to ask: one stop, or no API in this mode", () => {
-    assert.equal(label({ status: "pending" }, false, 1), "Estimate")
-    assert.equal(label({ status: "off" }), "Estimate")
-    assert.equal(label(undefined), "Estimate")
-  })
-
-  test("and otherwise why: on its way, the quota resuming at a time, or no road to be had", () => {
-    assert.equal(label({ status: "pending" }), "Estimate · road loading")
-    assert.equal(label({ status: "estimate", resumesAt: at(14, 32).toISOString() }), "Estimate · resumes at 14:32")
-    assert.equal(label({ status: "estimate", resumesAt: null }), "Estimate · road unavailable")
-    assert.equal(label({ status: "failed" }), "Estimate · road unavailable")
   })
 })
 

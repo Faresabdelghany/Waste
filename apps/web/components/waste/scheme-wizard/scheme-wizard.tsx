@@ -1,12 +1,10 @@
 "use client"
 
 // Route Studio › Route Schemes › Create route scheme › Guided setup
-// (2026-09-16 redesign). A large shadcn Dialog with a five-step rail; every
+// (2026-09-16 redesign). A large shadcn Dialog with a four-step rail; every
 // step derives what it shows from one model (wizard-model.ts) built over the
-// draft and the live records. Step 2 carries the next-dates View all dialog
-// and the occurrence simulation, step 5 the What changed diff against the
-// draft the person last reviewed (Issue #40). Completion hands the draft to
-// onCreate, which owns record creation.
+// draft and the live records. Completion hands the draft to onCreate, which
+// owns record creation.
 
 import { useCallback, useMemo, useState } from "react"
 import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr"
@@ -26,7 +24,6 @@ import { ConflictDialog } from "./conflict-dialog"
 import { StepGroups } from "./step-groups"
 import { StepRecurrence } from "./step-recurrence"
 import { StepReview } from "./step-review"
-import { StepRouteMap } from "./step-route-map"
 import { StepScope } from "./step-scope"
 import { useWizardRecords } from "./use-wizard-records"
 import { buildWizardModel } from "./wizard-model"
@@ -61,10 +58,6 @@ export function SchemeWizard({
     ...initialSchemeDraft(),
     ...initialData,
   }))
-  // The What changed baselines (step 5): the draft the wizard opened with,
-  // and the draft as it stood when the person last left the review step.
-  const [initial] = useState<GuidedSchemeData>(data)
-  const [reviewed, setReviewed] = useState<GuidedSchemeData | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
 
   const records = useWizardRecords()
@@ -76,7 +69,6 @@ export function SchemeWizard({
   }, [])
 
   const setStep = (target: WizardStepId) => {
-    if (step === 5 && target !== 5) setReviewed(data)
     setStepRaw(target)
     setMaxStep((reached) => (target > reached ? target : reached))
   }
@@ -86,14 +78,13 @@ export function SchemeWizard({
     2: model.step2Ok,
     3: model.step3Ok,
     4: true,
-    5: true,
   }
   const reachable = (target: WizardStepId) =>
     target <= maxStep && WIZARD_STEPS.every((s) => s.id >= target || gates[s.id])
   const canNext = step === 3 ? true : gates[step]
 
   const next = () => {
-    if (step === 5) return
+    if (step === 4) return
     if (step === 3 && model.issues.length > 0) {
       setConflictOpen(true)
       return
@@ -117,7 +108,7 @@ export function SchemeWizard({
           <ol className="space-y-2">
             {WIZARD_STEPS.map((s) => {
               const state = railState(s.id)
-              const summary = s.id < 5 ? model.summaries[s.id as 1 | 2 | 3 | 4] : ""
+              const summary = s.id < 4 ? model.summaries[s.id as 1 | 2 | 3] : ""
               return (
                 <li key={s.id}>
                   <Button variant="unstyled"
@@ -161,7 +152,7 @@ export function SchemeWizard({
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="px-8 pb-4 pr-16 pt-7">
             <div className="mb-1 text-xs text-muted-foreground md:hidden">
-              Step {step} of 5 · {WIZARD_STEPS[step - 1].label}
+              Step {step} of {WIZARD_STEPS.length}: {WIZARD_STEPS[step - 1].label}
             </div>
             <h2 className="text-xl font-semibold tracking-tight">{WIZARD_STEP_TITLES[step]}</h2>
           </header>
@@ -171,17 +162,8 @@ export function SchemeWizard({
             {step === 3 && (
               <StepGroups data={data} update={update} model={model} records={records} go={setStep} />
             )}
-            {step === 4 && <StepRouteMap data={data} model={model} records={records} />}
-            {step === 5 && (
-              <StepReview
-                data={data}
-                update={update}
-                model={model}
-                records={records}
-                go={setStep}
-                initial={initial}
-                reviewed={reviewed}
-              />
+            {step === 4 && (
+              <StepReview data={data} update={update} model={model} records={records} go={setStep} />
             )}
           </div>
           <footer className="flex items-center justify-between gap-3 border-t border-border px-8 py-5">
@@ -194,7 +176,7 @@ export function SchemeWizard({
                 <CaretLeft /> Back
               </Button>
             )}
-            {step < 5 ? (
+            {step < 4 ? (
               <Button className="rounded-xl" disabled={!canNext} onClick={next}>
                 Next <CaretRight />
               </Button>

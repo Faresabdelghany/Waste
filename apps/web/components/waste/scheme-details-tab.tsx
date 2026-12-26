@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeSeasonsFact } from "@/components/waste/scheme-seasons"
+import type { SchemeOccurrences } from "@/components/waste/use-scheme-occurrences"
 
 /** "1 Jun 2026 → ongoing" — canonical effective period, open-ended aware (D23). */
 function effectivePeriodLabel(effectiveFrom: string, effectiveTo: string | undefined): string {
@@ -140,7 +141,8 @@ export function SchemeDetailsTab({
   holidayPolicy,
   planAheadOn,
   storedRecord,
-  version,
+  occurrences,
+  generatedDates,
   blockingIssues,
   draftPendingResave,
   onEdit,
@@ -158,8 +160,9 @@ export function SchemeDetailsTab({
   planAheadOn: boolean
   /** The record as the store holds it, which a write starts from: the display record carries render-time readings. */
   storedRecord: BusinessRecord
-  /** Its place among the versions of its name (`schemeVersionOf`). */
-  version: string
+  occurrences: SchemeOccurrences
+  /** The service dates the scheme has a route for. */
+  generatedDates: ReadonlySet<string>
   blockingIssues: readonly string[]
   draftPendingResave: boolean
   onEdit?: () => void
@@ -326,7 +329,7 @@ export function SchemeDetailsTab({
           </div>
         </section>
 
-        <SchemeNextCollections record={record} onViewAll={onViewCollections} />
+        <SchemeNextCollections occurrences={occurrences} generatedDates={generatedDates} onViewAll={onViewCollections} />
       </div>
 
       <aside aria-label="Scheme facts" className="min-w-0 border-t border-border xl:border-l xl:border-t-0">
@@ -370,7 +373,6 @@ export function SchemeDetailsTab({
         </FactGroup>
 
         <FactGroup title="Scheme">
-          <Fact label="Version">{version}</Fact>
           {owner !== null && <Fact label="Owner">{owner}</Fact>}
           {/* How an edit of the running scheme applies (issue #38), read the way the edit-save planner reads it. */}
           <Fact label="Running changes">{SCHEME_EDIT_POLICY_LABELS[schemeEditPolicy(values)]}</Fact>

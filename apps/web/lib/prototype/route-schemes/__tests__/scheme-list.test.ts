@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { BusinessRecord } from "../../prototype-record"
+import { SCHEME_ATTENTION, shownSchemeStatus } from "../lifecycle"
 import { schemeListContext, schemeWasteFractionLabel } from "../scheme-list"
 
 function stub(extra: Partial<BusinessRecord> = {}): BusinessRecord {
@@ -59,4 +60,20 @@ describe("Waste fraction column", () => {
     assert.equal(schemeWasteFractionLabel(stub()), "—")
   })
 
+})
+
+describe("the one status a scheme shows", () => {
+  const warnings = ["No container matches the stop rule"]
+
+  test("a scheme with live warnings reads Attention in place of its status, and without any its status", () => {
+    for (const status of ["Validated", "Effective"]) {
+      assert.equal(shownSchemeStatus(status, warnings), SCHEME_ATTENTION)
+      assert.equal(shownSchemeStatus(status, []), status)
+      assert.equal(shownSchemeStatus(status), status)
+    }
+  })
+
+  test("a Draft and an Expired scheme keep their status whatever the warnings: neither plans", () => {
+    for (const status of ["Draft", "Expired"]) assert.equal(shownSchemeStatus(status, warnings), status)
+  })
 })

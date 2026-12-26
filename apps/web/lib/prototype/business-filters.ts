@@ -19,7 +19,6 @@ export type BusinessFilters = {
   vehicles: string[]
   drivers: string[]
   containers: string[]
-  containerIds: string[]
   routes: string[]
   serviceDates: string[]
   serviceFrequencies: string[]
@@ -61,6 +60,10 @@ export type BusinessFilters = {
   scopes: string[]
   projects: string[]
   purposes: string[]
+  /** A scheme's Holidays tab: what it does on the holiday, whether the day is past, and its year. */
+  collections: string[]
+  whens: string[]
+  years: string[]
 }
 
 /** The orders a list's view offers: `default` the list's own (a role's or a team's as the API lists them), `role` a user's role, then name. */
@@ -82,7 +85,6 @@ export const BUSINESS_FILTER_CHIP_LABELS: Readonly<Record<BusinessFilterKey, str
   vehicles: "Vehicle",
   drivers: "Driver",
   containers: "Container",
-  containerIds: "Container ID",
   routes: "Route",
   serviceDates: "Service date",
   serviceFrequencies: "Service frequency",
@@ -114,6 +116,9 @@ export const BUSINESS_FILTER_CHIP_LABELS: Readonly<Record<BusinessFilterKey, str
   scopes: "Scope",
   projects: "Project",
   purposes: "Purpose",
+  collections: "Collection",
+  whens: "When",
+  years: "Year",
 }
 
 export const BUSINESS_FILTER_KEYS = Object.keys(

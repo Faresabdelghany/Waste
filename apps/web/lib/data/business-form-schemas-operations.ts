@@ -1235,7 +1235,7 @@ export const operationsBusinessFormSchemas = [
             relation: moduleAt("resources.depots"),
           },
           {
-            // Guided Setup's step 5 choice (issue #38): how an edit of the
+            // Guided Setup's Review choice (issue #38): how an edit of the
             // running scheme applies — asked each time, to every future
             // collection, or to the next collection only. The edit-save
             // planner (lib/prototype/route-schemes/edit) reads it off the

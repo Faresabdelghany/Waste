@@ -4,7 +4,6 @@ import { useMemo, useState } from "react"
 
 import { useApiSession } from "@/components/platform/api-session-store"
 import {
-  Barcode,
   Buildings,
   CalendarBlank,
   Coins,
@@ -82,7 +81,6 @@ const CATEGORY_ICONS: Readonly<Record<BusinessFilterKey, typeof Spinner>> = {
   vehicles: Truck,
   drivers: SteeringWheel,
   containers: MapPin,
-  containerIds: Barcode,
   routes: Path,
   serviceDates: CalendarBlank,
   serviceFrequencies: Database,
@@ -114,6 +112,9 @@ const CATEGORY_ICONS: Readonly<Record<BusinessFilterKey, typeof Spinner>> = {
   scopes: Database,
   projects: Buildings,
   purposes: MapTrifold,
+  collections: Truck,
+  whens: Timer,
+  years: CalendarBlank,
 }
 
 /**

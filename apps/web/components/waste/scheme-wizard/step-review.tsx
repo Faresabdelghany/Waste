@@ -1,9 +1,9 @@
 "use client"
 
-// Step 5 — Ready to create this scheme? Four sections with Change links
-// back to their steps, what changed since the last review (Issue #40), then
-// "Changes to a running scheme" (issue #38), the edit policy a later edit is
-// judged by once the scheme has generated.
+// Step 4 — Ready to create this scheme? One section per step with a Change
+// link back to it, the routes the groups add up to, then "Changes to a
+// running scheme" (issue #38), the edit policy a later edit is judged by once
+// the scheme has generated.
 
 import type { ReactNode } from "react"
 
@@ -14,7 +14,6 @@ import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-creat
 import { recurrenceCadenceLabel, serviceDaysRangeLabel } from "@waste/domain/planning/recurrence"
 
 import type { WizardRecords } from "./use-wizard-records"
-import { WhatChanged } from "./what-changed"
 import type { WizardModel } from "./wizard-model"
 import { EDIT_POLICY_OPTIONS, type WizardStepId } from "./wizard-options"
 import { Field, SimpleSelect } from "./wizard-fields"
@@ -30,22 +29,23 @@ function ReviewRow({ label, value }: { label: string; value: ReactNode }) {
 
 function ReviewSection({
   title,
-  step,
-  go,
+  change,
   children,
 }: {
   title: string
-  step: WizardStepId
-  go: (step: WizardStepId) => void
+  /** The way back to the step that answers it; none for what follows from the others. */
+  change?: () => void
   children: ReactNode
 }) {
   return (
     <section className="rounded-2xl border border-border px-5 py-3">
       <div className="flex h-9 items-center justify-between">
         <h3 className="font-medium">{title}</h3>
-        <Button variant="link" className="h-auto p-0 text-sm" onClick={() => go(step)}>
-          Change
-        </Button>
+        {change && (
+          <Button variant="link" className="h-auto p-0 text-sm" onClick={change}>
+            Change
+          </Button>
+        )}
       </div>
       <dl>{children}</dl>
     </section>
@@ -60,18 +60,12 @@ export function StepReview({
   model,
   records,
   go,
-  initial,
-  reviewed,
 }: {
   data: GuidedSchemeData
   update: (patch: Partial<GuidedSchemeData>) => void
   model: WizardModel
   records: WizardRecords
   go: (step: WizardStepId) => void
-  /** The draft the wizard opened with — the What changed baseline before any review. */
-  initial: GuidedSchemeData
-  /** The draft as it stood when this step was last left; null on the first visit. */
-  reviewed: GuidedSchemeData | null
 }) {
   const { occurrences, recurrence, groups } = model
   const first = occurrences.rows.find((row) => row.n !== null)
@@ -82,7 +76,7 @@ export function StepReview({
   return (
     <div className="max-w-4xl space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
-        <ReviewSection title="Scheme & scope" step={1} go={go}>
+        <ReviewSection title="Scheme and area" change={() => go(1)}>
           <ReviewRow label="Name" value={data.schemeName.trim() || DASH} />
           <ReviewRow label="Project" value={model.nameOf(records.projects, data.projectId) ?? DASH} />
           <ReviewRow
@@ -98,7 +92,7 @@ export function StepReview({
             }`}
           />
         </ReviewSection>
-        <ReviewSection title="Recurrence" step={2} go={go}>
+        <ReviewSection title="Recurrence" change={() => go(2)}>
           <ReviewRow label="Frequency" value={recurrence ? recurrenceCadenceLabel(recurrence) : DASH} />
           <ReviewRow label="Service days" value={serviceDaysRangeLabel(model.serviceDays) || DASH} />
           <ReviewRow label="Start time" value={formatClockTime(data.plannedStartTime) || DASH} />
@@ -113,7 +107,7 @@ export function StepReview({
           <ReviewRow label="Holidays" value={HOLIDAY_POLICY_LABELS[data.holidayPolicy]} />
         </ReviewSection>
       </div>
-      <ReviewSection title="Collection groups" step={3} go={go}>
+      <ReviewSection title="Collection groups" change={() => go(3)}>
         {groups.map(({ group, vehicle, driver, stops, estimate }) => (
           <ReviewRow
             key={group.id}
@@ -124,11 +118,10 @@ export function StepReview({
           />
         ))}
       </ReviewSection>
-      <ReviewSection title="Routes" step={4} go={go}>
+      <ReviewSection title="Routes">
         <ReviewRow label="Per week" value={model.routesPerWeek} />
         <ReviewRow label="Attention" value={attention.length > 0 ? attention.join(", ") : "None"} />
       </ReviewSection>
-      <WhatChanged data={data} initial={initial} reviewed={reviewed} model={model} records={records} />
       <div className="grid gap-6 pt-2 md:grid-cols-2">
         <Field id="scheme-edit-policy" label="Changes to a running scheme">
           <SimpleSelect
