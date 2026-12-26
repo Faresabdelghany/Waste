@@ -91,14 +91,14 @@ test("Dispatch day sends a project's planned routes of a day, the ones left tick
   const box = (label: string) => routesOfDay.getByRole("checkbox", { name: new RegExp(`^${label} `) })
   for (const route of [crewed, leftOut]) await expect(box(route.label)).toBeChecked()
   // A route with no planned driver is listed unticked, and cannot be ticked: its dispatch would be refused (#678).
-  await expect(routesOfDay).toContainText(`${uncrewed.label} · No planned driver`)
+  await expect(routesOfDay).toContainText(`${uncrewed.label} No planned driver`)
   await expect(box(uncrewed.label)).not.toBeChecked()
   await expect(box(uncrewed.label)).toBeDisabled()
   // An empty route is listed unticked, to be ticked only knowingly.
-  await expect(routesOfDay).toContainText(`${empty.label} · ${SEEDED_DRIVER.name} · No open stop`)
+  await expect(routesOfDay).toContainText(`${empty.label} ${SEEDED_DRIVER.name} No open stop`)
   await expect(box(empty.label)).not.toBeChecked()
   await expect(box(empty.label)).toBeEnabled()
-  for (const label of (await routesOfDay.locator("li").allTextContents()).map((text) => text.split(" · ")[0])) {
+  for (const label of (await routesOfDay.locator("li").allTextContents()).map((text) => text.split(" ")[0])) {
     if (label !== crewed.label && (await box(label).isChecked())) await box(label).click()
   }
   await expect(box(leftOut.label)).not.toBeChecked()
@@ -107,7 +107,7 @@ test("Dispatch day sends a project's planned routes of a day, the ones left tick
   expect(sent.status(), await sent.text()).toBe(200)
   expect((sent.request().postDataJSON() as { routeIds: string[] }).routeIds).toEqual([crewed.id])
   const results = dialog.getByTestId("dispatch-day-results")
-  await expect(results).toContainText(`${crewed.label} · Dispatched`)
+  await expect(results).toContainText(`${crewed.label} Dispatched`)
   await expect(toasts(page)).toContainText("1 of 1 route dispatched")
 
   const [dispatched, ...unsent] = await Promise.all([crewed, uncrewed, leftOut, empty].map((route) => routeRead(api, route.id)))
@@ -137,7 +137,7 @@ test("Optimise from a route's details asks for a Plan; once the worker has measu
   const again = await openRoute(page, route)
   await expect(again).toContainText(/Distance\d[\d,.]* k?m/)
   await expect(again).toContainText(/Duration\d+ (min|h \d{2} min)/)
-  await expect(again.getByTestId("route-plans")).toContainText(/Optimised · Ready · .* · Active/)
+  await expect(again.getByTestId("route-plans")).toContainText(/Optimised Ready .* Active/)
   await page.goto("/route-studio?module=routes")
   await expect(page.getByRole("main").getByRole("columnheader", { name: "Distance", exact: true })).toBeVisible()
 })

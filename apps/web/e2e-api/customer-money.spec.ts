@@ -161,7 +161,7 @@ test("Price rows: a price added to Copenhagen's default list and edited, the tab
   await page.getByRole("button", { name: "Explain price" }).click()
   const question = dialogTitled(page, "Explain price")
   await pick(question, page, /^Price list/, new RegExp(`^${list.code}`))
-  await pick(question, page, /^Product/, /^Residual waste · 240L bin/)
+  await pick(question, page, /^Product/, /^Residual waste 240L bin/)
   await question.getByLabel(/^On/).fill("2026-10-01")
   await pick(question, page, /^Customer type/, /^Organisation/)
   await pick(question, page, /^Customer$/, /^Østerbro Housing/)
@@ -295,8 +295,8 @@ test("Billing Runs: a run previewed, then run over a day of its own; its invoice
   const line = invoice.lines.find((candidate) => candidate.billableEventId === event.id)!
 
   const runDetails = page.getByTestId("billing-run-commands")
-  await expect(runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} · `))).toBeVisible()
-  await runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} · `)).click()
+  await expect(runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} `))).toBeVisible()
+  await runDetails.getByTestId("run-invoices").getByText(new RegExp(`^${invoice.label} `)).click()
   await page.waitForURL(/module=invoices/)
   const invoiceDetails = page.getByRole("dialog").filter({ has: page.getByTestId("invoice-commands") })
   await expect(invoiceDetails.getByTestId("invoice-lines").getByText(line.description)).toBeVisible()
@@ -312,7 +312,7 @@ test("Billing Runs: a run previewed, then run over a day of its own; its invoice
   const note = (await issued.json()) as InvoiceDetail
   expect(note.kind).toBe("credit-note")
   expect(note.lines).toEqual([expect.objectContaining({ creditsLineId: line.id, quantity: 1 })])
-  await expect(invoiceDetails.getByTestId("invoice-credit-notes").getByText(new RegExp(`^${note.label} · `))).toBeVisible()
+  await expect(invoiceDetails.getByTestId("invoice-credit-notes").getByText(new RegExp(`^${note.label} `))).toBeVisible()
   const reread = (await (await api.get(`/invoices/${invoice.id}`)).json()) as InvoiceDetail
   expect(reread.creditNotes.map((candidate) => candidate.id)).toContain(note.id)
 })

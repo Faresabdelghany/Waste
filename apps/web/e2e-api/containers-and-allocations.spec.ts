@@ -55,7 +55,7 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   await expect(dialog.getByRole("heading", { name: "Add container" })).toBeVisible()
   await pick(page, "Operating project", /^Copenhagen Central/)
   await dialog.getByLabel("Container ID").fill(label)
-  await pick(page, "Container type", /^Two-wheel bin · 240 L/)
+  await pick(page, "Container type", /^Two-wheel bin 240 L/)
   const [created] = await Promise.all([answerOf(page, "POST", /^\/containers$/), dialog.getByRole("button", { name: "Add container" }).click()])
   expect(created.status()).toBe(201)
   const container = (await created.json()) as Container

@@ -469,7 +469,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // #79 on a subscription: the picker offers the draft product, its status beside its name, which cannot be subscribed to, and the API's sentence is shown.
   await openAgreementsLoaded(page)
   await (await rowNamed(page, `${number} · ${customer.name}`)).click()
-  const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} · Draft`, property: property.name, quantity: "1" })
+  const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} Draft`, property: property.name, quantity: "1" })
   expect(refusedProduct.status()).toBe(409)
   await expect(page.getByText("The product is draft; only an active product can be subscribed to").first()).toBeVisible()
 
@@ -486,7 +486,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // #79 on an agreement: the picker offers the inactive customer, its status beside its name, and the API refuses the new reference in its own sentence; the row is gone.
   await openAgreementsLoaded(page)
   const otherNumber = uniqueName("E2E-AGR").replace(/\s+/g, "-").toUpperCase()
-  const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} · Inactive`, payer: customer.name })
+  const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} Inactive`, payer: customer.name })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherNumber} was not saved`)).toBeVisible()
   await expect(page.getByText("The customer is inactive; an agreement needs an active customer").first()).toBeVisible()

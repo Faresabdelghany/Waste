@@ -77,7 +77,7 @@ test("a container moved to the renewed agreement's subscription where it stands,
   const moving = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Move to another subscription" }) })
   await moving.getByLabel("Under the new subscription from").fill(day(7))
   await moving.getByRole("combobox", { name: /^New subscription/ }).click()
-  const newName = `${renewed.number} · ${product.name}`
+  const newName = `${renewed.number} ${product.name}`
   // Only the renewed agreement's subscription at the same place: never the one it serves.
   await expect(page.getByRole("option")).toHaveCount(1)
   await page.getByRole("option", { name: new RegExp(`^${newName}`) }).click()
