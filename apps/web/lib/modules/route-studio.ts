@@ -41,6 +41,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         // Offering the stored display facts beside the derived columns would put
         // a stale duplicate next to the derived truth.
         excludedColumnFacts: new Set(["Recurrence", "Holiday list", "Collection calendar", "Planning area"]),
+        timeline: { start: ["Planned start"] },
       },
       label: "Route Schemes",
       title: "Route Schemes",
@@ -70,6 +71,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         // Project and Area are dedicated table columns.
         excludedColumnFacts: new Set(["Project", "Area"]),
         groupBy: ["Project", "Area"],
+        timeline: { start: ["Planned start", "Started at"], duration: "Duration" },
       },
       label: "Routes",
       title: "Routes",
@@ -88,7 +90,12 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
     pickups: {
       shown: "tab",
       providerPage: "routes",
-      view: { seededFactColumns: ["Address", "Container ID", "Container Type", "Waste fraction", "Weight"], columnsShown: "display" },
+      view: {
+        seededFactColumns: ["Address", "Container ID", "Container Type", "Waste fraction", "Weight"],
+        columnsShown: "display",
+        // A stop still to come has no time of its own until the driver reaches it.
+        timeline: { start: ["Arrived at", "Completed at", "Skipped at", "Failed at"], end: ["Completed at", "Skipped at", "Failed at"] },
+      },
       label: "Pickups",
       title: "Pickups",
       description: "Every stop generated for a dated Route, from planned service through outcome and proof.",
@@ -105,7 +112,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
     },
     weights: {
       shown: "tab",
-      view: { seededFactColumns: ["Gross", "Tare", "Difference"] },
+      view: { seededFactColumns: ["Gross", "Tare", "Difference"], timeline: { start: ["Occurred"] } },
       label: "Weight Control",
       title: "Weight Control",
       description: "Reconcile route load, weighbridge records, disposal evidence, and collection approval.",

@@ -35,6 +35,13 @@ export type ModulePlacement =
 /** A page of the service provider's own workspace (`/service-provider-workspace/<page>`). */
 export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team" | "settlements"
 
+/** The facts a module's Timeline is drawn from: the first of `start` a record holds, to its `duration` after it or the first of `end`. */
+export type TimelineFacts = {
+  start: readonly string[]
+  end?: readonly string[]
+  duration?: string
+}
+
 export type RichModuleTable = {
   /** Fact columns seeded into view options when the module opens. */
   seededFactColumns: readonly string[]
@@ -54,6 +61,8 @@ export type RichModuleTable = {
   groupBy?: readonly string[]
   /** The view options list the fact columns as the table draws them, not as chips. */
   columnsShown?: "display"
+  /** The list always offers the Timeline, drawn from these facts. */
+  timeline?: TimelineFacts
 }
 
 /**
