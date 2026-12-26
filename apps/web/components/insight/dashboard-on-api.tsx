@@ -101,7 +101,7 @@ export function DashboardOnApi() {
             </Select>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-[11px] text-muted-foreground" data-testid="dashboard-window">
+            <p className="text-xs text-muted-foreground" data-testid="dashboard-window">
               {intervalLabel(window)}, {window.to.slice(0, 4)} · against {against}
             </p>
             {/* Improve's Imports (#291 slice 12), for a role that reads them. */}

@@ -2527,7 +2527,7 @@ export function BusinessWorkspace({
       // An edit sets the status a row has, not the one it starts in (#728).
       sections: sections.map((section) => ({ ...section, fields: section.fields.map(asEditField) })),
       title: `Edit ${entity.toLowerCase()}`,
-      submitLabel: "Save changes",
+      submitLabel: `Save ${entity.toLowerCase()}`,
       execution: {
         ...activeModuleFormSchema.execution,
         completionMessage: `The ${entity.toLowerCase()} was updated and its audit history extended.`,
@@ -3805,7 +3805,7 @@ export function BusinessWorkspace({
                         .filter(Boolean)
                         .join(" · ")}
                       titleSuffix={
-                        <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {record.status}
                         </StatusBadge>
                       }
@@ -4022,7 +4022,7 @@ export function BusinessWorkspace({
                                   </div>
                                 </TableCell>
                                 <TableCell>
-                                  <StatusBadge tone={recordStatusTone(record.status)} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                  <StatusBadge tone={recordStatusTone(record.status)} className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium">
                                     {record.status}
                                   </StatusBadge>
                                 </TableCell>
@@ -4182,7 +4182,7 @@ export function BusinessWorkspace({
                                 )}
                                 <TableCell>
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                    <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                                       {record.status}
                                     </StatusBadge>
                                     <SchemeAttentionBadge
@@ -4424,7 +4424,7 @@ function SchemeAttentionBadge({ warnings }: { warnings?: string[] }) {
     <Badge
       variant="outline"
       title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
+      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground"
     >
       Attention
     </Badge>
@@ -4491,12 +4491,12 @@ function RecordDetailsDialog({
           <RecordPanelSlots slots={slots}>
             <SheetHeader className="border-b border-border px-5 py-4 pr-12 text-left">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
+                <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-xs">
                   {record.status}
                 </StatusBadge>
                 <SchemeAttentionBadge warnings={attention} />
                 {key !== undefined && (
-                  <Badge variant="outline" className="rounded-full text-[11px] font-normal">
+                  <Badge variant="outline" className="rounded-full text-xs font-normal">
                     {key}
                   </Badge>
                 )}

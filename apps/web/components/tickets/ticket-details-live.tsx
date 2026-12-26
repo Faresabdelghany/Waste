@@ -314,7 +314,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <div className="min-w-0">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <DialogTitle className="truncate text-lg font-semibold">{live.name}</DialogTitle>
-                    <StatusBadge outlined tone={recordStatusTone(live.status)} className="rounded-full text-[11px]">
+                    <StatusBadge outlined tone={recordStatusTone(live.status)} className="rounded-full text-xs">
                       {live.status}
                     </StatusBadge>
                   </div>
@@ -358,7 +358,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 </article>
 
                 <section className="space-y-3" aria-label="History">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">History</h3>
+                  <h3 className="text-sm font-semibold text-foreground">History</h3>
                   {reads.problem !== null ? (
                     <p className="text-sm text-destructive-foreground">{reads.problem}</p>
                   ) : detail === undefined ? (
@@ -392,7 +392,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       </Button>
                     ))}
                   </div>
-                  <span className="ml-auto hidden text-[11px] text-muted-foreground sm:inline">{COMPOSER[visibility].hint}</span>
+                  <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">{COMPOSER[visibility].hint}</span>
                 </div>
                 <Textarea
                   value={message}
@@ -426,7 +426,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
             </div>
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
               <section className="space-y-3" data-testid="ticket-commands">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</h3>
+                <h3 className="text-sm font-semibold text-foreground">Status</h3>
                 <div className="flex flex-wrap gap-2">
                   {machine.map((name) => (
                     <Button key={name} type="button" variant="outline" size="sm" disabled={!offered} onClick={() => command(name)}>
@@ -437,7 +437,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               </section>
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ticket</h3>
+                <h3 className="text-sm font-semibold text-foreground">Ticket</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Number" value={label} />
                   <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
@@ -459,7 +459,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {(typeFields.length > 0 || formerValues.length > 0) && (
                 <section data-testid="ticket-fields">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fields</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Fields</h3>
                     {typeFields.length > 0 && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!editable} onClick={() => setOpen({ kind: "fields" })}>
                         Edit fields
@@ -479,7 +479,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               )}
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assignment</h3>
+                <h3 className="text-sm font-semibold text-foreground">Assignment</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Assignee" value={live.owner}>
                     <span className="flex items-center justify-end gap-2">
@@ -506,7 +506,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               </section>
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it is about</h3>
+                <h3 className="text-sm font-semibold text-foreground">What it is about</h3>
                 {links.length === 0 ? (
                   <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
                 ) : (
@@ -530,7 +530,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {(bookable || live.facts["Booked stop"] !== undefined) && (
                 <section data-testid="ticket-booking">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stop</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Stop</h3>
                     {bookable && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || bookingWaits !== undefined || !stopPickers.readyFor(bookStopForm(value("kind") as StopTicketKind, []))} onClick={() => setOpen({ kind: "book" })}>
                         {value("kind") === "fly-tipping" ? "Book a clearance" : "Book a stop"}
@@ -552,7 +552,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {aboutAStop && (
                 <section data-testid="ticket-evidence">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evidence</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Evidence</h3>
                     {offeredCommand(REPLY_WITH_EVIDENCE) && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || evidence == null} onClick={() => setOpen({ kind: "reply" })}>
                         <ChatCircleText className="h-3.5 w-3.5" />
@@ -586,7 +586,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       )}
                       {objects.problem !== null && <p className="text-xs text-muted-foreground">The photos are not shown: {objects.problem}</p>}
                       <figure className="rounded-lg border border-info/20 bg-info/5 px-3 py-2">
-                        <figcaption className="text-[11px] font-medium text-info-foreground">The reply quoting the record</figcaption>
+                        <figcaption className="text-xs font-medium text-info-foreground">The reply quoting the record</figcaption>
                         <blockquote className="mt-1 text-sm leading-6" data-testid="ticket-evidence-reply">
                           {evidence.reply}
                         </blockquote>
@@ -598,14 +598,14 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
 
               {detail !== undefined && detail.alerts.length > 0 && (
                 <section>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alerts</h3>
+                  <h3 className="text-sm font-semibold text-foreground">Alerts</h3>
                   <ul className="mt-3 divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="ticket-alerts">
                     {detail.alerts.map((alert) => (
                       <li key={alert.id} className="flex items-center justify-between gap-2 py-2">
                         <Link href={workspaceHref(ALERTS_MODULE, alertWebId(alert.id))} className="truncate underline-offset-4 hover:underline">
                           {alert.title}
                         </Link>
-                        <Badge variant="outline" className="shrink-0 rounded-full text-[11px]">
+                        <Badge variant="outline" className="shrink-0 rounded-full text-xs">
                           {statusLabel(alert.severity)} · {statusLabel(alert.status)}
                         </Badge>
                       </li>
@@ -707,7 +707,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
         <div className="text-sm font-medium">
           {title}
           {isComment && (
-            <Badge variant="outline" className={cn("ml-2 rounded-full px-2 py-0 text-[10px] font-medium", thread.badgeClass)}>
+            <Badge variant="outline" className={cn("ml-2 rounded-full px-2 py-0 text-xs font-medium", thread.badgeClass)}>
               {thread.badge}
             </Badge>
           )}
@@ -722,7 +722,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
             ))}
           </ul>
         )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           {who} · {at}
         </p>
       </div>
@@ -876,7 +876,7 @@ function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { valu
                 onSave(draft)
               }}
             >
-              Save
+              Save due date
             </Button>
           </div>
         </PopoverContent>

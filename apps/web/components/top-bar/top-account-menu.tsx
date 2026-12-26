@@ -83,7 +83,7 @@ export function TopAccountMenu() {
             </DropdownMenuItem>
           )}
           <div className="px-2 py-1.5">
-            <p className="pb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Theme</p>
+            <p className="pb-1.5 text-sm font-medium text-muted-foreground">Theme</p>
             <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5">
               {THEME_CHOICES.map(({ id, label, icon: Icon }) => (
                 <Button

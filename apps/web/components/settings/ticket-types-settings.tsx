@@ -411,14 +411,14 @@ function TicketTypePage({
             </PillTab>
             <PillTab value="fields">
               Fields
-              <span className="ml-1.5 text-[10px] text-muted-foreground">{fields.length}</span>
+              <span className="ml-1.5 text-xs text-muted-foreground">{fields.length}</span>
             </PillTab>
             <PillTab value="permissions">
               Status permissions
             </PillTab>
             <PillTab value="automation">
               Automation
-              <span className="ml-1.5 text-[10px] text-muted-foreground">{actions.length}</span>
+              <span className="ml-1.5 text-xs text-muted-foreground">{actions.length}</span>
             </PillTab>
           </PillTabsList>
           {/* Outside the tabs' fieldset, so a role that only reads the page can open it too. */}

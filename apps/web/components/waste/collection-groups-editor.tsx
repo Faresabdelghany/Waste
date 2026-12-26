@@ -657,7 +657,7 @@ export function CollectionGroupsEditor({
                   </span>
                   <span
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-full border px-2 py-0.5 text-xs font-medium",
                       group.stopSource === "rule"
                         ? "border-primary/40 text-primary-text"
                         : "border-warning/50 text-warning-foreground",
@@ -692,7 +692,7 @@ export function CollectionGroupsEditor({
                   size="sm"
                   onClick={() => setSelectedId(isSelected ? null : group.id)}
                 >
-                  {isSelected ? "Done" : "Edit"}
+                  {isSelected ? "Finish editing" : "Edit"}
                 </Button>
                 <Button
                   type="button"

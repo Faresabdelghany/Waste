@@ -101,7 +101,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(commands.getByRole("button")).toHaveText(["Reopen"])
   // A row a closed ticket cannot change is plain text, never a button that does nothing (#767).
   await expect(details.getByRole("button", { name: "Change Priority" })).toHaveCount(0)
-  await expect(details.getByRole("button", { name: "Edit case" })).toBeDisabled()
+  await expect(details.getByRole("button", { name: "Edit ticket" })).toBeDisabled()
 
   // The history as the API holds it, in recording order.
   const read = await api.get(`/tickets/${ticket.id}`)

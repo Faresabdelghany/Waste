@@ -219,7 +219,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                               {schemeNameOf(scheme)}
                             </Link>
                           )}
-                          <span className="block text-[10px] text-muted-foreground">{projectName(scheme.projectId)}</span>
+                          <span className="block text-xs text-muted-foreground">{projectName(scheme.projectId)}</span>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{countOf(scheme.routes.total)}</TableCell>
                         <TableCell className="text-right tabular-nums">{percentOf(scheme.rates.onTime)}</TableCell>
@@ -249,7 +249,7 @@ export function PerformanceCards({ current, previous, against, viewed, projectNa
                   ["Overdue now", countOf(ticketsNow.overdue)],
                 ].map(([label, value]) => (
                   <div key={label} className="bg-card px-4 py-2.5">
-                    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</dd>
                   </div>
                 ))}

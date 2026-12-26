@@ -845,7 +845,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
               {tabs.map(([value, label, count]) => (
                 <PillTab key={value} value={value}>
                   {label}
-                  {count !== undefined && <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>}
+                  {count !== undefined && <span className="ml-1.5 text-xs text-muted-foreground">{count}</span>}
                 </PillTab>
               ))}
             </PillTabsList>
@@ -879,7 +879,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                     <Button variant={filtersOn > 0 ? "secondary" : "outline"} size="sm" aria-label={filtersOn > 0 ? `Filters, ${filtersOn} on` : "Filters"}>
                       <Funnel className="h-4 w-4" />
                       Filters
-                      {filtersOn > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium text-primary-foreground">{filtersOn}</span>}
+                      {filtersOn > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">{filtersOn}</span>}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-56" data-testid="route-stop-filters">
@@ -1037,7 +1037,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                                   </TableCell>
                                   <TableCell className="py-3 text-sm text-muted-foreground">{PICKUP_SERVICE_LABELS[pickup.service]}</TableCell>
                                   <TableCell className="py-3">
-                                    <StatusBadge outlined tone={recordStatusTone(statusLabel(pickup.status))} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                    <StatusBadge outlined tone={recordStatusTone(statusLabel(pickup.status))} className="rounded-full px-2 py-0.5 text-xs font-medium">
                                       {statusLabel(pickup.status)}
                                     </StatusBadge>
                                   </TableCell>

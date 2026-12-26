@@ -56,7 +56,7 @@ export function RouteDetailsOnApi({
         <PageTopBar>
           <div className="flex flex-wrap items-center gap-2">
             <Breadcrumbs items={[{ label: module.label, onClick: onBack }, { label: record.name }]} />
-            <StatusBadge outlined tone={routeStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge outlined tone={routeStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
           </div>
@@ -140,7 +140,7 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
         </div>
         <div className="text-right">
           <p className="text-xs text-muted-foreground">Route status</p>
-          <StatusBadge outlined tone={routeStatusTone(record.status)} className="mt-1 rounded-full text-[11px]">
+          <StatusBadge outlined tone={routeStatusTone(record.status)} className="mt-1 rounded-full text-xs">
             {record.status}
           </StatusBadge>
         </div>
@@ -151,7 +151,7 @@ function RouteInformationOnApi({ record }: { record: BusinessRecord }) {
           .filter((section) => section.rows.length > 0)
           .map((section) => (
             <section key={section.title} className="space-y-3.5">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{section.title}</h3>
+              <h3 className="text-sm font-semibold text-foreground">{section.title}</h3>
               <div className="space-y-3.5">
                 {section.rows.map((row) => (
                   <StatRow
@@ -259,13 +259,13 @@ function TicketsTab({
                       <TableCell className="py-3">
                         <Badge
                           variant="outline"
-                          className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                          className="rounded-full px-2 py-0.5 text-xs font-medium"
                         >
                           {ticketRecord.facts.Priority ?? "Normal"}
                         </Badge>
                       </TableCell>
                       <TableCell className="py-3">
-                        <StatusBadge outlined tone={routeStatusTone(ticketRecord.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge outlined tone={routeStatusTone(ticketRecord.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {ticketRecord.status}
                         </StatusBadge>
                       </TableCell>
@@ -277,7 +277,7 @@ function TicketsTab({
                           <Link
                             href={ticketHref(ticketRecord.id)}
                           >
-                            Open
+                            Open ticket
                           </Link>
                         </Button>
                       </TableCell>

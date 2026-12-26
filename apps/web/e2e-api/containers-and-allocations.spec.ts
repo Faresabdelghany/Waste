@@ -139,7 +139,7 @@ test("Vehicle Planning: allocated over a window of its own, confirmed and releas
   await expect(details.getByRole("heading", { name: new RegExp(`^${formatDayMonth(date)} · WH-31`) })).toBeVisible()
   await expect(details.getByText(`${date} 06:00 – ${date} 14:00`)).toBeVisible()
 
-  const [confirmed] = await Promise.all([answerOf(page, "POST", new RegExp(`^/vehicle-allocations/${allocation.id}/confirm$`)), details.getByRole("button", { name: "Confirm", exact: true }).click()])
+  const [confirmed] = await Promise.all([answerOf(page, "POST", new RegExp(`^/vehicle-allocations/${allocation.id}/confirm$`)), details.getByRole("button", { name: "Confirm allocation", exact: true }).click()])
   expect(confirmed.status()).toBe(200)
   await expect(details.getByText("Confirmed").first()).toBeVisible()
 

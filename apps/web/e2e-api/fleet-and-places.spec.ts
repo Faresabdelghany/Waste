@@ -289,7 +289,7 @@ test("Depots & Unloading: a station's Serves projects is set on its form, kept a
   await edit.getByRole("combobox", { name: /^Serves projects/ }).click()
   await page.getByRole("option", { name: copenhagen.name, exact: true }).click()
   await page.keyboard.press("Escape")
-  const [replaced] = await Promise.all([answerOf(page, "PUT", `/unloading-stations/${station.id}/projects`), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [replaced] = await Promise.all([answerOf(page, "PUT", `/unloading-stations/${station.id}/projects`), edit.getByRole("button", { name: "Save location" }).click()])
   expect(replaced.status(), await replaced.text()).toBe(200)
   expect([...(replaced.request().postDataJSON() as { projectIds: string[] }).projectIds].sort()).toEqual([copenhagen.id, harbor.id].sort())
   await expect(edit).toBeHidden()

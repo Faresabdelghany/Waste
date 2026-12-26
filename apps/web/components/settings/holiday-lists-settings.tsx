@@ -136,7 +136,7 @@ const STATUS_TONES: Readonly<Record<HolidayListStatus, StatusTone>> = { "In use"
 
 function HolidayListStatusBadge({ status }: { status: HolidayListStatus }) {
   return (
-    <StatusBadge tone={STATUS_TONES[status]} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium">
+    <StatusBadge tone={STATUS_TONES[status]} className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium">
       {status}
     </StatusBadge>
   )
@@ -590,7 +590,7 @@ function HolidayListDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {editing ? "Save" : "Add country"}
+              {editing ? "Save country" : "Add country"}
             </Button>
           </DialogFooter>
         </form>

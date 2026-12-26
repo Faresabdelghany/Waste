@@ -400,7 +400,7 @@ export function PlanningMap({
                         {cluster.count}
                         {uncoveredCount > 0 && (
                           <span
-                            className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
+                            className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none text-white"
                             style={{ backgroundColor: UNCOVERED_COLOR }}
                             data-uncovered-count={uncoveredCount}
                           >
@@ -413,7 +413,7 @@ export function PlanningMap({
                           {sides.map(([side, count], index) => (
                             <span
                               key={side}
-                              className="flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-1 text-[9px] font-semibold leading-none text-white"
+                              className="flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-1 text-xs font-semibold leading-none text-white"
                               style={{ backgroundColor: COMPARE_COLORS[side], marginLeft: index === 0 ? 0 : -3 }}
                               data-compare-count={side}
                             >
@@ -435,7 +435,7 @@ export function PlanningMap({
                             />
                           ))}
                           {overflow > 0 && (
-                            <span className="ml-0.5 rounded-full bg-background px-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+                            <span className="ml-0.5 rounded-full bg-background px-1 text-xs font-medium text-muted-foreground shadow-sm">
                               +{overflow}
                             </span>
                           )}
@@ -626,7 +626,7 @@ function ShapesOverlay({
                 x={label.x}
                 y={label.y}
                 textAnchor="middle"
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={area.color}
                 stroke="white"
                 strokeWidth={3}
@@ -666,7 +666,7 @@ function ShapesOverlay({
                 x={label.x}
                 y={label.y + 14}
                 textAnchor="middle"
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={area.color}
                 stroke="white"
                 strokeWidth={3}
@@ -855,7 +855,7 @@ function ShapesOverlay({
               <text
                 x={anchors[0].x + 8}
                 y={anchors[0].y - 8}
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={route.color}
                 stroke="white"
                 strokeWidth={3}
@@ -1039,7 +1039,7 @@ function DrawOverlay({
           ))}
         </>
       )}
-      <text x={12} y={20} className="fill-foreground text-[11px] font-medium">
+      <text x={12} y={20} className="fill-foreground text-xs font-medium">
         {tool === "rectangle"
           ? "Drag to select · Esc to cancel"
           : vertices.length < 3

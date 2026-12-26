@@ -420,7 +420,7 @@ function RecurrenceDatesPreview({
 
   return (
     <div className="mt-5 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-sm font-semibold text-foreground">
         Next dates
       </p>
       {recurrence ? (

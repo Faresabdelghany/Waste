@@ -190,7 +190,7 @@ export function StepRecurrence({
 
       <div className="overflow-hidden rounded-2xl border border-border bg-muted/40">
         <div className="flex h-12 items-center justify-between px-5">
-          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="text-sm font-medium text-muted-foreground">
             Next dates
           </span>
           {occurrences.rows.length > 0 && (

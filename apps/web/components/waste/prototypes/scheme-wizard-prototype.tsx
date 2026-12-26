@@ -249,7 +249,7 @@ function DatePreview({ draft, count = 6, className }: { draft: SchemeDraft; coun
         dates.map((d) => (
           <span
             key={d.toISOString()}
-            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary-text"
+            className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary-text"
           >
             {fmtDate(d)}
           </span>
@@ -261,7 +261,7 @@ function DatePreview({ draft, count = 6, className }: { draft: SchemeDraft; coun
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="mb-1.5 text-sm font-semibold text-foreground">
       {children}
     </div>
   )
@@ -382,7 +382,7 @@ function ContainerPicker({
         )}
       </div>
       {filtered.length > visible.length && (
-        <div className="mt-1 text-[11px] text-muted-foreground">
+        <div className="mt-1 text-xs text-muted-foreground">
           Showing {visible.length} of {filtered.length} — narrow with search, or add all filtered.
         </div>
       )}
@@ -715,7 +715,7 @@ function VariantAStepper(props: VariantProps) {
                     ].map(([label, value, target]) => (
                       <div key={label as string} className="flex items-center justify-between rounded-md border border-border p-3 text-sm">
                         <div>
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
+                          <div className="text-sm font-semibold text-foreground">{label}</div>
                           <div>{value}</div>
                         </div>
                         <Button variant="unstyled" type="button" onClick={() => goTo(target as number)} className="text-xs font-medium text-primary-text">
@@ -906,7 +906,7 @@ function MonthGrid({ year, month, draft }: { year: number; month: number; draft:
       <div className="mb-2 text-sm font-semibold">{label}</div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {DAY_KEYS.map((d) => (
-          <div key={d} className="pb-1 text-[10px] font-semibold uppercase text-muted-foreground">
+          <div key={d} className="pb-1 text-xs font-medium text-muted-foreground">
             {DAY_LABELS[d][0]}
           </div>
         ))}
@@ -1028,7 +1028,7 @@ function VariantCCalendarFirst(props: VariantProps) {
                 Create scheme
               </Button>
               {issues.length > 0 && (
-                <div className="text-[11px] text-muted-foreground">{issues.join(" · ")}</div>
+                <div className="text-xs text-muted-foreground">{issues.join(" · ")}</div>
               )}
             </aside>
           </div>

@@ -34,7 +34,7 @@ describe("a booking's items", () => {
     assert.equal(itemsOf([{ description: "", quantity: "" }]), "List an item at least")
     assert.equal(itemsOf([{ description: "", quantity: "2" }]), "Say what each item is")
     assert.equal(itemsOf([{ description: "Sofa", quantity: "0" }]), "Give each item a count from 1 to 100")
-    assert.equal(itemsSentence([{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }]), "Sofa · 2 × Chair")
+    assert.equal(itemsSentence([{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }]), "Sofa, 2 × Chair")
   })
 })
 

@@ -901,7 +901,7 @@ export function MapPlanningView({
 function CompareDot({ color, letter }: { color: string; letter: string }) {
   return (
     <span
-      className="flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
+      className="flex size-4 shrink-0 items-center justify-center rounded-full text-xs leading-none font-semibold text-white"
       style={{ backgroundColor: color }}
       aria-hidden
     >

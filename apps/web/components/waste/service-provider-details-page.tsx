@@ -229,7 +229,7 @@ function RelatedRecordsTable({
                         <span className="line-clamp-2">{relatedRecord.context}</span>
                       </TableCell>
                       <TableCell className="py-3">
-                        <StatusBadge outlined tone={providerStatusTone(relatedRecord.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge outlined tone={providerStatusTone(relatedRecord.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {relatedRecord.status}
                         </StatusBadge>
                       </TableCell>
@@ -245,7 +245,7 @@ function RelatedRecordsTable({
                             <Link
                               href={workspaceHref({ workspaceId, moduleId }, relatedRecord.id)}
                             >
-                              Open
+                              Open {entityLabel.toLowerCase()}
                             </Link>
                           </Button>
                         ) : null}
@@ -270,7 +270,7 @@ function RelatedRecordsTable({
 
 /** A tab's count, drawn only once its module has been read (#656). */
 function TabCount({ count }: { count: RelationshipCount }) {
-  return count === null || count === "—" ? null : <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>
+  return count === null || count === "—" ? null : <span className="ml-1.5 text-xs text-muted-foreground">{count}</span>
 }
 
 export function ServiceProviderDetailsPage({
@@ -329,7 +329,7 @@ export function ServiceProviderDetailsPage({
                 { label: record.name },
               ]}
             />
-            <StatusBadge outlined tone={providerStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge outlined tone={providerStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
           </div>

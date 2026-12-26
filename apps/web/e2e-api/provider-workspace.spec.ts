@@ -139,7 +139,7 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     const comment = ticket.getByTestId("ticket-history").locator('li[data-kind="comment"]').filter({ hasText: "We wait at the gate until 07:00." })
     await expect(comment).toContainText("Service provider thread")
     await expect(comment).not.toContainText("Internal")
-    await expect(ticket.getByRole("button", { name: "Edit case" })).toHaveCount(0)
+    await expect(ticket.getByRole("button", { name: "Edit ticket" })).toHaveCount(0)
     await page.keyboard.press("Escape")
 
     const teamRead = answerOf(page, "GET", "/users")

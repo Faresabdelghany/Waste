@@ -123,7 +123,7 @@ function FixtureSettingsForm({ groups, action, before }: { groups: readonly Sett
                 : null}
           </p>
           <Button disabled={dirty.length === 0} onClick={save}>
-            Save changes
+            Save on this device
           </Button>
         </div>
       )}
@@ -140,7 +140,7 @@ function ControlRow({ control, value }: { control: SettingControl; value: Settin
           <span id={labelId} className="text-sm font-medium text-foreground">
             {control.label}
           </span>
-          <Badge variant="outline" className="rounded-full px-2 py-0 text-[10px] font-normal">
+          <Badge variant="outline" className="rounded-full px-2 py-0 text-xs font-normal">
             {control.scope}
           </Badge>
         </div>

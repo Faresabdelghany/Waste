@@ -42,7 +42,7 @@ export function pointFromText(text: string): FlatPoint | null | undefined {
 /** The point in a maps app: the search the Driver App's "Open in Maps" opens. */
 export const mapsHref = ({ coordinates: [longitude, latitude] }: FlatPoint): string => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}`
 
-/** The ticket's point as its New ticket and Edit case forms ask for it. */
+/** The ticket's point as its New ticket and Edit ticket forms ask for it. */
 export const TICKET_LOCATION: BusinessFormField = {
   id: TICKET_LOCATION_FIELD,
   label: "Location",

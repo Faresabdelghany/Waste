@@ -118,7 +118,7 @@ test("Settings › Commercial › Products: a product made on the API with its i
   await expect(edit.getByRole("combobox", { name: /^Project/ })).toBeDisabled()
   await pick(edit, page, /^Status/, /^Inactive/)
   await edit.getByLabel(/^VAT rate/).fill("")
-  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/products/${product.id}$`)), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/products/${product.id}$`)), edit.getByRole("button", { name: "Save product" }).click()])
   expect(patched.status()).toBe(200)
   expect(patched.request().postDataJSON()).toEqual({ status: "inactive", vatPercent: null })
   const read = (await (await api.get(`/products/${product.id}`)).json()) as Product
@@ -153,7 +153,7 @@ test("Price rows: a price added to Copenhagen's default list and edited, the tab
   await expect(edit.getByRole("combobox", { name: /^Product/ })).toBeDisabled()
   await edit.getByLabel(/^Amount/).fill("13.75")
   await edit.getByLabel(/^Effective to/).fill("2027-12-31")
-  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/price-list-rows/${row.id}$`)), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/price-list-rows/${row.id}$`)), edit.getByRole("button", { name: "Save price" }).click()])
   expect(patched.status()).toBe(200)
   expect(patched.request().postDataJSON()).toEqual({ unitPriceMinor: 1375, validTo: "2028-01-01" })
   await page.keyboard.press("Escape")
@@ -223,7 +223,7 @@ test("Billable events: list the blocked and the ready first; a manual event bloc
   expect([asked.get("productId"), asked.get("on"), asked.get("customerKind"), asked.get("customerId")]).toEqual([product.id, "2026-10-05", "organisation", agreement.customerId])
   const answer = page.getByTestId("explain-price")
   await expect(answer.getByText(/wins at DKK 75\.00/)).toBeVisible()
-  await answer.getByRole("button", { name: "Done" }).click()
+  await answer.getByRole("button", { name: "Close" }).click()
 
   await details.getByRole("button", { name: "Cancel event" }).click()
   const cancel = dialogTitled(page, "Cancel event")

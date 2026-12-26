@@ -80,7 +80,7 @@ export function NotificationsSettingsOnApi() {
           )}
           <Button size="sm" disabled={!editing || saving} onClick={save}>
             <FloppyDisk className="h-4 w-4" />
-            Save
+            Save notifications
           </Button>
         </div>
       }

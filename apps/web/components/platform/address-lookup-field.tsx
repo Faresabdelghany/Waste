@@ -140,7 +140,7 @@ export function AddressLookupField({
           ))}
         </ul>
       )}
-      {(picked || shown?.kind === "found") && <p className="text-[11px] text-muted-foreground">{shown?.kind === "found" ? shown.search.attribution : ADDRESS_ATTRIBUTION}</p>}
+      {(picked || shown?.kind === "found") && <p className="text-xs text-muted-foreground">{shown?.kind === "found" ? shown.search.attribution : ADDRESS_ATTRIBUTION}</p>}
     </div>
   )
 }

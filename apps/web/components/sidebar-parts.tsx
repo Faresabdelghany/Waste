@@ -102,7 +102,7 @@ export function SidebarSearch({ pages, modules }: { pages: readonly SearchPage[]
             <span className="group-data-[collapsible=icon]:hidden">Search</span>
           </Button>
         </SidebarTooltip>
-        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-[10px] font-medium text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden sm:flex">
+        <kbd className="pointer-events-none absolute right-4 top-1/2 hidden h-5 -translate-y-1/2 select-none items-center gap-1 rounded border border-sidebar-border bg-sidebar-accent px-1.5 font-mono text-xs font-medium text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden sm:flex">
           <span className="text-xs">⌘</span>K
         </kbd>
       </div>
@@ -178,7 +178,7 @@ export function SidebarPages({ pages }: { pages: readonly SidebarPage[] }) {
                   </Link>
                 </SidebarMenuButton>
                 {page.badge ? (
-                  <SidebarMenuBadge className="rounded-full bg-sidebar-accent px-2 text-sidebar-foreground/65 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:-right-1.5 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:h-3.5 group-data-[collapsible=icon]:min-w-3.5 group-data-[collapsible=icon]:px-[3px] group-data-[collapsible=icon]:text-[10px] group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar">
+                  <SidebarMenuBadge className="rounded-full bg-sidebar-accent px-2 text-sidebar-foreground/65 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:-right-1.5 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:h-3.5 group-data-[collapsible=icon]:min-w-3.5 group-data-[collapsible=icon]:px-[3px] group-data-[collapsible=icon]:text-xs group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar">
                     {page.badge}
                   </SidebarMenuBadge>
                 ) : null}
@@ -195,7 +195,7 @@ export function SidebarActiveRoutes({ routes, hint }: { routes: readonly ActiveR
   const { setOpenMobile } = useSidebar()
   return (
     <SidebarGroup className="px-2 pb-1 pt-2 group-data-[collapsible=icon]:hidden">
-      <SidebarGroupLabel className="h-6 px-2.5 text-[11px] font-medium text-sidebar-foreground/55">
+      <SidebarGroupLabel className="h-6 px-2.5 text-xs font-medium text-sidebar-foreground/55">
         Active Routes
       </SidebarGroupLabel>
       <SidebarGroupContent>

@@ -25,12 +25,12 @@ export type Comparison = "read" | "reading" | "unread"
 
 /** The change against the period before, `against` being that period (`Oct 11 – Oct 17`). */
 export function ChangeChip({ change, against, comparison = "read" }: { change: Change | null; against: string; comparison?: Comparison }) {
-  if (comparison === "reading") return <p className="mt-2 truncate text-[11px] text-muted-foreground">Comparing with {against}…</p>
-  if (comparison === "unread") return <p className="mt-2 truncate text-[11px] text-muted-foreground">{against} could not be read to compare</p>
-  if (change === null) return <p className="mt-2 truncate text-[11px] text-muted-foreground">Nothing to compare in {against}</p>
+  if (comparison === "reading") return <p className="mt-2 truncate text-xs text-muted-foreground">Comparing with {against}…</p>
+  if (comparison === "unread") return <p className="mt-2 truncate text-xs text-muted-foreground">{against} could not be read to compare</p>
+  if (change === null) return <p className="mt-2 truncate text-xs text-muted-foreground">Nothing to compare in {against}</p>
   if (change.direction === "flat") {
     return (
-      <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
+      <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
         <ArrowRight className="h-3 w-3" aria-hidden />
         <span className="truncate">The same as {against}</span>
       </p>
@@ -38,7 +38,7 @@ export function ChangeChip({ change, against, comparison = "read" }: { change: C
   }
   const Arrow = change.direction === "up" ? ArrowUp : ArrowDown
   return (
-    <p className={cn("mt-2 flex items-center gap-1 text-[11px] font-medium", TONE[change.tone])}>
+    <p className={cn("mt-2 flex items-center gap-1 text-xs font-medium", TONE[change.tone])}>
       <Arrow className="h-3 w-3" aria-hidden />
       <span>
         {change.direction === "up" ? "Up" : "Down"} {change.text}

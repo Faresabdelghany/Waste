@@ -212,5 +212,5 @@ const styles = StyleSheet.create({
   pin: { alignItems: "center", justifyContent: "center", borderRadius: 999 },
   vehicle: { width: 42, height: 42, borderWidth: 4, backgroundColor: "#ffffff" },
   number: { fontWeight: "700", fontSize: 17, lineHeight: 21 },
-  numberLarge: { fontSize: 23, lineHeight: 28 },
+  numberLarge: { fontSize: 22, lineHeight: 28 },
 })

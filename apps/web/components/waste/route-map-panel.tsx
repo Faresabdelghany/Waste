@@ -150,11 +150,11 @@ export function RouteMapPanel({ record, pickups, stopName }: { record: BusinessR
           <Legend color="var(--success)">Collected</Legend>
           <Legend color="var(--destructive)">Not collected</Legend>
           <span className="flex items-center gap-1.5">
-            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-foreground text-[8px] font-bold text-background">D</span>
+            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-foreground text-xs leading-none font-bold text-background">D</span>
             Depot
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-foreground text-[8px] font-bold text-background">U</span>
+            <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[3px] bg-foreground text-xs leading-none font-bold text-background">U</span>
             Unloading
           </span>
         </div>

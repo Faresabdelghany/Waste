@@ -563,7 +563,7 @@ export function OrganizationAccessManagement({ params, onParamsChange }: Setting
             <PillTab key={tab.value} value={tab.value} nav>
               {tab.label}
               {tabCounts[tab.value] === null ? null : (
-                <span className="ml-1.5 text-[10px] text-muted-foreground">{tabCounts[tab.value]}</span>
+                <span className="ml-1.5 text-xs text-muted-foreground">{tabCounts[tab.value]}</span>
               )}
             </PillTab>
           ))}

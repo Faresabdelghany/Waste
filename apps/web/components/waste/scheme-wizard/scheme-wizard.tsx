@@ -196,7 +196,7 @@ export function SchemeWizard({
             )}
             {step < 5 ? (
               <Button className="rounded-xl" disabled={!canNext} onClick={next}>
-                Next <CaretRight />
+                Next: {WIZARD_STEPS.find((s) => s.id === step + 1)?.label} <CaretRight />
               </Button>
             ) : (
               <Button className="rounded-xl" onClick={() => onCreate(data)}>

@@ -134,7 +134,7 @@ function SchemeAttentionBadge({ warnings }: { warnings: readonly string[] }) {
     <Badge
       variant="outline"
       title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
+      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground"
     >
       Attention
     </Badge>
@@ -308,7 +308,7 @@ export function SchemeDetailsPage({
                 { label: record.name },
               ]}
             />
-            <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
             <SchemeAttentionBadge warnings={attention} />
@@ -338,7 +338,7 @@ export function SchemeDetailsPage({
                 <PillTab key={value} value={value}>
                   {label}
                   {count !== null && (
-                    <span className="ml-1.5 text-[10px] text-muted-foreground">
+                    <span className="ml-1.5 text-xs text-muted-foreground">
                       {count}
                     </span>
                   )}
@@ -672,7 +672,7 @@ function SchemeRoutesTab({
                             {route.name}
                           </TableCell>
                           <TableCell>
-                            <StatusBadge tone={recordStatusTone(route.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                            <StatusBadge tone={recordStatusTone(route.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                               {route.status}
                             </StatusBadge>
                           </TableCell>
@@ -849,7 +849,7 @@ function SchemeStopsTab({
                         {schemeStopContainerType(pickup) ?? "—"}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {pickup.status}
                         </StatusBadge>
                       </TableCell>
@@ -944,7 +944,7 @@ function SchemeHolidaysTab({
       </section>
 
       <section className="rounded-xl border border-border/60 p-4">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           Holiday dates
         </h3>
         <div className="mt-3 space-y-3">
@@ -954,7 +954,7 @@ function SchemeHolidaysTab({
                 <Badge
                   key={date}
                   variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal"
+                  className="rounded-full px-2 py-0.5 text-xs font-normal"
                 >
                   {label}
                 </Badge>
@@ -967,7 +967,7 @@ function SchemeHolidaysTab({
                 <Badge
                   key={date}
                   variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                  className="rounded-full px-2 py-0.5 text-xs font-normal text-muted-foreground"
                 >
                   {label}
                 </Badge>

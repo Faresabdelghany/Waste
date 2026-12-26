@@ -78,7 +78,7 @@ export function IntegrationsSettingsOnApi() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{row.name}</span>
-                    <span className="rounded-full border px-2 py-0 text-[10px] text-muted-foreground">{row.direction}</span>
+                    <span className="rounded-full border px-2 py-0 text-xs text-muted-foreground">{row.direction}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">{row.description}</p>
                 </div>

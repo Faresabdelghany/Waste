@@ -97,7 +97,7 @@ export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
             )}
             {offered.includes(CONFIRM_ALLOCATION) && (
               <Button variant="outline" size="sm" disabled={!moduleReady || busy} onClick={() => command(CONFIRM_ALLOCATION)}>
-                Confirm
+                Confirm allocation
               </Button>
             )}
             {offered.includes(RELEASE_ALLOCATION) && (

@@ -120,7 +120,7 @@ export const serviceAreaEditForm = (record: BusinessRecord): BusinessFormSchema 
   const editable = editableOnly(SERVICE_AREA_FORM, ["areaName", "boundary", "zoneIds", "wasteFractionIds", "notes", "validFrom", "validTo"], {
     title: "Edit service area",
     description: `Correct ${record.name}. Its code and project stay; who holds it is its assignments'.`,
-    submitLabel: "Save changes",
+    submitLabel: "Save service area",
   })
   return { ...editable, sections: editable.sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.id !== "serviceProviderId") })) }
 }
@@ -154,7 +154,7 @@ export const ASSIGNMENT_FORM: BusinessFormSchema = {
 }
 
 export const assignmentEndForm = (record: BusinessRecord): BusinessFormSchema =>
-  editableOnly(ASSIGNMENT_FORM, ["notes", "validTo"], { title: "End or note the assignment", description: `${record.name}: give the last day it holds the area, or correct its notes.`, submitLabel: "Save" })
+  editableOnly(ASSIGNMENT_FORM, ["notes", "validTo"], { title: "End or note the assignment", description: `${record.name}: give the last day it holds the area, or correct its notes.`, submitLabel: "Save assignment" })
 
 export const createAssignmentRecord = (values: BusinessFormValues, now: number): BusinessRecord =>
   mintedRecord({ id: `service-areas-assignment-${now}`, name: "New assignment", status: "Active", recordKind: ASSIGNMENT_RECORD_KIND, values: blankNone(values) })
@@ -186,7 +186,7 @@ export const PROVIDER_PRICE_FORM: BusinessFormSchema = {
 }
 
 export const providerPriceEditForm = (record: BusinessRecord): BusinessFormSchema =>
-  editableOnly(PROVIDER_PRICE_FORM, ["notes", "validTo"], { title: "Edit price", description: `${record.name}: the fee moves by Apply index and the bid never; here, the notes and the end.`, submitLabel: "Save changes" })
+  editableOnly(PROVIDER_PRICE_FORM, ["notes", "validTo"], { title: "Edit price", description: `${record.name}: the fee moves by Apply index and the bid never; here, the notes and the end.`, submitLabel: "Save price" })
 
 export const createProviderPriceRecord = (values: BusinessFormValues, now: number): BusinessRecord =>
   mintedRecord({ id: `service-provider-prices-service-provider-price-${now}`, name: "New price", status: "Active", recordKind: PROVIDER_PRICE_RECORD_KIND, values: blankNone(values) })

@@ -140,7 +140,7 @@ export function SelectedAreaPanel({
             aria-pressed={editing}
           >
             <PencilSimple className="h-4 w-4" />
-            {editing ? "Done" : "Edit"}
+            {editing ? "Finish editing" : "Edit"}
           </Button>
         )}
         <Button
@@ -455,10 +455,10 @@ function SectionTrigger({
   asideTestId?: string
 }) {
   return (
-    <AccordionTrigger className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-transparent hover:text-foreground">
+    <AccordionTrigger className="px-5 py-3 text-sm font-semibold text-foreground hover:bg-transparent">
       <span className="flex-1 text-left">{children}</span>
       {aside && (
-        <span className="max-w-[60%] truncate text-[11px] font-medium normal-case tracking-normal" data-testid={asideTestId}>
+        <span className="max-w-[60%] truncate text-xs font-medium" data-testid={asideTestId}>
           {aside}
         </span>
       )}

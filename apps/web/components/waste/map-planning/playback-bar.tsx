@@ -87,7 +87,7 @@ export function PlaybackBar({
                 aria-pressed={option === speed}
                 onClick={() => onSpeedChange(option)}
                 className={cn(
-                  "rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground hover:text-foreground",
+                  "rounded px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground hover:text-foreground",
                   option === speed && "bg-primary text-primary-foreground hover:text-primary-foreground",
                 )}
               >

@@ -80,7 +80,7 @@ export function PlanningAreaVersionsDialog({ record, open, onOpenChange }: { rec
                     <TableCell className="whitespace-nowrap text-sm">{formatShortDay(version.validFrom)}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{version.lastDay === null ? "ongoing" : formatShortDay(version.lastDay)}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STANDING_CLASSES[version.standing]}`}>
+                      <Badge variant="outline" className={`rounded-full px-2 py-0.5 text-xs font-medium ${STANDING_CLASSES[version.standing]}`}>
                         {version.standing}
                       </Badge>
                     </TableCell>

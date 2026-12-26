@@ -179,7 +179,7 @@ export function ProductsPane() {
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.submittedValues?.vatPercent === undefined ? "Not set" : `${product.submittedValues.vatPercent}%`}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.facts["Invoice code"] ?? "—"}</TableCell>
                     <TableCell>
-                      <StatusBadge tone={recordStatusTone(product.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                      <StatusBadge tone={recordStatusTone(product.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                         {product.status}
                       </StatusBadge>
                     </TableCell>
@@ -368,7 +368,7 @@ export function PriceListsPane() {
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{usage.get(list.id) ?? 0}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{`${String(values.validFrom ?? "—")} – ${typeof values.validTo === "string" && values.validTo !== "" ? values.validTo : "open"}`}</TableCell>
                       <TableCell>
-                        <StatusBadge tone={recordStatusTone(list.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(list.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {list.status}
                         </StatusBadge>
                       </TableCell>

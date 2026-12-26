@@ -190,7 +190,7 @@ export function RestrictedPersonaSidebar({ persona }: RestrictedPersonaSidebarPr
                 </p>
                 <Badge
                   variant="outline"
-                  className="rounded-full border-sidebar-border px-2 py-0 text-[10px] font-normal text-sidebar-foreground/70"
+                  className="rounded-full border-sidebar-border px-2 py-0 text-xs font-normal text-sidebar-foreground/70"
                 >
                   {definition.scopeCard.badgeLabel}
                 </Badge>

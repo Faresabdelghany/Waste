@@ -422,7 +422,7 @@ function CountingRuleDialog({
           {rule !== undefined && (
             <Button type="button" variant="ghost" className="mr-auto text-destructive-foreground" disabled={!access.delete || busy} onClick={removeRule}>
               <Trash className="h-4 w-4" />
-              Remove
+              Remove rule
             </Button>
           )}
           <Button type="button" variant="outline" onClick={onClose}>

@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   body: { gap: space.lg, paddingTop: space.md, paddingHorizontal: space.xl, paddingBottom: space.md },
   pill: { alignItems: "center", justifyContent: "center", minHeight: TOUCH, paddingHorizontal: 28, borderRadius: radius.round, flexShrink: 1 },
   address: { marginTop: 2 },
-  sub: { ...TYPE.body, fontSize: 18, marginTop: 2 },
+  sub: { ...TYPE.body, marginTop: 2 },
   beneath: { marginTop: space.md },
   quicks: { flexDirection: "row", justifyContent: "space-between", gap: space.xs },
   quick: { flex: 1, alignItems: "center", gap: 7 },

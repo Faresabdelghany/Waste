@@ -349,7 +349,7 @@ export function ImportsOnApi() {
               {busy && (
                 <div className="space-y-1" role="status">
                   <Progress value={rows.length === 0 ? 0 : (progress / rows.length) * 100} className="h-1.5" />
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {phase.step === "previewing" ? "Previewing" : "Importing"} {progress} of {rows.length} rows…
                   </p>
                 </div>
