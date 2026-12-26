@@ -16,6 +16,7 @@ import { CornersOut } from "@phosphor-icons/react/dist/ssr"
 import { moduleAt } from "@/lib/modules/keys"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Parts } from "@/components/ui/parts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { useServerModuleState } from "@/components/platform/business-record-store"
@@ -71,7 +72,7 @@ function useRoutePlaces(record: BusinessRecord, pickups: readonly Pickup[] | und
   const unplaced: string[] = []
   const depot = placeOf(record.submittedValues?.depotId)
   const depotAt = depot === undefined ? null : placeLocation(depot, FIXTURE_GAZETTEER)
-  if (depot !== undefined && depotAt !== null) points.push({ kind: "depot", key: "depot", at: depotAt, title: `Depot · ${depot.name}` })
+  if (depot !== undefined && depotAt !== null) points.push({ kind: "depot", key: "depot", at: depotAt, title: `Depot: ${depot.name}` })
   for (const pickup of stopsInOrder(pickups ?? [])) {
     const at = located(pickup)
     const number = stopNumber(pickup)
@@ -80,7 +81,7 @@ function useRoutePlaces(record: BusinessRecord, pickups: readonly Pickup[] | und
   }
   const unloading = placeOf(record.submittedValues?.unloadingStationId)
   const unloadingAt = unloading === undefined ? null : placeLocation(unloading, FIXTURE_GAZETTEER)
-  if (unloading !== undefined && unloadingAt !== null) points.push({ kind: "unloading", key: "unloading", at: unloadingAt, title: `Unloading station · ${unloading.name}` })
+  if (unloading !== undefined && unloadingAt !== null) points.push({ kind: "unloading", key: "unloading", at: unloadingAt, title: `Unloading station: ${unloading.name}` })
   return { points, unplaced }
 }
 
@@ -113,7 +114,7 @@ function usePlanRoad(record: BusinessRecord): { road: RoadGeometry | null; readi
   if (plan === null) return { road: null, reading: "Not measured yet: the places are joined straight, in the order they will be visited." }
   if (failed !== null) return { road: null, reading: `The road could not be read: ${failed}. The places are joined straight.` }
   const sentence = planReading(plan, new Date()).sentence
-  if (road !== null) return { road, reading: `The road of its active Plan · ${sentence}` }
+  if (road !== null) return { road, reading: `The road of its active Plan: ${sentence}` }
   return { road: null, reading: `${sentence}. Until the road is read, the places are joined straight.` }
 }
 
@@ -143,7 +144,7 @@ export function RouteMapPanel({ record, pickups, stopName }: { record: BusinessR
       </div>
       <div className="space-y-2 px-5 py-3">
         <p className="text-xs text-muted-foreground" data-testid="route-map-reading">
-          {reading}
+          <Parts value={reading} />
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <Legend color="var(--primary)">To collect</Legend>
@@ -168,7 +169,7 @@ export function RouteMapPanel({ record, pickups, stopName }: { record: BusinessR
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent aria-describedby={undefined} className="max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0 sm:max-w-6xl">
           <DialogHeader className="border-b border-border px-5 py-4 pr-12">
-            <DialogTitle>{record.name} · Route map</DialogTitle>
+            <DialogTitle>Route map of {record.name}</DialogTitle>
           </DialogHeader>
           <div className="relative h-[min(78vh,760px)] min-h-[360px]">{expanded && <RouteMapCanvas points={points} road={road} baseMap={baseMap} label={label} />}</div>
         </DialogContent>

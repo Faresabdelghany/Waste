@@ -10,6 +10,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
@@ -108,7 +109,7 @@ export function AllocationCommandsSurface({ record }: RowSurfaceProps) {
           </div>
         )}
       </PanelCommands>
-      <PanelRows title="Allocation history" read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => `${shownOn(event.recordedAt, timezone)} · ${allocationEventWords(event)}`} />
+      <PanelRows title="Allocation history" read={history} label="Reading the history…" empty="Nothing on the history yet." testId="allocation-history" line={(event) => <Parts items={[shownOn(event.recordedAt, timezone), ...partsOf(allocationEventWords(event))]} />} />
       {open?.kind === "change" && (
         <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={change} relationOptions={pickers.options} initialValueOverrides={open.values} fieldNotices={vehicleNotices} />
       )}

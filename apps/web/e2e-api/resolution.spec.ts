@@ -96,7 +96,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   expect(completed.status(), await completed.text()).toBe(200)
   expect(completed.request().postDataJSON()).toEqual({ resolution: "recollected", note: `On ${recollection.label}`, recollectionRouteId: recollection.id })
   await expect(details).toContainText("Recollected")
-  await expect(history).toContainText("Completed · Recollected")
+  await expect(history).toContainText("Completed: recollected")
   // Closed, it takes Reopen alone, and its own fields wait for it to be reopened.
   await expect(commands.getByRole("button")).toHaveText(["Reopen"])
   // A row a closed ticket cannot change is plain text, never a button that does nothing (#767).
@@ -116,7 +116,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
-test("the list heads one column Ticket and the number its own, and Customer · property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
+test("the list heads one column Ticket and the number its own, and Customer and property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
   const project = await projectNamed(api, "Copenhagen Central")
   const made = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Ticket customer") } })
   expect(made.status(), await made.text()).toBe(201)
@@ -144,7 +144,7 @@ test("the list heads one column Ticket and the number its own, and Customer · p
     return headers.indexOf(heading)
   }
   const cells = main.getByRole("button", { name: `Open ${subject}` }).getByRole("cell")
-  await expect(cells.nth(column("Customer · property"))).toHaveText(`${customer.name} · ${property.name}`)
+  await expect(cells.nth(column("Customer and property"))).toHaveText(`${customer.name} ${property.name}`)
   await expect(cells.nth(column("Number"))).toHaveText(ticket.label)
 })
 

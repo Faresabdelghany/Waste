@@ -176,6 +176,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { InfoTip } from "@/components/ui/info-tip"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   Select,
   SelectContent,
@@ -1774,7 +1775,7 @@ export function BusinessWorkspace({
             const date = allocationDate(record, index)
             return {
               id: record.id,
-              name: `${record.name} · ${record.context}`,
+              name: [record.name, ...partsOf(record.context)].join(", "),
               startDate: date,
               endDate: date,
               status: /confirmed/i.test(record.status)
@@ -3317,7 +3318,7 @@ export function BusinessWorkspace({
       }
       if (newRecord.status === "Draft") {
         toast.warning(`Route scheme created as Draft — ${newRecord.name}`, {
-          description: `${validation.issues.length} open issue${validation.issues.length === 1 ? "" : "s"}: ${validation.issues.join(" · ")}`,
+          description: `${validation.issues.length} open issue${validation.issues.length === 1 ? "" : "s"}: ${validation.issues.join("; ")}`,
         })
       } else {
         toast.success(`Route scheme created — ${newRecord.name}`, {
@@ -3473,7 +3474,7 @@ export function BusinessWorkspace({
                 },
                 { workspace: workspaceLabel ?? workspace.label, module: activeModule.label, day: todayIso() },
               )
-              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: `${activeModule.title} · the rows and columns shown` })
+              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: `${activeModule.title}: the rows and columns shown` })
             }}
           >
             <DownloadSimple className="h-4 w-4" />
@@ -3775,7 +3776,7 @@ export function BusinessWorkspace({
           </section>
 
           <TableCard
-            summary={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)].filter(Boolean).join(" · ")}
+            summary={<Parts items={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />}
             actions={moduleActions}
           >
             {isFleetPlanningView ? (
@@ -3800,11 +3801,7 @@ export function BusinessWorkspace({
                       key={record.id}
                       checked={/(completed|resolved|approved|closed|certified)/i.test(record.status)}
                       title={record.name}
-                      subtitle={[
-                        viewOptions.showContext ? record.context : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      subtitle={viewOptions.showContext ? <Parts value={record.context} /> : undefined}
                       titleSuffix={
                         <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {record.status}
@@ -4177,7 +4174,7 @@ export function BusinessWorkspace({
                                 ) : (
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[220px] text-sm text-muted-foreground">
-                                      {record.context}
+                                      <Parts value={record.context} />
                                     </TableCell>
                                   )
                                 )}
@@ -4218,7 +4215,7 @@ export function BusinessWorkspace({
                                       key={column}
                                       className="min-w-[130px] whitespace-nowrap text-sm text-muted-foreground"
                                     >
-                                      {recordFactValue(record, column)}
+                                      <Parts value={recordFactValue(record, column)} />
                                     </TableCell>
                                   ))}
                                 {viewOptions.showUpdated && (
@@ -4679,7 +4676,7 @@ function ActionDecisionDialog({
               </div>
               <DialogTitle>{action}</DialogTitle>
               <DialogDescription>
-                {pendingAction.record.name} · {module.title}
+                <Parts items={[pendingAction.record.name, module.title]} />
               </DialogDescription>
             </DialogHeader>
 

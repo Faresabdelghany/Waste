@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
@@ -90,7 +91,7 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
           <div className="flex items-start justify-between gap-3">
             <span className="min-w-0">
               <span className="font-medium">{message.subject ?? message.body.slice(0, 60)}</span>
-              <span className="block truncate text-muted-foreground">{messageLine(message)}</span>
+              <Parts className="block truncate text-muted-foreground" value={messageLine(message)} />
             </span>
             <Badge variant="outline" className={`shrink-0 rounded-full ${STATUS_TONES[message.status] ?? ""}`}>
               {MESSAGE_STATUS_LABELS[message.status]}
@@ -115,7 +116,7 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
                   <SelectContent>
                     {(templates.report ?? []).map((candidate) => (
                       <SelectItem key={candidate.id} value={candidate.id}>
-                        {candidate.name} · {CHANNEL_LABELS[candidate.channel]}
+                        <Parts items={[candidate.name, CHANNEL_LABELS[candidate.channel]]} />
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -132,7 +133,7 @@ export function MessagesSurface({ record }: RowSurfaceProps) {
                   <SelectContent>
                     {options.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        <Parts value={option.label} />
                       </SelectItem>
                     ))}
                   </SelectContent>

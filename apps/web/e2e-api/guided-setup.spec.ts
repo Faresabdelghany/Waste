@@ -116,18 +116,18 @@ test("step 2 reads the project's holiday list from the API, and the next dates a
   await fillScope(page, uniqueName("E2E Holidays"))
   await nextButton(page).click()
   const root = wizard(page)
-  await expect(root.getByTestId("project-calendar")).toContainText("Danish public holidays · Sat–Sun weekend")
+  await expect(root.getByTestId("project-calendar")).toContainText("Danish public holidays Sat–Sun weekend")
   await root.getByLabel("Effective from").fill("2026-12-21")
   await root.getByLabel("Effective to (optional)").fill("2026-12-31")
   for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) await root.getByRole("button", { name: day, exact: true }).click()
   await pick(page, root, "On a public holiday", "Shift to the next working day")
   const rows = root.getByRole("row").filter({ has: page.locator("td") })
   // Fri 25 Dec, the seeded holiday list's Christmas Day: Sat 26 is a holiday and a weekend, Sun 27 a weekend — Mon 28 Dec.
-  const shifted = rows.filter({ hasText: "Shifted from Fri 25 Dec · Christmas Day" })
+  const shifted = rows.filter({ hasText: "Shifted from Fri 25 Dec: Christmas Day" })
   await expect(shifted).toHaveCount(1)
   await expect(shifted).toContainText("28 Dec 2026")
   await pick(page, root, "On a public holiday", "Skip the collection")
-  await expect(rows.filter({ hasText: "Skipped · Christmas Day" })).toContainText("25 Dec 2026")
+  await expect(rows.filter({ hasText: "Skipped: Christmas Day" })).toContainText("25 Dec 2026")
 })
 
 test("step 3's group names the API's fleet, and a driver whose licence ran out before the scheme starts is listed but cannot be picked", async ({ api, page }) => {
@@ -307,11 +307,11 @@ test("step 4 draws the drafted route along the preview's road over the fake and 
   const card = root.locator("[data-route-basis]").first()
   await expect(card).toHaveAttribute("data-route-basis", "road")
   await expect(card.getByTestId("route-basis")).toHaveText("Road")
-  await expect(root.getByTestId("route-map-basis")).toContainText("Road · Stops in generation order, not optimised")
+  await expect(root.getByTestId("route-map-basis")).toContainText("Road Stops in generation order, not optimised")
   // The fake's straight legs are nobody's data: no attribution is owed.
   await expect(root.getByTestId("routing-attribution")).toHaveCount(0)
   await root.getByRole("button", { name: "Regenerate" }).click()
-  await expect(root.getByTestId("route-map-basis")).toHaveText(/^Road · Stops in generation order, not optimised · Regenerated \d{2}:\d{2}$/)
+  await expect(root.getByTestId("route-map-basis")).toHaveText(/^Road Stops in generation order, not optimised Regenerated \d{2}:\d{2}$/)
   // Verdict badges are information only — Next is never blocked by them.
   await expect(root.getByRole("button", { name: /^Next: / })).toBeEnabled()
 })

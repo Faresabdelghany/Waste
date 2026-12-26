@@ -89,7 +89,7 @@ test("a missed collection against a stop recorded not-presented is answered by t
   await expect(details.getByTestId("ticket-evidence-reply")).toHaveText(reply)
   const history = details.getByTestId("ticket-history")
   await expect(history.locator('[data-kind="comment"]')).toContainText(reply)
-  await expect(history).toContainText("Completed · Answered")
+  await expect(history).toContainText("Completed: answered")
   await details.getByRole("button", { name: "Back to tickets" }).click()
 
   // A ticket about the collected stop opens as a case: the record does not answer it by itself.
@@ -115,7 +115,7 @@ test("a missed collection against a stop recorded not-presented is answered by t
   expect(replied.status(), await replied.text()).toBe(201)
   expect(replied.request().postDataJSON()).toEqual({ note: "Thank you for calling us.", complete: true })
   await expect(toasts(page)).toContainText("Reply recorded and ticket completed")
-  await expect(second.getByTestId("ticket-history")).toContainText("Completed · Answered")
+  await expect(second.getByTestId("ticket-history")).toContainText("Completed: answered")
   const events = ((await replied.json()) as { events: ApiEvent[] }).events
   expect(events.slice(-2).map((event) => [event.kind, event.visibility, event.body])).toEqual([
     ["comment", "customer", `${collectedReply}\n\nThank you for calling us.`],

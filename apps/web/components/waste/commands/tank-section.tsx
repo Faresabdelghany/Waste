@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useApiClient } from "@/components/platform/api-session-store"
@@ -101,12 +102,17 @@ function TankItem({ tank, today, containerName, editable }: { tank: TankInstalla
     <li className="space-y-1 rounded-md border border-border px-3 py-2 text-sm" data-testid="tank">
       <p className="font-medium">{tankSummary(tank)}</p>
       <p className="text-muted-foreground">
-        {containerName(tank.containerId)} · every {tank.emptyingIntervalMonths} {tank.emptyingIntervalMonths === 1 ? "month" : "months"}
-        {tank.validTo === null ? "" : ended ? ` · out of use since ${tank.validTo}` : ` · in use until ${tank.validTo}`}
+        <Parts
+          items={[
+            containerName(tank.containerId),
+            `every ${tank.emptyingIntervalMonths} ${tank.emptyingIntervalMonths === 1 ? "month" : "months"}`,
+            tank.validTo === null ? null : ended ? `out of use since ${tank.validTo}` : `in use until ${tank.validTo}`,
+          ]}
+        />
       </p>
       {!ended && <p data-testid="tank-due">{dueSentence(tank, today)}</p>}
       <p className="text-muted-foreground" data-testid="tank-last-emptying">
-        {lastEmptyingSentence(tank)}
+        <Parts value={lastEmptyingSentence(tank)} />
       </p>
       {tank.notes !== null && <p className="whitespace-pre-line text-muted-foreground">{tank.notes}</p>}
       <div className="space-y-1 pt-1">
@@ -121,9 +127,11 @@ function TankItem({ tank, today, containerName, editable }: { tank: TankInstalla
           <ul data-testid="tank-inspections">
             {inspections.rows.map((inspection) => (
               <li key={inspection.id}>
-                <span className="tabular-nums text-muted-foreground">{inspection.inspectedOn}</span> · {TANK_INSPECTION_OUTCOME_LABELS[inspection.outcome]}
-                {inspection.findings === null ? "" : ` — ${inspection.findings}`}
-                {inspection.nextInspectionOn === null ? "" : ` · next ${inspection.nextInspectionOn}`}
+                <span className="tabular-nums text-muted-foreground">{inspection.inspectedOn}</span>{" "}
+                <Parts
+                  className="ms-2"
+                  items={[`${TANK_INSPECTION_OUTCOME_LABELS[inspection.outcome]}${inspection.findings === null ? "" : ` — ${inspection.findings}`}`, inspection.nextInspectionOn === null ? null : `next ${inspection.nextInspectionOn}`]}
+                />
               </li>
             ))}
           </ul>

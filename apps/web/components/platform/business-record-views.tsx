@@ -32,6 +32,7 @@ import { ProgressCircle } from "@/components/progress-circle"
 import { LoadingRows } from "@/components/platform/loading-rows"
 import { emptyTableHint, LOADING_RECORDS } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
+import { Parts } from "@/components/ui/parts"
 
 export function recordStatusTone(status: string): StatusTone {
   const normalized = status.toLowerCase()
@@ -246,7 +247,7 @@ function RecordCard({ record, entityLabel, onOpen, onEdit, onDelete }: RecordCar
 
         <div className="mt-3">
           <p className="text-base font-semibold leading-6 text-foreground">{record.name}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{record.context}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground"><Parts value={record.context} /></p>
         </div>
 
         <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
@@ -467,7 +468,7 @@ export function BusinessRecordBoardView({
                     />
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {record.context}
+                    <Parts value={record.context} />
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     {progress !== null && (

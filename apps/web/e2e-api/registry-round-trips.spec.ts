@@ -425,7 +425,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // The sheet's History reads the audit log once the move has landed (#291): the move by the tester, with the reason, above the agreement's create.
   const history = page.getByRole("dialog").getByRole("region", { name: "History" })
   // Closed until asked for, its summary telling how much there is.
-  await history.getByText(/changes · latest /).click()
+  await history.getByText(/changes, latest /).click()
   const moved = history.getByRole("listitem").filter({ hasText: `Reason: ${reason}` })
   await expect(moved).toBeVisible()
   await expect(moved.getByRole("definition")).toHaveText(["Draft → Active"])

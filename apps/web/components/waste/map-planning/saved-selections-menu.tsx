@@ -12,6 +12,7 @@ import { BookmarkSimple, PencilSimple, Trash } from "@phosphor-icons/react/dist/
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { businessFilterChips, type BusinessFilters } from "@/lib/prototype/business-filters"
@@ -48,13 +49,13 @@ const keptSelections = persistedStore<SavedSelection[]>(SAVED_SELECTIONS_STORAGE
 
 const newId = () => `sel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
-function describe(shape: SelectionShape, filters: BusinessFilters, window: CollectionWindow): string {
+function describe(shape: SelectionShape, filters: BusinessFilters, window: CollectionWindow): string[] {
   const chips = businessFilterChips(filters).length
   return [
     SHAPE_LABELS[shape.kind],
     COLLECTION_WINDOW_LABELS[window],
     chips ? `${chips} filter${chips === 1 ? "" : "s"}` : "No filters",
-  ].join(" · ")
+  ]
 }
 
 export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSelectionsMenuProps) {
@@ -143,7 +144,7 @@ export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSel
           </div>
           <p className="mt-1.5 text-xs text-muted-foreground">
             {shape
-              ? `Keeps the ${describe(shape, filters, window).toLowerCase()}.`
+              ? `Keeps the ${describe(shape, filters, window).join(", ").toLowerCase()}.`
               : "Select with a rectangle or polygon to save the shape with its filters and window."}
           </p>
         </form>
@@ -180,8 +181,12 @@ export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSel
                     >
                       <span className="block truncate font-medium">{entry.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {describe(entry.shape, entry.filters, entry.window)}
-                        {entry.createdAt ? ` · ${formatShortDate(entry.createdAt.slice(0, 10))}` : ""}
+                        <Parts
+                          items={[
+                            ...describe(entry.shape, entry.filters, entry.window),
+                            entry.createdAt ? formatShortDate(entry.createdAt.slice(0, 10)) : null,
+                          ]}
+                        />
                       </span>
                     </Button>
                   )}

@@ -21,6 +21,7 @@ import { toast } from "sonner"
 
 import { useAssetManagementStore } from "@/components/platform/asset-management-store"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -761,8 +762,7 @@ export function MapPlanningView({
                     <span className="truncate font-semibold">{routeCard.route.name}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {routeCard.route.date ? formatShortDate(routeCard.route.date) : "Undated"}
-                    {routeCard.route.timeWindow ? ` · ${routeCard.route.timeWindow}` : ""}
+                    <Parts items={[routeCard.route.date ? formatShortDate(routeCard.route.date) : "Undated", routeCard.route.timeWindow]} />
                   </p>
                 </div>
                 <MapStatusBadge status={routeCard.route.status} />
@@ -776,7 +776,7 @@ export function MapPlanningView({
                 <dd className="tabular-nums">
                   {routeCard.route.stopCount}
                   {routeCard.route.stops.length < routeCard.route.stopCount
-                    ? ` · ${routeCard.route.stops.length} on the map`
+                    ? ` (${routeCard.route.stops.length} on the map)`
                     : ""}
                 </dd>
                 <PlanReadingRow reading={planLegs.readings.get(routeCard.route.id)} onRetry={planLegs.retryFor(routeCard.route.id)} />
@@ -853,7 +853,7 @@ export function MapPlanningView({
                       />
                       <span className="flex-1 truncate font-medium">{point.label}</span>
                       <span className="truncate text-muted-foreground">
-                        {point.fractions.join(" · ")}
+                        {point.fractions.join(", ")}
                       </span>
                     </Button>
                   </li>

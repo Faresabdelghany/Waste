@@ -19,6 +19,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Separator } from "@/components/ui/separator"
 import { NO_FRACTION_COLOR } from "@/lib/map-planning/colors"
 import type { ServiceAreaCoverage } from "@/lib/prototype/map-planning/coverage"
@@ -111,7 +112,7 @@ export function SelectedAreaPanel({
   className,
 }: SelectedAreaPanelProps) {
   const subtitle = shape
-    ? `${SHAPE_LABELS[shape.kind]} · ${formatArea(polygonAreaSquareMetres(shape.polygon))}`
+    ? <Parts items={[SHAPE_LABELS[shape.kind], formatArea(polygonAreaSquareMetres(shape.polygon))]} />
     : "Manual selection"
   const maxFraction = Math.max(1, ...stats.byFraction.map(([, count]) => count))
 
@@ -272,7 +273,7 @@ export function SelectedAreaPanel({
                           <MapStatusBadge status={area.status} />
                         </div>
                         <p className="truncate text-xs text-muted-foreground">
-                          {area.serviceProvider} · {area.services}
+                          <Parts items={[area.serviceProvider, area.services]} />
                         </p>
                       </div>
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -404,7 +405,7 @@ export function SelectedAreaPanel({
                             <span className="block truncate text-xs text-muted-foreground">{point.sublabel}</span>
                           </span>
                           <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">
-                            {point.fractions.join(" · ")}
+                            {point.fractions.join(", ")}
                           </span>
                         </Button>
                       </li>

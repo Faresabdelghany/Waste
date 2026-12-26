@@ -122,7 +122,7 @@ export type WizardModel = {
   step1Ok: boolean
   step2Ok: boolean
   step3Ok: boolean
-  summaries: Record<1 | 2 | 3 | 4, string>
+  summaries: Record<1 | 2 | 3 | 4, readonly string[]>
   nameOf: (records: readonly BusinessRecord[], id: string | undefined) => string | undefined
   vehicleById: (id: string | undefined) => VehicleProfile | null
   driverById: (id: string | undefined) => DriverProfile | null
@@ -333,22 +333,23 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
   const step3Ok = issues.length === 0
 
   const summaries: WizardModel["summaries"] = {
-    1: [nameOf(records.areas, data.planningAreaId), data.wasteFraction].filter(Boolean).join(" · "),
+    1: [nameOf(records.areas, data.planningAreaId), data.wasteFraction].filter((part): part is string => Boolean(part)),
     2:
       recurrence && serviceDays.length > 0
         ? [
             recurrenceCadenceLabel(recurrence),
             serviceDaysRangeLabel(serviceDays),
             formatClockTime(data.plannedStartTime),
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : "",
+          ].filter(Boolean)
+        : [],
     3:
       groups.length > 0
-        ? `${groups.length} group${groups.length === 1 ? "" : "s"} · ${totalContainers.toLocaleString("en-GB")} container${totalContainers === 1 ? "" : "s"}`
-        : "",
-    4: groups.length > 0 ? `${routesPerWeek} per week` : "",
+        ? [
+            `${groups.length} group${groups.length === 1 ? "" : "s"}`,
+            `${totalContainers.toLocaleString("en-GB")} container${totalContainers === 1 ? "" : "s"}`,
+          ]
+        : [],
+    4: groups.length > 0 ? [`${routesPerWeek} per week`] : [],
   }
 
   return {

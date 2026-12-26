@@ -2,7 +2,7 @@
 
 // Step 2 — When does this scheme collect? Effective window, cadence, start
 // time, service days, the holiday policy beside the project's read-only
-// calendar (holiday list · working week), the live next-dates table with its
+// calendar (holiday list and working week), the live next-dates table with its
 // View all dialog, and the simulation panel (Issue #40).
 
 import { useState } from "react"
@@ -10,6 +10,7 @@ import Link from "next/link"
 import { CalendarDots } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -159,7 +160,7 @@ export function StepRecurrence({
             brings and which days it rests on; amber while it has no list. */}
         <div className="space-y-2">
           <Label className="text-sm" asChild>
-            <span>Holiday list · working week</span>
+            <span>Holiday list and working week</span>
           </Label>
           <div
             data-testid="project-calendar"
@@ -175,7 +176,9 @@ export function StepRecurrence({
                 model.calendar.list ? "text-muted-foreground" : "text-current",
               )}
             />
-            <span className="min-w-0 flex-1 truncate">{projectCalendarLabel(model.calendar)}</span>
+            <span className="min-w-0 flex-1 truncate">
+              <Parts value={projectCalendarLabel(model.calendar)} />
+            </span>
             <Button
               variant="link"
               size="sm"
@@ -195,12 +198,16 @@ export function StepRecurrence({
           </span>
           {occurrences.rows.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              {occurrences.count.toLocaleString("en-GB")} collections
-              {occurrences.ongoing
-                ? ` · next ${PREVIEW_HORIZON_MONTHS} months`
-                : occurrences.horizon
-                  ? ` · until ${formatOccurrenceDate(occurrences.horizon)}`
-                  : ""}
+              <Parts
+                items={[
+                  `${occurrences.count.toLocaleString("en-GB")} collections`,
+                  occurrences.ongoing
+                    ? `next ${PREVIEW_HORIZON_MONTHS} months`
+                    : occurrences.horizon
+                      ? `until ${formatOccurrenceDate(occurrences.horizon)}`
+                      : null,
+                ]}
+              />
             </span>
           )}
         </div>

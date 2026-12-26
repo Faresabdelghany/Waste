@@ -40,11 +40,11 @@ test("Fleet: the seeded vehicles and drivers are the API's rows, spelled as the 
   await openLoaded(page, "/fleet?module=vehicles", "/vehicles")
   // The workspace's table rows are the row's opener, a button named after it.
   const wh24 = page.getByRole("button", { name: "Open WH-24 · CN 42 018" })
-  await expect(wh24).toContainText("Rear loader 18 t · Nordhavn Depot")
-  await expect(wh24).toContainText("Residual · Mixed")
+  await expect(wh24).toContainText("Rear loader 18 t Nordhavn Depot")
+  await expect(wh24).toContainText("Residual Mixed")
   await expect(wh24).toContainText("HVO")
   await expect(page.getByRole("button", { name: "Open NR-08 · AB 51 912" })).toContainText("NordRen ApS")
-  await expect(page.getByRole("button", { name: "Open WH-T12 · TR 12 012" })).toContainText("Closed trailer 18 t · Nordhavn Depot")
+  await expect(page.getByRole("button", { name: "Open WH-T12 · TR 12 012" })).toContainText("Closed trailer 18 t Nordhavn Depot")
   // The row's sheet is the wire's facts; the id is the server's from the start.
   await wh24.click()
   await expect(page).toHaveURL(/record=vehicle-[0-9a-f-]{36}/)
@@ -178,8 +178,8 @@ test("Depots & Unloading: an unloading station's accepted fractions are picked f
   expect(byKey("paper")).toBeDefined()
 
   await openLoaded(page, "/resources?module=depots", "/unloading-stations")
-  await expect(page.getByRole("button", { name: "Open ARC Amager" })).toContainText("Unloading station · external")
-  await expect(page.getByRole("button", { name: "Open Nordhavn Depot" })).toContainText("Depot · Copenhagen Central")
+  await expect(page.getByRole("button", { name: "Open ARC Amager" })).toContainText("Unloading station external")
+  await expect(page.getByRole("button", { name: "Open Nordhavn Depot" })).toContainText("Depot Copenhagen Central")
 
   const name = uniqueName("E2E Station")
   const code = uniqueCode("ST")

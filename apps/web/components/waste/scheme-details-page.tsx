@@ -77,6 +77,7 @@ import { recordCountLabel } from "@/lib/table-copy"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,6 +109,7 @@ import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/rou
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
+import { useTabParam } from "@/components/platform/use-tab-param"
 import {
   SchemeGenerateDialog,
   SchemeGenerationRunsSection,
@@ -121,6 +123,9 @@ import {
 import { readableKey } from "@/lib/data/record-key"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
 import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
+
+/** The scheme page's tabs, as the address names them. */
+const SCHEME_TABS = ["details", "routes", "stops", "holidays"] as const
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
@@ -163,8 +168,8 @@ export function SchemeDetailsPage({
   const { upsertRecord } = useBusinessRecordStore()
   // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before, under the dates the API plans.
   const routesRead = useServerModuleState("route-studio", "routes")?.status === "ready"
-  // Held here because the Details tab leads on to the Routes tab.
-  const [tab, setTab] = useState("details")
+  // Held here because the Details tab leads on to the Routes tab, and kept in the address under `tab`.
+  const [tab, setTab] = useTabParam(SCHEME_TABS, "details")
   const [generateOpen, setGenerateOpen] = useState(false)
   // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the next version, the archive.
   const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "successor" | "archive" | null>(null)
@@ -314,7 +319,7 @@ export function SchemeDetailsPage({
             <SchemeAttentionBadge warnings={attention} />
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {[record.context, readableKey(record.id)].filter(Boolean).join(" · ")}
+            <Parts items={[...partsOf(record.context), readableKey(record.id)]} />
           </p>
         </PageTopBar>
       </header>

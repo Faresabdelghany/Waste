@@ -302,7 +302,7 @@ export function ImportsOnApi() {
                     {IMPORT_COLUMNS[kind].map((column) => (
                       <li key={column.header}>
                         <span className="font-medium">{column.header}</span>
-                        {column.required && <span className="text-muted-foreground"> · required</span>}
+                        {column.required && <span className="text-muted-foreground"> (required)</span>}
                         <span className="text-muted-foreground"> — {column.description}</span>
                       </li>
                     ))}
@@ -315,7 +315,7 @@ export function ImportsOnApi() {
                   <p className="flex items-center gap-2 text-xs">
                     <FileCsv className="h-4 w-4 text-muted-foreground" />
                     <span className="font-medium">{chosen.name}</span>
-                    <span className="text-muted-foreground">· {rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+                    <span className="text-muted-foreground">{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
                   </p>
                   {blocking.map((sentence) => (
                     <Alert key={sentence} variant="destructive" className="py-2">
@@ -367,7 +367,7 @@ export function ImportsOnApi() {
         )}
 
         {previewed !== null && previewCounts !== null && (
-          <ReportCard title="Preview" subtitle={`${previewCounts.created} new · ${previewCounts.updated} changed · ${previewCounts.unchanged} unchanged · ${previewCounts.refused} refused. Nothing has been written.`} testId="import-preview-card">
+          <ReportCard title="Preview" subtitle={`${previewCounts.created} new, ${previewCounts.updated} changed, ${previewCounts.unchanged} unchanged, ${previewCounts.refused} refused. Nothing has been written.`} testId="import-preview-card">
             <ImportResultsTable results={previewed} testId="import-preview-rows" />
           </ReportCard>
         )}
@@ -397,7 +397,7 @@ export function ImportsOnApi() {
 
 function resultSubtitle(counts: ReturnType<typeof countsOf>, total: number): string {
   const recorded = counts.created + counts.updated + counts.unchanged + counts.refused
-  return `${recorded} of ${total} rows · ${counts.created} new · ${counts.updated} changed · ${counts.unchanged} unchanged · ${counts.refused} refused`
+  return `${recorded} of ${total} rows: ${counts.created} new, ${counts.updated} changed, ${counts.unchanged} unchanged, ${counts.refused} refused`
 }
 
 const MASTER_DATA_IMPORTS: Partial<Readonly<Record<ImportKind, MasterDataKind>>> = {

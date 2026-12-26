@@ -12,6 +12,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useCommandRunner, useModuleReady, useProjectTimezone, useRowHistory } from "@/components/platform/use-command-support"
@@ -26,9 +27,9 @@ import type { Decision } from "@waste/contracts/applications"
 const { workspaceId, moduleId } = APPLICATIONS_MODULE
 
 /** One Decision as the history lists it: when, the outcome, and its period by its last day in force. */
-function decisionLine(decision: Decision, timezone: string | undefined): string {
-  const period = decision.validFrom === null ? "" : ` · ${periodText(decision.validFrom, decision.validTo).replace(/^From /, "from ")}`
-  return `${shownOn(decision.decidedAt, timezone)} · ${outcomeLabel(decision.outcome)}${period}`
+function decisionLine(decision: Decision, timezone: string | undefined) {
+  const period = decision.validFrom === null ? null : periodText(decision.validFrom, decision.validTo).replace(/^From /, "from ")
+  return <Parts items={[shownOn(decision.decidedAt, timezone), outcomeLabel(decision.outcome), period]} />
 }
 
 export function ApplicationCommandsSurface({ record }: RowSurfaceProps) {

@@ -12,6 +12,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 import { cn } from "@/lib/utils"
 import { InfoTip } from "@/components/ui/info-tip"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { PageActions, TableCard } from "@/components/page-layout"
 import { NARROWED_HINT, listCountLabel } from "@/lib/table-copy"
@@ -85,7 +86,7 @@ export function RecordsSection({
   children: ReactNode
 }) {
   return (
-    <TableCard summary={answered ? [listCountLabel(shown, total, answered), scope].filter(Boolean).join(" · ") : null} actions={actions}>
+    <TableCard summary={answered ? <Parts items={[listCountLabel(shown, total, answered), scope]} /> : null} actions={actions}>
       {children}
     </TableCard>
   )

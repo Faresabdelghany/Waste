@@ -7,6 +7,7 @@
 // lib/data/place-services.ts'.
 import Link from "next/link"
 
+import { Parts, partsOf } from "@/components/ui/parts"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import { PanelList } from "@/components/platform/record-panel"
 import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
@@ -37,11 +38,9 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
                   <Link className="font-medium underline-offset-2 hover:underline" href={workspaceHref(AGREEMENTS_MODULE, subscription.id)}>
                     {subscription.facts.Product ?? subscription.name}
                   </Link>
-                  <span className="text-muted-foreground"> × {subscription.facts.Quantity ?? "1"} · {subscription.facts.Agreement ?? subscription.context}</span>
+                  <span className="text-muted-foreground"> <Parts items={[`× ${subscription.facts.Quantity ?? "1"}`, ...partsOf(subscription.facts.Agreement ?? subscription.context)]} /></span>
                 </span>
-                <span className="text-muted-foreground">
-                  {subscription.status} · {subscription.value}
-                </span>
+                <Parts className="text-muted-foreground" items={[subscription.status, subscription.value]} />
               </li>
             ))}
           </ul>
@@ -57,7 +56,7 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
                 <Link className="font-medium underline-offset-2 hover:underline" href={workspaceHref(CONTAINERS_MODULE, container.id)}>
                   {container.name}
                 </Link>
-                <span className="text-muted-foreground">{[container.facts["Container type"], container.facts["Waste fractions"], container.status].filter(Boolean).join(" · ")}</span>
+                <Parts className="text-muted-foreground" items={[container.facts["Container type"], container.facts["Waste fractions"], container.status]} />
               </li>
             ))}
           </ul>

@@ -10,6 +10,7 @@
 import { Pause, Play, X } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { formatShortDate } from "@/lib/format/dates"
 import { formatDelay, stopDelay } from "@/lib/map-planning/playback"
 import type { AreaRoute } from "@/lib/prototype/map-planning/routes"
@@ -73,9 +74,7 @@ export function PlaybackBar({
         <span className="truncate font-semibold">{route.name}</span>
         <MapStatusBadge status={route.status} />
         <span className="truncate text-xs text-muted-foreground">
-          {route.date ? formatShortDate(route.date) : "Undated"}
-          {route.vehicle ? ` · ${route.vehicle}` : ""}
-          {route.driver ? ` · ${route.driver}` : ""}
+          <Parts items={[route.date ? formatShortDate(route.date) : "Undated", route.vehicle, route.driver]} />
         </span>
         <div className="ml-auto flex items-center gap-1">
           <div role="group" aria-label="Playback speed" className="flex items-center rounded-md border border-border p-0.5">
@@ -144,7 +143,7 @@ export function PlaybackBar({
               )}
               data-testid="playback-times"
             >
-              {times.length ? times.join(" · ") : "No times recorded"}
+              {times.length ? <Parts items={times} /> : "No times recorded"}
             </span>
           </>
         ) : (

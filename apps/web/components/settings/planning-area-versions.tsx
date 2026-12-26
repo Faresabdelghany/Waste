@@ -55,7 +55,7 @@ export function PlanningAreaVersionsDialog({ record, open, onOpenChange }: { rec
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Boundary versions · {record.name}</DialogTitle>
+          <DialogTitle>Boundary versions of {record.name}</DialogTitle>
           <DialogDescription>Each version of the area&apos;s outline is in force from its first day to its last; one at a time. Route schemes name the area, so they match inside whichever version is in force on a collection&apos;s day.</DialogDescription>
         </DialogHeader>
         <div className="overflow-x-auto rounded-lg border border-border/60">

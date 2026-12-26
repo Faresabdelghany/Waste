@@ -15,6 +15,7 @@ import type { ModuleKey } from "@waste/domain/access/modules"
 
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CONTENT_FRAME, PageActions, PageTopBar } from "@/components/page-layout"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
@@ -102,7 +103,7 @@ export function DashboardOnApi() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-muted-foreground" data-testid="dashboard-window">
-              {intervalLabel(window)}, {window.to.slice(0, 4)} · against {against}
+              <Parts items={[`${intervalLabel(window)}, ${window.to.slice(0, 4)}`, `against ${against}`]} />
             </p>
             {/* Improve's Imports (#291 slice 12), for a role that reads them. */}
             {onApi && mayViewImports(grants) && (

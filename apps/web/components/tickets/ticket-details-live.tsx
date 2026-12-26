@@ -38,6 +38,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
@@ -319,7 +320,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     </StatusBadge>
                   </div>
                   <DialogDescription className="mt-0.5 truncate text-xs sm:text-sm">
-                    {label} · {live.facts.Project} · Updated {live.updated.toLowerCase()}
+                    <Parts items={[label, live.facts.Project, `Updated ${live.updated.toLowerCase()}`]} />
                   </DialogDescription>
                 </div>
               </div>
@@ -472,7 +473,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     ))}
                     {/* A value of a field the type no longer has, or of the type it was before: read, never edited here. */}
                     {formerValues.map(([key, held]) => (
-                      <Row key={key} label={key} value={`${shownFieldValue(held)} · not a field of the type`} />
+                      <Row key={key} label={key} value={`${shownFieldValue(held)} (not a field of the type)`} />
                     ))}
                   </div>
                 </section>
@@ -606,7 +607,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                           {alert.title}
                         </Link>
                         <Badge variant="outline" className="shrink-0 rounded-full text-xs">
-                          {statusLabel(alert.severity)} · {statusLabel(alert.status)}
+                          <Parts items={[statusLabel(alert.severity), statusLabel(alert.status)]} />
                         </Badge>
                       </li>
                     ))}
@@ -685,7 +686,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
             ? "Unassigned"
             : `Assigned to ${assignee}`
           : event.kind === "status-changed"
-            ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
+            ? `${statusLabel(event.status)}${event.resolution === null ? "" : `: ${statusLabel(event.resolution).toLowerCase()}`}`
             : COMMENT_THREADS[threadOf(event.visibility)].title
   const isComment = event.kind === "comment"
   const thread = COMMENT_THREADS[threadOf(event.visibility)]
@@ -723,7 +724,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
           </ul>
         )}
         <p className="mt-1 text-xs text-muted-foreground">
-          {who} · {at}
+          <Parts items={[who, at]} />
         </p>
       </div>
     </li>
@@ -740,8 +741,8 @@ function Row({ label, value, children }: { label: string; value: string; childre
 }
 
 /** The types a ticket may be moved to (#545 of #544): the active ones, and the one it is of whatever its status, each with its kind. */
-function typeOptions(records: readonly BusinessRecord[], current: string): { value: string; label: string }[] {
-  return records.filter((record) => isTicketTypeRecord(record) && (record.status === "Active" || record.id === current)).map((record) => ({ value: record.id, label: `${record.name} · ${record.facts.Kind ?? ""}` }))
+function typeOptions(records: readonly BusinessRecord[], current: string): { value: string; label: ReactNode }[] {
+  return records.filter((record) => isTicketTypeRecord(record) && (record.status === "Active" || record.id === current)).map((record) => ({ value: record.id, label: <Parts items={[record.name, record.facts.Kind]} /> }))
 }
 
 /** The teams a ticket may be handed to: None, the active ones, and the one it waits with whatever its status. */
@@ -750,7 +751,7 @@ function teamOptions(records: readonly BusinessRecord[], current: string): { val
   return [{ value: NO_ONE, label: "No team" }, ...offered.map((record) => ({ value: record.id, label: record.name }))]
 }
 
-function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
+function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: ReactNode }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   if (readOnly) return <Row label={label} value={shown} />
   return (

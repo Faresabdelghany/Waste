@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, CaretDown, CheckCircle, Paperclip, UploadSimple, X } from "@phosphor-icons/react/dist/ssr"
 
 import type {
@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import {
   Popover,
   PopoverContent,
@@ -212,18 +213,35 @@ function displayValue(
   field: BusinessFormField,
   value: BusinessFormValue | undefined,
   options: readonly BusinessFormOption[],
-) {
+): ReactNode {
   if (typeof value === "boolean") return value ? "Yes" : "No"
   if (!value) return "Not provided"
   if (field.type === "multiselect") {
-    return splitMultiValue(value)
-      .map(
-        (item) =>
-          options.find((option) => option.value === item)?.label ?? item,
-      )
-      .join(", ")
+    return (
+      <OptionLabels
+        labels={splitMultiValue(value).map(
+          (item) =>
+            options.find((option) => option.value === item)?.label ?? item,
+        )}
+      />
+    )
   }
-  return options.find((option) => option.value === value)?.label ?? value
+  const label = options.find((option) => option.value === value)?.label
+  return label === undefined ? value : <Parts value={label} />
+}
+
+// Picked options' labels, ", " between two, each label's values set apart by space.
+function OptionLabels({ labels }: { labels: readonly string[] }) {
+  return (
+    <>
+      {labels.map((label, index) => (
+        <Fragment key={index}>
+          {index > 0 && ", "}
+          <Parts value={label} />
+        </Fragment>
+      ))}
+    </>
+  )
 }
 
 function MultiSelectField({
@@ -249,11 +267,9 @@ function MultiSelectField({
     onChange(next.join(", "))
   }
 
-  const summary = selected
-    .map(
-      (item) => options.find((option) => option.value === item)?.label ?? item,
-    )
-    .join(", ")
+  const summary = selected.map(
+    (item) => options.find((option) => option.value === item)?.label ?? item,
+  )
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -275,7 +291,7 @@ function MultiSelectField({
             )}
           >
             {selected.length > 0
-              ? summary
+              ? <OptionLabels labels={summary} />
               : options.length > 0
                 ? field.placeholder ?? `Select ${field.label.toLowerCase()}`
                 : field.emptyLabel ?? "No permitted options"}
@@ -302,7 +318,7 @@ function MultiSelectField({
                     checked={selected.includes(option.value)}
                     className="pointer-events-none"
                   />
-                  <span className="truncate">{option.label}</span>
+                  <Parts value={option.label} className="truncate" />
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -804,7 +820,7 @@ export function BusinessRecordFormDialog({
                                     value={option.value}
                                     disabled={option.disabled}
                                   >
-                                    {option.label}
+                                    <Parts value={option.label} />
                                   </SelectItem>
                                 ))}
                               </SelectContent>

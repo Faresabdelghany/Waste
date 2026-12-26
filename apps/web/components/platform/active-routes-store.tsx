@@ -194,7 +194,7 @@ function summarizeStarredRoute(
   )
   return {
     id: record.id,
-    name: area ? `${area} · ${record.name}` : record.name,
+    name: area ? `${area}: ${record.name}` : record.name,
     color: ROUTE_PIN_COLORS[colorSeed % ROUTE_PIN_COLORS.length],
     progress,
     href: workspaceHref(ROUTES_MODULE, record.id, { page: routesPageByScope[scope] }),

@@ -13,6 +13,7 @@ import { Check, Crosshair, Stack } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { PlanningAreaLayer } from "@/lib/prototype/map-planning/areas"
@@ -194,9 +195,9 @@ export function LayersPanel({
               <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
                 {coverage.uncovered} of {coverage.needing} containers needing service are in no Route Scheme
                 {coverage.unservable > 0
-                  ? ` · ${coverage.unservable} scheme ${coverage.unservable === 1 ? "stop" : "stops"} cannot be served`
+                  ? `, ${coverage.unservable} scheme ${coverage.unservable === 1 ? "stop" : "stops"} cannot be served`
                   : ""}
-                {` · ${count(coverage.schemes, "scheme")} counted`}
+                {`, ${count(coverage.schemes, "scheme")} counted`}
               </span>
             </label>
           </div>
@@ -240,7 +241,7 @@ export function LayersPanel({
                         <span className="truncate">{scheme.name}</span>
                       </span>
                       <span className="block truncate pl-5 text-xs text-muted-foreground tabular-nums">
-                        {scheme.status} · {scheme.containerIds.size} {scheme.containerIds.size === 1 ? "stop" : "stops"}
+                        <Parts items={[scheme.status, `${scheme.containerIds.size} ${scheme.containerIds.size === 1 ? "stop" : "stops"}`]} />
                       </span>
                     </label>
                   </li>
@@ -275,7 +276,7 @@ export function LayersPanel({
                         <span className="truncate">{area.name}</span>
                       </span>
                       <span className="block truncate pl-4 text-xs text-muted-foreground">
-                        {area.serviceProvider} · {area.status}
+                        <Parts items={[area.serviceProvider, area.status]} />
                       </span>
                     </label>
                     <Tooltip>
@@ -303,7 +304,7 @@ export function LayersPanel({
         <div className="px-3 py-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">Planning areas</p>
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-3 text-xs">
               <Button
                 variant="unstyled"
                 type="button"
@@ -313,7 +314,6 @@ export function LayersPanel({
               >
                 Show all
               </Button>
-              <span className="text-muted-foreground">·</span>
               <Button
                 variant="unstyled"
                 type="button"
