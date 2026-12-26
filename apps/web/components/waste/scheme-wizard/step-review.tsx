@@ -8,6 +8,7 @@
 import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { projectCalendarLabel } from "@/lib/prototype/route-schemes/project-calendar"
 import { HOLIDAY_POLICY_LABELS, PREVIEW_HORIZON_MONTHS, formatClockTime, formatOccurrenceDate } from "@waste/domain/planning/occurrences"
 import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-create"
@@ -86,10 +87,15 @@ export function StepReview({
           <ReviewRow label="Waste fraction" value={data.wasteFraction || DASH} />
           <ReviewRow label="Service type" value={data.serviceType || DASH} />
           <ReviewRow
-            label="Depot · station"
-            value={`${model.nameOf(records.depots, data.depotId) ?? DASH} · ${
-              model.nameOf(records.stations, data.unloadingStationId) ?? DASH
-            }`}
+            label="Depot and station"
+            value={
+              <Parts
+                items={[
+                  model.nameOf(records.depots, data.depotId) ?? DASH,
+                  model.nameOf(records.stations, data.unloadingStationId) ?? DASH,
+                ]}
+              />
+            }
           />
         </ReviewSection>
         <ReviewSection title="Recurrence" change={() => go(2)}>
@@ -103,7 +109,7 @@ export function StepReview({
               occurrences.ongoing ? ` in the next ${PREVIEW_HORIZON_MONTHS} months` : ""
             }`}
           />
-          <ReviewRow label="Holiday list" value={projectCalendarLabel(model.calendar)} />
+          <ReviewRow label="Holiday list" value={<Parts value={projectCalendarLabel(model.calendar)} />} />
           <ReviewRow label="Holidays" value={HOLIDAY_POLICY_LABELS[data.holidayPolicy]} />
         </ReviewSection>
       </div>
@@ -112,9 +118,17 @@ export function StepReview({
           <ReviewRow
             key={group.id}
             label={group.name}
-            value={`${serviceDaysRangeLabel(group.days)} · ${vehicle?.callsign ?? group.vehicleId ?? DASH} · ${
-              driver?.name ?? "Unassigned"
-            } · ${stops.toLocaleString("en-GB")} container${stops === 1 ? "" : "s"} · ${estimate.loadT} t / ${estimate.capacityT} t`}
+            value={
+              <Parts
+                items={[
+                  serviceDaysRangeLabel(group.days),
+                  vehicle?.callsign ?? group.vehicleId ?? DASH,
+                  driver?.name ?? "Unassigned",
+                  `${stops.toLocaleString("en-GB")} container${stops === 1 ? "" : "s"}`,
+                  `${estimate.loadT} t / ${estimate.capacityT} t`,
+                ]}
+              />
+            }
           />
         ))}
       </ReviewSection>

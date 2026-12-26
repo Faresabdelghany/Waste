@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   Select,
   SelectContent,
@@ -69,7 +70,6 @@ export function RecordSelect({
   options,
   value,
   onChange,
-  hint,
 }: {
   label: string
   placeholder: string
@@ -78,7 +78,6 @@ export function RecordSelect({
   options?: readonly BusinessFormOption[]
   value?: string
   onChange: (value: string) => void
-  hint?: string
 }) {
   return (
     <div className="space-y-2">
@@ -90,7 +89,7 @@ export function RecordSelect({
         <SelectContent>
           {(options ?? records.map((record): BusinessFormOption => ({ value: record.id, label: record.name }))).map((option) => (
             <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
+              <Parts value={option.label} />
             </SelectItem>
           ))}
           {/* A value no offered row holds — a row of a module not read from the API yet — shows as its id. */}
@@ -101,7 +100,6 @@ export function RecordSelect({
           )}
         </SelectContent>
       </Select>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -267,12 +265,11 @@ export function SchemeRuleEditor({
                   <p className="truncate text-sm font-medium text-foreground">
                     {profile.name}
                     <span className="ml-2 font-normal text-muted-foreground">
-                      {profile.fractions.join(" · ")}
+                      <Parts items={profile.fractions} />
                     </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {profile.place ?? container?.facts?.Address ?? container?.facts?.["Serves at"] ?? container?.context ?? ""}
-                    {profile.containerType ? ` · ${profile.containerType}` : ""}
+                    <Parts items={[profile.place ?? container?.facts?.Address ?? container?.facts?.["Serves at"] ?? container?.context, profile.containerType]} />
                   </p>
                 </div>
               </div>
@@ -458,14 +455,11 @@ export function SchemeContainerPicker({
                   <p className="truncate text-sm font-medium text-foreground">
                     {container.name}
                     <span className="ml-2 font-normal text-muted-foreground">
-                      {container.facts?.["Waste fractions"] ?? ""}
+                      <Parts value={container.facts?.["Waste fractions"]} />
                     </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {container.facts?.Address ?? container.context}
-                    {container.facts?.["Container type"]
-                      ? ` · ${container.facts["Container type"]}`
-                      : ""}
+                    <Parts items={[container.facts?.Address ?? container.context, container.facts?.["Container type"]]} />
                   </p>
                 </div>
               </Button>
@@ -509,7 +503,7 @@ export function newCollectionGroup(
 }
 
 /**
- * Per-group "Wed 12 · Sun 11" container counts from a resolution — matches
+ * Per-group "Wed 12, Sun 11" container counts from a resolution — matches
  * and picks, never Stops (those exist only on generated routes).
  */
 export function groupContainerCounts(
@@ -520,7 +514,7 @@ export function groupContainerCounts(
   if (plans.length === 0) return "No service days"
   return plans
     .map((plan) => `${SERVICE_DAY_SHORT_LABELS[plan.day]} ${plan.containerIds.length}`)
-    .join(" · ")
+    .join(", ")
 }
 
 export function CollectionGroupsEditor({
@@ -636,6 +630,8 @@ export function CollectionGroupsEditor({
         {groups.map((group) => {
           const groupIssues = attributedIssues.get(group.id) ?? []
           const isSelected = group.id === selectedId
+          // A vehicle's name carries its callsign and plate, joined as data: each is its own value on the line.
+          const vehicleParts = partsOf(nameOf(vehicles, group.vehicleId))
           return (
             <div
               key={group.id}
@@ -657,7 +653,7 @@ export function CollectionGroupsEditor({
                   </span>
                   <span
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-full border px-2 py-0.5 text-xs font-medium",
                       group.stopSource === "rule"
                         ? "border-primary/40 text-primary-text"
                         : "border-warning/50 text-warning-foreground",
@@ -667,15 +663,15 @@ export function CollectionGroupsEditor({
                   </span>
                 </p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {[
-                    group.fractions.length > 0 ? group.fractions.join(", ") : null,
-                    nameOf(vehicles, group.vehicleId) ?? "No vehicle",
-                    nameOf(drivers, group.driverId) ?? "No driver",
-                    nameOf(serviceProviders, group.serviceProviderId) ?? "In-house",
-                    groupContainerCounts(group, resolution),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  <Parts
+                    items={[
+                      group.fractions.length > 0 ? group.fractions.join(", ") : null,
+                      ...(vehicleParts.length > 0 ? vehicleParts : ["No vehicle"]),
+                      nameOf(drivers, group.driverId) ?? "No driver",
+                      nameOf(serviceProviders, group.serviceProviderId) ?? "In-house",
+                      groupContainerCounts(group, resolution),
+                    ]}
+                  />
                 </p>
                 {groupIssues.length > 0 && (
                   <ul className="mt-1 space-y-0.5 text-xs text-destructive-foreground">
@@ -692,7 +688,7 @@ export function CollectionGroupsEditor({
                   size="sm"
                   onClick={() => setSelectedId(isSelected ? null : group.id)}
                 >
-                  {isSelected ? "Done" : "Edit"}
+                  {isSelected ? "Finish editing" : "Edit"}
                 </Button>
                 <Button
                   type="button"

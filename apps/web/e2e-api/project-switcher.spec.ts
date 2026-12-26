@@ -72,7 +72,7 @@ test("choosing a project in the sidebar narrows the Dashboard's reports, a Setti
   // A Settings list without a project control of its own says the project beside its count and lists that project's rows.
   await page.goto("/settings?pane=areas")
   await chainLanded(page)
-  await expect(page.getByText(`${harborAreas.length} ${harborAreas.length === 1 ? "record" : "records"} · Harbor Commercial`)).toBeVisible()
+  await expect(page.getByText(`${harborAreas.length} ${harborAreas.length === 1 ? "record" : "records"} Harbor Commercial`)).toBeVisible()
 
   // Map Planning draws that project's alone and names it.
   await openMapPlanning(page)

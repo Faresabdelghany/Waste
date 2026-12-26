@@ -34,12 +34,12 @@ export async function openSchemes(page: Page) {
 
 export const wizard = (page: Page) => page.getByRole("dialog", { name: "New route scheme" })
 export const stepHeading = (page: Page) => wizard(page).locator("section h2")
-export const nextButton = (page: Page) => wizard(page).getByRole("button", { name: "Next", exact: true })
+export const nextButton = (page: Page) => wizard(page).getByRole("button", { name: /^Next: / })
 
 export async function startGuided(page: Page) {
   await page.getByRole("button", { name: "Create route scheme" }).click()
   await page.getByText("Guided Setup", { exact: true }).click()
-  await page.getByRole("button", { name: "Continue" }).click()
+  await page.getByRole("button", { name: "Start guided setup" }).click()
   await expect(stepHeading(page)).toHaveText("Which scope does this scheme plan for?")
 }
 

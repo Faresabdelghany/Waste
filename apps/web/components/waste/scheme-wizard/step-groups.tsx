@@ -9,6 +9,7 @@ import { Check, PencilSimple, Plus, Trash } from "@phosphor-icons/react/dist/ssr
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import {
   Table,
   TableBody,
@@ -77,7 +78,7 @@ export function StepGroups({
           its own way back to step 1. */}
       <div className="flex items-center gap-3 text-sm text-muted-foreground">
         <span>
-          {[data.wasteFraction, data.serviceType].filter(Boolean).join(" · ") || "—"}
+          {data.wasteFraction || data.serviceType ? <Parts items={[data.wasteFraction, data.serviceType]} /> : "—"}
         </span>
         <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => go(1)}>
           Change
@@ -92,7 +93,7 @@ export function StepGroups({
               className={cn("h-7 gap-1.5 px-3", count === 0 && "bg-warning/10 text-warning-foreground")}
             >
               {count > 0 ? <Check className="size-3" /> : null}
-              {SERVICE_DAY_SHORT_LABELS[day]} · {count}
+              <Parts items={[SERVICE_DAY_SHORT_LABELS[day], count]} />
             </Badge>
           ))}
         </div>
@@ -177,11 +178,11 @@ export function StepGroups({
                         {vehicle?.callsign ?? group.vehicleId ?? "—"}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {vehicle
-                          ? [vehicle.type, vehicle.capacityT !== null ? `${vehicle.capacityT} t` : null]
-                              .filter(Boolean)
-                              .join(" · ")
-                          : ""}
+                        {vehicle ? (
+                          <Parts items={[vehicle.type, vehicle.capacityT !== null ? `${vehicle.capacityT} t` : null]} />
+                        ) : (
+                          ""
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -190,12 +191,12 @@ export function StepGroups({
                     <TableCell>
                       <div className="tabular-nums">{summary.stops.toLocaleString("en-GB")}</div>
                       <div className="text-xs text-muted-foreground">
-                        {[
-                          group.fractions.join(", "),
-                          (group.containerTypes ?? []).map(containerTypeShortLabel).join(", "),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        <Parts
+                          items={[
+                            group.fractions.join(", "),
+                            (group.containerTypes ?? []).map(containerTypeShortLabel).join(", "),
+                          ]}
+                        />
                       </div>
                     </TableCell>
                     <TableCell>

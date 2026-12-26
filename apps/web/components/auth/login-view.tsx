@@ -173,7 +173,7 @@ export function LoginView() {
           {!apiConfigured && (
             <div className="mt-6 space-y-2">
               {passwordSignInAvailable && (
-                <p className="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">Demo accounts</p>
+                <p className="px-1 text-sm font-medium text-muted-foreground">Demo accounts</p>
               )}
               {DEMO_ACCOUNTS.map((account) => (
                 <Button variant="unstyled"
@@ -194,7 +194,7 @@ export function LoginView() {
                     <p className="truncate text-xs text-muted-foreground/70">{account.email}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-[11px] text-muted-foreground/80">{account.viewLabel}</span>
+                    <span className="text-xs text-muted-foreground/80">{account.viewLabel}</span>
                     <ArrowRight className="h-4 w-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </Button>
@@ -315,7 +315,7 @@ function SignedIn({ email, busy, retry, error, onContinue, onSignOut }: { email:
       )}
       <div className="flex gap-2">
         <Button type="button" className="flex-1" onClick={onContinue} disabled={busy}>
-          {busy ? "Opening Waste…" : retry ? "Try again" : "Continue"}
+          {busy ? "Opening Waste…" : retry ? "Try again" : "Sign in"}
         </Button>
         <Button type="button" variant="outline" onClick={onSignOut}>
           Sign out

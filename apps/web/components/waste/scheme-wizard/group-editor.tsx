@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Parts } from "@/components/ui/parts"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -211,7 +212,7 @@ export function GroupEditor({
               <Input
                 id="group-name"
                 className="h-10"
-                placeholder="e.g. Residual · small bins"
+                placeholder="e.g. Residual small bins"
                 value={group.name}
                 onChange={(event) => set("name", event.target.value)}
               />
@@ -277,9 +278,12 @@ export function GroupEditor({
                 <SelectContent>
                   {drivers.map(({ driver: profile, eligible, reason }) => (
                     <SelectItem key={profile.id} value={profile.id} disabled={!eligible}>
-                      {driverOptionLabel(profile)}
+                      <Parts value={driverOptionLabel(profile)} />
                       {reason ? (
-                        <span className="text-muted-foreground"> · {reason}</span>
+                        <>
+                          {" "}
+                          <span className="ms-2 text-muted-foreground">{reason}</span>
+                        </>
                       ) : null}
                     </SelectItem>
                   ))}
@@ -351,7 +355,7 @@ export function GroupEditor({
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   Est. load per route
                   {load.fallbackWeight && (
-                    <Badge variant="secondary" className="h-5 bg-warning/10 px-1.5 text-[11px] text-warning-foreground">
+                    <Badge variant="secondary" className="h-5 bg-warning/10 px-1.5 text-xs text-warning-foreground">
                       Fallback weight
                     </Badge>
                   )}
@@ -433,7 +437,7 @@ function ReviewContainersDialog({
                 <TableRow key={container.id}>
                   <TableCell className="pl-6 font-medium">{container.name}</TableCell>
                   <TableCell>{container.containerType ?? "—"}</TableCell>
-                  <TableCell>{container.fractions.join(" · ")}</TableCell>
+                  <TableCell>{container.fractions.join(", ")}</TableCell>
                   <TableCell className="pr-6">{container.status}</TableCell>
                 </TableRow>
               ))}

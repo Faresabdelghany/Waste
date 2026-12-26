@@ -13,6 +13,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
@@ -55,9 +56,9 @@ export function AddContainerSurface({ label }: PrimarySurfaceProps) {
   )
 }
 
-function movementLine(movement: StockMovement, warehouseName: (serverId: string) => string, timezone: string | undefined): string {
+function movementLine(movement: StockMovement, warehouseName: (serverId: string) => string, timezone: string | undefined) {
   const place = (kind: string, warehouseId: string | null) => (warehouseId === null ? kind : kind === "warehouse" ? warehouseName(warehouseId) : `${kind} at ${warehouseName(warehouseId)}`)
-  return `${shownOn(movement.occurredAt, timezone)} · ${movement.kind} · ${place(movement.fromKind, movement.fromWarehouseId)} → ${place(movement.toKind, movement.toWarehouseId)}${movement.reason ? ` · ${movement.reason}` : ""}`
+  return <Parts items={[shownOn(movement.occurredAt, timezone), movement.kind, `${place(movement.fromKind, movement.fromWarehouseId)} → ${place(movement.toKind, movement.toWarehouseId)}`, movement.reason]} />
 }
 
 /** A dialog open on a snapshot of the row: the schema and values it opened with hold while the store's optimistic write and its rollback replace the row. */

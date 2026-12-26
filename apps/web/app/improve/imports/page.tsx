@@ -6,7 +6,7 @@ import { ImportsPage } from "@/components/imports/imports-page"
 export const instant = false
 
 export const metadata: Metadata = {
-  title: "Imports · Waste",
+  title: "Imports",
 }
 
 export default function Page() {

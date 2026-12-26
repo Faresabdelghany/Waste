@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
@@ -133,9 +134,9 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
         line={(row) => (
           <div className="flex items-center justify-between gap-3">
             <span className="font-medium">
-              {fractionName(row.wasteFractionId)} · {projectName(row.projectId)}
+              <Parts items={[fractionName(row.wasteFractionId), projectName(row.projectId)]} />
             </span>
-            <span className="text-muted-foreground">{stockLine(row)}</span>
+            <Parts className="text-muted-foreground" value={stockLine(row)} />
           </div>
         )}
       />
@@ -150,9 +151,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
           const timezone = timezoneOf(projectWebIdOf({ id: load.projectId }))
           return (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {dayAndTimeOn(load.departedAt, timezone)} to {stationName(load.toStationId)} · {fractionName(load.wasteFractionId)} · {loadLine(load)}
-              </span>
+              <Parts items={[`${dayAndTimeOn(load.departedAt, timezone)} to ${stationName(load.toStationId)}`, fractionName(load.wasteFractionId), ...partsOf(loadLine(load))]} />
               <span className="flex gap-1">
                 {loadCommandsOffered(load.status).map((verb) => (
                   <Button

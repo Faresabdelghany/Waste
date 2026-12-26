@@ -359,7 +359,7 @@ function RouteView({ read, me }: { read: DriverRouteDetail; me: DriverMe }) {
       body: <EndedContent route={read.label} cancelled={read.status === "cancelled"} when={whenLine(read.operatingDate, ended === null ? null : timeOn(ended, read.timezone))} progress={closed} unsent={actions.sending} />,
       bar: (
         <ActionBar>
-          <Button label="Done" variant="main" size="bar" grow onPress={toYourRoutes} />
+          <Button label="Back to your routes" variant="main" size="bar" grow onPress={toYourRoutes} />
         </ActionBar>
       ),
     }

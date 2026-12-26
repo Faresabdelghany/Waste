@@ -9,6 +9,7 @@ import { serviceFrequencyOfRecord } from "@/lib/prototype/service-frequencies"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -168,7 +169,7 @@ function FactGrid({ record, labels }: { record: BusinessRecord; labels: readonly
       {labels.map((label) => (
         <div key={label} className="min-w-0 border-b border-border/60 pb-3">
           <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-1 break-words text-sm font-medium">{factWithLegacyFallback(record, label)}</dd>
+          <dd className="mt-1 break-words text-sm font-medium"><Parts value={factWithLegacyFallback(record, label)} /></dd>
         </div>
       ))}
     </dl>
@@ -214,12 +215,12 @@ export function ContainerDetailsSheet({
                 {fact(record, "Warranty end") !== "—" ? <Badge variant="outline" className="rounded-full font-normal">Warranty to {fact(record, "Warranty end")}</Badge> : null}
                 {temporaryLocation !== "None" && temporaryLocation !== "—" ? (
                   <Badge className="rounded-full bg-highlight/10 text-highlight-foreground hover:bg-highlight/10">
-                    Temporary location · {temporaryLocation}
+                    Temporary location: {temporaryLocation}
                   </Badge>
                 ) : null}
               </div>
               <SheetTitle className="pt-1 text-xl">{profile.id}</SheetTitle>
-              <SheetDescription>{profile.type} · {profile.fractions} · {profile.address}</SheetDescription>
+              <SheetDescription><Parts items={[profile.type, ...partsOf(profile.fractions), profile.address]} /></SheetDescription>
             </SheetHeader>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
@@ -252,7 +253,7 @@ export function ContainerDetailsSheet({
                     {profile.sensor !== "None" && profile.sensor !== "Not fitted" ? (
                       <div className="rounded-lg border border-border/60 bg-muted/20 p-4">
                         <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Fill level · last 24 hours</span><span>{profile.lastMeasurement}</span>
+                          <span>Fill level, last 24 hours</span><span>{profile.lastMeasurement}</span>
                         </div>
                         <div className="flex h-24 items-end gap-2">
                           {[48, 54, 61, 68, 72, 79, Number(profile.fillLevel.match(/\d+/)?.[0] ?? 87)].map((height, index) => (
@@ -271,7 +272,7 @@ export function ContainerDetailsSheet({
                 </TabsContent>
 
                 <TabsContent value="routes" className="mt-0 space-y-4">
-                  <DetailSection title="Routes · last 7 days">
+                  <DetailSection title="Routes, last 7 days">
                     <FactGrid record={record} labels={["Route scheme", "Vehicle", "Last collection", "Next collection"]} />
                   </DetailSection>
                 </TabsContent>
@@ -282,7 +283,7 @@ export function ContainerDetailsSheet({
                       record={record}
                       labels={["Last recorded weight", "Weight date"]}
                     />
-                    {[fact(record, "Last collection"), "Previous service · completed", "Earlier service · completed"].map((entry, index) => (
+                    {[fact(record, "Last collection"), "Previous service: completed", "Earlier service: completed"].map((entry, index) => (
                       <div key={`${entry}-${index}`} className="flex items-center justify-between border-b border-border/60 py-3 last:border-0">
                         <span className="text-sm">{entry}</span><Badge variant="outline">{index === 0 ? "Latest" : "Collected"}</Badge>
                       </div>
@@ -299,7 +300,7 @@ export function ContainerDetailsSheet({
                       {["Status synchronized from agreement", "Collection configuration updated", "Location confirmed", "Container created"].map((event, index) => (
                         <div key={event} className="grid grid-cols-[18px_1fr] gap-3 pb-5 last:pb-0">
                           <span className={cn("mt-1 h-2.5 w-2.5 rounded-full", index === 0 ? "bg-primary" : "bg-muted-foreground/35")} />
-                          <div><p className="text-sm font-medium">{event}</p><p className="mt-1 text-xs text-muted-foreground">{index === 0 ? record.updated : `${index * 3 + 2} months ago`} · {actorName} · before/after retained</p></div>
+                          <div><p className="text-sm font-medium">{event}</p><p className="mt-1 text-xs text-muted-foreground"><Parts items={[index === 0 ? record.updated : `${index * 3 + 2} months ago`, actorName, "before/after retained"]} /></p></div>
                         </div>
                       ))}
                       <Button variant="outline" size="sm" onClick={() => toast.success("Container history PDF queued")}>Download history PDF</Button>

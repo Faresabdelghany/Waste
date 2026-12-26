@@ -26,6 +26,7 @@ import { customerKindOf } from "@/lib/api/records/registry"
 import { CONTACTS_MODULE } from "@/lib/data/properties"
 import { useGrants } from "@/components/platform/use-grants"
 import { PanelRows } from "@/components/platform/record-panel"
+import { Parts } from "@/components/ui/parts"
 
 const ROLES = Object.entries(CONTACT_ROLE_LABELS) as Array<[ContactDraft["role"], string]>
 
@@ -79,7 +80,7 @@ export function ContactPersonsSurface({ record }: RowSurfaceProps) {
           <div className="flex items-center justify-between gap-3">
             <span className="min-w-0">
               <span className="font-medium">{contact.name}</span>
-              <span className="block truncate text-muted-foreground">{contactLine(contact)}</span>
+              <span className="block truncate text-muted-foreground"><Parts value={contactLine(contact)} /></span>
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {contact.status === "inactive" && (

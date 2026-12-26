@@ -16,7 +16,7 @@ export function RoutingAttribution({ sources, className }: { sources: Iterable<A
   return (
     <div
       data-testid="routing-attribution"
-      className={cn("pointer-events-none absolute bottom-1 left-1 z-10 max-w-[75%] rounded bg-background/85 px-1.5 py-0.5 text-[10px] leading-snug text-muted-foreground", className)}
+      className={cn("pointer-events-none absolute bottom-1 left-1 z-10 max-w-[75%] rounded bg-background/85 px-1.5 py-0.5 text-xs leading-snug text-muted-foreground", className)}
     >
       {lines.map((line) => (
         <p key={line}>{line}</p>

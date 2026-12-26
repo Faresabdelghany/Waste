@@ -43,7 +43,7 @@ test("an organisation's contact persons: one added with a role and an e-mail, th
   expect(hanne.email).toBe("hanne.holm@example.dk")
   await expect(toasts(page)).toContainText("Contact person added")
   const rows = section.getByTestId("contact-person-rows")
-  await expect(rows.getByText("Billing · hanne.holm@example.dk")).toBeVisible()
+  await expect(rows.getByText("Billing hanne.holm@example.dk")).toBeVisible()
 
   // Edit: she has left, so she is made inactive, never deleted.
   await rows.getByRole("button", { name: "Edit" }).click()
@@ -52,7 +52,7 @@ test("an organisation's contact persons: one added with a role and an e-mail, th
   const [patched] = await Promise.all([answerOf(page, "PATCH", `/customer-contacts/${hanne.id}`), edit.getByRole("button", { name: "Save contact" }).click()])
   expect(patched.status(), await patched.text()).toBe(200)
   expect(patched.request().postDataJSON()).toMatchObject({ status: "inactive" })
-  await expect(rows.getByText("Billing · hanne.holm@example.dk · Inactive")).toBeVisible()
+  await expect(rows.getByText("Billing hanne.holm@example.dk Inactive")).toBeVisible()
   const read = (await (await api.get(`/customers/${organisation.id}/contacts`)).json()) as { items: CustomerContact[] }
   expect(read.items.map((contact) => [contact.name, contact.status])).toEqual([["Hanne Holm", "inactive"]])
 

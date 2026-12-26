@@ -92,7 +92,7 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   expect((await registered.json()) as Payment).toMatchObject({ source: "manual", allocatedMinor: 2000, unallocatedMinor: 0 })
   expect(await invoiceRead(api, invoice.id)).toMatchObject({ paymentStatus: "partially-paid", paidMinor: 2000 })
   // The new payment opens in its details, allocated to the invoice; closed, the toolbar is the module's again.
-  await expect(page.getByTestId("payment-allocations").getByText(new RegExp(`^${invoice.label} · DKK 20\\.00`))).toBeVisible()
+  await expect(page.getByTestId("payment-allocations").getByText(new RegExp(`^${invoice.label} DKK 20\\.00`))).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByTestId("payment-commands")).toBeHidden()
 
@@ -126,10 +126,10 @@ test("Payments: a payment registered against an invoice, a bank statement previe
   await page.goto(`/commercial?module=payments&record=payment-${bankPaymentId}`)
   expect((await bankRead).status()).toBe(200)
   const bankDetails = page.getByRole("dialog").filter({ has: page.getByTestId("payment-commands") })
-  await expect(bankDetails.getByTestId("payment-allocations").getByText(new RegExp(`^${invoice.label} · `))).toBeVisible()
+  await expect(bankDetails.getByTestId("payment-allocations").getByText(new RegExp(`^${invoice.label} `))).toBeVisible()
   const [undone] = await Promise.all([answerOf(page, "POST", /^\/payment-allocations\/[^/]+\/reverse$/), bankDetails.getByRole("button", { name: "Undo match" }).click()])
   expect(undone.status(), await undone.text()).toBe(201)
-  await expect(bankDetails.getByText(/· undoes a match$/)).toBeVisible()
+  await expect(bankDetails.getByText(/ undoes a match$/)).toBeVisible()
   expect(await invoiceRead(api, invoice.id)).toMatchObject({ paymentStatus: "partially-paid", outstandingMinor: rest })
 
   const looseRead = answerOf(page, "GET", new RegExp(`^/payments/${looseId}$`))

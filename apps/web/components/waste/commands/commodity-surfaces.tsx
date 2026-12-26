@@ -10,6 +10,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useGrants } from "@/components/platform/use-grants"
@@ -137,9 +138,9 @@ export function StationBalesSection({ record, version }: { record: BusinessRecor
       line={(row) => (
         <div className="flex items-center justify-between gap-3">
           <span className="font-medium">
-            {gradeName(row.gradeId)} · {projectName(row.projectId)}
+            <Parts items={[gradeName(row.gradeId), projectName(row.projectId)]} />
           </span>
-          <span className="text-muted-foreground">{commodityStockLine(row)}</span>
+          <Parts className="text-muted-foreground" value={commodityStockLine(row)} />
         </div>
       )}
     />

@@ -81,7 +81,7 @@ export function SchemePlanAheadWindowDialog({ record, stored, open, onOpenChange
             Cancel
           </Button>
           <Button disabled={pending || !valid} onClick={submit}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? "Saving…" : "Save window"}
           </Button>
         </DialogFooter>
       </DialogContent>

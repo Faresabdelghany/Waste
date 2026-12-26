@@ -51,7 +51,7 @@ const ACCOUNT: SettingsGroup[] = [
         description: "Your effective permissions still depend on explicit project grants.",
         scope: "Personal",
         type: "status",
-        value: "Operations Manager · 3 projects",
+        value: "Operations Manager for 3 projects",
         tone: "healthy",
       },
     ],

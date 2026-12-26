@@ -16,6 +16,7 @@ import { toast } from "sonner"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { Button } from "@/components/ui/button"
+import { partsOf } from "@/components/ui/parts"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
 import { savedRow, useBusinessRecordStore, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
@@ -97,7 +98,7 @@ export function LogActivitySurface({ label }: PrimarySurfaceProps) {
 
   const schema = activityOpenForm(side, {
     // A proposal is about a scheme's group: the routes generation wrote, never the office's ad-hoc ones.
-    routes: optionsOf(routes?.records, (record) => typeof record.submittedValues?.schemeId === "string" && record.submittedValues.schemeId !== "", (record) => [record.name, record.context].filter(Boolean).join(" · ")),
+    routes: optionsOf(routes?.records, (record) => typeof record.submittedValues?.schemeId === "string" && record.submittedValues.schemeId !== "", (record) => [record.name, ...partsOf(record.context)].filter(Boolean).join(", ")),
     ...crew,
     serviceAreas: optionsOf(areas?.records, (record) => serviceAreaKindOf(record) === "service-area"),
     providers: optionsOf(providers?.records, () => true),

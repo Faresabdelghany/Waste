@@ -43,6 +43,7 @@ import { schemeWasteFractionLabel } from "@/lib/prototype/route-schemes/scheme-l
 import { schemeGeneratedRoutes, stringValueOf, type SchemeDayPlan } from "@/lib/prototype/route-schemes/scheme-tabs"
 import { awaitedRowsSentence } from "@/lib/table-copy"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,6 +55,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { PageActions, PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
+import { useTabParam } from "@/components/platform/use-tab-param"
 import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
 import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
 import { SchemeGenerateDialog, useSchemeGenerationWatch } from "@/components/waste/scheme-generation"
@@ -64,6 +66,9 @@ import { SchemeStatusBadge } from "@/components/waste/scheme-status-badge"
 import { SchemeStopsTab } from "@/components/waste/scheme-stops-tab"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import { useSchemeOccurrences } from "@/components/waste/use-scheme-occurrences"
+
+/** The scheme page's tabs, as the address names them. */
+const SCHEME_TABS = ["details", "routes", "stops", "holidays"] as const
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
@@ -93,8 +98,8 @@ export function SchemeDetailsPage({
   // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before.
   const routesState = useServerModuleState("route-studio", "routes")
   const routesWaiting = awaitedRowsSentence(routesState)
-  // Held here because the Details tab leads on to the Routes tab.
-  const [tab, setTab] = useState("details")
+  // Held here because the Details tab leads on to the Routes tab, and kept in the address under `tab`.
+  const [tab, setTab] = useTabParam(SCHEME_TABS, "details")
   const [generateOpen, setGenerateOpen] = useState(false)
   // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the archive.
   const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "archive" | null>(null)
@@ -267,7 +272,7 @@ export function SchemeDetailsPage({
             <SchemeStatusBadge status={record.status} warnings={attentionWarnings(assessment)} />
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {[record.context, readableKey(record.id)].filter(Boolean).join(" · ")}
+            <Parts items={[...partsOf(record.context), readableKey(record.id)]} />
           </p>
         </PageTopBar>
       </header>
@@ -290,7 +295,7 @@ export function SchemeDetailsPage({
                 <PillTab key={value} value={value}>
                   {label}
                   {count !== null && (
-                    <span className="ml-1.5 text-[10px] text-muted-foreground">
+                    <span className="ml-1.5 text-xs text-muted-foreground">
                       {count}
                     </span>
                   )}

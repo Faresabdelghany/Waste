@@ -18,6 +18,7 @@ import {
 import { densityClass, RecordToolbar } from "@/components/platform/record-toolbar"
 import { TableCard } from "@/components/page-layout"
 import { Badge } from "@/components/ui/badge"
+import { Parts } from "@/components/ui/parts"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TABLE_PAGINATION_PAGE_SIZE, TablePagination, useTablePagination } from "@/components/ui/table-pagination"
@@ -227,7 +228,7 @@ export function SchemeRoutesTab({
                         {record.status === SKIPPED && !isRoute ? (
                           <Badge variant="outline">{SKIPPED}</Badge>
                         ) : (
-                          <StatusBadge tone={isRoute ? recordStatusTone(record.status) : "neutral"} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                          <StatusBadge tone={isRoute ? recordStatusTone(record.status) : "neutral"} className="rounded-full px-2 py-0.5 text-xs font-medium">
                             {record.status}
                           </StatusBadge>
                         )}
@@ -236,7 +237,7 @@ export function SchemeRoutesTab({
                         .filter((column) => column !== "Week")
                         .map((column) => (
                           <TableCell key={column} className={cn(cell, column === "Stops" && "tabular-nums")}>
-                            {cellOf(column, row)}
+                            <Parts value={cellOf(column, row)} />
                           </TableCell>
                         ))}
                     </TableRow>

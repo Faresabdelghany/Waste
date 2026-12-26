@@ -17,7 +17,6 @@ export default function ContactPage() {
   return (
     <section className="wrap contact">
       <div>
-        <p className="kicker">Contact</p>
         <h1>Book a walkthrough</h1>
         <p>
           We will follow one service from its Agreement to its Invoice, on the sample company Kystbyen Renovation.

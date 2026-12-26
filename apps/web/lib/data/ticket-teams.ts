@@ -55,7 +55,7 @@ const teamForm = (mode: "create" | "action", title: string, submitLabel: string)
 })
 
 export const TICKET_TEAM_FORM = teamForm("create", "New team", "Add team")
-export const TICKET_TEAM_EDIT_FORM = teamForm("action", "Edit team", "Save")
+export const TICKET_TEAM_EDIT_FORM = teamForm("action", "Edit team", "Save team")
 
 /** A team as the pane adds it: minted under a browser id until the API answers with its own. */
 export function createTicketTeamRecord(values: BusinessFormValues, { now }: { now: number }): BusinessRecord {

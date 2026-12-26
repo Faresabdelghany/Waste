@@ -126,7 +126,7 @@ export const features: Feature[] = [
     lede: "A container's state is never typed in. It is read from its Stock Movements: received into a Warehouse, issued to an address, returned, transferred, decommissioned. The fleet is kept the same way.",
     sections: [
       {
-        heading: "A ledger, not a status field",
+        heading: "Every movement is kept",
         body: "Receipt, issue, return, transfer, adjustment and decommission are appended, one movement each. In warehouse, in service, in maintenance or retired follows from them.",
       },
       {

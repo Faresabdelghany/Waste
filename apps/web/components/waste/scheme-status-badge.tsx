@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 export function SchemeStatusBadge({ status, warnings, className }: { status: string; warnings?: readonly string[]; className?: string }) {
   const shown = shownSchemeStatus(status, warnings)
   return (
-    <StatusBadge tone={recordStatusTone(shown)} title={shown === status ? undefined : warnings?.join("\n")} className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", className)}>
+    <StatusBadge tone={recordStatusTone(shown)} title={shown === status ? undefined : warnings?.join("\n")} className={cn("rounded-full px-2 py-0.5 text-xs font-medium", className)}>
       {shown}
     </StatusBadge>
   )

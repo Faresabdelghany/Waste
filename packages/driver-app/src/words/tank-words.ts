@@ -31,7 +31,7 @@ export const LITRES_MAX = 999_999
 
 export const thousands = new Intl.NumberFormat("en-GB")
 
-export const tankSummary = (tank: { kind: TankKind; volumeLitres: number; outlet: TankOutlet }): string => `${TANK_KIND_LABELS[tank.kind]} · ${thousands.format(tank.volumeLitres)} L · ${TANK_OUTLET_LABELS[tank.outlet]}`
+export const tankSummary = (tank: { kind: TankKind; volumeLitres: number; outlet: TankOutlet }): string => `${TANK_KIND_LABELS[tank.kind]} of ${thousands.format(tank.volumeLitres)} L, ${TANK_OUTLET_LABELS[tank.outlet]}`
 
 const wholeNumber = (value: string): number | undefined => (/^\d+$/.test(value.trim()) ? Number(value.trim()) : undefined)
 

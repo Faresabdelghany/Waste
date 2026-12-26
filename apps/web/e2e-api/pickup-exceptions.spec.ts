@@ -120,8 +120,8 @@ test("the office charges a coded contamination by a rule in Settings, tags the s
     const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("place-commands") })
     expect((await history).status()).toBe(200)
     const exception = sheet.getByTestId("pickup-exceptions").getByRole("listitem").filter({ hasText: code.name })
-    await expect(exception).toContainText(`${route.serviceDate} · Failed: contamination, coded ${code.name}`, { timeout: 30_000 })
-    await expect(exception).toContainText(`${bulky.name} · 1st in the window`)
+    await expect(exception).toContainText(`${route.serviceDate} Failed: contamination, coded ${code.name}`, { timeout: 30_000 })
+    await expect(exception).toContainText(`${bulky.name} 1st in the window`)
     await expect(exception.getByRole("link", { name: "Open stop" })).toHaveAttribute("href", new RegExp(`record=pickup-${stop.id}`))
 
     // The rule ends on the stop's service date through its edit; the stop was judged under it that day, so its charge stands.

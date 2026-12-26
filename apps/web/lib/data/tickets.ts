@@ -169,9 +169,9 @@ export const TICKET_EDIT_FORM: BusinessFormSchema = {
   key: "operate.tickets",
   mode: "action",
   recordKind: "Ticket",
-  title: "Edit case",
+  title: "Edit ticket",
   description: "The subject, the description and what the case is about. The kind, type, priority and due change in the details; the status moves by the ticket's commands, never here.",
-  submitLabel: "Save",
+  submitLabel: "Save ticket",
   execution: { kind: "append-event", completionMessage: "Ticket saved." },
   sections: [
     { id: "case", title: "Case", fields: [subject, description] },

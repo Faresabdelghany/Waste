@@ -75,7 +75,7 @@ test.describe("portals & branding (#487)", () => {
       expect(saved.status(), await saved.text()).toBe(200)
       expect(saved.request().postDataJSON()).toEqual({ brandColor: "#1f6f3f", logoUrl: "https://kk.dk/logo.svg", accessibilityStatementUrl: "https://was.digst.dk/harbor" })
       await expect(toasts(page)).toContainText("Branding saved")
-      await expect(row).toContainText("#1f6f3f · Logo · Accessibility statement")
+      await expect(row).toContainText("#1f6f3f Logo Accessibility statement")
       expect(((await (await api.get(`/projects/${harbor.id}`)).json()) as { branding: unknown }).branding).toEqual({ brandColor: "#1f6f3f", logoUrl: "https://kk.dk/logo.svg", accessibilityStatementUrl: "https://was.digst.dk/harbor" })
     } finally {
       expect((await api.put(`/projects/${harbor.id}/branding`, { data: none })).status()).toBe(200)

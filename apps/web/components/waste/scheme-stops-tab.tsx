@@ -18,6 +18,7 @@ import {
 import { densityClass, RecordToolbar } from "@/components/platform/record-toolbar"
 import { TableCard } from "@/components/page-layout"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
 import type { BusinessRecord } from "@/lib/data/business-modules"
@@ -148,13 +149,13 @@ export function SchemeStopsTab({ stops, generationBlocked }: { stops: readonly S
                       <TableCell className="whitespace-nowrap text-sm text-foreground">{pickup.facts.Route ?? "—"}</TableCell>
                       <TableCell className={`${cell} tabular-nums`}>{pickup.facts.Stop ?? "—"}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-foreground">{schemeStopContainerLabel(pickup) ?? "—"}</TableCell>
-                      {columns.includes("Container type") && <TableCell className={cell}>{schemeStopContainerType(pickup) ?? "—"}</TableCell>}
+                      {columns.includes("Container type") && <TableCell className={cell}><Parts value={schemeStopContainerType(pickup) ?? "—"} /></TableCell>}
                       <TableCell>
-                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {pickup.status}
                         </StatusBadge>
                       </TableCell>
-                      {columns.includes("Waste fraction") && <TableCell className={cell}>{pickup.facts["Waste fraction"] ?? "—"}</TableCell>}
+                      {columns.includes("Waste fraction") && <TableCell className={cell}><Parts value={pickup.facts["Waste fraction"] ?? "—"} /></TableCell>}
                       {columns.includes("Driver") && <TableCell className={cell}>{pickup.facts.Driver ?? "—"}</TableCell>}
                     </TableRow>
                   )

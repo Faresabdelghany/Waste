@@ -9,7 +9,7 @@
 // ticket (`offersTicketCommand`); the assignee by `assign`; the team (O30 of
 // #290) by the patch, among the active teams and None — the one place a case
 // is handed to a team, New ticket asking for none; the links and the
-// words by Edit case's patch (#767), and the project is read-only. Beyond
+// words by Edit ticket's patch (#767), and the project is read-only. Beyond
 // the team, the details show what the forms ask and no more: no source, no
 // point, no customer, agreement, shared collection point or parent case,
 // whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
@@ -38,6 +38,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
@@ -314,19 +315,19 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 <div className="min-w-0">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <DialogTitle className="truncate text-lg font-semibold">{live.name}</DialogTitle>
-                    <StatusBadge outlined tone={recordStatusTone(live.status)} className="rounded-full text-[11px]">
+                    <StatusBadge outlined tone={recordStatusTone(live.status)} className="rounded-full text-xs">
                       {live.status}
                     </StatusBadge>
                   </div>
                   <DialogDescription className="mt-0.5 truncate text-xs sm:text-sm">
-                    {label} · {live.facts.Project} · Updated {live.updated.toLowerCase()}
+                    <Parts items={[label, live.facts.Project, `Updated ${live.updated.toLowerCase()}`]} />
                   </DialogDescription>
                 </div>
               </div>
               {patches && (
-                <Button type="button" variant="outline" size="sm" disabled={!editable} onClick={() => setOpen({ kind: "edit" })}>
+                <Button type="button" variant="outline" size="sm" aria-label="Edit ticket" disabled={!editable} onClick={() => setOpen({ kind: "edit" })}>
                   <PencilSimple className="h-4 w-4" />
-                  <span className="hidden sm:inline">Edit case</span>
+                  <span className="hidden sm:inline">Edit ticket</span>
                 </Button>
               )}
             </header>
@@ -358,7 +359,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 </article>
 
                 <section className="space-y-3" aria-label="History">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">History</h3>
+                  <h3 className="text-sm font-semibold text-foreground">History</h3>
                   {reads.problem !== null ? (
                     <p className="text-sm text-destructive-foreground">{reads.problem}</p>
                   ) : detail === undefined ? (
@@ -392,7 +393,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       </Button>
                     ))}
                   </div>
-                  <span className="ml-auto hidden text-[11px] text-muted-foreground sm:inline">{COMPOSER[visibility].hint}</span>
+                  <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">{COMPOSER[visibility].hint}</span>
                 </div>
                 <Textarea
                   value={message}
@@ -426,7 +427,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
             </div>
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
               <section className="space-y-3" data-testid="ticket-commands">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</h3>
+                <h3 className="text-sm font-semibold text-foreground">Status</h3>
                 <div className="flex flex-wrap gap-2">
                   {machine.map((name) => (
                     <Button key={name} type="button" variant="outline" size="sm" disabled={!offered} onClick={() => command(name)}>
@@ -437,7 +438,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               </section>
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ticket</h3>
+                <h3 className="text-sm font-semibold text-foreground">Ticket</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Number" value={label} />
                   <PickRow label="Priority" value={value("priority")} tokens={TICKET_PRIORITIES} readOnly={!changeable} disabled={!editable} onPick={(token) => save({ priority: token }, "Priority changed")} />
@@ -459,7 +460,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {(typeFields.length > 0 || formerValues.length > 0) && (
                 <section data-testid="ticket-fields">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fields</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Fields</h3>
                     {typeFields.length > 0 && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!editable} onClick={() => setOpen({ kind: "fields" })}>
                         Edit fields
@@ -472,14 +473,14 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                     ))}
                     {/* A value of a field the type no longer has, or of the type it was before: read, never edited here. */}
                     {formerValues.map(([key, held]) => (
-                      <Row key={key} label={key} value={`${shownFieldValue(held)} · not a field of the type`} />
+                      <Row key={key} label={key} value={`${shownFieldValue(held)} (not a field of the type)`} />
                     ))}
                   </div>
                 </section>
               )}
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assignment</h3>
+                <h3 className="text-sm font-semibold text-foreground">Assignment</h3>
                 <div className="mt-3 divide-y divide-border/60 border-y border-border/60">
                   <Row label="Assignee" value={live.owner}>
                     <span className="flex items-center justify-end gap-2">
@@ -506,18 +507,18 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               </section>
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What it is about</h3>
+                <h3 className="text-sm font-semibold text-foreground">What it is about</h3>
                 {links.length === 0 ? (
-                  <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
+                  <p className="mt-3 text-sm text-muted-foreground">Nothing: the ticket is about itself.</p>
                 ) : (
                   <div className="mt-3 divide-y divide-border/60 border-y border-border/60" data-testid="ticket-links">
                     {links.map((link) => (
                       <Row key={link.key} label={link.fact} value={link.name}>
                         {link.href === undefined ? (
-                          <span className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{link.name}</span>
+                          <span className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground"><Parts value={link.name} /></span>
                         ) : (
                           <Link href={link.href} className="inline-flex items-center gap-1 underline-offset-4 hover:underline">
-                            {link.name}
+                            <Parts value={link.name} />
                             <ArrowSquareOut className="h-3.5 w-3.5" />
                           </Link>
                         )}
@@ -530,7 +531,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {(bookable || live.facts["Booked stop"] !== undefined) && (
                 <section data-testid="ticket-booking">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stop</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Stop</h3>
                     {bookable && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || bookingWaits !== undefined || !stopPickers.readyFor(bookStopForm(value("kind") as StopTicketKind, []))} onClick={() => setOpen({ kind: "book" })}>
                         {value("kind") === "fly-tipping" ? "Book a clearance" : "Book a stop"}
@@ -552,7 +553,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               {aboutAStop && (
                 <section data-testid="ticket-evidence">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evidence</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Evidence</h3>
                     {offeredCommand(REPLY_WITH_EVIDENCE) && (
                       <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || evidence == null} onClick={() => setOpen({ kind: "reply" })}>
                         <ChatCircleText className="h-3.5 w-3.5" />
@@ -586,7 +587,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                       )}
                       {objects.problem !== null && <p className="text-xs text-muted-foreground">The photos are not shown: {objects.problem}</p>}
                       <figure className="rounded-lg border border-info/20 bg-info/5 px-3 py-2">
-                        <figcaption className="text-[11px] font-medium text-info-foreground">The reply quoting the record</figcaption>
+                        <figcaption className="text-xs font-medium text-info-foreground">The reply quoting the record</figcaption>
                         <blockquote className="mt-1 text-sm leading-6" data-testid="ticket-evidence-reply">
                           {evidence.reply}
                         </blockquote>
@@ -598,15 +599,15 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
 
               {detail !== undefined && detail.alerts.length > 0 && (
                 <section>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alerts</h3>
+                  <h3 className="text-sm font-semibold text-foreground">Alerts</h3>
                   <ul className="mt-3 divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="ticket-alerts">
                     {detail.alerts.map((alert) => (
                       <li key={alert.id} className="flex items-center justify-between gap-2 py-2">
                         <Link href={workspaceHref(ALERTS_MODULE, alertWebId(alert.id))} className="truncate underline-offset-4 hover:underline">
                           {alert.title}
                         </Link>
-                        <Badge variant="outline" className="shrink-0 rounded-full text-[11px]">
-                          {statusLabel(alert.severity)} · {statusLabel(alert.status)}
+                        <Badge variant="outline" className="shrink-0 rounded-full text-xs">
+                          <Parts items={[statusLabel(alert.severity), statusLabel(alert.status)]} />
                         </Badge>
                       </li>
                     ))}
@@ -685,7 +686,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
             ? "Unassigned"
             : `Assigned to ${assignee}`
           : event.kind === "status-changed"
-            ? `${statusLabel(event.status)}${event.resolution === null ? "" : ` · ${statusLabel(event.resolution)}`}`
+            ? `${statusLabel(event.status)}${event.resolution === null ? "" : `: ${statusLabel(event.resolution).toLowerCase()}`}`
             : COMMENT_THREADS[threadOf(event.visibility)].title
   const isComment = event.kind === "comment"
   const thread = COMMENT_THREADS[threadOf(event.visibility)]
@@ -707,7 +708,7 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
         <div className="text-sm font-medium">
           {title}
           {isComment && (
-            <Badge variant="outline" className={cn("ml-2 rounded-full px-2 py-0 text-[10px] font-medium", thread.badgeClass)}>
+            <Badge variant="outline" className={cn("ml-2 rounded-full px-2 py-0 text-xs font-medium", thread.badgeClass)}>
               {thread.badge}
             </Badge>
           )}
@@ -722,8 +723,8 @@ function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; w
             ))}
           </ul>
         )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          {who} · {at}
+        <p className="mt-1 text-xs text-muted-foreground">
+          <Parts items={[who, at]} />
         </p>
       </div>
     </li>
@@ -734,14 +735,14 @@ function Row({ label, value, children }: { label: string; value: string; childre
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-2 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <div className="min-w-0 text-right font-medium text-foreground">{children ?? value}</div>
+      <div className="min-w-0 text-right font-medium text-foreground">{children ?? <Parts value={value} />}</div>
     </div>
   )
 }
 
 /** The types a ticket may be moved to (#545 of #544): the active ones, and the one it is of whatever its status, each with its kind. */
-function typeOptions(records: readonly BusinessRecord[], current: string): { value: string; label: string }[] {
-  return records.filter((record) => isTicketTypeRecord(record) && (record.status === "Active" || record.id === current)).map((record) => ({ value: record.id, label: `${record.name} · ${record.facts.Kind ?? ""}` }))
+function typeOptions(records: readonly BusinessRecord[], current: string): { value: string; label: ReactNode }[] {
+  return records.filter((record) => isTicketTypeRecord(record) && (record.status === "Active" || record.id === current)).map((record) => ({ value: record.id, label: <Parts items={[record.name, record.facts.Kind]} /> }))
 }
 
 /** The teams a ticket may be handed to: None, the active ones, and the one it waits with whatever its status. */
@@ -750,7 +751,7 @@ function teamOptions(records: readonly BusinessRecord[], current: string): { val
   return [{ value: NO_ONE, label: "No team" }, ...offered.map((record) => ({ value: record.id, label: record.name }))]
 }
 
-function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: string }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
+function OptionRow({ label, value, shown, options, readOnly, disabled, onPick }: { label: string; value: string; shown: string; options: readonly { value: string; label: ReactNode }[]; readOnly: boolean; disabled: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   if (readOnly) return <Row label={label} value={shown} />
   return (
@@ -876,7 +877,7 @@ function DueRow({ value, occurredAt, shown, readOnly, disabled, onSave }: { valu
                 onSave(draft)
               }}
             >
-              Save
+              Save due date
             </Button>
           </div>
         </PopoverContent>

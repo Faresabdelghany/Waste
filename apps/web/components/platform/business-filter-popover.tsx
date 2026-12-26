@@ -373,7 +373,7 @@ export function BusinessFilterPopover({
           <Funnel className="h-4 w-4" />
           Filter
           {activeCount > 0 && (
-            <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-medium text-primary-text">
+            <span className="rounded-full bg-primary/10 px-1.5 text-xs font-medium text-primary-text">
               {activeCount}
             </span>
           )}
@@ -412,7 +412,7 @@ export function BusinessFilterPopover({
                   >
                     <Icon className="size-4" />
                     <span className="flex-1 text-left">{category.label}</span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {selectionCount || options[category.id].length}
                     </span>
                   </Button>
@@ -457,7 +457,7 @@ export function BusinessFilterPopover({
                     }
                   />
                   <span className="flex-1 text-xs">{option}</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {counts[resolvedActiveCategory][option]}
                   </span>
                 </label>

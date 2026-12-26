@@ -30,7 +30,7 @@ test("a person asks for critical alerts and their assignments in Settings › No
   const pane = page.locator("#settings-content")
   await pick(pane, page, "When an alert is raised", "Critical alerts")
   await pane.getByRole("switch", { name: "When a ticket is assigned to me" }).click()
-  const [saved] = await Promise.all([answerOf(page, "PUT", "/me/notification-preferences"), pane.getByRole("button", { name: "Save" }).click()])
+  const [saved] = await Promise.all([answerOf(page, "PUT", "/me/notification-preferences"), pane.getByRole("button", { name: "Save notifications" }).click()])
   expect(saved.status(), await saved.text()).toBe(200)
   expect(saved.request().postDataJSON()).toEqual({ alertRaisedMinSeverity: "critical", ticketAssigned: true })
   await expect(toasts(page)).toContainText("Notifications saved")
