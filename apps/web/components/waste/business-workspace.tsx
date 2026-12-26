@@ -175,6 +175,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { InfoTip } from "@/components/ui/info-tip"
 import {
   Select,
   SelectContent,
@@ -4700,7 +4701,10 @@ function ActionDecisionDialog({
 
               {isDeleteAction && (
                 <div className="space-y-2">
-                  <Label htmlFor="deletion-category">Deletion category</Label>
+                  <div className="flex items-center">
+                    <Label htmlFor="deletion-category">Deletion category</Label>
+                    <InfoTip about="deletion category">Records are soft-deleted and the category, explanation, actor, and time are written to the central deletion log.</InfoTip>
+                  </div>
                   <Select value={deletionCategory} onValueChange={setDeletionCategory}>
                     <SelectTrigger id="deletion-category">
                       <SelectValue placeholder="Select a structured reason" />
@@ -4713,9 +4717,6 @@ function ActionDecisionDialog({
                       <SelectItem value="Other approved reason">Other approved reason</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Records are soft-deleted and the category, explanation, actor, and time are written to the central deletion log.
-                  </p>
                   {module.deletes !== undefined && (
                     <p className="text-xs text-muted-foreground">{module.deletes}</p>
                   )}

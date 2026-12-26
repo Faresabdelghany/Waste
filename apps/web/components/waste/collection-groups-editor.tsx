@@ -69,7 +69,6 @@ export function RecordSelect({
   options,
   value,
   onChange,
-  hint,
 }: {
   label: string
   placeholder: string
@@ -78,7 +77,6 @@ export function RecordSelect({
   options?: readonly BusinessFormOption[]
   value?: string
   onChange: (value: string) => void
-  hint?: string
 }) {
   return (
     <div className="space-y-2">
@@ -101,7 +99,6 @@ export function RecordSelect({
           )}
         </SelectContent>
       </Select>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

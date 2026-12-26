@@ -7,13 +7,12 @@
 
 import { LoadingRows } from "@/components/platform/loading-rows"
 import type { ReactNode } from "react"
-import { Info, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
+import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr"
 
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+import { InfoTip } from "@/components/ui/info-tip"
 import { Label } from "@/components/ui/label"
 import { TableCell, TableRow } from "@/components/ui/table"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { PageActions, TableCard } from "@/components/page-layout"
 import { NARROWED_HINT, listCountLabel } from "@/lib/table-copy"
 import { useSettingsPaneFrame } from "@/components/settings/settings-pane-frame"
@@ -21,25 +20,31 @@ import { useSettingsPaneFrame } from "@/components/settings/settings-pane-frame"
 export function Field({
   label,
   note,
+  held,
   required,
   wide,
   children,
 }: {
   label: string
-  /** What the value is, or why it cannot change — never how to fill it in. */
+  /** What the value is, read beside the label on hover or focus — never how to fill it in. */
   note?: string
+  /** Why the field cannot take a value just now, said under it. */
+  held?: string
   required?: boolean
   wide?: boolean
   children: ReactNode
 }) {
   return (
     <div className={cn("grid content-start gap-2", wide && "sm:col-span-2")}>
-      <Label>
-        {label}
-        {required && <span className="ml-1 text-destructive-foreground">*</span>}
-      </Label>
+      <div className="flex items-center">
+        <Label>
+          {label}
+          {required && <span className="ml-1 text-destructive-foreground">*</span>}
+        </Label>
+        {note && <InfoTip about={label}>{note}</InfoTip>}
+      </div>
       {children}
-      {note && <p className="text-xs leading-5 text-muted-foreground">{note}</p>}
+      {held && <p className="text-xs leading-5 text-muted-foreground">{held}</p>}
     </div>
   )
 }
@@ -162,21 +167,7 @@ export function AssetPanelShell({
           <section className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="unstyled"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={`About ${title}`}
-                  >
-                    <Info className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-sm text-xs">
-                  {description}
-                </TooltipContent>
-              </Tooltip>
+              {description !== undefined && <InfoTip about={title}>{description}</InfoTip>}
             </div>
           </section>
           )}
