@@ -2,7 +2,9 @@ import type { ReactNode } from "react"
 
 // The hero: a road seen from above with a Route drawn along it. The drawing
 // and the photograph share one 3:2 frame and one crop, so the line stays on
-// the road at every size. Decorative; the caption says what it shows.
+// the road at every size. The line is drawn; the cards are stops 3 and 4 of
+// Route RC-1002 as the sample company's Route Studio shows them (the
+// screens in lib/screens.ts), and the caption says so.
 
 const road =
   "M690 243C655 262 625 262 585 268C520 275 470 283 430 300C380 322 352 358 362 392C374 426 420 440 462 440C540 438 620 404 690 382C760 366 850 362 930 375C1020 390 1085 415 1135 452C1180 490 1198 540 1199 620L1196 800"
@@ -16,9 +18,8 @@ const stops = [
 ]
 
 const cards = [
-  { time: "06:42", place: "Havnegade 12", detail: "240 L emptied, photo taken", status: "Done" },
-  { time: "06:55", place: "Strandvej 3", detail: "Gate locked. Ticket opened", status: "Not collected", exception: true },
-  { time: "07:04", place: "Strandvej 9", detail: "660 L emptied, photo taken", status: "Done" },
+  { stop: "Stop 3", place: "BIN-91015", detail: "Inaccessible. Ticket T-1000 opened", status: "Failed", exception: true },
+  { stop: "Stop 4", place: "BIN-91022", detail: "Emptied, a 1,100 L four-wheel bin", status: "Completed" },
 ]
 
 export function RoundHero({ children }: { children: ReactNode }) {
@@ -53,13 +54,13 @@ export function RoundHero({ children }: { children: ReactNode }) {
       <div className="round__copy">{children}</div>
       <div className="round__cards" aria-hidden="true">
         <p className="round__route">
-          <strong>Residual, North</strong>
-          <span>Rear loader 07</span>
+          <strong>Route RC-1002</strong>
+          <span>WH-24</span>
         </p>
-        {cards.slice(1).map((card) => (
+        {cards.map((card) => (
           <div key={card.place} className="round__card">
             <p>
-              <span>{card.time}</span>
+              <span>{card.stop}</span>
               <span className={card.exception ? "status status--exception" : "status"}>{card.status}</span>
             </p>
             <strong>{card.place}</strong>
@@ -67,7 +68,7 @@ export function RoundHero({ children }: { children: ReactNode }) {
           </div>
         ))}
       </div>
-      <p className="round__note">Example Route with sample data.</p>
+      <p className="round__note">Stops of Route RC-1002 at the sample company Kystbyen Renovation.</p>
     </div>
   )
 }
