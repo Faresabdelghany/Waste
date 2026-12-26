@@ -144,7 +144,7 @@ export function validateGuidedScheme(
   return result
 }
 
-/** The answers a draft's collection dates come from. */
+/** The answers a draft's recurrence comes from. */
 export type DraftRecurrenceFields = Pick<
   GuidedSchemeData,
   | "frequency"
@@ -152,6 +152,7 @@ export type DraftRecurrenceFields = Pick<
   | "serviceDays"
   | "effectiveFrom"
   | "effectiveTo"
+  | "plannedStartTime"
   | "holidayPolicy"
 >
 
