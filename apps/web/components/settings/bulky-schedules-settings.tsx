@@ -32,6 +32,7 @@ import { problemSentence } from "@/lib/api/problem"
 import { dayIn } from "@/lib/format/clock"
 import { notShownSentence, readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
+import { Parts } from "@/components/ui/parts"
 import {
   bulkyProductLabel,
   bulkyProductsOffered,
@@ -148,7 +149,7 @@ export function BulkySchedulesSettings() {
                     <TableCell className="font-medium">{areaName(schedule.planningAreaId)}</TableCell>
                     <TableCell>{recurrenceSentence(schedule)}</TableCell>
                     <TableCell className="text-muted-foreground">{slotsSentence(schedule.slotsPerDay)}</TableCell>
-                    <TableCell>{productName(schedule.productId)}</TableCell>
+                    <TableCell><Parts value={productName(schedule.productId)} /></TableCell>
                     <TableCell className="text-muted-foreground">{periodSentence(schedule)}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${areaName(schedule.planningAreaId)} bulky schedule`} disabled={!access.edit} onClick={() => open(schedule)}>
@@ -311,7 +312,7 @@ function ScheduleDialogForm({
             <SelectContent>
               {products.map((candidate) => (
                 <SelectItem key={candidate.id} value={candidate.id}>
-                  {bulkyProductLabel(candidate)}
+                  <Parts value={bulkyProductLabel(candidate)} />
                 </SelectItem>
               ))}
             </SelectContent>

@@ -47,7 +47,7 @@ test("a fly-tipping ticket's clearance is booked at the point its dialog asks fo
   await expect(details.getByRole("button", { name: "Change Location" })).toHaveCount(0)
   await book.click()
   const dialog = page.getByRole("dialog", { name: "Book a clearance" })
-  await pickMatching(dialog, page, "Route", new RegExp(`^${escaped(route.label)} · `))
+  await pickMatching(dialog, page, "Route", new RegExp(`^${escaped(route.label)} `))
   await dialog.getByRole("textbox", { name: /^Location/ }).fill("55.6889, 12.5531")
   await expect(dialog.getByRole("combobox", { name: /^Service/ })).toContainText("Clearance")
   await pickMatching(dialog, page, "Waste fraction", /^Residual/)

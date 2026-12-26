@@ -128,7 +128,7 @@ export function ScaleHouseRowSurface({ record }: RowSurfaceProps) {
   const project = record.projectIds?.[0]
   const productOptions: BusinessFormOption[] = recordsForProject(products.records.filter(isProductRecord), project)
     .filter((row) => row.submittedValues?.priceUnit === "tonne" || row.submittedValues?.priceUnit === "m3")
-    .map((row) => ({ value: row.id, label: `${row.name} · ${row.submittedValues?.priceUnit === "m3" ? "per m³" : "per tonne"}` }))
+    .map((row) => ({ value: row.id, label: `${row.name}, ${row.submittedValues?.priceUnit === "m3" ? "per m³" : "per tonne"}` }))
 
   const forms: Partial<Record<FormName, BusinessFormSchema>> = {
     [COMPLETE_TICKET]: {

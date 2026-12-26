@@ -262,7 +262,7 @@ describe("reading the route", () => {
 describe("the stop", () => {
   test("offers Directions, Arrived, Add and Not done, and Complete", async () => {
     await shown()
-    expect(names(stop(1))).toEqual(["Directions", "Arrived", "Add", "Not done"])
+    expect(names(stop(1))).toEqual(["Directions", "Arrived", "Add details", "Not done"])
     expect(button("Complete")).toBeEnabled()
   })
 
@@ -508,7 +508,7 @@ describe("a stop not done", () => {
 describe("adding to a stop", () => {
   test("a weight and a note go one after the other, each on its tile once given, and Complete at the foot", async () => {
     const device = await shown()
-    await press("Add")
+    await press("Add details")
     expect(heading("Add to stop 1")).toBeOnTheScreen()
     gone("Photo")
     await press("Weight")
@@ -534,7 +534,7 @@ describe("adding to a stop", () => {
   test("a fill level shows on its tile once given", async () => {
     const device = await shown(active({ pickups: [pickup(1, { fill: "half" }), pickup(2)] }))
     device.door.always("POST /driver/commands", offline)
-    await press("Add")
+    await press("Add details")
     expect(button("Fill level")).toHaveAccessibilityValue({ text: "Half full" })
     await press("Fill level")
     expect(button("Half full")).toBeSelected()
@@ -544,7 +544,7 @@ describe("adding to a stop", () => {
 
   test("a stop with a tank takes its litres; one with no container no fill level", async () => {
     const device = await shown(active({ pickups: [pickup(1, { containerId: null, containerLabel: null, tank: { kind: "holding-tank", volumeLitres: 6000, outlet: "none" } })] }))
-    await press("Add")
+    await press("Add details")
     gone("Fill level")
     await press("Volume")
     await digits("5800")
@@ -554,7 +554,7 @@ describe("adding to a stop", () => {
 
   test("a problem asks for a reason and what happened, and leaves the stop open", async () => {
     const device = await shown()
-    await press("Add")
+    await press("Add details")
     await press("Report a problem")
     const form = page("Report a problem")
     expect(form.getByText("The stop stays open. The office gets a ticket.")).toBeOnTheScreen()
@@ -572,7 +572,7 @@ describe("adding to a stop", () => {
   test("a photo, where the deployment offers it", async () => {
     mockStopPhotos = true
     const device = await shown()
-    await press("Add")
+    await press("Add details")
     await photograph("Photo", "Send photo")
     expect(fitted).toHaveBeenCalledWith({ uri: "file:///taken.jpg", width: 1200, height: 900 })
     await located(device)
@@ -582,7 +582,7 @@ describe("adding to a stop", () => {
 
   test("what is added goes to the stop the card was opened at, whatever the office does to it meanwhile", async () => {
     const device = await shown()
-    await press("Add")
+    await press("Add details")
     device.door.always(`GET ${ROUTE}`, () => json(active({ pickups: [pickup(1, { status: "skipped", reason: "removed-by-dispatcher" }), pickup(2), pickup(3)] })))
     await act(() => device.app.refresh())
     expect(heading("Add to stop 1")).toBeOnTheScreen()
@@ -599,8 +599,8 @@ describe("a finished stop", () => {
     await press("1 finished stop")
     await press(/^1\. /)
     expect(stop(1).getByText("The office has a ticket for this stop.")).toBeOnTheScreen()
-    expect(names(stop(1))).toEqual(["Directions", "Add", "Problem"])
-    await press("Add")
+    expect(names(stop(1))).toEqual(["Directions", "Add details", "Problem"])
+    await press("Add details")
     await press("Note")
     await fireEvent.changeText(screen.getByLabelText("What should the office know?"), "Ice on the steps")
     await press("Save note")
@@ -760,7 +760,7 @@ describe("the route around the stops", () => {
     await located(device, 2)
     await waitFor(() => expect(sent(device).map(([kind]) => kind)).toEqual(["complete-pickup", "end-route"]))
     expect(heading("Route ended")).toBeOnTheScreen()
-    await press("Done")
+    await press("Back to your routes")
     expect(router.back).toHaveBeenCalledTimes(1)
   })
 

@@ -36,6 +36,7 @@ import { HOLIDAY_POLICY_LABELS, type HolidayPolicy } from "@waste/domain/plannin
 import { recurrenceSentence, serviceDaysRangeLabel } from "@waste/domain/planning/recurrence"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeSeasonsFact } from "@/components/waste/scheme-seasons"
@@ -49,7 +50,7 @@ function effectivePeriodLabel(effectiveFrom: string, effectiveTo: string | undef
 function FactGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-b border-border px-6 py-5 last:border-b-0">
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <dl className="mt-3 space-y-3">{children}</dl>
     </section>
   )
@@ -106,7 +107,7 @@ function SchemeNotice({
 }
 
 /** A vehicle, a driver or a provider: its name over a quieter line, leading to its record where this role reads one. */
-function Assigned({ name, note, module, record }: { name: string; note?: string; module?: ModuleLocation; record?: BusinessRecord }) {
+function Assigned({ name, note, module, record }: { name: string; note?: React.ReactNode; module?: ModuleLocation; record?: BusinessRecord }) {
   return (
     <>
       <div className="font-medium">
@@ -124,9 +125,9 @@ function Assigned({ name, note, module, record }: { name: string; note?: string;
 }
 
 /** A vehicle's name is its callsign and its plate: the callsign leads, the plate stands under it. */
-function vehicleLines(name: string): { name: string; note?: string } {
+function vehicleLines(name: string): { name: string; note?: React.ReactNode } {
   const [callsign, ...rest] = name.split(" · ")
-  return rest.length > 0 ? { name: callsign, note: rest.join(" · ") } : { name }
+  return rest.length > 0 ? { name: callsign, note: <Parts items={rest} /> } : { name }
 }
 
 export function SchemeDetailsTab({
@@ -292,7 +293,7 @@ export function SchemeDetailsTab({
                                 fractions: group.fractions,
                                 ...(group.ruleVehicleType ? { vehicleType: group.ruleVehicleType } : {}),
                               })}
-                              note={`Matched by rule${claimed > 0 ? ` · ${claimed} left to other groups on shared days` : ""}`}
+                              note={`Matched by rule${claimed > 0 ? `, ${claimed} left to other groups on shared days` : ""}`}
                             />
                           ) : (
                             <Assigned
@@ -346,7 +347,7 @@ export function SchemeDetailsTab({
             {effectiveFrom ? effectivePeriodLabel(effectiveFrom, stringValue(values, "effectiveTo")) : facts.Effective ?? "—"}
           </Fact>
           <Fact label="Plan Ahead">
-            {planAheadOn ? (facts["Plan ahead window"] ? `On · ${facts["Plan ahead window"]} ahead` : "On") : "Off"}
+            {planAheadOn ? (facts["Plan ahead window"] ? `On, ${facts["Plan ahead window"]} ahead` : "On") : "Off"}
           </Fact>
           {/* The cadence for part of every year (O17 of #290). */}
           <Fact label="Seasons">

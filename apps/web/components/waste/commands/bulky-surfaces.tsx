@@ -16,6 +16,7 @@ import { toast } from "sonner"
 import type { BulkyAvailableDay } from "@waste/contracts/bulky"
 import { moduleAt } from "@/lib/modules/keys"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -221,7 +222,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                   <SelectContent>
                     {placeOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        <Parts value={option.label} />
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -251,7 +252,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                   <SelectContent>
                     {(days.status === "read" ? days.days : []).map(dayOption).map((option) => (
                       <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-                        {option.label}
+                        <Parts value={option.label} />
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -343,7 +344,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
     event.preventDefault()
     save(upsertRecord(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId, withBookingDay(record, newDay)), (saved) => {
       setMoving(false)
-      if (saved !== undefined) toast.success("Booking moved", { description: `${record.context} · ${newDay}` })
+      if (saved !== undefined) toast.success("Booking moved", { description: `${partsOf(record.context).join(", ")} on ${newDay}` })
     })
   }
   const cancel = (event: FormEvent) => {
@@ -422,7 +423,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
                 <SelectContent>
                   {(days.status === "read" ? days.days : []).map(dayOption).map((option) => (
                     <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-                      {option.label}
+                      <Parts value={option.label} />
                     </SelectItem>
                   ))}
                 </SelectContent>

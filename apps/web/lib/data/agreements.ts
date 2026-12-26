@@ -287,7 +287,7 @@ export const subscriptionEditSchema: BusinessFormSchema = {
   ...subscriptionFormSchema,
   title: "Edit subscription",
   description: "Change the quantity or the period. The product and the place do not move: end this subscription and add another.",
-  submitLabel: "Save changes",
+  submitLabel: "Save subscription",
   sections: subscriptionFormSchema.sections.map((section) => ({
     ...section,
     fields: section.fields.map((field) => {

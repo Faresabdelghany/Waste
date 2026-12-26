@@ -155,7 +155,7 @@ test("Service Providers: created in the browser with Location, read back, change
   const editDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit service provider" }) })
   await expect(editDialog.getByLabel("Primary contact")).toHaveValue("E2E Contact")
   await editDialog.getByLabel("Primary contact").fill("E2E Contact, renamed")
-  const [edited] = await Promise.all([answerOf(page, "PATCH", `/service-providers/${body.id}`), editDialog.getByRole("button", { name: "Save changes" }).click()])
+  const [edited] = await Promise.all([answerOf(page, "PATCH", `/service-providers/${body.id}`), editDialog.getByRole("button", { name: "Save service provider" }).click()])
   expect(edited.status()).toBe(200)
   expect(await edited.json()).toMatchObject({ id: body.id, contactName: "E2E Contact, renamed" })
   expect(edited.request().postDataJSON()).toEqual({ contactName: "E2E Contact, renamed" })
@@ -425,7 +425,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // The sheet's History reads the audit log once the move has landed (#291): the move by the tester, with the reason, above the agreement's create.
   const history = page.getByRole("dialog").getByRole("region", { name: "History" })
   // Closed until asked for, its summary telling how much there is.
-  await history.getByText(/changes · latest /).click()
+  await history.getByText(/changes, latest /).click()
   const moved = history.getByRole("listitem").filter({ hasText: `Reason: ${reason}` })
   await expect(moved).toBeVisible()
   await expect(moved.getByRole("definition")).toHaveText(["Draft → Active"])
@@ -461,7 +461,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   await expect(edit.getByLabel("Product")).toHaveValue(product.name)
   await expect(edit.getByLabel("Property")).toHaveValue(property.name)
   await edit.getByLabel("Quantity").fill("3")
-  const [changed] = await Promise.all([answerOf(page, "PATCH", `/subscriptions/${subscription.id}`), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [changed] = await Promise.all([answerOf(page, "PATCH", `/subscriptions/${subscription.id}`), edit.getByRole("button", { name: "Save subscription" }).click()])
   expect(changed.status()).toBe(200)
   expect(await changed.json()).toMatchObject({ id: subscription.id, quantity: 3, productId: product.id })
   expect((await (await api.get(`/subscriptions/${subscription.id}`)).json()) as Subscription).toMatchObject({ quantity: 3 })
@@ -469,7 +469,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // #79 on a subscription: the picker offers the draft product, its status beside its name, which cannot be subscribed to, and the API's sentence is shown.
   await openAgreementsLoaded(page)
   await (await rowNamed(page, `${number} · ${customer.name}`)).click()
-  const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} · Draft`, property: property.name, quantity: "1" })
+  const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} Draft`, property: property.name, quantity: "1" })
   expect(refusedProduct.status()).toBe(409)
   await expect(page.getByText("The product is draft; only an active product can be subscribed to").first()).toBeVisible()
 
@@ -486,7 +486,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   // #79 on an agreement: the picker offers the inactive customer, its status beside its name, and the API refuses the new reference in its own sentence; the row is gone.
   await openAgreementsLoaded(page)
   const otherNumber = uniqueName("E2E-AGR").replace(/\s+/g, "-").toUpperCase()
-  const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} · Inactive`, payer: customer.name })
+  const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} Inactive`, payer: customer.name })
   expect(refused.status()).toBe(409)
   await expect(page.getByText(`${otherNumber} was not saved`)).toBeVisible()
   await expect(page.getByText("The customer is inactive; an agreement needs an active customer").first()).toBeVisible()
@@ -623,7 +623,7 @@ test("Properties: created in the browser with its owner and its point, read back
   await pickMany(page, edit, "Tenants", [tenant.name])
   const renamed = answerOf(page, "PATCH", `/properties/${property.id}`)
   const replaced = setReplaced(page, `/properties/${property.id}/parties`)
-  await edit.getByRole("button", { name: "Save changes" }).click()
+  await edit.getByRole("button", { name: "Save property" }).click()
   expect((await renamed).status()).toBe(200)
   const put = await replaced
   expect(put.status()).toBe(200)
@@ -702,7 +702,7 @@ test("Properties: found in the address register through the picker, geocoded as 
   await expect(edit.getByText("Found in the address register")).toBeVisible()
   await edit.getByLabel("Service address").fill("Strandvejen 100 (gate in the back), 2900 Hellerup")
   await expect(edit.getByLabel("Find in the address register")).toBeVisible()
-  const [patched] = await Promise.all([answerOf(page, "PATCH", `/properties/${property.id}`), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", `/properties/${property.id}`), edit.getByRole("button", { name: "Save property" }).click()])
   expect(patched.status()).toBe(200)
   expect(JSON.parse(patched.request().postData() ?? "{}")).toEqual({ address: "Strandvejen 100 (gate in the back), 2900 Hellerup", addressId: null })
   expect(await patched.json()).toMatchObject({ addressId: null, addressParts: null, location: property.location })
@@ -737,7 +737,7 @@ test("Property groups: gathered in the browser with a member, read back, and a m
   await expect(edit).toBeVisible()
   await pickMany(page, edit, "Member properties", [second.name])
   await pickOne(page, edit, "Role for new members", /^Payer$/)
-  const [replaced] = await Promise.all([setReplaced(page, `/property-groups/${group.id}/members`), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [replaced] = await Promise.all([setReplaced(page, `/property-groups/${group.id}/members`), edit.getByRole("button", { name: "Save property group" }).click()])
   expect(replaced.status()).toBe(200)
   expect(JSON.parse(replaced.request().postData() ?? "{}")).toEqual({ members: [{ propertyId: first.id, role: "member" }, { propertyId: second.id, role: "payer" }] })
   const read = (await (await api.get(`/property-groups/${group.id}`)).json()) as PropertyGroup
@@ -784,7 +784,7 @@ test("Shared points: planned in the browser open with its members, read back, it
   const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit shared collection point" }) })
   await expect(edit).toBeVisible()
   await pickMany(page, edit, "Participating properties", [second.name])
-  const [replaced] = await Promise.all([setReplaced(page, `/shared-collection-points/${point.id}/members`), edit.getByRole("button", { name: "Save changes" }).click()])
+  const [replaced] = await Promise.all([setReplaced(page, `/shared-collection-points/${point.id}/members`), edit.getByRole("button", { name: "Save shared collection point" }).click()])
   expect(replaced.status()).toBe(200)
   expect(JSON.parse(replaced.request().postData() ?? "{}")).toEqual({ members: [{ propertyId: first.id, role: "service-member" }] })
 

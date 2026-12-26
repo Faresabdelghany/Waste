@@ -1,6 +1,6 @@
-// The home page's Driver App example, drawn in markup rather than captured.
-// Every value is invented for the sample company; the caption says so. The
-// feature pages show screens captured from the office app (lib/screens.ts).
+// The home page's Driver App example, drawn in markup because the native app
+// has no capture here yet. What it shows is real: stop 5 of Route RC-1002 at
+// the sample company, in the words the Driver App uses with no connection.
 import type { ReactNode } from "react"
 
 function Frame({ label, caption, children }: { label: string; caption: string; children: ReactNode }) {
@@ -15,26 +15,21 @@ function Frame({ label, caption, children }: { label: string; caption: string; c
   )
 }
 
-function Fraction({ kind, children }: { kind: "residual" | "organic" | "paper" | "garden"; children: ReactNode }) {
-  return <span className={`fraction fraction--${kind}`}>{children}</span>
-}
-
-/** The Driver App on a stop while the phone has no signal: an example, since the native app has no capture here yet. */
+/** The Driver App on the next stop of Route RC-1002 while the phone has no connection. */
 export function DriverPhoneExample() {
   return (
-    <Frame label="Driver App" caption="Example: a stop on the driver's screen while the device has no signal.">
+    <Frame label="Driver App" caption="Drawn, not captured: stop 5 of Route RC-1002 with no connection.">
       <div className="spec-phone">
-        <p className="spec-phone__status">No signal. 3 actions queued on this device</p>
-        <p className="spec-phone__count">Stop 4 of 38</p>
-        <p className="spec-phone__place">Strandvej 3</p>
+        <p className="spec-phone__status">No connection. What you do is saved on this phone</p>
+        <p className="spec-phone__count">Stop 5 of 8</p>
+        <p className="spec-phone__place">BIN-91043</p>
         <p className="spec-phone__what">
-          <Fraction kind="residual">Residual</Fraction> 240 L, by the gate
+          <span className="fraction fraction--residual">Residual</span> 140 L two-wheel bin, emptying
         </p>
         <div className="spec-phone__actions">
-          <span className="spec-phone__button spec-phone__button--primary">Emptied</span>
-          <span className="spec-phone__button">Not collected</span>
+          <span className="spec-phone__button spec-phone__button--primary">Complete</span>
+          <span className="spec-phone__button">Not done</span>
         </div>
-        <p className="spec-phone__hint">Add a photo as Proof of Service</p>
       </div>
     </Frame>
   )

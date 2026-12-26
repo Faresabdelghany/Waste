@@ -1,11 +1,10 @@
 import type { Screen } from "@/lib/screens"
 
-/** One screen captured from the office app, in a quiet browser frame. */
+/** One screen captured from the office app, framed on its ground. */
 export function ScreenShot({ screen, priority = false }: { screen: Screen; priority?: boolean }) {
   return (
     <figure className="shot">
       <div className="shot__frame">
-        <span className="shot__bar" aria-hidden="true" />
         {/* eslint-disable-next-line @next/next/no-img-element -- a static export has no image optimiser; the capture is sized already. */}
         <img
           src={screen.src}

@@ -403,7 +403,7 @@ export function ProjectDialog({
               <Input aria-label="Payment terms (days)" inputMode="numeric" value={draft.paymentTermsDays} aria-invalid={termsRefusal !== undefined} onChange={(event) => set("paymentTermsDays", event.target.value)} />
               {termsRefusal !== undefined && <p className="text-xs text-destructive-foreground">{termsRefusal}</p>}
             </Field>
-            <Field label="Payment reference" note={hasCreditor ? undefined : "A FIK scheme needs the company's FIK creditor number, set in Finance & invoicing."}>
+            <Field label="Payment reference" held={hasCreditor ? undefined : "A FIK scheme needs the company's FIK creditor number, set in Finance & invoicing."}>
               <Select value={draft.paymentReferenceScheme} onValueChange={(value) => set("paymentReferenceScheme", value as PaymentReferenceScheme)}>
                 <SelectTrigger aria-label="Payment reference">
                   <SelectValue />

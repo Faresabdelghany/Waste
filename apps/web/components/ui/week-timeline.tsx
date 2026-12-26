@@ -168,7 +168,7 @@ export function WeekTimeline({
               style={{ gridTemplateColumns: `repeat(${days.length}, minmax(3rem, 1fr))` }}
             >
               {days.map((d) => (
-                <div key={d.toISOString()} className="flex flex-col text-[11px] leading-4 text-muted-foreground">
+                <div key={d.toISOString()} className="flex flex-col text-xs leading-4 text-muted-foreground">
                   <span className="font-medium">{format(d, "EEE")}</span>
                   <span className="text-xs text-foreground">{format(d, "d")}</span>
                 </div>

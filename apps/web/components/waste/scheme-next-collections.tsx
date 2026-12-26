@@ -144,7 +144,7 @@ export function SchemeNextCollections({
                       <Badge variant={row.status === "planned" ? "secondary" : "outline"}>{STATUS_LABELS[row.status]}</Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {[row.status === "shifted" ? `from ${formatShortDay(row.plannedDate)}` : null, row.note ?? null].filter(Boolean).join(" · ") || "—"}
+                      {[row.status === "shifted" ? `from ${formatShortDay(row.plannedDate)}` : null, row.note ?? null].filter(Boolean).join(", ") || "—"}
                     </TableCell>
                   </TableRow>
                 ))}

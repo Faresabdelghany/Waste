@@ -347,7 +347,7 @@ describe("the service providers", () => {
   test("the list's columns are headed by what the record holds: its country and registration number, then its primary contact (#654)", () => {
     const record = recordFrom(serviceProviderAdapter, nordren, context())
     const spec = MODULES["service-providers.service-providers"]
-    assert.equal(spec.contextLabel, "Country · registration number")
+    assert.equal(spec.contextLabel, "Country and registration number")
     assert.equal(record.context, "Denmark · 40291188")
     assert.equal(spec.valueLabel, "Primary contact")
     assert.equal(record.value, "Lars Mikkelsen")

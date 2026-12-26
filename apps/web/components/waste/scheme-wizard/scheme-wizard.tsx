@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react"
 import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import {
   Dialog,
   DialogContent,
@@ -117,7 +118,7 @@ export function SchemeWizard({
           <ol className="space-y-2">
             {WIZARD_STEPS.map((s) => {
               const state = railState(s.id)
-              const summary = s.id < 5 ? model.summaries[s.id as 1 | 2 | 3 | 4] : ""
+              const summary = s.id < 5 ? model.summaries[s.id as 1 | 2 | 3 | 4] : []
               return (
                 <li key={s.id}>
                   <Button variant="unstyled"
@@ -145,9 +146,9 @@ export function SchemeWizard({
                     </span>
                     <span className="min-w-0">
                       <span className="block leading-6">{s.label}</span>
-                      {state === "done" && summary ? (
+                      {state === "done" && summary.length > 0 ? (
                         <span className="block truncate text-xs font-normal text-muted-foreground">
-                          {summary}
+                          <Parts items={summary} />
                         </span>
                       ) : null}
                     </span>
@@ -161,7 +162,7 @@ export function SchemeWizard({
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="px-8 pb-4 pr-16 pt-7">
             <div className="mb-1 text-xs text-muted-foreground md:hidden">
-              Step {step} of 5 · {WIZARD_STEPS[step - 1].label}
+              Step {step} of 5: {WIZARD_STEPS[step - 1].label}
             </div>
             <h2 className="text-xl font-semibold tracking-tight">{WIZARD_STEP_TITLES[step]}</h2>
           </header>
@@ -196,7 +197,7 @@ export function SchemeWizard({
             )}
             {step < 5 ? (
               <Button className="rounded-xl" disabled={!canNext} onClick={next}>
-                Next <CaretRight />
+                Next: {WIZARD_STEPS.find((s) => s.id === step + 1)?.label} <CaretRight />
               </Button>
             ) : (
               <Button className="rounded-xl" onClick={() => onCreate(data)}>

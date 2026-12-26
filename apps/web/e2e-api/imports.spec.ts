@@ -66,7 +66,7 @@ test("a customers file is previewed without a write, committed, and its refused 
   await expect(page.getByTestId("import-file-reading")).toContainText("Not read: Shoe size")
 
   await page.getByTestId("import-preview").click()
-  await expect(page.getByTestId("import-preview-card")).toContainText("2 new · 0 changed · 0 unchanged · 1 refused. Nothing has been written.")
+  await expect(page.getByTestId("import-preview-card")).toContainText("2 new, 0 changed, 0 unchanged, 1 refused. Nothing has been written.")
   await expect(outcomesOf(page, "import-preview-rows")).toHaveText(["New", "New", "Refused"])
   await expect(page.getByTestId("import-preview-rows")).toContainText("registration number: give it or the e-mail: a customer is matched on one")
   expect((await listAll<Customer>(api, "/customers")).some((customer) => customer.name === organisation), "a preview writes nothing").toBe(false)
@@ -75,7 +75,7 @@ test("a customers file is previewed without a write, committed, and its refused 
   await page.getByTestId("import-reason").fill("Moving from the old register")
   await page.getByTestId("import-commit").click()
   await expect(page.getByTestId("import-result-card")).toContainText("Imported")
-  await expect(page.getByTestId("import-result-card")).toContainText("3 of 3 rows · 2 new · 0 changed · 0 unchanged · 1 refused")
+  await expect(page.getByTestId("import-result-card")).toContainText("3 of 3 rows: 2 new, 0 changed, 0 unchanged, 1 refused")
 
   const customers = await listAll<Customer>(api, "/customers")
   expect(customers.find((customer) => customer.name === organisation)?.registrationNumber).toBe(cvr)
@@ -91,7 +91,7 @@ test("a customers file is previewed without a write, committed, and its refused 
   expect([run?.fileName, run?.status, run?.counts]).toEqual([fileName, "completed", { created: 2, updated: 0, unchanged: 0, refused: 1 }])
 
   const listed = page.getByTestId("import-runs").getByTestId("import-run").filter({ hasText: fileName })
-  await expect(listed).toContainText("2 new · 0 changed · 0 unchanged · 1 refused")
+  await expect(listed).toContainText("2 new 0 changed 0 unchanged 1 refused")
   await listed.getByRole("button", { name: "Refusals" }).click()
   await expect(page.getByTestId("import-refusal")).toHaveCount(1)
   await expect(page.getByTestId("import-refusal")).toContainText("registration number: give it or the e-mail: a customer is matched on one")
@@ -112,7 +112,7 @@ test("a properties file writes a property and its parties into its project, and 
   await page.getByTestId("import-preview").click()
   await expect(outcomesOf(page, "import-preview-rows")).toHaveText(["New"])
   await page.getByTestId("import-commit").click()
-  await expect(page.getByTestId("import-result-card")).toContainText("1 of 1 rows · 1 new")
+  await expect(page.getByTestId("import-result-card")).toContainText("1 of 1 rows: 1 new")
 
   const written = (await listAll<Property>(api, "/properties", { projectId: project.id })).find((property) => property.address === address)
   // A party holds its role from the day it was written (#374): who, and as what, is the file's.

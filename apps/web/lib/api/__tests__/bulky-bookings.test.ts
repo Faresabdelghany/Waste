@@ -70,7 +70,7 @@ describe("a bulky booking as a record", () => {
     const record = recordFrom(bulkyBookingAdapter, booked, context)
     assert.equal(record.id, `bulky-booking-${booked.id}`)
     assert.equal(record.name, `Bulky collection · ${NAME_UNKNOWN} · Tue 9 Mar`)
-    assert.deepEqual([record.status, record.value, record.description], ["Booked", "2027-03-09", "Sofa · 2 × Chair"])
+    assert.deepEqual([record.status, record.value, record.description], ["Booked", "2027-03-09", "Sofa, 2 × Chair"])
     assert.deepEqual(itemsOfRecord(record), booked.items)
     assert.ok(bulkyBookingAdapter.owns(record))
     assert.ok(bulkyBookingAdapter.owns({ ...record, id: "bulky-bookings-bulky-booking-1793088183182" }), "a row the dialog has just made, by its recordKind")

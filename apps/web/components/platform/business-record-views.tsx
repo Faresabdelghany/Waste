@@ -33,6 +33,7 @@ import { ProgressCircle } from "@/components/progress-circle"
 import { LoadingRows } from "@/components/platform/loading-rows"
 import { emptyTableHint, LOADING_RECORDS } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
+import { Parts } from "@/components/ui/parts"
 
 export function recordStatusTone(status: string): StatusTone {
   const normalized = status.toLowerCase()
@@ -107,7 +108,7 @@ export function recordProgress(record: Pick<BusinessRecord, "status" | "value">)
 
 function RecordStatusBadge({ status }: { status: string }) {
   return (
-    <StatusBadge tone={recordStatusTone(status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+    <StatusBadge tone={recordStatusTone(status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
       {status}
     </StatusBadge>
   )
@@ -246,8 +247,8 @@ function RecordCard({ record, entityLabel, onOpen, onEdit, onDelete }: RecordCar
         </div>
 
         <div className="mt-3">
-          <p className="text-[15px] font-semibold leading-6 text-foreground">{record.name}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{record.context}</p>
+          <p className="text-base font-semibold leading-6 text-foreground">{record.name}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground"><Parts value={record.context} /></p>
         </div>
 
         <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
@@ -468,7 +469,7 @@ export function BusinessRecordBoardView({
                     />
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {record.context}
+                    <Parts value={record.context} />
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     {progress !== null && (
@@ -476,7 +477,7 @@ export function BusinessRecordBoardView({
                     )}
                     <span className="truncate text-xs text-foreground">{record.value}</span>
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Clock className="h-3.5 w-3.5" />
                     {record.updated}
                   </div>
@@ -568,7 +569,7 @@ export function BusinessRecordDayTimeline({
               {hours.map((hour) => (
                 <div
                   key={hour}
-                  className="flex-1 pl-1 text-[10px] text-muted-foreground"
+                  className="flex-1 pl-1 text-xs text-muted-foreground"
                 >
                   {formatHour(hour)}
                 </div>
@@ -584,7 +585,7 @@ export function BusinessRecordDayTimeline({
                     type="button"
                     aria-label={`Open ${record.name}, ${window.label}`}
                     className={cn(
-                      "absolute top-1/2 h-6 min-w-max -translate-y-1/2 cursor-pointer rounded-full border px-2 text-left text-[11px] font-medium whitespace-nowrap",
+                      "absolute top-1/2 h-6 min-w-max -translate-y-1/2 cursor-pointer rounded-full border px-2 text-left text-xs font-medium whitespace-nowrap",
                       statusToneClasses[recordStatusTone(record.status)],
                       "border-transparent",
                     )}

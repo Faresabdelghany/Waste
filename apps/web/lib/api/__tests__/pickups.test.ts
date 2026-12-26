@@ -244,7 +244,7 @@ describe("a pickup", () => {
     const { entityLabel, contextLabel, valueLabel } = ROUTE_STUDIO.modules.pickups
     const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showContainerType: false, showWasteFraction: false, showAddress: false, showFillLevel: false, showNextCollection: false, showProject: false }
     const columns = shownColumns({ view: "records", rich: false, entityLabel, contextLabel, valueLabel, options: shown, staticColumns: [], factColumns: [] })
-    assert.deepEqual(columns.map((column) => column.header), ["Pickup", "Route · waste fraction", "Status", "Service"])
+    assert.deepEqual(columns.map((column) => column.header), ["Pickup", "Route and waste fraction", "Status", "Service"])
     const rows = [first, { ...second, origin: "office", service: "swap" } as const, { ...third, status: "skipped", reason: "removed-by-dispatcher", outcomeAt: "2026-10-01T04:40:00.000Z" } as const]
     assert.deepEqual(
       rows.map((pickup) => columns.map((column) => column.cell(recordFrom(pickupAdapter, pickup, context())))),

@@ -69,10 +69,10 @@ test("a missed collection against a stop recorded not-presented is answered by t
   await form.getByRole("textbox", { name: /^Subject/ }).fill(subject)
   await form.getByRole("textbox", { name: /^Description/ }).fill("The resident says the bin was not emptied")
   await pick(form, page, "Kind", "Missed collection")
-  await pick(form, page, "Route", `${route.label} · ${route.operatingDate} · Completed`)
+  await pick(form, page, "Route", `${route.label} ${route.operatingDate} Completed`)
   await form.getByRole("combobox", { name: /^Stop/ }).click()
   // The route's one failed stop: the rest were collected or closed by the day's end.
-  await page.getByRole("option", { name: / · Failed$/ }).click()
+  await page.getByRole("option", { name: / Failed$/ }).click()
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), form.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
   expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "The resident says the bin was not emptied", kind: "missed-collection", priority: "none", links: { routeId: route.id, pickupId: missed.id } })
@@ -85,11 +85,11 @@ test("a missed collection against a stop recorded not-presented is answered by t
   const reply = evidence.stop?.reply ?? ""
   expect(reply).toMatch(/^Our driver was at the address at \d{2}:\d{2} on .+ and recorded that the bin was not put out for collection\.$/)
   const details = page.getByRole("dialog", { name: subject })
-  await expect(details.getByTestId("ticket-evidence")).toContainText("Failed · Not presented")
+  await expect(details.getByTestId("ticket-evidence")).toContainText("Failed Not presented")
   await expect(details.getByTestId("ticket-evidence-reply")).toHaveText(reply)
   const history = details.getByTestId("ticket-history")
   await expect(history.locator('[data-kind="comment"]')).toContainText(reply)
-  await expect(history).toContainText("Completed · Answered")
+  await expect(history).toContainText("Completed: answered")
   await details.getByRole("button", { name: "Back to tickets" }).click()
 
   // A ticket about the collected stop opens as a case: the record does not answer it by itself.
@@ -115,7 +115,7 @@ test("a missed collection against a stop recorded not-presented is answered by t
   expect(replied.status(), await replied.text()).toBe(201)
   expect(replied.request().postDataJSON()).toEqual({ note: "Thank you for calling us.", complete: true })
   await expect(toasts(page)).toContainText("Reply recorded and ticket completed")
-  await expect(second.getByTestId("ticket-history")).toContainText("Completed · Answered")
+  await expect(second.getByTestId("ticket-history")).toContainText("Completed: answered")
   const events = ((await replied.json()) as { events: ApiEvent[] }).events
   expect(events.slice(-2).map((event) => [event.kind, event.visibility, event.body])).toEqual([
     ["comment", "customer", `${collectedReply}\n\nThank you for calling us.`],

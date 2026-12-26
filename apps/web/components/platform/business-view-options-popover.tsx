@@ -269,7 +269,7 @@ export function BusinessViewOptionsPopover({
           className="h-8 gap-2 rounded-lg border-border/60 bg-background px-3"
         >
           <Sliders className="h-4 w-4" />
-          View
+          View options
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 rounded-xl p-0">

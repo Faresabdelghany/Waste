@@ -45,7 +45,7 @@ test("the stops' Filters menu narrows them by status, keeps open while several a
   await expect(stopRows(details).first()).toContainText("No matching stops")
 
   await details.getByRole("button", { name: "Reset" }).click()
-  await expect(details.getByText(`${total} stops · ${total - 1} open`)).toBeVisible()
+  await expect(details.getByText(`${total} stops, ${total - 1} open`)).toBeVisible()
   await expect(details.getByRole("button", { name: "Filters", exact: true })).toBeVisible()
 })
 
@@ -76,27 +76,27 @@ test("ticked stops: select all ticks the stops shown, two ticked stops move toge
   await expect(selection).toHaveCount(0)
 
   const [, second, third] = before.pickups
-  await details.getByRole("checkbox", { name: /^Select stop 2 · / }).click()
-  await details.getByRole("checkbox", { name: /^Select stop 3 · / }).click()
+  await details.getByRole("checkbox", { name: /^Select stop 2, / }).click()
+  await details.getByRole("checkbox", { name: /^Select stop 3, / }).click()
   await expect(selection).toContainText("2 stops selected")
   await selection.getByRole("button", { name: "Move", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Move stops" })
   // The ticked stops come ticked: nothing is picked again.
   await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(2)
   await dialog.getByRole("combobox", { name: "Route to move the stops to" }).click()
-  await page.getByRole("option", { name: new RegExp(`^${target.label} · `) }).click()
+  await page.getByRole("option", { name: new RegExp(`^${target.label} `) }).click()
   const [moved] = await Promise.all([answerOf(page, "POST", `/routes/${route.id}/move-stops`), dialog.getByRole("button", { name: "Move stops" }).click()])
   expect(moved.status(), await moved.text()).toBe(200)
   expect(moved.request().postDataJSON()).toEqual({ pickupIds: [second.id, third.id], toRouteId: target.id })
   await expect(dialog).toBeHidden()
   // The page reads the route again, and the selection is gone with the command.
-  await expect(details.getByText(`${total} stops · ${total - 3} open`)).toBeVisible()
+  await expect(details.getByText(`${total} stops, ${total - 3} open`)).toBeVisible()
   await expect(selection).toHaveCount(0)
   await expect(details.getByRole("checkbox", { checked: true })).toHaveCount(0)
 
   const onTarget = await openRoute(page, target)
   await expect(stopRows(onTarget)).toHaveCount(2)
-  await expect(onTarget.getByText("2 stops · 2 open")).toBeVisible()
+  await expect(onTarget.getByText("2 stops, 2 open")).toBeVisible()
 
   const cancelled = await api.post(`/routes/${other.id}/cancel`, { data: { reasonCode: "other", reason: uniqueName("E2E not run") } })
   expect(cancelled.status(), await cancelled.text()).toBe(200)
@@ -125,12 +125,12 @@ test("Move stops offers the routes of the project's today or later alone, and th
   expect(((await refused.json()) as { detail: string }).detail).toBe(`Route ${past.label} runs on ${over}, a day that is over; move the stops onto a route of today or later`)
 
   const details = await openRoute(page, route)
-  await details.getByRole("checkbox", { name: /^Select stop 1 · / }).click()
+  await details.getByRole("checkbox", { name: /^Select stop 1, / }).click()
   await details.getByTestId("route-stop-selection").getByRole("button", { name: "Move", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Move stops" })
   await dialog.getByRole("combobox", { name: "Route to move the stops to" }).click()
-  await expect(page.getByRole("option", { name: new RegExp(`^${ahead.label} · `) })).toBeVisible()
-  await expect(page.getByRole("option", { name: new RegExp(`^${past.label} · `) })).toHaveCount(0)
+  await expect(page.getByRole("option", { name: new RegExp(`^${ahead.label} `) })).toBeVisible()
+  await expect(page.getByRole("option", { name: new RegExp(`^${past.label} `) })).toHaveCount(0)
   await page.keyboard.press("Escape")
 })
 
