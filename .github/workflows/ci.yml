@@ -92,8 +92,27 @@ jobs:
       - uses: ./.github/actions/postgres-client
       - run: pnpm --filter @waste/db rehearse-restore
 
-      - run: pnpm test
+      # Every package's suite but the API's, which is the longest and has the
+      # job below: through turbo it would wait for the database package's.
+      - run: pnpm exec turbo run test --filter='!@waste/api'
       - run: pnpm build
+
+  api-tests:
+    name: API tests
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-workspace
+      # The database as the verify job above prepares it, less its rehearsal.
+      - uses: ./.github/actions/supabase-start
+        with:
+          command: pnpm db:start
+          name: db
+      - run: pnpm db:migrate
+      - run: pnpm db:bootstrap
+      - run: pnpm db:seed
+      - run: pnpm --filter @waste/api test
 
   pilot-image:
     name: Build pilot image
@@ -210,20 +229,24 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The suite in two halves (#332), each a job with a stack, an API, a worker
+  # and a web build of its own: its specs share one database, so they run one
+  # at a time inside a half and never meet the other half's records.
+  # Playwright deals the files out by their number of tests, and signs in and
+  # tears down in each half.
   e2e-api:
-    name: End-to-end (web → API → database, Playwright)
+    name: End-to-end (web → API → database, Playwright) ${{ matrix.shard }}/2
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    # The pull-request budget is wall time (#131): a run is meant to finish
-    # inside verify's, and a broken one is stopped by Playwright's eleven-minute
-    # globalTimeout (playwright.api.config.ts) with the report still written;
-    # raised from eight once the suite itself ran about five minutes (#151's
-    # generation scenario, the Finance slices).
-    # This bound is the backstop behind that, wide enough that the pulls, the
-    # build and the readiness wait before Playwright cannot eat the margin: a
-    # job that times out is cancelled, and a cancelled job uploads nothing.
-    # Measured on the first runs: see the pull request that added the job
-    # (#151).
-    timeout-minutes: 50
+    strategy:
+      # A failure in one half says nothing about the other.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    # The backstop behind Playwright's own globalTimeout
+    # (playwright.api.config.ts), wide enough that the pulls, the build and
+    # the readiness wait before Playwright cannot eat the margin: a job that
+    # times out is cancelled, and a cancelled job uploads nothing.
+    timeout-minutes: 35
     env:
       # The API verifies tokens from the stack's own Auth, behind Kong on
       # 54321 (supabase/config.toml's default): the workflow-level placeholder
@@ -308,14 +331,14 @@ jobs:
       # API's origin at request time too: a public page (ADR-0010) asks the
       # public door from the server, where the browser's /waste-api rewrite
       # was fixed at build.
-      - run: pnpm test:e2e:api
+      - run: pnpm test:e2e:api -- --shard=${{ matrix.shard }}/2
         env:
           WASTE_API_ORIGIN: http://127.0.0.1:3001
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-api
+          name: playwright-report-api-${{ matrix.shard }}
           path: |
             apps/web/playwright-report-api
             apps/web/test-results-api
@@ -326,7 +349,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: e2e-api-process-logs
+          name: e2e-api-process-logs-${{ matrix.shard }}
           path: logs
           retention-days: 14
           if-no-files-found: ignore
