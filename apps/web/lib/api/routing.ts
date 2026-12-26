@@ -1,13 +1,10 @@
-// What the web asks the API of routing (#173): the guided setup's road
-// preview (`POST /routing/preview`), the quota the two banners read (`GET
-// /routing/quota`), one Plan with its legs (`GET /plans/:id`, fetched only
-// when a map draws), and the optimise door a failed Plan's Retry knocks on
-// (`POST /routes/:id/optimise`). The routing provider is the API's: no key
+// What the web asks the API of routing (#173): the quota Route Studio's
+// banner reads (`GET /routing/quota`), one Plan with its legs (`GET
+// /plans/:id`, fetched only when a map draws), and the optimise door a failed
+// Plan's Retry knocks on (`POST /routes/:id/optimise`). The routing provider is the API's: no key
 // and no provider request ever leaves the browser. The contracts are types
 // here; a runtime zod import would land in every workspace route's bundle.
-import type { Position2D } from "@waste/contracts/geojson"
 import type { OptimiseAnswer, PlanDetail } from "@waste/contracts/plans"
-import type { RoutingPreview } from "@waste/contracts/routing-preview"
 import type { RoutingQuota } from "@waste/contracts/routing-quota"
 
 import { accountGrants, mayOn, type Grants, type SignedInAccount } from "@/lib/modules/grants"
@@ -23,11 +20,6 @@ export function readsRoutingQuota(grants: Grants | null): boolean {
 export function asksRoutingQuota(account: SignedInAccount): boolean {
   if (account.apiConfigured && account.me === null) return false
   return readsRoutingQuota(accountGrants(account))
-}
-
-/** The road through the points in order, or the estimate and why; `signal` ends the request when nobody wants the answer any more. */
-export function previewRoad(client: ApiClient, points: readonly Position2D[], signal?: AbortSignal): Promise<RoutingPreview> {
-  return command<RoutingPreview>(signal === undefined ? client : { ...client, signal }, "/routing/preview", { points })
 }
 
 /** The provider's quota as the worker and the preview last read it. */

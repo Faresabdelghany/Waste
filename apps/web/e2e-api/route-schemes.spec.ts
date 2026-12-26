@@ -74,10 +74,14 @@ test("the seeded schemes are the API's: listed under their derived status, opene
   await expect(page.getByText(/^NR-08/).first()).toBeVisible()
   await expect(page.getByText(/^vehicle-[0-9a-f]{8}-/)).toHaveCount(0)
 
-  await page.getByRole("tab", { name: "Routes" }).click()
   expect((await occurrences).status()).toBe(200)
   const next = page.getByRole("region", { name: "Next collections" })
-  await expect(next.getByRole("row").nth(1)).toContainText(/Planned|Skipped|Shifted|On a holiday/)
+  await expect(next.getByRole("row").nth(1)).toContainText(/Generated|Not generated|Skipped/)
+  // View all leads to the Routes tab, whose one table lists every one of them.
+  await next.getByRole("button", { name: "View all" }).click()
+  await expect(page.getByRole("tab", { name: "Routes" })).toHaveAttribute("aria-selected", "true")
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Route ID" }) })
+  await expect(table.getByRole("row").nth(1)).toContainText(/Planned|Not generated|Skipped/)
 })
 
 test("quick create lands as a server row: a POST the API answers with its Location, the rule's fraction by the master data's id", async ({ api, page }) => {

@@ -1,11 +1,9 @@
 // Road geometry for the maps' routes. A route is known by its stops, and the
 // road between them is the routing provider's, asked for through the API
 // alone (#173; ADR-0001 — the provider's key is one person's and never
-// reaches the browser): the guided setup's drafted routes through the
-// preview (`POST /routing/preview`), a dated Route through its active Plan's
-// stored legs (`GET /plans/:id`). Both answer legs of the same shape — a
-// LineString with its metres and seconds, one per consecutive pair of
-// points — which `roadGeometryOfLegs` turns into what the maps draw: each
+// reaches the browser), as its active Plan's stored legs (`GET /plans/:id`).
+// A leg is a LineString with its metres and seconds, one per consecutive pair
+// of points, which `roadGeometryOfLegs` turns into what the maps draw: each
 // leg simplified to a metre or two, the stops where the legs meet, and the
 // totals. A road carries its source, the provider and whether an optimiser
 // ordered the trip, since the attribution a map owes reads it (#124 §6).
@@ -13,7 +11,6 @@
 
 import { simplifyPath, worldPoint, type LngLat } from "@waste/domain/map-planning/geo"
 import { COPENHAGEN_CENTER } from "@waste/fixtures/positions"
-import { avalancheHash } from "@waste/domain/hash"
 import type { LineString, Position } from "@waste/contracts/geojson"
 
 /** Vertices closer than this to the line between their neighbours are dropped. */
@@ -32,16 +29,11 @@ export type RoadGeometry = {
   source: RoadSource
 }
 
-/** One leg as the API answers it, a preview's or a Plan's. */
+/** What a map knows of a route's road: on its way, known, or none to draw, the stops then joined straight. */
+export type RoadGeometryState = { status: "pending" } | { status: "ready"; geometry: RoadGeometry } | { status: "none" }
+
+/** One leg as the API answers it. */
 export type WireLeg = { path: LineString; metres: number; seconds: number }
-
-const roundCoordinate = (value: number) => value.toFixed(5)
-
-/** The cache key of a stop sequence: order matters, sub-metre jitter does not. */
-export function roadGeometryKey(stops: readonly LngLat[]): string {
-  const text = stops.map((stop) => `${roundCoordinate(stop.lng)},${roundCoordinate(stop.lat)}`).join(";")
-  return `${stops.length}:${avalancheHash(text).toString(16)}`
-}
 
 const toLngLat = ([lng, lat]: Position): LngLat => ({ lng, lat })
 

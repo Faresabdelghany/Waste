@@ -199,20 +199,15 @@ const EMPTY = (ongoing: boolean, horizon: string | null): OccurrencePreview => (
 /**
  * The guided setup's next-dates table: generateOccurrences over the scheme's
  * effective window, or over PREVIEW_HORIZON_MONTHS from effective-from when
- * open-ended. `from` (today, for a simulation of a scheme that already runs)
- * starts the walk later than the effective-from — never earlier — and an
- * open-ended horizon follows it.
+ * open-ended.
  */
-export function occurrencePreview(input: OccurrencePreviewInput, from?: string): OccurrencePreview {
+export function occurrencePreview(input: OccurrencePreviewInput): OccurrencePreview {
   const { recurrence, holidayPolicy, calendar } = input
   const ongoing = !recurrence.effectiveTo
   if (!isIsoDate(recurrence.effectiveFrom) || recurrence.serviceDays.length === 0) {
     return EMPTY(ongoing, null)
   }
-  const start =
-    from !== undefined && isIsoDate(from) && from > recurrence.effectiveFrom
-      ? from
-      : recurrence.effectiveFrom
+  const start = recurrence.effectiveFrom
   const to = ongoing ? addMonthsRolling(start, PREVIEW_HORIZON_MONTHS) : recurrence.effectiveTo
   if (!isIsoDate(to) || to < start) return EMPTY(ongoing, isIsoDate(to) ? to : null)
 

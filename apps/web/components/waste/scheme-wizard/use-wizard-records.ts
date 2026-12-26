@@ -20,7 +20,6 @@ import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import {
   fallbackContainerWeight,
   type ContainerWeightResolver,
-  type StopMinutesResolver,
 } from "@/lib/prototype/route-schemes/estimates"
 import {
   collectionVehicles,
@@ -53,8 +52,6 @@ export type WizardRecords = {
   vehicleProfiles: VehicleProfile[]
   driverProfiles: DriverProfile[]
   weightKg: ContainerWeightResolver
-  /** The emptying time per container type, minutes; null for a type nothing times. */
-  stopMinutes: StopMinutesResolver
 }
 
 const locationType = (record: BusinessRecord): "depot" | "unloading" | "unknown" => {
@@ -113,6 +110,5 @@ export function useWizardRecords(): WizardRecords {
     vehicleProfiles: vehicles.map(vehicleProfile),
     driverProfiles: drivers.map(driverProfile),
     weightKg: fallbackContainerWeight,
-    stopMinutes: () => null,
   }
 }

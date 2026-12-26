@@ -27,23 +27,18 @@ export const RUN_READ_EVERY_MS = 3_000
 /** How long after its last update an open run is still read again; past it, the worker has not reported on it. */
 export const RUN_REPORTS_WITHIN_MS = 15 * 60_000
 
-/** How many of a scheme's runs the page shows: the newest. */
-const RUNS_SHOWN = 10
+/** How many of a scheme's runs the page looks for an open one among: the newest. */
+const RUNS_READ = 10
 
 /** A scheme's newest runs, newest first, as the API lists them. */
 export async function schemeGenerationRuns(client: ApiClient, schemeServerId: string): Promise<GenerationRun[]> {
-  const page = await listPage<GenerationRun>(client, `/route-schemes/${schemeServerId}/generation-runs`, { limit: RUNS_SHOWN })
+  const page = await listPage<GenerationRun>(client, `/route-schemes/${schemeServerId}/generation-runs`, { limit: RUNS_READ })
   return page.items
 }
 
 /** One run, as the worker has left it. */
 export function generationRunOf(client: ApiClient, runId: string): Promise<GenerationRun> {
   return get<GenerationRun>(client, `/generation-runs/${runId}`)
-}
-
-/** The runs with one the page has just learned of: in its own place when the list holds it, first when it is new (the newest run is the latest id). */
-export function withRun(runs: readonly GenerationRun[], run: GenerationRun): GenerationRun[] {
-  return runs.some((candidate) => candidate.id === run.id) ? runs.map((candidate) => (candidate.id === run.id ? run : candidate)) : [run, ...runs]
 }
 
 /** What a run did, as counts, leaving out what it did none of: "5 routes created, 1 cancelled · 39 pickups written". */
