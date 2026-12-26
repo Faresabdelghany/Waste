@@ -9,7 +9,7 @@
 // ticket (`offersTicketCommand`); the assignee by `assign`; the team (O30 of
 // #290) by the patch, among the active teams and None — the one place a case
 // is handed to a team, New ticket asking for none; the links and the
-// words by Edit case's patch (#767), and the project is read-only. Beyond
+// words by Edit ticket's patch (#767), and the project is read-only. Beyond
 // the team, the details show what the forms ask and no more: no source, no
 // point, no customer, agreement, shared collection point or parent case,
 // whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
@@ -325,9 +325,9 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                 </div>
               </div>
               {patches && (
-                <Button type="button" variant="outline" size="sm" disabled={!editable} onClick={() => setOpen({ kind: "edit" })}>
+                <Button type="button" variant="outline" size="sm" aria-label="Edit ticket" disabled={!editable} onClick={() => setOpen({ kind: "edit" })}>
                   <PencilSimple className="h-4 w-4" />
-                  <span className="hidden sm:inline">Edit case</span>
+                  <span className="hidden sm:inline">Edit ticket</span>
                 </Button>
               )}
             </header>
@@ -509,16 +509,16 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               <section>
                 <h3 className="text-sm font-semibold text-foreground">What it is about</h3>
                 {links.length === 0 ? (
-                  <p className="mt-3 text-sm text-muted-foreground">Nothing: a case about itself.</p>
+                  <p className="mt-3 text-sm text-muted-foreground">Nothing: the ticket is about itself.</p>
                 ) : (
                   <div className="mt-3 divide-y divide-border/60 border-y border-border/60" data-testid="ticket-links">
                     {links.map((link) => (
                       <Row key={link.key} label={link.fact} value={link.name}>
                         {link.href === undefined ? (
-                          <span className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{link.name}</span>
+                          <span className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground"><Parts value={link.name} /></span>
                         ) : (
                           <Link href={link.href} className="inline-flex items-center gap-1 underline-offset-4 hover:underline">
-                            {link.name}
+                            <Parts value={link.name} />
                             <ArrowSquareOut className="h-3.5 w-3.5" />
                           </Link>
                         )}
@@ -735,7 +735,7 @@ function Row({ label, value, children }: { label: string; value: string; childre
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3 py-2 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <div className="min-w-0 text-right font-medium text-foreground">{children ?? value}</div>
+      <div className="min-w-0 text-right font-medium text-foreground">{children ?? <Parts value={value} />}</div>
     </div>
   )
 }
