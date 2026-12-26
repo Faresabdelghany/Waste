@@ -74,11 +74,11 @@ export function CustomerNoticesSection({ project, templates, access }: { project
   return (
     <section className="space-y-3 border-t border-border px-4 py-4" aria-labelledby="customer-notices" data-testid="customer-notices">
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="flex items-center">
           <h3 id="customer-notices" className="text-sm font-semibold">
             Customer notices
           </h3>
-          <p className="text-xs text-muted-foreground">{NOTICES_HINT}</p>
+          <InfoTip about="customer notices">{NOTICES_HINT}</InfoTip>
         </div>
         <div className="flex items-center gap-2">
           {editing && (
