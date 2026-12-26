@@ -38,14 +38,13 @@ import { COMPARE_COLORS, clusterMembership, type CompareMembership } from "@/lib
 import { polygonCentroid, type LngLat, type LngLatBounds } from "@waste/domain/map-planning/geo"
 import type { MapPoint } from "@/lib/prototype/map-planning/points"
 import { COPENHAGEN_CENTER } from "@waste/fixtures/positions"
-import { ROAD_REF_ZOOM, chevronsAlong, roadOverlay, roadOverlayPath, roadPath } from "@/lib/map-planning/road-geometry"
+import { ROAD_REF_ZOOM, chevronsAlong, roadOverlay, roadOverlayPath, roadPath, type RoadGeometryState } from "@/lib/map-planning/road-geometry"
 import type { AreaRoute } from "@/lib/prototype/map-planning/routes"
 import type { SelectionShape } from "@/lib/prototype/map-planning/selection"
 import type { ServiceAreaLayer } from "@/lib/prototype/map-planning/service-areas"
 import { cn } from "@/lib/utils"
 
 import { useMapProjection } from "./use-map-projection"
-import type { RoadGeometryState } from "./use-road-geometries"
 
 export type DrawTool = "none" | "rectangle" | "polygon"
 

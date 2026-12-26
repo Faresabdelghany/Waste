@@ -2,15 +2,10 @@
 // pure function: the recurrence and next dates, the resolved collection
 // groups with their estimates, the step-3 issues (product rules plus the
 // engine's remaining blocking issues), the gates, and the rail summaries.
-// Steps render this; nothing here touches React or the store. The one thing
-// the model cannot know is the road: a routed route's numbers come from
-// `routesOn(day, roads)`, which re-estimates each route over the road the
-// step fetched for it (Issue #39) — the estimate's basis says which it got.
+// Steps render this; nothing here touches React or the store.
 
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { licenceDayOf, routesPerWeekLabel, timezoneOfProject, validationWhenUnplaced } from "@/lib/data/route-schemes"
-import { FIXTURE_GAZETTEER } from "@waste/fixtures/gazetteer"
-import { routePreview, type RoutePreview } from "@/lib/prototype/map-planning/route-preview"
 import {
   resolveProjectCalendar,
   schemeCalendarOf,
@@ -26,9 +21,7 @@ import {
 } from "@/lib/prototype/route-schemes/draft"
 import {
   routeEstimateAdapter,
-  type ContainerWeightResolver,
   type RouteEstimate,
-  type RouteMeasure,
 } from "@/lib/prototype/route-schemes/estimates"
 import { groupDriverIssueOf, type DriverProfile, type VehicleProfile } from "@/lib/prototype/route-schemes/fleet-profiles"
 import {
@@ -40,7 +33,6 @@ import {
   issuesByGroup,
   type CollectionGroup,
   type CollectionGroupDayPlan,
-  type CollectionGroupResolution,
 } from "@/lib/prototype/route-schemes/groups"
 import {
   containerMatchProfile,
@@ -57,7 +49,6 @@ import {
 import type { GuidedSchemeData } from "@/lib/prototype/route-schemes/quick-create"
 import { recurrenceCadenceLabel, serviceDaysRangeLabel, sortServiceDays, type SchemeRecurrence } from "@waste/domain/planning/recurrence"
 import type { ServiceDay } from "@waste/domain/days"
-import type { SchemeValidationResult } from "@/lib/prototype/route-schemes/validation"
 
 import type { WizardRecords } from "./use-wizard-records"
 
@@ -76,21 +67,6 @@ export type WizardGroupSummary = {
   estimate: RouteEstimate
 }
 
-export type WizardRoute = {
-  day: ServiceDay
-  summary: WizardGroupSummary
-  plan: CollectionGroupDayPlan
-  estimate: RouteEstimate
-  loadT: number
-  /** Where the route's stops are — depot, containers in generation's order, station — for the map and the road. */
-  preview: RoutePreview
-  /** The id the road is asked for under: one group on one day. */
-  routeId: string
-}
-
-/** The road each route was answered with, by `WizardRoute.routeId`; a route not in the map has none yet. */
-export type RouteRoads = ReadonlyMap<string, RouteMeasure | null>
-
 export type WizardIssue = {
   kind: GroupCheckKind | "engine"
   text: string
@@ -101,18 +77,14 @@ export type WizardIssue = {
 export type WizardModel = {
   /** The project's calendar — holiday list (null when it has none) and weekend — the next dates are judged against. */
   calendar: ProjectCalendar
-  /** The same calendar as generateOccurrences takes it — what a step 2 simulation judges its candidate against. */
+  /** The same calendar as generateOccurrences takes it. */
   schemeCalendar: SchemeCalendar
   recurrence: SchemeRecurrence | null
-  /** What the draft hands generateOccurrences; null while it has no recurrence. The preview and a simulation's current side read it. */
+  /** What the draft hands generateOccurrences; null while it has no recurrence. */
   occurrenceInput: OccurrencePreviewInput | null
   occurrences: OccurrencePreview
-  resolution: CollectionGroupResolution
   groups: WizardGroupSummary[]
-  /** The day's routes; with `roads`, each route the road answered for is estimated over it. */
-  routesOn: (day: ServiceDay, roads?: RouteRoads) => WizardRoute[]
   issues: WizardIssue[]
-  validation: SchemeValidationResult
   /** What stands in for the zero-match sentence where the API's containers are not placed (lib/data/route-schemes.ts `validationWhenUnplaced`); null otherwise. */
   notice: string | null
   totalContainers: number
@@ -122,17 +94,14 @@ export type WizardModel = {
   step1Ok: boolean
   step2Ok: boolean
   step3Ok: boolean
-  summaries: Record<1 | 2 | 3 | 4, readonly string[]>
+  summaries: Record<1 | 2 | 3, readonly string[]>
   nameOf: (records: readonly BusinessRecord[], id: string | undefined) => string | undefined
   vehicleById: (id: string | undefined) => VehicleProfile | null
   driverById: (id: string | undefined) => DriverProfile | null
-  containerProfile: (id: string) => ContainerMatchProfile | undefined
-  weightKg: ContainerWeightResolver
 }
 
 /**
- * Stable per-collection-group colors (D33): when a scheme has several groups
- * the map colors lines by group, not by day — two groups on one day would
+ * Stable per-collection-group colors (D33): two groups on one day would
  * otherwise share a color and be indistinguishable.
  */
 const SCHEME_GROUP_COLORS = [
@@ -150,13 +119,9 @@ export function groupColor(index: number): string {
   return SCHEME_GROUP_COLORS[index % SCHEME_GROUP_COLORS.length]
 }
 
-export const wizardRouteId = (groupId: string, day: ServiceDay) => `${groupId}\u0001${day}`
-
 export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords): WizardModel {
   const nameOf = (list: readonly BusinessRecord[], id: string | undefined) =>
     id ? list.find((record) => record.id === id)?.name : undefined
-  const recordOf = (list: readonly BusinessRecord[], id: string | undefined) =>
-    id ? (list.find((record) => record.id === id) ?? null) : null
   // The calendar follows the project (holiday model 2026-09-16, round 3):
   // its explicit holiday list, read from the per-year calendar records scoped
   // to it, and its weekend — one input. No list = every date is a working
@@ -187,8 +152,6 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
 
   const resolution = resolvedDraftGroups(data, records.containers)
   const projectIds = data.projectId ? [data.projectId] : undefined
-  const depot = recordOf(records.depots, data.depotId)
-  const station = recordOf(records.stations, data.unloadingStationId)
 
   // Groups inherit the scheme's waste fraction (step 1) — one source of truth.
   const groups: WizardGroupSummary[] = draftGroups(data).map((group, index) => {
@@ -230,57 +193,6 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
       estimate: routeEstimateAdapter.route({ stops, loadT, capacityT: vehicle?.capacityT }),
     }
   })
-  const summaryById = new Map(groups.map((summary) => [summary.group.id, summary]))
-
-  // Each day plan's preview once: the stops do not move between renders, the road does.
-  const previews = new Map<string, RoutePreview>()
-  const previewOf = (plan: CollectionGroupDayPlan): RoutePreview => {
-    const id = wizardRouteId(plan.groupId, plan.day)
-    let preview = previews.get(id)
-    if (!preview) {
-      preview = routePreview({
-        containerIds: plan.containerIds,
-        containers: records.containers,
-        depot,
-        station,
-        gazetteer: FIXTURE_GAZETTEER,
-      })
-      previews.set(id, preview)
-    }
-    return preview
-  }
-
-  const routesOn = (day: ServiceDay, roads?: RouteRoads): WizardRoute[] =>
-    resolution.plans
-      .filter((plan) => plan.day === day)
-      .flatMap((plan) => {
-        const summary = summaryById.get(plan.groupId)
-        if (!summary) return []
-        const stopProfiles = profilesOf(plan.containerIds)
-        const { loadT } = routeEstimateAdapter.load(stopProfiles, records.weightKg)
-        const routeId = wizardRouteId(plan.groupId, day)
-        const road = roads?.get(routeId) ?? null
-        return [
-          {
-            day,
-            summary,
-            plan,
-            loadT,
-            preview: previewOf(plan),
-            routeId,
-            estimate: routeEstimateAdapter.route({
-              stops: plan.containerIds.length,
-              loadT,
-              capacityT: summary.vehicle?.capacityT,
-              road,
-              serviceMinutes: road
-                ? routeEstimateAdapter.serviceMinutes(stopProfiles, records.stopMinutes)
-                : undefined,
-            }),
-          },
-        ]
-      })
-
   const licenceDay = records.onApi ? licenceDayOf(data.effectiveFrom, timezoneOfProject(records.projects, data.projectId)) : null
   // With the API's containers not placed the zero-match sentence is no evidence and does not block (#207).
   const { notice, ...validation } = validationWhenUnplaced(
@@ -349,7 +261,6 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
             `${totalContainers.toLocaleString("en-GB")} container${totalContainers === 1 ? "" : "s"}`,
           ]
         : [],
-    4: groups.length > 0 ? [`${routesPerWeek} per week`] : [],
   }
 
   return {
@@ -358,11 +269,8 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
     recurrence,
     occurrenceInput,
     occurrences,
-    resolution,
     groups,
-    routesOn,
     issues,
-    validation,
     notice,
     totalContainers,
     routesPerWeek,
@@ -374,7 +282,5 @@ export function buildWizardModel(data: GuidedSchemeData, records: WizardRecords)
     nameOf,
     vehicleById,
     driverById,
-    containerProfile,
-    weightKg: records.weightKg,
   }
 }

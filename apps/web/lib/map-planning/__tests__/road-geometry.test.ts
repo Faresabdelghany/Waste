@@ -7,7 +7,6 @@ import {
   ROAD_REF_ZOOM,
   chevronsAlong,
   localPathData,
-  roadGeometryKey,
   roadGeometryOfLegs,
   roadOverlay,
   roadOverlayPath,
@@ -37,18 +36,7 @@ const legsThrough = (points: readonly LngLat[]): WireLeg[] =>
     }
   })
 
-describe("roadGeometryKey", () => {
-  test("the same stops give the same key, with coordinates rounded to five decimals", () => {
-    const jittered = stops.map((stop) => ({ lng: stop.lng + 0.000001, lat: stop.lat - 0.000001 }))
-    assert.equal(roadGeometryKey(jittered), roadGeometryKey(stops))
-  })
-
-  test("stop order is part of the key — a route driven backwards is a different road", () => {
-    assert.notEqual(roadGeometryKey([...stops].reverse()), roadGeometryKey(stops))
-  })
-})
-
-describe("roadGeometryOfLegs: the API's legs, a preview's or a Plan's, as the maps draw them (#173)", () => {
+describe("roadGeometryOfLegs: the API's legs as the maps draw them (#173)", () => {
   const source = { provider: "openrouteservice", optimised: false }
 
   test("one leg per pair of stops, the stops where the legs meet, the totals their sums, and the source kept", () => {

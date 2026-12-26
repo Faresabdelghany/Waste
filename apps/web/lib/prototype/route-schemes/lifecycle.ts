@@ -9,10 +9,12 @@
 // stale persisted Effective/Expired string is never trusted — display and
 // eligibility always go through effectiveSchemeStatus(record, today).
 //
-// "Attention" is deliberately NOT a status: it is a live-derived warning
-// badge (schemeAttention), recomputed from the scheme's canonical stored
-// configuration plus the current related records at render time. Persisted
-// "Validation warnings" facts remain for history/debugging only.
+// "Attention" is deliberately NOT a lifecycle status: it is what a scheme
+// reads in place of its status while it has live warnings (schemeAttention,
+// shownSchemeStatus), recomputed from the scheme's canonical stored
+// configuration plus the current related records at render time and never
+// written to the record. Persisted "Validation warnings" facts remain for
+// history/debugging only.
 
 import type { BusinessRecord } from "../prototype-record"
 import { isSoftDeleted } from "../record-visibility"
@@ -287,8 +289,21 @@ export function attentionWarnings(assessment: SchemeLiveAssessment | null): stri
   return drift ? [...assessment.validation.warnings, drift] : assessment.validation.warnings
 }
 
+/** What a scheme with live warnings reads in place of its status. */
+export const SCHEME_ATTENTION = "Attention"
+
 /**
- * The live Attention warnings (D5/D20): the amber badge shows when this is
+ * The one status a scheme shows, so no surface puts two beside each other:
+ * Attention while it has live warnings, else its lifecycle status. A Draft
+ * and an Expired scheme keep theirs — neither plans, so a warning about its
+ * next routes is not what somebody must act on first.
+ */
+export function shownSchemeStatus(status: string, warnings: readonly string[] = []): string {
+  return warnings.length > 0 && status !== "Draft" && status !== "Expired" ? SCHEME_ATTENTION : status
+}
+
+/**
+ * The live Attention warnings (D5/D20): the scheme reads Attention when this is
  * non-empty. Warnings only — blocking issues are the Draft status's own
  * presentation (D26), never folded into Attention.
  */

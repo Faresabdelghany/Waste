@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test"
-import { dayInTimezone, timeInTimezone } from "@waste/domain/clock"
-import { addDays, formatDayMonth } from "@waste/domain/days"
+import { dayInTimezone } from "@waste/domain/clock"
+import { addDays } from "@waste/domain/days"
 
 import { expect, test } from "./fixtures"
 import { uniqueName } from "./env"
@@ -14,12 +14,10 @@ import { listAll, projectNamed } from "./tester"
 // API's rows and gating on the scope; step 2 applies the project's holidays
 // as the API holds them; step 3's group names the API's fleet and judges a
 // licence on the day the API judges it on (Lars Møller's ran out on
-// 2026-09-05); step 5 creates the scheme in one POST. The fifth is the
+// 2026-09-05); step 4 creates the scheme in one POST. The last is the
 // generation scenario as far as the run: Generate on the scheme's page asks
 // the API for a run, and the page watches it until the worker has finished
-// it — the routes it wrote are read with slice 6 (#179). The last two are
-// step 4's preview through the API (#173's pair, added here since #173 merged
-// first).
+// it — the routes it wrote are read with slice 6 (#179).
 // Schemes the tests make are uniquely named and never cleaned up.
 type Named = { id: string; name: string }
 type Scheme = { id: string; name: string; status: string; collectionGroups: { name: string; rule: { wasteFractionIds: string[]; containerTypeIds: string[] } | null; vehicleId: string | null; driverId: string | null }[] }
@@ -92,7 +90,7 @@ test("the wizard is a labelled dialog whose first step offers the API's rows and
 })
 
 test("a master-data read lost on the way is asked again, so step 1 still offers the master data's fractions", async ({ page }) => {
-  // CI's flake of step 4's quota test (run 40058616985): the proxy answered the page's service-frequencies read 500
+  // CI's flake of a test since retired (run 40058616985): the proxy answered the page's service-frequencies read 500
   // (ECONNRESET), the master data failed whole, and step 1's Waste fraction offered no Residual for the rest of the test.
   let lost = 0
   await page.route("**/waste-api/service-frequencies**", async (route) => {
@@ -116,18 +114,46 @@ test("step 2 reads the project's holiday list from the API, and the next dates a
   await fillScope(page, uniqueName("E2E Holidays"))
   await nextButton(page).click()
   const root = wizard(page)
-  await expect(root.getByTestId("project-calendar")).toContainText("Danish public holidays Sat–Sun weekend")
+  await expect(root.getByTestId("project-calendar")).toHaveAccessibleName(/^Uses Danish public holidays, with Sat–Sun as the weekend/)
+  await expect(root).toContainText("Choose the service days to see the collection dates")
   await root.getByLabel("Effective from").fill("2026-12-21")
   await root.getByLabel("Effective to (optional)").fill("2026-12-31")
   for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) await root.getByRole("button", { name: day, exact: true }).click()
   await pick(page, root, "On a public holiday", "Shift to the next working day")
+  await expect(root.getByRole("heading", { name: /collections until/ })).toHaveText(/^\d+ collections until Thu 31 Dec 2026$/)
+  await root.getByRole("button", { name: "Show all dates" }).click()
   const rows = root.getByRole("row").filter({ has: page.locator("td") })
   // Fri 25 Dec, the seeded holiday list's Christmas Day: Sat 26 is a holiday and a weekend, Sun 27 a weekend — Mon 28 Dec.
-  const shifted = rows.filter({ hasText: "Shifted from Fri 25 Dec: Christmas Day" })
+  const shifted = rows.filter({ hasText: "Moved from Fri 25 Dec, Christmas Day" })
   await expect(shifted).toHaveCount(1)
-  await expect(shifted).toContainText("28 Dec 2026")
+  await expect(shifted).toContainText("Mon 28 Dec 2026")
   await pick(page, root, "On a public holiday", "Skip the collection")
-  await expect(rows.filter({ hasText: "Skipped: Christmas Day" })).toContainText("25 Dec 2026")
+  await expect(rows.filter({ hasText: "Christmas Day, skipped" })).toContainText("Fri 25 Dec 2026")
+})
+
+test("step 2 opened again on its answers marks the dates a change adds and removes, and Undo puts the answers back", async ({ page }) => {
+  await openSchemes(page)
+  await toGroups(page, uniqueName("E2E Changed dates"))
+  await wizard(page).getByRole("button", { name: "Back", exact: true }).click()
+  await expect(stepHeading(page)).toHaveText("When does this scheme collect?")
+  const root = wizard(page)
+  const day = (name: string) => root.getByRole("button", { name, exact: true })
+  const headline = root.getByRole("heading", { name: /in 12 months$/ })
+  const before = await headline.innerText()
+  await expect(root.getByRole("button", { name: "Undo" })).toHaveCount(0)
+
+  await day("Thursday").click()
+  await day("Monday").click()
+  await expect(root).toContainText(/\d+ added, \d+ removed/)
+  const rows = root.getByRole("row").filter({ has: page.locator("td") })
+  await expect(rows.filter({ hasText: /^Mon / }).first()).toContainText("Removed")
+  await expect(rows.filter({ hasText: /^Thu / }).first()).toContainText("New")
+
+  await root.getByRole("button", { name: "Undo" }).click()
+  await expect(headline).toHaveText(before)
+  await expect(day("Monday")).toHaveAttribute("aria-pressed", "true")
+  await expect(day("Thursday")).toHaveAttribute("aria-pressed", "false")
+  await expect(root.getByRole("button", { name: "Undo" })).toHaveCount(0)
 })
 
 test("step 3's group names the API's fleet, and a driver whose licence ran out before the scheme starts is listed but cannot be picked", async ({ api, page }) => {
@@ -173,7 +199,7 @@ test("a day step 2 takes off the scheme leaves its group too, so step 3 names th
   await expect(wizard(page)).not.toContainText("has no collection group")
 })
 
-test("the scheme is created at step 5 in one POST the API takes, a validated scheme of the API's rows", async ({ api, page }) => {
+test("the scheme is created at step 4 in one POST the API takes, a validated scheme of the API's rows", async ({ api, page }) => {
   const name = uniqueName("E2E Guided")
   const fleet = await fleetOfItsOwn(api)
   await openSchemes(page)
@@ -182,8 +208,6 @@ test("the scheme is created at step 5 in one POST the API takes, a validated sch
   // The preview's matcher places the API's containers (#207): the seed's Residual two-wheel bins served today inside Indre By are the group's stops.
   await expect(groupContainers(page, "Residual · bins")).toHaveText(/^[1-9]\d*Residual/)
   await expect(wizard(page).getByText(NO_MATCH)).toHaveCount(0)
-  await nextButton(page).click()
-  await expect(stepHeading(page)).toHaveText("How do the generated routes look?")
   await nextButton(page).click()
   await expect(stepHeading(page)).toHaveText("Ready to create this scheme?")
 
@@ -227,9 +251,10 @@ test("Generate on the scheme's page asks the API for a run, and the page watches
   await openSchemes(page)
   await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(name)
   await page.getByRole("button", { name: `Open ${name}` }).click()
+  // Every date the scheme plans stands in the Routes tab's one table before it has a route.
   await page.getByRole("tab", { name: "Routes" }).click()
-  const runs = page.getByRole("region", { name: "Generation runs" })
-  await expect(runs).toContainText("No generation run yet")
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Route ID" }) })
+  await expect(table.getByRole("row").filter({ hasText: "Not generated" }).first()).toBeVisible()
 
   await page.getByRole("button", { name: "Generate routes" }).click()
   const dialog = page.getByRole("dialog", { name: "Generate routes" })
@@ -246,20 +271,11 @@ test("Generate on the scheme's page asks the API for a run, and the page watches
 
   // The page reads the run again while it is open, and the scheme once it has finished.
   const reread = page.waitForResponse((response) => new URL(response.url()).pathname === `/waste-api/route-schemes/${scheme.id}` && response.request().method() === "GET", { timeout: 90_000 })
-  const row = runs.locator(`tr[data-run-status]`).first()
-  await expect(row).toContainText("Generate routes")
-  await expect(row).toHaveAttribute("data-run-status", "succeeded", { timeout: 90_000 })
-  await expect(row).toContainText("Succeeded")
+  await expect(toasts(page)).toContainText(new RegExp(`Routes generated( with warnings)? — ${name}`), { timeout: 90_000 })
   expect((await reread).status()).toBe(200)
-  await expect(toasts(page)).toContainText(`Routes generated — ${name}`)
 
   const finished = (await (await api.get(`/generation-runs/${run.id}`)).json()) as GenerationRun
   expect({ status: finished.status, trigger: finished.trigger, routeSchemeId: finished.routeSchemeId }).toEqual({ status: "succeeded", trigger: "on-demand", routeSchemeId: scheme.id })
-
-  // Asked on the project's clock, Copenhagen's, whatever the browser's (#255).
-  const createdAt = new Date(finished.createdAt)
-  const asked = `${formatDayMonth(dayInTimezone(createdAt, "Europe/Copenhagen"))}, ${timeInTimezone(createdAt, "Europe/Copenhagen")}`
-  await expect(row.getByRole("cell").first()).toHaveText(asked)
 
   // What the run made is on the page once it has finished, with no reload (#247): the tabs count it, the table lists it,
   // each row its own stops (#252). Mondays and Thursdays over the next seven days: two routes.
@@ -268,68 +284,8 @@ test("Generate on the scheme's page asks the API for a run, and the page watches
   expect(routes.length).toBeGreaterThan(0)
   await expect(page.getByRole("tab", { name: new RegExp(`^Routes\\s*${routes.length}$`) })).toBeVisible()
   await expect(page.getByRole("tab", { name: new RegExp(`^Stops\\s*${finished.pickupsWritten}$`) })).toBeVisible()
-  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Route ID" }) })
   for (const route of routes) {
     const routeRow = table.getByRole("button", { name: `Open ${route.label}` })
-    await expect(routeRow.getByRole("cell").nth(3)).toHaveText(String(route.progress.total))
+    await expect(routeRow.getByRole("cell").nth(4)).toHaveText(String(route.progress.total))
   }
-})
-
-// Step 4's browser pair (#173, from its pull request, for whichever of #173 and #178 merged second): the preview's road
-// through the API over the fake provider, and the estimate the spent quota leaves with the routing banner.
-
-/** Steps 1–3 with the seeded depot and station, a group of the run's own; resolves on step 4. The crew is made before the page loads, which reads the fleet once. */
-async function toRouteMap(page: Page, api: APIRequestContext, name: string) {
-  const fleet = await fleetOfItsOwn(api)
-  await openSchemes(page)
-  await startGuided(page)
-  await fillScope(page, name)
-  await pick(page, wizard(page), "Departure depot", "Nordhavn Depot")
-  await pick(page, wizard(page), "Unloading station", "ARC Amager")
-  await nextButton(page).click()
-  await expect(stepHeading(page)).toHaveText("When does this scheme collect?")
-  await wizard(page).getByLabel("Effective from").fill(dayFromToday(7))
-  await wizard(page).getByRole("button", { name: "Monday", exact: true }).click()
-  await nextButton(page).click()
-  await addGroup(page, fleet)
-  await nextButton(page).click()
-  await expect(stepHeading(page)).toHaveText("How do the generated routes look?")
-}
-
-test("step 4 draws the drafted route along the preview's road over the fake and labels the numbers as the road's (#173)", async ({ api, page }) => {
-  const preview = page.waitForResponse((response) => response.url().endsWith("/waste-api/routing/preview") && response.request().method() === "POST")
-  await toRouteMap(page, api, uniqueName("Preview road"))
-  expect((await preview).status()).toBe(200)
-  const root = wizard(page)
-  const line = root.locator("[data-wizard-route]").first()
-  await expect(line).toHaveAttribute("data-route-geometry", "road")
-  await expect(line.locator("[data-wizard-road]")).toHaveCount(1)
-  const card = root.locator("[data-route-basis]").first()
-  await expect(card).toHaveAttribute("data-route-basis", "road")
-  await expect(card.getByTestId("route-basis")).toHaveText("Road")
-  await expect(root.getByTestId("route-map-basis")).toContainText("Road Stops in generation order, not optimised")
-  // The fake's straight legs are nobody's data: no attribution is owed.
-  await expect(root.getByTestId("routing-attribution")).toHaveCount(0)
-  await root.getByRole("button", { name: "Regenerate" }).click()
-  await expect(root.getByTestId("route-map-basis")).toHaveText(/^Road Stops in generation order, not optimised Regenerated \d{2}:\d{2}$/)
-  // Verdict badges are information only — Next is never blocked by them.
-  await expect(root.getByRole("button", { name: /^Next: / })).toBeEnabled()
-})
-
-test("step 4 with the directions quota spent draws the stops straight and dashed, says when the road resumes and shows the routing banner (#173)", async ({ api, page }) => {
-  const resumesAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
-  await page.route("**/waste-api/routing/preview", (route) => route.fulfill({ json: { basis: "estimate", provider: "openrouteservice", resumesAt, reason: "the routing provider's directions quota is spent" } }))
-  await page.route("**/waste-api/routing/quota", (route) =>
-    route.fulfill({ json: { provider: "openrouteservice", families: [{ family: "directions", remaining: 0, limit: 2000, resetAt: resumesAt, exhaustedAt: new Date().toISOString(), keyRefusedAt: null, updatedAt: new Date().toISOString() }] } }),
-  )
-  await toRouteMap(page, api, uniqueName("Preview estimate"))
-  const root = wizard(page)
-  const line = root.locator("[data-wizard-route]").first()
-  await expect(line).toHaveAttribute("data-route-geometry", "straight")
-  await expect(line.locator("polyline").first()).toHaveAttribute("stroke-dasharray", "6 6")
-  await expect(line.locator("[data-wizard-road]")).toHaveCount(0)
-  const card = root.locator("[data-route-basis]").first()
-  await expect(card).toHaveAttribute("data-route-basis", "estimate")
-  await expect(card.getByTestId("route-basis")).toHaveText(/^Estimate · resumes (at|tomorrow at) \d{2}:\d{2}$/)
-  await expect(root.getByTestId("routing-quota-banner")).toHaveText(/^Waiting for routing quota: road measurements resume (at|tomorrow at) \d{2}:\d{2}$/)
 })

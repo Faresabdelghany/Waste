@@ -17,11 +17,10 @@ import { isIsoDate, SERVICE_DAYS } from "@waste/domain/days"
 import type { SelectOption } from "./wizard-fields"
 
 export const WIZARD_STEPS = [
-  { id: 1, label: "Scheme & scope" },
+  { id: 1, label: "Scheme and area" },
   { id: 2, label: "Recurrence" },
   { id: 3, label: "Collection groups" },
-  { id: 4, label: "Route map" },
-  { id: 5, label: "Review & create" },
+  { id: 4, label: "Review & create" },
 ] as const
 
 export type WizardStepId = (typeof WIZARD_STEPS)[number]["id"]
@@ -30,8 +29,7 @@ export const WIZARD_STEP_TITLES: Record<WizardStepId, string> = {
   1: "Which scope does this scheme plan for?",
   2: "When does this scheme collect?",
   3: "Who collects what on which service days?",
-  4: "How do the generated routes look?",
-  5: "Ready to create this scheme?",
+  4: "Ready to create this scheme?",
 }
 
 export const WIZARD_FREQUENCIES: readonly SelectOption[] = OFFERED_RECURRENCE_FREQUENCIES.map(

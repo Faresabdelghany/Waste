@@ -85,6 +85,7 @@ import { holidayListLabel, resolveProjectCalendar } from "@/lib/prototype/route-
 import { HOLIDAY_POLICY_LABELS } from "@waste/domain/planning/occurrences"
 import {
   schemeAttention,
+  shownSchemeStatus,
   schemeCanGenerateRoutes,
   withEffectiveSchemeStatus,
 } from "@/lib/prototype/route-schemes/lifecycle"
@@ -245,6 +246,7 @@ import {
 import type { FieldNotice } from "@/components/platform/business-record-form-dialog"
 import { lazyComponent, preloadAll } from "@/components/platform/lazy-component"
 import { SchemeEditPolicyDialog } from "@/components/waste/scheme-edit-policy-dialog"
+import { SchemeStatusBadge } from "@/components/waste/scheme-status-badge"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import { useSchemeEditCommit } from "@/components/waste/use-scheme-edit-commit"
 import {
@@ -1350,6 +1352,48 @@ export function BusinessWorkspace({
     }
   }, [isMapPlanningView, recordsAt, listProjectScope])
 
+  const isSchemesView = activeModule.layout === "schemes"
+  // Per-scheme derived row presentation, one pass over one related-records
+  // load: the live Attention warnings (issue #25, D5/D20 — recomputed from
+  // canonical stored configuration, never read from persisted "Validation
+  // warnings" facts) plus the Recurrence / Waste fraction cells (issue #30,
+  // D15 — derived from structured submittedValues, so editing a scheme
+  // changes them with no stored display string involved).
+  const schemeRowsById = useMemo(() => {
+    if (!isSchemesView) {
+      return new Map<string, SchemeRowSummary & { attention: string[] }>()
+    }
+    const related = {
+      schemes: activeRecords,
+      allocations: recordsAt(VEHICLE_PLANNING),
+      containers: recordsAt(CONTAINERS),
+      vehicles: recordsAt(VEHICLES),
+    }
+    return new Map(
+      activeRecords.map((record) => [
+        record.id,
+        {
+          ...schemeRowSummary(record),
+          attention: schemeAttention(record, related),
+        },
+      ]),
+    )
+  }, [activeRecords, isSchemesView, recordsAt])
+  // A scheme's one status as the list shows it, filters, groups and exports by: Attention in place of its lifecycle status while it has live warnings.
+  const shownStatusOf = useCallback(
+    (record: BusinessRecord) => (isSchemesView ? shownSchemeStatus(record.status, schemeRowsById.get(record.id)?.attention) : record.status),
+    [isSchemesView, schemeRowsById],
+  )
+  const withShownStatus = useCallback(
+    (records: BusinessRecord[]) =>
+      isSchemesView
+        ? records.map((record) => {
+            const status = shownStatusOf(record)
+            return status === record.status ? record : { ...record, status }
+          })
+        : records,
+    [isSchemesView, shownStatusOf],
+  )
   // The list's Project facet (insight-4): the account's projects by name, where it works in several, the switcher is on All projects and the rows carry a project.
   const projectFacet = useMemo(
     () => (fixedProjectScope === undefined ? projectFacetOf(projectChoice.projects, listProjectScope, visibleScopedRecords) : null),
@@ -1362,7 +1406,7 @@ export function BusinessWorkspace({
       if (listReaders) return matchesBusinessFilters(record, businessFilters, listReaders) && matchesBusinessQuery(record, query)
       const matchesStatus =
         businessFilters.statuses.length === 0 ||
-        businessFilters.statuses.includes(record.status)
+        businessFilters.statuses.includes(shownStatusOf(record))
       const matchesSource =
         businessFilters.sources.length === 0 ||
         businessFilters.sources.includes(record.source)
@@ -1470,12 +1514,13 @@ export function BusinessWorkspace({
     }
     if (viewOptions.ordering === "status") {
       return matchingRecords.sort((left, right) =>
-        left.status.localeCompare(right.status),
+        shownStatusOf(left).localeCompare(shownStatusOf(right)),
       )
     }
     // A work queue's default order puts what still waits for the office on top (`first`), every row still listed.
     return waitingFirst(matchingRecords, commandSurface?.list, listReaders)
-  }, [businessFilters, commandSurface, listReaders, projectFacet, query, viewOptions.ordering, visibleScopedRecords])
+  }, [businessFilters, commandSurface, listReaders, projectFacet, query, shownStatusOf, viewOptions.ordering, visibleScopedRecords])
+  const toolbarRecords = useMemo(() => withShownStatus(visibleScopedRecords), [visibleScopedRecords, withShownStatus])
   // The module has rows, so an empty list means the search or filters hide them: only then is another search worth suggesting.
   const narrowed = visibleScopedRecords.length > 0
   // A switched module's rows are the API's alone: the empty table says they are loading, why they are not, or that the API keeps them.
@@ -1551,41 +1596,14 @@ export function BusinessWorkspace({
   const canDeleteRecords =
     offersRowActions && hasGrant("delete") && !isServerBacked(workspace.id, activeModule.id)
   const canRunRecordActions = hasGrant("edit")
-  // The Plan Ahead toggle (FR-11, ticket #8) on a scheme's row menu, only for
-  // schemes whose recurrence is structured enough to generate.
-  const isSchemesView = activeModule.layout === "schemes"
-  // Per-scheme derived row presentation, one pass over one related-records
-  // load: the live Attention warnings (issue #25, D5/D20 — recomputed from
-  // canonical stored configuration, never read from persisted "Validation
-  // warnings" facts) plus the Recurrence / Waste fraction cells (issue #30,
-  // D15 — derived from structured submittedValues, so editing a scheme
-  // changes them with no stored display string involved).
-  const schemeRowsById = useMemo(() => {
-    if (!isSchemesView) {
-      return new Map<string, SchemeRowSummary & { attention: string[] }>()
-    }
-    const related = {
-      schemes: activeRecords,
-      allocations: recordsAt(VEHICLE_PLANNING),
-      containers: recordsAt(CONTAINERS),
-      vehicles: recordsAt(VEHICLES),
-    }
-    return new Map(
-      activeRecords.map((record) => [
-        record.id,
-        {
-          ...schemeRowSummary(record),
-          attention: schemeAttention(record, related),
-        },
-      ]),
-    )
-  }, [activeRecords, isSchemesView, recordsAt])
   // Derived Collection Calendars presentation (issue #27, D28iii): the table's
   // Validity cell derives from each record's structured submittedValues.
   const calendarRowsById = useMemo(() => {
     if (!isCalendarsView) return new Map<string, CalendarRowSummary>()
     return new Map(activeRecords.map((record) => [record.id, calendarRowSummary(record)]))
   }, [activeRecords, isCalendarsView])
+  // The Plan Ahead toggle (FR-11, ticket #8) on a scheme's row menu, only for
+  // schemes whose recurrence is structured enough to generate.
   const schemeExtraActions = useCallback(
     (record: BusinessRecord): RecordExtraAction[] | undefined =>
       isSchemesView &&
@@ -1714,7 +1732,7 @@ export function BusinessWorkspace({
       {
         value: "status",
         label: "Status",
-        count: distinctCount((record) => record.status, "state"),
+        count: distinctCount(shownStatusOf, "state"),
       },
       ...(typeof activeModule.view === "object" ? activeModule.view.groupBy ?? [] : []).map((label) => ({
         value: label,
@@ -1737,6 +1755,7 @@ export function BusinessWorkspace({
     activeModule.view,
     isRichRecordView,
     factColumnOptions,
+    shownStatusOf,
     visibleScopedRecords,
   ])
   const visibleTableColumnCount = isContainersAssetsView
@@ -1804,7 +1823,7 @@ export function BusinessWorkspace({
     for (const record of pagedRecords) {
       const label =
         groupBy === "status"
-          ? record.status
+          ? shownStatusOf(record)
           : record.facts[groupBy]?.trim() || `No ${groupBy.toLowerCase()}`
       const group = groups.get(label)
       if (group) group.push(record)
@@ -1814,7 +1833,7 @@ export function BusinessWorkspace({
       label,
       records,
     }))
-  }, [pagedRecords, isRichRecordView, viewOptions.groupBy])
+  }, [pagedRecords, isRichRecordView, shownStatusOf, viewOptions.groupBy])
 
   useEffect(() => {
     const activeTab = tabsScrollRef.current?.querySelector<HTMLElement>('[data-state="active"]')
@@ -3458,7 +3477,7 @@ export function BusinessWorkspace({
             onClick={() => {
               // The rows the table shows under the search, the filters and the scope, every page of them, by the columns it draws (#292).
               const rows = exportShownRows(
-                filteredRecords,
+                withShownStatus(filteredRecords),
                 {
                   view: isContainersAssetsView ? "containers" : isRoutesView ? "routes" : isServiceProviderUsersView ? "provider-users" : isCalendarsView ? "calendars" : isSchemesView ? "schemes" : "records",
                   rich: isRichRecordView,
@@ -3634,7 +3653,7 @@ export function BusinessWorkspace({
               placeholder={`Search ${pluralOf(activeModule.entityLabel.toLowerCase())}`}
               query={query}
               onQueryChange={setQuery}
-              records={visibleScopedRecords}
+              records={toolbarRecords}
               projectFacet={projectFacet}
               readers={listReaders}
               filterVariant={activeModule.filters ?? "default"}
@@ -4179,14 +4198,13 @@ export function BusinessWorkspace({
                                   )
                                 )}
                                 <TableCell>
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  {isSchemesView ? (
+                                    <SchemeStatusBadge status={record.status} warnings={schemeRowsById.get(record.id)?.attention} />
+                                  ) : (
                                     <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                                       {record.status}
                                     </StatusBadge>
-                                    <SchemeAttentionBadge
-                                      warnings={schemeRowsById.get(record.id)?.attention}
-                                    />
-                                  </div>
+                                  )}
                                 </TableCell>
                                 {isCalendarsView && (
                                   <TableCell className="min-w-[170px] whitespace-nowrap text-sm text-muted-foreground">
@@ -4294,11 +4312,6 @@ export function BusinessWorkspace({
           }
           onApi={activeModuleOnApi !== null}
           lifecycle={detailsRecord ? lifecycleStatesOf(workspace.id, activeModule, detailsRecord) : undefined}
-          attention={
-            isSchemesView && selectedRecord
-              ? schemeRowsById.get(selectedRecord.id)?.attention
-              : undefined
-          }
         />
       )}
         </>
@@ -4411,24 +4424,6 @@ export function BusinessWorkspace({
   )
 }
 
-/**
- * The live Attention overlay (issue #25, D5/D20): an amber badge beside the
- * lifecycle status when current validation/reconciliation warnings exist.
- * A warning condition, never a status value.
- */
-function SchemeAttentionBadge({ warnings }: { warnings?: string[] }) {
-  if (!warnings || warnings.length === 0) return null
-  return (
-    <Badge
-      variant="outline"
-      title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground"
-    >
-      Attention
-    </Badge>
-  )
-}
-
 /** The record panel's own area, `sm:max-w-2xl` wide: what is opened from it takes its place. */
 const RECORD_PANEL_DOCK = sideDock("42rem")
 
@@ -4446,7 +4441,6 @@ function RecordDetailsDialog({
   extraActions,
   commands,
   history,
-  attention,
   onApi = false,
   lifecycle = module.lifecycle,
 }: {
@@ -4466,8 +4460,6 @@ function RecordDetailsDialog({
   onDelete?: (record: BusinessRecord) => void
   showActions?: boolean
   extraActions?: RecordExtraAction[]
-  /** Live scheme Attention warnings; renders the amber overlay badge. */
-  attention?: string[]
   /** The module is read from the API: its statuses are the wire's, which the fixture lifecycle may not list (#261). */
   onApi?: boolean
   /** The states the Lifecycle strip walks (`lifecycleStatesOf`); none draws the record's status alone. */
@@ -4492,7 +4484,6 @@ function RecordDetailsDialog({
                 <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-xs">
                   {record.status}
                 </StatusBadge>
-                <SchemeAttentionBadge warnings={attention} />
                 {key !== undefined && (
                   <Badge variant="outline" className="rounded-full text-xs font-normal">
                     {key}
