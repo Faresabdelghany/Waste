@@ -298,7 +298,7 @@ describe("the office's create", () => {
   test("is told by its number once the API has answered with it, as every other ticket toast names it; by its subject only while the row is not known (#283)", () => {
     assert.deepEqual(ticketOpened(record), { title: "Ticket opened", description: "T-1001 is open." })
     // The row the office made, before the API has numbered it: no number among its facts.
-    assert.deepEqual(ticketOpened({ ...minted({ subject: "Overflowing glass bank" }), facts: {} }), { title: "Ticket opened", description: "Overflowing glass bank is open; its number follows from the API." })
+    assert.deepEqual(ticketOpened({ ...minted({ subject: "Overflowing glass bank" }), facts: {} }), { title: "Ticket opened", description: "Overflowing glass bank is open; its number follows once it is saved." })
   })
 
   test("is the contracts' TicketCreate, links and the assignee by server id, the times on the project's clock", () => {

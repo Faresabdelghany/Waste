@@ -44,7 +44,7 @@ const table = (extra: Partial<ShownTable> = {}): ShownTable => ({
   view: "records",
   rich: true,
   entityLabel: "Route",
-  contextLabel: "Project · area",
+  contextLabel: "Project and area",
   valueLabel: "Progress",
   options: everything,
   staticColumns: [],
@@ -58,7 +58,7 @@ const cells = (shown: ShownTable, row: BusinessRecord) => shownColumns(shown).ma
 describe("shownColumns", () => {
   test("the generic rich view: the entity, its description, the pinned facts, the context, the status, the value, the fact columns and when it changed", () => {
     const shown = table({ staticColumns: ["Area"], factColumns: ["Vehicle", "Driver"] })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Area", "Project · area", "Status", "Progress", "Vehicle", "Driver", "Updated"])
+    assert.deepEqual(headers(shown), ["Route", "Description", "Area", "Project and area", "Status", "Progress", "Vehicle", "Driver", "Updated"])
     assert.deepEqual(cells(shown, record()), ["RC-1042", "Monday's residual round", "Østerbro", "Copenhagen Central · Østerbro", "Planned", "0/12 stops", "WH-24", "Mads Jensen", "2 min ago"])
   })
 
@@ -101,7 +101,7 @@ describe("shownColumns", () => {
 
   test("the schemes: the derived recurrence and fraction in place of the value", () => {
     const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ recurrence: "Weekly · Mon", wasteFraction: "Residual" }) })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Project · area", "Status", "Recurrence", "Waste fraction", "Updated"])
+    assert.deepEqual(headers(shown), ["Route", "Description", "Project and area", "Status", "Recurrence", "Waste fraction", "Updated"])
     assert.deepEqual(cells(shown, record()).slice(4, 6), ["Weekly · Mon", "Residual"])
   })
 

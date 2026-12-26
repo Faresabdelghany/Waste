@@ -121,7 +121,7 @@ export function DashboardOnApi() {
 
       <div className="min-w-0 flex-1 overflow-y-auto">
         {!onApi ? (
-          <ReportNotice empty={keptOnApi("The Dashboard")} />
+          <ReportNotice empty={keptOnApi("the Dashboard")} />
         ) : me === null ? (
           <ReportNotice />
         ) : !viewed.has(PERFORMANCE_MODULE) ? (

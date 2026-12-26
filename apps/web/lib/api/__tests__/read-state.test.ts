@@ -17,11 +17,11 @@ const PROBLEMS: Problem[] = [
 
 /** The panes over a module's records, as they spelled it: being read, not the role's, refused, else theirs. */
 const formerModule = (answer: { pending: boolean; notGranted: boolean; problem: Problem | null }, noun: string, notShown = noun, verb = "are") =>
-  answer.pending ? `Reading the ${noun} from the API…` : answer.notGranted ? `The ${notShown} ${verb} not shown to your role.` : answer.problem ? `The ${noun} could not be read from the API: ${answer.problem.detail ?? answer.problem.title}` : null
+  answer.pending ? `Loading the ${noun}…` : answer.notGranted ? `The ${notShown} ${verb} not shown to your role.` : answer.problem ? `The ${noun} could not be loaded: ${answer.problem.detail ?? answer.problem.title}` : null
 
 /** The reads a surface asks itself, as they spelled it. */
 const formerRead = (viewed: boolean, problem: string | null, answered: boolean, noun: string, notShown = noun, verb = "are") =>
-  !viewed ? `The ${notShown} ${verb} not shown to your role.` : problem !== null ? `The ${noun} could not be read from the API: ${problem}` : !answered ? `Reading the ${noun} from the API…` : null
+  !viewed ? `The ${notShown} ${verb} not shown to your role.` : problem !== null ? `The ${noun} could not be loaded: ${problem}` : !answered ? `Loading the ${noun}…` : null
 
 const MODULE_NOUNS: readonly [string, string?, string?][] = [["collection calendars"], ["planning areas"], ["master data", undefined, "is"], ["projects"], ["products"], ["price lists"], ["holiday lists"], ["ticket types"], ["teams", "ticket teams"]]
 const READ_NOUNS: readonly [string, string?, string?][] = [["rules", "exception charges"], ["schedules", "bulky schedules"], ["templates", "message templates"], ["SLA", "ticket SLA", "is"], ["default teams"], ["ticket charges"], ["counting rules"], ["notification zones"], ["pickup exceptions"], ["tanks"]]
@@ -51,36 +51,36 @@ describe("a read a surface asks itself", () => {
 
 /** Each record surface's sentence while its module is read, as the surface spelled it, with the noun and what follows it. */
 const WAITING: readonly (readonly [string, string, string, boolean])[] = [
-  ["The alerts are being read from the API; their commands follow.", "alerts", "their commands follow", false],
-  ["The tickets are being read from the API; the ticket's commands follow.", "tickets", "the ticket's commands follow", false],
-  ["The allocations are being read from the API; their commands follow.", "allocations", "their commands follow", false],
-  ["The applications are being read from the API; their commands follow.", "applications", "their commands follow", false],
-  ["The service areas are being read from the API; their actions follow.", "service areas", "their actions follow", false],
-  ["The prices are being read from the API; their actions follow.", "prices", "their actions follow", false],
-  ["The settlements are being read from the API; their commands follow.", "settlements", "their commands follow", false],
-  ["The weights are being read from the API; their reviews follow.", "weights", "their reviews follow", false],
-  ["The provider prices are being read from the API; Preview follows.", "provider prices", "Preview follows", false],
-  ["The agreements are being read from the API; their commands follow.", "agreements", "their commands follow", false],
-  ["The subscriptions are being read from the API; their commands follow.", "subscriptions", "their commands follow", false],
-  ["The sensors are being read from the API; their pairings follow.", "sensors", "their pairings follow", false],
-  ["The containers are being read from the API; their commands follow.", "containers", "their commands follow", false],
-  ["The price rows are being read from the API; the edit follows.", "price rows", "the edit follows", false],
-  ["The events are being read from the API; their commands follow.", "events", "their commands follow", false],
-  ["The rows are being read from the API; the edit follows.", "rows", "the edit follows", false],
-  ["The routes are being read from the API; their commands follow.", "routes", "their commands follow", false],
-  ["The stops are being read from the API; their commands follow.", "stops", "their commands follow", false],
-  ["The bookings are being read from the API; their commands follow.", "bookings", "their commands follow", false],
-  ["The inspections are being read from the API; their commands follow.", "inspections", "their commands follow", false],
-  ["The team is being read from the API; its commands follow.", "team", "its commands follow", true],
-  ["The register is being read from the API; its commands follow.", "register", "its commands follow", true],
-  ["The ledger is being read from the API; its commands follow.", "ledger", "its commands follow", true],
-  ["The rows are being read from the API; the vehicle's maintenance follows.", "rows", "the vehicle's maintenance follows", false],
-  ["The payments are being read from the API; their commands follow.", "payments", "their commands follow", false],
-  ["The activities are being read from the API; their commands follow.", "activities", "their commands follow", false],
-  ["The rows are being read from the API; what they are away for follows.", "rows", "what they are away for follows", false],
-  ["The window is being read from the API; its commands follow.", "window", "its commands follow", true],
-  ["The tickets are being read from the API; their commands follow.", "tickets", "their commands follow", false],
-  ["The proposals are being read from the API; their commands follow.", "proposals", "their commands follow", false]
+  ["The alerts are still loading; their commands follow.", "alerts", "their commands follow", false],
+  ["The tickets are still loading; the ticket's commands follow.", "tickets", "the ticket's commands follow", false],
+  ["The allocations are still loading; their commands follow.", "allocations", "their commands follow", false],
+  ["The applications are still loading; their commands follow.", "applications", "their commands follow", false],
+  ["The service areas are still loading; their actions follow.", "service areas", "their actions follow", false],
+  ["The prices are still loading; their actions follow.", "prices", "their actions follow", false],
+  ["The settlements are still loading; their commands follow.", "settlements", "their commands follow", false],
+  ["The weights are still loading; their reviews follow.", "weights", "their reviews follow", false],
+  ["The provider prices are still loading; Preview follows.", "provider prices", "Preview follows", false],
+  ["The agreements are still loading; their commands follow.", "agreements", "their commands follow", false],
+  ["The subscriptions are still loading; their commands follow.", "subscriptions", "their commands follow", false],
+  ["The sensors are still loading; their pairings follow.", "sensors", "their pairings follow", false],
+  ["The containers are still loading; their commands follow.", "containers", "their commands follow", false],
+  ["The price rows are still loading; the edit follows.", "price rows", "the edit follows", false],
+  ["The events are still loading; their commands follow.", "events", "their commands follow", false],
+  ["The rows are still loading; the edit follows.", "rows", "the edit follows", false],
+  ["The routes are still loading; their commands follow.", "routes", "their commands follow", false],
+  ["The stops are still loading; their commands follow.", "stops", "their commands follow", false],
+  ["The bookings are still loading; their commands follow.", "bookings", "their commands follow", false],
+  ["The inspections are still loading; their commands follow.", "inspections", "their commands follow", false],
+  ["The team is still loading; its commands follow.", "team", "its commands follow", true],
+  ["The register is still loading; its commands follow.", "register", "its commands follow", true],
+  ["The ledger is still loading; its commands follow.", "ledger", "its commands follow", true],
+  ["The rows are still loading; the vehicle's maintenance follows.", "rows", "the vehicle's maintenance follows", false],
+  ["The payments are still loading; their commands follow.", "payments", "their commands follow", false],
+  ["The activities are still loading; their commands follow.", "activities", "their commands follow", false],
+  ["The rows are still loading; what they are away for follows.", "rows", "what they are away for follows", false],
+  ["The window is still loading; its commands follow.", "window", "its commands follow", true],
+  ["The tickets are still loading; their commands follow.", "tickets", "their commands follow", false],
+  ["The proposals are still loading; their commands follow.", "proposals", "their commands follow", false]
 ]
 
 describe("a record's surface while its module is read", () => {

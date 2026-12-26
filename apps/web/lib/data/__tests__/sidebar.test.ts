@@ -86,13 +86,13 @@ describe("the footer's items a role is offered", () => {
   const seeded = (key: SystemRoleKey) => SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? []
   const offered = (grants: Parameters<typeof footerItemsFor>[0]) => footerItemsFor(grants).map((item) => item.label)
 
-  test("Ticket templates only to a role that views the message templates; Settings to everyone (#778)", () => {
+  test("Message templates only to a role that views the message templates; Settings to everyone (#778)", () => {
     for (const key of ["dispatcher", "fleet-manager", "route-planner"] as const) assert.deepEqual(offered(seeded(key)), ["Settings"], key)
-    for (const key of ["company-administrator", "operations-manager", "customer-service"] as const) assert.deepEqual(offered(seeded(key)), ["Settings", "Ticket templates"], key)
+    for (const key of ["company-administrator", "operations-manager", "customer-service"] as const) assert.deepEqual(offered(seeded(key)), ["Settings", "Message templates"], key)
     assert.deepEqual(offered([]), ["Settings"], "a role that views nothing still has its own Settings")
   })
 
   test("every item where nothing holds the account back: fixture mode, or the Pilot's before /me is read", () => {
-    assert.deepEqual(offered(null), ["Settings", "Ticket templates"])
+    assert.deepEqual(offered(null), ["Settings", "Message templates"])
   })
 })

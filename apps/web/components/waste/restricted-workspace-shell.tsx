@@ -234,7 +234,7 @@ export function RestrictedWorkspaceShell({
         ) : (
           <>
             <AccountTopBar />
-            <p className="p-6 text-sm text-muted-foreground">Your prices and settlements are read from the API: sign in against one to see them.</p>
+            <p className="p-6 text-sm text-muted-foreground">This demo does not include your prices and settlements. Sign in to a live workspace to see them.</p>
           </>
         )}
       </RestrictedFrame>

@@ -157,7 +157,7 @@ function EditRoleDialog({ record, scopes, save, onClose }: { record: BusinessRec
     const edited = editedRoleRecord(record, { name, scope, description })
     const outcome: Promise<WriteOutcome> =
       save(edited) ??
-      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's roles are not being read from the API right now, so nothing was changed.") })
+      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's roles are not still loading right now, so nothing was changed.") })
     void outcome
       .then((result) => {
         if (result.kind === "refused") {

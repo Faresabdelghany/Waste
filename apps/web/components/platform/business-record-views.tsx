@@ -1,5 +1,6 @@
 "use client"
 
+import { contextText } from "@/components/record-context"
 import { noWindowSentence, timeWindowOf, type TimeWindow } from "@/lib/data/time-window"
 import React, { useEffect, useMemo, useState } from "react"
 import {
@@ -246,7 +247,7 @@ function RecordCard({ record, entityLabel, onOpen, onEdit, onDelete }: RecordCar
 
         <div className="mt-3">
           <p className="text-[15px] font-semibold leading-6 text-foreground">{record.name}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{record.context}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground">{contextText(record.context)}</p>
         </div>
 
         <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
@@ -467,7 +468,7 @@ export function BusinessRecordBoardView({
                     />
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {record.context}
+                    {contextText(record.context)}
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     {progress !== null && (

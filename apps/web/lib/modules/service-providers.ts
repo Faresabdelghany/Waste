@@ -18,7 +18,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "External service providers, company details, compliance, access, fleet links, and performance.",
       entityLabel: "Service provider",
-      contextLabel: "Country · registration number",
+      contextLabel: "Country and registration number",
       valueLabel: "Primary contact",
       primaryAction: "New service provider",
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
@@ -36,7 +36,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "Geographic and time-bounded service responsibility awarded to a service provider.",
       entityLabel: "Service area",
-      contextLabel: "Service provider · service scope",
+      contextLabel: "Service provider and service scope",
       valueLabel: "Effective period",
       primaryAction: "New service area",
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
@@ -54,7 +54,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "Proposals, compliance follow-ups, and notes between the office and its service providers, in one history.",
       entityLabel: "Service provider activity",
-      contextLabel: "Service provider · service area",
+      contextLabel: "Service provider and service area",
       valueLabel: "Activity",
       primaryAction: "Log activity",
       lifecycle: ["Pending approval", "Approved", "Rejected", "Withdrawn", "Open", "Completed", "Cancelled"],
@@ -87,7 +87,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       title: "Users",
       description: "Service provider-scoped company, fleet, users, route lists, proposals, performance, complaints, and manager-only commercial views.",
       entityLabel: "User",
-      contextLabel: "Service provider · role · scope",
+      contextLabel: "Service provider, role and scope",
       valueLabel: "Visible workspace",
       primaryAction: "Add user",
       deepLink: "/service-provider-workspace",

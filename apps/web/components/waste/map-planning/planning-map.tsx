@@ -273,7 +273,7 @@ export function PlanningMap({
           role="status"
           className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-md border border-border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
         >
-          Base map unavailable — markers still reflect the registry.
+          The map background could not load. Markers are still shown.
         </div>
       )}
 

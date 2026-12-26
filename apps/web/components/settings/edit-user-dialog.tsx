@@ -91,7 +91,7 @@ export function EditUserDialog({
     const edited = editedUserRecord(record, { fullName, role, access })
     const outcome: Promise<WriteOutcome> =
       save(edited) ??
-      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's users are not being read from the API right now, so nothing was changed.") })
+      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's users are not still loading right now, so nothing was changed.") })
     void outcome
       .then((result) => {
         if (result.kind === "refused") {

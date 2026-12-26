@@ -1,5 +1,6 @@
 "use client"
 
+import { ContextLines, contextText } from "@/components/record-context"
 import Link from "next/link"
 import {
   Fragment,
@@ -3472,7 +3473,7 @@ export function BusinessWorkspace({
                 },
                 { workspace: workspaceLabel ?? workspace.label, module: activeModule.label, day: todayIso() },
               )
-              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: `${activeModule.title} · the rows and columns shown` })
+              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: "Only the rows and columns shown." })
             }}
           >
             <DownloadSimple className="h-4 w-4" />
@@ -3737,44 +3738,47 @@ export function BusinessWorkspace({
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto p-4">
         <div className="mx-auto max-w-[1500px] space-y-4">
-          <section className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold tracking-tight">{activeModule.title}</h1>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={`About ${activeModule.title}`}
-                  >
-                    <Info className="size-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-sm text-xs">
-                  <p>{activeModule.description}</p>
-                  {/* The module's rules (ModuleDefinition.rules) are the
-                      integrity statements its records follow; every module
-                      carries them and this is where they are read. */}
-                  {activeModule.rules.length > 0 && (
-                    <ul className="mt-2 list-disc space-y-1 pl-4">
-                      {activeModule.rules.map((rule) => (
-                        <li key={rule}>{rule}</li>
-                      ))}
-                    </ul>
-                  )}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-            {showPrimaryAction &&
-              formSchema?.mode === "disabled" &&
-              formSchema.disabledReason && (
-                <p className="mt-1 max-w-4xl text-xs leading-5 text-muted-foreground">{formSchema.disabledReason}</p>
-              )}
-          </section>
+          {/* The breadcrumb and the active tab already name the module: its title is the page's heading for assistive technology alone. */}
+          <h1 className="sr-only">{activeModule.title}</h1>
+          {showPrimaryAction && formSchema?.mode === "disabled" && formSchema.disabledReason && (
+            <p className="max-w-4xl text-xs leading-5 text-muted-foreground">{formSchema.disabledReason}</p>
+          )}
 
           <TableCard
-            summary={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)].filter(Boolean).join(" · ")}
+            summary={
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]
+                  .filter((part): part is string => Boolean(part))
+                  .map((part) => (
+                    <span key={part}>{contextText(part)}</span>
+                  ))}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="unstyled"
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label={`About ${activeModule.title}`}
+                    >
+                      <Info className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-sm text-xs">
+                    <p>{activeModule.description}</p>
+                    {/* The module's rules (ModuleDefinition.rules) are the
+                        integrity statements its records follow; every module
+                        carries them and this is where they are read. */}
+                    {activeModule.rules.length > 0 && (
+                      <ul className="mt-2 list-disc space-y-1 pl-4">
+                        {activeModule.rules.map((rule) => (
+                          <li key={rule}>{rule}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              </span>
+            }
             actions={moduleActions}
           >
             {isFleetPlanningView ? (
@@ -4130,7 +4134,7 @@ export function BusinessWorkspace({
                                           "border-r border-border/60",
                                       )}
                                     >
-                                      {recordFactValue(record, column)}
+                                      {contextText(recordFactValue(record, column))}
                                     </TableCell>
                                   ))}
                                 {isRoutesView ? (
@@ -4176,7 +4180,7 @@ export function BusinessWorkspace({
                                 ) : (
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[220px] text-sm text-muted-foreground">
-                                      {record.context}
+                                      <ContextLines context={record.context} />
                                     </TableCell>
                                   )
                                 )}
@@ -4217,7 +4221,7 @@ export function BusinessWorkspace({
                                       key={column}
                                       className="min-w-[130px] whitespace-nowrap text-sm text-muted-foreground"
                                     >
-                                      {recordFactValue(record, column)}
+                                      {contextText(recordFactValue(record, column))}
                                     </TableCell>
                                   ))}
                                 {viewOptions.showUpdated && (
@@ -4677,9 +4681,7 @@ function ActionDecisionDialog({
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <DialogTitle>{action}</DialogTitle>
-              <DialogDescription>
-                {pendingAction.record.name} · {module.title}
-              </DialogDescription>
+              <DialogDescription>{pendingAction.record.name}</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2">

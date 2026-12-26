@@ -151,11 +151,11 @@ export const IDLE: ModuleState = { status: "idle", records: [], serverIds: new M
  * no API is configured: fixture mode keeps no copy of a switched module.
  */
 export function keptOnApi(subject: string): string {
-  return `${subject} is kept on the API: sign in on the Pilot to read it.`
+  return `This demo doesn't include ${subject}. Sign in to a live workspace to see it.`
 }
 
 /** Every switched module where no API is configured: no rows, and the sentence a pane shows in their place. */
-export const KEPT_ON_API: ModuleState = { ...IDLE, status: "kept-on-api", problem: genericProblem(UNREACHABLE_STATUS, keptOnApi("This list")) }
+export const KEPT_ON_API: ModuleState = { ...IDLE, status: "kept-on-api", problem: genericProblem(UNREACHABLE_STATUS, keptOnApi("this list")) }
 
 /**
  * A module the person's `/me` role does not view (`viewableModules`): never

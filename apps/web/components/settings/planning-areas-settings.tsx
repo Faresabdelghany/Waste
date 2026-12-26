@@ -6,6 +6,7 @@
 // Schemes, containers, and Service Areas keep referencing them; the record
 // shape written here is lib/data/planning-areas.ts's.
 
+import { contextText } from "@/components/record-context"
 import { rowOpens } from "@/components/platform/row-opens"
 import { useMemo, useState } from "react"
 import { ListBullets, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
@@ -256,7 +257,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{record.name}</p>
                       {view.showDescription && (
-                        <p className="text-xs text-muted-foreground">{record.context}</p>
+                        <p className="text-xs text-muted-foreground">{contextText(record.context)}</p>
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">

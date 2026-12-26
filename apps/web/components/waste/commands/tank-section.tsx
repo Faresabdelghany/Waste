@@ -112,7 +112,7 @@ function TankItem({ tank, today, containerName, editable }: { tank: TankInstalla
       <div className="space-y-1 pt-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inspections</p>
         {inspections.problem !== null ? (
-          <p className="text-muted-foreground">The inspections could not be read from the API: {inspections.problem}</p>
+          <p className="text-muted-foreground">The inspections could not be loaded: {inspections.problem}</p>
         ) : inspections.rows === null ? (
           <p className="text-muted-foreground">Reading the inspections…</p>
         ) : inspections.rows.length === 0 ? (

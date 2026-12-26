@@ -15,7 +15,7 @@ export function ImportsPage() {
   return (
     <OfficeShell className="min-w-0 overflow-x-hidden">
       <Suspense fallback={null}>
-        {onApi ? <ImportsOnApi /> : <ReportNotice empty="Imports write through the API: sign in to the Pilot to import a file." />}
+        {onApi ? <ImportsOnApi /> : <ReportNotice empty="This demo doesn't include imports. Sign in to a live workspace to import a file." />}
       </Suspense>
     </OfficeShell>
   )

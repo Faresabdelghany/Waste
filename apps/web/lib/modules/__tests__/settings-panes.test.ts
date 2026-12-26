@@ -141,7 +141,7 @@ describe("Settings addresses", () => {
     assert.equal(workspaceHref(templates, "templates-ticket-type-1700000000000"), "/settings?pane=tickets", "a type made this session, which no API id names yet")
   })
 
-  test("the sidebar's Ticket templates opens Message templates, and its Settings the account", () => {
+  test("the sidebar's Message templates opens its pane, and its Settings the account", () => {
     const templates = footerItems.find((item) => item.id === "templates")
     assert.ok(templates)
     assert.equal(paneShown(templates.pane), "message-templates")

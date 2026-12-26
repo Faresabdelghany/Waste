@@ -116,7 +116,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
-test("the list heads one column Ticket and the number its own, and Customer · property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
+test("the list heads one column Ticket and the number its own, and Customer and property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
   const project = await projectNamed(api, "Copenhagen Central")
   const made = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Ticket customer") } })
   expect(made.status(), await made.text()).toBe(201)
@@ -144,7 +144,7 @@ test("the list heads one column Ticket and the number its own, and Customer · p
     return headers.indexOf(heading)
   }
   const cells = main.getByRole("button", { name: `Open ${subject}` }).getByRole("cell")
-  await expect(cells.nth(column("Customer · property"))).toHaveText(`${customer.name} · ${property.name}`)
+  await expect(cells.nth(column("Customer and property"))).toHaveText(`${customer.name} ${property.name}`)
   await expect(cells.nth(column("Number"))).toHaveText(ticket.label)
 })
 
@@ -223,7 +223,7 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   const ticket = (await opened.json()) as ApiTicket
   // Told by the number the API answered, as every other ticket toast names it (#283).
   await expect(toasts(page)).toContainText(`${ticket.label} is open.`)
-  await expect(toasts(page)).not.toContainText("its number follows from the API")
+  await expect(toasts(page)).not.toContainText("its number follows once it is saved")
 
   // The ticket made opens in its details and names the alert it answers; the API linked the two.
   await expect(page).toHaveURL(/module=tickets/)

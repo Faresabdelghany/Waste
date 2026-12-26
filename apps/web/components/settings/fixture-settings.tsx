@@ -6,14 +6,12 @@
 // after a look at another, and one Save keeps every pane's.
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react"
-import { CheckCircle, Gear, Warning } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import { AssetPanelShell } from "@/components/settings/settings-pane-kit"
 import { FIXTURE_SETTINGS_GROUPS, fixtureSettingDefaults, type SettingControl, type SettingsGroup } from "@/components/settings/fixture-settings-controls"
 import { ThemeCustomizer } from "@/components/settings/theme-customizer"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -24,7 +22,6 @@ import { profileOf, type AccountProfile } from "@/lib/data/account-profile"
 import { migrateLegacyId } from "@/lib/data/legacy-ids"
 import { persistedStore } from "@/lib/persisted-store"
 import { SETTINGS_STORAGE_KEY } from "@/lib/storage-keys"
-import { cn } from "@/lib/utils"
 
 type SettingValue = string | boolean
 
@@ -140,9 +137,6 @@ function ControlRow({ control, value }: { control: SettingControl; value: Settin
           <span id={labelId} className="text-sm font-medium text-foreground">
             {control.label}
           </span>
-          <Badge variant="outline" className="rounded-full px-2 py-0 text-[10px] font-normal">
-            {control.scope}
-          </Badge>
         </div>
       </div>
       <div className="md:justify-self-stretch">
@@ -168,11 +162,6 @@ function ControlRow({ control, value }: { control: SettingControl; value: Settin
             <Switch id={control.id} checked={Boolean(value ?? control.checked)} aria-labelledby={labelId} onCheckedChange={(checked) => change(control.id, checked)} />
           </div>
         )}
-        {control.type === "status" && (
-          <div className="flex flex-wrap items-center gap-2" aria-labelledby={labelId}>
-            <StatusIndicator tone={control.tone} value={control.value} />
-          </div>
-        )}
         {control.type === "text" && (
           <p id={control.id} className="text-sm text-foreground" aria-labelledby={labelId}>
             {control.value}
@@ -180,17 +169,6 @@ function ControlRow({ control, value }: { control: SettingControl; value: Settin
         )}
       </div>
     </div>
-  )
-}
-
-function StatusIndicator({ tone, value }: { tone: Extract<SettingControl, { type: "status" }>["tone"]; value: string }) {
-  const Icon = tone === "healthy" ? CheckCircle : tone === "danger" ? Warning : tone === "warning" ? Warning : Gear
-  const className = tone === "healthy" ? "text-success" : tone === "danger" ? "text-destructive-foreground" : tone === "warning" ? "text-warning-foreground" : "text-muted-foreground"
-  return (
-    <span className={cn("inline-flex items-center gap-2 text-xs font-medium", className)}>
-      <Icon className="h-4 w-4" weight={tone === "healthy" || tone === "danger" ? "fill" : "regular"} />
-      {value}
-    </span>
   )
 }
 
@@ -228,10 +206,10 @@ export function AccountSettings() {
 
 function signedInGroups(groups: readonly SettingsGroup[], profile: AccountProfile): SettingsGroup[] {
   const controls: SettingControl[] = [
-    { id: "account-name", label: "Full name", description: "Shown in assignments, approvals, comments, and audit history, as your account holds it.", scope: "Personal", type: "text", value: profile.name },
-    { id: "account-email", label: "Email address", description: "The address you sign in with.", scope: "Personal", type: "text", value: profile.email },
-    { id: "account-role", label: "Primary role", description: "What you may see and do; an administrator sets it.", scope: "Personal", type: "status", value: profile.role, tone: "healthy" },
-    { id: "account-projects", label: "Projects", description: "The projects you work in.", scope: "Personal", type: "text", value: profile.projects },
+    { id: "account-name", label: "Full name", description: "Shown in assignments, approvals, comments, and audit history, as your account holds it.", type: "text", value: profile.name },
+    { id: "account-email", label: "Email address", description: "The address you sign in with.", type: "text", value: profile.email },
+    { id: "account-role", label: "Primary role", description: "What you may see and do; an administrator sets it.", type: "text", value: profile.role },
+    { id: "account-projects", label: "Projects", description: "The projects you work in.", type: "text", value: profile.projects },
   ]
   return groups.filter((group) => group.id !== "defaults").map((group) => (group.id === "profile" ? { ...group, controls } : group))
 }

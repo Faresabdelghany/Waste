@@ -86,10 +86,10 @@ export const UNREAD_SESSION: SessionState = { session: null, hydrated: false, en
  */
 export function accessUnknownSentence(state: Pick<SessionState, "me" | "meProblem">): string | null {
   if (state.me !== null) return null
-  if (state.meProblem === null) return "Reading your access from the API…"
+  if (state.meProblem === null) return "Loading your access…"
   // A proxy's text in place of the API's answer is nobody's to read (#679).
-  if (isUnanswered(state.meProblem)) return "Your access could not be read because the API could not be reached. Reload the page to try again."
-  return `Your access could not be read from the API (${problemSentence(state.meProblem)}). Reload the page to try again.`
+  if (isUnanswered(state.meProblem)) return "Your access could not be read because the server could not be reached. Reload the page to try again."
+  return `Your access could not be loaded (${problemSentence(state.meProblem)}). Reload the page to try again.`
 }
 
 // Who a session is, apart from its tokens: the client's rule, which every caller of this module reads from here.
