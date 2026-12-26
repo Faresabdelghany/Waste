@@ -19,7 +19,8 @@ import { baseURL, browserUse, ci, managedServer, reporters } from "./playwright.
 // `next build`, and the managed server serves that build and waits for it
 // to answer.
 //
-// Data. One disposable database per run, the seeded Kystbyen tenant shared by
+// Data. One disposable database per run (CI runs the suite in two halves, each
+// a run of its own), the seeded Kystbyen tenant shared by
 // every spec, records uniquely named. So the suite is serial: one worker, no
 // parallelism inside a file, and a `setup` project that signs in once
 // through /login and hands every other project its storage state
@@ -49,13 +50,13 @@ export default defineConfig({
   // or the global bound end the run with the report still written. The
   // global bound sits well inside the job's timeout-minutes (ci.yml), so it
   // is Playwright that stops a runaway suite and the artifacts still upload;
-  // a job that times out is cancelled and uploads nothing. Forty minutes,
-  // since a slow hosted runner had not finished the suite in twenty-six with
-  // no test failing; the job's fifty leave the pulls, the build and the
-  // readiness wait their ten.
+  // a job that times out is cancelled and uploads nothing. The job
+  // runs half the suite (#332), about twelve minutes, and a slow hosted
+  // runner takes over one and a half times as long; its thirty-five leave
+  // the pulls, the build and the readiness wait their ten.
   retries: ci ? 2 : 0,
   maxFailures: ci ? 10 : 0,
-  globalTimeout: ci ? 40 * 60_000 : 0,
+  globalTimeout: ci ? 25 * 60_000 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: reporters("playwright-report-api"),
