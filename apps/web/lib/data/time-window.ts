@@ -1,16 +1,59 @@
+import type { TimelineFacts } from "@/lib/modules/spec"
+
 import type { BusinessRecord } from "./business-modules"
 
-/** A record's span within one day, in minutes from midnight, as the Timeline layout draws it. */
+/** A record's place within one day, in minutes from midnight, as the Timeline layout draws it; `endMinutes` is null for a moment, a start with no end known. */
 export type TimeWindow = {
   startMinutes: number
-  endMinutes: number
+  endMinutes: number | null
   label: string
 }
 
 const TIME_WINDOW_PATTERN = /(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/
+const CLOCK_TIME_PATTERN = /\b([01]?\d|2[0-3]):([0-5]\d)\b/
+/** A length of time as `formatDuration` writes one: `45 min`, `1 h 05 min`. */
+const DURATION_PATTERN = /^(?:(\d+) h )?(\d+) min$/
 
-/** The first `HH:MM–HH:MM` a record's value or facts hold, ending after it starts; null where none does. */
-export function timeWindowOf(record: BusinessRecord): TimeWindow | null {
+const DAY_MINUTES = 24 * 60
+
+const clockTime = (minutes: number): string => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+
+function minutesOf(text: string | undefined): number | null {
+  const match = text?.match(CLOCK_TIME_PATTERN)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+}
+
+function durationOf(text: string | undefined): number | null {
+  const match = text?.match(DURATION_PATTERN)
+  return match ? Number(match[1] ?? 0) * 60 + Number(match[2]) : null
+}
+
+const firstTimeOf = (record: BusinessRecord, facts: readonly string[] = []): number | null => {
+  for (const fact of facts) {
+    const minutes = minutesOf(record.facts[fact])
+    if (minutes !== null) return minutes
+  }
+  return null
+}
+
+/** The window the module's own facts tell: one that runs past midnight is drawn to the day's end, under its true label. */
+function windowFromFacts(record: BusinessRecord, facts: TimelineFacts): TimeWindow | null {
+  const startMinutes = firstTimeOf(record, facts.start)
+  if (startMinutes === null) return null
+  const duration = facts.duration === undefined ? null : durationOf(record.facts[facts.duration])
+  const end = duration === null ? firstTimeOf(record, facts.end) : startMinutes + duration
+  if (end === null || end <= startMinutes) return { startMinutes, endMinutes: null, label: clockTime(startMinutes) }
+  return { startMinutes, endMinutes: Math.min(end, DAY_MINUTES), label: `${clockTime(startMinutes)}–${clockTime(end)}` }
+}
+
+/**
+ * Where a record stands in its day: by the facts its module names, and by
+ * those alone, so a route is never placed by its driver's shift; for a module
+ * naming none, the first `HH:MM–HH:MM` its value or facts hold, ending after
+ * it starts. Null where neither says.
+ */
+export function timeWindowOf(record: BusinessRecord, facts?: TimelineFacts): TimeWindow | null {
+  if (facts !== undefined) return windowFromFacts(record, facts)
   const candidates = [record.value, ...Object.values(record.facts)]
   for (const candidate of candidates) {
     const match = candidate?.match(TIME_WINDOW_PATTERN)
@@ -24,11 +67,19 @@ export function timeWindowOf(record: BusinessRecord): TimeWindow | null {
 }
 
 /**
- * Whether a list offers the Timeline layout: only where one of its rows, before
- * any search or filter, has a window to place on it. A list none of whose rows
- * can have one offers no empty Timeline (#657).
+ * Whether a list offers the Timeline layout: always where its module names the
+ * facts it is drawn from (Route Studio's), else only where one of its rows,
+ * before any search or filter, has a window to place on it (#657).
  */
-export const offersTimeline = (records: readonly BusinessRecord[]): boolean => records.some((record) => timeWindowOf(record) !== null)
+export const offersTimeline = (records: readonly BusinessRecord[], facts?: TimelineFacts): boolean => facts !== undefined || records.some((record) => timeWindowOf(record) !== null)
+
+/** The hours the Timeline draws: those its windows cover, with an hour's room after each start so the last label is read whole. */
+export function timelineHours(windows: readonly TimeWindow[]): { startHour: number; endHour: number } {
+  if (windows.length === 0) return { startHour: 6, endHour: 18 }
+  const startHour = Math.floor(Math.min(...windows.map((window) => window.startMinutes)) / 60)
+  const endHour = Math.ceil(Math.max(...windows.map((window) => Math.max(window.endMinutes ?? 0, window.startMinutes + 60))) / 60)
+  return { startHour, endHour }
+}
 
 /** What a Timeline with nothing to place says: the filters only where some are set. */
 export const noWindowSentence = (narrowed: boolean): string =>

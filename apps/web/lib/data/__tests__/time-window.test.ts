@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { BusinessRecord } from "../business-modules"
-import { noWindowSentence, offersTimeline, timeWindowOf } from "../time-window"
+import { ROUTE_STUDIO } from "../../modules/route-studio"
+import { timelineFactsOf } from "../business-view-kinds"
+import { noWindowSentence, offersTimeline, timelineHours, timeWindowOf } from "../time-window"
 
 const row = (value: string, facts: Record<string, string> = {}): BusinessRecord =>
   ({ id: `row-${value}`, name: value, context: "", status: "Active", value, facts }) as unknown as BusinessRecord
@@ -19,8 +21,51 @@ describe("timeWindowOf", () => {
   })
 })
 
+describe("timeWindowOf on Route Studio's facts", () => {
+  const { schemes, routes, pickups, weights } = ROUTE_STUDIO.modules
+  const placed = (module: Parameters<typeof timelineFactsOf>[0], facts: Record<string, string>) => timeWindowOf(row("", facts), timelineFactsOf(module))
+
+  test("a route runs from its planned start for its Plan's duration", () => {
+    assert.deepEqual(placed(routes, { "Planned start": "06:00", Duration: "1 h 05 min" }), { startMinutes: 360, endMinutes: 425, label: "06:00–07:05" })
+    assert.deepEqual(placed(routes, { "Planned start": "06:00", Duration: "10 min" })?.label, "06:00–06:10")
+  })
+
+  test("a route not measured is its start alone, one with no planned start the time it started, and never its driver's shift", () => {
+    assert.deepEqual(placed(routes, { "Planned start": "06:00" }), { startMinutes: 360, endMinutes: null, label: "06:00" })
+    assert.equal(placed(routes, { "Started at": "2026-12-18 20:12" })?.label, "20:12")
+    assert.equal(placed(routes, { "Driver's shift": "07:00–15:00" }), null)
+  })
+
+  test("a route past midnight is drawn to the day's end under its true label", () => {
+    assert.deepEqual(placed(routes, { "Planned start": "22:30", Duration: "3 h 00 min" }), { startMinutes: 1350, endMinutes: 1440, label: "22:30–01:30" })
+  })
+
+  test("a stop runs from its arrival to its outcome, is its outcome where no arrival was sent, and has no time before either", () => {
+    assert.equal(placed(pickups, { "Arrived at": "06:10", "Completed at": "06:14" })?.label, "06:10–06:14")
+    assert.deepEqual(placed(pickups, { "Skipped at": "20:12" }), { startMinutes: 1212, endMinutes: null, label: "20:12" })
+    assert.equal(placed(pickups, { Route: "RC-1036" }), null)
+  })
+
+  test("a scheme is its planned start and an unload when it occurred", () => {
+    assert.equal(placed(schemes, { "Planned start": "06:00" })?.label, "06:00")
+    assert.equal(placed(weights, { Occurred: "2026-12-18 14:05" })?.label, "14:05")
+  })
+
+  test("each of the four offers the Timeline whatever its rows hold", () => {
+    for (const spec of [schemes, routes, pickups, weights]) assert.equal(offersTimeline([], timelineFactsOf(spec)), true)
+  })
+})
+
+describe("timelineHours", () => {
+  test("covers the windows, with an hour after the last start", () => {
+    assert.deepEqual(timelineHours([{ startMinutes: 375, endMinutes: 640, label: "" }]), { startHour: 6, endHour: 11 })
+    assert.deepEqual(timelineHours([{ startMinutes: 1212, endMinutes: null, label: "" }]), { startHour: 20, endHour: 22 })
+    assert.deepEqual(timelineHours([]), { startHour: 6, endHour: 18 })
+  })
+})
+
 describe("offersTimeline (#657)", () => {
-  test("a list of routes as the API serves them, a planned start and no window, offers no Timeline", () => {
+  test("a list naming no facts to draw it from, its rows a planned start and no window, offers no Timeline", () => {
     assert.equal(offersTimeline([row("Planned", { "Planned start": "07:00", "Service date": "2026-11-19" })]), false)
     assert.equal(offersTimeline([]), false)
   })

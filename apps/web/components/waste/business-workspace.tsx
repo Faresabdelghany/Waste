@@ -71,6 +71,7 @@ import {
   detailsEditOffered,
   moduleOffersRowActions,
   resolveModuleViewKind,
+  timelineFactsOf,
 } from "@/lib/data/business-view-kinds"
 import {
   calendarRowSummary,
@@ -1504,8 +1505,9 @@ export function BusinessWorkspace({
   const showRouteStarColumn = isRoutesView
   const isServiceProviderUsersView = activeModule.layout === "accounts"
   const isRichRecordView = moduleViewKind === "rich"
-  // Timeline only where a row of the list, before search and filters, has a window to place (#657).
-  const timelineOffered = isRichRecordView && offersTimeline(scopedRecords)
+  // Timeline where the module names the facts it is drawn from, else only where a row of the list, before search and filters, has a window to place (#657).
+  const timelineFacts = timelineFactsOf(activeModule)
+  const timelineOffered = isRichRecordView && offersTimeline(scopedRecords, timelineFacts)
   const moduleViewTypes: readonly BusinessViewType[] = isRichRecordView
     ? timelineOffered
       ? ["table", "list", "board", "timeline"]
@@ -3851,7 +3853,9 @@ export function BusinessWorkspace({
             ) : activeViewType === "timeline" ? (
               <BusinessRecordDayTimeline
                 records={filteredRecords}
+                facts={timelineFacts}
                 narrowed={narrowed}
+                waiting={rowsAwaited}
                 onOpenRecord={openRecord}
               />
             ) : (

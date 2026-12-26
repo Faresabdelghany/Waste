@@ -109,6 +109,7 @@
   --theme-canvas: #ffffff;
   --theme-sidebar: #f1f2f5;
   --theme-raised: #f7f7f9;
+  --theme-popover: #ffffff;
   --theme-hover: #f0f0f3;
   --theme-border: #e4e3e7;
   --theme-muted-foreground: #66676c;
@@ -174,7 +175,7 @@
   --foreground: var(--custom-foreground);
   --card: var(--theme-raised);
   --card-foreground: var(--custom-foreground);
-  --popover: var(--theme-raised);
+  --popover: var(--theme-popover, var(--theme-raised));
   --popover-foreground: var(--custom-foreground);
   --primary: var(--custom-accent);
   --primary-foreground: var(--custom-accent-foreground);
