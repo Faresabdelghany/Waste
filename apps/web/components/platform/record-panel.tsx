@@ -15,6 +15,7 @@ import { createPortal } from "react-dom"
 import { ReadRows, type RowsRead } from "@/components/platform/read-rows"
 import type { PanelFact, PanelFactGroup } from "@/lib/data/record-panel"
 import { cn } from "@/lib/utils"
+import { Parts } from "@/components/ui/parts"
 
 type Slots = { actions: HTMLElement | null; empty: HTMLElement | null }
 
@@ -132,7 +133,7 @@ export function PanelKeyFacts({ facts }: { facts: readonly PanelFact[] }) {
       {facts.map((fact) => (
         <div key={fact.label} className="min-w-0 rounded-2xl border border-border bg-muted/40 px-3 py-2.5">
           <dt className="text-xs text-muted-foreground">{fact.label}</dt>
-          <dd className="mt-0.5 break-words text-sm font-semibold">{fact.value}</dd>
+          <dd className="mt-0.5 break-words text-sm font-semibold"><Parts value={fact.value} /></dd>
         </div>
       ))}
     </dl>
@@ -151,7 +152,7 @@ export function PanelFactGroups({ groups }: { groups: readonly PanelFactGroup[] 
         {group.facts.map((fact) => (
           <div key={fact.label} className={cn("min-w-0", fact.value.length > WIDE_FACT && "sm:col-span-2")}>
             <dt className="text-xs text-muted-foreground">{fact.label}</dt>
-            <dd className="mt-0.5 whitespace-pre-line break-words text-sm">{fact.value}</dd>
+            <dd className="mt-0.5 whitespace-pre-line break-words text-sm"><Parts value={fact.value} /></dd>
           </div>
         ))}
       </dl>

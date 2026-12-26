@@ -6,6 +6,7 @@
 // occurrencePreview rows the table reads; nothing is generated twice.
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import {
   Dialog,
   DialogContent,
@@ -58,11 +59,15 @@ export function AllDatesDialog({
         <DialogHeader className="px-6 pb-4 pt-6 text-left">
           <DialogTitle className="text-lg">All next dates</DialogTitle>
           <DialogDescription>
-            {count(occurrences.count, "collection")}
-            {span ? ` · ${span}` : ""}
-            {occurrences.rows.length > occurrences.count
-              ? ` · ${count(occurrences.rows.length - occurrences.count, "skipped holiday")}`
-              : ""}
+            <Parts
+              items={[
+                count(occurrences.count, "collection"),
+                span,
+                occurrences.rows.length > occurrences.count
+                  ? count(occurrences.rows.length - occurrences.count, "skipped holiday")
+                  : null,
+              ]}
+            />
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-border">

@@ -11,6 +11,7 @@ import { PortalAnswer } from "@/components/portal/portal-shell"
 import { usePortalRead } from "@/components/portal/use-portal-read"
 import { DateList } from "@/components/public/collection-date-list"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { get } from "@/lib/api/client"
 import { formatShortDate } from "@/lib/format/dates"
 import { monthLabelOf, monthsOf } from "@/lib/public/collection-days"
@@ -87,10 +88,10 @@ function Containers({ path }: { path: string }) {
               {items.map((container) => (
                 <li key={container.id} className="px-4 py-3">
                   <p className="text-sm font-medium">
-                    {container.fraction} · {container.type}
+                    <Parts items={[container.fraction, container.type]} />
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {container.label} · here since {formatShortDate(container.placedOn)}
+                    <Parts items={[container.label, `here since ${formatShortDate(container.placedOn)}`]} />
                   </p>
                 </li>
               ))}

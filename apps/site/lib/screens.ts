@@ -21,8 +21,8 @@ export const screens = {
   ),
   scheme: desktop(
     "/screens/scheme.webp",
-    "The Route Scheme RS-Central · Week A: its project and planning area, the Danish public holidays it skips, a weekly recurrence on weekdays, and the planned assignment of its collection group.",
-    "The Route Scheme RS-Central · Week A: holidays, recurrence and the collection group's planned assignment.",
+    "The Route Scheme RS-Central and its collection group Week A: its project and planning area, the Danish public holidays it skips, a weekly recurrence on weekdays, and the planned assignment of its collection group.",
+    "The Route Scheme RS-Central and its collection group Week A: holidays, recurrence and the collection group's planned assignment.",
   ),
   ticket: desktop(
     "/screens/ticket.webp",

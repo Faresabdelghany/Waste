@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useModuleRecords, useServerModuleState, whenSaved } from "@/components/platform/business-record-store"
@@ -180,7 +181,7 @@ function BrandingSummary({ project, onEdit, disabled }: { project: BusinessRecor
   return (
     <div className="flex items-center gap-2">
       {branding.brandColor !== null && <span className="inline-block h-4 w-4 shrink-0 rounded-sm border" style={{ backgroundColor: branding.brandColor }} aria-hidden="true" />}
-      <span className="text-sm">{branding.brandColor === null && parts.length === 0 ? "None" : [branding.brandColor, ...parts].filter(Boolean).join(" · ")}</span>
+      <span className="text-sm">{branding.brandColor === null && parts.length === 0 ? "None" : <Parts items={[branding.brandColor, ...parts]} />}</span>
       {onEdit !== undefined && (
         <Button variant="ghost" size="icon" aria-label={`Edit ${project.name}'s branding`} disabled={disabled} onClick={onEdit}>
           <PencilSimple className="h-4 w-4" />

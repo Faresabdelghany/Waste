@@ -28,8 +28,8 @@ describe("a tank in words", () => {
     assert.deepEqual(Object.keys(TANK_KIND_LABELS).sort(), [...TANK_KINDS].sort())
     assert.deepEqual(Object.keys(TANK_OUTLET_LABELS).sort(), [...TANK_OUTLETS].sort())
     assert.deepEqual(Object.keys(TANK_INSPECTION_OUTCOME_LABELS).sort(), [...TANK_INSPECTION_OUTCOMES].sort())
-    assert.equal(tankSummary(tank), "Septic tank · 3,000 L · outlet to a soakaway")
-    assert.equal(tankSummary({ kind: "holding-tank", volumeLitres: 6000, outlet: "none" }), "Holding tank · 6,000 L · no outlet")
+    assert.equal(tankSummary(tank), "Septic tank of 3,000 L, outlet to a soakaway")
+    assert.equal(tankSummary({ kind: "holding-tank", volumeLitres: 6000, outlet: "none" }), "Holding tank of 6,000 L, no outlet")
   })
 
   test("says when the next emptying is due against the project's today: due now, overdue, today, or ahead", () => {

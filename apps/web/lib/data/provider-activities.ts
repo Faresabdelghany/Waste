@@ -131,7 +131,7 @@ export function activityCorrectionForm(kind: ServiceProviderActivityKind, option
     recordKind: ACTIVITY_RECORD_KIND,
     title: "Correct the activity",
     description: "Corrected while it is open; the history keeps what it said before.",
-    submitLabel: "Save",
+    submitLabel: "Save correction",
     nameField: "subject",
     execution: { kind: "create-record", completionMessage: "Activity corrected." },
     sections: [

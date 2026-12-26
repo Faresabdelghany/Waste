@@ -539,7 +539,7 @@ export function masterDataEditSchema(kind: MasterDataKind): BusinessFormSchema {
     ...schema,
     title: `Edit ${lower}`,
     description: `Update this ${lower}. Its key and its project do not move.`,
-    submitLabel: "Save changes",
+    submitLabel: `Save ${lower}`,
     sections: schema.sections.map((section) => ({
       ...section,
       // A grade's fraction is set once too (M25 of #293): every bale of it was counted out of that fraction.

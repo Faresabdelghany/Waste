@@ -45,7 +45,7 @@ test("an application recorded, reviewed and decided in part, its letter printed,
   await pick(form, page, "Applies for", "Fee correction")
   await form.getByLabel("Received on").fill(day(0))
   await pick(form, page, "Customer", customer.name)
-  await pick(form, page, "Subscription", `${agreement.number} · ${product.name}`)
+  await pick(form, page, "Subscription", `${agreement.number} ${product.name}`)
   await form.getByLabel("What the customer asks").fill("The bin was emptied every other week, not weekly.")
   const [recorded] = await Promise.all([answerOf(page, "POST", "/applications"), form.getByRole("button", { name: "Record application" }).click()])
   expect(recorded.status()).toBe(201)
@@ -72,7 +72,7 @@ test("an application recorded, reviewed and decided in part, its letter printed,
   expect(decided.status()).toBe(200)
   expect(decided.request().postDataJSON()).toEqual({ outcome: "partly-granted", conditions: "Half the fee is refunded.", validFrom: day(7), validTo: day(37), appealText: "Write to the municipality within four weeks." })
   const decision = ((await decided.json()) as Application).decision
-  await expect(sheet.getByTestId("application-decisions").getByRole("listitem")).toHaveText([new RegExp(`Partly granted · ${day(7)} to ${day(36)}$`)])
+  await expect(sheet.getByTestId("application-decisions").getByRole("listitem")).toHaveText([new RegExp(`Partly granted ${day(7)} to ${day(36)}$`)])
 
   const [letterPage] = await Promise.all([page.context().waitForEvent("page"), commands.getByRole("link", { name: "Decision letter" }).click()])
   const letter = letterPage.getByTestId("decision-letter")

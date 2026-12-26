@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { VehicleUnavailabilitySurface } from "@/components/waste/commands/availability-surfaces"
@@ -31,15 +32,17 @@ import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 
 const blank = (): CompartmentDraft => ({ name: "", capacityKg: "", volumeLitres: "", wasteFractionIds: [] })
 
-function compartmentLine(draft: CompartmentDraft, index: number, fractionName: (webId: string) => string): string {
-  return [
-    draft.name === "" ? `Compartment ${index + 1}` : draft.name,
-    draft.capacityKg === "" ? "" : `${draft.capacityKg} kg`,
-    draft.volumeLitres === "" ? "" : `${draft.volumeLitres} L`,
-    draft.wasteFractionIds.map(fractionName).join(", "),
-  ]
-    .filter((part) => part !== "")
-    .join(" · ")
+function compartmentLine(draft: CompartmentDraft, index: number, fractionName: (webId: string) => string) {
+  return (
+    <Parts
+      items={[
+        draft.name === "" ? `Compartment ${index + 1}` : draft.name,
+        draft.capacityKg === "" ? "" : `${draft.capacityKg} kg`,
+        draft.volumeLitres === "" ? "" : `${draft.volumeLitres} L`,
+        draft.wasteFractionIds.map(fractionName).join(", "),
+      ]}
+    />
+  )
 }
 
 export function VehicleCompartmentsSurface({ record }: RowSurfaceProps) {

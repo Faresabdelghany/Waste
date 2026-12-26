@@ -12,6 +12,7 @@ import { BookmarkSimple, PencilSimple, Trash } from "@phosphor-icons/react/dist/
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { businessFilterChips, type BusinessFilters } from "@/lib/prototype/business-filters"
@@ -48,13 +49,13 @@ const keptSelections = persistedStore<SavedSelection[]>(SAVED_SELECTIONS_STORAGE
 
 const newId = () => `sel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
-function describe(shape: SelectionShape, filters: BusinessFilters, window: CollectionWindow): string {
+function describe(shape: SelectionShape, filters: BusinessFilters, window: CollectionWindow): string[] {
   const chips = businessFilterChips(filters).length
   return [
     SHAPE_LABELS[shape.kind],
     COLLECTION_WINDOW_LABELS[window],
     chips ? `${chips} filter${chips === 1 ? "" : "s"}` : "No filters",
-  ].join(" · ")
+  ]
 }
 
 export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSelectionsMenuProps) {
@@ -113,7 +114,7 @@ export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSel
             >
               <BookmarkSimple className="h-4 w-4" weight={selections.length ? "fill" : "regular"} />
               {selections.length > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold leading-none text-primary-foreground">
                   {selections.length}
                 </span>
               )}
@@ -138,12 +139,12 @@ export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSel
               className="h-8 text-sm"
             />
             <Button type="submit" size="sm" className="h-8" disabled={!shape || !draftName.trim()}>
-              Save
+              Save selection
             </Button>
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
+          <p className="mt-1.5 text-xs text-muted-foreground">
             {shape
-              ? `Keeps the ${describe(shape, filters, window).toLowerCase()}.`
+              ? `Keeps the ${describe(shape, filters, window).join(", ").toLowerCase()}.`
               : "Select with a rectangle or polygon to save the shape with its filters and window."}
           </p>
         </form>
@@ -179,9 +180,13 @@ export function SavedSelectionsMenu({ shape, filters, window, onLoad }: SavedSel
                       onClick={() => load(entry)}
                     >
                       <span className="block truncate font-medium">{entry.name}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {describe(entry.shape, entry.filters, entry.window)}
-                        {entry.createdAt ? ` · ${formatShortDate(entry.createdAt.slice(0, 10))}` : ""}
+                      <span className="block truncate text-xs text-muted-foreground">
+                        <Parts
+                          items={[
+                            ...describe(entry.shape, entry.filters, entry.window),
+                            entry.createdAt ? formatShortDate(entry.createdAt.slice(0, 10)) : null,
+                          ]}
+                        />
                       </span>
                     </Button>
                   )}

@@ -46,13 +46,14 @@ import { cn } from "@/lib/utils"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageActions, PillTab, PillTabsList } from "@/components/page-layout"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
-import { routePageQuery, routePageStateOf, stopOpenedFrom, type RoutePageState } from "@/lib/data/route-return"
+import { ROUTE_PAGE_OPENED, routePageQuery, routePageStateOf, stopOpenedFrom, type RoutePageState } from "@/lib/data/route-return"
 import { NO_STOP_FILTER, stopFilterCount, stopFilterMatches, stopFilterOptions, stopFilterToggled, type StopFilter } from "@/lib/data/stop-filter"
 import { openStopsWait, type OpenStopsCommand, selectAllState, selectionApplies, selectionSentence, splitOfTickedWaits, stillTicked, tickedThatApply, toggledAllShown, toggledStop } from "@/lib/data/stop-selection"
 import { recordStatusTone } from "@/components/platform/business-record-views"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
@@ -228,7 +229,7 @@ function BalanceDaySurface() {
                   <ul className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="balance-day-moves">
                     {proposal.moves.map((move) => (
                       <DispatchDayRow key={move.pickupId} checked={!unticked.has(move.pickupId)} onToggle={(checked) => setUnticked((was) => toggled(was, move.pickupId, !checked))}>
-                        {balanceMoveLine(stopName(move.pickupId), routeName(move.fromRouteId), routeName(move.toRouteId))}
+                        {balanceMoveLine(partsOf(stopName(move.pickupId)).join(", "), routeName(move.fromRouteId), routeName(move.toRouteId))}
                       </DispatchDayRow>
                     ))}
                   </ul>
@@ -236,8 +237,8 @@ function BalanceDaySurface() {
                 <ul className="text-xs text-muted-foreground" data-testid="balance-day-routes">
                   {proposal.routes.map((weighed) => (
                     <li key={weighed.routeId} className="py-0.5">
-                      {routeName(weighed.routeId)}: {dayLoadLine(weighed.before)}
-                      {JSON.stringify(weighed.before) === JSON.stringify(weighed.after) ? "" : ` → ${dayLoadLine(weighed.after)}`}
+                      {routeName(weighed.routeId)}: <Parts value={dayLoadLine(weighed.before)} />
+                      {JSON.stringify(weighed.before) === JSON.stringify(weighed.after) ? "" : <> → <Parts value={dayLoadLine(weighed.after)} /></>}
                     </li>
                   ))}
                 </ul>
@@ -260,7 +261,7 @@ function BalanceDaySurface() {
   )
 }
 
-const dispatchedLine = (result: RouteDispatchResult, label: string): string => (result.outcome === "dispatched" ? `${label} · Dispatched` : `${label} · Not dispatched: ${result.detail}`)
+const dispatchedLine = (result: RouteDispatchResult, label: string): readonly string[] => [label, result.outcome === "dispatched" ? "Dispatched" : `Not dispatched: ${result.detail}`]
 
 /**
  * Dispatch day (O5 of #290): a project's day, then its planned routes, each
@@ -284,7 +285,7 @@ function DispatchDaySurface() {
   const [day, setDay] = useState<{ projectId: string; operatingDate: string } | null>(null)
   // What the dispatcher ticked or unticked, over each row's own reading (`dispatchDayRow`).
   const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(new Map())
-  const [answered, setAnswered] = useState<readonly { line: string; dispatched: boolean }[] | null>(null)
+  const [answered, setAnswered] = useState<readonly { line: readonly string[]; dispatched: boolean }[] | null>(null)
   const [busy, setBusy] = useState(false)
   const offered = dispatchDayRows(routes.records, day?.projectId, day?.operatingDate ?? "").map((record) => ({ record, ...dispatchDayRow(record) }))
   const checked = (row: (typeof offered)[number]) => row.tickable && (ticks.get(row.record.id) ?? row.ticked)
@@ -307,7 +308,7 @@ function DispatchDaySurface() {
       return serverId === undefined ? [] : [{ serverId, label: record.name }]
     })
     // A row the store holds no server id for has not been read from the API: it is said so, never left out unseen.
-    const unread = picked.filter((record) => serverIdOf(record.id) === undefined).map((record) => ({ line: `${record.name} · Not dispatched: not read from the API yet`, dispatched: false }))
+    const unread = picked.filter((record) => serverIdOf(record.id) === undefined).map((record) => ({ line: [record.name, "Not dispatched: not read from the API yet"], dispatched: false }))
     setBusy(true)
     dispatchRoutes(
       client,
@@ -361,8 +362,8 @@ function DispatchDaySurface() {
             {answered !== null ? (
               <ol className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="dispatch-day-results">
                 {answered.map((answer) => (
-                  <li key={answer.line} className={answer.dispatched ? "py-1.5" : "py-1.5 text-destructive-foreground"}>
-                    {answer.line}
+                  <li key={answer.line.join(" ")} className={answer.dispatched ? "py-1.5" : "py-1.5 text-destructive-foreground"}>
+                    <Parts items={answer.line} />
                   </li>
                 ))}
               </ol>
@@ -372,7 +373,7 @@ function DispatchDaySurface() {
               <ul className="divide-y divide-border/60 border-y border-border/60 text-sm" data-testid="dispatch-day-routes">
                 {offered.map((row) => (
                   <DispatchDayRow key={row.record.id} checked={checked(row)} disabled={!row.tickable} onToggle={(tick) => setTicks((was) => new Map(was).set(row.record.id, tick))}>
-                    {row.line}
+                    <Parts value={row.line} />
                   </DispatchDayRow>
                 ))}
               </ul>
@@ -437,11 +438,14 @@ export function NewRouteSurface() {
   )
 }
 
-function useSessionLine(): (session: Session, timezone: string | undefined) => string {
+function useSessionLine(): (session: Session, timezone: string | undefined) => string[] {
   const driverName = useServerNames(DRIVERS_MODULE)
   const vehicleName = useServerNames(VEHICLES_MODULE)
-  return (session, timezone) =>
-    `${shownOn(session.startedAt, timezone)} → ${session.endedAt === null ? (session.pausedAt === null ? "open" : "paused") : shownOn(session.endedAt, timezone)} · ${driverName(session.driverId)} · ${callsignOf(vehicleName(session.vehicleId))}`
+  return (session, timezone) => [
+    `${shownOn(session.startedAt, timezone)} → ${session.endedAt === null ? (session.pausedAt === null ? "open" : "paused") : shownOn(session.endedAt, timezone)}`,
+    driverName(session.driverId),
+    callsignOf(vehicleName(session.vehicleId)),
+  ]
 }
 
 const DONE: Readonly<Record<string, (name: string) => string>> = {
@@ -649,14 +653,30 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   const messagesShown = routeMessagesShown({ provider: useIsProviderAccount() })
   // An address-only stop the office added (#111) names no container: it is named by the place it is collected at; a row the store does not hold, by the route's read (#700).
   const stopName = (pickup: WireStop) => stopCalled(pickup, (serverId) => (containerRow(serverId) ?? propertyRow(serverId) ?? pointRow(serverId))?.name)
-  const stopNote = (pickup: Pickup) =>
-    [pickup.reason === null ? null : pickupReasonLabel(pickup.reason), pickup.movedFromPickupId != null ? "Moved here" : pickup.origin === "office" ? "Added by the office" : null].filter(Boolean).join(" · ")
-  const stopLine = (pickup: Pickup & { sequence?: number }) =>
-    `${stopNumber(pickup)}. ${stopName(pickup)} · ${statusLabel(pickup.status)}${pickup.reason === null ? "" : ` · ${pickupReasonLabel(pickup.reason)}`}${pickup.movedFromPickupId != null ? " · moved here" : pickup.origin === "office" ? " · added by the office" : ""}`
+  const stopNote = (pickup: Pickup): string[] =>
+    [pickup.reason === null ? null : pickupReasonLabel(pickup.reason), pickup.movedFromPickupId != null ? "Moved here" : pickup.origin === "office" ? "Added by the office" : null].filter((part): part is string => Boolean(part))
+  const stopLine = (pickup: Pickup & { sequence?: number }) => (
+    <Parts
+      items={[
+        `${stopNumber(pickup)}. ${stopName(pickup)}`,
+        statusLabel(pickup.status),
+        pickup.reason === null ? null : pickupReasonLabel(pickup.reason),
+        pickup.movedFromPickupId != null ? "moved here" : pickup.origin === "office" ? "added by the office" : null,
+      ]}
+    />
+  )
 
   const [stopSearch, setStopSearch] = useState(returned.search)
   const [stopFilter, setStopFilter] = useState<StopFilter>(returned.filter)
-  const [tab, setTab] = useState(returned.tab)
+  const [tab, setShownTab] = useState(returned.tab)
+  // The tab shown is kept in the address as it changes, the Overview at rest left out, so a reload or a link passed on opens it.
+  const setTab = (next: string) => {
+    setShownTab(next)
+    const query = new URLSearchParams(window.location.search)
+    if (next === ROUTE_PAGE_OPENED.tab) query.delete("tab")
+    else query.set("tab", next)
+    window.history.replaceState(window.history.state, "", `${pathname}?${query.toString()}`)
+  }
   // The stop a return came back from is scrolled to once the stops are shown.
   const scrollTo = useRef(returned.stop)
   useEffect(() => {
@@ -717,10 +737,10 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       label="Reading the route's Plans…"
       empty="No Plan yet: the generated order stands unmeasured."
       testId="route-plans"
-      line={(plan) => planLine(plan, { activePlanId: detail?.activePlan?.id, timezone })}
+      line={(plan) => <Parts value={planLine(plan, { activePlanId: detail?.activePlan?.id, timezone })} />}
     />
   )
-  const sessionsBlock = <ReadRows read={{ rows: detail?.sessions ?? null, problem: reads.problem }} label="Reading the route's sessions…" empty="Not started: no driver has started this route." testId="route-sessions" line={(session) => sessionLine(session, timezone)} />
+  const sessionsBlock = <ReadRows read={{ rows: detail?.sessions ?? null, problem: reads.problem }} label="Reading the route's sessions…" empty="Not started: no driver has started this route." testId="route-sessions" line={(session) => <Parts items={sessionLine(session, timezone)} />} />
   // The track and the estimates (O8 of #290) under their own grant, `route-studio.live`, read again with the route while it is watched.
   const liveBlock = mayOn(grants, LIVE_TRACKING_KEY, "view") && <RouteLiveReadings record={record} version={version + watched} keepWhileReading={watched > 0} timezone={timezone} />
   const messagesBlock = messagesShown && <RouteMessagesSection record={record} timezone={timezone} canSend={mayOn(grants, ROUTE_MESSAGES_MODULE_KEY, "edit")} />
@@ -730,7 +750,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
       label="Reading the device's command log…"
       empty="The driver's device has sent nothing for this route."
       testId="route-command-log"
-      line={(receipt) => `${shownOn(receipt.occurredAt, timezone)} · ${statusLabel(receipt.kind)} · ${statusLabel(receipt.outcome)}${receipt.problem?.detail ? ` · ${receipt.problem.detail}` : ""}`}
+      line={(receipt) => <Parts items={[shownOn(receipt.occurredAt, timezone), statusLabel(receipt.kind), statusLabel(receipt.outcome), receipt.problem?.detail]} />}
     />
   )
   const question = open?.kind === "dispatch" && taken.dispatch && openCount !== undefined ? dispatchQuestion(record, openCount) : undefined
@@ -783,7 +803,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           mode={open.mode}
           stops={openStops.map((pickup) => ({ id: webIdOf("pickup", pickup.id), label: stopName(pickup) }))}
           // A move goes onto a route of the project's today or later, which the API holds it to; a merge takes in any route that has not started.
-          routes={(open.mode === "move" ? moveTargets(routes.records, record, dayIn(new Date(), timezone)) : routesToJoin(routes.records, record)).map((other) => ({ id: other.id, label: `${other.name} · ${String(other.submittedValues?.operatingDate ?? "")} · ${statusLabel(String(other.submittedValues?.status ?? ""))}` }))}
+          routes={(open.mode === "move" ? moveTargets(routes.records, record, dayIn(new Date(), timezone)) : routesToJoin(routes.records, record)).map((other) => ({ id: other.id, label: <Parts items={[other.name, String(other.submittedValues?.operatingDate ?? ""), statusLabel(String(other.submittedValues?.status ?? ""))]} /> }))}
           picked={open.picked?.map((id) => webIdOf("pickup", id))}
           notice={open.notice}
           busy={busy}
@@ -820,7 +840,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
     const shownStops = (stops ?? []).filter(
       (pickup) =>
         stopFilterMatches(stopFilter, pickup) &&
-        (query === "" || `${stopName(pickup)} ${PICKUP_SERVICE_LABELS[pickup.service]} ${statusLabel(pickup.status)} ${stopNote(pickup)}`.toLowerCase().includes(query)),
+        (query === "" || `${stopName(pickup)} ${PICKUP_SERVICE_LABELS[pickup.service]} ${statusLabel(pickup.status)} ${stopNote(pickup).join(" ")}`.toLowerCase().includes(query)),
     )
     const filtersOn = stopFilterCount(stopFilter)
     const shownIds = shownStops.map((pickup) => pickup.id)
@@ -845,7 +865,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
               {tabs.map(([value, label, count]) => (
                 <PillTab key={value} value={value}>
                   {label}
-                  {count !== undefined && <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>}
+                  {count !== undefined && <span className="ml-1.5 text-xs text-muted-foreground">{count}</span>}
                 </PillTab>
               ))}
             </PillTabsList>
@@ -879,7 +899,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                     <Button variant={filtersOn > 0 ? "secondary" : "outline"} size="sm" aria-label={filtersOn > 0 ? `Filters, ${filtersOn} on` : "Filters"}>
                       <Funnel className="h-4 w-4" />
                       Filters
-                      {filtersOn > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium text-primary-foreground">{filtersOn}</span>}
+                      {filtersOn > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">{filtersOn}</span>}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-56" data-testid="route-stop-filters">
@@ -943,7 +963,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                       </div>
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        {stops === undefined ? "Reading the route's stops…" : filtersOn > 0 || query !== "" ? `${shownStops.length} of ${stops.length} stops` : `${stops.length} ${stops.length === 1 ? "stop" : "stops"} · ${openStops.length} open`}
+                        {stops === undefined ? "Reading the route's stops…" : filtersOn > 0 || query !== "" ? `${shownStops.length} of ${stops.length} stops` : `${stops.length} ${stops.length === 1 ? "stop" : "stops"}, ${openStops.length} open`}
                       </p>
                     )}
                     <div className="flex flex-wrap items-center justify-end gap-3" data-testid="route-commands">
@@ -1024,7 +1044,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                                 <TableRow key={pickup.id} data-stop-id={webIdOf("pickup", pickup.id)} className="hover:bg-muted/60" data-state={ticked.has(pickup.id) ? "selected" : undefined}>
                                   {selecting && (
                                     <TableCell className="py-3 pl-4">
-                                      <Checkbox aria-label={`Select stop ${stopNumber(pickup)} · ${name}`} checked={ticked.has(pickup.id)} onCheckedChange={(state) => tick(toggledStop(ticked, pickup.id, state === true))} />
+                                      <Checkbox aria-label={`Select stop ${stopNumber(pickup)}, ${name}`} checked={ticked.has(pickup.id)} onCheckedChange={(state) => tick(toggledStop(ticked, pickup.id, state === true))} />
                                     </TableCell>
                                   )}
                                   <TableCell className={cn("py-3 text-sm tabular-nums text-muted-foreground", !selecting && "pl-4")}>{stopNumber(pickup)}</TableCell>
@@ -1033,11 +1053,11 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
                                     <button type="button" className="text-left text-sm font-medium text-foreground hover:underline" onClick={open}>
                                       {name}
                                     </button>
-                                    {note !== "" && <p className="text-xs text-muted-foreground">{note}</p>}
+                                    {note.length > 0 && <p className="text-xs text-muted-foreground"><Parts items={note} /></p>}
                                   </TableCell>
                                   <TableCell className="py-3 text-sm text-muted-foreground">{PICKUP_SERVICE_LABELS[pickup.service]}</TableCell>
                                   <TableCell className="py-3">
-                                    <StatusBadge outlined tone={recordStatusTone(statusLabel(pickup.status))} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                    <StatusBadge outlined tone={recordStatusTone(statusLabel(pickup.status))} className="rounded-full px-2 py-0.5 text-xs font-medium">
                                       {statusLabel(pickup.status)}
                                     </StatusBadge>
                                   </TableCell>
@@ -1209,7 +1229,7 @@ function MoveStopsDialog({
 }: {
   mode: StopsMode
   stops: readonly { id: string; label: string }[]
-  routes: readonly { id: string; label: string }[]
+  routes: readonly { id: string; label: ReactNode }[]
   /** The stops ticked on the page, ticked here to begin with. */
   picked?: readonly string[]
   /** How many of the stops ticked on the page this takes, where they mix. */
@@ -1416,7 +1436,7 @@ export function PickupCommandsSurface({ record }: RowSurfaceProps) {
         testId="pickup-proofs"
         line={(proof) => (
           <>
-            <span>{proofLine(proof, timezone)}</span>
+            <Parts value={proofLine(proof, timezone)} />
             <ProofObject proof={proof} links={objects} />
           </>
         )}
@@ -1490,7 +1510,7 @@ function StopEtaLine({ stop, name, timezone }: { stop: RouteEta["stops"][number]
   return (
     <span className="flex justify-between gap-3">
       <span>
-        {stop.position}. {name}
+        {stop.position}. <Parts value={name} />
       </span>
       <span className="text-muted-foreground">{stop.eta === null ? "Passed or not estimated" : timeOn(stop.eta, timezone)}</span>
     </span>

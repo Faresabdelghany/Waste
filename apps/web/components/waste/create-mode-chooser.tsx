@@ -125,7 +125,7 @@ export function CreateModeChooser({ selected, onSelect, onCancel, onContinue, on
               onClick={onContinue}
               className="h-10 px-4 rounded-xl gap-2"
             >
-              <span className="text-sm font-medium">Continue</span>
+              <span className="text-sm font-medium">{selected === "guided" ? "Start guided setup" : "Open quick create"}</span>
               <CaretRight className="size-4" />
             </Button>
           </div>

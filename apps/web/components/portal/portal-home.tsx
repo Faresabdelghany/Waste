@@ -10,6 +10,7 @@ import type { PortalCollectionDays, PortalProperty } from "@waste/contracts/port
 
 import { PortalAnswer } from "@/components/portal/portal-shell"
 import { usePortalRead } from "@/components/portal/use-portal-read"
+import { Parts } from "@/components/ui/parts"
 import { get, listAll } from "@/lib/api/client"
 import { PORTAL_PATH, portalRolesSentence } from "@/lib/api/portal-session"
 import { dayLabelOf } from "@/lib/public/collection-days"
@@ -34,7 +35,7 @@ export function PortalHome() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{property.name}</p>
                       <p className="text-sm text-muted-foreground">
-                        {property.address} · {portalRolesSentence(property.roles)}
+                        <Parts items={[property.address, portalRolesSentence(property.roles)]} />
                       </p>
                       {properties.length <= NEXT_COLLECTION_FOR && <NextCollection propertyId={property.id} />}
                     </div>

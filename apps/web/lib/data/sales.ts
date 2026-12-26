@@ -130,7 +130,7 @@ export const LEAD_EDIT_FORM: BusinessFormSchema = {
   key: formKey("lead.edit"),
   title: "Edit lead",
   description: "Corrects what the lead says of the prospect. A won lead is the customer it became: correct the customer instead.",
-  submitLabel: "Save",
+  submitLabel: "Save lead",
   sections: [
     { id: "prospect", title: "Prospect", fields: prospectFields },
     { id: "lead", title: "Lead", fields: leadOwnFields },
@@ -198,7 +198,7 @@ export function quotationEditForm(lists: readonly BusinessFormOption[]): Busines
     recordKind: QUOTATION_RECORD_KIND,
     title: "Edit quotation",
     description: "A draft's terms. A changed price list or start day prices every line again.",
-    submitLabel: "Save",
+    submitLabel: "Save quotation",
     contextFieldIds: [],
     sections: [{ id: "quotation", title: "Quotation", fields: quotationTermsFields({ listsByLead: {}, lists: [DEFAULT_LIST_OPTION, ...lists.filter((option) => option.value !== DEFAULT_LIST)] }) }],
     execution: { kind: "create-record", completionMessage: "Quotation saved." },

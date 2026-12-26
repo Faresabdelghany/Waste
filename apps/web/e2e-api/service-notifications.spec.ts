@@ -70,7 +70,7 @@ test("a project sends a ticket's customer the office's reply, and a cancelled ro
   expect((await read).status()).toBe(200)
   await pick(page.locator("body"), page, "Project", project.name)
   const section = page.getByTestId("customer-notices")
-  await section.getByLabel("Bulky collection booked").click()
+  await section.getByLabel("Bulky collection booked", { exact: true }).click()
   await expect(page.getByRole("option", { name: reply.name })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await pick(section, page, "Ticket reply", reply.name)

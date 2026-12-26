@@ -130,7 +130,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
     () => ({
       ...schema,
       title: "Edit planning area",
-      submitLabel: "Save changes",
+      submitLabel: "Save planning area",
       description:
         "Update this planning area. Changes apply immediately to every scheme, container, and service area that references it.",
       sections: schema.sections.map((section) => ({
@@ -275,7 +275,7 @@ export function PlanningAreasSettings({ params }: SettingsPaneProps) {
                       {row.coverage}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge tone={recordStatusTone(row.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                      <StatusBadge tone={recordStatusTone(row.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                         {row.status}
                       </StatusBadge>
                     </TableCell>

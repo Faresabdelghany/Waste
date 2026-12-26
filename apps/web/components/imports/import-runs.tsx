@@ -17,6 +17,7 @@ import type { ImportRun } from "@waste/contracts/imports"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ReportCard, ReportNotice } from "@/components/insight/report-card"
 import { useReport } from "@/components/platform/use-report"
@@ -70,7 +71,7 @@ export function ImportRuns({ version, projects }: { version: number; projects: r
                 </TableCell>
                 <TableCell className="text-xs">{projectName(run.projectId)}</TableCell>
                 <TableCell className="whitespace-nowrap text-xs tabular-nums">
-                  {run.counts.created} new · {run.counts.updated} changed · {run.counts.unchanged} unchanged · {run.counts.refused} refused
+                  <Parts items={[`${run.counts.created} new`, `${run.counts.updated} changed`, `${run.counts.unchanged} unchanged`, `${run.counts.refused} refused`]} />
                 </TableCell>
                 <TableCell>
                   <StatusBadge tone={run.status === "completed" ? "success" : "warning"}>

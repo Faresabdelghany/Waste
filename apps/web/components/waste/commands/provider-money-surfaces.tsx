@@ -43,6 +43,7 @@ import type { SettlementDetail, SettlementEvent, SettlementStatement } from "@wa
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -231,9 +232,7 @@ export function ServiceAreaCommandsSurface({ record }: RowSurfaceProps) {
           testId="service-area-assignments"
           line={(assignment) => (
             <div className="flex items-center justify-between gap-3">
-              <span>
-                {assignment.facts["Service provider"] ?? assignment.name} · {assignment.value} · {assignment.status}
-              </span>
+              <Parts items={[...partsOf(assignment.facts["Service provider"] ?? assignment.name), assignment.value, assignment.status]} />
               <span className="flex gap-1">
                 {assignment.status !== "Expired" && (
                   <Button variant="ghost" size="sm" disabled={!moduleReady || busy} onClick={() => setIndexing({ kind: "award", webId: assignment.id })}>
@@ -307,7 +306,7 @@ function ProviderApplyIndex({ initial, onClose }: { initial?: IndexScope; onClos
   const serverIdOf = (target: IndexScope) =>
     target.kind === "award" ? areas?.serverIds.get(target.webId) : (organisation?.serverIds.get(target.webId) ?? (target.webId.startsWith(providerPrefix) ? target.webId.slice(providerPrefix.length) : undefined))
   const scopeProject = projectOf((scope === undefined ? undefined : scope.kind === "award" ? assignments.find((assignment) => assignment.id === scope.webId) : assignments.find((assignment) => assignment.submittedValues?.serviceProviderId === scope.webId))?.projectIds?.[0])
-  const awardLabel = (assignment: BusinessRecord) => `${assignment.name} · ${projectOf(assignment.projectIds?.[0])?.name ?? "its project"} (${assignment.value}, ${assignment.status})`
+  const awardLabel = (assignment: BusinessRecord) => <Parts items={[...partsOf(assignment.name), `${projectOf(assignment.projectIds?.[0])?.name ?? "its project"} (${assignment.value}, ${assignment.status})`]} />
 
   return (
     <ApplyIndexDialog
@@ -544,7 +543,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
                       <TableCell className="text-sm">{event.name}</TableCell>
                       <TableCell className="text-sm">{event.route ?? "—"}</TableCell>
                       <TableCell className="text-sm">{line.quantity}</TableCell>
-                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive-foreground">No provider price on its day</span> : `${money(line.unitPriceMinor)} · ${priceName(line.serviceProviderPriceId)}`}</TableCell>
+                      <TableCell className="text-sm">{line.serviceProviderPriceId === null ? <span className="text-destructive-foreground">No provider price on its day</span> : <Parts items={[money(line.unitPriceMinor), ...partsOf(priceName(line.serviceProviderPriceId))]} />}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm">{money(line.netMinor)}</TableCell>
                     </TableRow>
                   )
@@ -561,7 +560,7 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
           <ul className="space-y-1" data-testid="settlement-statements">
             {settlement.statements.map((statement) => (
               <li key={statement.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-superseded={statement.superseded}>
-                <span className={statement.superseded ? "text-muted-foreground" : undefined}>{statementLine(statement)}</span>
+                <Parts className={statement.superseded ? "text-muted-foreground" : undefined} value={statementLine(statement)} />
                 <Button variant="outline" size="sm" disabled={downloading !== null} onClick={() => void download(statement)}>
                   Download PDF
                 </Button>
@@ -576,7 +575,16 @@ export function SettlementSurface({ record }: RowSurfaceProps) {
         label="Reading the history…"
         empty="Nothing yet: it was opened."
         testId="settlement-history"
-        line={(event) => `${statusLabel(event.kind)} · ${shownOn(event.recordedAt, timezoneOf(record.projectIds?.[0]))} · ${event.lineCount} line${event.lineCount === 1 ? "" : "s"}, ${money(event.netMinor)} · ${userName(event.recordedBy)}${event.reason === null ? "" : ` — ${event.reason}`}`}
+        line={(event) => (
+          <Parts
+            items={[
+              statusLabel(event.kind),
+              shownOn(event.recordedAt, timezoneOf(record.projectIds?.[0])),
+              `${event.lineCount} line${event.lineCount === 1 ? "" : "s"}, ${money(event.netMinor)}`,
+              `${userName(event.recordedBy)}${event.reason === null ? "" : ` — ${event.reason}`}`,
+            ]}
+          />
+        )}
       />
       {/* Each asked only while the machine still moves the settlement by it: a re-read, the day's turn or another desk may have moved it since. */}
       {asking === "reopen" && offered.includes("reopen") && <BusinessRecordFormDialog schema={REOPEN_FORM} open onOpenChange={(isOpen) => !isOpen && setAsking(null)} onSubmit={(values) => send("reopen", values)} relationOptions={(field) => field.options ?? []} />}
@@ -615,7 +623,7 @@ export function RecordUnloadSurface() {
   const pickers: RelationPickers = {
     ...base,
     readyFor: (schema) => base.readyFor(schema) && (routes.ready || routes.notGranted),
-    options: (field, values, projectId, opened) => (field.id === "routeId" ? ranRoutes(routes.records).map((route) => ({ value: route.id, label: `${route.name} · ${route.status}` })) : base.options(field, values, projectId, opened)),
+    options: (field, values, projectId, opened) => (field.id === "routeId" ? ranRoutes(routes.records).map((route) => ({ value: route.id, label: `${route.name} (${route.status})` })) : base.options(field, values, projectId, opened)),
   }
   return (
     <CreateSurface

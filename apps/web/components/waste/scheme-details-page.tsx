@@ -77,6 +77,7 @@ import { recordCountLabel } from "@/lib/table-copy"
 import { Badge } from "@/components/ui/badge"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -108,6 +109,7 @@ import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/rou
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
+import { useTabParam } from "@/components/platform/use-tab-param"
 import {
   SchemeGenerateDialog,
   SchemeGenerationRunsSection,
@@ -122,6 +124,9 @@ import { readableKey } from "@/lib/data/record-key"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
 import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
 
+/** The scheme page's tabs, as the address names them. */
+const SCHEME_TABS = ["details", "routes", "stops", "holidays"] as const
+
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
   return stringValueOf(route, "actualDate") ?? stringValueOf(route, "serviceDate")
@@ -134,7 +139,7 @@ function SchemeAttentionBadge({ warnings }: { warnings: readonly string[] }) {
     <Badge
       variant="outline"
       title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
+      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground"
     >
       Attention
     </Badge>
@@ -163,8 +168,8 @@ export function SchemeDetailsPage({
   const { upsertRecord } = useBusinessRecordStore()
   // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before, under the dates the API plans.
   const routesRead = useServerModuleState("route-studio", "routes")?.status === "ready"
-  // Held here because the Details tab leads on to the Routes tab.
-  const [tab, setTab] = useState("details")
+  // Held here because the Details tab leads on to the Routes tab, and kept in the address under `tab`.
+  const [tab, setTab] = useTabParam(SCHEME_TABS, "details")
   const [generateOpen, setGenerateOpen] = useState(false)
   // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the next version, the archive.
   const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "successor" | "archive" | null>(null)
@@ -308,13 +313,13 @@ export function SchemeDetailsPage({
                 { label: record.name },
               ]}
             />
-            <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
             <SchemeAttentionBadge warnings={attention} />
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {[record.context, readableKey(record.id)].filter(Boolean).join(" · ")}
+            <Parts items={[...partsOf(record.context), readableKey(record.id)]} />
           </p>
         </PageTopBar>
       </header>
@@ -338,7 +343,7 @@ export function SchemeDetailsPage({
                 <PillTab key={value} value={value}>
                   {label}
                   {count !== null && (
-                    <span className="ml-1.5 text-[10px] text-muted-foreground">
+                    <span className="ml-1.5 text-xs text-muted-foreground">
                       {count}
                     </span>
                   )}
@@ -672,7 +677,7 @@ function SchemeRoutesTab({
                             {route.name}
                           </TableCell>
                           <TableCell>
-                            <StatusBadge tone={recordStatusTone(route.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                            <StatusBadge tone={recordStatusTone(route.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                               {route.status}
                             </StatusBadge>
                           </TableCell>
@@ -849,7 +854,7 @@ function SchemeStopsTab({
                         {schemeStopContainerType(pickup) ?? "—"}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {pickup.status}
                         </StatusBadge>
                       </TableCell>
@@ -944,7 +949,7 @@ function SchemeHolidaysTab({
       </section>
 
       <section className="rounded-xl border border-border/60 p-4">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           Holiday dates
         </h3>
         <div className="mt-3 space-y-3">
@@ -954,7 +959,7 @@ function SchemeHolidaysTab({
                 <Badge
                   key={date}
                   variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal"
+                  className="rounded-full px-2 py-0.5 text-xs font-normal"
                 >
                   {label}
                 </Badge>
@@ -967,7 +972,7 @@ function SchemeHolidaysTab({
                 <Badge
                   key={date}
                   variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                  className="rounded-full px-2 py-0.5 text-xs font-normal text-muted-foreground"
                 >
                   {label}
                 </Badge>

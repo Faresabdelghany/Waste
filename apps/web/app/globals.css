@@ -265,8 +265,11 @@
 }
 
 @layer base {
+  /* Scrollbars are thin and take the theme's colours, on the page and on every list inside it. */
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent) transparent;
   }
 
   body {

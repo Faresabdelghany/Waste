@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { InfoTip } from "@/components/ui/info-tip"
 import { feedUrlsOf } from "@/lib/public/collection-days"
 import { COLLECTION_DAYS_COPY as COPY } from "@/lib/public/collection-days-copy"
 
@@ -48,11 +49,13 @@ export function CalendarFeed({ feedPath }: { feedPath: string }) {
       </div>
       {urls !== null && (
         <div className="space-y-1">
-          <label htmlFor="calendar-feed-url" className="text-xs font-medium text-muted-foreground">
-            {COPY.feedAddress}
-          </label>
+          <div className="flex items-center">
+            <label htmlFor="calendar-feed-url" className="text-xs font-medium text-muted-foreground">
+              {COPY.feedAddress}
+            </label>
+            <InfoTip about={COPY.feedAddress.toLowerCase()}>{COPY.feedHint}</InfoTip>
+          </div>
           <Input id="calendar-feed-url" readOnly value={urls.https} onFocus={(event) => event.currentTarget.select()} className="h-9 font-mono text-xs" />
-          <p className="text-xs text-muted-foreground">{COPY.feedHint}</p>
         </div>
       )}
     </div>

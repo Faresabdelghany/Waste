@@ -165,7 +165,7 @@ export function StopContent({ step: { stop, number }, total, job, actions, rejec
         <QuickActions>
           {maps === null ? null : <QuickAction label="Directions" icon={DirectionsIcon} strong onPress={() => leave(maps)} />}
           {actions.outcome ? <QuickAction label="Arrived" icon={MapPin} done={!actions.arrive} onPress={onArrived} /> : null}
-          {actions.report ? <QuickAction label="Add" icon={Plus} count={recordedAt(stop).count} onPress={onAdd} /> : null}
+          {actions.report ? <QuickAction label="Add details" icon={Plus} count={recordedAt(stop).count} onPress={onAdd} /> : null}
           {actions.outcome ? <QuickAction label="Not done" icon={XCircle} onPress={onNotDone} /> : null}
           {actions.report && !open ? <QuickAction label="Problem" icon={Warning} onPress={onProblem} /> : null}
         </QuickActions>

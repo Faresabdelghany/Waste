@@ -23,7 +23,7 @@ export function SiteFooter() {
           </p>
         </div>
         <nav aria-label="Platform">
-          <p className="kicker">Platform</p>
+          <p className="site-footer__heading">Platform</p>
           <ul>
             {features.map((feature) => (
               <li key={feature.slug}>
@@ -33,7 +33,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <nav aria-label="Quick links">
-          <p className="kicker">Quick links</p>
+          <p className="site-footer__heading">Quick links</p>
           <ul>
             <li>
               <Link href="/">Home</Link>
@@ -53,7 +53,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div>
-          <p className="kicker">Contact</p>
+          <p className="site-footer__heading">Contact</p>
           <ul>
             <li>
               <Link href="/contact">Send us a message</Link>

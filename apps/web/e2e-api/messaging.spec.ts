@@ -68,8 +68,8 @@ test("a template written in Settings, sent to an organisation from its details t
   await expect(section.getByText("No message has been sent to this customer.")).toBeVisible()
   await section.getByRole("button", { name: "Send message" }).click()
   const send = page.getByRole("dialog", { name: `Send a message to ${name}` })
-  await pick(send, page, "Template", `${templateName} · E-mail`)
-  await pick(send, page, "To", `${name} · kontor@messaging.example`)
+  await pick(send, page, "Template", `${templateName} E-mail`)
+  await pick(send, page, "To", `${name} kontor@messaging.example`)
   const [posted] = await Promise.all([answerOf(page, "POST", "/messages"), send.getByRole("button", { name: "Send message" }).click()])
   expect(posted.status(), await posted.text()).toBe(201)
   expect(posted.request().postDataJSON()).toEqual({ templateId: template.id, customerId: organisation.id })
@@ -79,7 +79,7 @@ test("a template written in Settings, sent to an organisation from its details t
 
   expect(await settled(api, queued.id)).toMatchObject({ status: "sent", provider: "log", providerMessageId: `log-${queued.id}`, attempts: 1 })
   await section.getByRole("button", { name: "Refresh" }).click()
-  await expect(section.getByTestId("customer-message-rows").getByText("Sent · E-mail to kontor@messaging.example")).toBeVisible()
+  await expect(section.getByTestId("customer-message-rows").getByText("Sent E-mail to kontor@messaging.example")).toBeVisible()
 
   const declined = await api.post("/customers", { data: { kind: "person", name: uniqueName("E2E No messages"), email: "no-messages@messaging.example", serviceMessagesAllowed: false } })
   expect(declined.status(), await declined.text()).toBe(201)

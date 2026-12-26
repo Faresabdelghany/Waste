@@ -142,7 +142,7 @@ export const commercialImproveBusinessFormSchemas = [
             id: "tag",
             label: "Price list",
             type: "select",
-            description: "Managed in Settings → Commercial → Price lists; the lists in force or scheduled are offered here.",
+            description: "Managed in Settings › Commercial › Price lists; the lists in force or scheduled are offered here.",
             options: [
               { value: "PL-Copenhagen-2026", label: "PL-Copenhagen-2026" },
               { value: "PL-Harbor-2026", label: "PL-Harbor-2026" },

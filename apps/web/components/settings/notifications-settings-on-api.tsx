@@ -18,6 +18,7 @@ import { useReport } from "@/components/platform/use-report"
 import { AssetPanelShell } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Parts } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useApiClient, useApiSession } from "@/components/platform/api-session-store"
@@ -80,7 +81,7 @@ export function NotificationsSettingsOnApi() {
           )}
           <Button size="sm" disabled={!editing || saving} onClick={save}>
             <FloppyDisk className="h-4 w-4" />
-            Save
+            Save notifications
           </Button>
         </div>
       }
@@ -142,8 +143,7 @@ export function NotificationsSettingsOnApi() {
                   <span className="text-xs text-muted-foreground">{row.status}</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  To {row.to}
-                  {row.reason !== null ? ` · ${row.reason}` : ""}
+                  <Parts items={[`To ${row.to}`, row.reason]} />
                 </p>
               </li>
             ))}

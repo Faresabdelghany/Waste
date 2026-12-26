@@ -173,7 +173,7 @@ export function SimulationPanel({
             The draft as it stands against the change below, over the draft&apos;s next{" "}
             {count(countValue, "collection")}
             {simulation.window
-              ? ` · ${formatShortDay(simulation.window.from)} – ${formatOccurrenceDate(simulation.window.to)}`
+              ? `, ${formatShortDay(simulation.window.from)} – ${formatOccurrenceDate(simulation.window.to)}`
               : ""}
             .
           </p>
@@ -298,7 +298,7 @@ export function SimulationPanel({
                   simulation.moved > 0 ? `${simulation.moved} moved` : null,
                 ]
                   .filter(Boolean)
-                  .join(" · ")
+                  .join(", ")
               : candidate
                 ? "No difference in this span"
                 : "Change something above to compare"}

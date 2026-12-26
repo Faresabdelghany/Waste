@@ -21,6 +21,7 @@ import { useReport } from "@/components/platform/use-report"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { InfoTip } from "@/components/ui/info-tip"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApiClient } from "@/components/platform/api-session-store"
 import { get, listAll, put } from "@/lib/api/client"
@@ -73,11 +74,11 @@ export function CustomerNoticesSection({ project, templates, access }: { project
   return (
     <section className="space-y-3 border-t border-border px-4 py-4" aria-labelledby="customer-notices" data-testid="customer-notices">
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="flex items-center">
           <h3 id="customer-notices" className="text-sm font-semibold">
             Customer notices
           </h3>
-          <p className="text-xs text-muted-foreground">{NOTICES_HINT}</p>
+          <InfoTip about="customer notices">{NOTICES_HINT}</InfoTip>
         </div>
         <div className="flex items-center gap-2">
           {editing && (
@@ -96,7 +97,10 @@ export function CustomerNoticesSection({ project, templates, access }: { project
         <div className="grid gap-3 sm:grid-cols-2">
           {CUSTOMER_NOTICES.map((notice) => (
             <div key={notice.event} className="space-y-1.5">
-              <Label htmlFor={`notice-${notice.event}`}>{notice.label}</Label>
+              <div className="flex items-center">
+                <Label htmlFor={`notice-${notice.event}`}>{notice.label}</Label>
+                <InfoTip about={notice.label}>{notice.hint}</InfoTip>
+              </div>
               <Select value={picks[notice.event].templateId} onValueChange={(templateId) => pick(notice.event, { templateId })} disabled={!access.edit}>
                 <SelectTrigger id={`notice-${notice.event}`}>
                   <SelectValue />
@@ -110,7 +114,6 @@ export function CustomerNoticesSection({ project, templates, access }: { project
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{notice.hint}</p>
               {isBroadcast(notice.event) && picks[notice.event].templateId !== NOT_SENT && (
                 <fieldset className="space-y-1" data-testid={`notice-areas-${notice.event}`}>
                   <legend className="text-xs font-medium">Notification areas</legend>
