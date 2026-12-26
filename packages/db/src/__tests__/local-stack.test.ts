@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { after, afterEach, describe, test } from "node:test"
 
-import { DEFAULT_LOCAL_LOGIN_PASSWORD, E2E_TESTER_LOGIN, ensureLogins, parseExtraLogins, parseStatusEnv, planLocalLogins, type LocalLoginsPlan } from "../local-stack/logins"
+import { DEFAULT_LOCAL_LOGIN_PASSWORD, E2E_PORTAL_LOGIN, E2E_TESTER_LOGIN, ensureLogins, parseExtraLogins, parseStatusEnv, planLocalLogins, type LocalLoginsPlan } from "../local-stack/logins"
 import { ensureSigningKeys, generateSigningKey, renderSigningKeys } from "../local-stack/signing-keys"
 import { startWithOneRetry, type SupabaseRunner } from "../local-stack/start"
 import { DEMO_ACCOUNT_EMAILS } from "../seed/demo"
@@ -75,18 +75,18 @@ const apiUrl = "http://127.0.0.1:54321"
 const secretKey = "sb_secret_test"
 
 describe("planLocalLogins", () => {
-  test("every seeded address, the suite's tester and every extra one, lowercase, each once, the public default password", () => {
+  test("every seeded address, the suite's tester and portal customer and every extra one, lowercase, each once, the public default password", () => {
     const plan = planLocalLogins({ apiUrl: `${apiUrl}/`, secretKey, seeded: DEMO_ACCOUNT_EMAILS, extra: ["Tester@E2E.example", "tester@e2e.example", E2E_TESTER_LOGIN] })
     assert.deepEqual(plan, {
       apiUrl,
       secretKey,
       password: DEFAULT_LOCAL_LOGIN_PASSWORD,
-      emails: [...DEMO_ACCOUNT_EMAILS, E2E_TESTER_LOGIN, "tester@e2e.example"],
+      emails: [...DEMO_ACCOUNT_EMAILS, E2E_TESTER_LOGIN, E2E_PORTAL_LOGIN, "tester@e2e.example"],
     })
   })
 
-  test("the tester is in the plan with nothing extra set, so a bare stack:start can run the suite", () => {
-    assert.deepEqual(planLocalLogins({ apiUrl, secretKey, seeded: [] }).emails, [E2E_TESTER_LOGIN])
+  test("the tester and the portal customer are in the plan with nothing extra set, so a bare stack:start can run the suite", () => {
+    assert.deepEqual(planLocalLogins({ apiUrl, secretKey, seeded: [] }).emails, [E2E_TESTER_LOGIN, E2E_PORTAL_LOGIN])
   })
 
   test("the seed's three accounts are the list the Pilot's Logins carry (#140)", () => {

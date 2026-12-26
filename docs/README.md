@@ -38,3 +38,5 @@ The domain glossary is `CONTEXT.md` at the repository root, not here. Every term
 - [ADR-0012 Machine principals and API keys](adr/0012-machine-principals-and-api-keys.md) — proposed
 - [ADR-0013 The portal principal](adr/0013-the-portal-principal.md) — accepted
 - [ADR-0014 The native Driver App](adr/0014-the-native-driver-app.md) — proposed
+- [ADR-0015 The Platform Operator](adr/0015-the-platform-operator.md) — accepted
+- [ADR-0016 A portal customer's Tickets and Invoices are fenced by the Customer](adr/0016-portal-tickets-and-invoices-by-customer.md) — proposed

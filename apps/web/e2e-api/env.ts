@@ -22,6 +22,8 @@ export const E2E = {
    * make.
    */
   testerEmail: process.env.E2E_TESTER_EMAIL ?? "e2e-tester@waste-e2e.example",
+  /** The customer the suite gives a Portal Account (portal.spec.ts): a Login of its own in every local plan (`E2E_PORTAL_LOGIN`, the same file), since a Login is never both kinds. */
+  portalEmail: process.env.E2E_PORTAL_EMAIL ?? "e2e-portal@waste-e2e.example",
   /** The API's own origin, for the runner's calls beside the browser's and for its readiness probe (root CLAUDE.md: :3001). */
   apiUrl: (process.env.E2E_API_URL ?? "http://127.0.0.1:3001").replace(/\/+$/, ""),
   /** The worker's probes (root CLAUDE.md: :3002). */
