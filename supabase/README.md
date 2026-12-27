@@ -1,6 +1,6 @@
 # The Pilot's Supabase project
 
-This directory holds the local stack's configuration (`config.toml`, read by `pnpm db:start`) and the age recipient the Pilot's backups are encrypted to (`pilot-backup.pub`). This file is the operator's runbook for the **Pilot** — the hosted environment on the one Supabase project, `waste-pilot` — and its sections are the procedures an operator follows by hand: the database's, from *The database door* to *Adoption*, and Auth's, *A tester's User Account and Login*. The infrastructure unit is always written the Supabase project here: a bare Project is the domain's (`CONTEXT.md`).
+This directory holds the local stack's configuration (`config.toml`, read by `pnpm db:start`) and the age recipient the Pilot's backups are encrypted to (`pilot-backup.pub`). This file is the operator's runbook for the **Pilot** — the hosted environment on the one Supabase project, `waste-pilot` — and its sections are the procedures an operator follows by hand: the database's, from *The database door* to *Adoption*, and Auth's, *A Company's administrator: the invitation e-mail* and *A tester's User Account and Login*. The infrastructure unit is always written the Supabase project here: a bare Project is the domain's (`CONTEXT.md`).
 
 ## The database door
 
@@ -126,9 +126,37 @@ The job checks the journal first and refuses while a migration is pending, since
 
 The hand actions that brought the Pilot behind this door are Issue #152's slice 3: rotate the owner's password, create the `pilot` environment and its secrets, commit the age recipient, run `check`, then `release` with `deploy_api` and `run_seed` off to apply 0010–0012, and delete every local copy of an owner or app-role credential.
 
+## A Company's administrator: the invitation e-mail
+
+A Platform Operator adds a Company in Settings › Company & projects with its administrator's name and address (ADR-0015). Since ADR-0017 the API then asks Auth to invite that address: Auth makes the Login, without a password, and mails an invitation whose link opens the office app's `/invitation` page. The person chooses a password of at least 8 characters there and lands in their new Company. The access token hook binds the Login to the administrator's User Account when the link is verified.
+
+On the company's page, under Company information, the administrator reads Invited until they have signed in, and two actions stand beside it:
+
+- **Send invitation again** mails a new invitation.
+- **Copy invitation link** makes the link without mailing anything, for the operator to hand over on a channel the two already share. It is the way in whenever mail is not set up or did not arrive.
+
+A link works once, for a day at most, and a newer invitation or link ends the one before it. When the mail could not be sent the Company is still added: the screen says why and opens the company's information, where the link is.
+
+**An address that already has a Login** gets no invitation, and its password is not touched: the screen says so, and its holder signs in at `/login` with the password they have. If that Login is already bound to another Company's account it cannot open the new one (one Login is one account); use an address that has none.
+
+### What the Owner sets, once
+
+Nothing here is in the repository's hands: the key is the Suga service's, and the rest are the Supabase project's settings in the dashboard. No password or key is written into an issue, a commit or a message.
+
+1. **The API's key.** `SUPABASE_SERVICE_ROLE_KEY` in the Suga service's environment (`apps/pilot/README.md`): the project's secret key, from Project Settings › API Keys. Without it Companies are added as before, nothing is mailed, and both actions answer that the deployment holds no key.
+2. **Custom SMTP**, at Authentication › Emails › SMTP Settings. The built-in mailer reaches only the Supabase organisation's Team, two messages an hour, so it cannot carry an invitation. Any SMTP service will do, and changing it later needs no release:
+   - **Gmail, for now** (no domain needed, about 500 messages a day): in the Google account, turn on 2-Step Verification, then make an app password at `https://myaccount.google.com/apppasswords`. In the dashboard: sender e-mail the Gmail address, sender name `Waste`, host `smtp.gmail.com`, port `465`, username the Gmail address, password the 16-character app password, typed without its spaces.
+   - **Resend, once a domain is verified there** (100 messages a day on its free plan): host `smtp.resend.com`, port `465`, username `resend`, password a Resend API key, sender an address at the verified domain. Without a verified domain Resend delivers only to the account's own address.
+3. **The Site URL**, at Authentication › URL Configuration: the office app's public address, without a trailing slash. The mail's link is built from it. No redirect URL is added for invitations: the link opens the app's own page, and nothing redirects through Auth.
+4. **The invitation's template**, at Authentication › Emails › Templates › Invite user: the subject `You have been invited to Waste` and the body of `supabase/templates/invitation.html`. Its link is `{{ .SiteURL }}/invitation#token_hash={{ .TokenHash }}`. Do not use Auth's default `{{ .ConfirmationURL }}`: the first GET spends it, and a mail scanner makes that GET before the person does. The mail's two pictures are served by the office app (`apps/web/public/email/`), so paste the template once the release that carries them is live, or the mail arrives without them.
+5. **How long a link lasts**, at Authentication › Sign In / Providers › Email › Email OTP Expiration: `86400` seconds, a day. The default is an hour.
+6. **The sending rate**, at Authentication › Rate Limits: with custom SMTP it starts at 30 messages an hour, which is more than enough.
+
+To check it: add a Company with an address you read, or press Send invitation again on one, and open the mail. If none arrives, the screen's sentence is Auth's own; Copy invitation link works regardless of mail.
+
 ## A tester's User Account and Login
 
-A Login here is Supabase Auth's: the identity a person signs in with, bound to exactly one User Account (`CONTEXT.md`) — not a database role's LOGIN, which `grant-logins` is about. A tester gets in by a small procedure run by hand (Issue #150, decided in #129). Nothing is mailed at any step, and no key beyond the publishable one reaches the web or the API.
+A Login here is Supabase Auth's: the identity a person signs in with, bound to exactly one User Account (`CONTEXT.md`) — not a database role's LOGIN, which `grant-logins` is about. A tester gets in by a small procedure run by hand (Issue #150, decided in #129). Nothing is mailed at any step of it; a new Company's administrator is the one person invited by e-mail, above.
 
 1. **Invite.** A Company Administrator opens Settings › Users & roles and adds the tester: the full name, the address, a role, and the access — every project, selected projects, or a service provider. That is `POST /users` (Issue #163): it writes the tester's User Account, an Invitation — status `invited`, and the Users tab lists it so — until a Login is bound to it. The address is an identifier and nothing more: it is what the access token hook matches on. An address the company already has, or a field the API refuses, is shown in the API's own sentence and the dialog stays open.
 2. **Create the Login.** The Supabase organisation's Owner opens the Pilot's Supabase project at Authentication › Users › Add user › **Create new user**, enters the same address, leaves **Auto confirm user** on, and sets a temporary password of at least 8 characters.
@@ -142,6 +170,6 @@ A Login here is Supabase Auth's: the identity a person signs in with, bound to e
 
 **Deactivation** is the row's Deactivate in Settings › Users & roles (`POST /users/:id/deactivate`), asked about once before it is sent. It takes hold on the Login's next token, which the hook refuses with "This account is deactivated", and on the API's next request, which refuses the account with the problem type `urn:waste:problem:no-active-account`: the web ends the session and `/login` shows the sentence. The Login itself is not touched, and the row's Reactivate (`POST /users/:id/reactivate`) restores the account. The primary administrator cannot be deactivated, and the API says so in its own sentence. A permission refusal is a different thing: it leaves the session alone.
 
-**Nobody joins the Team.** The Supabase organisation's Team is dashboard access to the infrastructure, and no tester is added to it — not even to receive the built-in mailer's messages, which reach only Team members, two an hour (#120). The mailer is part of no procedure here.
+**Nobody joins the Team.** The Supabase organisation's Team is dashboard access to the infrastructure, and no tester is added to it — not even to receive the built-in mailer's messages, which reach only Team members, two an hour (#120). The built-in mailer is part of no procedure here; an invitation goes through the custom SMTP above.
 
-**Gate B.** Automated invitation delivery — the Admin API's `inviteUserByEmail` over custom SMTP, or `createUser` from `POST /users` — needs a service-role key in the API and a mail provider. It is the recorded direction beyond the Pilot and is not built; until then this procedure is how a tester gets in.
+**Gate B.** Automated invitation delivery is built for a new Company's administrator alone (ADR-0017, above). For an account added in Settings › Users & roles it is not: until then this procedure is how a tester gets in.

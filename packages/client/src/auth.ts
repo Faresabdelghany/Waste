@@ -14,9 +14,15 @@
 // refresh token that gets the next one. The last two are Issue #150's: a
 // person changes the temporary password they were handed, and a sign-out
 // revokes the session. Sign-up is not here: it is off (supabase/config.toml).
-// On the Pilot the Supabase organisation's Owner creates a Login in the
-// dashboard (supabase/README.md) and the access token hook binds it to the
-// person's User Account on its first sign-in; no e-mail is ever sent.
+// On the Pilot a Login is made by the Supabase organisation's Owner in the
+// dashboard (supabase/README.md) or, for a new Company's administrator, by
+// the invitation the API has Auth e-mail (ADR-0017), whose link this file
+// opens:
+//
+//   POST {supabaseUrl}/auth/v1/verify   { type: "invite", token_hash }
+//
+// Either way the access token hook binds the Login to the person's User
+// Account on its first token.
 //
 // The functions take `fetch` from the environment (a test hands its own) and
 // know nothing of the browser or of storage: session.ts keeps the session and
@@ -244,6 +250,69 @@ export async function updatePassword(
   if (answer.status >= 500) throw new PasswordChangeRefused(answer.status, refusal, verified)
   await signOut(config, verified.accessToken, { fetch: doFetch })
   throw new PasswordChangeRefused(answer.status, refusal)
+}
+
+/** The shortest password Auth takes (`minimum_password_length`, supabase/config.toml), said before Auth is asked. */
+export const MINIMUM_PASSWORD_LENGTH = 8
+
+/**
+ * An invitation that was not accepted, by what refused it: the `link`, which
+ * Auth no longer takes (spent, replaced by a newer one, or run out); the
+ * `password`, in Auth's words, with the link already spent and its session
+ * still good for another try; or `unanswered`, Auth not answering or failing,
+ * which trying again may get past.
+ */
+export class InvitationRefused extends Error {
+  readonly kind: "link" | "password" | "unanswered"
+
+  constructor(kind: InvitationRefused["kind"], message: string) {
+    super(message)
+    this.name = "InvitationRefused"
+    this.kind = kind
+  }
+}
+
+/** What a person is told when their invitation link no longer opens anything. */
+export const INVITATION_LINK_SPENT = "This invitation link has expired or was already used. Ask the person who invited you to send a new one."
+
+/**
+ * Opens the session an invitation link names (ADR-0017): `POST /auth/v1/verify`
+ * with the link's one-time token, which confirms the Login the invitation made
+ * and answers its first session, the access token hook binding it to the
+ * invited User Account as it is issued. A POST the page makes when the person
+ * presses its button, never a GET the link itself makes, so a mail scanner
+ * that opens the link spends nothing. The token works once.
+ */
+export async function openInvitation(config: AuthConfig, tokenHash: string, { fetch: doFetch = fetch, now = Date.now }: AuthOptions = {}): Promise<ApiSession> {
+  let answer: AuthAnswer
+  try {
+    answer = await callAuth(config, "/auth/v1/verify", { method: "POST", body: { type: "invite", token_hash: tokenHash } }, doFetch)
+  } catch (error) {
+    throw new InvitationRefused("unanswered", unreachable(error))
+  }
+  if (answer.status === 429 || answer.status >= 500) throw new InvitationRefused("unanswered", refusalMessage(answer.body, answer.status))
+  if (!answer.ok) throw new InvitationRefused("link", INVITATION_LINK_SPENT)
+  const session = sessionOf(answer.body, now())
+  if (session === null) throw new InvitationRefused("unanswered", "The identity provider answered without a session")
+  return session
+}
+
+/**
+ * Sets the first password of the Login an invitation opened, under the
+ * session `openInvitation` answered: `PUT /auth/v1/user`. No current password
+ * is asked, since the Login has none. Auth judges the new one in its own
+ * words, and the session stays the one to keep.
+ */
+export async function choosePassword(config: AuthConfig, session: ApiSession, password: string, { fetch: doFetch = fetch }: AuthOptions = {}): Promise<void> {
+  let answer: AuthAnswer
+  try {
+    answer = await callAuth(config, "/auth/v1/user", { method: "PUT", token: session.accessToken, body: { password } }, doFetch)
+  } catch (error) {
+    throw new InvitationRefused("unanswered", unreachable(error))
+  }
+  if (answer.ok) return
+  const refusal = authSentence(answer.body) ?? `The password was not accepted (HTTP ${answer.status})`
+  throw new InvitationRefused(answer.status === 429 || answer.status >= 500 ? "unanswered" : "password", refusal)
 }
 
 /**

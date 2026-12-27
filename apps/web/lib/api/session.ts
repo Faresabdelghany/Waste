@@ -34,6 +34,9 @@ import type { Me } from "@waste/contracts/me"
 
 import { createExternalStore, type ExternalStore } from "../external-store"
 import {
+  choosePassword,
+  InvitationRefused,
+  openInvitation,
   isExpired,
   PasswordChangeRefused,
   refreshSession,
@@ -132,6 +135,14 @@ export type ApiSessionController = {
   requestSignInLink: (email: string, redirectTo: string) => Promise<void>
   /** Opens the session a magic link brought back (`sessionOfRedirect`), as a sign-in does, or ends the attempt with Auth's refusal of the link. */
   adopt: (outcome: NonNullable<RedirectOutcome>) => void
+  /**
+   * Accepts an invitation (ADR-0017): opens the session its link's token
+   * names, sets the Login's first password and keeps that session, as a
+   * sign-in does. The link is spent by the first step, so a password Auth
+   * refuses keeps the opened session for the next try with the same link.
+   * Throws `InvitationRefused`.
+   */
+  acceptInvitation: (tokenHash: string, password: string) => Promise<void>
   /** Drops the session at once, then revokes it at Auth best-effort; settles when Auth has answered or not. */
   signOut: () => Promise<void>
   /** Refreshes the token when it is about to expire; ends the session when Auth refuses or nobody can refresh it. */
@@ -158,6 +169,8 @@ export function createApiSession({ api, auth, fetch: doFetch, now = Date.now }: 
   let refreshing: Promise<void> | null = null
   let meInFlight: { who: string; read: Promise<Me> } | null = null
   let attached: { shared: Storage; tab: Storage } | null = null
+  /** The session an invitation link opened while its password is still to be set: the link works once. */
+  let invited: { tokenHash: string; session: ApiSession } | null = null
 
   const hydrate = (session: ApiSession | null) => store.set((state) => ({ ...state, session, hydrated: true }))
 
@@ -262,6 +275,14 @@ export function createApiSession({ api, auth, fetch: doFetch, now = Date.now }: 
     adopt: (outcome) => {
       if ("session" in outcome) store.set((state) => ({ ...state, session: outcome.session, hydrated: true, ended: null, me: null, meProblem: null }))
       else store.set((state) => (state.session === null ? { ...state, ended: { reason: "refused", detail: outcome.refused, by: "auth" } } : state))
+    },
+    acceptInvitation: async (tokenHash, password) => {
+      if (auth === null) throw new InvitationRefused("unanswered", "Sign-in is not configured: set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY")
+      const opened = invited?.tokenHash === tokenHash ? invited.session : await openInvitation(auth, tokenHash, authOptions)
+      invited = { tokenHash, session: opened }
+      await choosePassword(auth, opened, password, authOptions)
+      invited = null
+      store.set((state) => ({ ...state, session: opened, hydrated: true, ended: null, me: null, meProblem: null }))
     },
     signOut: async () => {
       const { session } = store.getSnapshot()

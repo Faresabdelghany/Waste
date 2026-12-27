@@ -31,6 +31,7 @@ import { createVerifier, supabaseAuth } from "./auth/verify"
 import { readBuildInfo } from "./build-info"
 import { previewEngine } from "./deps"
 import { parseEnv } from "./env"
+import { supabaseInviter } from "./login-invitations"
 import { ensureProofBucket } from "./proof-bucket"
 
 const env = parseEnv(process.env)
@@ -52,6 +53,9 @@ const peer = (c: Context): string | undefined => getConnInfo(c).remote.address
 const storage = env.SUPABASE_SERVICE_ROLE_KEY === undefined ? null : supabaseStorage({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY })
 if (storage !== null) void ensureProofBucket(storage, { info: (line) => console.log(`@waste/api: ${line}`), error: (line) => console.error(`@waste/api: ${line}`) })
 
+// What invites a company's administrator by e-mail (ADR-0017), under the same key; none, and a company is added without a mail.
+const invitations = env.SUPABASE_SERVICE_ROLE_KEY === undefined ? null : supabaseInviter({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY })
+
 // The address register the lookup asks (#291 C13), with the owner's token where it is Dataforsyningen's; none unless ADDRESS_PROVIDER names one.
 const addressRegister = addressRegisterFrom({ ADDRESS_PROVIDER: env.ADDRESS_PROVIDER, DATAFORSYNINGEN_TOKEN: env.DATAFORSYNINGEN_TOKEN, ADDRESS_REGISTER_URL: env.ADDRESS_REGISTER_URL })
 
@@ -68,6 +72,7 @@ const listening = await listen(
     peer,
     trustedProxies: env.PUBLIC_TRUSTED_PROXIES ?? 0,
     storage,
+    invitations,
     addressRegister,
   }),
   { host: env.HOST, port: env.PORT },
