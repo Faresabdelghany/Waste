@@ -30,10 +30,14 @@ export const IMPORT_KIND_OPTIONS = [
   // A project's fleet (O30 of #290, row 1.18).
   { kind: "vehicles", label: "Vehicles", moduleKey: "fleet.vehicles", projectScoped: true },
   { kind: "drivers", label: "Drivers", moduleKey: "fleet.drivers", projectScoped: true },
-  // A project's calendars and planning areas (O30 of #290, row 1.18), the areas from a GeoJSON file or a CSV one.
+  // Not offered any more (NOT_OFFERED): an import run before still reads under its name.
   { kind: "collection-calendars", label: "Collection calendars", moduleKey: "configure.calendars", projectScoped: true },
+  // A project's planning areas (O30 of #290, row 1.18), from a GeoJSON file or a CSV one.
   { kind: "planning-areas", label: "Planning areas (GeoJSON)", moduleKey: "configure.areas", projectScoped: true },
 ] as const satisfies readonly { kind: ImportKind; label: string; moduleKey: ModuleKey; projectScoped: boolean }[]
+
+/** The kinds the screen no longer offers: the Collection Calendars left the app on 2026-12-27. */
+const NOT_OFFERED: ReadonlySet<ImportKind> = new Set(["collection-calendars"])
 
 export type ImportKindOption = (typeof IMPORT_KIND_OPTIONS)[number]
 
@@ -46,7 +50,7 @@ export const mayImport = (grants: Grants | null): boolean => mayOn(grants, "impr
 /** The kinds a role may import: those whose module it may write a row to, by making a record or changing one. */
 export function importableKinds(grants: Grants | null): ImportKindOption[] {
   if (!mayImport(grants)) return []
-  return IMPORT_KIND_OPTIONS.filter((option) => mayOn(grants, option.moduleKey, "create") || mayOn(grants, option.moduleKey, "edit"))
+  return IMPORT_KIND_OPTIONS.filter((option) => !NOT_OFFERED.has(option.kind) && (mayOn(grants, option.moduleKey, "create") || mayOn(grants, option.moduleKey, "edit")))
 }
 
 /**

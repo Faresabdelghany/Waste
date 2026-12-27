@@ -94,10 +94,10 @@ export type ModuleView = "queue" | RichModuleTable
  * A module's list where it is laid out its own way: Map Planning's map in
  * place of a list, the containers' asset register, the routes' (a star that
  * pins a route day, Project and Area columns), a provider's accounts (Full
- * name, Email, Phone number, Role), the schemes' and the calendars' rows
+ * name, Email, Phone number, Role), the schemes' rows
  * derived from their typed values, and the vehicle plan's timeline.
  */
-export type ModuleLayout = "map-planning" | "containers" | "routes" | "accounts" | "schemes" | "calendars" | "allocations"
+export type ModuleLayout = "map-planning" | "containers" | "routes" | "accounts" | "schemes" | "allocations"
 
 /** What a record of the module opens as, in place of its details sheet. */
 export type ModuleDetails = "scheme-page" | "route-page" | "provider-page" | "ticket-dialog"

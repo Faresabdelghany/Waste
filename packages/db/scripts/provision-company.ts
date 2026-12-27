@@ -70,7 +70,7 @@ try {
   const made = await provisionCompany(
     owner.db,
     {
-      company: { name: text("name"), legalName: text("legal-name"), registrationNumber: text("registration-number"), country: text("country").toUpperCase() },
+      company: { name: text("name"), legalName: text("legal-name"), registrationNumber: text("registration-number"), country: text("country").toUpperCase(), language: text("language") },
       project: { name: text("project"), kind: text("project-kind"), language: text("language"), currency: text("currency").toUpperCase(), timezone: text("timezone") },
       administrator: { email: text("admin-email"), fullName: text("admin-name") },
     },

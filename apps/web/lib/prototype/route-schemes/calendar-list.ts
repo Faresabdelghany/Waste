@@ -1,13 +1,7 @@
-// Derived presentation for the Collection Calendars list (issue #27).
-//
-// Pure data logic, following the lifecycle.ts seam: records in, row
-// summaries out. Everything here derives from the structured
-// `submittedValues` a calendar record carries (via calendarFromRecord) — never
-// from display facts, stored value strings, or the module's static metrics.
+// How working days and a period read in the lists of schemes and holidays.
+// Pure data logic.
 
-import type { BusinessRecord } from "../prototype-record"
 import { EMPTY_FACT } from "../record-values"
-import { calendarFromRecord } from "./calendar"
 import { formatDayMonth, SERVICE_DAY_SHORT_LABELS, SERVICE_DAYS, type ServiceDay } from "@waste/domain/days"
 
 function dayMonthYear(iso: string): string {
@@ -40,32 +34,4 @@ export function formatValidity(validFrom: string, validTo: string): string {
       ? formatDayMonth(validFrom)
       : dayMonthYear(validFrom)
   return `${start} – ${dayMonthYear(validTo)}`
-}
-
-export type CalendarRowSummary = {
-  validity: string
-}
-
-const EMPTY_ROW: CalendarRowSummary = { validity: EMPTY_FACT }
-
-/** The derived table cells for one calendar record (D28iii); a calendar carries no holidays since 2026-11-05. */
-export function calendarRowSummary(record: BusinessRecord | undefined | null): CalendarRowSummary {
-  const calendar = calendarFromRecord(record)
-  if (!calendar) return EMPTY_ROW
-  return { validity: formatValidity(calendar.validFrom, calendar.validTo) }
-}
-
-/**
- * Display seam for a calendar's value, its validity: replaces the stored
- * value with the derived one so no surface renders a stale display copy.
- * Returns the input unchanged when nothing is derivable (legacy display-only
- * records) or the value already matches, so unchanged records stay
- * referentially stable across re-renders.
- */
-export function withDerivedCalendarValue(record: BusinessRecord): BusinessRecord {
-  const calendar = calendarFromRecord(record)
-  if (!calendar) return record
-  const derived = formatValidity(calendar.validFrom, calendar.validTo)
-  if (record.value === derived) return record
-  return { ...record, value: derived }
 }

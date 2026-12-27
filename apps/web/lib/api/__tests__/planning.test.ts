@@ -1,22 +1,18 @@
 // Planning configuration on the adapter (#175, slice 1 of #81): a planning
 // area with the boundary version in force becomes the record the Areas &
-// Zones pane and the map read, a calendar (which carries no holidays since
-// 2026-11-05) the record the Collection calendars pane reads; the records the
-// two panes write become the bodies the API's contracts accept, held here
-// against the contracts' own zod schemas; and the two writes go out through
+// Zones pane and the map read; the records the pane writes become the bodies
+// the API's contracts accept, held here against the contracts' own zod
+// schemas; and the writes go out through
 // the store's seam over a scripted `fetch`, the API's refusals coming back as
 // its sentences.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { CollectionCalendarCreate, CollectionCalendarPatch, type CollectionCalendar } from "@waste/contracts/collection-calendars"
 import type { Company, Project } from "@waste/contracts/organisation"
 import { PlanningAreaBoundaryCreate, PlanningAreaBoundaryPatch, PlanningAreaCreate, PlanningAreaPatch, type PlanningArea, type PlanningAreaBoundary } from "@waste/contracts/planning-areas"
-import { calendarFromRecord } from "@/lib/prototype/route-schemes/calendar"
-import { resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { COLLECTION_CALENDARS_MODULE, createCollectionCalendarRecord } from "../../data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "../../data/holiday-lists"
 import { createPlanningAreaRecord, PLANNING_AREAS_MODULE, planningAreaFormValues, planningAreaPurpose, planningAreaTableRow } from "../../data/planning-areas"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
@@ -26,8 +22,7 @@ import { companyAdapter, projectAdapter } from "../records/organisation"
 import {
   BOUNDARY_VERSIONS_KEY,
   boundaryVersionsOf,
-  collectionCalendarAdapter,
-  collectionCalendarsModule,
+  holidayListsModule,
   geometryOfText,
   NEXT_VERSION_FROM_KEY,
   NEXT_VERSION_GEOMETRY_KEY,
@@ -47,7 +42,7 @@ const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T0
 const context = (resolve: Resolver = NOTHING_RESOLVED): MappingContext => ({ resolve, now: NOW })
 
 // The seeded demo company as the API answers it (packages/db/src/seed).
-const company: Company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", status: "active", vatNumber: null, bankIban: null, bankBic: null, fikCreditorNumber: null, postalAddress: null }
+const company: Company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", language: "da", status: "active", vatNumber: null, bankIban: null, bankBic: null, fikCreditorNumber: null, postalAddress: null }
 const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
 const harbor: Project = { ...copenhagen, id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", kind: "Business unit", status: "onboarding", holidayList: null }
 
@@ -68,16 +63,6 @@ const valby: PlanningArea = { ...indreby, id: "019995e0-0000-7000-8000-000000000
 const valbyExpired: PlanningAreaBoundary = { ...indrebyBoundary, id: "019995e0-0000-7000-8000-0000000000e2", planningAreaId: valby.id, validFrom: "2025-01-01", validTo: "2026-01-01" }
 const valbyUpcoming: PlanningAreaBoundary = { ...indrebyBoundary, id: "019995e0-0000-7000-8000-0000000000e3", planningAreaId: valby.id, validFrom: "2027-01-01", validTo: null }
 
-const central2026: CollectionCalendar = {
-  id: "01a0d2a4-a280-7018-8000-000000000001",
-  ...STAMPS,
-  projectId: copenhagen.id,
-  name: "Copenhagen Central 2026",
-  validFrom: "2026-01-01",
-  validTo: "2027-01-01",
-}
-const harborCalendar: CollectionCalendar = { ...central2026, id: "01a0d2a4-a280-7018-8000-000000000003", projectId: harbor.id, name: "Harbor Offices service calendar", validFrom: "2026-09-01", validTo: "2027-09-01" }
-
 // The organisation module as the store has it when the planning modules load.
 const companyRecord = recordFrom(companyAdapter, company, context())
 const copenhagenRecord = recordFrom(projectAdapter, copenhagen, context())
@@ -89,7 +74,6 @@ const state: ServerRecordsState = new Map([
 ])
 const resolve = resolverOver(state)
 const areaContext = (): MappingContext => context(resolve)
-const calendarContext = (): MappingContext => context(resolve)
 const lookups = { projectName: (id: string) => (id === copenhagenWebId ? "Copenhagen Central" : undefined), recordName: () => undefined }
 
 const withBoundaries = (area: PlanningArea, boundaries: PlanningAreaBoundary[]): PlanningAreaResource => ({ ...area, boundaries })
@@ -426,116 +410,10 @@ describe("an area's boundary version history (O21 of #290)", () => {
   })
 })
 
-describe("a collection calendar read", () => {
-  test("is calendar-<uuid> under its project's web id: the project's calendars are found by project", () => {
-    const record = recordFrom(collectionCalendarAdapter, central2026, calendarContext())
-    assert.equal(record.id, `calendar-${central2026.id}`)
-    assert.equal(record.name, "Copenhagen Central 2026")
-    assert.equal(record.status, "Active")
-    assert.deepEqual(record.projectIds, [copenhagenWebId])
-    assert.equal(record.recordKind, "Collection Calendar")
-    assert.equal(record.facts.Project, "Copenhagen Central")
-    assert.equal("Holidays" in record.facts, false)
-    assert.equal(record.facts.Validity, "2026-01-01 – 2026-12-31")
-    assert.equal(record.submittedValues?.projectId, copenhagenWebId)
-    assert.equal(record.submittedValues?.validFrom, "2026-01-01")
-    assert.equal(record.submittedValues?.validTo, "2026-12-31", "the last day in force, as the form and the readers spell it")
-    assert.equal(record.submittedValues?.holidayDates, undefined, "a calendar carries no holidays")
-    assert.equal(collectionCalendarAdapter.statuses, undefined)
-  })
-
-  test("the domain reads its period as it reads a fixture calendar's, and the project's holidays are its list's, not the calendar's", () => {
-    const record = recordFrom(collectionCalendarAdapter, central2026, calendarContext())
-    const calendar = calendarFromRecord(record)
-    assert.equal(calendar?.validFrom, "2026-01-01")
-    assert.equal(calendar?.validTo, "2026-12-31")
-    const resolved = resolveProjectCalendar(copenhagenWebId, { projects: [copenhagenRecord], calendars: [record] })
-    assert.equal(resolved.list?.name, "Danish public holidays")
-    assert.equal(resolved.list?.dates.size, 0, "no list record of that name among the calendars, so no days")
-    const open = recordFrom(collectionCalendarAdapter, { ...harborCalendar, validTo: null }, calendarContext())
-    assert.equal(open.submittedValues?.validTo, undefined, "an open period has no last day")
-    assert.equal(open.facts.Validity, "2026-09-01 – open")
-  })
-})
-
-describe("the record the Collection calendars pane writes", () => {
-  const values = { calendarName: "Copenhagen Central 2028", projectId: copenhagenWebId, weekStart: "monday", validFrom: "2028-01-01", validTo: "2028-12-31", timezone: "Europe/Copenhagen" }
-  const made = (overrides: Record<string, string> = {}) => createCollectionCalendarRecord({ ...values, ...overrides }, { now: 1_700_000_000_000, actorName: "Olivia Larsen", lookups })
-  test("becomes a CollectionCalendarCreate the contracts accept: the project by its server id, the period with its end as the first day out of force, and no holidays", () => {
-    const record = made()
-    assert.ok(collectionCalendarAdapter.owns(record))
-    const body = collectionCalendarAdapter.toCreateBody?.(record, calendarContext())
-    assert.deepEqual(body, {
-      projectId: copenhagen.id,
-      name: "Copenhagen Central 2028",
-      validFrom: "2028-01-01",
-      validTo: "2029-01-01",
-    })
-    const parsed = CollectionCalendarCreate.safeParse(body)
-    assert.ok(parsed.success, JSON.stringify(parsed.error))
-  })
-
-  test("an open end is no end", () => {
-    const open = collectionCalendarAdapter.toCreateBody?.(made({ validTo: "" }), calendarContext()) as { validTo?: string }
-    assert.equal(open.validTo, undefined)
-  })
-
-  test("is refused here, naming the field, without a project the store loaded or a first day in force", () => {
-    assert.deepEqual(collectionCalendarAdapter.toCreateBody?.(made({ projectId: "project-nowhere" }), calendarContext()), { path: "projectId", message: "Pick a project" })
-    assert.deepEqual(collectionCalendarAdapter.toCreateBody?.(made({ validFrom: "" }), calendarContext()), { path: "validFrom", message: "A calendar needs the first day it is in force" })
-  })
-
-  test("goes out as POST /collection-calendars through the store's write; a name the project has comes back as the API's sentence", async () => {
-    const written: CollectionCalendar = { ...central2026, id: "019995e0-0000-7000-8000-0000000000f1", name: "Copenhagen Central 2028", validFrom: "2028-01-01", validTo: "2029-01-01" }
-    const current = loaded({ records: [], serverIds: new Map() }, 1)
-    const { fetch, calls } = scripted([() => json(written, 201, { location: `/collection-calendars/${written.id}` })])
-    const outcome = await writeRecord(clientOver(fetch), collectionCalendarsModule, current, made(), { state, now: NOW })
-    assert.equal(calls[0].url, "http://api.test/collection-calendars")
-    assert.equal((bodyOf(calls[0]) as { name: string }).name, "Copenhagen Central 2028")
-    assert.equal(outcome.kind, "created")
-    if (outcome.kind === "created") {
-      assert.equal(outcome.record.id, `calendar-${written.id}`)
-      assert.equal(outcome.record.submittedValues?.validTo, "2028-12-31")
-    }
-
-    const taken = scripted([() => problem(409, 'This project already has a collection calendar called "Copenhagen Central 2028"')])
-    const refused = await writeRecord(clientOver(taken.fetch), collectionCalendarsModule, current, made(), { state, now: NOW })
-    assert.equal(refused.kind, "refused")
-    if (refused.kind === "refused") assert.equal(problemSentence(refused.problem), 'This project already has a collection calendar called "Copenhagen Central 2028"')
-  })
-})
-
-describe("an edited collection calendar", () => {
-  const before = recordFrom(collectionCalendarAdapter, central2026, calendarContext())
-  const edited = (values: Record<string, string>): BusinessRecord => ({ ...before, name: values.calendarName ?? before.name, submittedValues: { ...before.submittedValues, ...values } })
-
-  test("a new name or period is a CollectionCalendarPatch, the end as the first day out of force and a cleared end null; the project does not move", () => {
-    const body = collectionCalendarAdapter.toPatchBody?.(before, edited({ calendarName: "Copenhagen Central 2026 (revised)", validTo: "2026-06-30" }), calendarContext())
-    assert.deepEqual(body, { name: "Copenhagen Central 2026 (revised)", validTo: "2026-07-01" })
-    assert.ok(CollectionCalendarPatch.safeParse(body).success)
-    assert.deepEqual(collectionCalendarAdapter.toPatchBody?.(before, edited({ validTo: "" }), calendarContext()), { validTo: null })
-    assert.deepEqual(collectionCalendarAdapter.toPatchBody?.(before, edited({ projectId: harborWebId }), calendarContext()), { path: "projectId", message: "A calendar stays in its project" })
-    assert.equal(collectionCalendarAdapter.toPatchBody?.(before, before, calendarContext()), null)
-  })
-
-  test("holidays left on a record are no change: a calendar carries none", () => {
-    assert.equal(collectionCalendarAdapter.toPatchBody?.(before, edited({ holidayDates: "2026-12-24" }), calendarContext()), null)
-  })
-
-  test("the update is the one PATCH, and answers the calendar as it now stands", async () => {
-    const renamed = { ...central2026, name: "Copenhagen Central 2026 (revised)" }
-    const { fetch, calls } = scripted([() => json(renamed)])
-    const answer = await collectionCalendarAdapter.update!(clientOver(fetch), central2026.id, { name: "Copenhagen Central 2026 (revised)" })
-    assert.deepEqual(calls.map((call) => `${call.init.method} ${call.url}`), [`PATCH http://api.test/collection-calendars/${central2026.id}`])
-    assert.deepEqual(bodyOf(calls[0]), { name: "Copenhagen Central 2026 (revised)" })
-    assert.equal(answer.name, "Copenhagen Central 2026 (revised)")
-  })
-})
-
 describe("the modules", () => {
   test("configure.areas and configure.calendars are switched", () => {
     assert.deepEqual([planningAreasModule.workspaceId, planningAreasModule.moduleId], [PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId])
-    assert.deepEqual([collectionCalendarsModule.workspaceId, collectionCalendarsModule.moduleId], [COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId])
+    assert.deepEqual([holidayListsModule.workspaceId, holidayListsModule.moduleId], [HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId])
     assert.ok(isServerBacked("configure", "areas"))
     assert.ok(isServerBacked("configure", "calendars"))
   })

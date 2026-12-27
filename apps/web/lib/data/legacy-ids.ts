@@ -42,7 +42,7 @@ export const LEGACY_MODULE_IDS: Readonly<Record<string, string>> = {
 export const LEGACY_MODULE_KEYS: Readonly<Record<string, string>> = {
   // Areas & Zones moved from Plan to Settings (2026-09-03, D37).
   "plan.areas": "configure.areas",
-  // Collection Calendars moved from Plan to Settings (2026-09-16) when Plan
+  // The calendars moved from Plan to Settings (2026-09-16) when Plan
   // became Map Planning.
   "plan.calendars": "configure.calendars",
   "contractors.contractors": "service-providers.service-providers",
@@ -260,7 +260,7 @@ export function migrateLegacyModuleKey(key: string): string {
  */
 const PLAN_MODULE_SETTINGS_PANES: Readonly<Record<string, SettingsPaneId>> = {
   areas: "areas",
-  calendars: "collection-calendars",
+  calendars: "holiday-lists",
 }
 
 function migratePlanModuleHref(href: string): string {
@@ -301,7 +301,7 @@ function migrateMovedModuleHref(href: string): string {
 /**
  * Rewrites app-relative hrefs: the retired `/contractors` and
  * `/contractor-workspace(/…)` paths plus `?module=` / `?record=` params, the
- * Plan deep links into the moved Areas & Zones and Collection Calendars
+ * Plan deep links into the moved Areas & Zones and calendars
  * modules, and the addresses of the other moved modules (`MOVED_MODULES`).
  * Absolute URLs and non-app paths are returned untouched.
  */

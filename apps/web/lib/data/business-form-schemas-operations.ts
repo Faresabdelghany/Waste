@@ -5,6 +5,7 @@ import {
 } from "@/lib/prototype/route-schemes/creation"
 import { moduleAt } from "@/lib/modules/keys"
 import { LICENCE_CLASSES } from "@/lib/prototype/route-schemes/fleet-profiles"
+import { HOLIDAY_LIST_KEYS, HOLIDAY_LIST_KIND } from "@/lib/prototype/route-schemes/holiday-list-records"
 import { CONTAINER_TYPE_VOCABULARY } from "@/lib/prototype/route-schemes/matching"
 import { SCHEME_SERVICE_TYPES, allowedContainerTypes, containerTypeAllowed } from "@/lib/prototype/route-schemes/scope"
 
@@ -861,12 +862,12 @@ export const operationsBusinessFormSchemas = [
   {
     // Bulky Bookings (O11 of #290): on the Pilot the module's own dialog books
     // one (components/waste/commands/bulky-surfaces.tsx), since its days are
-    // read from the place's schedule; this schema names the record's fields.
+    // those a route runs on; this schema names the record's fields.
     key: "operate.bulky-bookings",
     mode: "create",
     recordKind: "Bulky booking",
     title: "Book bulky collection",
-    description: "A customer's bulky items, collected at their place on a day of its area's bulky schedule and charged to their agreement once collected.",
+    description: "A customer's bulky items, collected at their place on a day a route runs.",
     submitLabel: "Book",
     contextFieldIds: ["customerId", "day"],
     sections: [
@@ -1338,48 +1339,22 @@ export const operationsBusinessFormSchemas = [
     sections: [],
   },
   {
+    // Settings › Holiday lists adds one in its own dialog; this schema names the record's fields.
     key: "configure.calendars",
     mode: "create",
-    recordKind: "Collection Calendar",
-    title: "Create collection calendar",
-    description:
-      "Define a project's calendar for a period. A project's holidays are the days of the company's holiday list it names (Settings › Holiday lists).",
-    submitLabel: "Create calendar",
-    nameField: "calendarName",
-    contextFieldIds: ["projectId", "validFrom", "validTo"],
+    recordKind: HOLIDAY_LIST_KIND,
+    title: "Add holiday list",
+    description: "The company's holiday list for one country.",
+    submitLabel: "Add list",
+    nameField: HOLIDAY_LIST_KEYS.name,
+    contextFieldIds: [HOLIDAY_LIST_KEYS.country],
     sections: [
       {
-        id: "identity-validity",
-        title: "Identity and validity",
-        description:
-          "Validation: name, Project, and validity start are required. Dates outside the validity period generate without calendar rules and are flagged in the generation preview.",
+        id: "list",
+        title: "Holiday list",
         fields: [
-          {
-            id: "calendarName",
-            label: "Calendar name",
-            type: "text",
-            required: true,
-            placeholder: "Copenhagen Central 2027",
-          },
-          {
-            id: "projectId",
-            label: "Project",
-            type: "select",
-            required: true,
-            relation: moduleAt("configure.organization"),
-          },
-          {
-            id: "validFrom",
-            label: "Valid from",
-            type: "date",
-            required: true,
-          },
-          {
-            id: "validTo",
-            label: "Valid to",
-            type: "date",
-            description: "Must follow Valid from; blank means open-ended.",
-          },
+          { id: HOLIDAY_LIST_KEYS.country, label: "Country", type: "text", required: true },
+          { id: HOLIDAY_LIST_KEYS.name, label: "Name", type: "text", required: true },
         ],
       },
     ],

@@ -19,6 +19,8 @@ export const PlatformCompany = z.object({
   legalName: Label,
   registrationNumber: Label,
   country: Country,
+  /** Null for a company made before companies had one, until it is set. */
+  language: Language.nullable(),
   status: z.enum(COMPANY_STATUSES),
   projectCount: NonNegativeInt,
   /** The company's protected last way in; `invited` until a Login is bound to the account. */
@@ -33,12 +35,13 @@ export const PlatformCompanyCreate = z.strictObject({
   /** As the company registry spells it; unique per country. */
   registrationNumber: Label,
   country: Country,
+  language: Language,
   project: z.strictObject({ name: Label, kind: Label, language: Language, currency: Currency, timezone: KnownTimezone }).optional(),
   administrator: z.strictObject({ fullName: Label, email: z.email() }),
 })
 export type PlatformCompanyCreate = z.infer<typeof PlatformCompanyCreate>
 
 export const PlatformCompanyPatch = z
-  .strictObject({ name: Label.optional(), legalName: Label.optional(), registrationNumber: Label.optional() })
+  .strictObject({ name: Label.optional(), legalName: Label.optional(), registrationNumber: Label.optional(), language: Language.optional() })
   .refine(changesSomething, somethingToChange)
 export type PlatformCompanyPatch = z.infer<typeof PlatformCompanyPatch>

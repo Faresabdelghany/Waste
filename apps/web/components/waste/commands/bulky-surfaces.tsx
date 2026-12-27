@@ -1,12 +1,11 @@
 "use client"
 // Operate › Bulky Bookings on the Pilot (O11 of #290). Book bulky collection
-// is the module's own dialog: the customer, the agreement charged — the
-// customer's, signed — a place the agreement's subscriptions serve, the fraction,
-// then the days the place may be booked on, read from the API's availability
-// with each day's slots left (a full one shown and not offered), and the
-// items. A booking's details offer, while it stands booked, Route — onto a
+// is the module's own dialog: the customer, the agreement — the
+// customer's, signed — a place the agreement's subscriptions serve, the
+// fraction, then the day, from those a planned or ready route of the project
+// runs on, and the items. A booking's details offer, while it stands booked, Route — onto a
 // route of its project running on its day, not started — Change day, from
-// the days its place offers, and Cancel, with why. The API's refusal is the store's toast in its own words. The words
+// those days again, and Cancel, with why. The API's refusal is the store's toast in its own words. The words
 // and the helpers are lib/data/bulky.ts', the adapter
 // lib/api/records/bulky-bookings.ts.
 import { useRef, useState, type FormEvent } from "react"
@@ -43,6 +42,9 @@ const placeOf = (value: string): { propertyId: string; sharedCollectionPointId: 
   const [kind, id = ""] = value.split(":")
   return kind === "property" ? { propertyId: id, sharedCollectionPointId: "" } : kind === "point" ? { propertyId: "", sharedCollectionPointId: id } : { propertyId: "", sharedCollectionPointId: "" }
 }
+
+/** Said where the day list is empty. */
+const NO_DAY = "No route runs in the next three months: add one in Route Studio first."
 
 type DaysRead = { status: "idle" } | { status: "reading" } | { status: "read"; days: BulkyAvailableDay[] } | { status: "refused"; sentence: string }
 
@@ -84,7 +86,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
   ]
   const chosenPlace = placeOf(place)
 
-  // The days are read again whenever the place moves: they are the place's area's. A later pick wins over a read still on its way.
+  // The days are read as the place is picked: they are its project's. A later pick wins over a read still on its way.
   const asked = useRef(0)
   const pickPlace = (value: string) => {
     setPlace(value)
@@ -124,7 +126,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
     event.preventDefault()
     if (saving) return
     const listed = itemsOf(items)
-    const missing = customerId === "" ? "Pick the customer who books" : agreementId === "" ? "Pick the agreement the collection is charged to" : place === "" ? "Pick the place" : wasteFractionId === "" ? "Pick the waste fraction" : day === "" ? "Pick a day" : typeof listed === "string" ? listed : null
+    const missing = customerId === "" ? "Pick the customer who books" : agreementId === "" ? "Pick the agreement" : place === "" ? "Pick the place" : wasteFractionId === "" ? "Pick the waste fraction" : day === "" ? "Pick a day" : typeof listed === "string" ? listed : null
     if (missing !== null || typeof listed === "string") {
       setRefusal(missing)
       return
@@ -147,13 +149,13 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
   const message = refusal === null ? null : <p className="text-sm text-destructive-foreground">{refusal}</p>
   const dayHint =
     place === ""
-      ? "Pick the place first: its days are its planning area's."
+      ? "Pick the place first."
       : days.status === "reading"
-        ? "Reading the place's days…"
+        ? "Reading the days…"
         : days.status === "refused"
           ? days.sentence
           : days.status === "read" && days.days.length === 0
-            ? "No bulky collection day in the next three months."
+            ? NO_DAY
             : null
 
   return (
@@ -202,7 +204,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                   disabled={customerId === ""}
                 >
                   <SelectTrigger id="bulky-agreement">
-                    <SelectValue placeholder="Pick the agreement charged" />
+                    <SelectValue placeholder="Pick the agreement" />
                   </SelectTrigger>
                   <SelectContent>
                     {agreementsOfCustomer(agreements.records.filter(isAgreementRecord), customerId, (project) => dayIn(new Date(), pickers.timezoneOf(project))).map((record) => (
@@ -247,11 +249,11 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                 <Label htmlFor="bulky-day">Day</Label>
                 <Select value={day} onValueChange={setDay} disabled={days.status !== "read" || days.days.length === 0}>
                   <SelectTrigger id="bulky-day">
-                    <SelectValue placeholder="Pick a day with a slot left" />
+                    <SelectValue placeholder="Pick a day a route runs" />
                   </SelectTrigger>
                   <SelectContent>
                     {(days.status === "read" ? days.days : []).map(dayOption).map((option) => (
-                      <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+                      <SelectItem key={option.value} value={option.value}>
                         <Parts value={option.label} />
                       </SelectItem>
                     ))}
@@ -323,7 +325,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
       toast.success("Booking routed", { description: outcome.record.name })
     })
   }
-  // Another day (a stop missed, the customer asked): the place's days read as the booking dialog reads them, and the booking moved through its patch.
+  // Another day (a stop missed, the customer asked): the days read as the booking dialog reads them, and the booking moved through its patch.
   const openMove = () => {
     setMoving(true)
     setNewDay("")
@@ -418,18 +420,19 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
               <Label htmlFor="bulky-new-day">Day</Label>
               <Select value={newDay} onValueChange={setNewDay} disabled={days.status !== "read" || days.days.length === 0}>
                 <SelectTrigger id="bulky-new-day">
-                  <SelectValue placeholder="Pick a day with a slot left" />
+                  <SelectValue placeholder="Pick a day a route runs" />
                 </SelectTrigger>
                 <SelectContent>
                   {(days.status === "read" ? days.days : []).map(dayOption).map((option) => (
-                    <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+                    <SelectItem key={option.value} value={option.value}>
                       <Parts value={option.label} />
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {days.status === "reading" && <p className="text-xs text-muted-foreground">Reading the place&apos;s days…</p>}
+              {days.status === "reading" && <p className="text-xs text-muted-foreground">Reading the days…</p>}
               {days.status === "refused" && <p className="text-xs text-muted-foreground">{days.sentence}</p>}
+              {days.status === "read" && days.days.length === 0 && <p className="text-xs text-muted-foreground">{NO_DAY}</p>}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={() => setMoving(false)}>
@@ -448,7 +451,7 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
           <form onSubmit={cancel} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Cancel booking</DialogTitle>
-              <DialogDescription>The booking stays on the record, with why; its slot is freed.</DialogDescription>
+              <DialogDescription>The booking stays on the record, with why.</DialogDescription>
             </DialogHeader>
             <div className="space-y-1.5">
               <Label htmlFor="bulky-cancel-reason">Why</Label>

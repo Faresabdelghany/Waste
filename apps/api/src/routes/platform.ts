@@ -43,6 +43,7 @@ type CompanyRow = {
   legal_name: string
   registration_number: string
   country: string
+  language: string | null
   status: CompanyStatus
   project_count: number
   administrator_name: string | null
@@ -56,6 +57,7 @@ const companyOf = (row: CompanyRow): PlatformCompany => ({
   legalName: row.legal_name,
   registrationNumber: row.registration_number,
   country: row.country,
+  language: row.language,
   status: row.status,
   projectCount: row.project_count,
   primaryAdministrator:
@@ -154,7 +156,7 @@ export function platformRoutes(deps: RouteDeps) {
       {
         operationId: "patchPlatformCompany",
         summary: "Change a company's identity",
-        description: "Changes a company's name, legal name or registration number; every field is optional and at least one must be given.",
+        description: "Changes a company's name, legal name, registration number or language; every field is optional and at least one must be given.",
         operator: true,
         params: IdParam,
         body: PlatformCompanyPatch,

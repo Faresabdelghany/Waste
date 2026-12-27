@@ -1,19 +1,15 @@
 // The door of bulky-waste booking (O11 of #290): which days a place may be
-// booked on, and the booking that takes a slot of one. The office's routes
+// booked on, and the booking made for one. The office's routes
 // (apps/api/src/routes/bulky-bookings.ts) call both, and the citizen portal
 // (#383) is to call the same two for a signed-in customer's own places and
 // agreement, behind its own fence: the rules of a booking live here, never in
 // a route alone.
 //
-// A place's days are the days of the Bulky Schedule of the planning area it
-// lies in (`@waste/domain/execution/bulky`): its location inside the area's
-// boundary in force on the day, under a schedule in force that day. Areas may
-// overlap, so a day is governed by the lowest area code's schedule in force
-// that day, and offered only where that schedule collects. A day's
-// slots are counted over the bookings not cancelled that hold one of its
-// schedule's slots that day, whatever their stop did; a booking takes its
-// slot under the schedule's row lock, so two bookings of the last slot take
-// turns and the second is told the day is full.
+// A day may be booked where a route of the project not started yet runs on it
+// (`@waste/domain/execution/bulky`): the office adds the route, then books,
+// and any number of bookings may share the day. A booking keeps the lowest
+// area code whose boundary in force that day holds its place, for the lists
+// that narrow by area; a place with no location, or in no area, has none.
 //
 // The caller has proved the ids are the project's — the customer, the
 // agreement, the place, the fraction — and answered a 400 for any that is
@@ -21,143 +17,68 @@
 // customer's (an invalid `customerId`), signed and in force on the day, the
 // place one it serves that day, then the day itself — each a conflict but
 // the first, in the domain's sentence, thrown as `Refused`.
-import { bulkyDays, dayFull, NO_BULKY_SCHEDULE, NO_LOCATION, refuseBulkyDay, type BulkySchedule } from "@waste/domain/execution/bulky"
-import { SHIFT_SEARCH_DAYS } from "@waste/domain/planning/occurrences"
-import { addDays } from "@waste/domain/days"
-import { inForceOn } from "@waste/domain/periods"
+import { refuseBulkyDay, type BulkyDay } from "@waste/domain/execution/bulky"
+import { NOT_STARTED_ROUTE_STATUSES } from "@waste/domain/execution/vocabulary"
 import { Refused } from "@waste/domain/refusal"
-import { and, asc, count, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, eq, gt, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { validOn } from "../query/valid-on"
 import { agreement, subscription } from "../schema/agreements"
-import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "../schema/bulky"
+import { bulkyBooking, bulkyBookingItem } from "../schema/bulky"
 import { property, sharedCollectionPoint } from "../schema/customers"
+import { route } from "../schema/execution"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
-import { readProjectCalendar, type Scope } from "../query/project-clock"
-import { lockRow } from "./shared"
+import type { Scope } from "../query/project-clock"
 
 /** A booking's place: a property or a shared collection point, one of the two. */
 export type BulkyPlace = { propertyId: string | null; sharedCollectionPointId: string | null }
 
-/** One day a place may be booked on, with the schedule and the area its slots are counted under. */
-export type BulkyPlaceDay = { day: string; slots: number; booked: number; left: number; planningAreaId: string; scheduleId: string }
-
-export const agreementNotSigned = (number: string, status: string): string => `Agreement ${number} is ${status}; a bulky collection is charged to a signed one`
+export const agreementNotSigned = (number: string, status: string): string => `Agreement ${number} is ${status}; a bulky collection is booked under a signed one`
 export const agreementNotInForce = (number: string, day: string): string => `Agreement ${number} is not in force on ${day}`
 export const NOT_THE_CUSTOMERS = "The agreement is not this customer's"
 export const notServedUnder = (number: string, day: string): string => `Agreement ${number} serves nothing at this place on ${day}`
 
-/** The place's point, as the boundary is asked about it; null where the place has none. */
-async function locationOf(tx: Tx, scope: Scope, place: BulkyPlace): Promise<SQL | null> {
-  const [row] =
+/** The planning area the place lies in on the day, the lowest code where areas overlap; null where it has no location or lies in none. */
+export async function bulkyAreaOf(tx: Tx, scope: Scope, place: BulkyPlace, day: string): Promise<string | null> {
+  const location =
     place.propertyId !== null
-      ? await tx
-          .select({ located: sql<boolean>`${property.location} is not null` })
-          .from(property)
-          .where(and(eq(property.companyId, scope.companyId), eq(property.projectId, scope.projectId), eq(property.id, place.propertyId)))
-          .limit(1)
-      : await tx
-          .select({ located: sql<boolean>`${sharedCollectionPoint.location} is not null` })
-          .from(sharedCollectionPoint)
-          .where(and(eq(sharedCollectionPoint.companyId, scope.companyId), eq(sharedCollectionPoint.projectId, scope.projectId), eq(sharedCollectionPoint.id, place.sharedCollectionPointId ?? "")))
-          .limit(1)
-  if (row === undefined || !row.located) return null
-  return place.propertyId !== null
-    ? sql`(select ${property.location} from ${property} where ${property.companyId} = ${scope.companyId} and ${property.id} = ${place.propertyId})`
-    : sql`(select ${sharedCollectionPoint.location} from ${sharedCollectionPoint} where ${sharedCollectionPoint.companyId} = ${scope.companyId} and ${sharedCollectionPoint.id} = ${place.sharedCollectionPointId})`
+      ? sql`(select ${property.location} from ${property} where ${property.companyId} = ${scope.companyId} and ${property.projectId} = ${scope.projectId} and ${property.id} = ${place.propertyId})`
+      : sql`(select ${sharedCollectionPoint.location} from ${sharedCollectionPoint} where ${sharedCollectionPoint.companyId} = ${scope.companyId} and ${sharedCollectionPoint.projectId} = ${scope.projectId} and ${sharedCollectionPoint.id} = ${place.sharedCollectionPointId})`
+  const [area] = await tx
+    .select({ id: planningArea.id })
+    .from(planningArea)
+    .innerJoin(planningAreaBoundary, and(eq(planningAreaBoundary.companyId, planningArea.companyId), eq(planningAreaBoundary.planningAreaId, planningArea.id)))
+    .where(and(eq(planningArea.companyId, scope.companyId), eq(planningArea.projectId, scope.projectId), validOn(planningAreaBoundary, day), sql`extensions.st_contains(${planningAreaBoundary.boundary}, ${location})`))
+    .orderBy(asc(planningArea.code), asc(planningArea.id))
+    .limit(1)
+  return area?.id ?? null
 }
-
-/** A day of the place with what a booking of it freezes: its schedule's product too. */
-type PlaceDay = BulkyPlaceDay & { productId: string }
 
 /**
- * The days a place may be booked on inside the window, both ends included,
- * after the project's today, in date order: each day of the schedule
- * governing the place that day, with its slots. A day is governed by the
- * schedule in force that day of the lowest area code among the areas holding
- * the place that day, and is offered only where that schedule collects. A
- * place with no location, or in no scheduled area over the whole window, is
- * refused (409).
+ * The days a bulky collection may be booked on inside the window, both ends
+ * included, after the project's today, in date order: each day a route of the
+ * project not started yet runs on, with how many run and how many bookings
+ * not cancelled are for it.
  */
-export async function bulkyDaysAt(tx: Tx, scope: Scope, place: BulkyPlace, window: { from: string; to: string }, today: string): Promise<BulkyPlaceDay[]> {
-  return (await placeDays(tx, scope, place, window, today)).map(({ productId: _product, ...day }) => day)
-}
-
-async function placeDays(tx: Tx, scope: Scope, place: BulkyPlace, window: { from: string; to: string }, today: string): Promise<PlaceDay[]> {
-  const location = await locationOf(tx, scope, place)
-  if (location === null) throw Refused.conflict(NO_LOCATION)
-  const reaching = await tx
-    .select({
-      schedule: {
-        id: bulkySchedule.id,
-        planningAreaId: bulkySchedule.planningAreaId,
-        frequency: bulkySchedule.frequency,
-        serviceDays: bulkySchedule.serviceDays,
-        weekRotation: bulkySchedule.weekRotation,
-        holidayPolicy: bulkySchedule.holidayPolicy,
-        validFrom: bulkySchedule.validFrom,
-        validTo: bulkySchedule.validTo,
-        slotsPerDay: bulkySchedule.slotsPerDay,
-        productId: bulkySchedule.productId,
-      },
-      code: planningArea.code,
-      boundaryFrom: planningAreaBoundary.validFrom,
-      boundaryTo: planningAreaBoundary.validTo,
-    })
-    .from(bulkySchedule)
-    .innerJoin(planningArea, and(eq(planningArea.companyId, bulkySchedule.companyId), eq(planningArea.id, bulkySchedule.planningAreaId)))
-    .innerJoin(planningAreaBoundary, and(eq(planningAreaBoundary.companyId, bulkySchedule.companyId), eq(planningAreaBoundary.planningAreaId, bulkySchedule.planningAreaId)))
-    .where(
-      and(
-        eq(bulkySchedule.companyId, scope.companyId),
-        eq(bulkySchedule.projectId, scope.projectId),
-        lte(bulkySchedule.validFrom, window.to),
-        or(isNull(bulkySchedule.validTo), sql`${bulkySchedule.validTo} > ${window.from}`),
-        lte(planningAreaBoundary.validFrom, window.to),
-        or(isNull(planningAreaBoundary.validTo), sql`${planningAreaBoundary.validTo} > ${window.from}`),
-        sql`extensions.st_contains(${planningAreaBoundary.boundary}, ${location})`,
-      ),
-    )
-    .orderBy(asc(planningArea.code), asc(bulkySchedule.id))
-  if (reaching.length === 0) throw Refused.conflict(NO_BULKY_SCHEDULE)
-
-  const scheduleIds = [...new Set(reaching.map((row) => row.schedule.id))]
-  const governs = (id: string, day: string): boolean =>
-    reaching.some(
-      (row) =>
-        row.schedule.id === id &&
-        inForceOn(row.schedule, day) &&
-        inForceOn({ validFrom: row.boundaryFrom, validTo: row.boundaryTo }, day),
-    )
-  const governing = (day: string): string | undefined => scheduleIds.find((id) => governs(id, day))
-
-  const counted = await tx
-    .select({ scheduleId: bulkyBooking.scheduleId, day: bulkyBooking.day, booked: count() })
-    .from(bulkyBooking)
-    .where(and(eq(bulkyBooking.companyId, scope.companyId), inArray(bulkyBooking.scheduleId, scheduleIds), gte(bulkyBooking.day, window.from), lte(bulkyBooking.day, window.to), isNull(bulkyBooking.cancelledAt)))
-    .groupBy(bulkyBooking.scheduleId, bulkyBooking.day)
-  // As far either side as the walk of `bulkyDays` and a shift from its edge may reach.
-  const calendar = await readProjectCalendar(tx, scope, { from: addDays(window.from, -2 * SHIFT_SEARCH_DAYS), to: addDays(window.to, 2 * SHIFT_SEARCH_DAYS) })
-
-  const days: PlaceDay[] = []
-  for (const id of scheduleIds) {
-    const { schedule } = reaching.find((row) => row.schedule.id === id)!
-    const booked = new Map(counted.filter((row) => row.scheduleId === id).map((row) => [row.day, row.booked]))
-    const recurring: BulkySchedule = {
-      frequency: schedule.frequency,
-      serviceDays: schedule.serviceDays,
-      weekRotation: schedule.weekRotation,
-      holidayPolicy: schedule.holidayPolicy,
-      validFrom: schedule.validFrom,
-      validTo: schedule.validTo,
-      slotsPerDay: schedule.slotsPerDay,
-    }
-    for (const day of bulkyDays(recurring, calendar, window, booked)) {
-      if (day.day > today && governing(day.day) === id) days.push({ ...day, planningAreaId: schedule.planningAreaId, scheduleId: id, productId: schedule.productId })
-    }
-  }
-  return days.sort((a, b) => a.day.localeCompare(b.day))
+export async function bulkyDaysOf(tx: Tx, scope: Scope, window: { from: string; to: string }, today: string): Promise<BulkyDay[]> {
+  const running = await tx
+    .select({ day: route.operatingDate, routes: count() })
+    .from(route)
+    .where(and(eq(route.companyId, scope.companyId), eq(route.projectId, scope.projectId), inArray(route.status, [...NOT_STARTED_ROUTE_STATUSES]), gt(route.operatingDate, today), gte(route.operatingDate, window.from), lte(route.operatingDate, window.to)))
+    .groupBy(route.operatingDate)
+    .orderBy(asc(route.operatingDate))
+  if (running.length === 0) return []
+  const booked = new Map(
+    (
+      await tx
+        .select({ day: bulkyBooking.day, booked: count() })
+        .from(bulkyBooking)
+        .where(and(eq(bulkyBooking.companyId, scope.companyId), eq(bulkyBooking.projectId, scope.projectId), gte(bulkyBooking.day, window.from), lte(bulkyBooking.day, window.to), isNull(bulkyBooking.cancelledAt)))
+        .groupBy(bulkyBooking.day)
+    ).map((row) => [row.day, row.booked]),
+  )
+  return running.map(({ day, routes }) => ({ day, routes, booked: booked.get(day) ?? 0 }))
 }
 
 /** What a booking is made of, the caller having proved each id the project's. */
@@ -195,11 +116,11 @@ export async function requireCustomersAgreement(tx: Tx, scope: Scope, input: Pic
 }
 
 /**
- * The agreement a booking is charged to, judged on the day: the customer's
+ * The agreement a booking is made under, judged on the day: the customer's
  * (an invalid `customerId`), signed, in force, and serving the place that
  * day (a conflict each, in that order).
  */
-export async function requireChargeableAgreement(tx: Tx, scope: Scope, input: Pick<BulkyBookingInput, "customerId" | "agreementId" | "place" | "day">): Promise<void> {
+export async function requireBookableAgreement(tx: Tx, scope: Scope, input: Pick<BulkyBookingInput, "customerId" | "agreementId" | "place" | "day">): Promise<void> {
   const row = await customersAgreement(tx, scope, input)
   if (row.status !== "active") throw Refused.conflict(agreementNotSigned(row.number, row.status))
   if (!row.inForce) throw Refused.conflict(agreementNotInForce(row.number, input.day))
@@ -218,29 +139,15 @@ export async function requireChargeableAgreement(tx: Tx, scope: Scope, input: Pi
   if (serving === undefined) throw Refused.conflict(notServedUnder(row.number, input.day))
 }
 
-/**
- * The day a booking takes a slot of, judged under its schedule's row lock:
- * the place's day after today with a slot left (409 in the domain's
- * sentence otherwise). Answers the day with its schedule, area and product.
- */
-export async function takeBulkySlot(tx: Tx, scope: Scope, place: BulkyPlace, day: string, today: string): Promise<{ scheduleId: string; planningAreaId: string; productId: string }> {
-  const days = await placeDays(tx, scope, place, { from: day, to: day }, today)
-  const before = refuseBulkyDay(days, day, today)
-  if (before !== undefined) throw Refused.conflict(before)
-  const found = days.find((candidate) => candidate.day === day)!
-  await lockRow(tx, bulkySchedule, { companyId: scope.companyId, id: found.scheduleId })
-  // Counted again under the lock: a booking that took the last slot meanwhile is counted now.
-  const [{ booked }] = await tx
-    .select({ booked: count() })
-    .from(bulkyBooking)
-    .where(and(eq(bulkyBooking.companyId, scope.companyId), eq(bulkyBooking.scheduleId, found.scheduleId), eq(bulkyBooking.day, day), isNull(bulkyBooking.cancelledAt)))
-  if (booked >= found.slots) throw Refused.conflict(dayFull(day))
-  return { scheduleId: found.scheduleId, planningAreaId: found.planningAreaId, productId: found.productId }
+/** Holds a booking's day to the rule: after the project's today, and one a route runs on (409 in the domain's sentence otherwise). */
+export async function requireBulkyDay(tx: Tx, scope: Scope, day: string, today: string): Promise<void> {
+  const refusal = refuseBulkyDay(await bulkyDaysOf(tx, scope, { from: day, to: day }, today), day, today)
+  if (refusal !== undefined) throw Refused.conflict(refusal)
 }
 
 export async function bookBulky(tx: Tx, scope: Scope, id: string, input: BulkyBookingInput, today: string): Promise<string> {
-  await requireChargeableAgreement(tx, scope, input)
-  const slot = await takeBulkySlot(tx, scope, input.place, input.day, today)
+  await requireBookableAgreement(tx, scope, input)
+  await requireBulkyDay(tx, scope, input.day, today)
   await tx.insert(bulkyBooking).values({
     id,
     ...scope,
@@ -250,7 +157,7 @@ export async function bookBulky(tx: Tx, scope: Scope, id: string, input: BulkyBo
     sharedCollectionPointId: input.place.sharedCollectionPointId,
     wasteFractionId: input.wasteFractionId,
     day: input.day,
-    ...slot,
+    planningAreaId: await bulkyAreaOf(tx, scope, input.place, input.day),
     note: input.note,
     bookedBy: input.bookedBy,
   })

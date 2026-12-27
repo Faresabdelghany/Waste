@@ -5,7 +5,7 @@ Waste coordinates the planning, delivery, resolution, and billing of waste and r
 ## Organization and service context
 
 **Company**:
-The tenant organization that purchases and operates Waste.
+The tenant organization that purchases and operates Waste. Its name, registration, country and language are the Platform Operator's to set; each Project keeps a language of its own.
 _Avoid_: Account, workspace, customer
 
 **Project**:
@@ -245,11 +245,11 @@ _Avoid_: Contractor, customer, project
 ## Planning and execution
 
 **Collection Calendar**:
-The validity period that determines which planned service dates are valid, maintained per year for one Project; a Route Scheme reads its Project's calendars, never picks one. A calendar carries no holidays: they are the days of the Holiday list its Project names (since 2026-11-05; the calendar's own holidays were dropped then). The working week (the Project's weekend) is a Project attribute, not a calendar field. Customer- or service-scoped calendars are a flagged future capability, not part of the current model (D22).
-_Avoid_: Route scheme, route, deviation list, collection deviation (removed 2026-09-03 — holiday and non-working dates are skipped, never moved)
+A validity period once maintained per year for one Project. It left the app on 2026-12-27: Route Schemes, Routes and the Project's Holiday list say when collections run. Its table and the API's `/collection-calendars` hold what was recorded; nothing in the app reads or offers it.
+_Avoid_: using the term in the product
 
 **Holiday list**:
-The Company's named set of holidays for one country (`Danish public holidays`, DK) — one per country, its dated, named holidays across every year — that a Project rests on by naming it; several Projects in one country share one list. Maintained in Settings › Operations › Holiday lists: a table of the lists, each opening into a table of its holidays. A Project without one rests on its weekend only. A holiday policy on a Route Scheme decides what a collection on a listed date does. Since 2026-11-05 the holidays are the list's, not the Collection Calendars'.
+The Company's named set of holidays for one country (`Danish public holidays`, DK) — one per country, its dated, named holidays across every year — that a Project rests on by naming it; several Projects in one country share one list. Maintained in Settings › Operations › Holiday lists: a table of the lists, each opening into a table of its holidays. A Project without one rests on its weekend only. A holiday policy on a Route Scheme decides what a collection on a listed date does.
 _Avoid_: Holiday calendar, holiday picker, calendar (for the list itself)
 
 **Route Scheme**:
@@ -297,7 +297,7 @@ A Pickup the office books whose service is not an emptying: a delivery, a remova
 _Avoid_: Job, task (a Ticket's kind), collection
 
 **Bulky Booking**:
-A Customer's booked collection of bulky items at one of their places, a Property or a Shared Collection Point, on a day of a Bulky Schedule: the Agreement it is charged to, the waste fraction and the items, each a description and a count. It takes one slot of its day, and freezes the Planning Area, the Bulky Schedule and the Product it was booked under. The office routes it as a Pickup at its address with no container, on a Route running on its day; its completion is charged at its Product to its Agreement: once for a Product sold by the job, or at its items' count for one sold by the item. Booked, routed, collected or cancelled is read from its cancellation and its stop; a stop missed leaves it booked, the office's to move and route again.
+A Customer's booked collection of bulky items at one of their places, a Property or a Shared Collection Point, on a day after today that a planned or ready Route of the Project runs on: the Agreement it is made under, the waste fraction and the items, each a description and a count. The office adds the Route first; a day takes any number of bookings. The office then routes the booking as a Pickup at its address with no container, on a Route running on its day. It names no Product and its completion is charged nothing; one made under a Bulky Schedule before 2026-12-27 keeps its Product and is charged at it. Booked, routed, collected or cancelled is read from its cancellation and its stop; a stop missed leaves it booked, the office's to move and route again.
 _Avoid_: Order, reservation, appointment, Work Order (a Work Order is of a container)
 
 **Clearance**:
@@ -309,8 +309,8 @@ Waste dumped where no one is collected, reported as a Ticket of the fly-tipping 
 _Avoid_: Illegal dumping (as a term in the product), litter, overflow (an Overflow is at a container)
 
 **Bulky Schedule**:
-A Planning Area's effective-dated recurrence of the days bulky waste is collected there — a Route Scheme's frequency, service days, week rotation and holiday policy — with the slots each day has, one per Bulky Booking, and the Product a booking is charged at, sold by the job or by the item. One of an area is in force at a time; a place is booked on the days of the schedule of the area it lies in.
-_Avoid_: Bulky route, slot calendar, Route Scheme (a scheme generates Routes; a schedule only offers days)
+A Planning Area's recurring bulky days with their slots and Product. Removed on 2026-12-27: a Bulky Booking goes on a day a Route runs. The table keeps the ones older bookings were made under; no route of the API and no screen reads or writes them.
+_Avoid_: using the term in the product
 
 **Pickup Exception**:
 A Pickup whose outcome the customer caused — failed or skipped for a driver's reason other than capacity or safety, or completed but tagged with a Contaminant Code. It may be charged under its project's rules, the first few in a window free and the rest stepped up a ladder of products, and is read in its Property's or Shared Collection Point's exception history.

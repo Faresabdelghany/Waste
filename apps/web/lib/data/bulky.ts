@@ -1,30 +1,21 @@
 // Bulky-waste booking on the web (O11 of #290): the words and the bodies the
-// office's surfaces speak. Settings › Operations › Bulky schedules writes an
-// area's schedule (`/bulky-schedules`); Operate › Bulky Bookings books a
-// customer's items onto a day the place's schedule offers, routes a booking
-// onto a route of its day, and cancels one still booked
-// (`/bulky-bookings`). The pure half lives here, so a test spells it; the
-// panes are components/settings/bulky-schedules-settings.tsx and
+// office's surfaces speak. Operate › Bulky Bookings books a customer's items
+// onto a day a route of the project runs on, routes a booking onto a route of
+// its day, and cancels one still booked (`/bulky-bookings`). The pure half
+// lives here, so a test spells it; the surfaces are
 // components/waste/commands/bulky-surfaces.tsx, the adapter
 // lib/api/records/bulky-bookings.ts.
-import type { BulkyAvailableDay, BulkySchedule, BulkyScheduleCreate, BulkySchedulePatch } from "@waste/contracts/bulky"
-import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, isBulkyProductUnit } from "@waste/domain/execution/bulky"
+import type { BulkyAvailableDay } from "@waste/contracts/bulky"
+import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX } from "@waste/domain/execution/bulky"
 import { NOT_STARTED_ROUTE_STATUSES, type BulkyBookingStatus } from "@waste/domain/execution/vocabulary"
-import type { HolidayPolicy, RecurrenceFrequency, ServiceDay, WeekRotation } from "@waste/domain/planning/vocabulary"
-import { OFFERED_PRODUCT_STATUSES, type ProductStatus, type ProductUnit } from "@waste/domain/registry/vocabulary"
-import { HOLIDAY_POLICY_LABELS } from "@waste/domain/planning/occurrences"
-import { OFFERED_RECURRENCE_FREQUENCIES, RECURRENCE_FREQUENCY_LABELS } from "@waste/domain/planning/recurrence"
-import { addDays, formatShortDay, SERVICE_DAY_LABELS, SERVICE_DAYS } from "@waste/domain/days"
+import { addDays, formatShortDay } from "@waste/domain/days"
 import { isOneOf } from "@waste/domain/lists"
-import { firstDayOut, lastDayIn } from "@waste/domain/periods"
-import { takesReference } from "@waste/domain/status-gates"
 import { count } from "@waste/domain/text"
 
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { mintedRecord } from "@/lib/data/containers"
 
-import { type Grants, mayOn } from "@/lib/modules/grants"
 import { itemsSentence } from "./pickup-services"
 
 export const BULKY_BOOKINGS_MODULE = moduleAt("operate.bulky-bookings") satisfies ModuleLocation
@@ -39,15 +30,6 @@ export const BULKY_STATUS_LABELS: Readonly<Record<BulkyBookingStatus, string>> =
 
 /** The items one booking lists at most, and the most of one item: the API's own caps. */
 export { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX as ITEMS_MAX }
-
-type OfferedProduct = { id: string; name: string; unit: ProductUnit; status: ProductStatus }
-
-/** The products a schedule may charge: the project's active ones sold by the job or by the item (#449), and the one it charges now whatever it is. */
-export const bulkyProductsOffered = <P extends OfferedProduct>(products: readonly P[], kept: string | undefined): P[] =>
-  products.filter((candidate) => candidate.id === kept || (isBulkyProductUnit(candidate.unit) && takesReference(candidate.status, OFFERED_PRODUCT_STATUSES)))
-
-/** A product named with what a booking is charged of it: "Bulky collection · per item", charged the booking's item count, or "· per job", the booking once. */
-export const bulkyProductLabel = (product: Pick<OfferedProduct, "name" | "unit">): string => `${product.name} · per ${product.unit}`
 
 /** One item as the dialog edits it: the count a string, as an input holds it. */
 export type ItemRow = { description: string; quantity: string }
@@ -69,11 +51,12 @@ export function itemsOf(rows: readonly ItemRow[]): { description: string; quanti
 
 export { itemsSentence }
 
-export function dayOption(day: BulkyAvailableDay): { value: string; label: string; disabled: boolean } {
-  return { value: day.day, label: `${formatShortDay(day.day)} · ${day.left === 0 ? "full" : `${day.left} of ${day.slots} left`}`, disabled: day.left === 0 }
+/** A day a route runs on, as the day list names it: "Tue 9 Mar · 2 routes · 3 booked". */
+export function dayOption(day: BulkyAvailableDay): { value: string; label: string } {
+  return { value: day.day, label: [formatShortDay(day.day), count(day.routes, "route"), ...(day.booked === 0 ? [] : [`${day.booked} booked`])].join(" · ") }
 }
 
-/** The window an availability read asks for: from the project's today, as far ahead as the API answers in one read, so a monthly schedule's next day is in it. */
+/** The window an availability read asks for: from the project's today, as far ahead as the API answers in one read. */
 export const availabilityWindow = (today: string): { from: string; to: string } => ({ from: today, to: addDays(today, BULKY_WINDOW_DAYS_MAX - 1) })
 
 /** What the booking dialog holds once filled in: every id the web's, the place one of the two. */
@@ -115,7 +98,7 @@ const valueOf = (record: BusinessRecord, key: string): string => {
   return typeof value === "string" ? value : ""
 }
 
-/** The agreements a customer's booking may be charged to: the customer's own, signed, and in force on a day the availability window holds after its project's today — its last day in after today, its first day before the window ends. The API judges the day picked. */
+/** The agreements a customer's booking may be made under: the customer's own, signed, and in force on a day the availability window holds after its project's today — its last day in after today, its first day before the window ends. The API judges the day picked. */
 export function agreementsOfCustomer<T extends BusinessRecord>(agreements: readonly T[], customerId: string, todayOf: (projectId: string) => string): T[] {
   return agreements.filter((record) => {
     if (customerId === "" || valueOf(record, "customerId") !== customerId || record.status !== "Active") return false
@@ -161,114 +144,3 @@ export const withBookingDay = (booking: BusinessRecord, day: string): BusinessRe
 
 /** Whether a booking's details offer Route, Change day and Cancel: only a booked one moves. */
 export const bookingMoves = (record: BusinessRecord): boolean => valueOf(record, BULKY_STATUS_KEY) === "booked"
-
-/** What the person's role lets them do with the schedules — the route schemes' module, the API's grant for them — and whether it reads the areas and the products they name. */
-export const scheduleAccessOf = (grants: Grants | null) => ({
-  view: mayOn(grants, "route-studio.schemes", "view"),
-  create: mayOn(grants, "route-studio.schemes", "create"),
-  edit: mayOn(grants, "route-studio.schemes", "edit"),
-  areas: mayOn(grants, "configure.areas", "view"),
-  products: mayOn(grants, "commercial.products", "view"),
-})
-
-/** A schedule as its dialog edits it: every value a string, as the inputs hold them; the last day in force where the wire's `validTo` is the first day out. */
-export type ScheduleForm = {
-  planningAreaId: string
-  frequency: RecurrenceFrequency
-  serviceDays: ServiceDay[]
-  weekRotation: WeekRotation | ""
-  holidayPolicy: HolidayPolicy
-  slotsPerDay: string
-  productId: string
-  validFrom: string
-  lastDay: string
-}
-
-export type ScheduleRefusal = { field: keyof ScheduleForm; message: string }
-
-export const isScheduleRefusal = (value: unknown): value is ScheduleRefusal => typeof value === "object" && value !== null && "field" in value && "message" in value
-
-export const FREQUENCY_OPTIONS = OFFERED_RECURRENCE_FREQUENCIES.map((value) => ({ value, label: RECURRENCE_FREQUENCY_LABELS[value] }))
-export const HOLIDAY_POLICY_OPTIONS = (Object.keys(HOLIDAY_POLICY_LABELS) as HolidayPolicy[]).map((value) => ({ value, label: HOLIDAY_POLICY_LABELS[value] }))
-export const SERVICE_DAY_OPTIONS = SERVICE_DAYS.map((value) => ({ value, label: SERVICE_DAY_LABELS[value] }))
-
-export const newScheduleForm = (today: string): ScheduleForm => ({ planningAreaId: "", frequency: "weekly", serviceDays: [], weekRotation: "", holidayPolicy: "skip", slotsPerDay: "", productId: "", validFrom: today, lastDay: "" })
-
-export const scheduleFormOf = (schedule: BulkySchedule): ScheduleForm => ({
-  planningAreaId: schedule.planningAreaId,
-  frequency: schedule.frequency,
-  serviceDays: [...schedule.serviceDays],
-  weekRotation: schedule.weekRotation ?? "",
-  holidayPolicy: schedule.holidayPolicy,
-  slotsPerDay: String(schedule.slotsPerDay),
-  productId: schedule.productId,
-  validFrom: schedule.validFrom,
-  lastDay: schedule.validTo === null ? "" : lastDayIn(schedule.validTo),
-})
-
-const slotsOf = (form: ScheduleForm): number | ScheduleRefusal => {
-  const slots = Number(form.slotsPerDay)
-  return Number.isInteger(slots) && slots >= 1 && slots <= 1000 ? slots : { field: "slotsPerDay", message: "Give the slots a day as a whole number from 1 to 1000" }
-}
-
-/** The end a form names, as the wire's first day out, or a refusal where it does not come after the start. */
-const endOf = (form: ScheduleForm): string | null | ScheduleRefusal => {
-  if (form.lastDay === "") return null
-  return form.lastDay < form.validFrom ? { field: "lastDay", message: "The last day in force comes on or after the first" } : firstDayOut(form.lastDay)
-}
-
-/** `POST /bulky-schedules`: the area, the recurrence, the slots, the product and the period, or the first refusal. */
-export function scheduleCreateBodyOf(projectId: string, form: ScheduleForm): BulkyScheduleCreate | ScheduleRefusal {
-  if (form.planningAreaId === "") return { field: "planningAreaId", message: "Pick the planning area the days are for" }
-  if (form.serviceDays.length === 0 && form.frequency !== "daily") return { field: "serviceDays", message: "Pick a service day at least" }
-  const fortnightly = form.frequency === "every-2-weeks"
-  if (fortnightly && form.weekRotation === "") return { field: "weekRotation", message: "Pick the weeks an every-2-weeks schedule serves" }
-  const slots = slotsOf(form)
-  if (typeof slots !== "number") return slots
-  if (form.productId === "") return { field: "productId", message: "Pick the product a booking is charged at" }
-  if (form.validFrom === "") return { field: "validFrom", message: "Pick the first day in force" }
-  const validTo = endOf(form)
-  if (isScheduleRefusal(validTo)) return validTo
-  return {
-    projectId,
-    planningAreaId: form.planningAreaId,
-    frequency: form.frequency,
-    serviceDays: form.serviceDays.length === 0 ? [...SERVICE_DAYS] : [...form.serviceDays],
-    weekRotation: fortnightly ? (form.weekRotation as WeekRotation) : null,
-    holidayPolicy: form.holidayPolicy,
-    slotsPerDay: slots,
-    productId: form.productId,
-    validFrom: form.validFrom,
-    validTo,
-  }
-}
-
-/** `PATCH /bulky-schedules/:id`: the slots, the product and the end that moved, null where nothing did, or the first refusal. */
-export function schedulePatchBodyOf(schedule: BulkySchedule, form: ScheduleForm): BulkySchedulePatch | null | ScheduleRefusal {
-  const slots = slotsOf(form)
-  if (typeof slots !== "number") return slots
-  const validTo = endOf(form)
-  if (isScheduleRefusal(validTo)) return validTo
-  const patch: BulkySchedulePatch = {}
-  if (slots !== schedule.slotsPerDay) patch.slotsPerDay = slots
-  if (form.productId !== "" && form.productId !== schedule.productId) patch.productId = form.productId
-  if (validTo !== schedule.validTo) patch.validTo = validTo
-  return Object.keys(patch).length === 0 ? null : patch
-}
-
-export function recurrenceSentence(schedule: Pick<BulkySchedule, "frequency" | "serviceDays" | "weekRotation">): string {
-  if (schedule.frequency === "daily") return RECURRENCE_FREQUENCY_LABELS.daily
-  const days = SERVICE_DAYS.filter((day) => schedule.serviceDays.includes(day)).map((day) => SERVICE_DAY_LABELS[day])
-  const rotation = schedule.weekRotation === null ? "" : `, ${schedule.weekRotation} weeks`
-  return `${RECURRENCE_FREQUENCY_LABELS[schedule.frequency]} on ${days.join(", ")}${rotation}`
-}
-
-export const slotsSentence = (slots: number): string => `${count(slots, "slot")} a day`
-
-/** "From 2027-01-01", "2027-01-01 to 2027-06-30": a period by its last day in force. */
-export const periodSentence = (period: { validFrom: string; validTo: string | null }): string =>
-  period.validTo === null ? `From ${period.validFrom}` : `${period.validFrom} to ${lastDayIn(period.validTo)}`
-
-export function schedulesInOrder(schedules: readonly BulkySchedule[], areaName: (id: string) => string): BulkySchedule[] {
-  return [...schedules].sort((a, b) => areaName(a.planningAreaId).localeCompare(areaName(b.planningAreaId)) || a.validFrom.localeCompare(b.validFrom))
-}
