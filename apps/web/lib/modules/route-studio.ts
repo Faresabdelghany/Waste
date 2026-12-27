@@ -74,7 +74,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         // Project and Area are dedicated table columns.
         excludedColumnFacts: new Set(["Project", "Area"]),
         groupBy: ["Project", "Area"],
-        timeline: { start: ["Planned start", "Started at"], duration: "Duration" },
+        timeline: { start: ["Planned start", "Started at"], duration: "Duration", day: "operatingDate" },
       },
       label: "Routes",
       title: "Routes",
@@ -97,7 +97,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         seededFactColumns: ["Address", "Container ID", "Container Type", "Weight"],
         columnsShown: "display",
         // A stop still to come has no time of its own until the driver reaches it.
-        timeline: { start: ["Arrived at", "Completed at", "Skipped at", "Failed at"], end: ["Completed at", "Skipped at", "Failed at"] },
+        timeline: { start: ["Arrived at", "Completed at", "Skipped at", "Failed at"], end: ["Completed at", "Skipped at", "Failed at"], day: "operatingDate" },
       },
       label: "Pickups",
       title: "Pickups",
@@ -115,7 +115,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
     },
     weights: {
       shown: "tab",
-      view: { seededFactColumns: ["Gross", "Tare", "Difference"], timeline: { start: ["Occurred"] } },
+      view: { seededFactColumns: ["Gross", "Tare", "Difference"], timeline: { start: ["Occurred"], day: "Occurred" } },
       label: "Weight Control",
       title: "Weight Control",
       description: "Reconcile route load, weighbridge records, disposal evidence, and collection approval.",

@@ -1,4 +1,6 @@
-import { dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
+import { formatShortDay } from "@waste/domain/days"
+
+import { dayIn, dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
 import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
 import { E2E, uniqueName } from "./env"
 import { expect, freshContext, signIn, test } from "./fixtures"
@@ -57,6 +59,39 @@ test("a generated route is the API's row: listed under its label, opened under t
   await page.getByRole("button", { name: `Open ${route.label}` }).click()
   await expect(page).toHaveURL(new RegExp(`module=routes&record=route-${route.id}`))
   await expect(routePage(page, route)).toBeVisible()
+})
+
+test("the Timeline is read a day at a time: it opens on today, a route stands on the day it runs alone, a day with none leads to one that has some, and the count is the day's", async ({ api, page }) => {
+  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Timeline"))
+  const [route] = routes
+  const listed = answerOf(page, "GET", "/routes")
+  await page.goto("/route-studio?module=routes")
+  expect((await listed).status()).toBe(200)
+  // The search leaves the one route, so every other day is empty.
+  await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(route.label)
+  await page.getByRole("button", { name: "View options" }).click()
+  await page.getByRole("dialog").getByText("Timeline", { exact: true }).click()
+  await page.keyboard.press("Escape")
+
+  const today = dayIn("Europe/Copenhagen")
+  const day = page.getByRole("group", { name: "Timeline day" })
+  const bar = page.getByRole("button", { name: `Open ${route.label}` })
+  await expect(day.getByLabel("Day", { exact: true })).toHaveValue(today)
+  await expect(day.getByRole("button", { name: "Today" })).toBeDisabled()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByText(`No records on ${formatShortDay(today)}`)).toBeVisible()
+
+  await page.getByRole("button", { name: `Go to ${formatShortDay(route.operatingDate)}` }).click()
+  await expect(day.getByLabel("Day", { exact: true })).toHaveValue(route.operatingDate)
+  await expect(bar).toBeVisible()
+  await expect(page.getByText(/^1 of \d+ records$/)).toBeVisible()
+
+  await day.getByRole("button", { name: "Next day" }).click()
+  await expect(bar).toHaveCount(0)
+  await day.getByLabel("Day", { exact: true }).fill(route.operatingDate)
+  await expect(bar).toBeVisible()
+  await day.getByRole("button", { name: "Today" }).click()
+  await expect(day.getByLabel("Day", { exact: true })).toHaveValue(today)
 })
 
 test("an address naming a route that is not there says so over the routes, rather than showing them as if it named none (#674)", async ({ page }) => {

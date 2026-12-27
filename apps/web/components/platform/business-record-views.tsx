@@ -4,6 +4,7 @@ import { noWindowSentence, timelineHours, timeWindowOf, type TimeWindow } from "
 import type { TimelineFacts } from "@/lib/modules/spec"
 import React, { useEffect, useMemo, useState } from "react"
 import {
+  CalendarBlank,
   CheckCircle,
   CircleDashed,
   CircleNotch,
@@ -34,6 +35,7 @@ import { LoadingRows } from "@/components/platform/loading-rows"
 import { emptyTableHint, LOADING_RECORDS } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
 import { Parts } from "@/components/ui/parts"
+import { formatShortDay } from "@waste/domain/days"
 
 export function recordStatusTone(status: string): StatusTone {
   const normalized = status.toLowerCase()
@@ -505,6 +507,8 @@ type BusinessRecordDayTimelineProps = {
   records: BusinessRecord[]
   /** The facts the module's rows are placed by, where it names them (`timeWindowOf`). */
   facts?: TimelineFacts
+  /** The day the rows are of, where the Timeline is read a day at a time, the nearest day that has rows and the way there. */
+  onDay?: { day: string; nearest: string | null; goTo: (day: string) => void }
   /** The module has rows the search or filters hide (`NoRecordsShown`). */
   narrowed: boolean
   /** The rows have not come from the API yet, or why they could not (`NoRecordsShown`). */
@@ -515,6 +519,7 @@ type BusinessRecordDayTimelineProps = {
 export function BusinessRecordDayTimeline({
   records,
   facts,
+  onDay,
   narrowed,
   waiting = null,
   onOpenRecord,
@@ -531,7 +536,19 @@ export function BusinessRecordDayTimeline({
     return { scheduled, unscheduled }
   }, [facts, records])
 
-  if (records.length === 0) return <NoRecordsShown narrowed={narrowed} waiting={waiting} />
+  if (records.length === 0) {
+    const nearest = onDay?.nearest
+    if (!onDay || !nearest) return <NoRecordsShown narrowed={narrowed} waiting={waiting} />
+    return (
+      <div className="flex h-52 flex-col items-center justify-center gap-2 text-center">
+        <CalendarBlank className="h-6 w-6 text-muted-foreground" />
+        <p className="text-sm font-medium">No records on {formatShortDay(onDay.day)}</p>
+        <Button variant="outline" size="sm" type="button" className="mt-1" onClick={() => onDay.goTo(nearest)}>
+          Go to {formatShortDay(nearest)}
+        </Button>
+      </div>
+    )
+  }
 
   const { startHour: axisStartHour, endHour: axisEndHour } = timelineHours(scheduled.map((row) => row.window))
   const axisStart = axisStartHour * 60
@@ -599,7 +616,7 @@ export function BusinessRecordDayTimeline({
             })}
           </div>
         </div>
-      ) : (
+      ) : onDay ? null : (
         <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
           {noWindowSentence(narrowed)}
         </div>

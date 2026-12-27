@@ -35,11 +35,17 @@ export type ModulePlacement =
 /** A page of the service provider's own workspace (`/service-provider-workspace/<page>`). */
 export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team" | "settlements"
 
-/** The facts a module's Timeline is drawn from: the first of `start` a record holds, to its `duration` after it or the first of `end`. */
+/**
+ * The facts a module's Timeline is drawn from: the first of `start` a record
+ * holds, to its `duration` after it or the first of `end`, on its `day` — a
+ * typed value or a fact — where its records stand on days. A module naming no
+ * day (a scheme runs on many) is drawn whole, with no day to pick.
+ */
 export type TimelineFacts = {
   start: readonly string[]
   end?: readonly string[]
   duration?: string
+  day?: string
 }
 
 /**

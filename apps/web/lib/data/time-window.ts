@@ -1,4 +1,7 @@
+import { isIsoDate } from "@waste/domain/days"
+
 import type { TimelineFacts } from "@/lib/modules/spec"
+import { typed } from "@/lib/records/fields"
 
 import type { BusinessRecord } from "./business-modules"
 
@@ -72,6 +75,34 @@ export function timeWindowOf(record: BusinessRecord, facts?: TimelineFacts): Tim
  * before any search or filter, has a window to place on it (#657).
  */
 export const offersTimeline = (records: readonly BusinessRecord[], facts?: TimelineFacts): boolean => facts !== undefined || records.some((record) => timeWindowOf(record) !== null)
+
+/** The day a record stands on, by the typed value or the fact its module names; undefined where neither says one. */
+export function timelineDayOf(record: BusinessRecord, facts: TimelineFacts | undefined): string | undefined {
+  if (facts?.day === undefined) return undefined
+  const day = (typed(record, facts.day) ?? record.facts[facts.day])?.slice(0, 10)
+  return day !== undefined && isIsoDate(day) ? day : undefined
+}
+
+/** Whether the Timeline is read a day at a time: where its module's records stand on days and one of them says its own. */
+export const timelineByDay = (records: readonly BusinessRecord[], facts: TimelineFacts | undefined): boolean => records.some((record) => timelineDayOf(record, facts) !== undefined)
+
+/** The records of a day: one that does not say its day is kept on every day, never lost from the Timeline. */
+export const recordsOnDay = (records: readonly BusinessRecord[], facts: TimelineFacts | undefined, day: string): BusinessRecord[] =>
+  records.filter((record) => (timelineDayOf(record, facts) ?? day) === day)
+
+/** Where a day with no records leads: the next day that has some, else the last one before it. */
+export function nearestTimelineDay(records: readonly BusinessRecord[], facts: TimelineFacts | undefined, day: string): string | null {
+  let after: string | null = null
+  let before: string | null = null
+  for (const record of records) {
+    const own = timelineDayOf(record, facts)
+    if (own === undefined || own === day) continue
+    if (own > day) {
+      if (after === null || own < after) after = own
+    } else if (before === null || own > before) before = own
+  }
+  return after ?? before
+}
 
 /** The hours the Timeline draws: those its windows cover, with an hour's room after each start so the last label is read whole. */
 export function timelineHours(windows: readonly TimeWindow[]): { startHour: number; endHour: number } {
