@@ -116,7 +116,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
-test("the list heads one column Ticket and the number its own, and Customer and property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
+test("the list heads one column Ticket and the number its own, and Customer and Property say whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
   const project = await projectNamed(api, "Copenhagen Central")
   const made = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Ticket customer") } })
   expect(made.status(), await made.text()).toBe(201)
@@ -144,7 +144,8 @@ test("the list heads one column Ticket and the number its own, and Customer and 
     return headers.indexOf(heading)
   }
   const cells = main.getByRole("button", { name: `Open ${subject}` }).getByRole("cell")
-  await expect(cells.nth(column("Customer and property"))).toHaveText(`${customer.name} ${property.name}`)
+  await expect(cells.nth(column("Customer"))).toHaveText(customer.name)
+  await expect(cells.nth(column("Property"))).toHaveText(property.name)
   await expect(cells.nth(column("Number"))).toHaveText(ticket.label)
 })
 

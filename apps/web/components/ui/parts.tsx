@@ -1,17 +1,9 @@
 import { Fragment } from "react"
 
+import { partsOf } from "@/lib/records/parts"
 import { cn } from "@/lib/utils"
 
-/** How the records join several values in one string, as data: never shown as it is. */
-export const PART_SEPARATOR = " · "
-
-/** The values of a joined string, in order, without blanks. */
-export function partsOf(value: string | null | undefined): string[] {
-  return (value ?? "")
-    .split(PART_SEPARATOR)
-    .map((part) => part.trim())
-    .filter(Boolean)
-}
+export { PART_SEPARATOR, partsOf } from "@/lib/records/parts"
 
 /**
  * Several values on one line, set apart by space rather than a separator

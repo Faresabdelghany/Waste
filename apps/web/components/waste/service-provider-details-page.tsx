@@ -12,7 +12,9 @@ import type {
   BusinessRecord,
   WorkspaceId,
 } from "@/lib/data/business-modules"
+import { contextCell } from "@/lib/data/context-columns"
 import { workspaceHref } from "@/lib/data/workspace-href"
+import type { ContextColumn } from "@/lib/modules/spec"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { PageActions, PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
@@ -150,7 +152,7 @@ function ServiceProviderInformation({
 type RelatedRecordsTableProps = {
   records: readonly BusinessRecord[]
   entityLabel: string
-  contextLabel: string
+  contextColumns: readonly ContextColumn[]
   valueLabel: string
   emptyLabel: string
   actionLabel: string
@@ -165,7 +167,7 @@ function RelatedRecordsTable({
   records,
   state,
   entityLabel,
-  contextLabel,
+  contextColumns,
   valueLabel,
   emptyLabel,
   actionLabel,
@@ -199,9 +201,11 @@ function RelatedRecordsTable({
                   <TableHead className="text-xs font-medium text-muted-foreground">
                     {entityLabel}
                   </TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">
-                    {contextLabel}
-                  </TableHead>
+                  {contextColumns.map((column) => (
+                    <TableHead key={column.label} className="text-xs font-medium text-muted-foreground">
+                      {column.label}
+                    </TableHead>
+                  ))}
                   <TableHead className="text-xs font-medium text-muted-foreground">
                     Status
                   </TableHead>
@@ -217,7 +221,7 @@ function RelatedRecordsTable({
               <TableBody>
                 {records.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-52 text-center">
+                    <TableCell colSpan={5 + contextColumns.length} className="h-52 text-center">
                       <Buildings className="mx-auto h-6 w-6 text-muted-foreground" />
                       <p className="mt-2 text-sm font-medium">{emptyMessage}</p>
                     </TableCell>
@@ -230,9 +234,11 @@ function RelatedRecordsTable({
                           {relatedRecord.name}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-[280px] py-3 text-sm text-muted-foreground">
-                        <Parts value={relatedRecord.context} className="line-clamp-2" />
-                      </TableCell>
+                      {contextColumns.map((column) => (
+                        <TableCell key={column.label} className="max-w-[240px] py-3 text-sm text-muted-foreground">
+                          <Parts value={contextCell(relatedRecord, column)} className="line-clamp-2" />
+                        </TableCell>
+                      ))}
                       <TableCell className="py-3">
                         <StatusBadge outlined tone={providerStatusTone(relatedRecord.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {relatedRecord.status}
@@ -392,7 +398,7 @@ export function ServiceProviderDetailsPage({
             records={users}
             state={states.users}
             entityLabel="User"
-            contextLabel="Role and scope"
+            contextColumns={[{ label: "Role", facts: ["Role", "Service provider role", "Roles"] }, { label: "Projects" }]}
             valueLabel="Access"
             emptyLabel="No service provider users"
             actionLabel="Add user"
@@ -404,7 +410,7 @@ export function ServiceProviderDetailsPage({
             records={vehicles}
             state={states.vehicles}
             entityLabel="Vehicle"
-            contextLabel="Type and assignment"
+            contextColumns={[{ label: "Type" }, { label: "Home depot" }]}
             valueLabel="Availability"
             emptyLabel="No service provider vehicles"
             actionLabel="Add Vehicle"
@@ -418,7 +424,7 @@ export function ServiceProviderDetailsPage({
             records={drivers}
             state={states.drivers}
             entityLabel="Driver"
-            contextLabel="Employment and access"
+            contextColumns={[{ label: "Employment" }, { label: "App access" }]}
             valueLabel="Availability"
             emptyLabel="No service provider drivers"
             actionLabel="Add Driver"
@@ -432,7 +438,7 @@ export function ServiceProviderDetailsPage({
             records={serviceAreas}
             state={states.serviceAreas}
             entityLabel="Service area"
-            contextLabel="Service scope"
+            contextColumns={[{ label: "Code" }, { label: "Waste fractions" }]}
             valueLabel="Effective period"
             emptyLabel="No assigned service areas"
             actionLabel="Award service area"
@@ -446,7 +452,7 @@ export function ServiceProviderDetailsPage({
             records={serviceProviderPrices}
             state={states.prices}
             entityLabel="Service provider price"
-            contextLabel="Service area and validity"
+            contextColumns={[{ label: "Service area" }, { label: "Valid from" }, { label: "Valid to" }]}
             valueLabel="Current fee"
             emptyLabel="No service provider prices"
             actionLabel="New service provider price"

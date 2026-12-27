@@ -36,15 +36,21 @@ async function rowNamed(page: Page, name: string) {
 /** A code no other run has used: the tenant is shared and nothing is cleaned up. */
 const uniqueCode = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase()}`
 
+/** The facts a row draws in the columns after its name, in the table's order. */
+async function rowSays(page: Page, name: string, facts: readonly string[]) {
+  const cells = page.getByRole("button", { name: `Open ${name}` }).getByRole("cell")
+  for (const [index, fact] of facts.entries()) await expect(cells.nth(index + 1)).toHaveText(fact)
+}
+
 test("Fleet: the seeded vehicles and drivers are the API's rows, spelled as the fixtures were, the expired licence kept literal", async ({ page }) => {
   await openLoaded(page, "/fleet?module=vehicles", "/vehicles")
   // The workspace's table rows are the row's opener, a button named after it.
   const wh24 = page.getByRole("button", { name: "Open WH-24 · CN 42 018" })
-  await expect(wh24).toContainText("Rear loader 18 t Nordhavn Depot")
+  await rowSays(page, "WH-24 · CN 42 018", ["Rear loader", "Nordhavn Depot"])
   await expect(wh24).toContainText("Residual Mixed")
   await expect(wh24).toContainText("HVO")
   await expect(page.getByRole("button", { name: "Open NR-08 · AB 51 912" })).toContainText("NordRen ApS")
-  await expect(page.getByRole("button", { name: "Open WH-T12 · TR 12 012" })).toContainText("Closed trailer 18 t Nordhavn Depot")
+  await rowSays(page, "WH-T12 · TR 12 012", ["Closed trailer", "Nordhavn Depot"])
   // The row's sheet is the wire's facts; the id is the server's from the start.
   await wh24.click()
   await expect(page).toHaveURL(/record=vehicle-[0-9a-f-]{36}/)
@@ -178,8 +184,8 @@ test("Depots & Unloading: an unloading station's accepted fractions are picked f
   expect(byKey("paper")).toBeDefined()
 
   await openLoaded(page, "/resources?module=depots", "/unloading-stations")
-  await expect(page.getByRole("button", { name: "Open ARC Amager" })).toContainText("Unloading station external")
-  await expect(page.getByRole("button", { name: "Open Nordhavn Depot" })).toContainText("Depot Copenhagen Central")
+  await rowSays(page, "ARC Amager", ["Unloading station", "Every project", "External"])
+  await rowSays(page, "Nordhavn Depot", ["Depot", "Copenhagen Central", "Company"])
 
   const name = uniqueName("E2E Station")
   const code = uniqueCode("ST")
