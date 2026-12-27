@@ -4,7 +4,7 @@ import type { Message, MessageTemplate } from "@waste/contracts/messaging"
 import { dayIn } from "./dispatched-route"
 import { uniqueName } from "./env"
 import { expect, test } from "./fixtures"
-import { answerOf, pick, toasts } from "./routes-support"
+import { answerOf, pick, sendFrom, toasts } from "./routes-support"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // The customer notices of a bulky collection on the Pilot (O16 of #290, part
@@ -66,10 +66,11 @@ test("a project sends its bulky collections' customers the notices it chose in S
   await page.goto("/settings?pane=message-templates")
   expect((await read).status()).toBe(200)
   await pick(page.locator("body"), page, "Project", project.name)
+  await page.getByRole("tab", { name: "Customer notices" }).click()
   const section = page.getByTestId("customer-notices")
-  await pick(section, page, "Bulky collection booked", template.name)
-  await pick(section, page, "Bulky collection cancelled", template.name)
-  const [saved] = await Promise.all([answerOf(page, "PUT", rulesPath), section.getByRole("button", { name: "Save notices" }).click()])
+  // Each notice is saved in a dialog of its own, and the set is sent whole.
+  await sendFrom(page, "Bulky collection booked", template.name, rulesPath)
+  const saved = await sendFrom(page, "Bulky collection cancelled", template.name, rulesPath)
   expect(saved.status(), await saved.text()).toBe(200)
   expect(saved.request().postDataJSON()).toEqual({
     rules: [
@@ -77,7 +78,8 @@ test("a project sends its bulky collections' customers the notices it chose in S
       { event: "bulky-booking-cancelled", templateId: template.id },
     ],
   })
-  await expect(toasts(page)).toContainText("Customer notices saved")
+  await expect(toasts(page)).toContainText("Bulky collection cancelled saved")
+  await expect(section.getByRole("row").filter({ hasText: "Bulky collection booked" })).toContainText(template.name)
 
   try {
     const fraction = (await listAll<Named>(api, "/waste-fractions")).find((row) => row.name === "Residual")

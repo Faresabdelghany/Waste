@@ -6,10 +6,11 @@
 // from and written to the API's `/message-templates` under
 // `configure.templates`. A template is retired by its status, never deleted,
 // since the delivery log names it. The rules and the bodies are
-// lib/data/message-templates.ts's. Offered on the Pilot alone. Below the
-// table, the project's customer notices (O16 of #290, part b,
+// lib/data/message-templates.ts's. Offered on the Pilot alone. A second
+// tab holds the project's customer notices (O16 of #290, part b,
 // customer-notices-section.tsx): which template each notice is sent from.
 
+import { useState } from "react"
 import { rowOpens } from "@/components/platform/row-opens"
 import { PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 
@@ -17,6 +18,7 @@ import type { MessageTemplate } from "@waste/contracts/messaging"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { ProjectPicker, useProjectSetting } from "@/components/settings/use-project-setting"
 import { CustomerNoticesSection } from "@/components/settings/customer-notices-section"
+import { PillTab, PillTabsList } from "@/components/page-layout"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -24,6 +26,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { create, listAll, patch } from "@/lib/api/client"
 import { problemSentence } from "@/lib/api/problem"
@@ -44,6 +47,7 @@ import {
 } from "@/lib/data/message-templates"
 
 export function MessageTemplatesSettings() {
+  const [tab, setTab] = useState("templates")
   const access = templatesAccessOf(useGrants())
   const setting = useProjectSetting<MessageTemplate[], TemplateDraft, TemplateRefusal>({
     name: "message-templates",
@@ -85,53 +89,66 @@ export function MessageTemplatesSettings() {
       }
     >
       <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">Sending is not switched on yet: a message is recorded, and reaches nobody.</p>
-      <RecordsSection
-        shown={templates.length}
-        total={templates.length}
-        answered={answered}
-        actions={
-          <Button size="sm" disabled={!access.create || project === null || base === null} onClick={() => open({ ...NEW_TEMPLATE })}>
-            <Plus className="h-4 w-4" weight="bold" />
-            Add template
-          </Button>
-        }
-      >
-        <div className="overflow-x-auto">
-          <Table className="min-w-[640px]" data-testid="message-templates">
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead>Name</TableHead>
-                <TableHead>Channel</TableHead>
-                <TableHead>Purpose</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-16" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {templates.length === 0 ? (
-                <EmptyRow colSpan={5} message={emptyMessage} hint={access.create && base !== null ? "Add a template for each message the office sends." : ""} />
-              ) : (
-                templates.map((template) => (
-                  <TableRow key={template.id} {...rowOpens(access.edit ? () => open(templateDraftOf(template)) : undefined)}>
-                    <TableCell className="font-medium">{template.name}</TableCell>
-                    <TableCell>{CHANNEL_LABELS[template.channel]}</TableCell>
-                    <TableCell>{PURPOSE_LABELS[template.purpose]}</TableCell>
-                    <TableCell>
-                      <StatusBadge tone={template.status === "active" ? "success" : "neutral"}>{template.status === "active" ? "Active" : "Inactive"}</StatusBadge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${template.name}`} disabled={!access.edit} onClick={() => open(templateDraftOf(template))}>
-                        <PencilSimple className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </RecordsSection>
-      {project !== null && base !== null && <CustomerNoticesSection key={project.id} project={project} templates={templates} access={access} />}
+      <Tabs value={tab} onValueChange={setTab}>
+        <PillTabsList aria-label="Message templates and customer notices">
+          <PillTab value="templates">Templates</PillTab>
+          <PillTab value="notices">Customer notices</PillTab>
+        </PillTabsList>
+      </Tabs>
+      {tab === "notices" ? (
+        project !== null && base !== null ? (
+          <CustomerNoticesSection key={project.id} project={project} templates={templates} access={access} />
+        ) : (
+          <p className="px-4 py-3 text-sm text-muted-foreground">{emptyMessage}</p>
+        )
+      ) : (
+        <RecordsSection
+          shown={templates.length}
+          total={templates.length}
+          answered={answered}
+          actions={
+            <Button size="sm" disabled={!access.create || project === null || base === null} onClick={() => open({ ...NEW_TEMPLATE })}>
+              <Plus className="h-4 w-4" weight="bold" />
+              Add template
+            </Button>
+          }
+        >
+          <div className="overflow-x-auto">
+            <Table className="min-w-[640px]" data-testid="message-templates">
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead>Name</TableHead>
+                  <TableHead>Channel</TableHead>
+                  <TableHead>Purpose</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-16" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {templates.length === 0 ? (
+                  <EmptyRow colSpan={5} message={emptyMessage} hint={access.create && base !== null ? "Add a template for each message the office sends." : ""} />
+                ) : (
+                  templates.map((template) => (
+                    <TableRow key={template.id} {...rowOpens(access.edit ? () => open(templateDraftOf(template)) : undefined)}>
+                      <TableCell className="font-medium">{template.name}</TableCell>
+                      <TableCell>{CHANNEL_LABELS[template.channel]}</TableCell>
+                      <TableCell>{PURPOSE_LABELS[template.purpose]}</TableCell>
+                      <TableCell>
+                        <StatusBadge tone={template.status === "active" ? "success" : "neutral"}>{template.status === "active" ? "Active" : "Inactive"}</StatusBadge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${template.name}`} disabled={!access.edit} onClick={() => open(templateDraftOf(template))}>
+                          <PencilSimple className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </RecordsSection>
+      )}
       {draft !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && setting.discard()}>
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">

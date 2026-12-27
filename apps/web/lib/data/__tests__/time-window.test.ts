@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import type { BusinessRecord } from "../business-modules"
 import { ROUTE_STUDIO } from "../../modules/route-studio"
 import { timelineFactsOf } from "../business-view-kinds"
-import { noWindowSentence, offersTimeline, timelineHours, timeWindowOf } from "../time-window"
+import { nearestTimelineDay, noWindowSentence, offersTimeline, recordsOnDay, timelineByDay, timelineDayOf, timelineHours, timeWindowOf } from "../time-window"
 
 const row = (value: string, facts: Record<string, string> = {}): BusinessRecord =>
   ({ id: `row-${value}`, name: value, context: "", status: "Active", value, facts }) as unknown as BusinessRecord
@@ -53,6 +53,39 @@ describe("timeWindowOf on Route Studio's facts", () => {
 
   test("each of the four offers the Timeline whatever its rows hold", () => {
     for (const spec of [schemes, routes, pickups, weights]) assert.equal(offersTimeline([], timelineFactsOf(spec)), true)
+  })
+})
+
+describe("the Timeline's day", () => {
+  const { schemes, routes, pickups, weights } = ROUTE_STUDIO.modules
+  const routeFacts = timelineFactsOf(routes)
+  const on = (operatingDate?: string, serviceDate = operatingDate): BusinessRecord =>
+    ({ ...row(operatingDate ?? "no day"), submittedValues: { ...(operatingDate ? { operatingDate } : {}), ...(serviceDate ? { serviceDate } : {}) } }) as BusinessRecord
+  const names = (records: readonly BusinessRecord[]) => records.map((record) => record.name)
+
+  test("a route and its stops stand on the day it runs, a holiday's shift and all, and an unload on the day it occurred", () => {
+    assert.equal(timelineDayOf(on("2026-12-28", "2026-12-25"), routeFacts), "2026-12-28")
+    assert.equal(timelineDayOf(on("2026-12-28", "2026-12-25"), timelineFactsOf(pickups)), "2026-12-28")
+    assert.equal(timelineDayOf(row("", { Occurred: "2026-12-18 14:05" }), timelineFactsOf(weights)), "2026-12-18")
+  })
+
+  test("a scheme runs on many days, so its Timeline has none to pick, and nor has a list whose rows say no day", () => {
+    assert.equal(timelineByDay([row("", { "Planned start": "06:00" })], timelineFactsOf(schemes)), false)
+    assert.equal(timelineByDay([on()], routeFacts), false)
+    assert.equal(timelineByDay([on(), on("2026-12-28")], routeFacts), true)
+  })
+
+  test("a day holds its own records, and one that says no day on every day", () => {
+    const records = [on("2026-12-27"), on("2026-12-28"), on()]
+    assert.deepEqual(names(recordsOnDay(records, routeFacts, "2026-12-28")), ["2026-12-28", "no day"])
+    assert.deepEqual(names(recordsOnDay(records, routeFacts, "2026-12-29")), ["no day"])
+  })
+
+  test("an empty day leads to the next one with records, to the last before it where none follows, and nowhere where there is no other", () => {
+    const records = [on("2026-12-31"), on("2026-12-23"), on("2026-12-21"), on("2026-12-28")]
+    assert.equal(nearestTimelineDay(records, routeFacts, "2026-12-27"), "2026-12-28")
+    assert.equal(nearestTimelineDay(records, routeFacts, "2027-01-02"), "2026-12-31")
+    assert.equal(nearestTimelineDay([on("2026-12-27"), on()], routeFacts, "2026-12-27"), null)
   })
 })
 

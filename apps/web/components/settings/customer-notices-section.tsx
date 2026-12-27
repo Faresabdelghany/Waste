@@ -1,137 +1,198 @@
 "use client"
 
-// Settings › Message templates' customer notices on the Pilot (O16 of #290,
-// part b; C18 of #291): for the project picked above, which notice a customer
-// is sent and from which template — a bulky collection booked, cancelled,
-// collected, not collected; the collection reminder; a ticket's reply and
-// completion; a route cancelled or running late — read from and saved whole
-// to the API's `/projects/:id/notification-rules`. A notice with no template
-// is not sent. A broadcast names the project's notification areas it
-// reaches, read from `/planning-areas`; none is the whole project. The rules
-// are lib/data/notification-rules.ts's.
+// Settings › Message templates' Customer notices tab on the Pilot (O16 of
+// #290, part b; C18 of #291): for the project picked above, which notice a
+// customer is sent and from which template — a bulky collection booked,
+// cancelled, collected, not collected; the collection reminder; a ticket's
+// reply and completion; a route cancelled or running late; an invoice or a
+// credit note issued. Each is a row, changed in a dialog of its own; the API
+// keeps the set whole (`/projects/:id/notification-rules`), so a save sends
+// every notice as it stands with the one changed. A notice with no template is
+// not sent. A broadcast names the project's notification areas it reaches,
+// read from `/planning-areas`; none is the whole project. The rules are
+// lib/data/notification-rules.ts's.
 
 import { useState } from "react"
-import { FloppyDisk } from "@phosphor-icons/react/dist/ssr"
+import { PencilSimple } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import type { MessageTemplate } from "@waste/contracts/messaging"
 import type { CustomerNoticeEvent, NotificationRules } from "@waste/contracts/notifications"
 import type { PlanningArea } from "@waste/contracts/planning-areas"
+import { TableCard } from "@/components/page-layout"
+import { useApiClient } from "@/components/platform/api-session-store"
+import { rowOpens } from "@/components/platform/row-opens"
 import { useReport } from "@/components/platform/use-report"
+import { EmptyRow } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
-import { InfoTip } from "@/components/ui/info-tip"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useApiClient } from "@/components/platform/api-session-store"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { get, listAll, put } from "@/lib/api/client"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { CUSTOMER_NOTICES, isBroadcast, NOT_SENT, noticePicksOf, noticeRulesBody, noticeTemplateOptions, type NoticePick } from "@/lib/data/notification-rules"
 import { readSentence } from "@/lib/api/read-state"
+import { CUSTOMER_NOTICES, isBroadcast, NOT_SENT, noticePicksOf, noticeRulesBody, noticeTemplateOptions, type NoticePick } from "@/lib/data/notification-rules"
 
-type Picks = Record<CustomerNoticeEvent, NoticePick>
+type Notice = (typeof CUSTOMER_NOTICES)[number]
+type Areas = { report: PlanningArea[] | null; problem: string | null }
 
-const NOTICES_HINT = "What a customer is sent, and from which template: a service template, or a billing one for an invoice or a credit note, which goes with its PDF. A notice with no template is not sent; a template is offered where its placeholders are the notice's."
 const WHOLE_PROJECT = "No area ticked sends it across the whole project."
 
 export function CustomerNoticesSection({ project, templates, access }: { project: { id: string; name: string }; templates: readonly MessageTemplate[]; access: { view: boolean; edit: boolean } }) {
   const client = useApiClient()
   const read = useReport<NotificationRules>(access.view ? `notification-rules:${project.id}` : null, (asking) => get<NotificationRules>(asking, `/projects/${project.id}/notification-rules`))
-  // The set the last save answered, which stands for the read until another project is picked.
+  // The set the last save answered stands for the read; the section is keyed by its project.
   const [answered, setAnswered] = useState<NotificationRules | null>(null)
-  const base = answered !== null && answered.projectId === project.id ? answered : read.report
-  const [edits, setEdits] = useState<{ base: NotificationRules; picks: Picks } | null>(null)
-  const editing = edits !== null && edits.base === base
-  const picks = editing ? edits.picks : base === null ? null : noticePicksOf(base)
-  const [saving, setSaving] = useState(false)
-  const areas = useReport<PlanningArea[]>(access.view ? `notification-areas:${project.id}` : null, (asking) => listAll<PlanningArea>(asking, "/planning-areas", { projectId: project.id, purpose: "notification" }))
+  const base = answered ?? read.report
+  const picks = base === null ? null : noticePicksOf(base)
+  const [editing, setEditing] = useState<Notice | null>(null)
+  const areasRead = useReport<PlanningArea[]>(access.view ? `notification-areas:${project.id}` : null, (asking) => listAll<PlanningArea>(asking, "/planning-areas", { projectId: project.id, purpose: "notification" }))
+  const areas: Areas = { report: areasRead.report, problem: areasRead.problem && problemSentence(areasRead.problem) }
 
-  const pick = (event: CustomerNoticeEvent, change: Partial<NoticePick>) => {
-    if (base === null || picks === null) return
-    setEdits({ base, picks: { ...picks, [event]: { ...picks[event], ...change } } })
-  }
-  const toggleArea = (event: CustomerNoticeEvent, areaId: string, on: boolean) => {
-    if (picks === null) return
-    const held = picks[event].planningAreaIds.filter((id) => id !== areaId)
-    pick(event, { planningAreaIds: on ? [...held, areaId] : held })
-  }
-  const save = () => {
-    if (client === null || picks === null) return
-    setSaving(true)
-    put<NotificationRules>(client, `/projects/${project.id}/notification-rules`, noticeRulesBody(picks))
-      .then(
-        (saved) => {
-          setAnswered(saved)
-          setEdits(null)
-          toast.success("Customer notices saved", { description: `${project.name} sends ${saved.rules.length === 0 ? "no notice" : saved.rules.length === 1 ? "one notice" : `${saved.rules.length} notices`}.` })
-        },
-        (error: unknown) => toast.error("The customer notices were not saved", { description: problemSentence(problemOfError(error)) }),
-      )
-      .finally(() => setSaving(false))
+  const save = async (event: CustomerNoticeEvent, pick: NoticePick): Promise<boolean> => {
+    if (client === null || picks === null) return false
+    try {
+      setAnswered(await put<NotificationRules>(client, `/projects/${project.id}/notification-rules`, noticeRulesBody({ ...picks, [event]: pick })))
+      return true
+    } catch (error) {
+      toast.error("The customer notice was not saved", { description: problemSentence(problemOfError(error)) })
+      return false
+    }
   }
 
-  if (!access.view) return null
+  const templateName = (id: string) => (id === NOT_SENT ? "Not sent" : (templates.find((template) => template.id === id)?.name ?? "A template no longer listed"))
+  const reach = (pick: NoticePick) => (pick.planningAreaIds.length === 0 ? "Whole project" : pick.planningAreaIds.map((id) => areas.report?.find((area) => area.id === id)?.name ?? "An area").join(", "))
+  const sent = picks === null ? 0 : CUSTOMER_NOTICES.filter(({ event }) => picks[event].templateId !== NOT_SENT).length
+
   return (
-    <section className="space-y-3 border-t border-border px-4 py-4" aria-labelledby="customer-notices" data-testid="customer-notices">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center">
-          <h3 id="customer-notices" className="text-sm font-semibold">
-            Customer notices
-          </h3>
-          <InfoTip about="customer notices">{NOTICES_HINT}</InfoTip>
-        </div>
-        <div className="flex items-center gap-2">
-          {editing && (
-            <Button variant="outline" size="sm" disabled={saving} onClick={() => setEdits(null)}>
-              Discard
-            </Button>
-          )}
-          <Button size="sm" disabled={!access.edit || !editing || saving} onClick={save}>
-            <FloppyDisk className="h-4 w-4" />
-            Save notices
-          </Button>
-        </div>
+    <TableCard testId="customer-notices" summary={picks === null ? null : `${sent} of ${CUSTOMER_NOTICES.length} notices have a template`}>
+      <div className="overflow-x-auto">
+        <Table className="min-w-[640px]">
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead>Notice</TableHead>
+              <TableHead className="w-64">Template</TableHead>
+              <TableHead className="w-16" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {picks === null ? (
+              <EmptyRow colSpan={3} message={readSentence({ problem: read.problem && problemSentence(read.problem), answered: false }, "customer notices") ?? ""} hint="" />
+            ) : (
+              CUSTOMER_NOTICES.map((notice) => {
+                const pick = picks[notice.event]
+                const open = access.edit ? () => setEditing(notice) : undefined
+                return (
+                  <TableRow key={notice.event} {...rowOpens(open)}>
+                    <TableCell className="whitespace-normal">
+                      <p className="font-medium text-foreground">{notice.label}</p>
+                      <p className="text-xs text-muted-foreground">{notice.hint}</p>
+                    </TableCell>
+                    <TableCell className={pick.templateId === NOT_SENT ? "text-muted-foreground" : undefined}>
+                      <p>{templateName(pick.templateId)}</p>
+                      {isBroadcast(notice.event) && pick.templateId !== NOT_SENT && <p className="text-xs text-muted-foreground">{reach(pick)}</p>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${notice.label}`} disabled={open === undefined} onClick={open}>
+                        <PencilSimple className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
       </div>
-      {(read.problem !== null || picks === null) && <p className="text-sm text-muted-foreground">{readSentence({ problem: read.problem && problemSentence(read.problem), answered: picks !== null }, "customer notices")}</p>}
-      {picks !== null && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {CUSTOMER_NOTICES.map((notice) => (
-            <div key={notice.event} className="space-y-1.5">
-              <div className="flex items-center">
-                <Label htmlFor={`notice-${notice.event}`}>{notice.label}</Label>
-                <InfoTip about={notice.label}>{notice.hint}</InfoTip>
-              </div>
-              <Select value={picks[notice.event].templateId} onValueChange={(templateId) => pick(notice.event, { templateId })} disabled={!access.edit}>
-                <SelectTrigger id={`notice-${notice.event}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NOT_SENT}>Not sent</SelectItem>
-                  {noticeTemplateOptions(templates, notice.event).map((template) => (
-                    <SelectItem key={template.id} value={template.id}>
-                      {template.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isBroadcast(notice.event) && picks[notice.event].templateId !== NOT_SENT && (
-                <fieldset className="space-y-1" data-testid={`notice-areas-${notice.event}`}>
-                  <legend className="text-xs font-medium">Notification areas</legend>
-                  {areas.problem !== null && <p className="text-xs text-muted-foreground">The notification areas could not be read: {problemSentence(areas.problem)}</p>}
-                  {(areas.report ?? []).map((area) => (
-                    <label key={area.id} className="flex items-center gap-2 text-xs">
-                      <Checkbox checked={picks[notice.event].planningAreaIds.includes(area.id)} onCheckedChange={(checked) => toggleArea(notice.event, area.id, checked === true)} disabled={!access.edit} />
-                      {area.name}
-                    </label>
-                  ))}
-                  {areas.report !== null && areas.report.length === 0 && <p className="text-xs text-muted-foreground">The project has no notification areas; it is sent across the whole project.</p>}
-                  {areas.report !== null && areas.report.length > 0 && <p className="text-xs text-muted-foreground">{WHOLE_PROJECT}</p>}
-                </fieldset>
-              )}
-            </div>
-          ))}
-        </div>
+      {editing !== null && picks !== null && (
+        <NoticeDialog key={editing.event} notice={editing} kept={picks[editing.event]} templates={templates} areas={areas} nameOf={templateName} write={(pick) => save(editing.event, pick)} onClose={() => setEditing(null)} />
       )}
-    </section>
+    </TableCard>
+  )
+}
+
+/** One notice: the template it is sent from and, for a broadcast, the areas it reaches. */
+function NoticeDialog({
+  notice,
+  kept,
+  templates,
+  areas,
+  nameOf,
+  write,
+  onClose,
+}: {
+  notice: Notice
+  kept: NoticePick
+  templates: readonly MessageTemplate[]
+  areas: Areas
+  nameOf: (templateId: string) => string
+  write: (pick: NoticePick) => Promise<boolean>
+  onClose: () => void
+}) {
+  const [pick, setPick] = useState(kept)
+  const [saving, setSaving] = useState(false)
+  const offered = noticeTemplateOptions(templates, notice.event).map(({ id, name }) => ({ id, name }))
+  // The template it is sent from now stays on offer where it no longer would be: retired since, say.
+  const options = kept.templateId === NOT_SENT || offered.some(({ id }) => id === kept.templateId) ? offered : [{ id: kept.templateId, name: nameOf(kept.templateId) }, ...offered]
+  const toggleArea = (id: string, on: boolean) => setPick({ ...pick, planningAreaIds: on ? [...pick.planningAreaIds, id] : pick.planningAreaIds.filter((held) => held !== id) })
+
+  const save = async () => {
+    setSaving(true)
+    if (await write(pick)) {
+      toast.success(`${notice.label} saved`, { description: pick.templateId === NOT_SENT ? "It is not sent." : `Sent from ${nameOf(pick.templateId)}.` })
+      onClose()
+    } else setSaving(false)
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{notice.label}</DialogTitle>
+          <DialogDescription>{notice.hint}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="notice-template">Template</Label>
+            <Select value={pick.templateId} onValueChange={(templateId) => setPick({ ...pick, templateId })}>
+              <SelectTrigger id="notice-template">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NOT_SENT}>Not sent</SelectItem>
+                {options.map((template) => (
+                  <SelectItem key={template.id} value={template.id}>
+                    {template.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {isBroadcast(notice.event) && pick.templateId !== NOT_SENT && (
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-medium">Notification areas</legend>
+              {areas.problem !== null && <p className="text-xs text-muted-foreground">The notification areas could not be read: {areas.problem}</p>}
+              {(areas.report ?? []).map((area) => (
+                <label key={area.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={pick.planningAreaIds.includes(area.id)} onCheckedChange={(checked) => toggleArea(area.id, checked === true)} />
+                  {area.name}
+                </label>
+              ))}
+              {areas.report !== null && <p className="text-xs text-muted-foreground">{areas.report.length === 0 ? "The project has no notification areas; it is sent across the whole project." : WHOLE_PROJECT}</p>}
+            </fieldset>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={saving} onClick={() => void save()}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

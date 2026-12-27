@@ -1,10 +1,9 @@
 "use client"
 
 // Settings › Company & projects for a Platform Operator (ADR-0015): every
-// Company in a table, "Add company" with its first project and its primary
-// administrator, and each company opened as a page of its own, its
-// information and its projects, where a project is added and edited in the
-// same dialog the company's own pane uses. Read and written through
+// Company in a table, "Add company" with its primary administrator, and each
+// company opened as a page of its own, its information and its projects, where
+// a project is added, the first one too, and edited in the same dialog the company's own pane uses. Read and written through
 // `/platform/companies` (lib/api/platform-companies.ts), never the record
 // store, which holds the signed-in person's company alone; a write to that
 // company has the store and `/me` read again, so its pickers follow.
@@ -13,10 +12,10 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { MagnifyingGlass, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
-import { RecordPageHeader } from "@/components/page-layout"
+import { PillTab, PillTabsList, RecordPageHeader } from "@/components/page-layout"
 import { useApiClient, useApiSession, useApiSessionIdentity } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
-import { ProjectDialog, ProjectFieldLists, ProjectsTable } from "@/components/settings/company-projects-settings"
+import { ProjectDialog, ProjectsTable } from "@/components/settings/company-projects-settings"
 import { AssetPanelShell, DialogSection, EmptyRow, Field, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -25,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs } from "@/components/ui/tabs"
 import { addCompany, addCompanyProject, changeCompany, changeCompanyProject, listCompanies, listCompanyProjects } from "@/lib/api/platform-companies"
 import { failureSentence, problemOfError } from "@/lib/api/problem"
 import { NOTHING_RESOLVED, recordFrom } from "@/lib/api/records/adapter"
@@ -37,11 +36,9 @@ import {
   companyMatches,
   companyPatchOf,
   identityRefusals,
-  isRefused,
   newCompanyDraft,
   type CompanyDraft,
   type CompanyIdentityDraft,
-  type CompanyProjectDraft,
 } from "@/lib/data/company-settings"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { COUNTRY_CODES, countryName } from "@/lib/data/countries"
@@ -273,10 +270,10 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
       header={<RecordPageHeader backLabel="Back to companies" onBack={onBack} name={company.name} badge={<CompanyStatusBadge status={company.status} />} line={company.legalName} />}
       tabs={
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="projects">Projects</TabsTrigger>
-            <TabsTrigger value="information">Company information</TabsTrigger>
-          </TabsList>
+          <PillTabsList>
+            <PillTab value="projects">Projects</PillTab>
+            <PillTab value="information">Company information</PillTab>
+          </PillTabsList>
         </Tabs>
       }
     >
@@ -333,7 +330,7 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
   )
 }
 
-function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; list?: string; type?: string; note?: string }) {
+function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; type?: string; note?: string }) {
   const { note, ...rest } = input
   return (
     <Field label={label} required note={note}>
@@ -349,14 +346,14 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const refusals = companyDraftRefusals(draft)
+  const refused = Object.keys(refusals).length > 0
   const set = (change: Partial<CompanyDraft>) => setDraft({ ...draft, ...change })
-  const setProject = (change: Partial<CompanyProjectDraft>) => set({ project: { ...draft.project, ...change } })
   const said = (typed: string, refusal: string | undefined) => (tried || typed !== "" ? refusal : undefined)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setTried(true)
-    if (isRefused(refusals) || client === null) return
+    if (refused || client === null) return
     setSaving(true)
     try {
       const company = await addCompany(client, companyCreateOf(draft))
@@ -368,7 +365,6 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
     }
   }
 
-  const { project } = draft
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
@@ -398,14 +394,6 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
               {said(draft.country, refusals.country) !== undefined && <p className="text-xs text-destructive-foreground">{refusals.country}</p>}
             </Field>
           </DialogSection>
-          <DialogSection title="First project">
-            <TextField label="Project name" placeholder="North City Central" value={project.name} refusal={said(project.name, refusals.project.name)} onChange={(name) => setProject({ name })} />
-            <TextField label="Kind" placeholder="Municipality" list="project-kinds" value={project.kind} refusal={said(project.kind, refusals.project.kind)} onChange={(kind) => setProject({ kind })} />
-            <TextField label="Timezone" placeholder="Europe/Copenhagen" list="project-timezones" value={project.timezone} refusal={said(project.timezone, refusals.project.timezone)} onChange={(timezone) => setProject({ timezone })} />
-            <TextField label="Currency" placeholder="DKK" value={project.currency} refusal={said(project.currency, refusals.project.currency)} onChange={(currency) => setProject({ currency })} />
-            <TextField label="Language" placeholder="da" note="A language tag, such as da or en-GB." value={project.language} refusal={said(project.language, refusals.project.language)} onChange={(language) => setProject({ language })} />
-            <ProjectFieldLists />
-          </DialogSection>
           <DialogSection title="Primary administrator">
             <TextField label="Full name" value={draft.administratorName} refusal={said(draft.administratorName, refusals.administratorName)} onChange={(administratorName) => set({ administratorName })} />
             <TextField
@@ -421,7 +409,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || (tried && isRefused(refusals))}>
+            <Button type="submit" disabled={saving || (tried && refused)}>
               Add company
             </Button>
           </DialogFooter>

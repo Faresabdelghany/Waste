@@ -9,7 +9,7 @@
 // organisation round trips do.
 import { uniqueName } from "./env"
 import { chainLanded, expect, test } from "./fixtures"
-import { answerOf, toasts } from "./routes-support"
+import { answerOf, pick, toasts } from "./routes-support"
 
 type ApiProject = { id: string; name: string; kind: string; timezone: string; currency: string; language: string; weekend: string[]; holidayList: string | null; status: string }
 
@@ -26,13 +26,13 @@ test("a project is made and changed in Settings › Company & projects, offered 
   await page.getByRole("button", { name: "New project" }).click()
   const dialog = page.getByRole("dialog", { name: "New project" })
   await dialog.getByLabel("Name", { exact: true }).fill(name)
-  await dialog.getByLabel("Kind", { exact: true }).fill("Contract")
-  await dialog.getByLabel("Timezone", { exact: true }).fill("Africa/Cairo")
-  await dialog.getByLabel("Currency", { exact: true }).fill("egp")
-  // A value of the wrong shape is told at its field before the API is asked.
-  await expect(dialog.getByText("A currency is a three-letter uppercase ISO 4217 currency code, such as DKK")).toBeVisible()
-  await dialog.getByLabel("Currency", { exact: true }).fill("EGP")
-  await dialog.getByLabel("Language", { exact: true }).fill("ar-EG")
+  // A field with nothing picked is told before the API is asked.
+  await dialog.getByRole("button", { name: "Add project" }).click()
+  await expect(dialog.getByText("A project needs a currency")).toBeVisible()
+  await pick(dialog, page, "Kind", "Contract")
+  await pick(dialog, page, "Timezone", "Africa/Cairo")
+  await pick(dialog, page, "Currency", "EGP · Egyptian Pound")
+  await pick(dialog, page, "Language", "Arabic")
   await dialog.getByRole("checkbox", { name: "Sunday" }).uncheck()
   await dialog.getByRole("checkbox", { name: "Friday" }).check()
   const [created] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
@@ -40,7 +40,7 @@ test("a project is made and changed in Settings › Company & projects, offered 
   expect(created.request().postDataJSON()).toEqual({
     name,
     kind: "Contract",
-    language: "ar-EG",
+    language: "ar",
     currency: "EGP",
     timezone: "Africa/Cairo",
     weekend: ["friday", "saturday"],
@@ -71,9 +71,9 @@ test("a project is made and changed in Settings › Company & projects, offered 
   await page.goto("/settings?pane=company")
   await page.getByRole("button", { name: `Edit ${name}` }).click()
   const edit = page.getByRole("dialog", { name: `Edit ${name}` })
-  await expect(edit.getByLabel("Timezone", { exact: true })).toHaveValue("Africa/Cairo")
-  await edit.getByLabel("Timezone", { exact: true }).fill("Europe/Copenhagen")
-  await edit.getByLabel("Kind", { exact: true }).fill("Region")
+  await expect(edit.getByRole("combobox", { name: "Timezone" })).toContainText("Africa/Cairo")
+  await pick(edit, page, "Timezone", "Europe/Copenhagen")
+  await pick(edit, page, "Kind", "Region")
   await edit.getByRole("combobox", { name: "Holiday list" }).click()
   await page.getByRole("option", { name: "Danish public holidays" }).click()
   await edit.getByRole("combobox", { name: "Status" }).click()
@@ -106,10 +106,10 @@ test("a project named as another of the company is the API's refusal, said over 
   await page.getByRole("button", { name: "New project" }).click()
   const dialog = page.getByRole("dialog", { name: "New project" })
   await dialog.getByLabel("Name", { exact: true }).fill("Copenhagen Central")
-  await dialog.getByLabel("Kind", { exact: true }).fill("Municipality")
-  await dialog.getByLabel("Timezone", { exact: true }).fill("Europe/Copenhagen")
-  await dialog.getByLabel("Currency", { exact: true }).fill("DKK")
-  await dialog.getByLabel("Language", { exact: true }).fill("da")
+  await pick(dialog, page, "Kind", "Municipality")
+  await pick(dialog, page, "Timezone", "Europe/Copenhagen")
+  await pick(dialog, page, "Currency", "DKK · Danish Krone")
+  await pick(dialog, page, "Language", "Danish")
   const [refused] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
   expect(refused.status()).toBe(409)
   await expect(toasts(page)).toContainText('This company already has a project called "Copenhagen Central"')

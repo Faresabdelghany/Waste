@@ -1,6 +1,6 @@
 // Settings › Company & projects for a Platform Operator (ADR-0015): the
-// companies list, "Add company" with its first project and administrator, and
-// a project added inside that company. The mark is the owner's to give, so the
+// companies list, "Add company" with its administrator, which opens on no
+// project, and its projects added inside it. The mark is the owner's to give, so the
 // spec gives it with the owner's script and takes it away after, leaving the
 // administrator the other specs sign in as. A Company cannot be deleted, so
 // each run leaves its `E2E company …`.
@@ -9,7 +9,7 @@ import path from "node:path"
 
 import { E2E, uniqueName } from "./env"
 import { expect, test } from "./fixtures"
-import { answerOf, toasts } from "./routes-support"
+import { answerOf, pick, toasts } from "./routes-support"
 
 const markOperator = (...withdraw: string[]) =>
   execFileSync("node", ["--env-file-if-exists=../../.env", "--import", "tsx", "scripts/grant-operator.ts", "--email", E2E.loginEmail, ...withdraw], {
@@ -36,11 +36,6 @@ test("an operator adds a company, a project inside it, and changes both", async 
     ["Company name", name],
     ["Legal name", `${name} A/S`],
     ["Registration number", registration],
-    ["Project name", "Havnen"],
-    ["Kind", "Municipality"],
-    ["Timezone", "Europe/Copenhagen"],
-    ["Currency", "DKK"],
-    ["Language", "da"],
     ["Full name", "Ida Holm"],
     ["E-mail", email],
   ]) {
@@ -53,26 +48,22 @@ test("an operator adds a company, a project inside it, and changes both", async 
   const company = (await created.json()) as { id: string }
   await expect(toasts(page)).toContainText(`${name} added`)
 
-  // The new company opens on its projects.
-  await expect(page.getByRole("row").filter({ hasText: "Havnen" })).toBeVisible()
+  // The new company opens on its projects, none yet; the first is added here.
+  await expect(page.getByText("No projects yet.")).toBeVisible()
   await page.getByRole("button", { name: "New project" }).click()
   const form = page.getByRole("dialog", { name: "New project" })
-  for (const [label, value] of [
-    ["Name", "Bymidten"],
-    ["Kind", "Contract"],
-    ["Timezone", "Europe/Copenhagen"],
-    ["Currency", "DKK"],
-    ["Language", "da"],
-  ]) {
-    await form.getByLabel(label, { exact: true }).fill(value)
-  }
+  await form.getByLabel("Name", { exact: true }).fill("Bymidten")
+  await pick(form, page, "Kind", "Contract")
+  await pick(form, page, "Timezone", "Europe/Copenhagen")
+  await pick(form, page, "Currency", "DKK · Danish Krone")
+  await pick(form, page, "Language", "Danish")
   const projects = `/platform/companies/${company.id}/projects`
   const [added] = await Promise.all([answerOf(page, "POST", projects), form.getByRole("button", { name: "Add project" }).click()])
   expect(added.status(), await added.text()).toBe(201)
   await expect(form).toBeHidden()
   await page.getByRole("button", { name: "Edit Bymidten" }).click()
   const edit = page.getByRole("dialog", { name: "Edit Bymidten" })
-  await edit.getByLabel("Kind", { exact: true }).fill("Region")
+  await pick(edit, page, "Kind", "Region")
   await edit.getByRole("button", { name: "Save project" }).click()
   await expect(edit).toBeHidden()
   await expect(page.getByRole("row").filter({ hasText: "Bymidten" })).toContainText("Region")
@@ -90,7 +81,7 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await page.getByLabel("Search companies").fill(registration)
   const row = page.getByRole("row").filter({ hasText: `${name} Nord` })
   await expect(row).toContainText("Onboarding")
-  await expect(row.getByRole("cell").nth(4)).toHaveText("2")
+  await expect(row.getByRole("cell").nth(4)).toHaveText("1")
   const own = (await (await api.get("/projects?limit=200")).json()) as { items: { name: string }[] }
   expect(own.items.map((project) => project.name)).not.toContain("Bymidten")
 })

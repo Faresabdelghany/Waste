@@ -21,9 +21,6 @@ import type { BusinessRecord } from "@/lib/data/business-modules"
 import { paymentTermsRefusalOf } from "@/lib/data/finance-settings"
 import { statusLabel, statusToken } from "@/lib/records/fields"
 
-/** The kinds the pane suggests; the wire's `kind` is free text, so any other is taken as typed. */
-export const PROJECT_KIND_SUGGESTIONS = ["Municipality", "Business unit", "Contract", "Region"] as const
-
 export type ProjectDraft = {
   name: string
   kind: string
