@@ -41,7 +41,7 @@ type ModuleRead = { readonly status: string; readonly problem: Problem | null }
  */
 function unreadBecause(problem: Problem | null): string {
   if (problem === null) return ""
-  return isUnanswered(problem) ? " because the API could not be reached" : ` (${problemSentence(problem)})`
+  return isUnanswered(problem) ? " because the server could not be reached" : ` (${problemSentence(problem)})`
 }
 
 /**

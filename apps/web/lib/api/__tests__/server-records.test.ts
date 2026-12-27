@@ -211,7 +211,7 @@ describe("what a pane reading its own module is told on the Pilot", () => {
   })
 
   test("a module kept on the API where none is configured: no rows, nothing to wait for, and the store's sentence in their place", () => {
-    assert.deepEqual(paneAnswerOf(KEPT_ON_API), { records: [], ready: false, pending: false, notGranted: false, problem: genericProblem(UNREACHABLE_STATUS, keptOnApi("This list")) })
+    assert.deepEqual(paneAnswerOf(KEPT_ON_API), { records: [], ready: false, pending: false, notGranted: false, problem: genericProblem(UNREACHABLE_STATUS, keptOnApi("this list")) })
   })
 })
 

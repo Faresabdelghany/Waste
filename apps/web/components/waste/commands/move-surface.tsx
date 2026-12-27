@@ -141,7 +141,7 @@ function MoveDialog({ record, onClose }: { record: BusinessRecord; onClose: () =
             <Label htmlFor="move-incoming">Moving in</Label>
             <Select value={incoming === "" ? undefined : incoming} onValueChange={setIncoming}>
               <SelectTrigger id="move-incoming" aria-label="Moving in">
-                <SelectValue placeholder={contactsReady ? "A customer" : "The customers are being read from the API…"} />
+                <SelectValue placeholder={contactsReady ? "A customer" : "The customers are still loading…"} />
               </SelectTrigger>
               <SelectContent>
                 {customers

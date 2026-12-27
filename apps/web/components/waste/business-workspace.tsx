@@ -3766,44 +3766,43 @@ export function BusinessWorkspace({
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto p-4">
         <div className="mx-auto max-w-[1500px] space-y-4">
-          <section className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold tracking-tight">{activeModule.title}</h1>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={`About ${activeModule.title}`}
-                  >
-                    <Info className="size-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-sm text-xs">
-                  <p>{activeModule.description}</p>
-                  {/* The module's rules (ModuleDefinition.rules) are the
-                      integrity statements its records follow; every module
-                      carries them and this is where they are read. */}
-                  {activeModule.rules.length > 0 && (
-                    <ul className="mt-2 list-disc space-y-1 pl-4">
-                      {activeModule.rules.map((rule) => (
-                        <li key={rule}>{rule}</li>
-                      ))}
-                    </ul>
-                  )}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-            {showPrimaryAction &&
-              formSchema?.mode === "disabled" &&
-              formSchema.disabledReason && (
-                <p className="mt-1 max-w-4xl text-xs leading-5 text-muted-foreground">{formSchema.disabledReason}</p>
-              )}
-          </section>
+          {/* The breadcrumb and the active tab already name the module: its title is the page's heading for assistive technology alone. */}
+          <h1 className="sr-only">{activeModule.title}</h1>
+          {showPrimaryAction && formSchema?.mode === "disabled" && formSchema.disabledReason && (
+            <p className="max-w-4xl text-xs leading-5 text-muted-foreground">{formSchema.disabledReason}</p>
+          )}
 
           <TableCard
-            summary={<Parts items={[listCountLabel(shownRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />}
+            summary={
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Parts items={[listCountLabel(shownRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="unstyled"
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label={`About ${activeModule.title}`}
+                    >
+                      <Info className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-sm text-xs">
+                    <p>{activeModule.description}</p>
+                    {/* The module's rules (ModuleDefinition.rules) are the
+                        integrity statements its records follow; every module
+                        carries them and this is where they are read. */}
+                    {activeModule.rules.length > 0 && (
+                      <ul className="mt-2 list-disc space-y-1 pl-4">
+                        {activeModule.rules.map((rule) => (
+                          <li key={rule}>{rule}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              </span>
+            }
             actions={moduleActions}
           >
             {isFleetPlanningView ? (
@@ -4165,7 +4164,7 @@ export function BusinessWorkspace({
                                           "border-r border-border/60",
                                       )}
                                     >
-                                      {recordFactValue(record, column)}
+                                      <Parts value={recordFactValue(record, column)} />
                                     </TableCell>
                                   ))}
                                 {isRoutesView ? (

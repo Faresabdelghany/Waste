@@ -95,7 +95,7 @@ export function RouteMapCanvas({ points, road, baseMap, label }: RouteMapCanvasP
 
       {baseMapFailed && (
         <div role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-md border border-border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
-          Base map unavailable — the route still stands.
+          The map background could not load. The route is still shown.
         </div>
       )}
 

@@ -41,7 +41,7 @@ describe("awaitedRowsSentence", () => {
   // #679: Routes said "The records could not be read (upstream connect error or disconnect/reset before headers. …)".
   test("a read the API never answered says so in a sentence a person can read, never the proxy's text", async () => {
     const proxied = await problemOfResponse(new Response("upstream connect error or disconnect/reset before headers. reset reason: remote connection failure", { status: 503 }))
-    const sentence = "The records could not be read because the API could not be reached. Reload the page to try again."
+    const sentence = "The records could not be read because the server could not be reached. Reload the page to try again."
     assert.equal(awaitedRowsSentence({ status: "failed", problem: proxied }), sentence)
     assert.equal(awaitedRowsSentence({ status: "failed", problem: unansweredProblem(UNREACHABLE_STATUS) }), sentence)
   })
@@ -55,7 +55,7 @@ describe("awaitedRowsSentence", () => {
   })
 
   test("a switched module where no API is configured says the API keeps it", () => {
-    assert.equal(awaitedRowsSentence(KEPT_ON_API), "This list is kept on the API: sign in on the Pilot to read it.")
+    assert.equal(awaitedRowsSentence(KEPT_ON_API), "This demo doesn't include this list. Sign in to a live workspace to see it.")
   })
 
   test("rows that are here, a module the role does not view and one on the browser's own path say nothing", () => {

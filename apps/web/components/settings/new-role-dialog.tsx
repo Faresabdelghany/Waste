@@ -90,7 +90,7 @@ export function NewRoleDialog({
     // No outcome means the record went to the browser, which on the Pilot is no role at all: said so, never a success.
     const outcome: Promise<WriteOutcome> =
       create(record) ??
-      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's roles are not being read from the API right now, so no role was written.") })
+      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's roles are not still loading right now, so no role was written.") })
     void outcome
       .then((result) => {
         if (result.kind === "refused") {

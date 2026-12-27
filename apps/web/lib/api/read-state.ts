@@ -10,11 +10,11 @@ export type ReadNoun = { readonly is?: boolean; readonly notShown?: string }
 
 export const notShownSentence = (noun: string, { is = false }: Pick<ReadNoun, "is"> = {}): string => `The ${noun} ${is ? "is" : "are"} not shown to your role.`
 
-const readingSentence = (noun: string): string => `Reading the ${noun} from the API…`
+const readingSentence = (noun: string): string => `Loading the ${noun}…`
 
-const unreadSentence = (noun: string, why: string): string => `The ${noun} could not be read from the API: ${why}`
+const unreadSentence = (noun: string, why: string): string => `The ${noun} could not be loaded: ${why}`
 
-export const waitingSentence = (noun: string, follows: string, { is = false }: Pick<ReadNoun, "is"> = {}): string => `The ${noun} ${is ? "is" : "are"} being read from the API; ${follows}.`
+export const waitingSentence = (noun: string, follows: string, { is = false }: Pick<ReadNoun, "is"> = {}): string => `The ${noun} ${is ? "is" : "are"} still loading; ${follows}.`
 
 /**
  * A module's records as a pane reads them (`useModuleRecords`): being read,

@@ -90,13 +90,13 @@ describe("the landing, by /me after sign-in", () => {
 
   test("a /me the API does not answer leaves the grants unknown and says why, never that the role is refused; its next answer clears it", async () => {
     const { session } = await signedIn([() => new Response("", { status: 503 }), () => me(null)])
-    assert.equal(accessUnknownSentence(session.store.getSnapshot()), "Reading your access from the API…")
+    assert.equal(accessUnknownSentence(session.store.getSnapshot()), "Loading your access…")
     await assert.rejects(() => session.loadMe())
     const failed = session.store.getSnapshot()
     assert.equal(failed.session?.accessToken, "a1", "the session stays open")
     assert.equal(failed.meProblem?.status, 503)
     // #679: a 503 that is no problem is a proxy's, whose text nobody can read.
-    assert.equal(accessUnknownSentence(failed), "Your access could not be read because the API could not be reached. Reload the page to try again.")
+    assert.equal(accessUnknownSentence(failed), "Your access could not be read because the server could not be reached. Reload the page to try again.")
     await session.loadMe()
     assert.equal(session.store.getSnapshot().meProblem, null)
     assert.equal(accessUnknownSentence(session.store.getSnapshot()), null)
@@ -104,7 +104,7 @@ describe("the landing, by /me after sign-in", () => {
 
   test("a /me the API refused in its own words says them", () => {
     const meProblem = { type: "about:blank", title: "Internal Server Error", status: 500 }
-    assert.equal(accessUnknownSentence({ me: null, meProblem }), "Your access could not be read from the API (Internal Server Error). Reload the page to try again.")
+    assert.equal(accessUnknownSentence({ me: null, meProblem }), "Your access could not be loaded (Internal Server Error). Reload the page to try again.")
   })
 })
 
@@ -417,7 +417,7 @@ describe("across the browser's tabs", () => {
     b.controller.storageChanged()
     assert.equal(b.controller.store.getSnapshot().session?.accessToken, "c1")
     assert.equal(b.controller.store.getSnapshot().meProblem, null, "the new person's access is being read, not failed")
-    assert.equal(accessUnknownSentence(b.controller.store.getSnapshot()), "Reading your access from the API…")
+    assert.equal(accessUnknownSentence(b.controller.store.getSnapshot()), "Loading your access…")
   })
 
   test("a borrowing tab whose token runs out leaves the shared half alone: another tab may have refreshed it", async () => {

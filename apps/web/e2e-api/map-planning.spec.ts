@@ -64,7 +64,7 @@ test("the map opens on Any date with the search, filters, and window in the tool
   await expect(page.getByRole("combobox", { name: "Search the map" })).toBeVisible()
   await expect(page.getByLabel("Collection window")).toContainText("Any date")
   await expect(page.getByRole("button", { name: "Reset all" })).toBeDisabled()
-  await expect(page.getByRole("status").filter({ hasText: "Base map unavailable" })).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "The map background could not load" })).toBeVisible()
 })
 
 // Bug (#616's review): the container sheet showed the prototype's invented events, stamped Olivia Larsen, on the Pilot too.

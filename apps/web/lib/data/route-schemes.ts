@@ -201,7 +201,7 @@ export const ONE_OFF_ONLY = "Only the planned start, the depot, the unloading st
 export const ONE_OFF_NO_ROUTE = "No planned route of the scheme from today on can take this change for one collection."
 export const ONE_OFF_SPLIT = "This change reaches groups whose next collections fall on different days: apply it to future collections, or change one group at a time."
 export const ONE_OFF_ALREADY = "The next collection's routes already stand as this edit has them."
-export const ONE_OFF_UNREAD = "Its next collection's routes are not read from the API."
+export const ONE_OFF_UNREAD = "Its next collection's routes have not loaded."
 /** What a scheme whose stored policy is the one-off says after the reason a shaping edit cannot apply so (#209). */
 export const STORED_ONE_OFF = "This scheme applies a change to its next collection only: set its changes to apply to future collections, or to ask each time, to save this one."
 const ONE_OFF_DESCRIPTION = "Only the next collection's routes follow the edit: they are moved as the office moves a route, and later generation runs keep them as moved. The scheme itself keeps its current configuration."

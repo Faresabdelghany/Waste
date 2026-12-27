@@ -203,7 +203,7 @@ const moduleNameOf = (module: ServerModule): string => moduleSpecOf(module)?.lab
 
 /** A module's read the API refused or did not answer, told as the load tells it; the account's own refusal is /login's to say. */
 function reportRead(context: RecordStoreContext, module: ServerModule, problem: Problem) {
-  if (!isAccountRefusal(problem)) context.notices.refused(`${moduleNameOf(module)} could not be read from the API`, problem)
+  if (!isAccountRefusal(problem)) context.notices.refused(`${moduleNameOf(module)} could not be loaded`, problem)
 }
 
 /**

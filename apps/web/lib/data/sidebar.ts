@@ -74,7 +74,7 @@ export function navBadgeOf(item: NavItem, openTickets: number | undefined): numb
 
 export const footerItems: SidebarFooterItem[] = [
   { id: "settings", label: "Settings", pane: "account" },
-  { id: "templates", label: "Ticket templates", pane: "message-templates" },
+  { id: "templates", label: "Message templates", pane: "message-templates" },
 ]
 
 /**

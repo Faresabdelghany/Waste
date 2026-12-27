@@ -256,11 +256,11 @@ describe("what the Roles tab lists", () => {
 
 describe("what the pane says while it has no rows on the Pilot", () => {
   test("a module still loading: a reading sentence and the rule, for either noun; a failed one: the API's own detail", () => {
-    assert.deepEqual(pilotEmptyState(IDLE, "users"), { message: "Reading the company's users from the API…", hint: "The list shows the API's users and nothing else." })
-    assert.deepEqual(pilotEmptyState(loading(IDLE), "roles"), { message: "Reading the company's roles from the API…", hint: "The list shows the API's roles and nothing else." })
+    assert.deepEqual(pilotEmptyState(IDLE, "users"), { message: "Loading the company's users…", hint: "The list shows only the company's saved users." })
+    assert.deepEqual(pilotEmptyState(loading(IDLE), "roles"), { message: "Loading the company's roles…", hint: "The list shows only the company's saved roles." })
     const failed = loadFailed(loading(IDLE), { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role does not allow view on configure.access" })
-    assert.deepEqual(pilotEmptyState(failed, "roles"), { message: "The roles could not be read from the API.", hint: "Your role does not allow view on configure.access" })
-    assert.deepEqual(pilotEmptyState(loadFailed(loading(IDLE), { type: "about:blank", title: "Service Unavailable", status: 503 }), "users"), { message: "The users could not be read from the API.", hint: "Service Unavailable" })
+    assert.deepEqual(pilotEmptyState(failed, "roles"), { message: "The roles could not be loaded.", hint: "Your role does not allow view on configure.access" })
+    assert.deepEqual(pilotEmptyState(loadFailed(loading(IDLE), { type: "about:blank", title: "Service Unavailable", status: 503 }), "users"), { message: "The users could not be loaded.", hint: "Service Unavailable" })
     assert.equal(pilotEmptyState(access, "users"), null)
   })
 
