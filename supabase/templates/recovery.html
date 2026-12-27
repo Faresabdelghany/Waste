@@ -21,7 +21,6 @@
 <style>
 @media (max-width: 480px) {
   .pad { padding-left: 24px !important; padding-right: 24px !important; }
-  .head { font-size: 27px !important; line-height: 32px !important; }
 }
 </style>
 </head>
@@ -29,19 +28,17 @@
 <div style="display:none;max-height:0;overflow:hidden;">The link works once.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td align="center" style="padding:8px 8px 24px 8px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
-<tr><td bgcolor="#16241c" style="background-color:#16241c;border-radius:20px 20px 0 0;font-size:0;line-height:0;">
-<img src="{{ .SiteURL }}/email/header.jpg" width="520" alt="Waste" style="display:block;width:100%;height:auto;border:0;border-radius:20px 20px 0 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:22px;line-height:64px;font-weight:600;color:#ffffff;text-indent:36px;">
-</td></tr>
-<tr><td class="pad" bgcolor="#16241c" style="background-color:#16241c;border-radius:0 0 20px 20px;padding:6px 36px 26px 36px;">
-<h1 class="head" style="margin:0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:32px;line-height:38px;font-weight:400;letter-spacing:-0.03em;color:#ffffff;">Choose a new password.</h1>
-<p style="margin:8px 0 22px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#d5ddd3;">It&rsquo;s for the account <a href="mailto:{{ .Email }}" style="color:#ffffff;text-decoration:none;">{{ .Email }}</a>.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+<tr><td class="pad" bgcolor="#16241c" style="background-color:#16241c;border-radius:16px;padding:28px 32px 26px 32px;">
+<img src="{{ .SiteURL }}/email/logo.png" width="97" height="27" alt="Waste" style="display:block;width:97px;height:27px;border:0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:20px;line-height:27px;font-weight:600;color:#ffffff;">
+<h1 style="margin:26px 0 0 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:500;letter-spacing:-0.02em;color:#ffffff;">Choose a new password.</h1>
+<p style="margin:8px 0 22px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#d5ddd3;">It&rsquo;s for the account <a href="mailto:{{ .Email }}" style="color:#ffffff;text-decoration:none;">{{ .Email }}</a>.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#d9f24b" style="background-color:#d9f24b;border-radius:999px;">
-<a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}" style="display:inline-block;padding:5px 5px 5px 20px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:36px;font-weight:500;letter-spacing:-0.01em;color:#16241c;text-decoration:none;white-space:nowrap;">Choose a new password<img src="{{ .SiteURL }}/email/go.png" width="36" height="36" alt="" style="display:inline-block;width:36px;height:36px;border:0;vertical-align:top;margin-left:14px;"></a>
+<a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}" style="display:inline-block;padding:5px 5px 5px 20px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:34px;font-weight:500;letter-spacing:-0.01em;color:#16241c;text-decoration:none;white-space:nowrap;">Choose a new password<img src="{{ .SiteURL }}/email/go.png" width="34" height="34" alt="" style="display:inline-block;width:34px;height:34px;border:0;vertical-align:top;margin-left:12px;"></a>
 </td></tr></table>
-<p style="margin:26px 0 0 0;padding-top:16px;border-top:1px solid #33443a;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#9fada3;">The link works once, for 24 hours. If you did not ask for it, ignore this e-mail and your password stays the same.</p>
+<p style="margin:24px 0 0 0;padding-top:16px;border-top:1px solid #33443a;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#9fada3;">The link works once, for 24 hours. If you did not ask for it, ignore this e-mail and your password stays the same.</p>
 </td></tr>
-<tr><td align="center" style="padding:18px 12px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#7b857d;">Waste<br>Account notification</td></tr>
+<tr><td align="center" style="padding:16px 12px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#7b857d;">Waste<br>Account notification</td></tr>
 </table>
 </td></tr>
 </table>
