@@ -90,6 +90,20 @@ export function getThemePreset(
 }
 
 /**
+ * The colours of the person's custom theme: the ones they keep, and until
+ * there are any, those of the theme in use, which their own starts from.
+ */
+export function customPaletteFor(
+  kept: CustomThemePalette | null,
+  selection: AppThemeSelection,
+): CustomThemePalette {
+  if (kept !== null) return kept
+  return selection === "custom"
+    ? defaultCustomTheme
+    : getThemePreset(selection).palette
+}
+
+/**
  * The theme a public page (`/p/<slug>/…`, ADR-0010) always takes (#506): a
  * resident's page looks the same in every browser, whatever staff theme or
  * dark preference the browser holds, and Ash is the one preset its pages are
