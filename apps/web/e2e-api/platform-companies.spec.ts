@@ -8,18 +8,10 @@
 // spec gives it with the owner's script and takes it away after, leaving the
 // administrator the other specs sign in as. A Company cannot be deleted, so
 // each run leaves its `E2E company …`.
-import { execFileSync } from "node:child_process"
-import path from "node:path"
-
-import { E2E, uniqueName } from "./env"
+import { uniqueName } from "./env"
 import { expect, freshContext, test } from "./fixtures"
+import { markOperator } from "./local-stack"
 import { answerOf, pick, toasts } from "./routes-support"
-
-const markOperator = (...withdraw: string[]) =>
-  execFileSync("node", ["--env-file-if-exists=../../.env", "--import", "tsx", "scripts/grant-operator.ts", "--email", E2E.loginEmail, ...withdraw], {
-    cwd: path.resolve(__dirname, "../../../packages/db"),
-    stdio: "pipe",
-  })
 
 test.beforeAll(() => void markOperator())
 test.afterAll(() => void markOperator("--withdraw"))

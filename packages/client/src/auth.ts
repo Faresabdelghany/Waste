@@ -22,7 +22,11 @@
 //   POST {supabaseUrl}/auth/v1/verify   { type: "invite", token_hash }
 //
 // Either way the access token hook binds the Login to the person's User
-// Account on its first token.
+// Account on its first token. A person who forgot their password asks for a
+// link the same way (ADR-0018), and it is opened the same way:
+//
+//   POST {supabaseUrl}/auth/v1/recover  { email }
+//   POST {supabaseUrl}/auth/v1/verify   { type: "recovery", token_hash }
 //
 // The functions take `fetch` from the environment (a test hands its own) and
 // know nothing of the browser or of storage: session.ts keeps the session and
@@ -256,63 +260,102 @@ export async function updatePassword(
 export const MINIMUM_PASSWORD_LENGTH = 8
 
 /**
- * An invitation that was not accepted, by what refused it: the `link`, which
- * Auth no longer takes (spent, replaced by a newer one, or run out); the
- * `password`, in Auth's words, with the link already spent and its session
- * still good for another try; or `unanswered`, Auth not answering or failing,
- * which trying again may get past.
+ * The two links Auth e-mails that end in a password chosen on a page of this
+ * web: an `invite`, a new Login's first password (ADR-0017), and a
+ * `recovery`, a new one for a person who forgot theirs (ADR-0018). The word
+ * is Auth's own, the `type` its `verify` takes.
  */
-export class InvitationRefused extends Error {
+export type PasswordLink = "invite" | "recovery"
+
+/**
+ * A password link that did not end in a password, by what refused it: the
+ * `link`, which Auth no longer takes (spent, replaced by a newer one, or run
+ * out); the `password`, in Auth's words, with the link already spent and its
+ * session still good for another try; or `unanswered`, Auth not answering or
+ * failing, which trying again may get past.
+ */
+export class PasswordLinkRefused extends Error {
   readonly kind: "link" | "password" | "unanswered"
 
-  constructor(kind: InvitationRefused["kind"], message: string) {
+  constructor(kind: PasswordLinkRefused["kind"], message: string) {
     super(message)
-    this.name = "InvitationRefused"
+    this.name = "PasswordLinkRefused"
     this.kind = kind
   }
 }
 
-/** What a person is told when their invitation link no longer opens anything. */
-export const INVITATION_LINK_SPENT = "This invitation link has expired or was already used. Ask the person who invited you to send a new one."
+/** What a person is told when their link no longer opens anything, and who has the next one. */
+export const PASSWORD_LINK_SPENT: Record<PasswordLink, string> = {
+  invite: "This invitation link has expired or was already used. Ask the person who invited you to send a new one.",
+  recovery: "This link has expired or was already used.",
+}
 
 /**
- * Opens the session an invitation link names (ADR-0017): `POST /auth/v1/verify`
- * with the link's one-time token, which confirms the Login the invitation made
- * and answers its first session, the access token hook binding it to the
- * invited User Account as it is issued. A POST the page makes when the person
- * presses its button, never a GET the link itself makes, so a mail scanner
- * that opens the link spends nothing. The token works once.
+ * Opens the session a password link names: `POST /auth/v1/verify` with the
+ * link's one-time token. An invitation's confirms the Login the invitation
+ * made and answers its first session, the access token hook binding it to the
+ * invited User Account as it is issued (ADR-0017); a recovery's answers a
+ * session of the Login whose password was forgotten (ADR-0018). A POST the
+ * page makes when the person presses its button, never a GET the link itself
+ * makes, so a mail scanner that opens the link spends nothing. The token
+ * works once, and only as the kind it was made as.
  */
-export async function openInvitation(config: AuthConfig, tokenHash: string, { fetch: doFetch = fetch, now = Date.now }: AuthOptions = {}): Promise<ApiSession> {
+export async function openPasswordLink(config: AuthConfig, kind: PasswordLink, tokenHash: string, { fetch: doFetch = fetch, now = Date.now }: AuthOptions = {}): Promise<ApiSession> {
   let answer: AuthAnswer
   try {
-    answer = await callAuth(config, "/auth/v1/verify", { method: "POST", body: { type: "invite", token_hash: tokenHash } }, doFetch)
+    answer = await callAuth(config, "/auth/v1/verify", { method: "POST", body: { type: kind, token_hash: tokenHash } }, doFetch)
   } catch (error) {
-    throw new InvitationRefused("unanswered", unreachable(error))
+    throw new PasswordLinkRefused("unanswered", unreachable(error))
   }
-  if (answer.status === 429 || answer.status >= 500) throw new InvitationRefused("unanswered", refusalMessage(answer.body, answer.status))
-  if (!answer.ok) throw new InvitationRefused("link", INVITATION_LINK_SPENT)
+  if (answer.status === 429 || answer.status >= 500) throw new PasswordLinkRefused("unanswered", refusalMessage(answer.body, answer.status))
+  if (!answer.ok) throw new PasswordLinkRefused("link", PASSWORD_LINK_SPENT[kind])
   const session = sessionOf(answer.body, now())
-  if (session === null) throw new InvitationRefused("unanswered", "The identity provider answered without a session")
+  if (session === null) throw new PasswordLinkRefused("unanswered", "The identity provider answered without a session")
   return session
 }
 
 /**
- * Sets the first password of the Login an invitation opened, under the
- * session `openInvitation` answered: `PUT /auth/v1/user`. No current password
- * is asked, since the Login has none. Auth judges the new one in its own
- * words, and the session stays the one to keep.
+ * Sets the password of the Login a password link opened, under the session
+ * `openPasswordLink` answered: `PUT /auth/v1/user`. No current password is
+ * asked: an invited Login has none, and a forgotten one cannot be given.
+ * Auth judges the new one in its own words, and the session stays the one to
+ * keep.
  */
 export async function choosePassword(config: AuthConfig, session: ApiSession, password: string, { fetch: doFetch = fetch }: AuthOptions = {}): Promise<void> {
   let answer: AuthAnswer
   try {
     answer = await callAuth(config, "/auth/v1/user", { method: "PUT", token: session.accessToken, body: { password } }, doFetch)
   } catch (error) {
-    throw new InvitationRefused("unanswered", unreachable(error))
+    throw new PasswordLinkRefused("unanswered", unreachable(error))
   }
   if (answer.ok) return
   const refusal = authSentence(answer.body) ?? `The password was not accepted (HTTP ${answer.status})`
-  throw new InvitationRefused(answer.status === 429 || answer.status >= 500 ? "unanswered" : "password", refusal)
+  throw new PasswordLinkRefused(answer.status === 429 || answer.status >= 500 ? "unanswered" : "password", refusal)
+}
+
+/**
+ * Asks Auth to e-mail a link to choose a new password (ADR-0018):
+ * `POST /auth/v1/recover`. Auth's own mailer sends it, from the project's
+ * Reset password template, whose link opens this web's page with the
+ * one-time token in its fragment (`openPasswordLink`).
+ *
+ * Resolves the same way whether the address has a Login or not: Auth answers
+ * an unknown one as it answers a known one, and the person is told the same
+ * either way, so the page does not say who holds an account. Throws
+ * `SignInRefused` only when the request itself failed: Auth did not answer,
+ * asked to slow down (429), or failed (5xx), a mail that could not be sent
+ * among them.
+ */
+export async function requestPasswordReset(config: AuthConfig, email: string, { fetch: doFetch = fetch }: AuthOptions = {}): Promise<void> {
+  let answer: AuthAnswer
+  try {
+    answer = await callAuth(config, "/auth/v1/recover", { method: "POST", body: { email: email.trim() } }, doFetch)
+  } catch (error) {
+    throw new SignInRefused(0, unreachable(error))
+  }
+  if (answer.ok) return
+  if (answer.status === 429) throw new SignInRefused(429, "Too many e-mails were asked for; wait a few minutes and try again")
+  if (answer.status >= 500) throw new SignInRefused(answer.status, "The e-mail could not be sent; try again in a few minutes")
 }
 
 /**

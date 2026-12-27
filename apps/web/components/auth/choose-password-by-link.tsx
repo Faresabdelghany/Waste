@@ -1,13 +1,16 @@
 "use client"
 
-// An invitation's page (ADR-0017), public: a new Company's administrator
-// opens the link they were e-mailed, or handed, chooses a password and lands
-// in their workspace. The link carries a one-time token in its fragment, and
-// nothing is asked of Auth until the button is pressed, so a mail scanner
-// that opens the link spends nothing. The press opens the invited Login's
-// session and sets its password (`acceptInvitation`, lib/api/session.ts); the
-// access token hook has bound the Login to the invited User Account by then,
-// and the person lands where `/me` says, as after any sign-in.
+// The page a password is chosen on by a link Auth e-mailed, public, in two
+// uses. An invitation's (ADR-0017): a new Company's administrator opens the
+// link they were e-mailed, or handed, chooses a password and lands in their
+// workspace; the access token hook has bound the Login to the invited User
+// Account by then. A forgotten password's (ADR-0018): a person who asked for
+// the link on /forgot-password chooses a new one. Either link carries a
+// one-time token in its fragment, and nothing is asked of Auth until the
+// button is pressed, so a mail scanner that opens the link spends nothing.
+// The press opens the link's session and sets the password
+// (`choosePasswordByLink`, lib/api/session.ts), and the person lands where
+// `/me` says, as after any sign-in.
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useState, useSyncExternalStore, type FormEvent } from "react"
@@ -16,8 +19,8 @@ import { useApiSession } from "@/components/platform/api-session-store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { InvitationRefused, MINIMUM_PASSWORD_LENGTH } from "@/lib/api/auth"
-import { afterSignIn, invitationTokenOf, SIGN_IN_PATH } from "@/lib/api/landing"
+import { MINIMUM_PASSWORD_LENGTH, PasswordLinkRefused, type PasswordLink } from "@/lib/api/auth"
+import { afterSignIn, FORGOT_PASSWORD_PATH, linkTokenOf, SIGN_IN_PATH } from "@/lib/api/landing"
 
 /** The address's fragment changing under the page: a link opened in a tab already here loads nothing, and only its fragment moves. */
 const onFragmentChange = (notify: () => void) => {
@@ -25,18 +28,35 @@ const onFragmentChange = (notify: () => void) => {
   return () => window.removeEventListener("hashchange", notify)
 }
 
-const NO_TOKEN = "This invitation link is not complete. Open the link from your e-mail again, or ask the person who invited you to send a new one."
+/** What each link's page says: its heading and first line, what stands where the page cannot be used, and where a person without a working link goes next. */
+const WORDS: Record<PasswordLink, { title: string; lead: string; unused: string; noToken: string; next: { ask: string; label: string; href: string } }> = {
+  invite: {
+    title: "Welcome to Waste",
+    lead: "Choose a password to finish setting up your account.",
+    unused: "Invitations are not used here.",
+    noToken: "This invitation link is not complete. Open the link from your e-mail again, or ask the person who invited you to send a new one.",
+    next: { ask: "Already chose a password?", label: "Sign in", href: SIGN_IN_PATH },
+  },
+  recovery: {
+    title: "Choose a new password",
+    lead: "You are signed in as soon as it is set.",
+    unused: "Passwords are not chosen here.",
+    noToken: "This link is not complete. Open the link from your e-mail again, or ask for a new one.",
+    next: { ask: "Need another link?", label: "Ask for a new one", href: FORGOT_PASSWORD_PATH },
+  },
+}
 
-export function AcceptInvitation() {
+export function ChoosePasswordByLink({ kind }: { kind: PasswordLink }) {
   const router = useRouter()
-  const { apiConfigured, passwordSignInAvailable, acceptInvitation, loadMe } = useApiSession()
+  const words = WORDS[kind]
+  const { apiConfigured, passwordSignInAvailable, choosePasswordByLink, loadMe } = useApiSession()
   // The address's fragment, which the server's HTML cannot read: undefined until the page's scripts answer, null when the link carries no token.
   const hash = useSyncExternalStore(
     onFragmentChange,
     () => window.location.hash,
     () => null,
   )
-  const token = hash === null ? undefined : invitationTokenOf(hash)
+  const token = hash === null ? undefined : linkTokenOf(hash)
   const [error, setError] = useState("")
   // The link no longer opens anything: the form goes, since no password can be set through it.
   const [spent, setSpent] = useState(false)
@@ -52,10 +72,10 @@ export function AcceptInvitation() {
     setBusy(true)
     setError("")
     try {
-      await acceptInvitation(token, password)
+      await choosePasswordByLink(kind, token, password)
     } catch (caught) {
-      if (caught instanceof InvitationRefused && caught.kind === "link") setSpent(true)
-      setError(caught instanceof InvitationRefused ? caught.message : "The password could not be set")
+      if (caught instanceof PasswordLinkRefused && caught.kind === "link") setSpent(true)
+      setError(caught instanceof PasswordLinkRefused ? caught.message : "The password could not be set")
       setBusy(false)
       return
     }
@@ -67,7 +87,7 @@ export function AcceptInvitation() {
     }
   }
 
-  const unavailable = !apiConfigured || !passwordSignInAvailable ? "Invitations are not used here." : token === null ? NO_TOKEN : spent ? error : null
+  const unavailable = !apiConfigured || !passwordSignInAvailable ? words.unused : token === null ? words.noToken : spent ? error : null
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
@@ -76,8 +96,8 @@ export function AcceptInvitation() {
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Image src="/logo-wrapper.png" alt="Waste" width={24} height={24} />
           </div>
-          <h1 className="mt-2 text-xl font-semibold">Welcome to Waste</h1>
-          {unavailable === null && <p className="text-sm text-muted-foreground">Choose a password to finish setting up your account.</p>}
+          <h1 className="mt-2 text-xl font-semibold">{words.title}</h1>
+          {unavailable === null && <p className="text-sm text-muted-foreground">{words.lead}</p>}
         </div>
 
         {unavailable !== null ? (
@@ -87,9 +107,9 @@ export function AcceptInvitation() {
             </p>
             {apiConfigured && (
               <p className="text-center text-sm text-muted-foreground">
-                Already chose a password?{" "}
-                <a href={SIGN_IN_PATH} className="font-medium text-foreground underline underline-offset-4">
-                  Sign in
+                {words.next.ask}{" "}
+                <a href={words.next.href} className="font-medium text-foreground underline underline-offset-4">
+                  {words.next.label}
                 </a>
               </p>
             )}
@@ -97,15 +117,15 @@ export function AcceptInvitation() {
         ) : (
           <form method="post" onSubmit={(event) => void submit(event)} className="mt-6 space-y-3 rounded-xl border border-border bg-muted/10 p-4">
             <div className="space-y-1.5">
-              <Label htmlFor="invitation-password">Password</Label>
-              <Input id="invitation-password" name="password" type="password" autoComplete="new-password" aria-describedby="invitation-password-rule" required />
-              <p id="invitation-password-rule" className="text-xs text-muted-foreground">
+              <Label htmlFor="link-password">{kind === "recovery" ? "New password" : "Password"}</Label>
+              <Input id="link-password" name="password" type="password" autoComplete="new-password" aria-describedby="link-password-rule" required />
+              <p id="link-password-rule" className="text-xs text-muted-foreground">
                 At least {MINIMUM_PASSWORD_LENGTH} characters.
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="invitation-confirmation">Confirm password</Label>
-              <Input id="invitation-confirmation" name="confirmation" type="password" autoComplete="new-password" required />
+              <Label htmlFor="link-confirmation">{kind === "recovery" ? "Confirm new password" : "Confirm password"}</Label>
+              <Input id="link-confirmation" name="confirmation" type="password" autoComplete="new-password" required />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive-foreground">

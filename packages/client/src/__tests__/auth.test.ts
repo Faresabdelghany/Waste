@@ -7,13 +7,14 @@ import { describe, test } from "node:test"
 import {
   choosePassword,
   EXPIRY_MARGIN_MS,
-  INVITATION_LINK_SPENT,
-  InvitationRefused,
   isExpired,
-  openInvitation,
+  openPasswordLink,
+  PASSWORD_LINK_SPENT,
   PasswordChangeRefused,
+  PasswordLinkRefused,
   refreshSession,
   refusalMessage,
+  requestPasswordReset,
   sessionOf,
   signInWithPassword,
   SignInRefused,
@@ -207,15 +208,15 @@ describe("updatePassword when the update does not go through", () => {
   })
 })
 
-describe("an invitation's link (ADR-0017)", () => {
+describe("a password link (ADR-0017, ADR-0018)", () => {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
   const OPENED = { access_token: "first", refresh_token: "r1", expires_in: 3600, user: { id: "u-9", email: "ida@fjordby.example" } }
-  const refusedAs = (kind: InvitationRefused["kind"], message?: RegExp | string) => (error: unknown) =>
-    error instanceof InvitationRefused && error.kind === kind && (message === undefined || (typeof message === "string" ? error.message === message : message.test(error.message)))
+  const refusedAs = (kind: PasswordLinkRefused["kind"], message?: RegExp | string) => (error: unknown) =>
+    error instanceof PasswordLinkRefused && error.kind === kind && (message === undefined || (typeof message === "string" ? error.message === message : message.test(error.message)))
 
-  test("openInvitation posts the link's token to verify as an invitation, under the publishable key, and answers its first session", async () => {
+  test("openPasswordLink posts an invitation's token to verify as an invitation, under the publishable key, and answers its first session", async () => {
     const { fetch, calls } = scripted(() => json(OPENED))
-    const session = await openInvitation(config, "hashed-token", { fetch, now: () => NOW })
+    const session = await openPasswordLink(config, "invite", "hashed-token", { fetch, now: () => NOW })
     assert.deepEqual([calls[0].init.method, calls[0].url, calls[0].init.body], ["POST", "https://project.supabase.co/auth/v1/verify", JSON.stringify({ type: "invite", token_hash: "hashed-token" })])
     const headers = calls[0].init.headers as Record<string, string>
     assert.deepEqual([headers.apikey, headers.authorization], ["anon", undefined])
@@ -223,9 +224,9 @@ describe("an invitation's link (ADR-0017)", () => {
   })
 
   test("a link Auth no longer takes is said plainly, whatever Auth called it; an Auth that fails or does not answer may be asked again", async () => {
-    const opening = (answer: () => Response) => openInvitation(config, "hashed-token", { fetch: scripted(answer).fetch })
-    await assert.rejects(opening(() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403)), refusedAs("link", INVITATION_LINK_SPENT))
-    await assert.rejects(opening(() => json({ code: 400, error_code: "validation_failed", msg: "Verify requires a token or a token hash" }, 400)), refusedAs("link", INVITATION_LINK_SPENT))
+    const opening = (answer: () => Response) => openPasswordLink(config, "invite", "hashed-token", { fetch: scripted(answer).fetch })
+    await assert.rejects(opening(() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403)), refusedAs("link", PASSWORD_LINK_SPENT.invite))
+    await assert.rejects(opening(() => json({ code: 400, error_code: "validation_failed", msg: "Verify requires a token or a token hash" }, 400)), refusedAs("link", PASSWORD_LINK_SPENT.invite))
     await assert.rejects(opening(() => json({ msg: "Service unavailable" }, 503)), refusedAs("unanswered", "Service unavailable"))
     await assert.rejects(opening(() => json({ code: 429, msg: "Request rate limit reached" }, 429)), refusedAs("unanswered"))
     await assert.rejects(
@@ -237,6 +238,14 @@ describe("an invitation's link (ADR-0017)", () => {
     await assert.rejects(opening(() => json({ user: {} })), refusedAs("unanswered", /without a session/))
   })
 
+  test("a recovery link is opened as a recovery, and one Auth no longer takes says where the next comes from", async () => {
+    const { fetch, calls } = scripted(() => json(OPENED))
+    await openPasswordLink(config, "recovery", "hashed-token", { fetch, now: () => NOW })
+    assert.equal(calls[0].init.body, JSON.stringify({ type: "recovery", token_hash: "hashed-token" }))
+    const spent = scripted(() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403))
+    await assert.rejects(openPasswordLink(config, "recovery", "hashed-token", { fetch: spent.fetch }), refusedAs("link", "This link has expired or was already used."))
+  })
+
   test("choosePassword sets the first password under the opened session, asking for no current one, and says Auth's refusal in its words", async () => {
     const session = { accessToken: "first", refreshToken: "r1", expiresAt: NOW + 3_600_000, email: "ida@fjordby.example", userId: "u-9" }
     const { fetch, calls } = scripted(() => json({ id: "u-9" }))
@@ -246,6 +255,32 @@ describe("an invitation's link (ADR-0017)", () => {
     const weak = scripted(() => json({ code: 422, error_code: "weak_password", msg: "Password should be at least 8 characters." }, 422))
     await assert.rejects(choosePassword(config, session, "short", { fetch: weak.fetch }), refusedAs("password", "Password should be at least 8 characters."))
     await assert.rejects(choosePassword(config, session, "a password of mine", { fetch: scripted(() => json({}, 500)).fetch }), refusedAs("unanswered"))
+  })
+})
+
+describe("requestPasswordReset (ADR-0018)", () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+  test("asks Auth to e-mail the link, under the publishable key, and settles alike for an address with a Login and one without", async () => {
+    const { fetch, calls } = scripted(() => json({}))
+    await requestPasswordReset(config, "  ida@fjordby.example ", { fetch })
+    assert.deepEqual([calls[0].init.method, calls[0].url, calls[0].init.body], ["POST", "https://project.supabase.co/auth/v1/recover", JSON.stringify({ email: "ida@fjordby.example" })])
+    assert.equal((calls[0].init.headers as Record<string, string>).apikey, "anon")
+    // A refusal that is not about the request's rate says nothing of the address either.
+    await requestPasswordReset(config, "ida@fjordby.example", { fetch: scripted(() => json({ code: 400, msg: "Unable to validate email address" }, 400)).fetch })
+  })
+
+  test("a request Auth slowed, failed or never answered is said, so nobody waits on a mail that is not coming", async () => {
+    const asking = (answer: () => Response) => requestPasswordReset(config, "ida@fjordby.example", { fetch: scripted(answer).fetch })
+    const refused = (status: number, message: RegExp) => (error: unknown) => error instanceof SignInRefused && error.status === status && message.test(error.message)
+    await assert.rejects(asking(() => json({ code: 429, error_code: "over_email_send_rate_limit", msg: "email rate limit exceeded" }, 429)), refused(429, /Too many e-mails/))
+    await assert.rejects(asking(() => json({ code: 500, error_code: "unexpected_failure", msg: "Error sending recovery email" }, 500)), refused(500, /could not be sent/))
+    await assert.rejects(
+      asking(() => {
+        throw new TypeError("Failed to fetch")
+      }),
+      refused(0, /did not answer/),
+    )
   })
 })
 

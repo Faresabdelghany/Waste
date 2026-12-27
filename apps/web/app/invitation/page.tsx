@@ -1,4 +1,4 @@
-import { AcceptInvitation } from "@/components/auth/accept-invitation"
+import { ChoosePasswordByLink } from "@/components/auth/choose-password-by-link"
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
 // Remove this opt-out after verifying the segment passes validation without it.
@@ -6,5 +6,5 @@ import { AcceptInvitation } from "@/components/auth/accept-invitation"
 export const instant = false
 
 export default function InvitationPage() {
-  return <AcceptInvitation />
+  return <ChoosePasswordByLink kind="invite" />
 }

@@ -1,6 +1,6 @@
 # The Pilot's Supabase project
 
-This directory holds the local stack's configuration (`config.toml`, read by `pnpm db:start`) and the age recipient the Pilot's backups are encrypted to (`pilot-backup.pub`). This file is the operator's runbook for the **Pilot** — the hosted environment on the one Supabase project, `waste-pilot` — and its sections are the procedures an operator follows by hand: the database's, from *The database door* to *Adoption*, and Auth's, *A Company's administrator: the invitation e-mail* and *A tester's User Account and Login*. The infrastructure unit is always written the Supabase project here: a bare Project is the domain's (`CONTEXT.md`).
+This directory holds the local stack's configuration (`config.toml`, read by `pnpm db:start`) and the age recipient the Pilot's backups are encrypted to (`pilot-backup.pub`). This file is the operator's runbook for the **Pilot** — the hosted environment on the one Supabase project, `waste-pilot` — and its sections are the procedures an operator follows by hand: the database's, from *The database door* to *Adoption*, and Auth's, *A Company's administrator: the invitation e-mail*, *A forgotten password* and *A tester's User Account and Login*. The infrastructure unit is always written the Supabase project here: a bare Project is the domain's (`CONTEXT.md`).
 
 ## The database door
 
@@ -154,6 +154,20 @@ Nothing here is in the repository's hands: the key is the Suga service's, and th
 
 To check it: add a Company with an address you read, or press Send invitation again on one, and open the mail. If none arrives, the screen's sentence is Auth's own; Copy invitation link works regardless of mail.
 
+## A forgotten password
+
+A person who forgot their password presses **Forgot password?** on `/login` and enters their address (ADR-0018). Auth mails a link that opens the office app's `/reset-password` page, where they choose a new password of at least 8 characters and are signed in. The link works once, for as long as an invitation's, and a newer one ends it. The same password signs a driver in to the Driver App, since it is the same Login.
+
+The page says the same whether the address has a Login or not. It says so only when the request itself failed: Auth did not answer, the mail could not be sent, or too many were asked for. Auth sends one mail a minute to an address at most, and every mail of Auth's shares the hourly limit above.
+
+It uses the invitation's settings (custom SMTP, the Site URL, the link's lifetime) and one more, which the Owner sets once:
+
+- **The reset's template**, at Authentication › Emails › Templates › Reset password: the subject `Reset your password` and the body of `supabase/templates/recovery.html`. Its link is `{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}`, never Auth's default `{{ .ConfirmationURL }}`, for the invitation's reason. Paste it once the release that carries `/reset-password` is live: before that the link opens a page that does not exist.
+
+To check it: ask for a link for an address you read, open the mail and choose a password.
+
+The Owner can still set a password by hand where mail is not the way, a mailbox the person no longer reads for one: the Auth Admin API's `updateUserById` — `PUT https://<ref>.supabase.co/auth/v1/admin/users/<User UID>` with `{"password": "…"}`, under the project's secret key (Project Settings › API Keys) as `apikey` — run by the Owner in their own terminal, the key read in from the password manager and never written down.
+
 ## A tester's User Account and Login
 
 A Login here is Supabase Auth's: the identity a person signs in with, bound to exactly one User Account (`CONTEXT.md`) — not a database role's LOGIN, which `grant-logins` is about. A tester gets in by a small procedure run by hand (Issue #150, decided in #129). Nothing is mailed at any step of it; a new Company's administrator is the one person invited by e-mail, above.
@@ -166,7 +180,7 @@ A Login here is Supabase Auth's: the identity a person signs in with, bound to e
 
 **The minimum length.** `config.toml` records `minimum_password_length = 8`; on the Pilot the Owner sets the same in the dashboard, at Authentication › Sign In / Providers › Email, before the first Login is created. In the same panel, **Require current password when updating** stays off. Change password proves the current password by signing in with it, then sends the new one alone, which that setting would refuse without `current_password`.
 
-**A forgotten password** is reset by the Owner, who sets a new temporary password and hands it over as in step 3. The dashboard cannot set a password on an existing Login, and its recovery mail would not arrive, so the reset is the Auth Admin API's `updateUserById` — `PUT https://<ref>.supabase.co/auth/v1/admin/users/<User UID>` with `{"password": "…"}`, under the project's secret key (Project Settings › API Keys) as `apikey` — run by the Owner in their own terminal, the key read in from the password manager and never written down.
+**A forgotten password** is chosen again by the person, by mail: *A forgotten password*, above.
 
 **Deactivation** is the row's Deactivate in Settings › Users & roles (`POST /users/:id/deactivate`), asked about once before it is sent. It takes hold on the Login's next token, which the hook refuses with "This account is deactivated", and on the API's next request, which refuses the account with the problem type `urn:waste:problem:no-active-account`: the web ends the session and `/login` shows the sentence. The Login itself is not touched, and the row's Reactivate (`POST /users/:id/reactivate`) restores the account. The primary administrator cannot be deactivated, and the API says so in its own sentence. A permission refusal is a different thing: it leaves the session alone.
 

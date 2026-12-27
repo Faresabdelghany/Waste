@@ -64,18 +64,19 @@ minimum_password_length = 8
 additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.0.0.1:3000/portal/sign-in"]
 # The built-in mailer is deliberately not relied on on the Pilot: it reaches
 # only the members of the Supabase organisation's Team, two messages an hour
-# (research, #120). One mail is part of a procedure: the invitation a new
-# Company's administrator is sent (ADR-0017), through the custom SMTP the
-# Owner sets in the dashboard (README.md, "A Company's administrator"). No
-# confirmation or recovery mail is; a password is reset by the Owner. The
+# (research, #120). Two mails are part of a procedure, through the custom
+# SMTP the Owner sets in the dashboard (README.md, "A Company's
+# administrator"): the invitation a new Company's administrator is sent
+# (ADR-0017), and the link a person who forgot their password asks for on the
+# office app's /forgot-password (ADR-0018). No confirmation mail is. The
 # citizen portal's magic link (#382) is the one mail the web asks for, and
 # only for a Login that exists (`create_user: false`): where the Pilot's
 # portal Logins come from is open (ADR-0013).
 
 [auth.email]
-# How long an invitation's link works, in seconds: a day, Auth's longest. The
-# hosted default is an hour, which an invitation read the next morning has
-# outlived.
+# How long an invitation's link works, in seconds, and a forgotten
+# password's with it: a day, Auth's longest. The hosted default is an hour,
+# which an invitation read the next morning has outlived.
 otp_expiry = 86400
 
 [auth.email.template.invite]
@@ -84,6 +85,12 @@ otp_expiry = 86400
 # first GET spends. The path is relative to the repository, not to this file.
 subject = "You have been invited to Waste"
 content_path = "./supabase/templates/invitation.html"
+
+[auth.email.template.recovery]
+# The forgotten-password mail, whose link opens the office app's
+# /reset-password page the same way, the token in its fragment (ADR-0018).
+subject = "Reset your password"
+content_path = "./supabase/templates/recovery.html"
 
 [auth.hook.custom_access_token]
 # `public.custom_access_token_hook`, created by migration
