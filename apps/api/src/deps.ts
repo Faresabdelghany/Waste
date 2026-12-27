@@ -18,6 +18,7 @@ import { portalDoor } from "./auth/portal"
 import { authenticate, identify } from "./auth/principal"
 import { Allowance, FEED_ADDRESSES_PER_CLIENT, FEED_REQUESTS_PER_ADDRESS, FeedAllowance, PUBLIC_REQUESTS_PER_MINUTE, publicDoor, type PublicEnv } from "./auth/public-door"
 import type { Verifier } from "./auth/verify"
+import type { LoginInviter } from "./login-invitations"
 import type { Guards } from "./operation"
 
 /**
@@ -101,6 +102,8 @@ export type AppOptions = {
   addressRegister?: AddressRegister | null
   /** The proofs' Storage (O1 of #290), which signs uploads and reads of photos and signatures; null where the deployment holds no service-role key, and its routes answer 503. server.ts builds it from the environment; a test injects a fake. */
   storage?: ProofStorage | null
+  /** What e-mails a company's administrator their invitation and makes its link (ADR-0017), through Auth's admin API; null where the deployment holds no service-role key, and a company is added without a mail. server.ts builds it from the environment; a test injects a fake. */
+  invitations?: LoginInviter | null
 }
 
 export type RouteDeps = Guards & {
@@ -110,6 +113,7 @@ export type RouteDeps = Guards & {
   routing: RoutingIdentity
   routingEngine: QuotaEngine
   storage: ProofStorage | null
+  invitations: LoginInviter | null
   addressRegister: AddressRegister | null
   /** The public door (ADR-0010), and the calendar feed's, counted by its address as well. */
   publicDoor: MiddlewareHandler<PublicEnv>
@@ -136,6 +140,7 @@ export function routeDeps({
   peer = () => undefined,
   trustedProxies = 0,
   storage = null,
+  invitations = null,
   addressRegister = null,
   sensorIngestAllowance,
   weighbridgeAllowance,
@@ -152,6 +157,7 @@ export function routeDeps({
     routing,
     routingEngine,
     storage,
+    invitations,
     addressRegister,
     publicDoor: publicDoor({ pool, allowance: publicAllowance, peer, trustedProxies }),
     // A feed is counted by its address too: the path's `:id`, read before it is validated, so a malformed one counts like any other.

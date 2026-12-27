@@ -250,6 +250,8 @@ GET /platform/companies listPlatformCompanies bearer 200 400 401 403
 POST /platform/companies createPlatformCompany bearer 201+Location 400 401 403 409
 GET /platform/companies/{id} getPlatformCompany bearer 200 400 401 403 404
 PATCH /platform/companies/{id} patchPlatformCompany bearer 200 400 401 403 404 409
+POST /platform/companies/{id}/invitation sendPlatformCompanyInvitation bearer 200 400 401 403 404 409 502 503
+POST /platform/companies/{id}/invitation-link makePlatformCompanyInvitationLink bearer 200 400 401 403 404 409 502 503
 GET /platform/companies/{id}/projects listPlatformCompanyProjects bearer 200 400 401 403 404
 POST /platform/companies/{id}/projects createPlatformCompanyProject bearer 201+Location 400 401 403 404 409
 GET /platform/companies/{id}/projects/{projectId} getPlatformCompanyProject bearer 200 400 401 403 404

@@ -118,6 +118,8 @@ export type ApiSessionValue = SessionState & {
   loadMe: ApiSessionController["loadMe"]
   /** Changes the password and keeps the session it ran under; throws `PasswordChangeRefused`. */
   updatePassword: ApiSessionController["updatePassword"]
+  /** Accepts an invitation: opens its link's session and sets the first password (ADR-0017); throws `InvitationRefused`. */
+  acceptInvitation: ApiSessionController["acceptInvitation"]
   /** Asks for the portal's magic link (#382). */
   requestSignInLink: ApiSessionController["requestSignInLink"]
   /** Opens the session a magic link brought back. */
@@ -138,6 +140,7 @@ export function useApiSession(): ApiSessionValue {
       signOut: controller.signOut,
       loadMe: controller.loadMe,
       updatePassword: controller.updatePassword,
+      acceptInvitation: controller.acceptInvitation,
       requestSignInLink: controller.requestSignInLink,
       adopt: controller.adopt,
       portal: isPortalSession(snapshot.session),

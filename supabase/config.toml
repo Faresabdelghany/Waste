@@ -47,7 +47,8 @@ enabled = false
 signing_keys_path = "./signing_keys.json"
 # Sign-up is off: a User Account is created by an administrator (the demo
 # seed, or POST /users) and its Login by the Supabase organisation's Owner in
-# the dashboard. The access token hook below binds an invited
+# the dashboard, or, for a new Company's administrator, by the invitation the
+# API asks Auth to send (ADR-0017). The access token hook below binds an invited
 # `wms.user_account` row by e-mail, which is safe only under this rule — with
 # open sign-up anyone could claim an invited address, and with it a company.
 enable_signup = false
@@ -61,14 +62,28 @@ minimum_password_length = 8
 # are the local web's; the Pilot's portal address, and whether a portal link
 # is mailed there at all, are the Owner's to decide (ADR-0013).
 additional_redirect_urls = ["http://localhost:3000/portal/sign-in", "http://127.0.0.1:3000/portal/sign-in"]
-# The built-in mailer is deliberately not relied on for account delivery or
-# recovery on the Pilot: it reaches only the members of the Supabase
-# organisation's Team, two messages an hour (research, #120). No invitation,
-# confirmation or recovery mail is part of any procedure; a Login is created,
-# and its password reset, by the Owner. The other Auth e-mail settings stay at
-# their defaults. The citizen portal's magic link (#382) is the one mail the
-# web asks for, and only for a Login that exists (`create_user: false`): where
-# the Pilot's portal Logins and that mail come from is open (ADR-0013).
+# The built-in mailer is deliberately not relied on on the Pilot: it reaches
+# only the members of the Supabase organisation's Team, two messages an hour
+# (research, #120). One mail is part of a procedure: the invitation a new
+# Company's administrator is sent (ADR-0017), through the custom SMTP the
+# Owner sets in the dashboard (README.md, "A Company's administrator"). No
+# confirmation or recovery mail is; a password is reset by the Owner. The
+# citizen portal's magic link (#382) is the one mail the web asks for, and
+# only for a Login that exists (`create_user: false`): where the Pilot's
+# portal Logins come from is open (ADR-0013).
+
+[auth.email]
+# How long an invitation's link works, in seconds: a day, Auth's longest. The
+# hosted default is an hour, which an invitation read the next morning has
+# outlived.
+otp_expiry = 86400
+
+[auth.email.template.invite]
+# The invitation's text, whose link opens the office app's /invitation page
+# with the token in its fragment, never Auth's own verify address, which the
+# first GET spends. The path is relative to the repository, not to this file.
+subject = "You have been invited to Waste"
+content_path = "./supabase/templates/invitation.html"
 
 [auth.hook.custom_access_token]
 # `public.custom_access_token_hook`, created by migration

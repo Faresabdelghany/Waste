@@ -5,8 +5,12 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import {
+  choosePassword,
   EXPIRY_MARGIN_MS,
+  INVITATION_LINK_SPENT,
+  InvitationRefused,
   isExpired,
+  openInvitation,
   PasswordChangeRefused,
   refreshSession,
   refusalMessage,
@@ -200,6 +204,48 @@ describe("updatePassword when the update does not go through", () => {
       (error: unknown) => error instanceof PasswordChangeRefused && error.status === 503 && error.session?.accessToken === "fresh",
     )
     assert.equal(failing.calls.length, 2, "nothing is revoked: the change may stand")
+  })
+})
+
+describe("an invitation's link (ADR-0017)", () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+  const OPENED = { access_token: "first", refresh_token: "r1", expires_in: 3600, user: { id: "u-9", email: "ida@fjordby.example" } }
+  const refusedAs = (kind: InvitationRefused["kind"], message?: RegExp | string) => (error: unknown) =>
+    error instanceof InvitationRefused && error.kind === kind && (message === undefined || (typeof message === "string" ? error.message === message : message.test(error.message)))
+
+  test("openInvitation posts the link's token to verify as an invitation, under the publishable key, and answers its first session", async () => {
+    const { fetch, calls } = scripted(() => json(OPENED))
+    const session = await openInvitation(config, "hashed-token", { fetch, now: () => NOW })
+    assert.deepEqual([calls[0].init.method, calls[0].url, calls[0].init.body], ["POST", "https://project.supabase.co/auth/v1/verify", JSON.stringify({ type: "invite", token_hash: "hashed-token" })])
+    const headers = calls[0].init.headers as Record<string, string>
+    assert.deepEqual([headers.apikey, headers.authorization], ["anon", undefined])
+    assert.deepEqual(session, { accessToken: "first", refreshToken: "r1", expiresAt: NOW + 3_600_000, email: "ida@fjordby.example", userId: "u-9" })
+  })
+
+  test("a link Auth no longer takes is said plainly, whatever Auth called it; an Auth that fails or does not answer may be asked again", async () => {
+    const opening = (answer: () => Response) => openInvitation(config, "hashed-token", { fetch: scripted(answer).fetch })
+    await assert.rejects(opening(() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403)), refusedAs("link", INVITATION_LINK_SPENT))
+    await assert.rejects(opening(() => json({ code: 400, error_code: "validation_failed", msg: "Verify requires a token or a token hash" }, 400)), refusedAs("link", INVITATION_LINK_SPENT))
+    await assert.rejects(opening(() => json({ msg: "Service unavailable" }, 503)), refusedAs("unanswered", "Service unavailable"))
+    await assert.rejects(opening(() => json({ code: 429, msg: "Request rate limit reached" }, 429)), refusedAs("unanswered"))
+    await assert.rejects(
+      opening(() => {
+        throw new TypeError("Failed to fetch")
+      }),
+      refusedAs("unanswered", /did not answer/),
+    )
+    await assert.rejects(opening(() => json({ user: {} })), refusedAs("unanswered", /without a session/))
+  })
+
+  test("choosePassword sets the first password under the opened session, asking for no current one, and says Auth's refusal in its words", async () => {
+    const session = { accessToken: "first", refreshToken: "r1", expiresAt: NOW + 3_600_000, email: "ida@fjordby.example", userId: "u-9" }
+    const { fetch, calls } = scripted(() => json({ id: "u-9" }))
+    await choosePassword(config, session, "a password of mine", { fetch })
+    assert.deepEqual([calls[0].init.method, calls[0].url, calls[0].init.body], ["PUT", "https://project.supabase.co/auth/v1/user", JSON.stringify({ password: "a password of mine" })])
+    assert.equal((calls[0].init.headers as Record<string, string>).authorization, "Bearer first")
+    const weak = scripted(() => json({ code: 422, error_code: "weak_password", msg: "Password should be at least 8 characters." }, 422))
+    await assert.rejects(choosePassword(config, session, "short", { fetch: weak.fetch }), refusedAs("password", "Password should be at least 8 characters."))
+    await assert.rejects(choosePassword(config, session, "a password of mine", { fetch: scripted(() => json({}, 500)).fetch }), refusedAs("unanswered"))
   })
 })
 

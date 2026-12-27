@@ -38,6 +38,18 @@ export const PlatformCompanyCreate = z.strictObject({
 })
 export type PlatformCompanyCreate = z.infer<typeof PlatformCompanyCreate>
 
+/** Whether the administrator's invitation was e-mailed (ADR-0017), and where it was not, why: the sentence the screen shows beside the company it kept. */
+export const InvitationDelivery = z.object({ sent: z.boolean(), reason: z.string().nullable() })
+export type InvitationDelivery = z.infer<typeof InvitationDelivery>
+
+/** The 201 of `POST /platform/companies`: the company, and what became of its administrator's invitation e-mail, sent once the company was written. */
+export const PlatformCompanyCreated = PlatformCompany.extend({ invitation: InvitationDelivery })
+export type PlatformCompanyCreated = z.infer<typeof PlatformCompanyCreated>
+
+/** The one-time token of an administrator's invitation link, which the office app spells as its own `/invitation#token_hash=…`: spent when the password is chosen, and ended by the next link made or invitation sent. */
+export const PlatformInvitationLink = z.object({ tokenHash: z.string().min(1) })
+export type PlatformInvitationLink = z.infer<typeof PlatformInvitationLink>
+
 export const PlatformCompanyPatch = z
   .strictObject({ name: Label.optional(), legalName: Label.optional(), registrationNumber: Label.optional() })
   .refine(changesSomething, somethingToChange)

@@ -9,13 +9,18 @@
 // own fence, and a Project is written by the functions `/projects` writes
 // with (project-writes.ts), so the rules are one set.
 //
-// A company's administrator is an Invitation: no e-mail is sent and no Login
-// is made here (#390), and the Login made for the address is bound to it on
-// first sign-in.
+// A company's administrator is an Invitation, and is e-mailed one (ADR-0017):
+// once the company has committed, Auth's admin API is asked to invite the
+// address (login-invitations.ts), never inside a transaction, and a mail that
+// did not go leaves the company standing and says so in the answer. The same
+// invitation is sent again, or its link made for the operator to hand over,
+// by the two routes under `/platform/companies/:id`. The Login the invitation
+// makes is bound to the account by the access token hook when the link is
+// verified, as any Login is on its first token.
 import { Id } from "@waste/contracts/ids"
 import { Project, ProjectCreate, ProjectPatch } from "@waste/contracts/organisation"
 import { Page, PageRequest } from "@waste/contracts/pagination"
-import { PlatformCompany, PlatformCompanyCreate, PlatformCompanyPatch } from "@waste/contracts/platform"
+import { InvitationDelivery, PlatformCompany, PlatformCompanyCreate, PlatformCompanyCreated, PlatformCompanyPatch, PlatformInvitationLink } from "@waste/contracts/platform"
 import type { Tx } from "@waste/db/client"
 import { companyRegistered, insertCompany, invitationOpen } from "@waste/db/commands/provision-company"
 import { refuseDuplicate } from "@waste/db/commands/shared"
@@ -26,6 +31,7 @@ import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm"
 import * as z from "zod"
 
 import type { RouteDeps } from "../deps"
+import { deliverInvitation, HAS_LOGIN, InvitationFailed, NO_INVITER, type LoginInviter } from "../login-invitations"
 import { created, describeCreated, describeJson, IdParam, routes } from "../operation"
 import { fetchLimit, mapPage, pageAt, pageOf } from "../pagination"
 import { describeProblem, problem } from "../problem"
@@ -85,6 +91,35 @@ async function requireCompany(tx: Tx, id: string): Promise<void> {
   if (found === undefined) throw noSuchCompany(id)
 }
 
+/** The address an invitation goes to: the company's administrator while no Login is bound to the account, else the route's 409. */
+function invitedAddress(company: PlatformCompany): string {
+  const administrator = company.primaryAdministrator
+  if (administrator === null) throw problem(409, { detail: `${company.name} has no primary administrator to invite` })
+  if (administrator.status !== "invited") throw problem(409, { detail: `${administrator.fullName} has signed in already, so there is no invitation to send` })
+  return administrator.email
+}
+
+/** One call to Auth for an invitation, outside any transaction: its absence a 503, a Login already there a 409, and Auth's failure a 502 in its own words. */
+async function invite<Answer>(inviter: LoginInviter | null, ask: (inviter: LoginInviter) => Promise<Answer | "has-login">): Promise<Answer> {
+  if (inviter === null) throw problem(503, { detail: NO_INVITER })
+  let answer: Answer | "has-login"
+  try {
+    answer = await ask(inviter)
+  } catch (error) {
+    if (error instanceof InvitationFailed) throw problem(502, { detail: error.message })
+    throw error
+  }
+  if (answer === "has-login") throw problem(409, { detail: HAS_LOGIN })
+  return answer
+}
+
+const INVITATION_REFUSALS = {
+  404: describeProblem("No company with that id."),
+  409: describeProblem("The company's administrator has signed in already, or the address has a Login already, which is left as it is."),
+  502: describeProblem("The identity provider did not send the invitation or make its link; the detail says what it answered."),
+  503: describeProblem("The deployment holds no Supabase secret key, so it sends no invitation and makes no link."),
+}
+
 const REGISTRATION_TAKEN = "company_country_registration_number_key"
 const NO_COMPANY = describeProblem("No company with that id.")
 const NO_PROJECT = describeProblem("No company with that id, or no project with that id in it.")
@@ -113,12 +148,12 @@ export function platformRoutes(deps: RouteDeps) {
         operationId: "createPlatformCompany",
         summary: "Add a company",
         description:
-          "Makes a company, onboarding, with everything one starts with: the system roles and their grants, the default decommission reasons and ticket types, and its primary administrator as an invitation in every project. A first project is made beside it where the body names one; without one the company starts with none. No e-mail is sent and no login is made: the login made for the administrator's address is bound to the account on its first sign-in.",
+          "Makes a company, onboarding, with everything one starts with: the system roles and their grants, the default decommission reasons and ticket types, and its primary administrator as an invitation in every project. A first project is made beside it where the body names one; without one the company starts with none. Once the company is written its administrator is e-mailed an invitation to choose a password; `invitation` says whether it was sent and, where it was not, why. The company stands either way.",
         operator: true,
         body: PlatformCompanyCreate,
         invalid: ["the body is missing a field, holds a value of the wrong shape, or names one the server owns"],
         responses: {
-          201: describeCreated("The company as it was written.", PlatformCompany),
+          201: describeCreated("The company as it was written, and what became of its administrator's invitation.", PlatformCompanyCreated),
           409: describeProblem("A company is registered under that number in that country already, or the address has an open invitation already."),
         },
       },
@@ -131,7 +166,43 @@ export function platformRoutes(deps: RouteDeps) {
         if (invited !== false) throw problem(409, { detail: invitationOpen(administrator.email.trim().toLowerCase()) })
         const companyId = newId()
         await c.get("inCompany")(companyId, (tx) => insertCompany(tx, companyId, { company: identity, project: first, administrator }, newId))
-        return created(c, "/platform/companies", await c.get("transact")((tx) => oneCompany(tx, companyId)))
+        const company = await c.get("transact")((tx) => oneCompany(tx, companyId))
+        // After the commit and outside every transaction: the company stands whatever becomes of the mail.
+        const invitation = await deliverInvitation(deps.invitations, administrator.email.trim().toLowerCase(), deps.log)
+        return created(c, "/platform/companies", { ...company, invitation })
+      },
+    )
+    .post(
+      "/platform/companies/:id/invitation",
+      {
+        operationId: "sendPlatformCompanyInvitation",
+        summary: "Send a company's administrator their invitation again",
+        description: "E-mails the company's primary administrator a new invitation to choose a password, while no login is bound to the account. It ends the link of any invitation sent or made before.",
+        operator: true,
+        params: IdParam,
+        responses: { 200: describeJson("The invitation was sent.", InvitationDelivery), ...INVITATION_REFUSALS },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const email = invitedAddress(await c.get("transact")((tx) => oneCompany(tx, id)))
+        await invite(deps.invitations, (inviter) => inviter.send(email))
+        return c.json({ sent: true, reason: null } satisfies InvitationDelivery)
+      },
+    )
+    .post(
+      "/platform/companies/:id/invitation-link",
+      {
+        operationId: "makePlatformCompanyInvitationLink",
+        summary: "Make a company's administrator's invitation link",
+        description: "Answers the one-time token of a new invitation link for the company's primary administrator, while no login is bound to the account, and e-mails nothing: the operator hands the link over where mail is not set up or did not arrive. It ends the link of any invitation sent or made before.",
+        operator: true,
+        params: IdParam,
+        responses: { 200: describeJson("The link's one-time token.", PlatformInvitationLink), ...INVITATION_REFUSALS },
+      },
+      async (c) => {
+        const { id } = c.req.valid("param")
+        const email = invitedAddress(await c.get("transact")((tx) => oneCompany(tx, id)))
+        return c.json((await invite(deps.invitations, (inviter) => inviter.link(email))) satisfies PlatformInvitationLink)
       },
     )
     .get(

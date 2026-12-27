@@ -6,7 +6,7 @@ import { randomInt, randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { Project } from "@waste/contracts/organisation"
-import { PlatformCompany } from "@waste/contracts/platform"
+import { PlatformCompany, PlatformCompanyCreated } from "@waste/contracts/platform"
 import { createDb, type Database } from "@waste/db/client"
 import { setPlatformOperator } from "@waste/db/commands/platform-operators"
 import { platformOperator, role, roleGrant, userAccount } from "@waste/db/schema/access"
@@ -19,6 +19,7 @@ import { and, eq, sql } from "drizzle-orm"
 
 import { createApp } from "../app"
 import { NOT_AN_OPERATOR } from "../auth/operator"
+import { HAS_LOGIN, InvitationFailed, NO_INVITER, type LoginInviter } from "../login-invitations"
 import { callingAs, type Call } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { readProblem } from "./read-problem"
@@ -45,6 +46,14 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
   let b: Tenant
   let operator: Call
   let administrator: Call
+  /** The operator on an app that holds the key: its inviter is this script, which notes what it was asked. */
+  let inviting: Call
+  const asked: string[] = []
+  let answers: { send: () => Promise<"sent" | "has-login">; link: () => Promise<{ tokenHash: string } | "has-login"> }
+  const inviter: LoginInviter = {
+    send: (email) => (asked.push(`send ${email}`), answers.send()),
+    link: (email) => (asked.push(`link ${email}`), answers.link()),
+  }
   const made: string[] = []
 
   before(async () => {
@@ -56,6 +65,7 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
     const app = createApp({ probe: pool, pool, verifier: keys.verifier })
     operator = callingAs(app, keys, a.users.olivia, a.companyId)
     administrator = callingAs(app, keys, b.users.olivia, b.companyId)
+    inviting = callingAs(createApp({ probe: pool, pool, verifier: keys.verifier, invitations: inviter, log: () => undefined }), keys, a.users.olivia, a.companyId)
     assert.equal((await setPlatformOperator(owner.db, a.users.olivia.email, true)).changed, true)
   })
   after(async () => {
@@ -92,6 +102,8 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
       ["POST", "/platform/companies", body()],
       ["GET", `/platform/companies/${b.companyId}`],
       ["PATCH", `/platform/companies/${b.companyId}`, { name: "Mine" }],
+      ["POST", `/platform/companies/${b.companyId}/invitation`],
+      ["POST", `/platform/companies/${b.companyId}/invitation-link`],
       ["GET", `/platform/companies/${a.companyId}/projects`],
       ["POST", `/platform/companies/${a.companyId}/projects`, another("Theirs")],
       ["GET", `/platform/companies/${a.companyId}/projects/${randomUUID()}`],
@@ -186,6 +198,90 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
     assert.equal((await operator(`/platform/companies/${b.companyId}/projects/${harbour.id}`)).status, 404, "a project is read in its own company alone")
     assert.equal((await operator(`/platform/companies/${testId()}/projects`)).status, 404)
     assert.equal((await operator(`/platform/companies/${testId()}/projects`, { method: "POST", body: another("Nowhere") })).status, 404)
+  })
+
+  test("without the deployment's key adds the company all the same, and each invitation action says why it is unavailable", async () => {
+    const response = await operator("/platform/companies", { method: "POST", body: body() })
+    assert.equal(response.status, 201, await response.clone().text())
+    const company = PlatformCompanyCreated.parse(await response.json())
+    made.push(company.id)
+    assert.deepEqual([company.primaryAdministrator?.status, company.invitation], ["invited", { sent: false, reason: NO_INVITER }])
+    for (const action of ["invitation", "invitation-link"]) {
+      const refused = await operator(`/platform/companies/${company.id}/${action}`, { method: "POST" })
+      assert.equal(refused.status, 503, action)
+      assert.equal((await readProblem(refused)).detail, NO_INVITER)
+    }
+  })
+
+  test("e-mails the administrator an invitation once the company is written, and keeps the company when the mail does not go", async () => {
+    const add = async (values = body()) => {
+      const response = await inviting("/platform/companies", { method: "POST", body: values })
+      assert.equal(response.status, 201, await response.clone().text())
+      const company = PlatformCompanyCreated.parse(await response.json())
+      made.push(company.id)
+      return company
+    }
+    const stands = async (id: string) => (await owner.db.select({ id: company.id }).from(company).where(eq(company.id, id))).length
+
+    // The mail is asked for only after the company is there to read: the script looks for it as it is called.
+    const values = body()
+    let written: number | undefined
+    answers = {
+      send: async () => {
+        written = (await owner.db.select({ id: company.id }).from(company).where(eq(company.registrationNumber, values.registrationNumber))).length
+        return "sent"
+      },
+      link: () => Promise.reject(new Error("not asked")),
+    }
+    asked.length = 0
+    const sent = await add(values)
+    assert.deepEqual([sent.invitation, asked, written], [{ sent: true, reason: null }, [`send ${values.administrator.email.toLowerCase()}`], 1])
+
+    answers.send = () => Promise.reject(new InvitationFailed("The identity provider answered 500 while sending the invitation: Error sending invite email"))
+    const unsent = await add()
+    assert.deepEqual(unsent.invitation, { sent: false, reason: "The identity provider answered 500 while sending the invitation: Error sending invite email" })
+    assert.equal(await stands(unsent.id), 1)
+
+    answers.send = () => Promise.resolve("has-login")
+    assert.deepEqual((await add()).invitation, { sent: false, reason: HAS_LOGIN })
+
+    // A refused company asks for no mail.
+    asked.length = 0
+    assert.equal((await inviting("/platform/companies", { method: "POST", body: body({ registrationNumber: values.registrationNumber }) })).status, 409)
+    assert.deepEqual(asked, [])
+  })
+
+  test("sends the invitation again and makes its link while the administrator has not signed in, and says what stops either", async () => {
+    answers = { send: () => Promise.resolve("sent"), link: () => Promise.resolve({ tokenHash: "hashed-token" }) }
+    const response = await inviting("/platform/companies", { method: "POST", body: body() })
+    const invited = PlatformCompanyCreated.parse(await response.json())
+    made.push(invited.id)
+    const address = invited.primaryAdministrator?.email
+    asked.length = 0
+
+    const again = await inviting(`/platform/companies/${invited.id}/invitation`, { method: "POST" })
+    assert.deepEqual([again.status, await again.json()], [200, { sent: true, reason: null }])
+    const link = await inviting(`/platform/companies/${invited.id}/invitation-link`, { method: "POST" })
+    assert.deepEqual([link.status, await link.json()], [200, { tokenHash: "hashed-token" }])
+    assert.deepEqual(asked, [`send ${address}`, `link ${address}`])
+
+    answers = { send: () => Promise.reject(new InvitationFailed("The identity provider answered 429 while sending the invitation: email rate limit exceeded")), link: () => Promise.resolve("has-login") }
+    const limited = await inviting(`/platform/companies/${invited.id}/invitation`, { method: "POST" })
+    assert.equal(limited.status, 502)
+    assert.match((await readProblem(limited)).detail ?? "", /email rate limit exceeded/)
+    const held = await inviting(`/platform/companies/${invited.id}/invitation-link`, { method: "POST" })
+    assert.equal(held.status, 409)
+    assert.equal((await readProblem(held)).detail, HAS_LOGIN)
+
+    // An administrator a Login is bound to has nothing to be invited to, and Auth is not asked.
+    asked.length = 0
+    for (const action of ["invitation", "invitation-link"]) {
+      const active = await inviting(`/platform/companies/${b.companyId}/${action}`, { method: "POST" })
+      assert.equal(active.status, 409, action)
+      assert.match((await readProblem(active)).detail ?? "", /has signed in already/)
+      assert.equal((await inviting(`/platform/companies/${testId()}/${action}`, { method: "POST" })).status, 404, action)
+    }
+    assert.deepEqual(asked, [])
   })
 
   test("is refused from the next request once the mark is taken away", async () => {
