@@ -30,7 +30,6 @@ export function uniqueFieldsOf(schema: BusinessFormSchema) {
  */
 const SERVER_KEYS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "configure.areas": { areaName: ["projectId"], areaCode: ["projectId"] },
-  "configure.calendars": { calendarName: ["projectId"] },
   "fleet.vehicles": { registrationNumber: [], assetReference: [] },
   "fleet.drivers": { workforceReference: [] },
   "customers.properties": { displayName: ["projectId"] },

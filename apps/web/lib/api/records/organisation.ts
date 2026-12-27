@@ -96,6 +96,7 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
         legalName: company.legalName,
         registrationNumber: company.registrationNumber,
         country: company.country,
+        ...(company.language === null ? {} : { language: company.language }),
         ...identityValues,
       },
     }

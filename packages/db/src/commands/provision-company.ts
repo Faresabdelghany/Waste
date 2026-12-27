@@ -38,7 +38,7 @@ import { companyDefaultRows } from "./company-defaults"
 import { refuseDuplicate } from "./shared"
 
 export type CompanyProvision = {
-  company: { name: string; legalName: string; registrationNumber: string; country: string }
+  company: { name: string; legalName: string; registrationNumber: string; country: string; language: string }
   /** Its first project; without one the company starts with none, and its projects are added inside it. */
   project?: { name: string; kind: string; language: string; currency: string; timezone: string } | undefined
   administrator: { email: string; fullName: string }

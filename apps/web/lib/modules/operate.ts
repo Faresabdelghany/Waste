@@ -74,16 +74,16 @@ export const OPERATE = workspaceSpec("operate", {
       // Bulky Bookings (O11 of #290): on the API only, so no fixture records; the module's surfaces are O11b's.
       label: "Bulky Bookings",
       title: "Bulky Bookings",
-      description: "A customer's bulky items booked onto a collection day of their planning area, a slot of the day's capacity each, routed by the office as a stop and charged once collected.",
+      description: "A customer's bulky items booked for a day a route runs, and put on that route by the office as a stop.",
       entityLabel: "Bulky booking",
       contextColumns: [{ label: "Customer" }, { label: "Place" }],
       valueLabel: "Day",
       primaryAction: "Book bulky collection",
       lifecycle: ["Booked", "Routed", "Collected", "Cancelled"],
       rules: [
-        "A booking takes one slot of its day; a full day is not offered.",
+        "A booking goes on a day that has a planned or ready route: add the route first. A day takes any number of bookings.",
         "The office routes a booking onto a route running on its day, as a stop at the booking's address.",
-        "A collected booking is charged at its schedule's product to the agreement it names.",
+        "A booking has no price: its collection is not charged by itself.",
       ],
     },
     exceptions: {

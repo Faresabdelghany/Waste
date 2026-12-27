@@ -3,14 +3,16 @@
  * lists (issue #36, 2026-09-24; a list the company's own record since
  * 2026-11-05): the list a project names and the project's weekend on the
  * project record (`configure.organization`, read by resolveProjectCalendar),
- * and each list's dated, named holidays on its own record among the
- * calendars (`configure.calendars`, lib/prototype/route-schemes/
+ * and each list's dated, named holidays on its own record
+ * (`configure.calendars`, the API's grant key; lib/prototype/route-schemes/
  * holiday-list-records). This module is the one place that knows how a
  * list's entries become record writes.
  */
 
 import type { SubmittedValues } from "@/lib/prototype/prototype-record"
 import { formatShortDay } from "@waste/domain/days"
+
+import { moduleAt } from "@/lib/modules/keys"
 
 import type { BusinessRecord } from "./business-modules"
 import { countryName } from "./countries"
@@ -30,6 +32,9 @@ import { type RecordOrdering } from "@/lib/prototype/business-filters"
 // lists in a table and opens into a table of its holidays. These are the
 // record writes it makes; on the Pilot the store hands them to the adapter
 // (lib/api/records/holiday-lists.ts), in fixture mode to the browser's bucket.
+
+/** Where the holiday lists live: every reader resolves through this. */
+export const HOLIDAY_LISTS_MODULE = moduleAt("configure.calendars")
 
 export type HolidayListDraft = {
   /** ISO 3166-1 alpha-2. */

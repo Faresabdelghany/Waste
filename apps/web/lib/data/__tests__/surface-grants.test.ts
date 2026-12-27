@@ -11,7 +11,6 @@ import { MODULE_KEYS } from "@waste/domain/access/modules"
 import { IMPORT_KIND_OPTIONS, importableKinds, mayImport, mayView } from "@/lib/imports/import-file"
 import { modulesMayView } from "@/lib/modules/grants"
 
-import { scheduleAccessOf } from "../bulky"
 import { countingRulesAccessOf } from "../counting-rules"
 import { templatesAccessOf } from "../message-templates"
 import { alertsWithheldBecause } from "../notification-preferences"
@@ -25,7 +24,6 @@ import { ticketTeamsAccessOf } from "../ticket-teams"
 import { ticketTypesAccessOf } from "../ticket-types"
 
 const RULES = {
-  scheduleAccessOf,
   countingRulesAccessOf,
   templatesAccessOf,
   ruleAccessOf,
@@ -43,7 +41,7 @@ describe("a Pilot surface's grants", () => {
   test("offer what the surface would while nothing holds the account back, as the workspace does", () => {
     for (const [name, rule] of Object.entries(RULES)) for (const [flag, allowed] of Object.entries(rule(null))) assert.equal(allowed, true, `${name}.${flag}`)
     assert.equal(alertsWithheldBecause(null), null)
-    assert.deepEqual(importableKinds(null), [...IMPORT_KIND_OPTIONS], "every kind an import is offered for")
+    assert.deepEqual(importableKinds(null), IMPORT_KIND_OPTIONS.filter((option) => option.kind !== "collection-calendars"), "every kind an import is offered for")
     assert.equal(modulesMayView(null).size, MODULE_KEYS.length)
   })
 

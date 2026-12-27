@@ -33,6 +33,7 @@ const body = (over: { registrationNumber?: string; email?: string } = {}) => ({
   legalName: "Fjordby Affald A/S",
   registrationNumber: over.registrationNumber ?? `T${randomInt(1e12)}`,
   country: "DK",
+  language: "da",
   project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" },
   administrator: { fullName: "Ida Holm", email: over.email ?? `Ida.${randomUUID()}@fjordby.example` },
 })
@@ -143,7 +144,7 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
     assert.equal(response.status, 201, await response.clone().text())
     const company = PlatformCompany.parse(await response.json())
     made.push(company.id)
-    assert.deepEqual([company.projectCount, company.primaryAdministrator?.status], [0, "invited"])
+    assert.deepEqual([company.language, company.projectCount, company.primaryAdministrator?.status], ["da", 0, "invited"])
     const projects = `/platform/companies/${company.id}/projects`
     assert.deepEqual(((await (await operator(projects)).json()) as { items: unknown[] }).items, [])
     assert.equal((await operator(projects, { method: "POST", body: another("Havnen") })).status, 201)
@@ -165,9 +166,10 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
 
   test("changes a company's identity and adds and changes a project inside it, under the company's own rules, recorded as the operator's", async () => {
     const { id } = await add()
-    const renamed = await operator(`/platform/companies/${id}`, { method: "PATCH", body: { name: "Fjordby Genbrug" } })
+    const renamed = await operator(`/platform/companies/${id}`, { method: "PATCH", body: { name: "Fjordby Genbrug", language: "nb" } })
     assert.equal(renamed.status, 200)
-    assert.equal(PlatformCompany.parse(await renamed.json()).name, "Fjordby Genbrug")
+    const { name, language } = PlatformCompany.parse(await renamed.json())
+    assert.deepEqual([name, language], ["Fjordby Genbrug", "nb"])
 
     const projects = `/platform/companies/${id}/projects`
     const response = await operator(projects, { method: "POST", body: another("Havnen") })

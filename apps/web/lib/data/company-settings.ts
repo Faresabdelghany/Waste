@@ -5,12 +5,12 @@
 import type { PlatformCompany, PlatformCompanyCreate, PlatformCompanyPatch } from "@waste/contracts/platform"
 import { LABEL_MAX } from "@waste/domain/text"
 
-export type CompanyIdentityDraft = { name: string; legalName: string; registrationNumber: string }
+export type CompanyIdentityDraft = { name: string; legalName: string; registrationNumber: string; language: string }
 export type CompanyDraft = CompanyIdentityDraft & { country: string; administratorName: string; administratorEmail: string }
 
 export type Refusals<Draft> = Partial<Record<keyof Draft, string>>
 
-export const newCompanyDraft = (): CompanyDraft => ({ name: "", legalName: "", registrationNumber: "", country: "", administratorName: "", administratorEmail: "" })
+export const newCompanyDraft = (): CompanyDraft => ({ name: "", legalName: "", registrationNumber: "", language: "", country: "", administratorName: "", administratorEmail: "" })
 
 const labelRefusal = (text: string, subject: string, what: string): string | undefined => {
   const trimmed = text.trim()
@@ -31,6 +31,7 @@ export const companyDraftRefusals = (draft: CompanyDraft): Refusals<CompanyDraft
   ...identityRefusals(draft),
   ...given<CompanyDraft>({
     country: draft.country === "" ? "A company needs a country" : undefined,
+    language: draft.language === "" ? "A company needs a language" : undefined,
     administratorName: labelRefusal(draft.administratorName, "An administrator", "name"),
     administratorEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.administratorEmail.trim()) ? undefined : "An administrator needs an e-mail address",
   }),
@@ -43,9 +44,9 @@ export const companyCreateOf = ({ administratorName, administratorEmail, ...iden
   administrator: { fullName: administratorName.trim(), email: administratorEmail.trim() },
 })
 
-/** What moved, as the patch says it; null where nothing did. */
+/** What moved, as the patch says it; null where nothing did. A company that has no language yet keeps none until one is picked. */
 export function companyPatchOf(company: PlatformCompany, draft: CompanyIdentityDraft): PlatformCompanyPatch | null {
-  const moved = Object.entries(trimmed(draft)).filter(([key, value]) => value !== company[key as keyof CompanyIdentityDraft])
+  const moved = Object.entries(trimmed(draft)).filter(([key, value]) => value !== (company[key as keyof CompanyIdentityDraft] ?? ""))
   return moved.length === 0 ? null : Object.fromEntries(moved)
 }
 

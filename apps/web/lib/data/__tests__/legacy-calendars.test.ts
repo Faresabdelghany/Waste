@@ -8,22 +8,22 @@ import {
   migrateLegacyState,
 } from "../legacy-ids"
 
-// Collection Calendars left the Plan workspace for Settings (2026-09-16):
+// The calendars left the Plan workspace for Settings (2026-09-16):
 // persisted buckets, relation refs, and bookmarks written before the move
 // follow the same seam Areas & Zones used (plan.areas → configure.areas).
-describe("Collection Calendars move: plan.calendars → configure.calendars", () => {
+describe("The calendars move: plan.calendars → configure.calendars", () => {
   test("a Plan deep link into calendars opens the Settings pane", () => {
     assert.equal(
       migrateLegacyHref("/plan?module=calendars"),
-      "/settings?pane=collection-calendars",
+      "/settings?pane=holiday-lists",
     )
     assert.equal(
       migrateLegacyHref("/plan?module=calendars&record=calendar-central"),
-      "/settings?pane=collection-calendars&record=calendar-central",
+      "/settings?pane=holiday-lists",
     )
     assert.equal(
       migrateLegacyHref("/plan?module=calendars#holidays"),
-      "/settings?pane=collection-calendars#holidays",
+      "/settings?pane=holiday-lists#holidays",
     )
   })
 

@@ -1,5 +1,5 @@
 // Operate › Bulky Bookings on the API (O11 of #290): a customer's bulky items
-// booked onto a day of their area's Bulky Schedule, `bulky-booking-<uuid>`
+// booked for a day a route runs on, `bulky-booking-<uuid>`
 // from the start. The record names the customer, the place, the agreement and
 // the fraction through the store's resolver, its items as one line, its day,
 // and the stop that routes it; its status — booked, routed, collected,
@@ -98,7 +98,7 @@ export function toBulkyBookingCreateBody(record: BusinessRecord, context: Mappin
   if (customerId === undefined) return refusal("customerId", "Pick the customer who books")
   const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement", { owns: isAgreementRecord })
   if (isLocalRefusal(agreementId)) return agreementId
-  if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the collection is charged to")
+  if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the booking is made under")
   const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
   const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point", { owns: isSharedPointRecord })

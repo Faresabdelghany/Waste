@@ -13,7 +13,7 @@ import { useModuleRecords as useStoreModuleRecords } from "@/components/platform
 import { useCalendarProjects } from "@/components/platform/use-command-support"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import type { BusinessRecord, WorkspaceId } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
 import { masterDataKindOf } from "@/lib/data/master-data-kinds"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
@@ -74,8 +74,8 @@ export function useWizardRecords(): WizardRecords {
   const projects = useCalendarProjects()
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId)
   const calendars = useModuleRecords(
-    COLLECTION_CALENDARS_MODULE.workspaceId,
-    COLLECTION_CALENDARS_MODULE.moduleId,
+    HOLIDAY_LISTS_MODULE.workspaceId,
+    HOLIDAY_LISTS_MODULE.moduleId,
   )
   const locations = useModuleRecords("resources", "depots")
   const fleet = useModuleRecords("fleet", "vehicles")

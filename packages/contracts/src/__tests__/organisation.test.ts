@@ -15,6 +15,7 @@ const company = {
   legalName: "Kystbyen Renovation A/S",
   registrationNumber: "12345678",
   country: "DK",
+  language: "da",
   status: "active",
   vatNumber: null,
   bankIban: null,

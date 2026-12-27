@@ -427,27 +427,19 @@ export const CONFIGURE = workspaceSpec("configure", {
         ),
       ],
     },
-    // Collection Calendars moved here from Plan on 2026-09-16 (Plan became Map
-    // Planning): the records stay business records (bucket
-    // "configure.calendars") so generation and the wizard keep reading them.
+    // The company's holiday lists, under the API's grant key for them. The
+    // per-year Collection Calendars the module once held are gone (2026-12-27).
     calendars: {
-      shown: { pane: "collection-calendars" },
-      layout: "calendars",
-      label: "Collection Calendars",
-      title: "Collection Calendars",
-      description: "Validity periods, maintained per project and year; a project's holidays are the days of the company's holiday list it names.",
-      entityLabel: "Calendar",
-      // Calendars are project-scoped (D22) — there is no customer or service
-      // scoping in the model, so the list never claims one.
-      contextLabel: "Project",
-      valueLabel: "Validity",
-      primaryAction: "New calendar",
-      lifecycle: ["Draft", "Active", "Superseded", "Archived"],
-      rules: [
-        "The project's holiday list and the validity period decide whether a planned date is valid; the working week is a project attribute.",
-        "Each scheme's holiday policy decides whether a collection on a holiday shifts to a working day, skips, or goes ahead.",
-        "A calendar keeps its project's clock; generation is day-granular.",
-      ],
+      shown: { pane: "holiday-lists" },
+      label: "Holiday lists",
+      title: "Holiday lists",
+      description: "The company's holiday lists, one per country, and the dated holidays of each.",
+      entityLabel: "Holiday list",
+      contextLabel: "Country",
+      valueLabel: "Holidays",
+      primaryAction: "New list",
+      lifecycle: ["Active"],
+      rules: ["Each scheme's holiday policy decides whether a collection on a holiday shifts to a working day, skips, or goes ahead."],
     },
   },
 })

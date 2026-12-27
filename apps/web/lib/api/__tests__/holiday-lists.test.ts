@@ -13,7 +13,7 @@ import { createHolidayListRecord, nextYearEntries, withHolidayListDraft, withHol
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
 import { isLocalRefusal } from "@/lib/records/fields"
 import { holidayListAdapter } from "../records/holiday-lists"
-import { collectionCalendarsModule } from "../records/planning"
+import { holidayListsModule } from "../records/planning"
 import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
 
 const NOW = new Date("2026-11-05T12:00:00Z")
@@ -34,7 +34,7 @@ const danish: HolidayList = {
 
 describe("a holiday list read", () => {
   test("is the calendars module's second kind, its days spelled as a calendar's, named by the list or by its country's known list", () => {
-    assert.ok(collectionCalendarsModule.resources.includes(holidayListAdapter))
+    assert.ok(holidayListsModule.resources.includes(holidayListAdapter))
     const record = recordFrom(holidayListAdapter, danish, context)
     assert.equal(record.id, `holiday-list-${danish.id}`)
     assert.ok(isHolidayListRecord(record))

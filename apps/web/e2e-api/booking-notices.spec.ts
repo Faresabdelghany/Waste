@@ -12,7 +12,7 @@ import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 // Central through the API; Settings › Message templates' Customer notices
 // sends it when a bulky collection is booked and when one is cancelled, and
 // the PUT carries those two notices alone. A customer of its own, with an
-// e-mail, books a collection on a planning area drawn for the run; the
+// e-mail, books a collection on a day a route runs; the
 // worker's customer notices consumer queues the template to the customer with
 // the booking's day filled in, and the log-only sender sends it. Cancelling
 // the booking sends the second. The project's notices are put back to none at
@@ -86,23 +86,21 @@ test("a project sends its bulky collections' customers the notices it chose in S
     expect(fraction, "the seed holds a Residual fraction").toBeTruthy()
     const today = dayIn("Europe/Copenhagen")
     const { centre, square } = spot()
-    const area = await made<Named>(api, "/planning-areas", { projectId: project.id, code: uniqueName("E2E-NTC").replace(/\s+/g, "-").toUpperCase(), name: uniqueName("E2E Notice area"), purpose: "service-operations", boundary: { boundary: square, validFrom: today } })
+    await made<Named>(api, "/planning-areas", { projectId: project.id, code: uniqueName("E2E-NTC").replace(/\s+/g, "-").toUpperCase(), name: uniqueName("E2E Notice area"), purpose: "service-operations", boundary: { boundary: square, validFrom: today } })
     const property = await made<Named>(api, "/properties", { projectId: project.id, name: uniqueName("E2E Notice property"), address: "Skovvej 3, 8600 Silkeborg", kind: "residential", location: { type: "Point", coordinates: centre } })
     const customer = await made<Named>(api, "/customers", { kind: "person", name: uniqueName("E2E Notice customer"), email: "bulky-notices@waste-e2e.example", serviceMessagesAllowed: true })
     const collection = await made<Named>(api, "/products", { projectId: project.id, name: uniqueName("E2E Notice residual"), kind: "container-collection", unit: "pickup", status: "active" })
-    const bulky = await made<Named>(api, "/products", { projectId: project.id, name: uniqueName("E2E Notice bulky"), kind: "additional-service", unit: "job", status: "active" })
     const agreement = await made<{ id: string }>(api, "/agreements", { projectId: project.id, number: uniqueName("E2E-NTC").replace(/\s+/g, "-").toUpperCase(), customerId: customer.id, payerCustomerId: customer.id, status: "active", billingCadence: "monthly", currency: "DKK", validFrom: today, validTo: null })
     await made(api, `/agreements/${agreement.id}/subscriptions`, { productId: collection.id, propertyId: property.id, validFrom: today, validTo: null })
-    await made(api, "/bulky-schedules", { projectId: project.id, planningAreaId: area.id, frequency: "daily", serviceDays: ["monday", "tuesday", "wednesday", "thursday", "friday"], holidayPolicy: "collect", slotsPerDay: 1, productId: bulky.id, validFrom: today })
-    const fortnight = new Date(Date.parse(`${today}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10)
-    const [first] = ((await (await api.get(`/bulky-bookings/availability?propertyId=${property.id}&from=${today}&to=${fortnight}`)).json()) as { days: { day: string }[] }).days
-    expect(first, "a bookable day within a fortnight").toBeTruthy()
+    // A day a route runs on is a day to book.
+    const day = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10)
+    await made(api, "/routes", { projectId: project.id, operatingDate: day })
 
-    const booking = await made<{ id: string }>(api, "/bulky-bookings", { customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction?.id, day: first.day, items: [{ description: "Sofa", quantity: 1 }] })
-    const subject = `Your bulky collection on ${first.day}`
+    const booking = await made<{ id: string }>(api, "/bulky-bookings", { customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction?.id, day, items: [{ description: "Sofa", quantity: 1 }] })
+    const subject = `Your bulky collection on ${day}`
     const notice = await settledMessage(api, customer.id, subject)
     expect(notice).toMatchObject({ templateId: template.id, recipient: "bulky-notices@waste-e2e.example", purpose: "service", provider: "log" })
-    expect(notice.body).toContain(`we collect your items on ${first.day}.`)
+    expect(notice.body).toContain(`we collect your items on ${day}.`)
 
     const cancelled = await api.post(`/bulky-bookings/${booking.id}/cancel`, { data: { reason: "Customer called" } })
     expect(cancelled.status(), await cancelled.text()).toBe(200)
