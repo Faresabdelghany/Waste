@@ -10,7 +10,7 @@
   On the Pilot this text is pasted into the dashboard (supabase/README.md).
   Its look is the marketing site's. The two pictures are served by the office
   app, apps/web/public/email/, so the mail shows them only once that app is
-  released; round.jpg is apps/site's round.webp with the route drawn on it.
+  released; header.jpg is apps/site's round.webp with the route drawn on it.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -21,27 +21,28 @@
 <title>Your workspace is ready</title>
 <style>
 @media (max-width: 480px) {
-  .pad { padding-left: 28px !important; padding-right: 28px !important; }
-  .head { font-size: 38px !important; line-height: 40px !important; }
+  .pad { padding-left: 24px !important; padding-right: 24px !important; }
+  .head { font-size: 27px !important; line-height: 32px !important; }
 }
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:#ffffff;">
 <div style="display:none;max-height:0;overflow:hidden;">Choose a password to open it.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr><td align="center" style="padding:12px 8px 40px 8px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
-<tr><td bgcolor="#16241c" style="background-color:#16241c;border-radius:24px 24px 0 0;font-size:0;line-height:0;">
-<img src="{{ .SiteURL }}/email/round.jpg" width="600" alt="Waste" style="display:block;width:100%;height:auto;border:0;border-radius:24px 24px 0 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:26px;line-height:80px;font-weight:600;color:#ffffff;text-indent:40px;">
+<tr><td align="center" style="padding:8px 8px 24px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+<tr><td bgcolor="#16241c" style="background-color:#16241c;border-radius:20px 20px 0 0;font-size:0;line-height:0;">
+<img src="{{ .SiteURL }}/email/header.jpg" width="520" alt="Waste" style="display:block;width:100%;height:auto;border:0;border-radius:20px 20px 0 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:22px;line-height:64px;font-weight:600;color:#ffffff;text-indent:36px;">
 </td></tr>
-<tr><td class="pad" bgcolor="#16241c" style="background-color:#16241c;border-radius:0 0 24px 24px;padding:12px 40px 44px 40px;">
-<h1 class="head" style="margin:0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:50px;line-height:51px;font-weight:400;letter-spacing:-0.035em;color:#ffffff;">Your workspace<br>is ready.</h1>
-<p style="margin:18px 0 30px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:26px;color:#d5ddd3;">You&rsquo;re its administrator. Choose a password to open it.</p>
+<tr><td class="pad" bgcolor="#16241c" style="background-color:#16241c;border-radius:0 0 20px 20px;padding:6px 36px 26px 36px;">
+<h1 class="head" style="margin:0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:32px;line-height:38px;font-weight:400;letter-spacing:-0.03em;color:#ffffff;">Your workspace is ready.</h1>
+<p style="margin:8px 0 22px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#d5ddd3;">You&rsquo;re its administrator. Choose a password to open it.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#d9f24b" style="background-color:#d9f24b;border-radius:999px;">
-<a href="{{ .SiteURL }}/invitation#token_hash={{ .TokenHash }}" style="display:inline-block;padding:6px 6px 6px 24px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:44px;font-weight:500;letter-spacing:-0.02em;color:#16241c;text-decoration:none;white-space:nowrap;">Choose your password<img src="{{ .SiteURL }}/email/go.png" width="44" height="44" alt="" style="display:inline-block;width:44px;height:44px;border:0;vertical-align:top;margin-left:18px;"></a>
+<a href="{{ .SiteURL }}/invitation#token_hash={{ .TokenHash }}" style="display:inline-block;padding:5px 5px 5px 20px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:36px;font-weight:500;letter-spacing:-0.01em;color:#16241c;text-decoration:none;white-space:nowrap;">Choose your password<img src="{{ .SiteURL }}/email/go.png" width="36" height="36" alt="" style="display:inline-block;width:36px;height:36px;border:0;vertical-align:top;margin-left:14px;"></a>
 </td></tr></table>
+<p style="margin:26px 0 0 0;padding-top:16px;border-top:1px solid #33443a;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#9fada3;">The link works once, for 24 hours. If it has stopped working, ask the person who invited you to send a new one. If you did not expect this e-mail, you can ignore it.</p>
 </td></tr>
-<tr><td class="pad" style="padding:26px 40px 0 40px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#5c665f;">The link works once and for a limited time. If it has stopped working, ask the person who invited you to send a new one. If you did not expect this e-mail, you can ignore it.</td></tr>
+<tr><td align="center" style="padding:18px 12px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#7b857d;">Waste<br>Account notification</td></tr>
 </table>
 </td></tr>
 </table>

@@ -53,14 +53,23 @@ export const INVITATION_PATH = "/invitation"
 /** The link an invitation's one-time token makes on this web: the token in the fragment, which no server and no log is sent. */
 export const invitationLinkOf = (origin: string, tokenHash: string): string => `${origin}${INVITATION_PATH}#token_hash=${encodeURIComponent(tokenHash)}`
 
-/** The token an invitation link carries in its fragment, or null where it carries none. */
-export function invitationTokenOf(hash: string): string | null {
+/** Where a person who forgot their password asks for the link to choose a new one (ADR-0018). */
+export const FORGOT_PASSWORD_PATH = "/forgot-password"
+
+/** Where that link opens: the page the new password is chosen on, the link's one-time token in its fragment as an invitation's is. */
+export const RESET_PASSWORD_PATH = "/reset-password"
+
+/** The token a password link, an invitation's or a forgotten password's, carries in its fragment, or null where it carries none. */
+export function linkTokenOf(hash: string): string | null {
   const token = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash).get("token_hash")
   return token === null || token === "" ? null : token
 }
 
-/** Whether a path is one of the public pages, which need no session: a published project's, the portal's sign-in (#382), and an invitation's page, whose visitor has no password yet. */
-export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || pathname === PORTAL_SIGN_IN_PATH || pathname === INVITATION_PATH
+/** The pages a person without a session, or without a password they know, has to reach: the portal's sign-in (#382), an invitation's page (ADR-0017) and the two a forgotten password goes through (ADR-0018). */
+const SIGNED_OUT_PAGES: readonly string[] = [PORTAL_SIGN_IN_PATH, INVITATION_PATH, FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH]
+
+/** Whether a path is one of the public pages, which need no session: a published project's, and the pages of a person not signed in yet. */
+export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || SIGNED_OUT_PAGES.includes(pathname)
 
 
 export const OFFICE_LANDING = "/operate"
