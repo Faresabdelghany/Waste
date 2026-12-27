@@ -211,7 +211,6 @@ const LOAD_LISTS: Record<string, string> = {
   "/properties": "customers.properties",
   "/planning-areas": "configure.areas",
   "/planning-area-boundaries": "configure.areas",
-  "/collection-calendars": "configure.calendars",
   "/holiday-lists": "configure.calendars",
   "/depots": "resources.depots",
   "/unloading-stations": "resources.depots",
@@ -394,7 +393,7 @@ describe("the session's load reads what the page's module waits on next, and map
     const { store, order, landed, answer, answerAll, homeDepot, driversMapped } = driversPage()
     await driversMapped()
     await answer("/customers")
-    for (const path of ["/planning-areas", "/planning-area-boundaries", "/collection-calendars", "/holiday-lists", "/depots", "/unloading-stations"]) await answer(path)
+    for (const path of ["/planning-areas", "/planning-area-boundaries", "/holiday-lists", "/depots", "/unloading-stations"]) await answer(path)
     assert.ok(landed.includes("resources.depots"), "the depots have landed")
     for (const key of ["configure.master", "resources.warehouses", "fleet.vehicles"]) assert.ok(!landed.includes(key), `${key}, ahead of the drivers, has not`)
     assert.equal(homeDepot(), "Nordhavn Depot", "named from the depots as they landed")

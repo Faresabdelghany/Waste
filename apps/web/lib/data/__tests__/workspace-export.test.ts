@@ -94,20 +94,6 @@ describe("shownColumns", () => {
     assert.deepEqual(cells(shown, onThePilot).slice(0, 4), ["Lars Mikkelsen", "lars@nordren.example", "—", "Service Provider Manager"], "the Pilot's user adapter names the role under Roles")
   })
 
-  test("the calendars: the project scope as the context, and the derived validity in place of the value", () => {
-    const calendar = record({ name: "Copenhagen 2026", projectIds: ["project-copenhagen"] })
-    const shown = table({
-      view: "calendars",
-      rich: false,
-      contextLabel: "Scope",
-      projectScopeOf: () => "Copenhagen Central",
-      calendarRowOf: () => ({ validity: "1 Jan 2026 – open" }),
-    })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Scope", "Status", "Validity", "Updated"])
-    assert.deepEqual(cells(shown, calendar).slice(2, 5), ["Copenhagen Central", "Planned", "1 Jan 2026 – open"])
-    assert.equal(cells(shown, { ...calendar, projectIds: [] })[2], "—", "a calendar of no project reads the dash")
-  })
-
   test("the schemes: the project, the area and the service days a column each, the derived recurrence and fraction in place of the value", () => {
     const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ area: "Indre By Operations", serviceDays: "Mon–Fri", recurrence: "Every week", wasteFraction: "Residual" }) })
     assert.deepEqual(headers(shown), ["Route", "Description", "Project", "Area", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])

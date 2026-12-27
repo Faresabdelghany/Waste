@@ -379,6 +379,17 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
     assert.deepEqual([(await handle(published("pickup-completed", collected, payload))).did, await eventsOfPickup(collected)], ["nothing", []])
   })
 
+  test("a bulky booking made without a schedule names no product and is charged nothing", async () => {
+    const booking = await seedBulkyBooking(pool, tenant, { agreementId: tenant.agreements.housing.id, customerId: tenant.customers.housing.id, propertyId: tenant.properties.havnegade.id })
+    await withCompany(pool.db, tenant.companyId, async (tx) => {
+      await tx.update(bulkyBooking).set({ scheduleId: null, productId: null }).where(eq(bulkyBooking.id, booking.id))
+    })
+    const stops = await seedCompletedRoute(pool, tenant, [{ containerId: null, propertyId: tenant.properties.havnegade.id, origin: "office", service: "bulky", bulkyBookingId: booking.id }], FIXTURE_DAY, { adHoc: true })
+    const [collected] = stops.pickupIds
+    const payload = { ...pickupPayload(stops.id, collected, null, "completed"), origin: "office", service: "bulky", bulkyBookingId: booking.id }
+    assert.deepEqual([(await handle(published("pickup-completed", collected, payload))).did, await eventsOfPickup(collected)], ["nothing", []])
+  })
+
   test("a bulky collection's job of a project that holds its jobs for review is recorded held, with no person and the project's reason, for the office to release (M14 of #293)", async () => {
     const projectId = tenant.projects.copenhagen.id
     await withCompany(pool.db, tenant.companyId, (tx) => tx.update(project).set({ holdForReview: true }).where(eq(project.id, projectId)))

@@ -38,7 +38,7 @@ import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 import { countryName, languageName } from "@/lib/api/records/adapter"
 import { isCompanyRecord } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { paymentReferenceSchemeLabel } from "@/lib/data/finance-settings"
 import { choicesWith, currencyChoices, kindChoices, languageChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
@@ -82,7 +82,7 @@ function OwnCompanySettings() {
   const { upsertRecord } = useBusinessRecordStore()
   const { loadMe } = useApiSession()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const calendars = useModuleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)
   const writes = writesOn(useGrants(), "configure.organization")
   const [dialog, setDialog] = useState<DialogState | null>(null)
 
@@ -216,6 +216,7 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
     ["Legal name", valueOf(company, "legalName") || company.name],
     ["Registration number", valueOf(company, "registrationNumber")],
     ["Country", countryName(valueOf(company, "country"))],
+    ["Language", valueOf(company, "language") === "" ? "Not set" : languageName(valueOf(company, "language"))],
     ["Status", company.status],
   ]
   return (
@@ -226,7 +227,7 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its invoice identity is set in Finance & invoicing.</p>
       </div>
-      <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-5">
+      <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-6">
         {details.map(([label, value]) => (
           <div key={label} className="grid gap-1">
             <dt className="text-xs text-muted-foreground">{label}</dt>

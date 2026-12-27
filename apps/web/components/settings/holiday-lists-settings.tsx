@@ -66,7 +66,7 @@ import { useActorName } from "@/components/platform/shell-identity"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
 import { removeHolidayList } from "@/lib/api/records/holiday-lists"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { COUNTRY_CODES, countryName, suggestedHolidayListName } from "@/lib/data/countries"
 import { csvFileName, downloadCsv } from "@/lib/data/csv"
 import {
@@ -157,7 +157,7 @@ export function HolidayListsSettings() {
 
   // On the Pilot, the API's rows once they are here and nothing before (Issue #175).
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const calendars = useModuleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)
   const narrowing = useProjectNarrowing()
   const ready = organisation.ready && calendars.ready
   const organisationRecords = organisation.records.filter((record) => !isSoftDeleted(record))
@@ -171,7 +171,7 @@ export function HolidayListsSettings() {
   const projectsOn = (list: BusinessRecord) => projects.filter((project) => projectHolidayListName(project) === holidayListName(list))
 
   const saveList = (record: BusinessRecord, said: string, done?: (row: BusinessRecord) => void) => {
-    whenSaved(upsertRecord(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId, record), (saved) => {
+    whenSaved(upsertRecord(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId, record), (saved) => {
       toast.success(said)
       done?.(savedRow(saved, record))
     })
@@ -207,7 +207,7 @@ export function HolidayListsSettings() {
       if (outcome.kind !== "done") return
       toast.success(`${record.name} removed`)
       setOpenListId(null)
-      void refreshModule(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+      void refreshModule(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)
     })
   }
 

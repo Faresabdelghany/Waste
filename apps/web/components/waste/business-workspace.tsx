@@ -40,7 +40,7 @@ import {
   type WorkspaceId,
 } from "@/lib/data/business-modules"
 import { actionDecisionShape, actionRecordedSentence } from "@/lib/data/action-decision"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { containerAddress } from "@/lib/data/containers"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
@@ -74,11 +74,6 @@ import {
   timelineFactsOf,
 } from "@/lib/data/business-view-kinds"
 import { contextCell, groupedUnder, shownContextColumns } from "@/lib/data/context-columns"
-import {
-  calendarRowSummary,
-  withDerivedCalendarValue,
-  type CalendarRowSummary,
-} from "@/lib/prototype/route-schemes/calendar-list"
 import { SCHEME_EDIT_POLICY_LABELS } from "@/lib/prototype/route-schemes/creation"
 import type { Action } from "@waste/domain/access/modules"
 import { draftGroups } from "@/lib/prototype/route-schemes/draft"
@@ -1047,7 +1042,7 @@ export function BusinessWorkspace({
   )
   // The quick scheme form's "Next dates": the project's holidays under the form's policy (skip where unsaid), as generation decides them.
   const schemeRecurrenceCalendar = useCallback(
-    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, calendarProjects, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
+    (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, calendarProjects, moduleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)),
     [moduleRecords, calendarProjects],
   )
   // The day picked for the Timeline; null is today, on the clock of the project listed, the person's first where every project is.
@@ -1247,12 +1242,6 @@ export function BusinessWorkspace({
           record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         ),
       )
-    }
-    // A calendar's value is always derived from its structured validity
-    // (issue #27, D13; a calendar carries no holidays since 2026-11-05) —
-    // stored display copies and form-submit placeholders are never rendered.
-    if (activeModule.layout === "calendars") {
-      records = records.map((record) => withDerivedCalendarValue(record))
     }
     // Service provider isolation covers user-created records too, which a static
     // fixture-id allowlist cannot. A module the API fences is the API's rows alone.
@@ -1556,9 +1545,6 @@ export function BusinessWorkspace({
   const moduleViewKind = resolveModuleViewKind(activeModule)
   const isQueueView = moduleViewKind === "queue"
   const isRoutesView = activeModule.layout === "routes"
-  // Collection Calendars list (issue #27, D28iii): the project and the
-  // validity, derived per record.
-  const isCalendarsView = activeModule.layout === "calendars"
   // Operators and service provider managers pin route days to their own sidebar's
   // Active Routes group from a star column on the routes table.
   const showRouteStarColumn = isRoutesView
@@ -1616,12 +1602,6 @@ export function BusinessWorkspace({
   const canDeleteRecords =
     offersRowActions && hasGrant("delete") && !isServerBacked(workspace.id, activeModule.id)
   const canRunRecordActions = hasGrant("edit")
-  // Derived Collection Calendars presentation (issue #27, D28iii): the table's
-  // Validity cell derives from each record's structured submittedValues.
-  const calendarRowsById = useMemo(() => {
-    if (!isCalendarsView) return new Map<string, CalendarRowSummary>()
-    return new Map(activeRecords.map((record) => [record.id, calendarRowSummary(record)]))
-  }, [activeRecords, isCalendarsView])
   // The Plan Ahead toggle (FR-11, ticket #8) on a scheme's row menu, only for
   // schemes whose recurrence is structured enough to generate.
   const schemeExtraActions = useCallback(
@@ -1805,7 +1785,6 @@ export function BusinessWorkspace({
         activeFactColumns.length +
         1
       : 3 +
-        // The calendars' Validity stands in place of the value (#27).
         contextColumnCount +
         Number(viewOptions.showUpdated)
   const isFleetPlanningView = activeModule.layout === "allocations"
@@ -1929,10 +1908,6 @@ export function BusinessWorkspace({
           moduleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId),
           record.projectIds?.length ? projectScopeLabel(record.projectIds, projectLabels) : "",
         )
-      }
-      // Deep-linked calendars show the derived validity too (issue #27).
-      if (record && module.layout === "calendars") {
-        record = withDerivedCalendarValue(record)
       }
       // Deep links cannot escape a service provider scope; the API's own fence holds a switched module's.
       if (
@@ -3282,7 +3257,7 @@ export function BusinessWorkspace({
           holidayListLabel(
             resolveProjectCalendar(data.projectId, {
               projects: calendarProjects,
-              calendars: moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId),
+              calendars: moduleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId),
             }),
           ),
         ...(recurrence ? { Recurrence: recurrenceSentence(recurrence) } : {}),
@@ -3503,7 +3478,7 @@ export function BusinessWorkspace({
               const rows = exportShownRows(
                 withShownStatus(shownRecords),
                 {
-                  view: isContainersAssetsView ? "containers" : isRoutesView ? "routes" : isServiceProviderUsersView ? "provider-users" : isCalendarsView ? "calendars" : isSchemesView ? "schemes" : "records",
+                  view: isContainersAssetsView ? "containers" : isRoutesView ? "routes" : isServiceProviderUsersView ? "provider-users" : isSchemesView ? "schemes" : "records",
                   rich: isRichRecordView,
                   entityLabel: activeModule.entityLabel,
                   contextLabel: activeModule.contextLabel,
@@ -3512,8 +3487,6 @@ export function BusinessWorkspace({
                   options: viewOptions,
                   staticColumns: activeStaticColumns,
                   factColumns: activeFactColumns,
-                  projectScopeOf: (record) => projectScopeLabel(record.projectIds ?? [], projectRecords),
-                  calendarRowOf: (record) => calendarRowsById.get(record.id),
                   schemeRowOf: (record) => schemeRowsById.get(record.id),
                 },
                 { workspace: workspaceLabel ?? workspace.label, module: activeModule.label, day: todayIso() },
@@ -3992,7 +3965,6 @@ export function BusinessWorkspace({
                               )
                             )}
                             <TableHead>Status</TableHead>
-                            {isCalendarsView && <TableHead>Validity</TableHead>}
                             {/* Schemes swap the generic value column (Demand)
                                 for the derived Recurrence / Waste fraction
                                 pair (issue #30, D15; round 3). */}
@@ -4002,7 +3974,7 @@ export function BusinessWorkspace({
                                 <TableHead>Waste fraction</TableHead>
                               </>
                             ) : (
-                              !isServiceProviderUsersView && !isCalendarsView && (
+                              !isServiceProviderUsersView && (
                                 <TableHead>{activeModule.valueLabel}</TableHead>
                               )
                             )}
@@ -4243,17 +4215,6 @@ export function BusinessWorkspace({
                                       {teamMemberRole(record)}
                                     </TableCell>
                                   </>
-                                ) : isCalendarsView ? (
-                                  // Calendars are project-scoped (D22): the
-                                  // context cell renders the real project
-                                  // scope, never an invented customer split.
-                                  viewOptions.showContext && (
-                                    <TableCell className="min-w-[160px] whitespace-nowrap text-sm text-muted-foreground">
-                                      {record.projectIds?.length
-                                        ? projectScopeLabel(record.projectIds, projectLabels)
-                                        : "—"}
-                                    </TableCell>
-                                  )
                                 ) : activeModule.contextColumns ? (
                                   contextColumns.map((column) => {
                                     const said = contextCell(record, column)
@@ -4280,11 +4241,6 @@ export function BusinessWorkspace({
                                     </StatusBadge>
                                   )}
                                 </TableCell>
-                                {isCalendarsView && (
-                                  <TableCell className="min-w-[170px] whitespace-nowrap text-sm text-muted-foreground">
-                                    {calendarRowsById.get(record.id)?.validity ?? "—"}
-                                  </TableCell>
-                                )}
                                 {isSchemesView ? (
                                   <>
                                     <TableCell className="min-w-[140px] text-sm text-muted-foreground">
@@ -4295,7 +4251,7 @@ export function BusinessWorkspace({
                                     </TableCell>
                                   </>
                                 ) : (
-                                  !isServiceProviderUsersView && !isCalendarsView && (
+                                  !isServiceProviderUsersView && (
                                     <TableCell className="min-w-[150px]">
                                       <RecordValue record={record} />
                                     </TableCell>

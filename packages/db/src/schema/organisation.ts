@@ -52,7 +52,7 @@
 import { BRAND_COLOR_PATTERN, HTTPS_ADDRESS_MAX, HTTPS_ADDRESS_PATTERN } from "@waste/domain/access/branding"
 import { PUBLIC_SLUG_LENGTH } from "@waste/domain/access/public-slug"
 import { COMPANY_STATUSES, PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
-import { COUNTRY_PATTERN } from "@waste/domain/codes"
+import { COUNTRY_PATTERN, LANGUAGE_PATTERN } from "@waste/domain/codes"
 import { BIC_PATTERN, DEFAULT_PAYMENT_TERMS_DAYS, FIK_CREDITOR_PATTERN, IBAN_PATTERN, PAYMENT_TERMS_MAX, VAT_NUMBER_PATTERN } from "@waste/domain/finance/payment"
 import { PAYMENT_REFERENCE_SCHEMES } from "@waste/domain/finance/vocabulary"
 import { DEFAULT_WEIGHT_TOLERANCE_PERCENT, WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
@@ -97,6 +97,8 @@ export const company = wms.table(
     fikCreditorNumber: text(),
     /** Where the company is written to (#291 C5): the seller's address an invoice document prints, its lines separated by newlines; null until the company sets it. */
     postalAddress: text(),
+    /** The company's own language, a BCP 47 tag; a project's is what its customers are written to in. Null for a company made before 2026-12-27 whose projects did not share one, until the operator sets it. */
+    language: text(),
   },
   (t) => [
     // The registration is the one identity a registry gives a company: once per country.
@@ -105,6 +107,7 @@ export const company = wms.table(
     check(tableObjectName(t.id.table, "vat_number_shape", "company"), sql`${t.vatNumber} ~ ${sql.raw(`'${VAT_NUMBER_PATTERN}'`)}`),
     check(tableObjectName(t.id.table, "bank_iban_shape", "company"), sql`${t.bankIban} ~ ${sql.raw(`'${IBAN_PATTERN}'`)}`),
     check(tableObjectName(t.id.table, "bank_bic_shape", "company"), sql`${t.bankBic} ~ ${sql.raw(`'${BIC_PATTERN}'`)}`),
+    check(tableObjectName(t.id.table, "language_shape", "company"), sql`${t.language} ~ ${sql.raw(`'${LANGUAGE_PATTERN}'`)}`),
     check(tableObjectName(t.id.table, "fik_creditor_number_shape", "company"), sql`${t.fikCreditorNumber} ~ ${sql.raw(`'${FIK_CREDITOR_PATTERN}'`)}`),
     // The company is its own tenant. There is no helper for a check this
     // table alone needs, so the label the refusal would print names the check

@@ -263,7 +263,7 @@ export const features: Feature[] = [
       },
       {
         heading: "Bulky waste by booking",
-        body: "The office books a customer's bulky waste on a day of the area's Bulky Schedule. Each day has a set number of slots, and the booking is charged to the customer's Agreement.",
+        body: "The office books a customer's bulky waste on a day a Route runs, and puts the booking on that Route as a stop, with its items listed for the driver.",
       },
       {
         heading: "A public Collection Day calendar",

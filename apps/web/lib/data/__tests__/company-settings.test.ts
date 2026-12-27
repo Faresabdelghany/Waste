@@ -12,6 +12,7 @@ const typed: CompanyDraft = {
   legalName: "North City Waste A/S",
   registrationNumber: "11223344",
   country: "DK",
+  language: "da",
   administratorName: "Ida Holm",
   administratorEmail: "ida@northcity.example",
 }
@@ -24,6 +25,7 @@ const company = {
   legalName: "North City Waste A/S",
   registrationNumber: "11223344",
   country: "DK",
+  language: "da",
   status: "onboarding",
   projectCount: 1,
   primaryAdministrator: { fullName: "Ida Holm", email: "ida@northcity.example", status: "invited" },
@@ -38,14 +40,23 @@ test("a whole draft is a body the contract takes, trimmed", () => {
 })
 
 test("an empty draft is refused at every field, and a wrong address at its own", () => {
-  assert.deepEqual(Object.keys(companyDraftRefusals(newCompanyDraft())).sort(), ["administratorEmail", "administratorName", "country", "legalName", "name", "registrationNumber"])
+  assert.deepEqual(Object.keys(companyDraftRefusals(newCompanyDraft())).sort(), ["administratorEmail", "administratorName", "country", "language", "legalName", "name", "registrationNumber"])
   assert.deepEqual(Object.keys(companyDraftRefusals({ ...typed, administratorEmail: "ida" })), ["administratorEmail"])
 })
 
 test("an edit sends what moved, and nothing when nothing did", () => {
+  const { name, legalName, registrationNumber, language } = company
+  const draft = { name, legalName, registrationNumber, language }
+  assert.equal(companyPatchOf(company, draft), null)
+  assert.deepEqual(companyPatchOf(company, { ...draft, name: "Nord" }), { name: "Nord" })
+  assert.deepEqual(companyPatchOf(company, { ...draft, language: "en" }), { language: "en" })
+})
+
+test("a company with no language yet is edited without one, and given one when it is picked", () => {
   const { name, legalName, registrationNumber } = company
-  assert.equal(companyPatchOf(company, { name, legalName, registrationNumber }), null)
-  assert.deepEqual(companyPatchOf(company, { name: "Nord", legalName, registrationNumber }), { name: "Nord" })
+  const unsaid = { ...company, language: null }
+  assert.equal(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "" }), null)
+  assert.deepEqual(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "da" }), { language: "da" })
 })
 
 test("a search reads the names, the registration and the administrator", () => {

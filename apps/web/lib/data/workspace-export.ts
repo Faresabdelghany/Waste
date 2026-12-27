@@ -44,7 +44,7 @@ export type ShownOptions = {
 }
 
 export type ShownTable = {
-  view: "containers" | "routes" | "provider-users" | "calendars" | "schemes" | "records"
+  view: "containers" | "routes" | "provider-users" | "schemes" | "records"
   /** The rich view adds its pinned and its fact columns. */
   rich: boolean
   entityLabel: string
@@ -56,9 +56,7 @@ export type ShownTable = {
   staticColumns: readonly string[]
   factColumns: readonly string[]
   /** A calendar's project scope as its context cell reads it. */
-  projectScopeOf?: (record: BusinessRecord) => string
   /** A calendar's derived Validity, which stands in place of its value. */
-  calendarRowOf?: (record: BusinessRecord) => { validity: string } | undefined
   /** A scheme's derived Area, Service days, Recurrence and Waste fraction. */
   schemeRowOf?: (record: BusinessRecord) => { area: string; serviceDays: string; recurrence: string; wasteFraction: string } | undefined
 }
@@ -133,16 +131,10 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
     columns.push(...shownContextColumns(table.contextColumns, options.hiddenColumns).map((column) => ({ header: column.label, cell: (record: BusinessRecord) => contextCell(record, column) })))
   } else if (options.showContext && table.contextLabel !== undefined) {
     const header = table.contextLabel
-    columns.push(
-      table.view === "calendars"
-        ? { header, cell: (record) => (record.projectIds?.length ? (table.projectScopeOf?.(record) ?? "—") : "—") }
-        : { header, cell: (record) => record.context },
-    )
+    columns.push({ header, cell: (record) => record.context })
   }
   columns.push({ header: "Status", cell: (record) => record.status })
-  if (table.view === "calendars") {
-    columns.push({ header: "Validity", cell: (record) => table.calendarRowOf?.(record)?.validity ?? "—" })
-  } else if (table.view === "schemes") {
+  if (table.view === "schemes") {
     columns.push(
       { header: "Recurrence", cell: (record) => table.schemeRowOf?.(record)?.recurrence ?? "—" },
       { header: "Waste fraction", cell: (record) => table.schemeRowOf?.(record)?.wasteFraction ?? "—" },

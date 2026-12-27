@@ -23,7 +23,7 @@ import type {
   BusinessRecord,
   ModuleDefinition,
 } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { readableKey } from "@/lib/data/record-key"
 import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
@@ -107,8 +107,8 @@ export function SchemeDetailsPage({
   const allRoutes = useModuleRecords("route-studio", "routes").records
   const allPickups = useModuleRecords("route-studio", "pickups").records
   const calendarRecords = useModuleRecords(
-    COLLECTION_CALENDARS_MODULE.workspaceId,
-    COLLECTION_CALENDARS_MODULE.moduleId,
+    HOLIDAY_LISTS_MODULE.workspaceId,
+    HOLIDAY_LISTS_MODULE.moduleId,
   ).records
   // The organisation's projects, and for a role that views none `/me`'s, each carrying its weekend and its list's days (#777).
   const projects = useCalendarProjects()

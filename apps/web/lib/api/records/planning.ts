@@ -1,10 +1,9 @@
 // Planning configuration on the prototype's records (Issue #175, slice 1 of
-// #81): the planning areas as the `configure.areas` module and the collection
-// calendars as `configure.calendars`, the two Settings panes' modules, which
-// the map, the wizard and generation read by module. The wire shapes are the
-// contracts' (`@waste/contracts/planning-areas`, `collection-calendars`),
-// imported as types so no zod reaches the bundle; the routes are
-// apps/api/src/routes/{planning-areas,collection-calendars}.ts.
+// #81): the planning areas as the `configure.areas` module and the holiday
+// lists as `configure.calendars`, two Settings panes' modules, which the map,
+// the wizard and generation read by module. The areas' wire shapes are the
+// contracts' (`@waste/contracts/planning-areas`), imported as types so no zod
+// reaches the bundle; the routes are apps/api/src/routes/planning-areas.ts.
 //
 // An area is two resources on the wire — the identity, and effective-dated
 // boundary versions of its outline (ADR-0005) — and one record here: the
@@ -52,12 +51,7 @@
 // already ended before it is left as it stands, the next one added after the
 // gap.
 //
-// A calendar carries no holidays (2026-11-05): a project's are the days of the
-// company's Holiday List it names (holiday-lists.ts), so the record carries
-// the calendar's name and period alone and an edit is one request.
-//
-// Ids. An area is `area-<uuid>` and a calendar `calendar-<uuid>`.
-import type { CollectionCalendar, CollectionCalendarCreate, CollectionCalendarPatch } from "@waste/contracts/collection-calendars"
+// Ids. An area is `area-<uuid>`.
 import type { FlatPolygon, Position2D } from "@waste/contracts/geojson"
 import type { PlanningArea, PlanningAreaBoundary, PlanningAreaCreated } from "@waste/contracts/planning-areas"
 import { PLANNING_AREA_GEOMETRY_KEY } from "@/lib/prototype/map-planning/areas"
@@ -65,13 +59,13 @@ import { PLANNING_AREA_PURPOSES, type PlanningAreaPurpose } from "@waste/domain/
 import { firstDayOut, inForceOn, lastDayIn, periodOn, type PeriodStanding } from "@waste/domain/periods"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { isPlanningAreaRecord, PLANNING_AREAS_MODULE, planningAreaPurposeOptions } from "@/lib/data/planning-areas"
 
 import { create, get, listAll, patch } from "../client"
 import { holidayListAdapter } from "./holiday-lists"
 import { patchOf, type Client, type ResourceAdapter, type ServerModule } from "./adapter"
-import { ofKind, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { todayIn } from "./clock"
 
 const refusal = (path: string, message: string): LocalRefusal => ({ path, message })
@@ -378,76 +372,16 @@ export const planningAreaAdapter: ResourceAdapter<PlanningAreaResource, unknown,
   },
 }
 
-export const collectionCalendarAdapter: ResourceAdapter<CollectionCalendar, CollectionCalendarCreate, CollectionCalendarPatch> = {
-  prefix: "calendar",
-  auditTable: "collection_calendar",
-  owns: ofKind("calendar", ["Collection Calendar"]),
-  // No status on the wire: a calendar is in force or not by its period, which the readers judge.
-  statuses: undefined,
-  list: (client) => listAll<CollectionCalendar>(client, "/collection-calendars"),
-  toRecord: (calendar, context) => {
-    const project = context.resolve.byServerId(calendar.projectId)
-    const projectWebId = project?.id ?? webIdOf("project", calendar.projectId)
-    const lastDay = calendar.validTo === null ? undefined : lastDayIn(calendar.validTo)
-    const validity = `${calendar.validFrom} – ${lastDay ?? "open"}`
-    const projectName = project?.name ?? "Project"
-    return {
-      name: calendar.name,
-      context: `${projectName} · ${validity}`,
-      status: "Active",
-      value: "—",
-      facts: { Project: projectName, Validity: validity },
-      projectIds: [projectWebId],
-      recordKind: "Collection Calendar",
-      submittedValues: {
-        calendarName: calendar.name,
-        projectId: projectWebId,
-        validFrom: calendar.validFrom,
-        ...(lastDay === undefined ? {} : { validTo: lastDay }),
-      },
-    }
-  },
-  toCreateBody: (record, context) => {
-    const name = typed(record, "calendarName") ?? record.name
-    const projectWebId = typed(record, "projectId") ?? record.projectIds?.[0]
-    const projectId = projectWebId === undefined ? undefined : context.resolve.serverIdOf(projectWebId)
-    if (projectId === undefined) return refusal("projectId", "Pick a project")
-    const validFrom = typed(record, "validFrom")
-    if (!validFrom) return refusal("validFrom", "A calendar needs the first day it is in force")
-    const lastDay = typed(record, "validTo")
-    return {
-      projectId,
-      name,
-      validFrom,
-      ...(lastDay === undefined ? {} : { validTo: firstDayOut(lastDay) }),
-    }
-  },
-  toPatchBody: (before, after) => {
-    if (changedTyped(before, after, "projectId")) return refusal("projectId", "A calendar stays in its project")
-    return patchOf(before, after, (record) => {
-      const lastDay = typed(record, "validTo")
-      return { name: typed(record, "calendarName") ?? record.name, validFrom: typed(record, "validFrom"), validTo: lastDay === undefined ? null : firstDayOut(lastDay) }
-    })
-  },
-  create: (client, body) => create<CollectionCalendar>(client, "/collection-calendars", body).then((created) => created.body),
-  update: (client, serverId, body) => patch<CollectionCalendar>(client, `/collection-calendars/${serverId}`, body),
-}
-
 /** Settings → Areas & Zones, and the map's outlines: each carries the boundary version in force on the project's day (#232). */
 export const planningAreasModule = {
   ...PLANNING_AREAS_MODULE,
   resources: [planningAreaAdapter],
 } satisfies ServerModule
 
-/**
- * Settings → Collection calendars and Holiday lists, and what the wizard and
- * generation read a project's holidays from: the per-year calendars, and the
- * company's Holiday Lists beside them (holiday-lists.ts), the grant both are
- * read under.
- */
-export const collectionCalendarsModule = {
-  ...COLLECTION_CALENDARS_MODULE,
-  resources: [collectionCalendarAdapter, holidayListAdapter],
+/** Settings → Holiday lists, and what the wizard and generation read a project's holidays from (holiday-lists.ts). */
+export const holidayListsModule = {
+  ...HOLIDAY_LISTS_MODULE,
+  resources: [holidayListAdapter],
 } satisfies ServerModule
 
 export type { Client }
