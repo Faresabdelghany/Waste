@@ -80,7 +80,7 @@ export const SLA_STATE_LABELS: Readonly<Record<SlaState, string>> = { overdue: "
 export function ticketOpened(record: Pick<BusinessRecord, "name" | "facts" | "status">): { title: string; description: string } {
   const number = record.facts[TICKET_NUMBER_FACT]
   if (number !== undefined && statusToken(record.status) === "completed") return { title: "Ticket answered", description: `${number} was answered with the stop's record; the reply is on the customer's thread.` }
-  return { title: "Ticket opened", description: number === undefined ? `${record.name} is open; its number follows from the API.` : `${number} is open.` }
+  return { title: "Ticket opened", description: number === undefined ? `${record.name} is open; its number follows once it is saved.` : `${number} is open.` }
 }
 
 /** The links the module's "Customer · property" column shows, in its order: whom and where a case is about. */

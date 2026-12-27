@@ -105,7 +105,7 @@ test("Drivers: a form opened before the drivers are read holds its submit, says 
   await expect(dialog).toBeVisible()
   const submit = dialog.getByRole("button", { name: "Create driver profile" })
   await expect(submit).toBeDisabled()
-  await expect(dialog.getByRole("status")).toHaveText("The Drivers list is being read from the API; the form can be saved once it is.")
+  await expect(dialog.getByRole("status")).toHaveText("The Drivers list is still loading; the form can be saved once it has.")
   const name = dialog.getByLabel("Driver name")
   await name.fill("E2E typed while held")
 

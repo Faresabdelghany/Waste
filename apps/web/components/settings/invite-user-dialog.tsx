@@ -124,7 +124,7 @@ export function InviteUserDialog({
     // is no Invitation at all: said so, never a success.
     const outcome: Promise<WriteOutcome> =
       invite(record) ??
-      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's users are not being read from the API right now, so no Invitation was written.") })
+      Promise.resolve({ kind: "refused", recordId: record.id, problem: genericProblem(400, "The company's users are not still loading right now, so no Invitation was written.") })
     void outcome
       .then((result) => {
         if (result.kind === "refused") {
@@ -290,7 +290,7 @@ export function UserRoleAndAccessFields({
           <legend className="text-sm font-medium">Projects</legend>
           {projects.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No project has been read from the API yet.
+              No project has loaded yet.
             </p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -324,7 +324,7 @@ export function UserRoleAndAccessFields({
             <SelectContent>
               {providers.length === 0 ? (
                 <SelectItem value="no-service-providers" disabled>
-                  No service provider has been read from the API yet
+                  No service provider has loaded yet
                 </SelectItem>
               ) : (
                 providers.map((provider) => (

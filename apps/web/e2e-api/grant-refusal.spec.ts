@@ -52,7 +52,7 @@ test("a grant withdrawn in-session is refused in the API's words, stays signed i
     expect((await customersRead).status()).toBe(200)
 
     expect(asked.filter((call) => /\/waste-api\/(company|projects)\b/.test(call))).toEqual([])
-    await expect(page.getByText("Company & projects could not be read from the API")).toHaveCount(0)
+    await expect(page.getByText("Company & projects could not be loaded")).toHaveCount(0)
 
     // The search is typed once: the modules landing after it no longer clear it (#197), and a module not granted loses no row (#200).
     await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(name)
@@ -135,8 +135,8 @@ test("a pane backed by a module the role does not view says so in place of rows,
     await page.goto("/settings?pane=master-data")
     await expect(page.getByText("The master data is not shown to your role.")).toBeVisible()
     await expect(page.getByText("Your role is not allowed to view Configure › Operational Master Data.")).toBeVisible()
-    await expect(page.getByText(/could not be read from the API/)).toHaveCount(0)
-    await expect(page.getByText("Reading the master data from the API…")).toHaveCount(0)
+    await expect(page.getByText(/could not be loaded/)).toHaveCount(0)
+    await expect(page.getByText("Loading the master data…")).toHaveCount(0)
     await chainLanded(page)
     expect(await toastsOf(page)).toEqual([])
 
@@ -150,7 +150,7 @@ test("a pane backed by a module the role does not view says so in place of rows,
     await page.goto("/settings?pane=access")
     await expect(page.getByText("The users are not shown to your role.")).toBeVisible()
     await expect(page.getByText("Your role is not allowed to view Configure › Users, Roles & Teams.").first()).toBeVisible()
-    await expect(page.getByText("Reading the company's users from the API…")).toHaveCount(0)
+    await expect(page.getByText("Loading the company's users…")).toHaveCount(0)
     await chainLanded(page)
     expect(await toastsOf(page)).toEqual([])
     expect(asked.filter((call) => /\/waste-api\/(waste-fractions|container-types|service-frequencies|vehicle-types|users|roles|company|projects)\b/.test(call))).toEqual([])

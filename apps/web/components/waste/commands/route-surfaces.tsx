@@ -152,7 +152,7 @@ function BalanceDaySurface() {
     const operatingDate = typeof values.operatingDate === "string" ? values.operatingDate : ""
     const serverId = projectServerIdOf(projectId)
     if (client === null || serverId === undefined) {
-      toast.error("The day was not weighed", { description: "The project has not been read from the API yet." })
+      toast.error("The day was not weighed", { description: "The project has not loaded yet." })
       return
     }
     setDay({ projectId, operatingDate })

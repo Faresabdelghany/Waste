@@ -39,12 +39,12 @@ function unreadModule(target: ModuleState, label: string, when: string): string 
     case "ready":
       return null
     case "failed":
-      return `${label} could not be read from the API; reload the page to try again.`
+      return `${label} could not be loaded. Reload the page to try again.`
     case "not-granted":
       return `Your role does not view ${label}.`
     case "idle":
     case "loading":
-      return `The ${label} list is being read from the API; ${when} once it is.`
+      return `The ${label} list is still loading; ${when} once it has.`
     case "kept-on-api":
       return keptOnApi(label)
   }

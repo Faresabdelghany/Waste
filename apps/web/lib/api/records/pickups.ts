@@ -169,7 +169,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   return {
     // A container the reader does not read is named by its label, its place, then its fraction (the wire's where the store holds none, #700), before its id; a clearance by its point (M12 of #293).
     name: `Stop ${stop} · ${container !== undefined ? (label ?? place?.named ?? fraction.name ?? pickup.wasteFractionName ?? container.label) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fractionName)}`,
-    // The Pickups table's "Route · waste fraction" and "Service" (#675), the service as the route's own stop table says it; what the reader does not read is left out, never its id.
+    // The Pickups table's "Route and waste fraction" and "Service" (#675), the service as the route's own stop table says it; what the reader does not read is left out, never its id.
     context: [route?.name, fraction.name ?? pickup.wasteFractionName].filter(Boolean).join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],

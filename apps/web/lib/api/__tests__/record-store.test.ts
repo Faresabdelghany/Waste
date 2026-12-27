@@ -478,7 +478,7 @@ describe("the page's module reads its names as their modules land (#724)", () =>
 
 // #679: while the API refused connections, /me could not be read, every module
 // an office account might view was tried blind, and an administrator was told
-// "route-studio.weighbridge could not be read from the API / This account's
+// "route-studio.weighbridge could not be loaded / This account's
 // role does not allow view on route-studio.weighbridge".
 describe("a session whose /me the API does not answer (#679)", () => {
   const unanswered = () => new ApiProblem(unansweredProblem(UNREACHABLE_STATUS))
@@ -536,13 +536,13 @@ describe("a session whose /me the API does not answer (#679)", () => {
       },
     )
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
-    assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "The API could not be reached" }])
+    assert.deepEqual(told, [{ what: "Customers could not be loaded", detail: "The API could not be reached" }])
   })
 
   test("with /me read, a refusal of a module the grants said it views is still a failed read, told", async () => {
     const { store, told } = await session(viewRefused, async () => me([{ moduleKey: CUSTOMERS, actions: ["view"] }]))
     assert.equal(store.server.getSnapshot().get(CUSTOMERS)?.status, "failed")
-    assert.deepEqual(told, [{ what: "Customers could not be read from the API", detail: "This account's role does not allow view on this module" }])
+    assert.deepEqual(told, [{ what: "Customers could not be loaded", detail: "This account's role does not allow view on this module" }])
   })
 })
 

@@ -216,11 +216,11 @@ const TOASTS: RecordStoreNotices = {
   },
   // A write the API took whose answer could not be shown (#243): said as saved, never as a refusal, so nobody sends it again.
   landed: (name) => {
-    toast.warning(`${name} was saved`, { description: "The API took it, but its answer could not be shown here; it is read again from the API." })
+    toast.warning(`${name} was saved`, { description: "The result could not be shown here; the list is loading it again." })
   },
   // A command whose movement landed but whose row could not be read, even again (#263): said as done, so nobody sends it a second time.
   landedCommand: (name) => {
-    toast.warning(`${name} was changed`, { description: "The API took it, but the row could not be read back; do not send it again. It is read again from the API." })
+    toast.warning(`${name} was changed`, { description: "It could not be shown here, so do not send it again. The list is loading it again." })
   },
   // A write refused before it was sent, its module not read (#243): one toast for the module, which a sync of many of its rows replaces rather than stacks.
   unsent: (key, name, problem) => {

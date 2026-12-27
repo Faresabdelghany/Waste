@@ -65,9 +65,9 @@ export function pilotEmptyState(module: ModuleState, noun: "users" | "roles"): {
     return { message: `The ${noun} are not shown to your role.`, hint: module.problem?.detail ?? "" }
   }
   if (module.status === "failed") {
-    return { message: `The ${noun} could not be read from the API.`, hint: module.problem === null ? "The API did not answer." : (module.problem.detail ?? module.problem.title) }
+    return { message: `The ${noun} could not be loaded.`, hint: module.problem === null ? "The server did not answer." : (module.problem.detail ?? module.problem.title) }
   }
-  return { message: `Reading the company's ${noun} from the API…`, hint: `The list shows the API's ${noun} and nothing else.` }
+  return { message: `Loading the company's ${noun}…`, hint: `The list shows only the company's saved ${noun}.` }
 }
 
 export function userRowsOf(module: ModuleState, companyName: string): UserRow[] {
