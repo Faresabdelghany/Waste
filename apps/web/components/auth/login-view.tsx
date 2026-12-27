@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SignInRefused } from "@/lib/api/auth"
-import { afterSignIn, carriesNext, SIGN_IN_PATH } from "@/lib/api/landing"
+import { afterSignIn, carriesNext, FORGOT_PASSWORD_PATH, SIGN_IN_PATH } from "@/lib/api/landing"
 import { isAccountRefusal, isApiProblem, problemSentence } from "@/lib/api/problem"
 import { PhoneOnlyAccount } from "@/lib/api/phone-only"
 import { whoOf } from "@/lib/api/session"
@@ -155,6 +155,7 @@ export function LoginView() {
                 />
               ) : (
                 <PasswordSignIn
+                  forgotten={apiConfigured}
                   onSignIn={async (email, password) => {
                     setSubmitting(true)
                     try {
@@ -234,7 +235,7 @@ const useHydrated = () =>
 // person or a password manager typed before the page hydrated is in the DOM
 // alone (#659). Until then the button is disabled, so the browser never sends
 // the form itself, which would reload /login empty.
-function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, password: string) => Promise<unknown>; onSignedIn: () => Promise<boolean> }) {
+function PasswordSignIn({ onSignIn, onSignedIn, forgotten }: { onSignIn: (email: string, password: string) => Promise<unknown>; onSignedIn: () => Promise<boolean>; /** Whether a forgotten password is chosen again by mail here (ADR-0018): on the Pilot, never in fixture mode. */ forgotten: boolean }) {
   const hydrated = useHydrated()
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -288,6 +289,13 @@ function PasswordSignIn({ onSignIn, onSignedIn }: { onSignIn: (email: string, pa
       <Button type="submit" className="w-full" disabled={busy || !hydrated}>
         {busy ? "Signing in…" : "Sign in"}
       </Button>
+      {forgotten && (
+        <p className="text-center text-sm">
+          <a href={FORGOT_PASSWORD_PATH} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Forgot password?
+          </a>
+        </p>
+      )}
     </form>
   )
 }

@@ -1,0 +1,48 @@
+<!--
+  The forgotten-password e-mail (ADR-0018), Auth's Reset password template.
+  Its link opens the office app's own page, /reset-password, with the one-time
+  token in the fragment, as the invitation's does (invitation.html, ADR-0017):
+  nothing is spent until the person presses the page's button, so a mail
+  scanner that opens the link costs nothing. Auth's default link, the
+  ConfirmationURL variable, is spent by the first GET and must not be used
+  here, nor written as a variable in this comment. SiteURL is the Supabase
+  project's Site URL, which is the office app's address.
+  On the Pilot this text is pasted into the dashboard (supabase/README.md).
+  The two pictures are the invitation's, served by the office app from
+  apps/web/public/email/.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Choose a new password</title>
+<style>
+@media (max-width: 480px) {
+  .pad { padding-left: 28px !important; padding-right: 28px !important; }
+  .head { font-size: 38px !important; line-height: 40px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#ffffff;">
+<div style="display:none;max-height:0;overflow:hidden;">The link works once.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center" style="padding:12px 8px 40px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+<tr><td bgcolor="#16241c" style="background-color:#16241c;border-radius:24px 24px 0 0;font-size:0;line-height:0;">
+<img src="{{ .SiteURL }}/email/round.jpg" width="600" alt="Waste" style="display:block;width:100%;height:auto;border:0;border-radius:24px 24px 0 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:26px;line-height:80px;font-weight:600;color:#ffffff;text-indent:40px;">
+</td></tr>
+<tr><td class="pad" bgcolor="#16241c" style="background-color:#16241c;border-radius:0 0 24px 24px;padding:12px 40px 44px 40px;">
+<h1 class="head" style="margin:0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:50px;line-height:51px;font-weight:400;letter-spacing:-0.035em;color:#ffffff;">Choose a new<br>password.</h1>
+<p style="margin:18px 0 30px 0;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:26px;color:#d5ddd3;">It&rsquo;s for the account <a href="mailto:{{ .Email }}" style="color:#ffffff;text-decoration:none;">{{ .Email }}</a>.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#d9f24b" style="background-color:#d9f24b;border-radius:999px;">
+<a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}" style="display:inline-block;padding:6px 6px 6px 24px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:44px;font-weight:500;letter-spacing:-0.02em;color:#16241c;text-decoration:none;white-space:nowrap;">Choose a new password<img src="{{ .SiteURL }}/email/go.png" width="44" height="44" alt="" style="display:inline-block;width:44px;height:44px;border:0;vertical-align:top;margin-left:18px;"></a>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad" style="padding:26px 40px 0 40px;font-family:'Inter Tight','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#5c665f;">The link works once and for a limited time. If you did not ask for it, ignore this e-mail and your password stays the same.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

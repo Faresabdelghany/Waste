@@ -10,7 +10,7 @@ import { describe, test } from "node:test"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 import { PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 
-import { InvitationRefused, PasswordChangeRefused, SignInRefused, type ApiSession } from "../auth"
+import { PasswordChangeRefused, PasswordLinkRefused, SignInRefused, type ApiSession } from "../auth"
 import { get } from "../client"
 import { landingOf } from "../landing"
 import { PHONE_ONLY_SENTENCE, PhoneOnlyAccount } from "../phone-only"
@@ -308,7 +308,7 @@ describe("changing the password", () => {
   })
 })
 
-describe("accepting an invitation (ADR-0017)", () => {
+describe("choosing a password by an e-mailed link (ADR-0017, ADR-0018)", () => {
   const starting = (answers: Array<(call: Call) => Response | Promise<Response>>) => {
     const script = scripted(answers)
     const session = createApiSession({ api: API, auth: AUTH, fetch: script.fetch, now: () => NOW })
@@ -319,16 +319,31 @@ describe("accepting an invitation (ADR-0017)", () => {
 
   test("opens the link's session, sets the password under it, and is signed in as that person from then on", async () => {
     const { session, calls } = starting([() => tokens("first", "auth-ida"), () => json({ id: "auth-ida" })])
-    await session.acceptInvitation("hashed-token", "a password of mine")
+    await session.choosePasswordByLink("invite", "hashed-token", "a password of mine")
     assert.deepEqual(asked(calls), ["POST https://project.supabase.co/auth/v1/verify", "PUT https://project.supabase.co/auth/v1/user"])
     assert.equal((calls[1].init.headers as Record<string, string>).authorization, "Bearer first")
     const state = session.store.getSnapshot()
     assert.deepEqual([state.session?.accessToken, state.session?.userId, state.ended], ["first", "auth-ida", null])
   })
 
+  test("a forgotten password's link is opened as a recovery and signs the person in on the password they chose", async () => {
+    const { session, calls } = starting([() => tokens("back", "auth-ida"), () => json({ id: "auth-ida" })])
+    await session.choosePasswordByLink("recovery", "hashed-token", "a new password of mine")
+    assert.equal(calls[0].init.body, JSON.stringify({ type: "recovery", token_hash: "hashed-token" }))
+    assert.equal(calls[1].init.body, JSON.stringify({ password: "a new password of mine" }))
+    assert.equal(session.store.getSnapshot().session?.accessToken, "back")
+  })
+
+  test("asking for that link signs nobody in and ends nobody's session", async () => {
+    const { session, calls } = await signedIn([() => json({})])
+    await session.requestPasswordReset("ida@fjordby.example")
+    assert.equal(calls.at(-1)?.url, "https://project.supabase.co/auth/v1/recover")
+    assert.equal(session.store.getSnapshot().session?.accessToken, "a1")
+  })
+
   test("a link Auth no longer takes signs nobody in, and leaves whoever was signed in as they were", async () => {
     const { session } = await signedIn([() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403)])
-    await assert.rejects(session.acceptInvitation("hashed-token", "a password of mine"), (error: unknown) => error instanceof InvitationRefused && error.kind === "link")
+    await assert.rejects(session.choosePasswordByLink("invite", "hashed-token", "a password of mine"), (error: unknown) => error instanceof PasswordLinkRefused && error.kind === "link")
     assert.equal(session.store.getSnapshot().session?.accessToken, "a1")
   })
 
@@ -338,9 +353,9 @@ describe("accepting an invitation (ADR-0017)", () => {
       () => json({ code: 422, error_code: "weak_password", msg: "Password should contain at least one digit." }, 422),
       () => json({ id: "auth-ida" }),
     ])
-    await assert.rejects(session.acceptInvitation("hashed-token", "no digits here"), (error: unknown) => error instanceof InvitationRefused && error.kind === "password")
+    await assert.rejects(session.choosePasswordByLink("invite", "hashed-token", "no digits here"), (error: unknown) => error instanceof PasswordLinkRefused && error.kind === "password")
     assert.equal(session.store.getSnapshot().session, null, "nobody is signed in on a Login with no password")
-    await session.acceptInvitation("hashed-token", "with 1 digit now")
+    await session.choosePasswordByLink("invite", "hashed-token", "with 1 digit now")
     assert.deepEqual(asked(calls), ["POST https://project.supabase.co/auth/v1/verify", "PUT https://project.supabase.co/auth/v1/user", "PUT https://project.supabase.co/auth/v1/user"])
     assert.equal(session.store.getSnapshot().session?.accessToken, "first")
   })
