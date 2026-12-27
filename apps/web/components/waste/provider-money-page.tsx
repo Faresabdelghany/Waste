@@ -17,6 +17,7 @@ import type { SettlementStatus } from "@waste/domain/finance/vocabulary"
 import { PageTopBar, TableCard } from "@/components/page-layout"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
@@ -75,7 +76,7 @@ function PricesCard({ prices, awards }: { prices: Read<ServiceProviderPriceStand
   const all = prices.rows
   const today = all[0]?.readOn
   return (
-    <TableCard summary={`${all.length} service provider price${all.length === 1 ? "" : "s"}${today === undefined ? "" : ` · read on ${today}, the project's day`}`} testId="provider-prices">
+    <TableCard summary={`${all.length} service provider price${all.length === 1 ? "" : "s"}${today === undefined ? "" : `, read on ${today}, the project's day`}`} testId="provider-prices">
       {all.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">The company has set no price for your awards yet.</p>
       ) : (
@@ -142,7 +143,7 @@ function SettlementLines({ settlement, award }: { settlement: Settlement; award:
   }
   const period = periodLabel(settlement.validFrom, settlement.validTo)
   return (
-    <TableCard summary={`${award} · ${period} · ${settlementStanding(settlement)}`} testId="settlement-work">
+    <TableCard summary={<Parts items={[award, period, settlementStanding(settlement)]} />} testId="settlement-work">
       {work.problem !== null ? (
         <p className="px-4 py-3 text-sm text-destructive-foreground">{work.problem}</p>
       ) : work.rows === null ? (

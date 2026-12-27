@@ -39,7 +39,7 @@ export function WeighbridgeTicketSurface({ record }: RowSurfaceProps) {
   // A ticket of a known vehicle is matched within its project; one of no known vehicle to any route that ran.
   const routeOptions: BusinessFormOption[] = ranRoutes(routes.records)
     .filter((route) => project === undefined || (route.projectIds ?? []).includes(project))
-    .map((route) => ({ value: route.id, label: `${route.name} · ${route.status}` }))
+    .map((route) => ({ value: route.id, label: `${route.name} (${route.status})` }))
   const fractionOptions: BusinessFormOption[] = (master?.records ?? []).filter((row) => masterDataKindOf(row) === "waste-fraction").map((row) => ({ value: row.id, label: row.name }))
 
   const forms = {

@@ -129,7 +129,7 @@ export function RouteMapCanvas({ points, road, baseMap, label }: RouteMapCanvasP
                 <g key={point.key} transform={`translate(${at.x} ${at.y})`} data-route-map-place={point.kind}>
                   <title>{point.title}</title>
                   <rect x={-8} y={-8} width={16} height={16} rx={3} fill="var(--foreground)" stroke="white" strokeWidth={2} />
-                  <text textAnchor="middle" dominantBaseline="central" fontSize={9} fontWeight={700} fill="var(--background)">
+                  <text textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={700} fill="var(--background)">
                     {point.kind === "depot" ? "D" : "U"}
                   </text>
                 </g>
@@ -138,8 +138,8 @@ export function RouteMapCanvas({ points, road, baseMap, label }: RouteMapCanvasP
             return (
               <g key={point.key} transform={`translate(${at.x} ${at.y})`} data-route-map-stop={point.number}>
                 <title>{point.title}</title>
-                <circle r={10} fill={STOP_FILL[point.state]} stroke="white" strokeWidth={2} />
-                <text textAnchor="middle" dominantBaseline="central" fontSize={point.number > 99 ? 8 : 10} fontWeight={700} fill="white">
+                <circle r={point.number > 99 ? 14 : 11} fill={STOP_FILL[point.state]} stroke="white" strokeWidth={2} />
+                <text textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={700} fill="white">
                   {point.number}
                 </text>
               </g>

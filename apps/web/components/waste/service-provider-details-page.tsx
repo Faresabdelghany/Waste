@@ -12,11 +12,14 @@ import type {
   BusinessRecord,
   WorkspaceId,
 } from "@/lib/data/business-modules"
+import { contextCell } from "@/lib/data/context-columns"
 import { workspaceHref } from "@/lib/data/workspace-href"
+import type { ContextColumn } from "@/lib/modules/spec"
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
 import { PageActions, PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
+import { Parts } from "@/components/ui/parts"
 import {
   Table,
   TableBody,
@@ -37,6 +40,10 @@ import type { ModuleState } from "@/lib/api/records/server-records"
 import type { ModuleLocation } from "@/lib/data/business-modules"
 import { awaitedRowsSentence } from "@/lib/table-copy"
 import { isInactiveProvider } from "@/lib/data/provider-money"
+import { useTabParam } from "@/components/platform/use-tab-param"
+
+/** The provider page's tabs, as the address names them. */
+const PROVIDER_TABS = ["information", "users", "vehicles", "drivers", "service-areas", "prices"] as const
 
 function providerStatusTone(status: string): StatusTone {
   // "Deactive"/"Inactive" contain the "active" substring, so they must be
@@ -145,7 +152,7 @@ function ServiceProviderInformation({
 type RelatedRecordsTableProps = {
   records: readonly BusinessRecord[]
   entityLabel: string
-  contextLabel: string
+  contextColumns: readonly ContextColumn[]
   valueLabel: string
   emptyLabel: string
   actionLabel: string
@@ -160,7 +167,7 @@ function RelatedRecordsTable({
   records,
   state,
   entityLabel,
-  contextLabel,
+  contextColumns,
   valueLabel,
   emptyLabel,
   actionLabel,
@@ -194,9 +201,11 @@ function RelatedRecordsTable({
                   <TableHead className="text-xs font-medium text-muted-foreground">
                     {entityLabel}
                   </TableHead>
-                  <TableHead className="text-xs font-medium text-muted-foreground">
-                    {contextLabel}
-                  </TableHead>
+                  {contextColumns.map((column) => (
+                    <TableHead key={column.label} className="text-xs font-medium text-muted-foreground">
+                      {column.label}
+                    </TableHead>
+                  ))}
                   <TableHead className="text-xs font-medium text-muted-foreground">
                     Status
                   </TableHead>
@@ -212,7 +221,7 @@ function RelatedRecordsTable({
               <TableBody>
                 {records.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-52 text-center">
+                    <TableCell colSpan={5 + contextColumns.length} className="h-52 text-center">
                       <Buildings className="mx-auto h-6 w-6 text-muted-foreground" />
                       <p className="mt-2 text-sm font-medium">{emptyMessage}</p>
                     </TableCell>
@@ -225,11 +234,13 @@ function RelatedRecordsTable({
                           {relatedRecord.name}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-[280px] py-3 text-sm text-muted-foreground">
-                        <span className="line-clamp-2">{relatedRecord.context}</span>
-                      </TableCell>
+                      {contextColumns.map((column) => (
+                        <TableCell key={column.label} className="max-w-[240px] py-3 text-sm text-muted-foreground">
+                          <Parts value={contextCell(relatedRecord, column)} className="line-clamp-2" />
+                        </TableCell>
+                      ))}
                       <TableCell className="py-3">
-                        <StatusBadge outlined tone={providerStatusTone(relatedRecord.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge outlined tone={providerStatusTone(relatedRecord.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {relatedRecord.status}
                         </StatusBadge>
                       </TableCell>
@@ -245,7 +256,7 @@ function RelatedRecordsTable({
                             <Link
                               href={workspaceHref({ workspaceId, moduleId }, relatedRecord.id)}
                             >
-                              Open
+                              Open {entityLabel.toLowerCase()}
                             </Link>
                           </Button>
                         ) : null}
@@ -270,7 +281,7 @@ function RelatedRecordsTable({
 
 /** A tab's count, drawn only once its module has been read (#656). */
 function TabCount({ count }: { count: RelationshipCount }) {
-  return count === null || count === "—" ? null : <span className="ml-1.5 text-[10px] text-muted-foreground">{count}</span>
+  return count === null || count === "—" ? null : <span className="ml-1.5 text-xs text-muted-foreground">{count}</span>
 }
 
 export function ServiceProviderDetailsPage({
@@ -304,6 +315,7 @@ export function ServiceProviderDetailsPage({
   onMoveStatus?: () => void
 }) {
   const inactive = isInactiveProvider(record)
+  const [tab, setTab] = useTabParam(PROVIDER_TABS, "information")
   const states = {
     users: useServerModuleState(usersAt.workspaceId, usersAt.moduleId),
     vehicles: useServerModuleState("fleet", "vehicles"),
@@ -329,14 +341,14 @@ export function ServiceProviderDetailsPage({
                 { label: record.name },
               ]}
             />
-            <StatusBadge outlined tone={providerStatusTone(record.status)} className="rounded-full text-[11px]">
+            <StatusBadge outlined tone={providerStatusTone(record.status)} className="rounded-full text-xs">
               {record.status}
             </StatusBadge>
           </div>
         </PageTopBar>
       </header>
 
-      <Tabs defaultValue="information" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-4 py-3">
           <div className="min-w-0 overflow-x-auto">
             <PillTabsList>
@@ -386,7 +398,7 @@ export function ServiceProviderDetailsPage({
             records={users}
             state={states.users}
             entityLabel="User"
-            contextLabel="Role and scope"
+            contextColumns={[{ label: "Role", facts: ["Role", "Service provider role", "Roles"] }, { label: "Projects" }]}
             valueLabel="Access"
             emptyLabel="No service provider users"
             actionLabel="Add user"
@@ -398,7 +410,7 @@ export function ServiceProviderDetailsPage({
             records={vehicles}
             state={states.vehicles}
             entityLabel="Vehicle"
-            contextLabel="Type and assignment"
+            contextColumns={[{ label: "Type" }, { label: "Home depot" }]}
             valueLabel="Availability"
             emptyLabel="No service provider vehicles"
             actionLabel="Add Vehicle"
@@ -412,7 +424,7 @@ export function ServiceProviderDetailsPage({
             records={drivers}
             state={states.drivers}
             entityLabel="Driver"
-            contextLabel="Employment and access"
+            contextColumns={[{ label: "Employment" }, { label: "App access" }]}
             valueLabel="Availability"
             emptyLabel="No service provider drivers"
             actionLabel="Add Driver"
@@ -426,7 +438,7 @@ export function ServiceProviderDetailsPage({
             records={serviceAreas}
             state={states.serviceAreas}
             entityLabel="Service area"
-            contextLabel="Service scope"
+            contextColumns={[{ label: "Code" }, { label: "Waste fractions" }]}
             valueLabel="Effective period"
             emptyLabel="No assigned service areas"
             actionLabel="Award service area"
@@ -440,7 +452,7 @@ export function ServiceProviderDetailsPage({
             records={serviceProviderPrices}
             state={states.prices}
             entityLabel="Service provider price"
-            contextLabel="Service area · validity"
+            contextColumns={[{ label: "Service area" }, { label: "Valid from" }, { label: "Valid to" }]}
             valueLabel="Current fee"
             emptyLabel="No service provider prices"
             actionLabel="New service provider price"

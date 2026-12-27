@@ -13,6 +13,7 @@ import { Check, Crosshair, Stack } from "@phosphor-icons/react/dist/ssr"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Parts } from "@/components/ui/parts"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { PlanningAreaLayer } from "@/lib/prototype/map-planning/areas"
@@ -137,7 +138,7 @@ export function LayersPanel({
         <div className="border-b border-border px-3 py-3" data-testid="routes-layer">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">Routes</p>
-            <span className="text-[11px] text-muted-foreground">{windowLabel}</span>
+            <span className="text-xs text-muted-foreground">{windowLabel}</span>
           </div>
           <div className="flex items-start gap-2 rounded-md px-1 py-1 hover:bg-accent/60">
             <Checkbox
@@ -153,11 +154,11 @@ export function LayersPanel({
             >
               <span className="block">Routes in the collection window</span>
               {routes.length === 0 ? (
-                <span className="block text-[11px] text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   No route has stop positions yet. Generate routes from a Route Scheme to draw them.
                 </span>
               ) : (
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
                   {routeCounts.map(([bucket, count]) => (
                     <span key={bucket} className="inline-flex items-center gap-1 tabular-nums">
                       <span
@@ -191,12 +192,12 @@ export function LayersPanel({
                 />
                 Coverage gaps
               </span>
-              <span className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">
+              <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
                 {coverage.uncovered} of {coverage.needing} containers needing service are in no Route Scheme
                 {coverage.unservable > 0
-                  ? ` · ${coverage.unservable} scheme ${coverage.unservable === 1 ? "stop" : "stops"} cannot be served`
+                  ? `, ${coverage.unservable} scheme ${coverage.unservable === 1 ? "stop" : "stops"} cannot be served`
                   : ""}
-                {` · ${count(coverage.schemes, "scheme")} counted`}
+                {`, ${count(coverage.schemes, "scheme")} counted`}
               </span>
             </label>
           </div>
@@ -204,7 +205,7 @@ export function LayersPanel({
         <div className="border-b border-border px-3 py-3" data-testid="schemes-layer">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">Route Schemes</p>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {compareIds.length === 2 ? "Comparing" : "Tick two to compare"}
             </span>
           </div>
@@ -231,7 +232,7 @@ export function LayersPanel({
                     >
                       <span className="flex items-center gap-1.5">
                         <span
-                          className="flex size-3.5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold uppercase text-white"
+                          className="flex size-3.5 shrink-0 items-center justify-center rounded-full text-xs leading-none font-semibold uppercase text-white"
                           style={{ backgroundColor: side ? COMPARE_COLORS[side] : "var(--muted)" }}
                           aria-hidden
                         >
@@ -239,8 +240,8 @@ export function LayersPanel({
                         </span>
                         <span className="truncate">{scheme.name}</span>
                       </span>
-                      <span className="block truncate pl-5 text-[11px] text-muted-foreground tabular-nums">
-                        {scheme.status} · {scheme.containerIds.size} {scheme.containerIds.size === 1 ? "stop" : "stops"}
+                      <span className="block truncate pl-5 text-xs text-muted-foreground tabular-nums">
+                        <Parts items={[scheme.status, `${scheme.containerIds.size} ${scheme.containerIds.size === 1 ? "stop" : "stops"}`]} />
                       </span>
                     </label>
                   </li>
@@ -274,8 +275,8 @@ export function LayersPanel({
                         />
                         <span className="truncate">{area.name}</span>
                       </span>
-                      <span className="block truncate pl-4 text-[11px] text-muted-foreground">
-                        {area.serviceProvider} · {area.status}
+                      <span className="block truncate pl-4 text-xs text-muted-foreground">
+                        <Parts items={[area.serviceProvider, area.status]} />
                       </span>
                     </label>
                     <Tooltip>
@@ -303,7 +304,7 @@ export function LayersPanel({
         <div className="px-3 py-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-medium text-muted-foreground">Planning areas</p>
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-3 text-xs">
               <Button
                 variant="unstyled"
                 type="button"
@@ -313,7 +314,6 @@ export function LayersPanel({
               >
                 Show all
               </Button>
-              <span className="text-muted-foreground">·</span>
               <Button
                 variant="unstyled"
                 type="button"
@@ -351,7 +351,7 @@ export function LayersPanel({
                         />
                         <span className="truncate">{area.name}</span>
                       </span>
-                      <span className="block pl-4 text-[11px] text-muted-foreground">
+                      <span className="block pl-4 text-xs text-muted-foreground">
                         {drawableArea
                           ? `${area.containerCount} container${area.containerCount === 1 ? "" : "s"} on the map`
                           : "No located containers"}
@@ -429,7 +429,7 @@ function BaseMapSwatch({
         </span>
       )}
       <span
-        className="absolute bottom-1 left-1.5 text-[10px] font-semibold leading-none"
+        className="absolute bottom-1 left-1.5 text-xs font-semibold leading-none"
         style={{ color: text }}
       >
         {option.label}

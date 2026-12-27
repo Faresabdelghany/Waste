@@ -33,7 +33,6 @@ export default async function FeaturePage({ params }: PageProps) {
     <article>
       <header className="wrap hero__head hero__head--page">
         <div>
-          <p className="kicker">{feature.nav}</p>
           <h1>{feature.title}</h1>
         </div>
         <div>
@@ -78,11 +77,10 @@ export default async function FeaturePage({ params }: PageProps) {
       </section>
 
       <section className="closing">
-        <p className="kicker">Next</p>
         <h2>{next.nav}</h2>
         <p>{next.summary}</p>
         <PillLink href={`/${next.slug}`} tone="glass">
-          Keep reading
+          {`Read about ${next.nav.toLowerCase()}`}
         </PillLink>
       </section>
     </article>

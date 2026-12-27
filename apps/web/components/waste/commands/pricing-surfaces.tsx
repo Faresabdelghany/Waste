@@ -145,7 +145,7 @@ export function ExplainPrice({ initial = {}, label = "Explain price" }: { initia
       )}
       {step === "answer" && answer !== null && (
         <Dialog open onOpenChange={(isOpen) => !isOpen && setStep("closed")}>
-          <DialogContent className="sm:max-w-3xl" data-testid="explain-price">
+          <DialogContent className="sm:max-w-3xl" data-testid="explain-price" showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>Why this price</DialogTitle>
               <DialogDescription>
@@ -175,7 +175,7 @@ export function ExplainPrice({ initial = {}, label = "Explain price" }: { initia
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm">{formatMinor(verdict.row.unitPriceMinor, answer.currency)}</TableCell>
                         <TableCell>
-                          <Badge variant={verdict.winner ? "default" : "outline"} className="rounded-full text-[11px]">
+                          <Badge variant={verdict.winner ? "default" : "outline"} className="rounded-full text-xs">
                             {verdictLabel(verdict)}
                           </Badge>
                         </TableCell>
@@ -192,7 +192,7 @@ export function ExplainPrice({ initial = {}, label = "Explain price" }: { initia
               <Button variant="outline" onClick={() => setStep("question")}>
                 Change the question
               </Button>
-              <Button onClick={() => setStep("closed")}>Done</Button>
+              <Button onClick={() => setStep("closed")}>Close</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

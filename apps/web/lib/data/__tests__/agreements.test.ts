@@ -98,7 +98,7 @@ describe("the agreements module", () => {
   test("the edit form holds the agreement, the product and the place read-only, the product and the place by name: what moves is the quantity and the period", () => {
     const schema = subscriptionEditSchema
     assert.equal(schema.title, "Edit subscription")
-    assert.equal(schema.submitLabel, "Save changes")
+    assert.equal(schema.submitLabel, "Save subscription")
     const fields = schema.sections.flatMap((section) => section.fields)
     const readOnly = fields.filter((field) => field.readOnly).map((field) => field.id)
     assert.deepEqual(readOnly, ["agreementId", "productName", "placeKind", "propertyName", "sharedPointName"])

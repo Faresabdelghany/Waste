@@ -17,7 +17,7 @@ test("the Settings nav on the Pilot offers no browser-only pane, and a link to o
   const pane = page.locator("#settings-content")
   await expect(pane.getByRole("heading", { name: "Account and appearance" })).toBeVisible()
   await expect(pane.getByText("Default project")).toHaveCount(0)
-  await expect(pane.getByRole("button", { name: "Save changes" })).toHaveCount(0)
+  await expect(pane.getByRole("button", { name: "Save on this device" })).toHaveCount(0)
 
   await page.goto("/settings?pane=operations-setup")
   await expect(nav.getByRole("button", { name: "Master data" })).toHaveAttribute("aria-current", "page")

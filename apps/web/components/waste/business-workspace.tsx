@@ -1,6 +1,5 @@
 "use client"
 
-import { ContextLines, contextText } from "@/components/record-context"
 import Link from "next/link"
 import {
   Fragment,
@@ -72,7 +71,9 @@ import {
   detailsEditOffered,
   moduleOffersRowActions,
   resolveModuleViewKind,
+  timelineFactsOf,
 } from "@/lib/data/business-view-kinds"
+import { contextCell, groupedUnder, shownContextColumns } from "@/lib/data/context-columns"
 import {
   calendarRowSummary,
   withDerivedCalendarValue,
@@ -86,6 +87,7 @@ import { holidayListLabel, resolveProjectCalendar } from "@/lib/prototype/route-
 import { HOLIDAY_POLICY_LABELS } from "@waste/domain/planning/occurrences"
 import {
   schemeAttention,
+  shownSchemeStatus,
   schemeCanGenerateRoutes,
   withEffectiveSchemeStatus,
 } from "@/lib/prototype/route-schemes/lifecycle"
@@ -176,6 +178,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { InfoTip } from "@/components/ui/info-tip"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   Select,
   SelectContent,
@@ -227,6 +231,7 @@ import {
 } from "@/lib/prototype/service-frequencies"
 import {
   defaultBusinessViewOptions,
+  type BusinessColumnChip,
   type BusinessGroupOption,
   type BusinessViewOptions,
   type BusinessViewType,
@@ -244,6 +249,7 @@ import {
 import type { FieldNotice } from "@/components/platform/business-record-form-dialog"
 import { lazyComponent, preloadAll } from "@/components/platform/lazy-component"
 import { SchemeEditPolicyDialog } from "@/components/waste/scheme-edit-policy-dialog"
+import { SchemeStatusBadge } from "@/components/waste/scheme-status-badge"
 import { useContainersPlaced } from "@/components/waste/use-containers-placed"
 import { useSchemeEditCommit } from "@/components/waste/use-scheme-edit-commit"
 import {
@@ -1349,6 +1355,49 @@ export function BusinessWorkspace({
     }
   }, [isMapPlanningView, recordsAt, listProjectScope])
 
+  const isSchemesView = activeModule.layout === "schemes"
+  // Per-scheme derived row presentation, one pass over one related-records
+  // load: the live Attention warnings (issue #25, D5/D20 — recomputed from
+  // canonical stored configuration, never read from persisted "Validation
+  // warnings" facts) plus the Area / Service days / Recurrence / Waste fraction cells (issue #30,
+  // D15 — derived from structured submittedValues, so editing a scheme
+  // changes them with no stored display string involved).
+  const schemeRowsById = useMemo(() => {
+    if (!isSchemesView) {
+      return new Map<string, SchemeRowSummary & { attention: string[] }>()
+    }
+    const areas = recordsAt(PLANNING_AREAS_MODULE)
+    const related = {
+      schemes: activeRecords,
+      allocations: recordsAt(VEHICLE_PLANNING),
+      containers: recordsAt(CONTAINERS),
+      vehicles: recordsAt(VEHICLES),
+    }
+    return new Map(
+      activeRecords.map((record) => [
+        record.id,
+        {
+          ...schemeRowSummary(record, areas),
+          attention: schemeAttention(record, related),
+        },
+      ]),
+    )
+  }, [activeRecords, isSchemesView, recordsAt])
+  // A scheme's one status as the list shows it, filters, groups and exports by: Attention in place of its lifecycle status while it has live warnings.
+  const shownStatusOf = useCallback(
+    (record: BusinessRecord) => (isSchemesView ? shownSchemeStatus(record.status, schemeRowsById.get(record.id)?.attention) : record.status),
+    [isSchemesView, schemeRowsById],
+  )
+  const withShownStatus = useCallback(
+    (records: BusinessRecord[]) =>
+      isSchemesView
+        ? records.map((record) => {
+            const status = shownStatusOf(record)
+            return status === record.status ? record : { ...record, status }
+          })
+        : records,
+    [isSchemesView, shownStatusOf],
+  )
   // The list's Project facet (insight-4): the account's projects by name, where it works in several, the switcher is on All projects and the rows carry a project.
   const projectFacet = useMemo(
     () => (fixedProjectScope === undefined ? projectFacetOf(projectChoice.projects, listProjectScope, visibleScopedRecords) : null),
@@ -1361,7 +1410,7 @@ export function BusinessWorkspace({
       if (listReaders) return matchesBusinessFilters(record, businessFilters, listReaders) && matchesBusinessQuery(record, query)
       const matchesStatus =
         businessFilters.statuses.length === 0 ||
-        businessFilters.statuses.includes(record.status)
+        businessFilters.statuses.includes(shownStatusOf(record))
       const matchesSource =
         businessFilters.sources.length === 0 ||
         businessFilters.sources.includes(record.source)
@@ -1469,12 +1518,13 @@ export function BusinessWorkspace({
     }
     if (viewOptions.ordering === "status") {
       return matchingRecords.sort((left, right) =>
-        left.status.localeCompare(right.status),
+        shownStatusOf(left).localeCompare(shownStatusOf(right)),
       )
     }
     // A work queue's default order puts what still waits for the office on top (`first`), every row still listed.
     return waitingFirst(matchingRecords, commandSurface?.list, listReaders)
-  }, [businessFilters, commandSurface, listReaders, projectFacet, query, viewOptions.ordering, visibleScopedRecords])
+  }, [businessFilters, commandSurface, listReaders, projectFacet, query, shownStatusOf, viewOptions.ordering, visibleScopedRecords])
+  const toolbarRecords = useMemo(() => withShownStatus(visibleScopedRecords), [visibleScopedRecords, withShownStatus])
   // The module has rows, so an empty list means the search or filters hide them: only then is another search worth suggesting.
   const narrowed = visibleScopedRecords.length > 0
   // A switched module's rows are the API's alone: the empty table says they are loading, why they are not, or that the API keeps them.
@@ -1505,8 +1555,9 @@ export function BusinessWorkspace({
   const showRouteStarColumn = isRoutesView
   const isServiceProviderUsersView = activeModule.layout === "accounts"
   const isRichRecordView = moduleViewKind === "rich"
-  // Timeline only where a row of the list, before search and filters, has a window to place (#657).
-  const timelineOffered = isRichRecordView && offersTimeline(scopedRecords)
+  // Timeline where the module names the facts it is drawn from, else only where a row of the list, before search and filters, has a window to place (#657).
+  const timelineFacts = timelineFactsOf(activeModule)
+  const timelineOffered = isRichRecordView && offersTimeline(scopedRecords, timelineFacts)
   const moduleViewTypes: readonly BusinessViewType[] = isRichRecordView
     ? timelineOffered
       ? ["table", "list", "board", "timeline"]
@@ -1550,41 +1601,14 @@ export function BusinessWorkspace({
   const canDeleteRecords =
     offersRowActions && hasGrant("delete") && !isServerBacked(workspace.id, activeModule.id)
   const canRunRecordActions = hasGrant("edit")
-  // The Plan Ahead toggle (FR-11, ticket #8) on a scheme's row menu, only for
-  // schemes whose recurrence is structured enough to generate.
-  const isSchemesView = activeModule.layout === "schemes"
-  // Per-scheme derived row presentation, one pass over one related-records
-  // load: the live Attention warnings (issue #25, D5/D20 — recomputed from
-  // canonical stored configuration, never read from persisted "Validation
-  // warnings" facts) plus the Recurrence / Waste fraction cells (issue #30,
-  // D15 — derived from structured submittedValues, so editing a scheme
-  // changes them with no stored display string involved).
-  const schemeRowsById = useMemo(() => {
-    if (!isSchemesView) {
-      return new Map<string, SchemeRowSummary & { attention: string[] }>()
-    }
-    const related = {
-      schemes: activeRecords,
-      allocations: recordsAt(VEHICLE_PLANNING),
-      containers: recordsAt(CONTAINERS),
-      vehicles: recordsAt(VEHICLES),
-    }
-    return new Map(
-      activeRecords.map((record) => [
-        record.id,
-        {
-          ...schemeRowSummary(record),
-          attention: schemeAttention(record, related),
-        },
-      ]),
-    )
-  }, [activeRecords, isSchemesView, recordsAt])
   // Derived Collection Calendars presentation (issue #27, D28iii): the table's
   // Validity cell derives from each record's structured submittedValues.
   const calendarRowsById = useMemo(() => {
     if (!isCalendarsView) return new Map<string, CalendarRowSummary>()
     return new Map(activeRecords.map((record) => [record.id, calendarRowSummary(record)]))
   }, [activeRecords, isCalendarsView])
+  // The Plan Ahead toggle (FR-11, ticket #8) on a scheme's row menu, only for
+  // schemes whose recurrence is structured enough to generate.
   const schemeExtraActions = useCallback(
     (record: BusinessRecord): RecordExtraAction[] | undefined =>
       isSchemesView &&
@@ -1713,31 +1737,32 @@ export function BusinessWorkspace({
       {
         value: "status",
         label: "Status",
-        count: distinctCount((record) => record.status, "state"),
+        count: distinctCount(shownStatusOf, "state"),
       },
-      ...(typeof activeModule.view === "object" ? activeModule.view.groupBy ?? [] : []).map((label) => ({
+      ...[
+        ...(typeof activeModule.view === "object" ? activeModule.view.groupBy ?? [] : []),
+        ...(activeModule.contextColumns ?? []).map((column) => column.label),
+        ...factColumnOptions,
+      ].map((label) => ({
         value: label,
         label,
-        count: distinctCount(
-          (record) => record.facts[label]?.trim() ?? "",
-          "value",
-        ),
-      })),
-      ...factColumnOptions.map((label) => ({
-        value: label,
-        label,
-        count: distinctCount(
-          (record) => record.facts[label]?.trim() ?? "",
-          "value",
-        ),
+        count: distinctCount((record) => groupedUnder(record, label, activeModule.contextColumns), "value"),
       })),
     ]
   }, [
+    activeModule.contextColumns,
     activeModule.view,
     isRichRecordView,
     factColumnOptions,
+    shownStatusOf,
     visibleScopedRecords,
   ])
+  // A chip for each of the context's columns, or the one of a context that is one fact.
+  const contextChips: BusinessColumnChip[] = activeModule.contextColumns
+    ? activeModule.contextColumns.map((column) => ({ key: "hiddenColumns", label: column.label }))
+    : [{ key: "showContext", label: activeModule.contextLabel ?? "Business context" }]
+  const contextColumns = shownContextColumns(activeModule.contextColumns, viewOptions.hiddenColumns)
+  const contextColumnCount = activeModule.contextColumns === undefined ? Number(viewOptions.showContext) : contextColumns.length
   const visibleTableColumnCount = isContainersAssetsView
     ? 2 +
       Number(viewOptions.showContainerType) +
@@ -1753,18 +1778,20 @@ export function BusinessWorkspace({
         Number(showRouteStarColumn) +
         (isRoutesView
           ? Number(viewOptions.showProject) + Number(viewOptions.showArea)
+          : isSchemesView
+          ? Number(viewOptions.showProject) + Number(viewOptions.showArea) + Number(viewOptions.showServiceDays)
           : // Email, Phone number, and Role replace the context and value
             // columns (net +2).
             isServiceProviderUsersView
             ? 2
-            : Number(viewOptions.showContext)) +
+            : contextColumnCount) +
         Number(viewOptions.showUpdated) +
         activeStaticColumns.length +
         activeFactColumns.length +
         1
       : 3 +
         // The calendars' Validity stands in place of the value (#27).
-        Number(viewOptions.showContext) +
+        contextColumnCount +
         Number(viewOptions.showUpdated)
   const isFleetPlanningView = activeModule.layout === "allocations"
   const fleetPlanningItems = useMemo<TimelineItem[]>(
@@ -1774,7 +1801,7 @@ export function BusinessWorkspace({
             const date = allocationDate(record, index)
             return {
               id: record.id,
-              name: `${record.name} · ${record.context}`,
+              name: [record.name, ...partsOf(record.context)].join(", "),
               startDate: date,
               endDate: date,
               status: /confirmed/i.test(record.status)
@@ -1803,8 +1830,8 @@ export function BusinessWorkspace({
     for (const record of pagedRecords) {
       const label =
         groupBy === "status"
-          ? record.status
-          : record.facts[groupBy]?.trim() || `No ${groupBy.toLowerCase()}`
+          ? shownStatusOf(record)
+          : groupedUnder(record, groupBy, activeModule.contextColumns) || `No ${groupBy.toLowerCase()}`
       const group = groups.get(label)
       if (group) group.push(record)
       else groups.set(label, [record])
@@ -1813,7 +1840,7 @@ export function BusinessWorkspace({
       label,
       records,
     }))
-  }, [pagedRecords, isRichRecordView, viewOptions.groupBy])
+  }, [activeModule.contextColumns, pagedRecords, isRichRecordView, shownStatusOf, viewOptions.groupBy])
 
   useEffect(() => {
     const activeTab = tabsScrollRef.current?.querySelector<HTMLElement>('[data-state="active"]')
@@ -1830,6 +1857,7 @@ export function BusinessWorkspace({
         defaultBusinessViewOptions.factColumns,
       ),
       staticColumns: [],
+      hiddenColumns: [],
     }))
     setTablePage(1)
   }, [activeModuleId, workspace.id])
@@ -2528,7 +2556,7 @@ export function BusinessWorkspace({
       // An edit sets the status a row has, not the one it starts in (#728).
       sections: sections.map((section) => ({ ...section, fields: section.fields.map(asEditField) })),
       title: `Edit ${entity.toLowerCase()}`,
-      submitLabel: "Save changes",
+      submitLabel: `Save ${entity.toLowerCase()}`,
       execution: {
         ...activeModuleFormSchema.execution,
         completionMessage: `The ${entity.toLowerCase()} was updated and its audit history extended.`,
@@ -3317,7 +3345,7 @@ export function BusinessWorkspace({
       }
       if (newRecord.status === "Draft") {
         toast.warning(`Route scheme created as Draft — ${newRecord.name}`, {
-          description: `${validation.issues.length} open issue${validation.issues.length === 1 ? "" : "s"}: ${validation.issues.join(" · ")}`,
+          description: `${validation.issues.length} open issue${validation.issues.length === 1 ? "" : "s"}: ${validation.issues.join("; ")}`,
         })
       } else {
         toast.success(`Route scheme created — ${newRecord.name}`, {
@@ -3457,12 +3485,13 @@ export function BusinessWorkspace({
             onClick={() => {
               // The rows the table shows under the search, the filters and the scope, every page of them, by the columns it draws (#292).
               const rows = exportShownRows(
-                filteredRecords,
+                withShownStatus(filteredRecords),
                 {
                   view: isContainersAssetsView ? "containers" : isRoutesView ? "routes" : isServiceProviderUsersView ? "provider-users" : isCalendarsView ? "calendars" : isSchemesView ? "schemes" : "records",
                   rich: isRichRecordView,
                   entityLabel: activeModule.entityLabel,
                   contextLabel: activeModule.contextLabel,
+                  contextColumns: activeModule.contextColumns,
                   valueLabel: activeModule.valueLabel,
                   options: viewOptions,
                   staticColumns: activeStaticColumns,
@@ -3473,7 +3502,7 @@ export function BusinessWorkspace({
                 },
                 { workspace: workspaceLabel ?? workspace.label, module: activeModule.label, day: todayIso() },
               )
-              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: "Only the rows and columns shown." })
+              toast.success(`Exported ${rows} ${rows === 1 ? "row" : "rows"}`, { description: `${activeModule.title}: the rows and columns shown` })
             }}
           >
             <DownloadSimple className="h-4 w-4" />
@@ -3633,7 +3662,7 @@ export function BusinessWorkspace({
               placeholder={`Search ${pluralOf(activeModule.entityLabel.toLowerCase())}`}
               query={query}
               onQueryChange={setQuery}
-              records={visibleScopedRecords}
+              records={toolbarRecords}
               projectFacet={projectFacet}
               readers={listReaders}
               filterVariant={activeModule.filters ?? "default"}
@@ -3656,10 +3685,18 @@ export function BusinessWorkspace({
                         [{ key: "showUpdated", label: "Updated" }]
                       : [
                           { key: "showDescription", label: "Description" },
-                          { key: "showContext", label: activeModule.contextLabel },
+                          ...(isSchemesView
+                            ? ([
+                                { key: "showProject", label: "Project" },
+                                { key: "showArea", label: "Area" },
+                                { key: "showServiceDays", label: "Service days" },
+                              ] as const)
+                            : contextChips),
                           { key: "showUpdated", label: "Updated" },
                         ]
-                    : undefined,
+                    : isRichRecordView || isContainersAssetsView
+                      ? undefined
+                      : [{ key: "showDescription", label: "Description" }, ...contextChips, { key: "showUpdated", label: "Updated time" }],
               }}
               actions={
                 <div className="flex items-center gap-2">
@@ -3747,11 +3784,7 @@ export function BusinessWorkspace({
           <TableCard
             summary={
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]
-                  .filter((part): part is string => Boolean(part))
-                  .map((part) => (
-                    <span key={part}>{contextText(part)}</span>
-                  ))}
+                <Parts items={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -3803,13 +3836,9 @@ export function BusinessWorkspace({
                       key={record.id}
                       checked={/(completed|resolved|approved|closed|certified)/i.test(record.status)}
                       title={record.name}
-                      subtitle={[
-                        viewOptions.showContext ? record.context : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      subtitle={viewOptions.showContext ? <Parts value={record.context} /> : undefined}
                       titleSuffix={
-                        <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {record.status}
                         </StatusBadge>
                       }
@@ -3855,7 +3884,9 @@ export function BusinessWorkspace({
             ) : activeViewType === "timeline" ? (
               <BusinessRecordDayTimeline
                 records={filteredRecords}
+                facts={timelineFacts}
                 narrowed={narrowed}
+                waiting={rowsAwaited}
                 onOpenRecord={openRecord}
               />
             ) : (
@@ -3921,12 +3952,20 @@ export function BusinessWorkspace({
                                 )}
                                 {viewOptions.showArea && <TableHead>Area</TableHead>}
                               </>
+                            ) : isSchemesView ? (
+                              <>
+                                {viewOptions.showProject && <TableHead>Project</TableHead>}
+                                {viewOptions.showArea && <TableHead>Area</TableHead>}
+                                {viewOptions.showServiceDays && <TableHead>Service days</TableHead>}
+                              </>
                             ) : isServiceProviderUsersView ? (
                               <>
                                 <TableHead>Email</TableHead>
                                 <TableHead>Phone number</TableHead>
                                 <TableHead>Role</TableHead>
                               </>
+                            ) : activeModule.contextColumns ? (
+                              contextColumns.map((column) => <TableHead key={column.label}>{column.label}</TableHead>)
                             ) : (
                               viewOptions.showContext && (
                                 <TableHead>{activeModule.contextLabel}</TableHead>
@@ -4026,7 +4065,7 @@ export function BusinessWorkspace({
                                   </div>
                                 </TableCell>
                                 <TableCell>
-                                  <StatusBadge tone={recordStatusTone(record.status)} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                  <StatusBadge tone={recordStatusTone(record.status)} className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium">
                                     {record.status}
                                   </StatusBadge>
                                 </TableCell>
@@ -4109,7 +4148,7 @@ export function BusinessWorkspace({
                                 )}
                                 <TableCell
                                   className={cn(
-                                    "min-w-[240px]",
+                                    isSchemesView ? "min-w-[180px]" : "min-w-[240px]",
                                     viewOptions.density === "compact" && "py-2",
                                   )}
                                 >
@@ -4134,7 +4173,7 @@ export function BusinessWorkspace({
                                           "border-r border-border/60",
                                       )}
                                     >
-                                      {contextText(recordFactValue(record, column))}
+                                      <Parts value={recordFactValue(record, column)} />
                                     </TableCell>
                                   ))}
                                 {isRoutesView ? (
@@ -4147,6 +4186,24 @@ export function BusinessWorkspace({
                                     {viewOptions.showArea && (
                                       <TableCell className="min-w-[120px] whitespace-nowrap text-sm text-muted-foreground">
                                         {recordFactValue(record, "Area")}
+                                      </TableCell>
+                                    )}
+                                  </>
+                                ) : isSchemesView ? (
+                                  <>
+                                    {viewOptions.showProject && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {recordFactValue(record, "Project")}
+                                      </TableCell>
+                                    )}
+                                    {viewOptions.showArea && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {schemeRowsById.get(record.id)?.area ?? "—"}
+                                      </TableCell>
+                                    )}
+                                    {viewOptions.showServiceDays && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {schemeRowsById.get(record.id)?.serviceDays ?? "—"}
                                       </TableCell>
                                     )}
                                   </>
@@ -4177,22 +4234,31 @@ export function BusinessWorkspace({
                                         : "—"}
                                     </TableCell>
                                   )
+                                ) : activeModule.contextColumns ? (
+                                  contextColumns.map((column) => {
+                                    const said = contextCell(record, column)
+                                    // A code and its day stay on one line; a list of names may wrap.
+                                    return (
+                                      <TableCell key={column.label} className={cn("min-w-[120px] text-sm text-muted-foreground", said.length <= 28 && "whitespace-nowrap")}>
+                                        <Parts value={said} />
+                                      </TableCell>
+                                    )
+                                  })
                                 ) : (
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[220px] text-sm text-muted-foreground">
-                                      <ContextLines context={record.context} />
+                                      <Parts value={record.context} />
                                     </TableCell>
                                   )
                                 )}
                                 <TableCell>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                  {isSchemesView ? (
+                                    <SchemeStatusBadge status={record.status} warnings={schemeRowsById.get(record.id)?.attention} />
+                                  ) : (
+                                    <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                                       {record.status}
                                     </StatusBadge>
-                                    <SchemeAttentionBadge
-                                      warnings={schemeRowsById.get(record.id)?.attention}
-                                    />
-                                  </div>
+                                  )}
                                 </TableCell>
                                 {isCalendarsView && (
                                   <TableCell className="min-w-[170px] whitespace-nowrap text-sm text-muted-foreground">
@@ -4201,10 +4267,10 @@ export function BusinessWorkspace({
                                 )}
                                 {isSchemesView ? (
                                   <>
-                                    <TableCell className="min-w-[170px] whitespace-nowrap text-sm text-muted-foreground">
+                                    <TableCell className="min-w-[140px] text-sm text-muted-foreground">
                                       {schemeRowsById.get(record.id)?.recurrence ?? "—"}
                                     </TableCell>
-                                    <TableCell className="min-w-[140px] whitespace-nowrap text-sm text-muted-foreground">
+                                    <TableCell className="min-w-[110px] text-sm text-muted-foreground">
                                       {schemeRowsById.get(record.id)?.wasteFraction ?? "—"}
                                     </TableCell>
                                   </>
@@ -4221,7 +4287,7 @@ export function BusinessWorkspace({
                                       key={column}
                                       className="min-w-[130px] whitespace-nowrap text-sm text-muted-foreground"
                                     >
-                                      {contextText(recordFactValue(record, column))}
+                                      <Parts value={recordFactValue(record, column)} />
                                     </TableCell>
                                   ))}
                                 {viewOptions.showUpdated && (
@@ -4300,11 +4366,6 @@ export function BusinessWorkspace({
           }
           onApi={activeModuleOnApi !== null}
           lifecycle={detailsRecord ? lifecycleStatesOf(workspace.id, activeModule, detailsRecord) : undefined}
-          attention={
-            isSchemesView && selectedRecord
-              ? schemeRowsById.get(selectedRecord.id)?.attention
-              : undefined
-          }
         />
       )}
         </>
@@ -4417,24 +4478,6 @@ export function BusinessWorkspace({
   )
 }
 
-/**
- * The live Attention overlay (issue #25, D5/D20): an amber badge beside the
- * lifecycle status when current validation/reconciliation warnings exist.
- * A warning condition, never a status value.
- */
-function SchemeAttentionBadge({ warnings }: { warnings?: string[] }) {
-  if (!warnings || warnings.length === 0) return null
-  return (
-    <Badge
-      variant="outline"
-      title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
-    >
-      Attention
-    </Badge>
-  )
-}
-
 /** The record panel's own area, `sm:max-w-2xl` wide: what is opened from it takes its place. */
 const RECORD_PANEL_DOCK = sideDock("42rem")
 
@@ -4452,7 +4495,6 @@ function RecordDetailsDialog({
   extraActions,
   commands,
   history,
-  attention,
   onApi = false,
   lifecycle = module.lifecycle,
 }: {
@@ -4472,8 +4514,6 @@ function RecordDetailsDialog({
   onDelete?: (record: BusinessRecord) => void
   showActions?: boolean
   extraActions?: RecordExtraAction[]
-  /** Live scheme Attention warnings; renders the amber overlay badge. */
-  attention?: string[]
   /** The module is read from the API: its statuses are the wire's, which the fixture lifecycle may not list (#261). */
   onApi?: boolean
   /** The states the Lifecycle strip walks (`lifecycleStatesOf`); none draws the record's status alone. */
@@ -4495,12 +4535,11 @@ function RecordDetailsDialog({
           <RecordPanelSlots slots={slots}>
             <SheetHeader className="border-b border-border px-5 py-4 pr-12 text-left">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
+                <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-xs">
                   {record.status}
                 </StatusBadge>
-                <SchemeAttentionBadge warnings={attention} />
                 {key !== undefined && (
-                  <Badge variant="outline" className="rounded-full text-[11px] font-normal">
+                  <Badge variant="outline" className="rounded-full text-xs font-normal">
                     {key}
                   </Badge>
                 )}
@@ -4681,7 +4720,9 @@ function ActionDecisionDialog({
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <DialogTitle>{action}</DialogTitle>
-              <DialogDescription>{pendingAction.record.name}</DialogDescription>
+              <DialogDescription>
+                <Parts items={[pendingAction.record.name, module.title]} />
+              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2">
@@ -4702,7 +4743,10 @@ function ActionDecisionDialog({
 
               {isDeleteAction && (
                 <div className="space-y-2">
-                  <Label htmlFor="deletion-category">Deletion category</Label>
+                  <div className="flex items-center">
+                    <Label htmlFor="deletion-category">Deletion category</Label>
+                    <InfoTip about="deletion category">Records are soft-deleted and the category, explanation, actor, and time are written to the central deletion log.</InfoTip>
+                  </div>
                   <Select value={deletionCategory} onValueChange={setDeletionCategory}>
                     <SelectTrigger id="deletion-category">
                       <SelectValue placeholder="Select a structured reason" />
@@ -4715,9 +4759,6 @@ function ActionDecisionDialog({
                       <SelectItem value="Other approved reason">Other approved reason</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Records are soft-deleted and the category, explanation, actor, and time are written to the central deletion log.
-                  </p>
                   {module.deletes !== undefined && (
                     <p className="text-xs text-muted-foreground">{module.deletes}</p>
                   )}

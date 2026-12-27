@@ -43,7 +43,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await form.getByRole("textbox", { name: /^Description/ }).fill("Glass above the rim of the bank")
   await pick(form, page, "Kind", "Overflow")
   await pick(form, page, "Priority", "High")
-  await pick(form, page, "Route", `${about.label} · ${about.operatingDate} · Planned`)
+  await pick(form, page, "Route", `${about.label} ${about.operatingDate} Planned`)
   const [opened] = await Promise.all([answerOf(page, "POST", "/tickets"), form.getByRole("button", { name: "Open ticket" }).click()])
   expect(opened.status(), await opened.text()).toBe(201)
   expect(opened.request().postDataJSON()).toEqual({ projectId: project.id, subject, description: "Glass above the rim of the bank", kind: "overflow", priority: "high", links: { routeId: about.id } })
@@ -90,18 +90,18 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   const complete = page.getByRole("dialog", { name: "Complete" })
   await pick(complete, page, "Resolution", "Recollected")
   // A re-collection rides on a route that has not ended, picked from Route Studio, never typed.
-  await pick(complete, page, "Re-collection route", `${recollection.label} · ${recollection.operatingDate} · Planned`)
+  await pick(complete, page, "Re-collection route", `${recollection.label} ${recollection.operatingDate} Planned`)
   await complete.getByRole("textbox", { name: /^How it was resolved/ }).fill(`On ${recollection.label}`)
   const [completed] = await Promise.all([answerOf(page, "POST", `/tickets/${ticket.id}/complete`), complete.getByRole("button", { name: "Complete" }).click()])
   expect(completed.status(), await completed.text()).toBe(200)
   expect(completed.request().postDataJSON()).toEqual({ resolution: "recollected", note: `On ${recollection.label}`, recollectionRouteId: recollection.id })
   await expect(details).toContainText("Recollected")
-  await expect(history).toContainText("Completed · Recollected")
+  await expect(history).toContainText("Completed: recollected")
   // Closed, it takes Reopen alone, and its own fields wait for it to be reopened.
   await expect(commands.getByRole("button")).toHaveText(["Reopen"])
   // A row a closed ticket cannot change is plain text, never a button that does nothing (#767).
   await expect(details.getByRole("button", { name: "Change Priority" })).toHaveCount(0)
-  await expect(details.getByRole("button", { name: "Edit case" })).toBeDisabled()
+  await expect(details.getByRole("button", { name: "Edit ticket" })).toBeDisabled()
 
   // The history as the API holds it, in recording order.
   const read = await api.get(`/tickets/${ticket.id}`)
@@ -116,7 +116,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
-test("the list heads one column Ticket and the number its own, and Customer and property holds whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
+test("the list heads one column Ticket and the number its own, and Customer and Property say whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
   const project = await projectNamed(api, "Copenhagen Central")
   const made = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Ticket customer") } })
   expect(made.status(), await made.text()).toBe(201)
@@ -144,7 +144,8 @@ test("the list heads one column Ticket and the number its own, and Customer and 
     return headers.indexOf(heading)
   }
   const cells = main.getByRole("button", { name: `Open ${subject}` }).getByRole("cell")
-  await expect(cells.nth(column("Customer and property"))).toHaveText(`${customer.name} ${property.name}`)
+  await expect(cells.nth(column("Customer"))).toHaveText(customer.name)
+  await expect(cells.nth(column("Property"))).toHaveText(property.name)
   await expect(cells.nth(column("Number"))).toHaveText(ticket.label)
 })
 
@@ -200,7 +201,7 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   await expect(form.getByText("Choose a route, a vehicle, a driver or a container.")).toBeVisible()
   page.off("request", noteEmpty)
   expect(sentEmpty, "no alert is sent naming nothing").toBe(false)
-  await pick(form, page, "Vehicle", "WH-24 · CN 42 018 · Active")
+  await pick(form, page, "Vehicle", "WH-24 CN 42 018 Active")
   await expect(form.getByText("Choose a route, a vehicle, a driver or a container.")).toHaveCount(0)
   const [raised] = await Promise.all([answerOf(page, "POST", "/alerts"), form.getByRole("button", { name: "Raise alert" }).click()])
   expect(raised.status(), await raised.text()).toBe(201)
@@ -223,7 +224,7 @@ test("an alert about a vehicle is raised by hand, acknowledged and handed to a t
   const ticket = (await opened.json()) as ApiTicket
   // Told by the number the API answered, as every other ticket toast names it (#283).
   await expect(toasts(page)).toContainText(`${ticket.label} is open.`)
-  await expect(toasts(page)).not.toContainText("its number follows once it is saved")
+  await expect(toasts(page)).not.toContainText("its number follows from the API")
 
   // The ticket made opens in its details and names the alert it answers; the API linked the two.
   await expect(page).toHaveURL(/module=tickets/)

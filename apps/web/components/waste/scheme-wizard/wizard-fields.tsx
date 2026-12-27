@@ -21,19 +21,25 @@ export type SelectOption = { value: string; label: string }
 export function Field({
   id,
   label,
+  hint,
   children,
   className,
 }: {
   id: string
   label: string
+  /** A mark beside the label that explains the field, never a second label. */
+  hint?: ReactNode
   children: ReactNode
   className?: string
 }) {
   return (
     <div className={cn("space-y-2", className)}>
-      <Label htmlFor={id} className="text-sm">
-        {label}
-      </Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={id} className="text-sm">
+          {label}
+        </Label>
+        {hint}
+      </div>
       {children}
     </div>
   )

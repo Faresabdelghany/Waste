@@ -8,6 +8,7 @@
 // lib/data/pickup-exception-history.ts'.
 import Link from "next/link"
 
+import { Parts } from "@/components/ui/parts"
 import { useServerModuleState } from "@/components/platform/business-record-store"
 import { useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
@@ -50,10 +51,10 @@ export function PickupExceptionsSection({ record, module, place }: { record: Bus
                 return (
                   <li key={item.pickupId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
                     <span className="min-w-0">
-                      <span className="tabular-nums text-muted-foreground">{item.serviceDate}</span> · <span className="font-medium">{exceptionSentence(item, codeName)}</span>
+                      <span className="tabular-nums text-muted-foreground">{item.serviceDate}</span> <span className="ms-2 font-medium">{exceptionSentence(item, codeName)}</span>
                     </span>
                     <span className="flex items-baseline gap-3">
-                      <span className="text-muted-foreground">{chargeSentence(item, productName)}</span>
+                      <Parts className="text-muted-foreground" value={chargeSentence(item, productName)} />
                       {stop !== null && (
                         <Link className="text-xs underline underline-offset-2" href={workspaceHref(PICKUPS_MODULE, stop)}>
                           Open stop

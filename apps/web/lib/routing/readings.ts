@@ -1,13 +1,11 @@
 // What the office is told of routing (#173, decided on #132 §5 and #124 §6):
-// the sentences the banners, the guided setup's step 4 and the maps share,
-// spelled once. Pure; the components read them.
+// the sentences the banner and the maps share, spelled once. Pure; the
+// components read them.
 //
 // - When the quota resumes, as a person reads a clock: "resumes at 14:32",
 //   "resumes tomorrow at 09:00".
-// - The banner Route Studio and step 4 show while a request family of the
-//   provider is exhausted or its key refused, off `GET /routing/quota` alone.
-// - What a drafted route's numbers are in step 4: the road's, or the
-//   prototype's estimate and why there is no road.
+// - The banner Route Studio shows while a request family of the provider is
+//   exhausted or its key refused, off `GET /routing/quota` alone.
 // - The attribution a map owes the provider's geometry (CC-BY-SA 4.0): the
 //   directions sentence, and the optimisation one for a trip an optimiser
 //   ordered; the fake's straight legs are nobody's data and owe none.
@@ -62,28 +60,6 @@ export function quotaBanner(quota: RoutingQuota | null | undefined, now: Date): 
   if (waiting.length === 0) return null
   const parts = waiting.map((family) => `${FAMILY_NOUN[family.family]} ${family.resetAt === null ? "resume later" : resumesPhrase(family.resetAt, now).replace(/^resumes/, "resume")}`)
   return { tone: "waiting", sentence: `${WAITING_FOR_QUOTA}: ${parts.join("; ")}` }
-}
-
-/** What step 4 knows of a drafted route's road, for its label. */
-export type PreviewRoadReading =
-  | { status: "ready" }
-  | { status: "pending" }
-  | { status: "estimate"; resumesAt: string | null }
-  | { status: "failed" }
-  | { status: "off" }
-
-/**
- * What step 4 says a drafted route's numbers are: the road's, or the
- * prototype's estimate — plain where there is nothing to ask (one stop, no
- * API), and otherwise why: the road on its way, the quota resuming at a
- * time, or no road to be had.
- */
-export function previewBasisLabel(road: PreviewRoadReading | undefined, { roadBasis, stops, now }: { roadBasis: boolean; stops: number; now: Date }): string {
-  if (roadBasis) return "Road"
-  if (stops < 2 || road === undefined || road.status === "off") return "Estimate"
-  if (road.status === "pending") return "Estimate · road loading"
-  if (road.status === "estimate" && road.resumesAt !== null) return `Estimate · ${resumesPhrase(road.resumesAt, now)}`
-  return "Estimate · road unavailable"
 }
 
 /** Whose geometry a drawn road is, as the attribution reads it. */

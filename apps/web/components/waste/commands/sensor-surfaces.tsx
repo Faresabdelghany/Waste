@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
@@ -46,14 +47,14 @@ export function SensorPairingSurface({ record }: RowSurfaceProps) {
     if (pairing === null) return
     run(PAIR_SENSOR, pairing, (outcome) => {
       setPairing(null)
-      toast.success("Sensor paired", { description: `${outcome.record.name}: ${outcome.record.facts.Container ?? ""}` })
+      toast.success("Sensor paired", { description: `${outcome.record.name}: ${partsOf(outcome.record.facts.Container).join(", ")}` })
     })
   }
   const change = () => {
     if (changing === null) return
     run(CHANGE_PAIRING, changing, (outcome) => {
       setChanging(null)
-      toast.success("Pairing changed", { description: `${outcome.record.name}: ${outcome.record.facts.Container ?? ""}` })
+      toast.success("Pairing changed", { description: `${outcome.record.name}: ${partsOf(outcome.record.facts.Container).join(", ")}` })
     })
   }
 
@@ -78,7 +79,7 @@ export function SensorPairingSurface({ record }: RowSurfaceProps) {
         }
         empty={paired ? null : "Not paired today."}
       >
-        <p className="text-sm">{record.facts.Container}</p>
+        <p className="text-sm"><Parts value={record.facts.Container} /></p>
       </PanelList>
       <PanelRows
         title="Readings"
@@ -87,9 +88,7 @@ export function SensorPairingSurface({ record }: RowSurfaceProps) {
         empty="No reading received yet."
         testId="sensor-readings"
         line={(reading) => (
-          <span>
-            {dayAndTimeOn(reading.measuredAt, timezone)} · {readingLine(reading)}
-          </span>
+          <Parts items={[dayAndTimeOn(reading.measuredAt, timezone), ...partsOf(readingLine(reading))]} />
         )}
       />
 

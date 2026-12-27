@@ -46,7 +46,7 @@ const ACCOUNT: SettingsGroup[] = [
         label: "Primary role",
         description: "Your effective permissions still depend on explicit project grants.",
         type: "text",
-        value: "Operations Manager in 3 projects",
+        value: "Operations Manager for 3 projects",
       },
     ],
   },

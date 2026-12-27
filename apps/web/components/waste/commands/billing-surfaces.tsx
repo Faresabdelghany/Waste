@@ -36,6 +36,7 @@ import type { Payment } from "@waste/contracts/payments"
 import { COMPANY_WITHOUT_POSTAL_ADDRESS } from "@waste/domain/finance/invoice-addresses"
 
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiClient } from "@/components/platform/api-session-store"
@@ -271,7 +272,7 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
                   <ul className="max-h-48 overflow-y-auto text-sm" data-testid="preview-catch-up">
                     {preview.answer.catchUp.map((line) => (
                       <li key={line.billableEventId}>
-                        {customerName(line.customerId)} · {line.description} · {formatMinor(line.netMinor, line.currency)}
+                        <Parts items={[customerName(line.customerId), line.description, formatMinor(line.netMinor, line.currency)]} />
                       </li>
                     ))}
                   </ul>
@@ -293,7 +294,7 @@ export function RunBillingSurface({ label }: PrimarySurfaceProps) {
                 <ul className="text-sm" data-testid="preview-exclusions">
                   {preview.answer.exclusions.map((exclusion) => (
                     <li key={exclusion.customerId}>
-                      {customerName(exclusion.customerId)} · {exclusionWords(exclusion)}
+                      <Parts items={[customerName(exclusion.customerId), exclusionWords(exclusion)]} />
                     </li>
                   ))}
                 </ul>
@@ -348,8 +349,8 @@ function AddressHolds({ holds, customerName }: { holds: BillingRunPreview["addre
                   <Link className="underline underline-offset-2" href={workspaceHref(CONTACTS_MODULE, customer.id)}>
                     {customer.name}
                   </Link>
-                )}{" "}
-                · {hold.reason}
+                )}
+                : {hold.reason}
               </li>
             )
           })}
@@ -382,7 +383,7 @@ export function BillingRunSurface({ record }: RowSurfaceProps) {
   return (
     <div className="space-y-8 empty:hidden" data-testid="billing-run-commands">
       <PanelRows title="Totals per currency" read={rowsOf(run === undefined ? undefined : totalsByCurrency(run.invoices))} label="Reading the run…" empty="No invoice, so no total." testId="run-totals" line={(total) => `${total.currency}: ${formatMinor(total.netMinor, total.currency)} + VAT ${formatMinor(total.vatMinor, total.currency)}`} />
-      <PanelRows title="Excluded customers" read={rowsOf(run?.detail.exclusions)} label="Reading the run…" empty="None: no payer was skipped." testId="run-exclusions" line={(exclusion) => `${customerName(exclusion.customerId)} · ${exclusionWords(exclusion)}`} />
+      <PanelRows title="Excluded customers" read={rowsOf(run?.detail.exclusions)} label="Reading the run…" empty="None: no payer was skipped." testId="run-exclusions" line={(exclusion) => <Parts items={[customerName(exclusion.customerId), exclusionWords(exclusion)]} />} />
       <PanelRows
         title="Invoices issued"
         read={rowsOf(run?.invoices)}
@@ -391,7 +392,7 @@ export function BillingRunSurface({ record }: RowSurfaceProps) {
         testId="run-invoices"
         line={(invoice) => (
           <Button type="button" variant="unstyled" className="text-left underline-offset-2 hover:underline" onClick={() => openInvoice(webIdOf(INVOICE_PREFIX, invoice.id))}>
-            {invoice.label} · {customerName(invoice.customerId)} · {formatMinor(invoice.grossMinor, invoice.currency)}
+            <Parts items={[invoice.label, customerName(invoice.customerId), formatMinor(invoice.grossMinor, invoice.currency)]} />
           </Button>
         )}
       />
@@ -535,7 +536,7 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
                     <TableCell className="whitespace-nowrap text-sm">{money(line.unitPriceMinor)}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm">{money(line.netMinor)}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm">
-                      {line.vatPercent}% · {money(line.vatMinor)}
+                      <Parts items={[`${line.vatPercent}%`, money(line.vatMinor)]} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -545,9 +546,9 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
         )}
       </PanelList>
       {isInvoice && (
-        <PanelRows title="Credit notes" read={{ rows: detail === undefined ? (read.rows === null ? null : []) : detail.creditNotes, problem: read.problem }} label="Reading the document…" empty="No credit note yet." testId="invoice-credit-notes" line={(note) => `${note.label} · ${note.issuedOn} · ${money(note.grossMinor)}`} />
+        <PanelRows title="Credit notes" read={{ rows: detail === undefined ? (read.rows === null ? null : []) : detail.creditNotes, problem: read.problem }} label="Reading the document…" empty="No credit note yet." testId="invoice-credit-notes" line={(note) => <Parts items={[note.label, note.issuedOn, money(note.grossMinor)]} />} />
       )}
-      <PanelRows title="E-mails" read={deliveries} label="Reading the e-mails…" empty="Not e-mailed yet." testId="invoice-deliveries" line={deliveryLine} />
+      <PanelRows title="E-mails" read={deliveries} label="Reading the e-mails…" empty="Not e-mailed yet." testId="invoice-deliveries" line={(delivery) => <Parts value={deliveryLine(delivery)} />} />
       {isInvoice && record.facts.Payment !== undefined && (
         <PanelList title="Payments" empty={payments.rows?.length === 0 ? "No payment yet." : null}>
           <p className="text-sm" data-testid="invoice-payment-standing">
@@ -560,7 +561,7 @@ export function InvoiceSurface({ record }: RowSurfaceProps) {
             testId="invoice-payments"
             line={(payment) => (
               <Button type="button" variant="unstyled" className="text-left underline-offset-2 hover:underline" onClick={() => openPayment(webIdOf(PAYMENT_PREFIX, payment.id))}>
-                {payment.paidOn} · {formatMinor(payment.amountMinor, payment.currency)} · {PAYMENT_SOURCE_LABELS[payment.source]}
+                <Parts items={[payment.paidOn, formatMinor(payment.amountMinor, payment.currency), PAYMENT_SOURCE_LABELS[payment.source]]} />
               </Button>
             )}
           />

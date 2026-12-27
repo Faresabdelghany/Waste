@@ -38,14 +38,13 @@ import { COMPARE_COLORS, clusterMembership, type CompareMembership } from "@/lib
 import { polygonCentroid, type LngLat, type LngLatBounds } from "@waste/domain/map-planning/geo"
 import type { MapPoint } from "@/lib/prototype/map-planning/points"
 import { COPENHAGEN_CENTER } from "@waste/fixtures/positions"
-import { ROAD_REF_ZOOM, chevronsAlong, roadOverlay, roadOverlayPath, roadPath } from "@/lib/map-planning/road-geometry"
+import { ROAD_REF_ZOOM, chevronsAlong, roadOverlay, roadOverlayPath, roadPath, type RoadGeometryState } from "@/lib/map-planning/road-geometry"
 import type { AreaRoute } from "@/lib/prototype/map-planning/routes"
 import type { SelectionShape } from "@/lib/prototype/map-planning/selection"
 import type { ServiceAreaLayer } from "@/lib/prototype/map-planning/service-areas"
 import { cn } from "@/lib/utils"
 
 import { useMapProjection } from "./use-map-projection"
-import type { RoadGeometryState } from "./use-road-geometries"
 
 export type DrawTool = "none" | "rectangle" | "polygon"
 
@@ -130,8 +129,8 @@ export type RoutePlayback = {
 
 function clusterLabel(cluster: MapCluster, selected: number): string {
   const head = `${cluster.count} container${cluster.count === 1 ? "" : "s"}`
-  const fractions = cluster.fractions.length ? ` · ${cluster.fractions.join(", ")}` : ""
-  const picked = selected > 0 ? ` · ${selected} selected` : ""
+  const fractions = cluster.fractions.length ? ` (${cluster.fractions.join(", ")})` : ""
+  const picked = selected > 0 ? `, ${selected} selected` : ""
   return `${head}${fractions}${picked}`
 }
 
@@ -316,14 +315,13 @@ export function PlanningMap({
                     ? colorFor(point.fractions[0])
                     : NO_FRACTION_COLOR
                 const label = [
-                  point.label,
-                  point.fractions.join(", "),
+                  point.fractions.length > 0 ? `${point.label} (${point.fractions.join(", ")})` : point.label,
                   point.sublabel,
                   uncovered ? "In no route scheme" : "",
                   side ? COMPARE_LABELS[side] : "",
                 ]
                   .filter(Boolean)
-                  .join(" · ")
+                  .join(", ")
                 return (
                   <Tooltip key={cluster.id}>
                     <TooltipTrigger asChild>
@@ -355,7 +353,7 @@ export function PlanningMap({
                     {/* The tooltip never takes the pointer: a highlighted marker grows under its arrow, which would end the hover and the highlight with it, over and over. */}
                     <TooltipContent side="top" className="pointer-events-none max-w-xs text-xs">
                       <p className="font-medium">{point.label}</p>
-                      {point.fractions.length > 0 && <p>{point.fractions.join(" · ")}</p>}
+                      {point.fractions.length > 0 && <p>{point.fractions.join(", ")}</p>}
                       <p className="text-muted-foreground">{point.sublabel}</p>
                       {uncovered && <p style={{ color: UNCOVERED_COLOR }}>In no route scheme</p>}
                       {side && <p style={{ color: COMPARE_COLORS[side] }}>{COMPARE_LABELS[side]}</p>}
@@ -400,7 +398,7 @@ export function PlanningMap({
                         {cluster.count}
                         {uncoveredCount > 0 && (
                           <span
-                            className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
+                            className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none text-white"
                             style={{ backgroundColor: UNCOVERED_COLOR }}
                             data-uncovered-count={uncoveredCount}
                           >
@@ -413,7 +411,7 @@ export function PlanningMap({
                           {sides.map(([side, count], index) => (
                             <span
                               key={side}
-                              className="flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-1 text-[9px] font-semibold leading-none text-white"
+                              className="flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-1 text-xs font-semibold leading-none text-white"
                               style={{ backgroundColor: COMPARE_COLORS[side], marginLeft: index === 0 ? 0 : -3 }}
                               data-compare-count={side}
                             >
@@ -435,7 +433,7 @@ export function PlanningMap({
                             />
                           ))}
                           {overflow > 0 && (
-                            <span className="ml-0.5 rounded-full bg-background px-1 text-[10px] font-medium text-muted-foreground shadow-sm">
+                            <span className="ml-0.5 rounded-full bg-background px-1 text-xs font-medium text-muted-foreground shadow-sm">
                               +{overflow}
                             </span>
                           )}
@@ -446,10 +444,10 @@ export function PlanningMap({
                   <TooltipContent side="top" className="pointer-events-none max-w-xs text-xs">
                     <p className="font-medium">
                       {cluster.count} container{cluster.count === 1 ? "" : "s"}
-                      {selectedCount > 0 ? ` · ${selectedCount} selected` : ""}
+                      {selectedCount > 0 ? `, ${selectedCount} selected` : ""}
                     </p>
                     {cluster.fractions.length > 0 && (
-                      <p className="text-muted-foreground">{cluster.fractions.join(" · ")}</p>
+                      <p className="text-muted-foreground">{cluster.fractions.join(", ")}</p>
                     )}
                     <p className="text-muted-foreground">
                       {cluster.singleLocation ? "One address — click to list" : "Click to zoom in"}
@@ -626,7 +624,7 @@ function ShapesOverlay({
                 x={label.x}
                 y={label.y}
                 textAnchor="middle"
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={area.color}
                 stroke="white"
                 strokeWidth={3}
@@ -666,7 +664,7 @@ function ShapesOverlay({
                 x={label.x}
                 y={label.y + 14}
                 textAnchor="middle"
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={area.color}
                 stroke="white"
                 strokeWidth={3}
@@ -855,7 +853,7 @@ function ShapesOverlay({
               <text
                 x={anchors[0].x + 8}
                 y={anchors[0].y - 8}
-                className="text-[11px] font-semibold"
+                className="text-xs font-semibold"
                 fill={route.color}
                 stroke="white"
                 strokeWidth={3}
@@ -1039,11 +1037,11 @@ function DrawOverlay({
           ))}
         </>
       )}
-      <text x={12} y={20} className="fill-foreground text-[11px] font-medium">
+      <text x={12} y={20} className="fill-foreground text-xs font-medium">
         {tool === "rectangle"
-          ? "Drag to select · Esc to cancel"
+          ? "Drag to select, Esc to cancel"
           : vertices.length < 3
-            ? "Click to add corners · Esc to cancel"
+            ? "Click to add corners, Esc to cancel"
             : "Double-click, press Enter, or click the first corner to finish"}
       </text>
     </svg>

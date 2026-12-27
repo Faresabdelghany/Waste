@@ -18,7 +18,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "External service providers, company details, compliance, access, fleet links, and performance.",
       entityLabel: "Service provider",
-      contextLabel: "Country and registration number",
+      contextColumns: [{ label: "Country" }, { label: "Registration number", facts: ["CVR"] }],
       valueLabel: "Primary contact",
       primaryAction: "New service provider",
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
@@ -36,7 +36,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "Geographic and time-bounded service responsibility awarded to a service provider.",
       entityLabel: "Service area",
-      contextLabel: "Service provider and service scope",
+      contextColumns: [{ label: "Code" }, { label: "Service provider" }, { label: "Waste fractions" }],
       valueLabel: "Effective period",
       primaryAction: "New service area",
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
@@ -54,7 +54,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       description:
         "Proposals, compliance follow-ups, and notes between the office and its service providers, in one history.",
       entityLabel: "Service provider activity",
-      contextLabel: "Service provider and service area",
+      contextColumns: [{ label: "Service provider" }, { label: "Service area" }],
       valueLabel: "Activity",
       primaryAction: "Log activity",
       lifecycle: ["Pending approval", "Approved", "Rejected", "Withdrawn", "Open", "Completed", "Cancelled"],

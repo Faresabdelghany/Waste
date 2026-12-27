@@ -41,7 +41,7 @@ describe("Active Routes", () => {
   test("a starred route the API holds is summarised from its row", () => {
     const starred = route("route-01a16bc0-54b7-75b9-9a26-2dfc2fa6015e")
     const [summary] = resolveActiveRouteSummaries([starred.id], [starred], "operator")
-    assert.equal(summary?.name, "Indre By Operations · RC-1001")
+    assert.equal(summary?.name, "Indre By Operations: RC-1001")
     assert.equal(summary?.progress, 50)
   })
 })

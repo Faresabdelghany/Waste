@@ -124,7 +124,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
     () => ({
       ...schema,
       title: "Edit collection calendar",
-      submitLabel: "Save changes",
+      submitLabel: "Save collection calendar",
       description:
         "Update this calendar. Holiday and validity changes apply to the next route generation of every scheme on the project.",
     }),
@@ -271,7 +271,7 @@ export function CollectionCalendarsSettings({ params }: SettingsPaneProps) {
                       {row.validity}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge tone={recordStatusTone(row.record.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                      <StatusBadge tone={recordStatusTone(row.record.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                         {row.record.status}
                       </StatusBadge>
                     </TableCell>

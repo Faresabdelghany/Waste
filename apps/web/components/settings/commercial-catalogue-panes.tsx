@@ -25,6 +25,7 @@ import { ArrowSquareOut, PencilSimple, Percent, Plus } from "@phosphor-icons/rea
 
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
 import { AssetPanelShell, EmptyRow, RecordsSection } from "@/components/settings/settings-pane-kit"
@@ -169,7 +170,7 @@ export function ProductsPane() {
                   <TableRow key={product.id} {...rowOpens(writes.edit && !saving && pickers.readyFor(PRODUCT_FORM) ? () => editProduct(product) : undefined)}>
                     <TableCell className="min-w-[220px]">
                       <p className="text-sm font-medium text-foreground">{product.name}</p>
-                      {view.showDescription && <p className="text-xs text-muted-foreground">{product.facts.Project ?? product.context}</p>}
+                      {view.showDescription && <p className="text-xs text-muted-foreground">{product.facts.Project ?? <Parts value={product.context} />}</p>}
                     </TableCell>
                     <TableCell>
                       {product.facts.Type ?? "—"}
@@ -179,7 +180,7 @@ export function ProductsPane() {
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.submittedValues?.vatPercent === undefined ? "Not set" : `${product.submittedValues.vatPercent}%`}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{product.facts["Invoice code"] ?? "—"}</TableCell>
                     <TableCell>
-                      <StatusBadge tone={recordStatusTone(product.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                      <StatusBadge tone={recordStatusTone(product.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                         {product.status}
                       </StatusBadge>
                     </TableCell>
@@ -224,7 +225,7 @@ function ApplyListIndex({ list, onClose }: { list: BusinessRecord; onClose: () =
       currencyOf={() => String(list.submittedValues?.currency ?? (project === undefined ? undefined : typed(project, "currency")) ?? "")}
       nameOf={(line) => {
         const row = rowOf(line.id)
-        return row === undefined ? productName(line.productId) : `${row.context} · ${row.name}`
+        return row === undefined ? productName(line.productId) : `${row.context}: ${partsOf(row.name).join(", ")}`
       }}
       send={(index, dryRun) => {
         if (client === null || serverId === undefined) return Promise.reject(new Error("The price list is not read from the API yet"))
@@ -368,7 +369,7 @@ export function PriceListsPane() {
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{usage.get(list.id) ?? 0}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{`${String(values.validFrom ?? "—")} – ${typeof values.validTo === "string" && values.validTo !== "" ? values.validTo : "open"}`}</TableCell>
                       <TableCell>
-                        <StatusBadge tone={recordStatusTone(list.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                        <StatusBadge tone={recordStatusTone(list.status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
                           {list.status}
                         </StatusBadge>
                       </TableCell>

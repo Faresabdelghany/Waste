@@ -1,13 +1,12 @@
 "use client"
 
-// A Route Scheme's lifecycle on the Pilot (O21 of #290): the three dialogs
-// the scheme page opens from its Actions menu — the Plan Ahead window, the
-// next version of the scheme from a day, and the archive, which is the
-// scheme's delete and erases nothing. The rules are the API's
+// A Route Scheme's lifecycle on the Pilot (O21 of #290): the two dialogs the
+// scheme page opens from its Actions menu — the Plan Ahead window, and the
+// archive, which is the scheme's delete and erases nothing. The rules are the API's
 // (apps/api/src/routes/scheme-lifecycle.ts); a dialog says what will happen,
 // sends the request through the store and stays open on a refusal in the
 // API's words. Days are the project's, never the browser's: the earliest an
-// archive or a new version takes effect is tomorrow on the project's clock.
+// archive takes effect is tomorrow on the project's clock.
 
 import { useState } from "react"
 import { toast } from "sonner"
@@ -17,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { problemSentence } from "@/lib/api/problem"
-import { archiveScheme, PLAN_AHEAD_DAYS_REFUSAL, succeedScheme } from "@/lib/api/records/route-schemes"
+import { archiveScheme, PLAN_AHEAD_DAYS_REFUSAL } from "@/lib/api/records/route-schemes"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { PLAN_AHEAD_DAYS_KEY, planAheadDaysOf, ROUTE_SCHEMES_MODULE } from "@/lib/data/route-schemes"
 import { PLAN_AHEAD_DAYS_MAX, planAheadDaysAllowed } from "@waste/domain/planning/lifecycle"
@@ -36,7 +35,7 @@ export function endingSentence(routes: SchemeEndingCounts): string {
   return `${parts.join("; ")}.`
 }
 
-/** The modules an archive or a new version changes rows of beside the scheme's: its routes, then their stops. */
+/** The modules an archive changes rows of beside the scheme's: its routes, then their stops. */
 const ROUTE_MODULES = [
   ["route-studio", "routes"],
   ["route-studio", "pickups"],
@@ -82,72 +81,7 @@ export function SchemePlanAheadWindowDialog({ record, stored, open, onOpenChange
             Cancel
           </Button>
           <Button disabled={pending || !valid} onClick={submit}>
-            {pending ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The next version of the scheme from a day: a copy of it, groups and seasons and all, while this one ends there. */
-export function SchemeSuccessorDialog({ record, today, open, onOpenChange }: DialogProps & { today: string }) {
-  const tomorrow = addDays(today, 1)
-  const [validFrom, setValidFrom] = useState(tomorrow)
-  const [pending, setPending] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const { sendAction, refreshModule } = useBusinessRecordStore()
-
-  const submit = () => {
-    setPending(true)
-    setRefusal(null)
-    void succeedScheme(sendAction, record.id, validFrom).then(async (outcome) => {
-      setPending(false)
-      if (outcome.kind === "refused") {
-        setRefusal(`${outcome.what}: ${problemSentence(outcome.problem)}`)
-        return
-      }
-      onOpenChange(false)
-      await refreshModule(ROUTE_SCHEMES_MODULE.workspaceId, ROUTE_SCHEMES_MODULE.moduleId)
-      for (const [workspaceId, moduleId] of ROUTE_MODULES) await refreshModule(workspaceId, moduleId)
-      const { successor, generationRunId, routes } = outcome.answer
-      // A validated version is planned by the run the API queued with it; a draft, or one no run was queued for, waits for the office.
-      const planning =
-        generationRunId !== null
-          ? "Its first days are being generated now."
-          : successor.status === "validated"
-            ? "No generation run could be queued: open it and press Generate before its first day."
-            : "It is a draft: validate it, then press Generate before its first day."
-      toast.success(`New version of ${record.name} from ${formatShortDay(validFrom)}`, {
-        description: `This version now ends the day before. ${planning} ${endingSentence(routes)}`,
-      })
-    })
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New version</DialogTitle>
-          <DialogDescription>
-            Writes the next version of {record.name} from the day you pick: the same recurrence, collection groups, crew and seasons, to edit from there. This version ends the day before, and its planned routes from that day are cancelled; a dispatched route on or after it must be cancelled first. A validated new version is generated at once over its Plan Ahead window.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="successor-from">New version from</Label>
-          <Input id="successor-from" type="date" min={tomorrow} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} />
-        </div>
-        {refusal !== null && (
-          <p role="alert" className="text-sm text-destructive-foreground">
-            {refusal}
-          </p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={pending || validFrom === ""} onClick={submit}>
-            {pending ? "Writing…" : "Write new version"}
+            {pending ? "Saving…" : "Save window"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -100,7 +100,7 @@ export function schemeValuesOfDraft(data: GuidedSchemeData, groups: readonly Col
     // Guided setup options (2026-09-16). Generation applies the holiday
     // policy through the same occurrence generator the wizard previewed with.
     holidayPolicy: data.holidayPolicy,
-    // How a later edit of the running scheme applies (issue #38): step 5's
+    // How a later edit of the running scheme applies (issue #38): the wizard's
     // choice, or the quick form's; the edit-save planner reads it here.
     editPolicy: data.editPolicy,
     // One group covering every service day stores as the legacy

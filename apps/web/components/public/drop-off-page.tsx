@@ -123,10 +123,12 @@ function PointCard({ point, language }: { point: PublicDropOffPoint; language: s
           <span className="font-medium">{COPY.today}: </span>
           {openingTextOf(today)}
           {today.note !== null && (
-            <span lang={language} className="text-muted-foreground">
+            <>
               {" "}
-              · {today.note}
-            </span>
+              <span lang={language} className="ms-2 text-muted-foreground">
+                {today.note}
+              </span>
+            </>
           )}
         </p>
       )}
@@ -157,10 +159,12 @@ function PointCard({ point, language }: { point: PublicDropOffPoint; language: s
                 <dd>
                   {openingTextOf(day)}
                   {day.note !== null && (
-                    <span lang={language} className="text-muted-foreground">
+                    <>
                       {" "}
-                      · {day.note}
-                    </span>
+                      <span lang={language} className="ms-2 text-muted-foreground">
+                        {day.note}
+                      </span>
+                    </>
                   )}
                 </dd>
               </div>

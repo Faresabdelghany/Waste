@@ -25,6 +25,15 @@ describe("the module manifest", () => {
     assert.equal(MODULES["configure.control-center"].form, false)
   })
 
+  test("heads a list's context as one fact or a column for each, never several facts under one heading", () => {
+    for (const [key, spec] of Object.entries(MODULES)) {
+      assert.notEqual(spec.contextLabel === undefined, spec.contextColumns === undefined, `${key} names a label or columns`)
+      const labels = (spec.contextColumns ?? []).map((column) => column.label)
+      assert.equal(new Set(labels).size, labels.length, key)
+      if (typeof spec.view === "object") for (const seeded of spec.view.seededFactColumns) assert.ok(!labels.includes(seeded), `${key} draws ${seeded} twice`)
+    }
+  })
+
   test("names a module by its key", () => {
     assert.deepEqual(moduleAt("route-studio.routes"), { workspaceId: "route-studio", moduleId: "routes" })
     assert.deepEqual(moduleAt("service-providers.service-provider-workspace"), { workspaceId: "service-providers", moduleId: "service-provider-workspace" })

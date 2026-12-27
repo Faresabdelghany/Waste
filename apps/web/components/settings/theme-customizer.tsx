@@ -90,11 +90,7 @@ function ThemeChoice({
       </span>
       <span className="mt-2 flex items-center justify-between gap-2">
         <span
-          className={`truncate text-xs ${
-            selected
-              ? "font-medium text-foreground"
-              : "text-muted-foreground"
-          }`}
+          className={`truncate text-xs font-medium ${selected ? "text-foreground" : "text-muted-foreground"}`}
         >
           {preset.label}
         </span>
@@ -319,7 +315,7 @@ export function ThemeCustomizer() {
                   size="sm"
                   onClick={applyThemeCode}
                 >
-                  Apply
+                  Apply code
                 </Button>
                 <Button
                   type="button"

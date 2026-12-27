@@ -123,7 +123,7 @@ function SchemeEditPolicyQuestion({
         <Button variant="outline" onClick={onClose}>
           Back to the edit
         </Button>
-        <Button onClick={() => onChoose(choice)}>Save changes</Button>
+        <Button onClick={() => onChoose(choice)}>Save route scheme</Button>
       </DialogFooter>
     </>
   )

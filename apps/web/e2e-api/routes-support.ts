@@ -152,7 +152,7 @@ export async function openRoute(page: Page, route: Pick<Route, "id" | "label">) 
   // The route's reads have answered: the routes module (its status, so its commands) and its stops, whose count heads them.
   // Waits on what every route's page shows whatever its status: a completed or cancelled route offers no command at all (#678),
   // so its commands' row stands empty and hidden.
-  await expect(details.getByText(/^\d+ stops? · \d+ open$/)).toBeVisible({ timeout: 30_000 })
+  await expect(details.getByText(/^\d+ stops?, \d+ open$/)).toBeVisible({ timeout: 30_000 })
   await expect(details.getByText(/^The routes are still loading;/)).toHaveCount(0, { timeout: 30_000 })
   return details
 }

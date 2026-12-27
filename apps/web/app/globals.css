@@ -163,6 +163,14 @@
   --theme-primary-text: color-mix(in srgb, var(--custom-accent) 55%, var(--custom-foreground));
 }
 
+/*
+ * Under a light theme, a person's own included, everything that opens over the
+ * page (a menu, a select's list, a popover) is white. A dark theme raises it.
+ */
+:root[data-app-theme]:not(.dark) {
+  --theme-popover: #ffffff;
+}
+
 :root:is(
   [data-app-theme="ash"],
   [data-app-theme="midnight"],
@@ -174,7 +182,7 @@
   --foreground: var(--custom-foreground);
   --card: var(--theme-raised);
   --card-foreground: var(--custom-foreground);
-  --popover: var(--theme-raised);
+  --popover: var(--theme-popover, var(--theme-raised));
   --popover-foreground: var(--custom-foreground);
   --primary: var(--custom-accent);
   --primary-foreground: var(--custom-accent-foreground);
@@ -265,8 +273,11 @@
 }
 
 @layer base {
+  /* Scrollbars are thin and take the theme's colours, on the page and on every list inside it. */
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent) transparent;
   }
 
   body {
@@ -292,6 +303,11 @@
 
   .glass-popover {
     --glass-base: var(--color-popover);
+  }
+
+  /* White stays white under a light theme: nothing of the page tints it. */
+  :root:not(.dark) .glass-popover {
+    --glass-alpha: 100%;
   }
 
   .glass-canvas {

@@ -55,7 +55,7 @@ test("a hazardous fraction is marked in Master data, and an unload's details sav
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Waste code").fill("20 01 33*")
   await dialog.getByLabel("Hazardous waste").check()
-  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/waste-fractions/${fraction.id}$`)), dialog.getByRole("button", { name: "Save changes" }).click()])
+  const [patched] = await Promise.all([answerOf(page, "PATCH", new RegExp(`^/waste-fractions/${fraction.id}$`)), dialog.getByRole("button", { name: "Save waste fraction" }).click()])
   expect(patched.status(), await patched.text()).toBe(200)
   expect(patched.request().postDataJSON()).toEqual({ wasteCode: "200133*", hazardous: true })
   await expect(page.getByRole("row").filter({ hasText: name }).getByText("Hazardous", { exact: true })).toBeVisible()

@@ -1,7 +1,7 @@
 "use client"
 
-import { contextText } from "@/components/record-context"
-import { noWindowSentence, timeWindowOf, type TimeWindow } from "@/lib/data/time-window"
+import { noWindowSentence, timelineHours, timeWindowOf, type TimeWindow } from "@/lib/data/time-window"
+import type { TimelineFacts } from "@/lib/modules/spec"
 import React, { useEffect, useMemo, useState } from "react"
 import {
   CheckCircle,
@@ -33,6 +33,7 @@ import { ProgressCircle } from "@/components/progress-circle"
 import { LoadingRows } from "@/components/platform/loading-rows"
 import { emptyTableHint, LOADING_RECORDS } from "@/lib/table-copy"
 import { cn } from "@/lib/utils"
+import { Parts } from "@/components/ui/parts"
 
 export function recordStatusTone(status: string): StatusTone {
   const normalized = status.toLowerCase()
@@ -107,7 +108,7 @@ export function recordProgress(record: Pick<BusinessRecord, "status" | "value">)
 
 function RecordStatusBadge({ status }: { status: string }) {
   return (
-    <StatusBadge tone={recordStatusTone(status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+    <StatusBadge tone={recordStatusTone(status)} className="rounded-full px-2 py-0.5 text-xs font-medium">
       {status}
     </StatusBadge>
   )
@@ -246,8 +247,8 @@ function RecordCard({ record, entityLabel, onOpen, onEdit, onDelete }: RecordCar
         </div>
 
         <div className="mt-3">
-          <p className="text-[15px] font-semibold leading-6 text-foreground">{record.name}</p>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{contextText(record.context)}</p>
+          <p className="text-base font-semibold leading-6 text-foreground">{record.name}</p>
+          <p className="mt-1 truncate text-sm text-muted-foreground"><Parts value={record.context} /></p>
         </div>
 
         <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
@@ -468,7 +469,7 @@ export function BusinessRecordBoardView({
                     />
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {contextText(record.context)}
+                    <Parts value={record.context} />
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     {progress !== null && (
@@ -476,7 +477,7 @@ export function BusinessRecordBoardView({
                     )}
                     <span className="truncate text-xs text-foreground">{record.value}</span>
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Clock className="h-3.5 w-3.5" />
                     {record.updated}
                   </div>
@@ -502,36 +503,37 @@ function formatHour(hour: number) {
 
 type BusinessRecordDayTimelineProps = {
   records: BusinessRecord[]
+  /** The facts the module's rows are placed by, where it names them (`timeWindowOf`). */
+  facts?: TimelineFacts
   /** The module has rows the search or filters hide (`NoRecordsShown`). */
   narrowed: boolean
+  /** The rows have not come from the API yet, or why they could not (`NoRecordsShown`). */
+  waiting?: string | null
   onOpenRecord: (record: BusinessRecord) => void
 }
 
 export function BusinessRecordDayTimeline({
   records,
+  facts,
   narrowed,
+  waiting = null,
   onOpenRecord,
 }: BusinessRecordDayTimelineProps) {
   const { scheduled, unscheduled } = useMemo(() => {
     const scheduled: Array<{ record: BusinessRecord; window: TimeWindow }> = []
     const unscheduled: BusinessRecord[] = []
     for (const record of records) {
-      const window = timeWindowOf(record)
+      const window = timeWindowOf(record, facts)
       if (window) scheduled.push({ record, window })
       else unscheduled.push(record)
     }
     scheduled.sort((a, b) => a.window.startMinutes - b.window.startMinutes)
     return { scheduled, unscheduled }
-  }, [records])
+  }, [facts, records])
 
-  if (records.length === 0) return <NoRecordsShown narrowed={narrowed} />
+  if (records.length === 0) return <NoRecordsShown narrowed={narrowed} waiting={waiting} />
 
-  const axisStartHour = scheduled.length
-    ? Math.floor(Math.min(...scheduled.map((row) => row.window.startMinutes)) / 60)
-    : 6
-  const axisEndHour = scheduled.length
-    ? Math.ceil(Math.max(...scheduled.map((row) => row.window.endMinutes)) / 60)
-    : 18
+  const { startHour: axisStartHour, endHour: axisEndHour } = timelineHours(scheduled.map((row) => row.window))
   const axisStart = axisStartHour * 60
   const axisTotal = Math.max(60, axisEndHour * 60 - axisStart)
   const hours = Array.from(
@@ -567,7 +569,7 @@ export function BusinessRecordDayTimeline({
               {hours.map((hour) => (
                 <div
                   key={hour}
-                  className="flex-1 pl-1 text-[10px] text-muted-foreground"
+                  className="flex-1 pl-1 text-xs text-muted-foreground"
                 >
                   {formatHour(hour)}
                 </div>
@@ -575,17 +577,15 @@ export function BusinessRecordDayTimeline({
             </div>
             {scheduled.map(({ record, window }) => {
               const left = ((window.startMinutes - axisStart) / axisTotal) * 100
-              const width = Math.max(
-                2,
-                ((window.endMinutes - window.startMinutes) / axisTotal) * 100,
-              )
+              // A moment, and a window too short for its label, is as wide as the label.
+              const width = (((window.endMinutes ?? window.startMinutes) - window.startMinutes) / axisTotal) * 100
               return (
                 <div key={record.id} className="relative h-10">
                   <Button variant="unstyled"
                     type="button"
-                    aria-label={`Open ${record.name}`}
+                    aria-label={`Open ${record.name}, ${window.label}`}
                     className={cn(
-                      "absolute top-1/2 h-6 -translate-y-1/2 cursor-pointer overflow-hidden rounded-full border px-2 text-left text-[11px] font-medium whitespace-nowrap",
+                      "absolute top-1/2 h-6 min-w-max -translate-y-1/2 cursor-pointer rounded-full border px-2 text-left text-xs font-medium whitespace-nowrap",
                       statusToneClasses[recordStatusTone(record.status)],
                       "border-transparent",
                     )}

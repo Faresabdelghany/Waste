@@ -1,82 +1,49 @@
 "use client"
 
 // Scheme detail as a dedicated full page (issue #29): Details · Routes ·
-// Stops · Holidays tabs, replacing the generic record side sheet for Route Schemes.
+// Stops · Holidays tabs, each in its own file beside this one, replacing the
+// generic record side sheet for Route Schemes.
 // Every displayed value is read from the canonical scheme record and the live
 // related records at render time — never from stale display copies. Rule
 // matches are a preview of containers; Stops exist only once routes are
 // generated (D9).
 
-import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
-  ArrowSquareOut,
   ArrowsClockwise,
-  CalendarBlank,
   CalendarCheck,
   DotsThreeVertical,
-  MapPin,
   PencilSimple,
   Trash,
-  Warning,
 } from "@phosphor-icons/react/dist/ssr"
 
-import {
-  applyBusinessFilters,
-  emptyBusinessFilters,
-  type BusinessFilters,
-  type FilterValueReaders,
-} from "@/lib/prototype/business-filters"
+import { callsignOf } from "@/lib/api/records/routes"
 import type {
   BusinessRecord,
   ModuleDefinition,
 } from "@/lib/data/business-modules"
 import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
-import {
-  containerDriftMovement,
-  type CollectionGroupContainerDrift,
-} from "@/lib/prototype/route-schemes/container-drift"
+import { readableKey } from "@/lib/data/record-key"
+import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { dayIn } from "@/lib/format/clock"
+import { schemeGroupPlans } from "@/lib/prototype/route-schemes/groups"
+import { schemeHolidayPolicy, schemeProjectId } from "@/lib/prototype/route-schemes/holidays"
 import {
   attentionWarnings,
   schemeCanGenerateRoutes,
   schemeLiveAssessment,
   type SchemeRelatedRecords,
 } from "@/lib/prototype/route-schemes/lifecycle"
-import { schemeHolidayPolicy, schemeProjectId } from "@/lib/prototype/route-schemes/holidays"
-import { holidayListCountry } from "@/lib/prototype/route-schemes/holiday-list-records"
-import {
-  NO_HOLIDAY_LIST_LABEL,
-  resolveProjectCalendar,
-  UNKNOWN_CALENDAR_SENTENCE,
-  weekendLabel,
-  type ProjectCalendar,
-} from "@/lib/prototype/route-schemes/project-calendar"
-import { settingsHref } from "@/lib/modules/settings-panes"
-import { workspaceHref } from "@/lib/data/workspace-href"
-import { HOLIDAY_POLICY_LABELS, type HolidayPolicy } from "@waste/domain/planning/occurrences"
 import { isPlanAheadEnabled, setPlanAhead } from "@/lib/prototype/route-schemes/plan-ahead"
-import {
-  SCHEME_ROUTE_FILTER_READERS,
-  SCHEME_STOP_FILTER_READERS,
-  routeDeviationNote,
-  schemeGeneratedRoutes,
-  schemeHolidayChips,
-  schemeVersionOf,
-  stringValueOf,
-  routeWasteFractionsLabel,
-  schemeStopContainerLabel,
-  schemeStopContainerType,
-  withRouteWasteFractions,
-  withStopServiceDate,
-} from "@/lib/prototype/route-schemes/scheme-tabs"
-import { formatShortDay } from "@waste/domain/days"
-import { recordCountLabel } from "@/lib/table-copy"
-import { Badge } from "@/components/ui/badge"
-import { StatusBadge } from "@/components/ui/status-badge"
+import { resolveProjectCalendar } from "@/lib/prototype/route-schemes/project-calendar"
+import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
+import { schemeWasteFractionLabel } from "@/lib/prototype/route-schemes/scheme-list"
+import { schemeGeneratedRoutes, stringValueOf, type SchemeDayPlan } from "@/lib/prototype/route-schemes/scheme-tabs"
+import { awaitedRowsSentence } from "@/lib/table-copy"
 import { Button } from "@/components/ui/button"
+import { Parts, partsOf } from "@/components/ui/parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -84,61 +51,28 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
-  TablePagination,
-  useTablePagination,
-} from "@/components/ui/table-pagination"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
-import { StatRow } from "@/components/ui/stat-row"
-import { PageActions, PageTopBar, PillTab, PillTabsList, TableCard } from "@/components/page-layout"
-import { SchemeArchiveDialog, SchemePlanAheadWindowDialog, SchemeSuccessorDialog } from "@/components/waste/scheme-lifecycle"
-import { dayIn } from "@/lib/format/clock"
-import { ROUTES_MODULE } from "@/lib/data/routes"
-import { useContainersPlaced } from "@/components/waste/use-containers-placed"
-import { planAheadToggledSentence, validationWhenUnplaced } from "@/lib/data/route-schemes"
+import { PageActions, PageTopBar, PillTab, PillTabsList } from "@/components/page-layout"
 import { useBusinessRecordStore, useServerModuleState, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
-import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
-import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
-import {
-  SchemeGenerateDialog,
-  SchemeGenerationRunsSection,
-  useSchemeGenerationRuns,
-  type SchemeGenerationRuns,
-} from "@/components/waste/scheme-generation"
-import {
-  NoRecordsShown,
-  recordStatusTone,
-} from "@/components/platform/business-record-views"
-import { readableKey } from "@/lib/data/record-key"
-import { RecordToolbar } from "@/components/platform/record-toolbar"
+import { useTabParam } from "@/components/platform/use-tab-param"
 import { useCalendarProjects, useProjectTimezone } from "@/components/platform/use-command-support"
+import { SchemeDetailsTab } from "@/components/waste/scheme-details-tab"
+import { SchemeGenerateDialog, useSchemeGenerationWatch } from "@/components/waste/scheme-generation"
+import { SchemeHolidaysTab } from "@/components/waste/scheme-holidays-tab"
+import { SchemeArchiveDialog, SchemePlanAheadWindowDialog } from "@/components/waste/scheme-lifecycle"
+import { SchemeRoutesTab } from "@/components/waste/scheme-routes-tab"
+import { SchemeStatusBadge } from "@/components/waste/scheme-status-badge"
+import { SchemeStopsTab } from "@/components/waste/scheme-stops-tab"
+import { useContainersPlaced } from "@/components/waste/use-containers-placed"
+import { useSchemeOccurrences } from "@/components/waste/use-scheme-occurrences"
+
+/** The scheme page's tabs, as the address names them. */
+const SCHEME_TABS = ["details", "routes", "stops", "holidays"] as const
 
 /** The date a generated route operates on (D17). */
 function routeOperatingDate(route: BusinessRecord): string | undefined {
   return stringValueOf(route, "actualDate") ?? stringValueOf(route, "serviceDate")
-}
-
-/** Live Attention overlay (D5/D20) — a warning condition, never a status value. */
-function SchemeAttentionBadge({ warnings }: { warnings: readonly string[] }) {
-  if (warnings.length === 0) return null
-  return (
-    <Badge
-      variant="outline"
-      title={warnings.join("\n")}
-      className="rounded-full border-transparent bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
-    >
-      Attention
-    </Badge>
-  )
 }
 
 export function SchemeDetailsPage({
@@ -161,13 +95,14 @@ export function SchemeDetailsPage({
   readOnly?: boolean
 }) {
   const { upsertRecord } = useBusinessRecordStore()
-  // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before, under the dates the API plans.
-  const routesRead = useServerModuleState("route-studio", "routes")?.status === "ready"
-  // Held here because the Details tab leads on to the Routes tab.
-  const [tab, setTab] = useState("details")
+  // The scheme's routes are the API's (#179): the Routes tab lists them once the routes module has read them, and nothing before.
+  const routesState = useServerModuleState("route-studio", "routes")
+  const routesWaiting = awaitedRowsSentence(routesState)
+  // Held here because the Details tab leads on to the Routes tab, and kept in the address under `tab`.
+  const [tab, setTab] = useTabParam(SCHEME_TABS, "details")
   const [generateOpen, setGenerateOpen] = useState(false)
-  // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the next version, the archive.
-  const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "successor" | "archive" | null>(null)
+  // The lifecycle's dialogs (O21 of #290): the Plan Ahead window, the archive.
+  const [lifecycleDialog, setLifecycleDialog] = useState<"window" | "archive" | null>(null)
   const schemes = useModuleRecords("route-studio", "schemes").records
   const allRoutes = useModuleRecords("route-studio", "routes").records
   const allPickups = useModuleRecords("route-studio", "pickups").records
@@ -177,9 +112,9 @@ export function SchemeDetailsPage({
   ).records
   // The organisation's projects, and for a role that views none `/me`'s, each carrying its weekend and its list's days (#777).
   const projects = useCalendarProjects()
-  // Generate asks the API for a run and the Routes tab lists and watches the scheme's runs (#178), on the project's clock (#255), which a role without the organisation reads off `/me` (#721).
+  // Generate asks the API for a run and the page watches it (#178), on the project's clock (#255), which a role without the organisation reads off `/me` (#721).
   const schemeTimezone = useProjectTimezone(stringValueOf(record, "projectId"))
-  const generation = useSchemeGenerationRuns(record, schemeTimezone)
+  const followGeneration = useSchemeGenerationWatch(record, schemeTimezone)
   const areas = useModuleRecords(PLANNING_AREAS_MODULE.workspaceId, PLANNING_AREAS_MODULE.moduleId).records
   const allocations = useModuleRecords("fleet", "vehicle-planning").records
   const containers = useModuleRecords("resources", "containers").records
@@ -188,7 +123,8 @@ export function SchemeDetailsPage({
 
   // The scheme's day is its project's (`dayIn`), never the browser's, which runs ahead of or behind it.
   const today = dayIn(new Date(), schemeTimezone)
-  const values = record.submittedValues ?? {}
+  const occurrences = useSchemeOccurrences(record, today)
+  const values = useMemo(() => record.submittedValues ?? {}, [record.submittedValues])
   const isDraft = record.status === "Draft"
 
   // Live assessment (D20/D26): blocking issues drive the Draft callout and
@@ -225,13 +161,10 @@ export function SchemeDetailsPage({
   // generate (D25: statuses are event-driven at save) — the Details tab
   // explains that a re-save via Edit validates it.
   const draftPendingResave = isDraft && Boolean(validation) && liveIssues.length === 0
-  const attention = attentionWarnings(assessment)
 
   const canGenerate =
     schemeCanGenerateRoutes(record, today) && blockingIssues.length === 0
   const planAheadOn = isPlanAheadEnabled(record)
-  // The day an archive or a new version is judged from: the project's, as the API judges it.
-  const projectToday = dayIn(new Date(), schemeTimezone)
   const storedScheme = schemes.find((candidate) => candidate.id === record.id) ?? record
 
   // The scheme's generated routes, ordered by the date they operate on (D17).
@@ -248,6 +181,32 @@ export function SchemeDetailsPage({
     () => new Map(schemeRoutes.map((route) => [route.id, route])),
     [schemeRoutes],
   )
+  const generatedDates = useMemo(() => new Set(schemeRoutes.map((route) => stringValueOf(route, "serviceDate") ?? "")), [schemeRoutes])
+
+  // What each collection group plans per weekday, resolved against the live containers through the seam generation reads: a date without a route yet shows it.
+  const dayPlans = useMemo((): SchemeDayPlan[] => {
+    const { groups, resolution } = schemeGroupPlans(record, serviceDaysFromValues(values), containers)
+    return resolution.plans.flatMap((plan) => {
+      const group = groups.find((candidate) => candidate.id === plan.groupId)
+      if (group === undefined) return []
+      const vehicle = vehicles.find((candidate) => candidate.id === group.vehicleId)?.name ?? group.vehicleName
+      const driver = drivers.find((candidate) => candidate.id === group.driverId)?.name ?? group.driverName
+      const fractions = group.fractions.length > 0 ? group.fractions.join(" · ") : schemeWasteFractionLabel(record)
+      return [
+        {
+          day: plan.day,
+          groupId: plan.groupId,
+          facts: {
+            // Containers not placed yet match no rule, which is no count of stops (#207).
+            ...(containersPlaced ? { Stops: String(plan.containerIds.length) } : {}),
+            "Waste fractions": fractions,
+            Vehicle: vehicle === undefined ? "Unassigned" : callsignOf(vehicle),
+            Driver: driver ?? "Unassigned",
+          },
+        },
+      ]
+    })
+  }, [containers, containersPlaced, drivers, record, values, vehicles])
 
   // Generated Stops (D9): the pickups written with the scheme's dated routes.
   // Empty before generation — rule matches are never presented as Stops.
@@ -272,6 +231,7 @@ export function SchemeDetailsPage({
         .sort(
           (a, b) =>
             a.date.localeCompare(b.date) ||
+            (a.pickup.facts.Route ?? "").localeCompare(b.pickup.facts.Route ?? "") ||
             Number(a.pickup.facts.Stop ?? 0) - Number(b.pickup.facts.Stop ?? 0),
         ),
     [routesById, schemePickups],
@@ -285,6 +245,7 @@ export function SchemeDetailsPage({
     calendars: calendarRecords,
   })
   const holidayPolicy = schemeHolidayPolicy(values)
+  const recurrence = useMemo(() => recurrenceFromValues(values), [values])
 
   const togglePlanAhead = () => {
     const enabled = !planAheadOn
@@ -308,20 +269,16 @@ export function SchemeDetailsPage({
                 { label: record.name },
               ]}
             />
-            <StatusBadge tone={recordStatusTone(record.status)} className="rounded-full text-[11px]">
-              {record.status}
-            </StatusBadge>
-            <SchemeAttentionBadge warnings={attention} />
+            <SchemeStatusBadge status={record.status} warnings={attentionWarnings(assessment)} />
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {[record.context, readableKey(record.id)].filter(Boolean).join(" · ")}
+            <Parts items={[...partsOf(record.context), readableKey(record.id)]} />
           </p>
         </PageTopBar>
       </header>
 
       {lifecycleDialog === "window" && <SchemePlanAheadWindowDialog record={record} stored={storedScheme} open onOpenChange={(open) => !open && setLifecycleDialog(null)} />}
-      {lifecycleDialog === "successor" && <SchemeSuccessorDialog record={record} today={projectToday} open onOpenChange={(open) => !open && setLifecycleDialog(null)} />}
-      {lifecycleDialog === "archive" && <SchemeArchiveDialog record={record} today={projectToday} open onOpenChange={(open) => !open && setLifecycleDialog(null)} onArchived={onBack} />}
+      {lifecycleDialog === "archive" && <SchemeArchiveDialog record={record} today={today} open onOpenChange={(open) => !open && setLifecycleDialog(null)} onArchived={onBack} />}
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 px-4 py-3">
@@ -330,7 +287,7 @@ export function SchemeDetailsPage({
               {(
                 [
                   ["details", "Details", null],
-                  ["routes", "Routes", routesRead ? schemeRoutes.length : null],
+                  ["routes", "Routes", routesWaiting === null ? schemeRoutes.length : null],
                   ["stops", "Stops", schemeStops.length],
                   ["holidays", "Holidays", null],
                 ] as const
@@ -338,7 +295,7 @@ export function SchemeDetailsPage({
                 <PillTab key={value} value={value}>
                   {label}
                   {count !== null && (
-                    <span className="ml-1.5 text-[10px] text-muted-foreground">
+                    <span className="ml-1.5 text-xs text-muted-foreground">
                       {count}
                     </span>
                   )}
@@ -385,10 +342,6 @@ export function SchemeDetailsPage({
                       <CalendarCheck className="h-4 w-4" />
                       Plan Ahead window…
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setLifecycleDialog("successor")}>
-                      <PencilSimple className="h-4 w-4" />
-                      New version…
-                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="text-destructive-foreground focus:text-destructive-foreground" onSelect={() => setLifecycleDialog("archive")}>
                       <Trash className="h-4 w-4" />
@@ -413,7 +366,8 @@ export function SchemeDetailsPage({
             holidayPolicy={holidayPolicy}
             planAheadOn={planAheadOn}
             storedRecord={schemes.find((candidate) => candidate.id === record.id) ?? record}
-            version={schemeVersionOf(record, schemes)}
+            occurrences={occurrences}
+            generatedDates={generatedDates}
             blockingIssues={blockingIssues}
             draftPendingResave={draftPendingResave}
             onEdit={onEdit}
@@ -425,11 +379,12 @@ export function SchemeDetailsPage({
           <SchemeRoutesTab
             routes={schemeRoutes}
             pickups={schemePickups}
+            occurrences={occurrences}
+            plans={dayPlans}
+            today={today}
             generationBlocked={!canGenerate}
             containerDrift={containerDrift}
-            nextCollectionsOf={record}
-            generation={generation}
-            routesRead={routesRead}
+            waiting={routesWaiting}
           />
         </TabsContent>
         <TabsContent value="stops" className="mt-0 min-h-0 flex-1 overflow-y-auto">
@@ -439,543 +394,14 @@ export function SchemeDetailsPage({
           <SchemeHolidaysTab
             calendar={projectCalendar}
             policy={holidayPolicy}
+            recurrence={recurrence}
             today={today}
           />
         </TabsContent>
       </Tabs>
       {generateOpen && (
-        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={generation.follow} timezone={schemeTimezone} />
+        <SchemeGenerateDialog record={record} open onOpenChange={setGenerateOpen} onAnswered={followGeneration} timezone={schemeTimezone} />
       )}
-    </div>
-  )
-}
-
-/**
- * The workspace record toolbar — search, the shared Filter popover, removable
- * chips — so the Routes and Stops tabs filter exactly like every other table.
- * `readers` is the tab's reader set: the popover's options and the tab's row
- * matching read one function per category.
- */
-function SchemeTabToolbar({
-  query,
-  onQueryChange,
-  placeholder,
-  records,
-  filters,
-  onFiltersChange,
-  readers,
-}: {
-  query: string
-  onQueryChange: (query: string) => void
-  placeholder: string
-  records: BusinessRecord[]
-  filters: BusinessFilters
-  onFiltersChange: (filters: BusinessFilters) => void
-  readers: FilterValueReaders
-}) {
-  return (
-    <RecordToolbar
-      className="gap-3"
-      placeholder={placeholder}
-      query={query}
-      onQueryChange={onQueryChange}
-      records={records}
-      readers={readers}
-      filters={filters}
-      onFiltersChange={onFiltersChange}
-    />
-  )
-}
-
-function recordRowProps(label: string, onOpen: () => void) {
-  return {
-    role: "button" as const,
-    tabIndex: 0,
-    "aria-label": `Open ${label}`,
-    className:
-      "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
-    onClick: onOpen,
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault()
-        onOpen()
-      }
-    },
-  }
-}
-
-function SchemeRoutesTab({
-  routes,
-  pickups,
-  generationBlocked,
-  containerDrift,
-  nextCollectionsOf,
-  generation,
-  routesRead,
-}: {
-  routes: readonly BusinessRecord[]
-  /** The scheme's generated Stops — a route's waste fractions derive from them. */
-  pickups: readonly BusinessRecord[]
-  generationBlocked: boolean
-  /** Rule groups whose matched containers shifted at their most recent change (issue #41) — derived, never persisted. */
-  containerDrift: readonly CollectionGroupContainerDrift[]
-  /** The scheme whose next collections the API plans, above its routes. */
-  nextCollectionsOf: BusinessRecord
-  generation: SchemeGenerationRuns
-  /** Whether the routes are read: once the routes module holds the API's rows (#179); the table shows nothing before. A row opens the route's own page in the workspace. */
-  routesRead: boolean
-}) {
-  const router = useRouter()
-  const [query, setQuery] = useState("")
-  const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
-
-  // Render-time projection only (never persisted): each route carries the
-  // fractions its planned Stops serve so the table cell, the popover's
-  // options and the row matching read one value.
-  const rows = useMemo(
-    () => routes.map((route) => withRouteWasteFractions(route, pickups)),
-    [pickups, routes],
-  )
-  const filtered = useMemo(
-    () => applyBusinessFilters(rows, filters, SCHEME_ROUTE_FILTER_READERS, query),
-    [filters, query, rows],
-  )
-  const { page, setPage, pageCount, pageRows, totalCount } =
-    useTablePagination(filtered)
-
-  return (
-    <div className="space-y-4 p-4">
-      {containerDrift.length > 0 && (
-        <section className="rounded-xl border border-warning/40 bg-warning/10 p-4">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <Warning className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-warning-foreground">
-                Matched containers shifted between generation runs
-              </p>
-              <p className="mt-1 text-xs text-warning-foreground/90">
-                The stop rule resolved a different container set than before,
-                so the routes below changed shape. Review them, or adjust the
-                rule via Edit collection groups; the notice stays until the
-                matched set moves again.
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-warning-foreground/90">
-                {containerDrift.map((drift) => (
-                  <li key={drift.groupId}>
-                    {drift.groupName ? `${drift.groupName}: ` : ""}
-                    {containerDriftMovement(drift)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <SchemeGenerationRunsSection generation={generation} />
-
-      <SchemeNextCollections record={nextCollectionsOf} />
-
-      {routesRead && (
-        <>
-          <SchemeTabToolbar
-            query={query}
-            onQueryChange={(next) => {
-              setQuery(next)
-              setPage(1)
-            }}
-            placeholder="Search routes"
-            records={rows}
-            filters={filters}
-            onFiltersChange={(next) => {
-              setFilters(next)
-              setPage(1)
-            }}
-            readers={SCHEME_ROUTE_FILTER_READERS}
-          />
-
-          <TableCard
-            summary={recordCountLabel(filtered.length, rows.length)}
-          >
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead>Service date</TableHead>
-                    <TableHead>Route ID</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Stops</TableHead>
-                    <TableHead>Waste fraction</TableHead>
-                    <TableHead>Vehicle</TableHead>
-                    <TableHead>Driver</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.length === 0 && rows.length > 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7}>
-                        <NoRecordsShown narrowed />
-                      </TableCell>
-                    </TableRow>
-                  ) : rows.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="h-52 text-center">
-                        <ArrowsClockwise className="mx-auto h-6 w-6 text-muted-foreground" />
-                        {generationBlocked ? (
-                          <>
-                            <p className="mt-2 text-sm font-medium">
-                              Route generation is blocked by scheme validation
-                            </p>
-                            <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                              See the Details tab for what blocks this scheme —
-                              routes will generate once it validates.
-                            </p>
-                          </>
-                        ) : (
-                          <>
-                            <p className="mt-2 text-sm font-medium">
-                              No routes generated yet
-                            </p>
-                            <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                              Use Generate routes or turn on Plan Ahead to create
-                              this scheme&apos;s dated routes.
-                            </p>
-                          </>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    pageRows.map((route) => {
-                      const operatingDate = routeOperatingDate(route)
-                      // The shared deviation seam (issue #26) — never raw facts reads.
-                      const deviationNote = routeDeviationNote(route)
-                      return (
-                        <TableRow
-                          key={route.id}
-                          {...recordRowProps(route.name, () =>
-                            router.push(workspaceHref(ROUTES_MODULE, route.id)),
-                          )}
-                        >
-                          <TableCell className="min-w-[180px]">
-                            <div className="space-y-1">
-                              <p className="text-sm font-medium text-foreground">
-                                {operatingDate ? formatShortDay(operatingDate) : "—"}
-                              </p>
-                              {deviationNote && (
-                                <p className="max-w-[340px] truncate text-xs text-warning-foreground">
-                                  {deviationNote}
-                                </p>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm text-foreground">
-                            {route.name}
-                          </TableCell>
-                          <TableCell>
-                            <StatusBadge tone={recordStatusTone(route.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
-                              {route.status}
-                            </StatusBadge>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                            {route.facts.Stops ?? "0"}
-                          </TableCell>
-                          <TableCell className="min-w-[140px] text-sm text-muted-foreground">
-                            {routeWasteFractionsLabel(route) ?? "—"}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                            {route.facts.Vehicle ?? "Unassigned"}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                            {route.facts.Driver ?? "Unassigned"}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-            <TablePagination
-              page={page}
-              pageCount={pageCount}
-              totalCount={totalCount}
-              onPageChange={setPage}
-            />
-          </TableCard>
-        </>
-      )}
-    </div>
-  )
-}
-
-type SchemeStopRow = {
-  pickup: BusinessRecord
-  route: BusinessRecord | undefined
-  /** The operating date of the stop's route. */
-  date: string
-}
-
-function SchemeStopsTab({
-  stops,
-  generationBlocked,
-}: {
-  stops: readonly SchemeStopRow[]
-  generationBlocked: boolean
-}) {
-  const router = useRouter()
-  const [query, setQuery] = useState("")
-  const [filters, setFilters] = useState<BusinessFilters>(emptyBusinessFilters)
-
-  // Render-time projection only (never persisted): each Stop carries its
-  // route's operating date so the Service date filter reads it like any fact.
-  const pickups = useMemo(
-    () => stops.map((stop) => withStopServiceDate(stop.pickup, stop.date)),
-    [stops],
-  )
-  const filtered = useMemo(() => {
-    const kept = new Set(
-      applyBusinessFilters(pickups, filters, SCHEME_STOP_FILTER_READERS, query).map(
-        (pickup) => pickup.id,
-      ),
-    )
-    return stops.filter((stop) => kept.has(stop.pickup.id))
-  }, [filters, pickups, query, stops])
-  const { page, setPage, pageCount, pageRows, totalCount } =
-    useTablePagination(filtered)
-
-  // A Stop opens the dated route it belongs to — the Route details page owns
-  // stop-level work.
-  const stopRouteId = (stop: SchemeStopRow) =>
-    stop.route?.id ?? stringValueOf(stop.pickup, "routeId")
-
-  return (
-    <div className="space-y-4 p-4">
-      <SchemeTabToolbar
-        query={query}
-        onQueryChange={(next) => {
-          setQuery(next)
-          setPage(1)
-        }}
-        placeholder="Search stops"
-        records={pickups}
-        filters={filters}
-        onFiltersChange={(next) => {
-          setFilters(next)
-          setPage(1)
-        }}
-        readers={SCHEME_STOP_FILTER_READERS}
-      />
-
-      <TableCard summary={recordCountLabel(filtered.length, stops.length)}>
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead>Service date / Route</TableHead>
-                <TableHead>#</TableHead>
-                <TableHead>Container</TableHead>
-                <TableHead>Container ID</TableHead>
-                <TableHead>Container type</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Waste fraction</TableHead>
-                <TableHead>Driver</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.length === 0 && stops.length > 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8}>
-                    <NoRecordsShown narrowed />
-                  </TableCell>
-                </TableRow>
-              ) : stops.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="h-52 text-center">
-                    <MapPin className="mx-auto h-6 w-6 text-muted-foreground" />
-                    {generationBlocked ? (
-                      <>
-                        <p className="mt-2 text-sm font-medium">
-                          Route generation is blocked by scheme validation
-                        </p>
-                        <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                          Stops are created with generated routes. Resolve the
-                          blocking issues via Edit on the Details tab first.
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="mt-2 text-sm font-medium">No Stops yet</p>
-                        <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-                          Stops are created when routes are generated — rule
-                          matches on the Details tab are a preview, never Stops.
-                        </p>
-                      </>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                pageRows.map((stop) => {
-                  const { pickup, date } = stop
-                  const routeId = stopRouteId(stop)
-                  return (
-                    <TableRow
-                      key={pickup.id}
-                      {...(routeId
-                        ? recordRowProps(pickup.facts.Route ?? "route", () =>
-                            router.push(workspaceHref(ROUTES_MODULE, routeId)),
-                          )
-                        : {})}
-                    >
-                      <TableCell className="min-w-[200px]">
-                        <div className="space-y-1">
-                          <p className="text-sm font-medium text-foreground">
-                            {date ? formatShortDay(date) : "—"}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {pickup.facts.Route ?? "—"}
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm tabular-nums text-muted-foreground">
-                        {pickup.facts.Stop ?? "—"}
-                      </TableCell>
-                      <TableCell className="min-w-[180px] text-sm text-foreground">
-                        {schemeStopContainerLabel(pickup) ?? "—"}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                        {pickup.facts["Container ID"] ?? "—"}
-                      </TableCell>
-                      <TableCell className="min-w-[160px] text-sm text-muted-foreground">
-                        {schemeStopContainerType(pickup) ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge tone={recordStatusTone(pickup.status)} className="rounded-full px-2 py-0.5 text-[11px] font-medium">
-                          {pickup.status}
-                        </StatusBadge>
-                      </TableCell>
-                      <TableCell className="min-w-[130px] text-sm text-muted-foreground">
-                        {pickup.facts["Waste fraction"] ?? "—"}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                        {pickup.facts.Driver ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <TablePagination
-          page={page}
-          pageCount={pageCount}
-          totalCount={totalCount}
-          onPageChange={setPage}
-        />
-      </TableCard>
-    </div>
-  )
-}
-
-function SchemeHolidaysTab({
-  calendar,
-  policy,
-  today,
-}: {
-  calendar: ProjectCalendar
-  policy: HolidayPolicy
-  today: string
-}) {
-  const settingsLink = (
-    <Button size="sm" variant="outline" asChild>
-      <Link href={settingsHref("holiday-lists")}>
-        <ArrowSquareOut className="h-4 w-4" />
-        View in Settings
-      </Link>
-    </Button>
-  )
-  const source = calendar.list
-  if (!calendar.known) {
-    return (
-      <div className="flex h-full min-h-64 items-center justify-center p-8">
-        <div className="max-w-sm text-center">
-          <CalendarBlank className="mx-auto h-6 w-6 text-muted-foreground" />
-          <p className="mt-2 text-sm font-medium text-warning-foreground">{UNKNOWN_CALENDAR_SENTENCE}</p>
-        </div>
-      </div>
-    )
-  }
-  if (!source) {
-    return (
-      <div className="flex h-full min-h-64 items-center justify-center p-8">
-        <div className="max-w-sm text-center">
-          <CalendarBlank className="mx-auto h-6 w-6 text-muted-foreground" />
-          <p className="mt-2 text-sm font-medium text-warning-foreground">
-            {NO_HOLIDAY_LIST_LABEL}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {weekendLabel(calendar.weekend)} weekend
-          </p>
-          <div className="mt-3">{settingsLink}</div>
-        </div>
-      </div>
-    )
-  }
-
-  const { upcoming, past } = schemeHolidayChips(source.dates, today)
-
-  return (
-    <div className="space-y-4 p-4">
-      <section className="rounded-xl border border-border/60 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold">{source.name}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {weekendLabel(calendar.weekend)} weekend
-            </p>
-          </div>
-          {settingsLink}
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <StatRow label="Country" value={(source.listRecord && holidayListCountry(source.listRecord)) || "—"} />
-          <StatRow label="Dates" value={String(source.dates.size)} />
-          <StatRow label="Policy" value={HOLIDAY_POLICY_LABELS[policy]} />
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-border/60 p-4">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-          Holiday dates
-        </h3>
-        <div className="mt-3 space-y-3">
-          {upcoming.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {upcoming.map(({ date, label }) => (
-                <Badge
-                  key={date}
-                  variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal"
-                >
-                  {label}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {past.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {past.map(({ date, label }) => (
-                <Badge
-                  key={date}
-                  variant="outline"
-                  className="rounded-full px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
-                >
-                  {label}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
     </div>
   )
 }

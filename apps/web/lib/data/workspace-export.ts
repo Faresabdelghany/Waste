@@ -19,7 +19,10 @@
 // the table draws them today. The rows go out in the table's order before
 // any grouping, every page of them.
 import type { BusinessRecord } from "./business-modules"
+import type { ContextColumn } from "@/lib/modules/spec"
+
 import { containerAddress } from "./containers"
+import { contextCell, shownContextColumns } from "./context-columns"
 import { csvFileName, csvOf, downloadCsv } from "./csv"
 
 export type ExportColumn = { header: string; cell: (record: BusinessRecord) => string }
@@ -29,12 +32,15 @@ export type ShownOptions = {
   showContext: boolean
   showUpdated: boolean
   showArea: boolean
+  showServiceDays: boolean
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
   showFillLevel: boolean
   showNextCollection: boolean
   showProject: boolean
+  /** The context columns switched off, by label. */
+  hiddenColumns: readonly string[]
 }
 
 export type ShownTable = {
@@ -42,7 +48,8 @@ export type ShownTable = {
   /** The rich view adds its pinned and its fact columns. */
   rich: boolean
   entityLabel: string
-  contextLabel: string
+  contextLabel?: string
+  contextColumns?: readonly ContextColumn[]
   valueLabel: string
   options: ShownOptions
   /** The rich view's pinned fact columns, then the rest, as the view options leave them. */
@@ -52,8 +59,8 @@ export type ShownTable = {
   projectScopeOf?: (record: BusinessRecord) => string
   /** A calendar's derived Validity, which stands in place of its value. */
   calendarRowOf?: (record: BusinessRecord) => { validity: string } | undefined
-  /** A scheme's derived Recurrence and Waste fraction. */
-  schemeRowOf?: (record: BusinessRecord) => { recurrence: string; wasteFraction: string } | undefined
+  /** A scheme's derived Area, Service days, Recurrence and Waste fraction. */
+  schemeRowOf?: (record: BusinessRecord) => { area: string; serviceDays: string; recurrence: string; wasteFraction: string } | undefined
 }
 
 export function factOf(record: BusinessRecord, label: string, fallback = "—"): string {
@@ -112,17 +119,24 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
   if (table.view === "routes") {
     if (options.showProject) columns.push(fact("Project"))
     if (options.showArea) columns.push(fact("Area"))
+  } else if (table.view === "schemes") {
+    if (options.showProject) columns.push(fact("Project"))
+    if (options.showArea) columns.push({ header: "Area", cell: (record) => table.schemeRowOf?.(record)?.area ?? "—" })
+    if (options.showServiceDays) columns.push({ header: "Service days", cell: (record) => table.schemeRowOf?.(record)?.serviceDays ?? "—" })
   } else if (table.view === "provider-users") {
     columns.push(
       { header: "Email", cell: (record) => factOf(record, "Email", factOf(record, "User email")) },
       fact("Phone number"),
       { header: "Role", cell: teamMemberRole },
     )
-  } else if (options.showContext) {
+  } else if (table.contextColumns !== undefined) {
+    columns.push(...shownContextColumns(table.contextColumns, options.hiddenColumns).map((column) => ({ header: column.label, cell: (record: BusinessRecord) => contextCell(record, column) })))
+  } else if (options.showContext && table.contextLabel !== undefined) {
+    const header = table.contextLabel
     columns.push(
       table.view === "calendars"
-        ? { header: table.contextLabel, cell: (record) => (record.projectIds?.length ? (table.projectScopeOf?.(record) ?? "—") : "—") }
-        : { header: table.contextLabel, cell: (record) => record.context },
+        ? { header, cell: (record) => (record.projectIds?.length ? (table.projectScopeOf?.(record) ?? "—") : "—") }
+        : { header, cell: (record) => record.context },
     )
   }
   columns.push({ header: "Status", cell: (record) => record.status })

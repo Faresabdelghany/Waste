@@ -9,6 +9,7 @@ import { useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
 import { useOpenRecord } from "@/components/platform/use-command-support"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { PanelList } from "@/components/platform/record-panel"
 import { problemSentence } from "@/lib/api/problem"
 import { PARTY_ROLE_WORDS, propertiesOfCustomer } from "@/lib/api/records/registry"
@@ -46,7 +47,7 @@ function CustomerPropertiesSection({ record }: RowSurfaceProps) {
   const said = (text: string, tone = "text-muted-foreground") => <p className={`text-sm ${tone}`}>{text}</p>
   return (
     <PanelList
-      title={`Properties${properties.ready && held.length > 0 ? ` · ${held.length}` : ""}`}
+      title={`Properties${properties.ready && held.length > 0 ? ` (${held.length})` : ""}`}
       testId="customer-properties"
       empty={answered && held.length === 0 ? "This customer is not a party to any property yet. Connect it through a property's parties." : null}
     >
@@ -62,7 +63,7 @@ function CustomerPropertiesSection({ record }: RowSurfaceProps) {
             <li key={property.id}>
               <Button variant="unstyled" type="button" aria-label={`Open ${property.name}`} className="flex w-full flex-col items-start gap-0.5 py-2 text-left hover:bg-accent/50" onClick={() => openProperty(property.id)}>
                 <span className="font-medium">{property.name}</span>
-                <span className="text-muted-foreground">{[roles.map((role) => PARTY_ROLE_WORDS[role]).join(", "), property.facts.Address].filter(Boolean).join(" · ")}</span>
+                <Parts className="text-muted-foreground" items={[roles.map((role) => PARTY_ROLE_WORDS[role]).join(", "), property.facts.Address]} />
               </Button>
             </li>
           ))}

@@ -52,10 +52,13 @@ export type BusinessViewOptions = {
   groupBy: string
   factColumns: string[]
   staticColumns: string[]
+  /** The columns of the records' context switched off, by label. */
+  hiddenColumns: string[]
   showDescription: boolean
   showContext: boolean
   showUpdated: boolean
   showArea: boolean
+  showServiceDays: boolean
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
@@ -71,10 +74,12 @@ export const defaultBusinessViewOptions: BusinessViewOptions = {
   groupBy: "none",
   factColumns: ["Vehicle", "Driver"],
   staticColumns: [],
+  hiddenColumns: [],
   showDescription: true,
   showContext: true,
   showUpdated: true,
   showArea: true,
+  showServiceDays: true,
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
@@ -85,7 +90,7 @@ export const defaultBusinessViewOptions: BusinessViewOptions = {
 
 type BooleanViewOption = Exclude<
   keyof BusinessViewOptions,
-  "viewType" | "density" | "ordering" | "groupBy" | "factColumns" | "staticColumns"
+  "viewType" | "density" | "ordering" | "groupBy" | "factColumns" | "staticColumns" | "hiddenColumns"
 >
 
 export type BusinessGroupOption = {
@@ -105,9 +110,19 @@ const DEFAULT_ORDERING_OPTIONS: readonly BusinessOrderingOption[] = [
   { value: "status", label: "Status" },
 ]
 
+/** A column the view switches on and off: by its own option, or, for one of the context's columns, by its label. */
 export type BusinessColumnChip = {
-  key: BooleanViewOption
+  key: BooleanViewOption | "hiddenColumns"
   label: string
+}
+
+const isShown = (value: BusinessViewOptions, { key, label }: BusinessColumnChip): boolean =>
+  key === "hiddenColumns" ? !value.hiddenColumns.includes(label) : value[key]
+
+function toggled(value: BusinessViewOptions, chip: BusinessColumnChip): BusinessViewOptions {
+  const shown = isShown(value, chip)
+  if (chip.key !== "hiddenColumns") return { ...value, [chip.key]: !shown }
+  return { ...value, hiddenColumns: shown ? [...value.hiddenColumns, chip.label] : value.hiddenColumns.filter((label) => label !== chip.label) }
 }
 
 const viewTypeTabs: Array<{
@@ -121,13 +136,13 @@ const viewTypeTabs: Array<{
   { id: "timeline", label: "Timeline", icon: ChartBar },
 ]
 
-const defaultFields: Array<{ key: BooleanViewOption; label: string }> = [
+const defaultFields: readonly BusinessColumnChip[] = [
   { key: "showDescription", label: "Description" },
   { key: "showContext", label: "Business context" },
   { key: "showUpdated", label: "Updated time" },
 ]
 
-const containerFields: Array<{ key: BooleanViewOption; label: string }> = [
+const containerFields: readonly BusinessColumnChip[] = [
   { key: "showDescription", label: "Description under ID" },
   { key: "showContainerType", label: "Container type" },
   { key: "showWasteFraction", label: "Waste fraction" },
@@ -196,7 +211,7 @@ export function BusinessViewOptionsPopover({
 }) {
   const [groupByOpen, setGroupByOpen] = useState(false)
   const [addColumnOpen, setAddColumnOpen] = useState(false)
-  const fields = variant === "containers" ? containerFields : defaultFields
+  const fields = variant === "containers" ? containerFields : (builtinColumnChips ?? defaultFields)
   const viewTypes = viewTypeTabs.filter(
     (tab) => allowedViewTypes?.includes(tab.id) ?? tab.id === "table",
   )
@@ -266,10 +281,10 @@ export function BusinessViewOptionsPopover({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 gap-2 rounded-lg border-border/60 bg-transparent px-3"
+          className="h-8 gap-2 rounded-lg border-border/60 bg-background px-3"
         >
           <Sliders className="h-4 w-4" />
-          View
+          View options
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 rounded-xl p-0">
@@ -351,7 +366,7 @@ export function BusinessViewOptionsPopover({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 w-36 justify-between gap-2 rounded-lg border-border/60 bg-transparent px-3 text-xs font-normal"
+                      className="h-8 w-36 justify-between gap-2 rounded-lg border-border/60 bg-background px-3 text-xs font-normal"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {(() => {
@@ -468,15 +483,13 @@ export function BusinessViewOptionsPopover({
                   >
                     {builtinChips.map((chip) => {
                       const Icon = columnIcon(chip.label)
-                      const isActive = value[chip.key]
+                      const isActive = isShown(value, chip)
                       return (
                         <Button
                           variant="unstyled"
-                          key={chip.key}
+                          key={chip.label}
                           type="button"
-                          onClick={() =>
-                            onChange({ ...value, [chip.key]: !isActive })
-                          }
+                          onClick={() => onChange(toggled(value, chip))}
                           className={cn(
                             "flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition-colors",
                             isActive
@@ -569,15 +582,13 @@ export function BusinessViewOptionsPopover({
                 })}
                 {builtinChips.map((chip) => {
                   const Icon = columnIcon(chip.label)
-                  const isActive = value[chip.key]
+                  const isActive = isShown(value, chip)
                   return (
                     <Button
                       variant="unstyled"
-                      key={chip.key}
+                      key={chip.label}
                       type="button"
-                      onClick={() =>
-                        onChange({ ...value, [chip.key]: !isActive })
-                      }
+                      onClick={() => onChange(toggled(value, chip))}
                       className={cn(
                         "flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition-colors",
                         isActive
@@ -650,15 +661,13 @@ export function BusinessViewOptionsPopover({
             </div>
           ) : (
             <div className="space-y-3">
-              {fields.map(({ key, label }) => (
-                <div key={key} className="flex items-center justify-between gap-4">
-                  <span className="text-xs">{label}</span>
+              {fields.map((field) => (
+                <div key={field.label} className="flex items-center justify-between gap-4">
+                  <span className="text-xs">{field.label}</span>
                   <Switch
-                    aria-label={`Show ${label}`}
-                    checked={value[key]}
-                    onCheckedChange={(checked) =>
-                      onChange({ ...value, [key]: checked })
-                    }
+                    aria-label={`Show ${field.label}`}
+                    checked={isShown(value, field)}
+                    onCheckedChange={() => onChange(toggled(value, field))}
                   />
                 </div>
               ))}

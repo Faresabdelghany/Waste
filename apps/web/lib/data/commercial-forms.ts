@@ -134,7 +134,7 @@ export const productEditForm = (record: BusinessRecord): BusinessFormSchema =>
   editableOnly(PRODUCT_FORM, ["productName", "productType", "status", "priceUnit", "freeDays", "containerType", "wasteFraction", "serviceFrequencyId", "invoiceName", "invoiceCode", "vatPercent"], {
     title: "Edit product",
     description: `Correct ${record.name}. It stays in its project.`,
-    submitLabel: "Save changes",
+    submitLabel: "Save product",
   })
 
 /** The values a product's edit opens with, its status the wire's token. */
@@ -196,7 +196,7 @@ export function priceListFills(fieldId: string, values: BusinessFormValues, curr
 }
 
 export const priceListEditForm = (record: BusinessRecord): BusinessFormSchema =>
-  editableOnly(PRICE_LIST_FORM, ["name", "isDefault", "notes", "validFrom", "validTo"], { title: "Edit price list", description: `Correct ${record.name}. Its code and currency stay: its rows are quoted in them.`, submitLabel: "Save changes" })
+  editableOnly(PRICE_LIST_FORM, ["name", "isDefault", "notes", "validFrom", "validTo"], { title: "Edit price list", description: `Correct ${record.name}. Its code and currency stay: its rows are quoted in them.`, submitLabel: "Save price list" })
 
 /** A list's status as a reading of its period on a day, the same reading the adapter makes. */
 export function priceListStatusOn(values: BusinessFormValues, day: string): "Scheduled" | "Active" | "Expired" {
@@ -263,7 +263,7 @@ export const PRICE_ROW_FORM: BusinessFormSchema = {
 }
 
 export const priceRowEditForm = (record: BusinessRecord): BusinessFormSchema =>
-  editableOnly(PRICE_ROW_FORM, ["amount", "note", "validTo"], { title: "Edit price", description: `Change ${record.context}'s price for ${record.name}, its note or its end. A different condition or start is another row: end this one and add it.`, submitLabel: "Save changes" })
+  editableOnly(PRICE_ROW_FORM, ["amount", "note", "validTo"], { title: "Edit price", description: `Change ${record.context}'s price for ${record.name}, its note or its end. A different condition or start is another row: end this one and add it.`, submitLabel: "Save price" })
 
 export function createPriceRowRecord(values: BusinessFormValues, now: number): BusinessRecord {
   return mintedRecord({ id: `price-rows-price-row-${now}`, name: "New price", status: "Active", recordKind: PRICE_ROW_RECORD_KIND, values: blankNone(values) })

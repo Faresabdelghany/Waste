@@ -69,7 +69,7 @@ const restrictedWorkspaceDefinitions: Record<
 > = {
   citizen: {
     fixedProjectScope: FIXTURE_PROJECT_IDS.copenhagen,
-    fixedScopeLabel: "Østerbro Housing · Parkvej 18",
+    fixedScopeLabel: "Østerbro Housing, Parkvej 18",
     pages: [
       {
         id: "portal",
@@ -85,7 +85,7 @@ const restrictedWorkspaceDefinitions: Record<
   },
   "service-provider": {
     fixedProjectScope: FIXTURE_PROJECT_IDS.copenhagen,
-    fixedScopeLabel: "NordRen ApS · CA-Ø-2",
+    fixedScopeLabel: "NordRen ApS, CA-Ø-2",
     serviceProviderScopeId: FIXTURE_SERVICE_PROVIDER_IDS.nordren,
     pages: PROVIDER_PAGES.map((page) => ({
       id: page.id,

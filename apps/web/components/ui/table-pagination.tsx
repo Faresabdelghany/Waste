@@ -9,13 +9,15 @@ import { cn } from "@/lib/utils"
 
 export const TABLE_PAGINATION_PAGE_SIZE = 25
 
+/** A table's page over its rows. It stands on `openOn` until a page is picked, and again once `setPage(null)` lets go of the pick. */
 export function useTablePagination<T>(
   rows: readonly T[],
   pageSize: number = TABLE_PAGINATION_PAGE_SIZE,
+  openOn: number = 1,
 ) {
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState<number | null>(null)
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
-  const safePage = Math.min(page, pageCount)
+  const safePage = Math.min(page ?? openOn, pageCount)
   const pageRows = useMemo(
     () => rows.slice((safePage - 1) * pageSize, safePage * pageSize),
     [rows, safePage, pageSize],
@@ -60,7 +62,7 @@ export function TablePagination({
         className,
       )}
     >
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {pageRangeLabel({ page, pageSize, totalCount, emptyLabel, answered })}
       </p>
       <div className="flex items-center gap-1">

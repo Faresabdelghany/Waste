@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { BusinessRecord } from "../../prototype-record"
-import { schemeListContext, schemeWasteFractionLabel } from "../scheme-list"
+import { SCHEME_ATTENTION, shownSchemeStatus } from "../lifecycle"
+import { schemeListContext, schemeRowSummary, schemeWasteFractionLabel } from "../scheme-list"
 
 function stub(extra: Partial<BusinessRecord> = {}): BusinessRecord {
   return {
@@ -46,6 +47,20 @@ describe("the row context (#254): the project, then the planning area where the 
   })
 })
 
+describe("the table's Area and Service days columns", () => {
+  const areas = [stub({ id: "area-indreby", name: "Indre By Operations" })]
+  const columnsOf = (submittedValues: Record<string, string>) => {
+    const { area, serviceDays } = schemeRowSummary(stub({ submittedValues }), areas)
+    return [area, serviceDays]
+  }
+
+  test("each holds its own part, and a dash where the scheme has none", () => {
+    assert.deepEqual(columnsOf({ planningAreaId: "area-indreby", serviceDays: "monday, tuesday, wednesday, thursday, friday" }), ["Indre By Operations", "Mon–Fri"])
+    assert.deepEqual(columnsOf({ serviceDays: "tuesday, thursday" }), ["—", "Tue/Thu"])
+    assert.deepEqual(columnsOf({ planningAreaId: "area-gone" }), ["—", "—"])
+  })
+})
+
 describe("Waste fraction column", () => {
   test("the typed scheme fraction first, then the display fact, then the stop rule's fractions", () => {
     assert.equal(schemeWasteFractionLabel(stub({ submittedValues: { wasteFraction: "Organic" } })), "Organic")
@@ -59,4 +74,20 @@ describe("Waste fraction column", () => {
     assert.equal(schemeWasteFractionLabel(stub()), "—")
   })
 
+})
+
+describe("the one status a scheme shows", () => {
+  const warnings = ["No container matches the stop rule"]
+
+  test("a scheme with live warnings reads Attention in place of its status, and without any its status", () => {
+    for (const status of ["Validated", "Effective"]) {
+      assert.equal(shownSchemeStatus(status, warnings), SCHEME_ATTENTION)
+      assert.equal(shownSchemeStatus(status, []), status)
+      assert.equal(shownSchemeStatus(status), status)
+    }
+  })
+
+  test("a Draft and an Expired scheme keep their status whatever the warnings: neither plans", () => {
+    for (const status of ["Draft", "Expired"]) assert.equal(shownSchemeStatus(status, warnings), status)
+  })
 })

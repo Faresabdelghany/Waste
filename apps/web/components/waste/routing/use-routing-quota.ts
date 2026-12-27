@@ -1,12 +1,11 @@
 "use client"
 
-// The routing quota as the banners read it (#173, #132 §5): `GET
-// /routing/quota` while any banner is mounted with a signed-in API client —
-// Route Studio's pages and the guided setup's step 4, nowhere else — and
-// again every minute for as long as one stays mounted, so a banner appears
-// and clears off the reading alone. One reading and one timer however many
-// banners are mounted (step 4 opens over Route Studio's own), the request
-// made with the newest client, since a token refresh replaces it. Without
+// The routing quota as the banner reads it (#173, #132 §5): `GET
+// /routing/quota` while a banner is mounted with a signed-in API client, on
+// Route Studio's pages and nowhere else, and again every minute for as long
+// as one stays mounted, so a banner appears and clears off the reading
+// alone. One reading and one timer however many banners are mounted, the
+// request made with the newest client, since a token refresh replaces it. Without
 // the API, before the first answer, and when the read is refused (a role
 // without `view` on the routes module) there is no reading and so no
 // banner. The clock beside it ticks the minute the sentences are read

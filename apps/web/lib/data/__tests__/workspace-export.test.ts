@@ -15,14 +15,16 @@ const everything: ShownOptions = {
   showContext: true,
   showUpdated: true,
   showArea: true,
+  showServiceDays: true,
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
   showFillLevel: true,
   showNextCollection: true,
   showProject: true,
+  hiddenColumns: [],
 }
-const nothing: ShownOptions = Object.fromEntries(Object.keys(everything).map((key) => [key, false])) as ShownOptions
+const nothing = Object.fromEntries(Object.entries(everything).map(([key, shown]) => [key, key === "hiddenColumns" ? shown : false])) as unknown as ShownOptions
 
 const record = (extra: Partial<BusinessRecord> = {}): BusinessRecord => ({
   id: "route-1",
@@ -44,7 +46,7 @@ const table = (extra: Partial<ShownTable> = {}): ShownTable => ({
   view: "records",
   rich: true,
   entityLabel: "Route",
-  contextLabel: "Project and area",
+  contextLabel: "Project · area",
   valueLabel: "Progress",
   options: everything,
   staticColumns: [],
@@ -58,13 +60,20 @@ const cells = (shown: ShownTable, row: BusinessRecord) => shownColumns(shown).ma
 describe("shownColumns", () => {
   test("the generic rich view: the entity, its description, the pinned facts, the context, the status, the value, the fact columns and when it changed", () => {
     const shown = table({ staticColumns: ["Area"], factColumns: ["Vehicle", "Driver"] })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Area", "Project and area", "Status", "Progress", "Vehicle", "Driver", "Updated"])
+    assert.deepEqual(headers(shown), ["Route", "Description", "Area", "Project · area", "Status", "Progress", "Vehicle", "Driver", "Updated"])
     assert.deepEqual(cells(shown, record()), ["RC-1042", "Monday's residual round", "Østerbro", "Copenhagen Central · Østerbro", "Planned", "0/12 stops", "WH-24", "Mads Jensen", "2 min ago"])
   })
 
   test("leaves out what the view options switch off, and a list view has no fact columns", () => {
     assert.deepEqual(headers(table({ options: nothing })), ["Route", "Status", "Progress", "Vehicle", "Driver"])
     assert.deepEqual(headers(table({ options: nothing, rich: false })), ["Route", "Status", "Progress"])
+  })
+
+  test("a context that joins several facts is a column for each, less the ones the view hides", () => {
+    const shown = table({ contextLabel: undefined, contextColumns: [{ label: "Project" }, { label: "Area" }], factColumns: [] })
+    assert.deepEqual(headers(shown), ["Route", "Description", "Project", "Area", "Status", "Progress", "Updated"])
+    assert.deepEqual(cells(shown, record()).slice(2, 4), ["Copenhagen Central", "Østerbro"])
+    assert.deepEqual(headers({ ...shown, options: { ...everything, hiddenColumns: ["Project"] } }), ["Route", "Description", "Area", "Status", "Progress", "Updated"])
   })
 
   test("a fact the record has not is the table's dash", () => {
@@ -99,10 +108,11 @@ describe("shownColumns", () => {
     assert.equal(cells(shown, { ...calendar, projectIds: [] })[2], "—", "a calendar of no project reads the dash")
   })
 
-  test("the schemes: the derived recurrence and fraction in place of the value", () => {
-    const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ recurrence: "Weekly · Mon", wasteFraction: "Residual" }) })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Project and area", "Status", "Recurrence", "Waste fraction", "Updated"])
-    assert.deepEqual(cells(shown, record()).slice(4, 6), ["Weekly · Mon", "Residual"])
+  test("the schemes: the project, the area and the service days a column each, the derived recurrence and fraction in place of the value", () => {
+    const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ area: "Indre By Operations", serviceDays: "Mon–Fri", recurrence: "Every week", wasteFraction: "Residual" }) })
+    assert.deepEqual(headers(shown), ["Route", "Description", "Project", "Area", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])
+    assert.deepEqual(cells(shown, record()).slice(2), ["Copenhagen Central", "Indre By Operations", "Mon–Fri", "Planned", "Every week", "Residual", "2 min ago"])
+    assert.deepEqual(headers({ ...shown, options: { ...everything, showArea: false, showDescription: false } }), ["Route", "Project", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])
   })
 
   test("the containers' asset view: the container's own columns, the sensor read as the cell reads it", () => {

@@ -67,8 +67,6 @@ import type {
   RouteSchemeArchived,
   RouteSchemeCreate,
   RouteSchemePatch,
-  RouteSchemeSuccession,
-  RouteSchemeSuccessorCreate,
   StopMatchingRule,
 } from "@waste/contracts/route-schemes"
 import { dayIn } from "@/lib/format/clock"
@@ -464,8 +462,6 @@ const generateRoutes: RecordAction<GenerationAnswer> = {
 
 /** The scheme's archive (O21 of #290): its delete, which erases nothing. */
 export const ARCHIVE_SCHEME = "archive"
-/** The next version of the scheme's name, from a day (O21 of #290). */
-export const SUCCEED_SCHEME = "successor"
 
 const archiveScheme_: RecordAction<RouteSchemeArchived> = {
   // The first day the scheme no longer runs; absent, the API's tomorrow on the project's clock.
@@ -475,16 +471,6 @@ const archiveScheme_: RecordAction<RouteSchemeArchived> = {
   },
   run: (client, serverId, body) => post<RouteSchemeArchived>(client, `/route-schemes/${serverId}/archive`, body).then((answer) => answer.body),
   refused: (record) => `${record.name} was not archived`,
-}
-
-const succeedScheme_: RecordAction<RouteSchemeSuccession> = {
-  toBody: (input) => {
-    const validFrom = dayOf(input.validFrom)
-    if (validFrom === undefined) return refusal("validFrom", "Pick the day the next version takes over")
-    return { validFrom } satisfies RouteSchemeSuccessorCreate
-  },
-  run: (client, serverId, body) => create<RouteSchemeSuccession>(client, `/route-schemes/${serverId}/successor`, body).then((answer) => answer.body),
-  refused: (record) => `No new version of ${record.name} was written`,
 }
 
 /** A collection group's paths by the form's labels: the first group's as the quick form names its one assignment, any other's with the group's number before them. */
@@ -681,17 +667,12 @@ export const routeSchemeAdapter: ResourceAdapter<RouteScheme> = {
   // One request, the API's verdict on the whole edit: it writes all of it or none (#205).
   update: (client, serverId, body) => patch<RouteScheme>(client, `/route-schemes/${serverId}`, body),
   read: (client, serverId) => get<RouteScheme>(client, `/route-schemes/${serverId}`),
-  actions: { [GENERATE_ROUTES]: generateRoutes, [ARCHIVE_SCHEME]: archiveScheme_, [SUCCEED_SCHEME]: succeedScheme_ },
+  actions: { [GENERATE_ROUTES]: generateRoutes, [ARCHIVE_SCHEME]: archiveScheme_ },
 }
 
 /** A scheme's archive through the store's `sendAction`, from `effectiveFrom` or the API's tomorrow; the page reads the scheme and its routes back once it lands. */
 export function archiveScheme(sendAction: SendAction, recordId: string, effectiveFrom: string | undefined): Promise<ActionOutcome<RouteSchemeArchived>> {
   return sendAction(ROUTE_SCHEMES_MODULE.workspaceId, ROUTE_SCHEMES_MODULE.moduleId, recordId, ARCHIVE_SCHEME, effectiveFrom === undefined ? {} : { effectiveFrom }, { report: false }) as Promise<ActionOutcome<RouteSchemeArchived>>
-}
-
-/** A scheme's next version from `validFrom` through the store's `sendAction`; the page reads the schemes and the routes back once it lands. */
-export function succeedScheme(sendAction: SendAction, recordId: string, validFrom: string): Promise<ActionOutcome<RouteSchemeSuccession>> {
-  return sendAction(ROUTE_SCHEMES_MODULE.workspaceId, ROUTE_SCHEMES_MODULE.moduleId, recordId, SUCCEED_SCHEME, { validFrom }, { report: false }) as Promise<ActionOutcome<RouteSchemeSuccession>>
 }
 
 /** A scheme's generate through the store's `sendAction`, its answer typed: the one way a page asks for a run. */

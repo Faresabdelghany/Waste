@@ -145,7 +145,7 @@ test.describe("Apply index over many prices (#291 C8)", () => {
     await page.getByRole("button", { name: "Apply index" }).first().click()
     const dialog = dialogTitled(page, "Apply index to provider prices")
     await dialog.getByRole("combobox", { name: "Prices of" }).click()
-    await page.getByRole("option", { name: new RegExp(`^${award.code} · NordRen`) }).click()
+    await page.getByRole("option", { name: new RegExp(`^${award.code} NordRen`) }).click()
     await dialog.getByLabel("Index").fill("CPI")
     await dialog.getByLabel("Change (%)").fill("5")
     await dialog.getByLabel("From").fill(NEW_YEAR)

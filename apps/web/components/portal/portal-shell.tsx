@@ -16,6 +16,7 @@ import { useApiSession } from "@/components/platform/api-session-store"
 import { usePortalRead, type PortalRead } from "@/components/portal/use-portal-read"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { RestrictedWorkspaceShell } from "@/components/waste/restricted-workspace-shell"
 import { get } from "@/lib/api/client"
 import { PORTAL_PATH } from "@/lib/api/portal-session"
@@ -45,7 +46,7 @@ function PortalFrame({ children }: { children: ReactNode }) {
               <p className="truncate text-lg font-semibold leading-tight">{me.status === "ready" ? me.value.customer.name : "Customer portal"}</p>
               {me.status === "ready" && (
                 <p className="truncate text-sm text-muted-foreground">
-                  {me.value.company.name} · {me.value.account.email}
+                  <Parts items={[me.value.company.name, me.value.account.email]} />
                 </p>
               )}
             </div>

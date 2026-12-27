@@ -79,7 +79,7 @@ test("the office registers a tank on the container at a house, reads when it is 
   const [tank] = await listAll<Tank>(api, "/tank-installations", { propertyId: house.id })
   expect([tank?.containerId, tank?.lastEmptiedOn, tank?.validFrom]).toEqual([container.id, lastEmptied, today])
   const item = tanks.getByTestId("tank")
-  await expect(item).toContainText("Septic tank · 3,000 L · outlet to a soakaway")
+  await expect(item).toContainText("Septic tank of 3,000 L, outlet to a soakaway")
   await expect(item.getByTestId("tank-due")).toHaveText(`Next emptying due ${tank!.dueOn}`)
   await expect(item.getByTestId("tank-last-emptying")).toHaveText(`Last emptied ${lastEmptied}, before the platform`)
 
@@ -91,7 +91,7 @@ test("the office registers a tank on the container at a house, reads when it is 
   await inspection.getByLabel("Next inspection").fill(daysAfter(today, 365))
   await inspection.getByRole("button", { name: "Record inspection" }).click()
   await expect(inspection).toBeHidden()
-  await expect(item.getByTestId("tank-inspections")).toContainText(`${today} · Remarks — Baffle cracked · next ${daysAfter(today, 365)}`)
+  await expect(item.getByTestId("tank-inspections")).toContainText(`${today} Remarks — Baffle cracked next ${daysAfter(today, 365)}`)
   const recorded = await listAll<Inspection>(api, `/tank-installations/${tank!.id}/inspections`)
   expect(recorded.map((row) => [row.inspectedOn, row.outcome, row.findings, row.nextInspectionOn])).toEqual([[today, "remarks", "Baffle cracked", daysAfter(today, 365)]])
 })

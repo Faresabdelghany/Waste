@@ -40,14 +40,18 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         seededFactColumns: [],
         // Offering the stored display facts beside the derived columns would put
         // a stale duplicate next to the derived truth.
-        excludedColumnFacts: new Set(["Recurrence", "Holiday list", "Collection calendar", "Planning area"]),
+        // Project is a dedicated table column.
+        excludedColumnFacts: new Set(["Recurrence", "Holiday list", "Collection calendar", "Planning area", "Project"]),
+        groupBy: ["Project"],
+        timeline: { start: ["Planned start"] },
       },
       label: "Route Schemes",
       title: "Route Schemes",
       description: "Effective-dated recurring templates for generating executable routes.",
       entityLabel: "Route scheme",
-      // Rendered as the derived "project · area · service days" context (issue
-      // #30, D15; #254) — see lib/prototype/route-schemes/scheme-list.
+      // The derived "project · area · service days" context (issue #30, D15;
+      // #254) of the cards and the details; the table draws a column for each
+      // — see lib/prototype/route-schemes/scheme-list.
       contextLabel: "Project, area and service days",
       valueLabel: "Demand",
       primaryAction: "New route scheme",
@@ -70,6 +74,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         // Project and Area are dedicated table columns.
         excludedColumnFacts: new Set(["Project", "Area"]),
         groupBy: ["Project", "Area"],
+        timeline: { start: ["Planned start", "Started at"], duration: "Duration" },
       },
       label: "Routes",
       title: "Routes",
@@ -88,12 +93,17 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
     pickups: {
       shown: "tab",
       providerPage: "routes",
-      view: { seededFactColumns: ["Address", "Container ID", "Container Type", "Waste fraction", "Weight"], columnsShown: "display" },
+      view: {
+        seededFactColumns: ["Address", "Container ID", "Container Type", "Weight"],
+        columnsShown: "display",
+        // A stop still to come has no time of its own until the driver reaches it.
+        timeline: { start: ["Arrived at", "Completed at", "Skipped at", "Failed at"], end: ["Completed at", "Skipped at", "Failed at"] },
+      },
       label: "Pickups",
       title: "Pickups",
       description: "Every stop generated for a dated Route, from planned service through outcome and proof.",
       entityLabel: "Pickup",
-      contextLabel: "Route and waste fraction",
+      contextColumns: [{ label: "Route" }, { label: "Waste fraction" }],
       valueLabel: "Service",
       primaryAction: "Export pickups",
       lifecycle: ["Planned", "Next", "Attention", "Completed", "Skipped", "Failed", "Rescheduled"],
@@ -105,12 +115,12 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
     },
     weights: {
       shown: "tab",
-      view: { seededFactColumns: ["Gross", "Tare", "Difference"] },
+      view: { seededFactColumns: ["Gross", "Tare", "Difference"], timeline: { start: ["Occurred"] } },
       label: "Weight Control",
       title: "Weight Control",
       description: "Reconcile route load, weighbridge records, disposal evidence, and collection approval.",
       entityLabel: "Weight record",
-      contextLabel: "Route and station",
+      contextColumns: [{ label: "Route" }, { label: "Station" }],
       valueLabel: "Net weight",
       primaryAction: "Add weight",
       lifecycle: ["Captured", "Needs review", "Approved", "Rejected", "Corrected"],
@@ -127,7 +137,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
       title: "Weighbridge Tickets",
       description: "Tickets a station's weighbridge sent, matched to the routes their vehicles ran and written as their unloads, or waiting for the office.",
       entityLabel: "Weighbridge ticket",
-      contextLabel: "Station and route",
+      contextColumns: [{ label: "Station" }, { label: "Route" }],
       valueLabel: "Net weight",
       primaryAction: "Match ticket",
       lifecycle: ["Unmatched", "Matched", "Dismissed"],

@@ -1,8 +1,7 @@
 "use client"
 
-// The one routing banner (#173, #132 §5): shown in Route Studio and in the
-// guided setup's step 4 while a request family of the provider is spent or
-// its key refused, off `GET /routing/quota` alone — "Waiting for routing
+// The one routing banner (#173, #132 §5): shown in Route Studio while a
+// request family of the provider is spent or its key refused, off `GET /routing/quota` alone — "Waiting for routing
 // quota: road measurements resume at 14:32", "Routing unavailable: key
 // refused". A route's own waiting is its active Plan's, never this; nothing
 // here gates dispatch or anything else, it only says.

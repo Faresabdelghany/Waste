@@ -72,7 +72,7 @@ test("the office registers a drop-off point with what it takes, its hours and an
   try {
     // The hours alone: their own PUT and nothing else. The saved point opens in its sheet.
     const sheet = page.getByRole("dialog").filter({ hasText: name })
-    await expect(sheet.getByText("Glass · Metal")).toBeVisible()
+    await expect(sheet.getByText("Glass Metal")).toBeVisible()
     await sheet.getByRole("button", { name: /^Edit/ }).click()
     const edit = page.getByRole("dialog").filter({ has: page.getByLabel("Weekly hours") })
     await edit.getByLabel("Weekly hours").fill("Mon–Fri 10:00–17:00")

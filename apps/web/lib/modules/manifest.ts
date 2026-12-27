@@ -21,7 +21,7 @@ import type { ModuleSpec, ProviderPageId, WorkspacePath } from "./spec"
 
 export type { LocationOf, ModuleIdOf, ModuleLocation, WorkspaceId } from "./keys"
 export { CONTROL_CENTER, moduleAt } from "./keys"
-export type { ModuleDetails, ModuleFilters, ModuleLayout, ModulePicked, ModulePlacement, ModuleSpec, ModuleView, ModuleWrites, ProviderForm, ProviderPageId, RichModuleTable } from "./spec"
+export type { ContextColumn, ModuleDetails, ModuleFilters, ModuleLayout, ModulePicked, ModulePlacement, ModuleSpec, ModuleView, ModuleWrites, ProviderForm, ProviderPageId, RichModuleTable, TimelineFacts } from "./spec"
 
 /** A workspace of the registry as the web reads it: its words, its page, and its modules by id in the order its page offers them. */
 export type Workspace<W extends WorkspaceId = WorkspaceId> = {

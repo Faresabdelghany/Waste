@@ -420,6 +420,9 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
       facts: {
         Kind: SUBSCRIPTION_RECORD_KIND,
         Agreement: number,
+        // Its agreement's, which the Agreements list draws a column for each of.
+        ...(agreement?.facts.Customer === undefined ? {} : { Customer: agreement.facts.Customer }),
+        ...(agreement?.facts.Payer === undefined ? {} : { Payer: agreement.facts.Payer }),
         Product: product.name,
         ...(property === undefined ? {} : { Property: property.name }),
         ...(point === undefined ? {} : { "Shared collection point": point.name }),

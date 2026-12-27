@@ -36,9 +36,11 @@ import { HOLIDAY_POLICY_LABELS, type HolidayPolicy } from "@waste/domain/plannin
 import { recurrenceSentence, serviceDaysRangeLabel } from "@waste/domain/planning/recurrence"
 import { useModuleRecords } from "@/components/platform/business-record-store"
 import { Button } from "@/components/ui/button"
+import { Parts } from "@/components/ui/parts"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SchemeNextCollections } from "@/components/waste/scheme-next-collections"
 import { SchemeSeasonsFact } from "@/components/waste/scheme-seasons"
+import type { SchemeOccurrences } from "@/components/waste/use-scheme-occurrences"
 
 /** "1 Jun 2026 → ongoing" — canonical effective period, open-ended aware (D23). */
 function effectivePeriodLabel(effectiveFrom: string, effectiveTo: string | undefined): string {
@@ -49,7 +51,7 @@ function effectivePeriodLabel(effectiveFrom: string, effectiveTo: string | undef
 function FactGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-b border-border px-6 py-5 last:border-b-0">
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <dl className="mt-3 space-y-3">{children}</dl>
     </section>
   )
@@ -106,7 +108,7 @@ function SchemeNotice({
 }
 
 /** A vehicle, a driver or a provider: its name over a quieter line, leading to its record where this role reads one. */
-function Assigned({ name, note, module, record }: { name: string; note?: string; module?: ModuleLocation; record?: BusinessRecord }) {
+function Assigned({ name, note, module, record }: { name: string; note?: React.ReactNode; module?: ModuleLocation; record?: BusinessRecord }) {
   return (
     <>
       <div className="font-medium">
@@ -124,9 +126,9 @@ function Assigned({ name, note, module, record }: { name: string; note?: string;
 }
 
 /** A vehicle's name is its callsign and its plate: the callsign leads, the plate stands under it. */
-function vehicleLines(name: string): { name: string; note?: string } {
+function vehicleLines(name: string): { name: string; note?: React.ReactNode } {
   const [callsign, ...rest] = name.split(" · ")
-  return rest.length > 0 ? { name: callsign, note: rest.join(" · ") } : { name }
+  return rest.length > 0 ? { name: callsign, note: <Parts items={rest} /> } : { name }
 }
 
 export function SchemeDetailsTab({
@@ -140,7 +142,8 @@ export function SchemeDetailsTab({
   holidayPolicy,
   planAheadOn,
   storedRecord,
-  version,
+  occurrences,
+  generatedDates,
   blockingIssues,
   draftPendingResave,
   onEdit,
@@ -158,8 +161,9 @@ export function SchemeDetailsTab({
   planAheadOn: boolean
   /** The record as the store holds it, which a write starts from: the display record carries render-time readings. */
   storedRecord: BusinessRecord
-  /** Its place among the versions of its name (`schemeVersionOf`). */
-  version: string
+  occurrences: SchemeOccurrences
+  /** The service dates the scheme has a route for. */
+  generatedDates: ReadonlySet<string>
   blockingIssues: readonly string[]
   draftPendingResave: boolean
   onEdit?: () => void
@@ -292,7 +296,7 @@ export function SchemeDetailsTab({
                                 fractions: group.fractions,
                                 ...(group.ruleVehicleType ? { vehicleType: group.ruleVehicleType } : {}),
                               })}
-                              note={`Matched by rule${claimed > 0 ? ` · ${claimed} left to other groups on shared days` : ""}`}
+                              note={`Matched by rule${claimed > 0 ? `, ${claimed} left to other groups on shared days` : ""}`}
                             />
                           ) : (
                             <Assigned
@@ -326,7 +330,7 @@ export function SchemeDetailsTab({
           </div>
         </section>
 
-        <SchemeNextCollections record={record} onViewAll={onViewCollections} />
+        <SchemeNextCollections occurrences={occurrences} generatedDates={generatedDates} onViewAll={onViewCollections} />
       </div>
 
       <aside aria-label="Scheme facts" className="min-w-0 border-t border-border xl:border-l xl:border-t-0">
@@ -346,7 +350,7 @@ export function SchemeDetailsTab({
             {effectiveFrom ? effectivePeriodLabel(effectiveFrom, stringValue(values, "effectiveTo")) : facts.Effective ?? "—"}
           </Fact>
           <Fact label="Plan Ahead">
-            {planAheadOn ? (facts["Plan ahead window"] ? `On · ${facts["Plan ahead window"]} ahead` : "On") : "Off"}
+            {planAheadOn ? (facts["Plan ahead window"] ? `On, ${facts["Plan ahead window"]} ahead` : "On") : "Off"}
           </Fact>
           {/* The cadence for part of every year (O17 of #290). */}
           <Fact label="Seasons">
@@ -370,7 +374,6 @@ export function SchemeDetailsTab({
         </FactGroup>
 
         <FactGroup title="Scheme">
-          <Fact label="Version">{version}</Fact>
           {owner !== null && <Fact label="Owner">{owner}</Fact>}
           {/* How an edit of the running scheme applies (issue #38), read the way the edit-save planner reads it. */}
           <Fact label="Running changes">{SCHEME_EDIT_POLICY_LABELS[schemeEditPolicy(values)]}</Fact>

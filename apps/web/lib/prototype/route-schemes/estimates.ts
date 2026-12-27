@@ -1,41 +1,24 @@
 // Route estimates for the guided setup (2026-09-16 redesign): stops,
 // distance, duration, load, and the capacity / shift verdicts the group
-// table and the route map show. Pure data logic — no UI or store
+// table and the review show. Pure data logic — no UI or store
 // dependencies.
 //
-// Every number says what it is. Generation produces stop lists only — no
-// distance, duration, or weight. Distance and duration are the road's once a
-// routing engine has answered for the road through the stops (Issue #39;
-// since #173 the web asks the API's `POST /routing/preview`, the target
-// system self-hosted Valhalla, ADR-0002): the distance as routed, and the
-// drive time plus the time at the stops — each container type's emptying time
-// from the asset catalogue (the caller passes that resolver), the prototype's
-// allowance where the catalogue has none — plus the closeout a route is
-// allowed past its last stop (`CLOSEOUT_MINUTES`, the drive back and the
-// turnaround at the depot), since the routed leg runs through the stops only
-// and a route read without it would look forty-five minutes shorter than it
-// runs. Until the road is known they are heuristics (the prototype's
-// coefficients, their own flat allowance among them). `basis` on the estimate
-// says which, and the adapter's `labels` spell it for the route map.
+// Every number says what it is. Generation produces stop lists only, so
+// distance and duration are heuristics here, the prototype's coefficients
+// with their own flat allowance; a generated Route's are its Plan's
+// (ADR-0002).
 // Container weights come from the asset catalogue where it weighs the type
 // for the fraction — every fixture container type since Issue #39 — and from
 // the fallback table below otherwise; each weight says which it was, so a
 // group whose containers use any fallback weight is flagged per row
-// ("Fallback weight") instead of qualifying the whole column. The stop order
-// is generation's — the matched containers as generation writes them — never
-// an optimised sequence: optimisation is a separate job over a generated
-// Route (ADR-0002) and plugs in through routeEstimateAdapter the way the road
-// did. The UI reads all of it through that adapter — the single place a real
-// optimiser response plugs in (see the adapter's doc). The verdicts never
-// gate Next or Create.
+// ("Fallback weight") instead of qualifying the whole column. The UI reads
+// all of it through routeEstimateAdapter. The verdicts never gate Next or
+// Create.
 
 import type { FixtureContainerType } from "@waste/fixtures/taxonomy"
 import type { ContainerMatchProfile } from "./matching"
 
 export const SHIFT_HOURS = 8
-
-/** The minutes a route is allowed past its last stop — the drive back and the turnaround at the depot. */
-export const CLOSEOUT_MINUTES = 45
 
 /** kg per emptied container by display container type (fallback when the catalogue has no entry). */
 export const FALLBACK_CONTAINER_KG: Readonly<Record<string, number>> = {
@@ -112,43 +95,14 @@ export function estimateLoad(
   return { loadT: Math.round(kg / 100) / 10, fallbackWeight }
 }
 
-/** Minutes at one stop when the catalogue has no emptying time for its container type — the prototype's allowance. */
-export const STOP_MINUTES = 0.85
-
-/** Resolves a container type's emptying time in minutes; null when the catalogue has no entry for it. */
-export type StopMinutesResolver = (containerType: string | undefined) => number | null
-
-/**
- * Minutes spent at the stops: each container type's catalogue emptying time,
- * the allowance for a type the catalogue does not time. Feeds the road basis
- * of estimateRoute, whose drive time says nothing about the stops.
- */
-export function estimateServiceMinutes(
-  containers: readonly Pick<ContainerMatchProfile, "containerType">[],
-  minutesFor: StopMinutesResolver = () => null,
-): number {
-  let minutes = 0
-  for (const container of containers) {
-    minutes += minutesFor(container.containerType) ?? STOP_MINUTES
-  }
-  return minutes
-}
+/** The prototype's allowance for one stop, in minutes. */
+const STOP_MINUTES = 0.85
 
 export type RouteEstimateStatus = "within" | "tight" | "over-capacity" | "over-shift"
-
-/** Where an estimate's distance and duration come from. */
-export type RouteEstimateBasis = "estimate" | "road"
-
-/** What a routing engine answered for the road through a route's stops. */
-export type RouteMeasure = {
-  distanceMetres: number
-  durationSeconds: number
-}
 
 export type RouteEstimate = {
   stops: number
   loadT: number
-  /** Kilometres — whole on the estimate basis, to one decimal on the road's. */
   km: number
   mins: number
   capacityT: number
@@ -157,8 +111,6 @@ export type RouteEstimate = {
   overCapacity: boolean
   overShift: boolean
   status: RouteEstimateStatus
-  /** The heuristic, or the road a routing engine answered with. */
-  basis: RouteEstimateBasis
 }
 
 export const ROUTE_ESTIMATE_STATUS_LABELS: Record<RouteEstimateStatus, string> = {
@@ -172,31 +124,13 @@ export type RouteEstimateInput = {
   stops: number
   loadT: number
   capacityT: number | null | undefined
-  /** The road through the stops as a routing engine answered it; absent or null until it has. */
-  road?: RouteMeasure | null
-  /**
-   * Minutes at the stops (estimateServiceMinutes), read on the road basis
-   * only — the heuristic carries its own per-stop allowance. Absent, every
-   * stop takes the allowance.
-   */
-  serviceMinutes?: number
 }
 
-/**
- * Distance, duration, and verdicts for one route. With the road: its
- * distance as routed and its drive time plus the time at the stops plus the
- * closeout a route is allowed (`CLOSEOUT_MINUTES`) — the routed leg ends at
- * the last stop. Without: the prototype's coefficients over the stop count,
- * their own flat allowance included. The capacity and shift verdicts read
- * the same whichever the basis.
- */
+/** Distance, duration, and verdicts for one route, from the prototype's coefficients over its stop count. */
 export function estimateRoute(input: RouteEstimateInput): RouteEstimate {
   const stops = Math.max(0, input.stops)
-  const road = input.road ?? null
-  const km = road ? Math.round(road.distanceMetres / 100) / 10 : Math.round(11 + stops * 0.085)
-  const mins = road
-    ? Math.round(road.durationSeconds / 60 + (input.serviceMinutes ?? stops * STOP_MINUTES) + CLOSEOUT_MINUTES)
-    : Math.round(stops * STOP_MINUTES + (km / 24) * 60 + 30)
+  const km = Math.round(11 + stops * 0.085)
+  const mins = Math.round(stops * STOP_MINUTES + (km / 24) * 60 + 30)
   const capacityT = input.capacityT ?? 0
   const pct = capacityT > 0 ? Math.round((input.loadT / capacityT) * 100) : 0
   const overCapacity = pct > 100
@@ -218,49 +152,20 @@ export function estimateRoute(input: RouteEstimateInput): RouteEstimate {
     overCapacity,
     overShift,
     status,
-    basis: road ? "road" : "estimate",
   }
 }
 
-/**
- * The ONE seam between the wizard and the route numbers it shows. The wizard
- * model, group editor, route map, and review call these members and nothing
- * else in this module for their numbers. The road plugged in here (Issue
- * #39): `route` takes what the routing engine answered and labels the result
- * through `basis`. A real optimiser — the Plan of ADR-0002, with its own
- * sequence, distance, duration and load — plugs in the same way: return its
- * numbers from `route` and `load`, and set the `labels` to what they then are.
- */
+/** The one seam between the wizard and the route numbers it shows: its model and group editor call these and nothing else here. */
 export type RouteEstimateAdapter = {
-  /** The qualifier the route map shows beside the numbers, per basis: what they are. */
-  labels: Readonly<Record<RouteEstimateBasis, string>>
   /** Per group: its load and whether any of its container weights is a fallback. */
   load: (
     containers: readonly Pick<ContainerMatchProfile, "containerType" | "fractions">[],
     weight: ContainerWeightResolver,
   ) => LoadEstimate
-  /** Per route: the minutes at its stops, from the catalogue's emptying times. */
-  serviceMinutes: (
-    containers: readonly Pick<ContainerMatchProfile, "containerType">[],
-    minutesFor: StopMinutesResolver,
-  ) => number
   route: (input: RouteEstimateInput) => RouteEstimate
 }
 
 export const routeEstimateAdapter: RouteEstimateAdapter = {
-  labels: { estimate: "Estimate", road: "Road" },
   load: estimateLoad,
-  serviceMinutes: estimateServiceMinutes,
   route: estimateRoute,
-}
-
-export function formatMinutes(mins: number): string {
-  const hours = Math.floor(mins / 60)
-  const rest = mins % 60
-  return hours ? `${hours} h ${String(rest).padStart(2, "0")} min` : `${rest} min`
-}
-
-/** "43 km" / "0.5 km" / "1,234.5 km" — a sum of road kilometres is rounded back to one decimal. */
-export function formatKilometres(km: number): string {
-  return `${(Math.round(km * 10) / 10).toLocaleString("en-GB")} km`
 }

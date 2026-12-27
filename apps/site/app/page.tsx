@@ -9,23 +9,19 @@ import { sampleCompany, screens } from "@/lib/screens"
 const people = [
   {
     who: "The office",
-    where: "Planning, dispatch, tickets, the registry and billing",
-    what: "Sees the projects each person was given access to, and every change they make is kept with who made it.",
+    what: "Plans, dispatches, works the tickets, keeps the registry and bills, in the projects each person was given. Every change is kept with who made it.",
   },
   {
     who: "Drivers",
-    where: "The Driver App",
-    what: "See their own assigned Routes and nothing of the office. It is an app for Android and iOS, and it keeps working without signal.",
+    what: "Work their own assigned Routes in the Driver App and see nothing of the office. It runs on Android and iOS and keeps working without signal.",
   },
   {
     who: "Customers and residents",
-    where: "The portal and a project's public pages",
-    what: "See their properties in the portal, and look up their Collection Day by address.",
+    what: "See their properties in the portal, and look up their Collection Day by address on a project's public pages.",
   },
   {
     who: "Service providers",
-    where: "The service provider workspace",
-    what: "Haulers reach the Service Areas they were awarded, their Routes there and their own Settlements.",
+    what: "Haulers reach the Service Areas they were awarded, their Routes there and their own Settlements, in a workspace of their own.",
   },
 ]
 
@@ -83,7 +79,6 @@ export default function HomePage() {
 
       <section className="wrap section about" id="about" aria-labelledby="about-title">
         <div>
-          <p className="kicker">About us</p>
           <h2 id="about-title" className="barred">
             Meet Waste: one record for the whole service
           </h2>
@@ -92,14 +87,13 @@ export default function HomePage() {
             typed twice, and nothing is lost between the office and the road.
           </p>
           <p>When someone asks what happened on a street six months ago, the answer is there.</p>
-          <PillLink href="/customers">Learn more</PillLink>
+          <PillLink href="/customers">See customers and residents</PillLink>
         </div>
         <div className="photo photo--road" />
       </section>
 
       <section className="wrap" id="services" aria-labelledby="services-title">
         <div className="panel">
-          <p className="kicker">Services</p>
           <h2 id="services-title" className="barred">
             Smart solutions for every round
           </h2>
@@ -108,7 +102,7 @@ export default function HomePage() {
               <h3>Collection day</h3>
               <p>Dispatch the Route, follow the driver and keep proof of every Pickup.</p>
               <span className="pill pill--glass">
-                Learn more
+                See collection day
                 <Arrow />
               </span>
             </Link>
@@ -139,7 +133,7 @@ export default function HomePage() {
             phone until the signal returns, and is applied once, in order.
           </p>
           <Link href="/execution" className="text-link">
-            Learn more
+            See the driver&rsquo;s day
           </Link>
         </div>
         <div className="phone">
@@ -150,7 +144,6 @@ export default function HomePage() {
       <section className="dark" id="lifecycle" aria-labelledby="lifecycle-title">
         <div className="wrap dark__row">
           <div>
-            <p className="kicker">How it works</p>
             <h2 id="lifecycle-title">From the Agreement to the Invoice</h2>
             <p>Six steps, one after the other, all on the same record.</p>
           </div>
@@ -177,7 +170,6 @@ export default function HomePage() {
 
       <section className="wrap section" aria-labelledby="product-title">
         <div className="section__head">
-          <p className="kicker">In the product</p>
           <h2 id="product-title" className="barred">
             The office sees the round as it runs
           </h2>
@@ -193,7 +185,6 @@ export default function HomePage() {
 
       <section className="wrap section" aria-labelledby="record-title">
         <div className="section__head">
-          <p className="kicker">Why Waste</p>
           <h2 id="record-title" className="barred">
             A record you can stand behind
           </h2>
@@ -210,7 +201,6 @@ export default function HomePage() {
 
       <section className="wrap section crowd" id="people" aria-labelledby="people-title">
         <div>
-          <p className="kicker">Who it&rsquo;s for</p>
           <h2 id="people-title" className="barred">
             Each person sees their part
           </h2>
@@ -221,7 +211,6 @@ export default function HomePage() {
           {people.map((row) => (
             <li key={row.who}>
               <h3>{row.who}</h3>
-              <p className="kicker">{row.where}</p>
               <p>{row.what}</p>
             </li>
           ))}
