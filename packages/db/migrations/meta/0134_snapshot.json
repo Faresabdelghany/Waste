@@ -29318,6 +29318,10 @@
           "name": "bulky_booking_place_exactly_one",
           "value": "(\"wms\".\"bulky_booking\".\"property_id\" is not null)::int + (\"wms\".\"bulky_booking\".\"shared_collection_point_id\" is not null)::int = 1"
         },
+        "bulky_booking_schedule_shape": {
+          "name": "bulky_booking_schedule_shape",
+          "value": "(\"wms\".\"bulky_booking\".\"schedule_id\" is null) = (\"wms\".\"bulky_booking\".\"product_id\" is null)"
+        },
         "bulky_booking_cancel_shape": {
           "name": "bulky_booking_cancel_shape",
           "value": "(\"wms\".\"bulky_booking\".\"cancelled_at\" is null) = (\"wms\".\"bulky_booking\".\"cancel_reason\" is null) and (\"wms\".\"bulky_booking\".\"cancelled_by\" is null or \"wms\".\"bulky_booking\".\"cancelled_at\" is not null)"

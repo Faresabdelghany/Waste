@@ -3,18 +3,20 @@
 //
 // `bulky_schedule` is history since 2026-12-27, when a booking came to need a
 // route and no schedule: nothing writes it, and it stands for the bookings
-// made under one, which keep the product they are charged at. It was a Planning Area's effective-dated recurrence (ADR-0005)
-// — the Route Scheme's frequency, service days, week rotation and holiday
-// policy, spelled with the scheme's checks — with the slots each day has and
-// the Product a booking is charged at. One schedule of an area is in force at
-// a time, under the hand-written exclusion constraint over the area.
+// made under one, which keep the product they are charged at. It was a
+// Planning Area's effective-dated recurrence (ADR-0005) — the Route Scheme's
+// frequency, service days, week rotation and holiday policy, spelled with the
+// scheme's checks — with the slots each day has and the Product a booking is
+// charged at. One schedule of an area is in force at a time, under the
+// hand-written exclusion constraint over the area.
 //
 // `bulky_booking` is current state: the customer, the place (one of two), the
 // agreement it is made under, the fraction and the day, with the area the
 // place lay in, null where it lay in none. The schedule and the product are
-// null on a booking made without a schedule, which is charged nothing. It is cancelled by its stamps, never
-// deleted; whether it is booked, routed or collected is a reading of the stop
-// that names it (`pickup.bulky_booking_id`), never a column. Its items are
+// null together, on a booking made without a schedule, which is charged
+// nothing. It is cancelled by its stamps, never deleted; whether it is booked,
+// routed or collected is a reading of the stop that names it
+// (`pickup.bulky_booking_id`), never a column. Its items are
 // `bulky_booking_item`, by position, replaced whole when the office changes
 // them.
 import { HOLIDAY_POLICIES, RECURRENCE_FREQUENCIES, SERVICE_DAYS, WEEK_ROTATIONS } from "@waste/domain/planning/vocabulary"
@@ -83,12 +85,12 @@ export const bulkyBooking = wms.table(
     ...projectScoped,
     ...timestamps,
     customerId: uuid().notNull(),
-    /** The agreement the collection is charged to: the customer's. */
+    /** The agreement it is made under: the customer's. */
     agreementId: uuid().notNull(),
     propertyId: uuid(),
     sharedCollectionPointId: uuid(),
     wasteFractionId: uuid().notNull(),
-    /** The day the truck comes: one of the schedule's days. */
+    /** The day the truck comes: one a route ran on when it was booked. */
     day: date().notNull(),
     /** The area the place lay in on its day; null where it lay in none. */
     planningAreaId: uuid(),
@@ -118,6 +120,7 @@ export const bulkyBooking = wms.table(
     tenantReference(t, [t.cancelledBy], userAccount),
     projectKey(t),
     exactlyOne(t, "place", [t.propertyId, t.sharedCollectionPointId]),
+    check(tableObjectName(t.id.table, "schedule_shape", "bulkyBooking"), sql`(${t.scheduleId} is null) = (${t.productId} is null)`),
     check(tableObjectName(t.id.table, "cancel_shape", "bulkyBooking"), sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null) and (${t.cancelledBy} is null or ${t.cancelledAt} is not null)`),
     // The bookings of a schedule, by day.
     index(tableObjectName(t.companyId.table, "schedule_id_day_idx", "bulkyBooking")).on(t.companyId, t.scheduleId, t.day),

@@ -2,10 +2,13 @@
 -- Schedule: it is made for a day a route runs on, so the schedule and the
 -- product it was charged at are the older bookings' alone, and its area is
 -- null where its place lies in none. The schedules stay, as the history the
--- older bookings name.
+-- older bookings name. The schedule and the product are null together
+-- (`bulky_booking_schedule_shape`), which every row already present passes,
+-- both having been NOT NULL until this file.
 ALTER TABLE "wms"."bulky_booking" ALTER COLUMN "planning_area_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "wms"."bulky_booking" ALTER COLUMN "schedule_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "wms"."bulky_booking" ALTER COLUMN "product_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "wms"."bulky_booking" ADD CONSTRAINT "bulky_booking_schedule_shape" CHECK (("wms"."bulky_booking"."schedule_id" is null) = ("wms"."bulky_booking"."product_id" is null));--> statement-breakpoint
 ALTER TABLE "wms"."company" ADD COLUMN "language" text;--> statement-breakpoint
 ALTER TABLE "wms"."company" ADD CONSTRAINT "company_language_shape" CHECK ("wms"."company"."language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 --> statement-breakpoint

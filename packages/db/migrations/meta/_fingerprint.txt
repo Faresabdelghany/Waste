@@ -702,6 +702,7 @@ constraint wms.bulky_booking bulky_booking_project_id_fk FOREIGN KEY (company_id
 constraint wms.bulky_booking bulky_booking_project_key UNIQUE (company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_schedule_id_fk FOREIGN KEY (company_id, project_id, schedule_id) REFERENCES wms.bulky_schedule(company_id, project_id, id)
+constraint wms.bulky_booking bulky_booking_schedule_shape CHECK (((schedule_id IS NULL) = (product_id IS NULL)))
 constraint wms.bulky_booking bulky_booking_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_waste_fraction_id_fk FOREIGN KEY (company_id, waste_fraction_id) REFERENCES wms.waste_fraction(company_id, id)
 index wms.bulky_booking bulky_booking_agreement_id_idx CREATE INDEX bulky_booking_agreement_id_idx ON wms.bulky_booking USING btree (company_id, agreement_id)
@@ -5626,4 +5627,5 @@ journal 1797423431856 9267bb7e34ebab0a6d3f1b46b221f903358eea4a84a5b132ef53c3dcf0
 journal 1797617458130 5f7bd21e25e02c644a5e448568c9c45c6111e310524cc11c1c0c0ab0c1235efd
 journal 1797635336023 f20376597b0404d7080f717d9708044f160483e190d9bd2195a96c518c1ff903
 journal 1798108245726 647c646f765f011278f9d4d2c0ee529aeee03f0b7889135964dc69428a1434c5
+journal 1798387971029 73a57b1d146504b98d95bb36842f464a7f0c59175625bc18186bbe5ffb725126
 pgboss-version 42
