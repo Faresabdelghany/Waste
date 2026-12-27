@@ -36,7 +36,7 @@ import { accessModule, organisationModule, serviceProvidersModule, teamModule } 
 import { paymentsModule } from "./payments"
 import { pickupsModule } from "./pickups"
 import { placesModule, warehousesModule } from "./places"
-import { collectionCalendarsModule, planningAreasModule } from "./planning"
+import { holidayListsModule, planningAreasModule } from "./planning"
 import { priceRowsModule, productsModule } from "./pricing"
 import { propertiesModule, propertyGroupsModule, sharedPointsModule } from "./properties"
 import { customersModule } from "./registry"
@@ -70,7 +70,7 @@ const ADAPTERS = {
   "configure.templates": ticketTeamsModule,
   "customers.contacts": customersModule,
   "configure.areas": planningAreasModule,
-  "configure.calendars": collectionCalendarsModule,
+  "configure.calendars": holidayListsModule,
   "configure.master": masterDataModule,
   "resources.depots": placesModule,
   "resources.warehouses": warehousesModule,

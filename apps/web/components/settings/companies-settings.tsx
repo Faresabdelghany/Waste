@@ -30,7 +30,7 @@ import { Tabs } from "@/components/ui/tabs"
 import { invitationLinkOf } from "@/lib/api/landing"
 import { addCompany, addCompanyProject, changeCompany, changeCompanyProject, listCompanies, listCompanyProjects, makeCompanyInvitationLink, sendCompanyInvitation } from "@/lib/api/platform-companies"
 import { failureSentence, isUnanswered, problemOfError, problemSentence } from "@/lib/api/problem"
-import { NOTHING_RESOLVED, recordFrom } from "@/lib/api/records/adapter"
+import { languageName, NOTHING_RESOLVED, recordFrom } from "@/lib/api/records/adapter"
 import { projectAdapter } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import {
@@ -45,6 +45,7 @@ import {
 } from "@/lib/data/company-settings"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { COUNTRY_CODES, countryName } from "@/lib/data/countries"
+import { choicesWith, languageChoices } from "@/lib/data/project-choices"
 import { isLocalRefusal, statusLabel } from "@/lib/records/fields"
 import type { PlatformCompany, PlatformCompanyCreated } from "@waste/contracts/platform"
 
@@ -265,6 +266,7 @@ function CompanyPage({ company, startOn, onBack, onEdit, onProjectsChanged }: { 
     ["Legal name", company.legalName],
     ["Registration number", company.registrationNumber],
     ["Country", countryName(company.country)],
+    ["Language", company.language === null ? "Not set" : languageName(company.language)],
     ["Projects", company.projectCount],
     ["Primary administrator", company.primaryAdministrator?.fullName ?? "None"],
     ["Administrator's e-mail", company.primaryAdministrator?.email ?? "None"],
@@ -422,6 +424,28 @@ function TextField({ label, value, refusal, onChange, ...input }: { label: strin
   )
 }
 
+/** The company's language: the languages a project's is chosen from, and the one it holds. */
+function LanguageField({ value, held = "", refusal, required, onChange }: { value: string; held?: string; refusal?: string; required?: boolean; onChange: (language: string) => void }) {
+  const [choices] = useState(() => choicesWith(languageChoices(), held, languageName))
+  return (
+    <Field label="Language" required={required}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-label="Language" aria-invalid={refusal !== undefined}>
+          <SelectValue placeholder="Choose a language" />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((choice) => (
+            <SelectItem key={choice.value} value={choice.value}>
+              {choice.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {refusal !== undefined && <p className="text-xs text-destructive-foreground">{refusal}</p>}
+    </Field>
+  )
+}
+
 function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (company: PlatformCompanyCreated) => void }) {
   const client = useApiClient()
   const [draft, setDraft] = useState<CompanyDraft>(newCompanyDraft)
@@ -477,6 +501,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
               </Select>
               {said(draft.country, refusals.country) !== undefined && <p className="text-xs text-destructive-foreground">{refusals.country}</p>}
             </Field>
+            <LanguageField required value={draft.language} refusal={said(draft.language, refusals.language)} onChange={(language) => set({ language })} />
           </DialogSection>
           <DialogSection title="Primary administrator">
             <TextField label="Full name" value={draft.administratorName} refusal={said(draft.administratorName, refusals.administratorName)} onChange={(administratorName) => set({ administratorName })} />
@@ -505,7 +530,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
 
 function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCompany; onClose: () => void; onSaved: (company: PlatformCompany) => void }) {
   const client = useApiClient()
-  const [draft, setDraft] = useState<CompanyIdentityDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber })
+  const [draft, setDraft] = useState<CompanyIdentityDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber, language: company.language ?? "" })
   const [saving, setSaving] = useState(false)
   const refusals = identityRefusals(draft)
 
@@ -535,6 +560,7 @@ function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCom
           <TextField label="Company name" value={draft.name} refusal={refusals.name} onChange={(name) => setDraft({ ...draft, name })} />
           <TextField label="Legal name" value={draft.legalName} refusal={refusals.legalName} onChange={(legalName) => setDraft({ ...draft, legalName })} />
           <TextField label="Registration number" value={draft.registrationNumber} refusal={refusals.registrationNumber} onChange={(registrationNumber) => setDraft({ ...draft, registrationNumber })} />
+          <LanguageField required={company.language !== null} value={draft.language} held={company.language ?? ""} onChange={(language) => setDraft({ ...draft, language })} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

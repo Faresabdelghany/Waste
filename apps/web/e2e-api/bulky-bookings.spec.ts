@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test"
+import { formatShortDay } from "@waste/domain/days"
 
 import { dayIn, driverNamed, SEEDED_DRIVER } from "./dispatched-route"
 import { seededDriverDoor } from "./driver-door"
@@ -9,29 +10,26 @@ import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // Bulky-waste booking on the API (O11 of #290). Each test draws a planning
 // area for its run somewhere no other run's area is, with a property inside
-// it served under a customer's agreement, and a product sold by the job.
+// it served under a customer's agreement. A booking goes on a day a planned or
+// ready route of the project runs on; there is no schedule, no limit and no
+// price (2026-12-27).
 //
-// The first drives the API alone: the area gets a Bulky Schedule of one slot
-// a day; the property's days come from the availability read; a booking takes
-// the first one, and the day then answers none left and refuses a second. The
-// office routes the booking as a stop on an ad-hoc route of its day, assigned
-// to the seeded driver and dispatched, and the driver's read of the route
-// lists the stop at the property with the booking's items.
+// The first drives the API alone: the office adds a route for tomorrow, the
+// availability read answers that day, and two bookings share it; a day with
+// no route is refused. The office routes the first booking as a stop on the
+// route, assigned to the seeded driver and dispatched, and the driver's read
+// of the route lists the stop at the property with the booking's items.
 //
-// The second drives the office's web (O11b): Settings › Operations › Bulky
-// schedules adds the area's schedule; Operate › Bulky Bookings' dialog books
-// the customer's items on a day the place offers, its slots left beside it;
-// the booking's details move it to the next day, and the route of that day's
-// Add stop collects it as a bulky booking. Every body is the
-// one the contracts take, read off the browser's own request.
-//
-// The charge of a completed bulky stop is the worker's, held by its own
-// suite: these routes run on a day after today. Everything is made for the
-// run, uniquely named, and never cleaned up.
+// The second drives the office's web (O11b): Operate › Bulky Bookings' dialog
+// books the customer's items on a day a route runs; the booking's details move
+// it to another such day, and the route of that day's Add stop collects it as
+// a bulky booking. Every body is the one the contracts take, read off the
+// browser's own request. Everything is made for the run, uniquely named, and
+// never cleaned up.
 
 type Named = { id: string; name: string }
-type Day = { day: string; slots: number; booked: number; left: number; planningAreaId: string; scheduleId: string }
-type Booking = { id: string; status: string; day: string; items: { description: string; quantity: number }[]; stop: { pickupId: string; routeId: string; status: string } | null; scheduleId: string; productId: string }
+type Day = { day: string; routes: number; booked: number }
+type Booking = { id: string; status: string; day: string; items: { description: string; quantity: number }[]; stop: { pickupId: string; routeId: string; status: string } | null; planningAreaId: string | null; scheduleId: string | null; productId: string | null }
 type DriverStop = { id: string; service: string; containerId: string | null; propertyId: string | null; bulkyBookingId: string | null; bulkyItems: { description: string; quantity: number }[] }
 
 const made = async <T>(api: APIRequestContext, path: string, data: unknown): Promise<T> => {
@@ -50,7 +48,7 @@ function spot(): { centre: [number, number]; square: { type: "Polygon"; coordina
   }
 }
 
-type Ground = { project: Named; area: Named; property: Named; customer: Named; bulky: Named; agreement: { id: string; number: string }; fraction: Named; today: string }
+type Ground = { project: Named; area: Named; property: Named; customer: Named; agreement: { id: string; number: string }; fraction: Named; today: string }
 
 async function groundFor(api: APIRequestContext): Promise<Ground> {
   const project = await projectNamed(api, TESTER_PROJECT)
@@ -62,38 +60,40 @@ async function groundFor(api: APIRequestContext): Promise<Ground> {
   const property = await made<Named>(api, "/properties", { projectId: project.id, name: uniqueName("E2E Bulky property"), address: "Skovvej 1, 8600 Silkeborg", kind: "residential", location: { type: "Point", coordinates: centre } })
   const customer = await made<Named>(api, "/customers", { kind: "person", name: uniqueName("E2E Bulky customer") })
   const collection = await made<Named>(api, "/products", { projectId: project.id, name: uniqueName("E2E Bulky residual"), kind: "container-collection", unit: "pickup", status: "active" })
-  const bulky = await made<Named>(api, "/products", { projectId: project.id, name: uniqueName("E2E Bulky collection"), kind: "additional-service", unit: "job", status: "active" })
   const agreement = await made<{ id: string; number: string }>(api, "/agreements", { projectId: project.id, number: uniqueName("E2E-BLK").replace(/\s+/g, "-").toUpperCase(), customerId: customer.id, payerCustomerId: customer.id, status: "active", billingCadence: "monthly", currency: "DKK", validFrom: today, validTo: null })
   await made(api, `/agreements/${agreement.id}/subscriptions`, { productId: collection.id, propertyId: property.id, validFrom: today, validTo: null })
-  return { project, area, property, customer, bulky, agreement, fraction, today }
+  return { project, area, property, customer, agreement, fraction, today }
 }
 
-const fortnight = (today: string) => new Date(Date.parse(`${today}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10)
+const daysAfter = (today: string, days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
-test("a place's bulky days come from its area's schedule; a booking takes the day's one slot, the office routes it as a stop of that day, and the driver reads its items", async ({ api, browser }) => {
+test("a bulky booking goes on a day a route runs, which takes any number of them; the office routes it as a stop of that day, and the driver reads its items", async ({ api, browser }) => {
   test.setTimeout(120_000)
   const driver = await driverNamed(api, SEEDED_DRIVER.name)
-  const { project, area, property, customer, bulky, agreement, fraction, today } = await groundFor(api)
+  const { project, area, property, customer, agreement, fraction, today } = await groundFor(api)
 
-  const schedule = await made<{ id: string; holidayPolicy: string }>(api, "/bulky-schedules", { projectId: project.id, planningAreaId: area.id, frequency: "daily", serviceDays: ["monday", "tuesday", "wednesday", "thursday", "friday"], holidayPolicy: "collect", slotsPerDay: 1, productId: bulky.id, validFrom: today })
-  const window = `propertyId=${property.id}&from=${today}&to=${fortnight(today)}`
-  const read = await api.get(`/bulky-bookings/availability?${window}`)
-  expect(read.status(), await read.text()).toBe(200)
-  const days = ((await read.json()) as { days: Day[] }).days
-  expect(days.length).toBeGreaterThan(0)
-  expect(days.every((day) => day.day > today && day.slots === 1 && day.left === 1 && day.scheduleId === schedule.id && day.planningAreaId === area.id)).toBe(true)
-  const [first] = days
+  const day = daysAfter(today, 1)
+  const route = await made<{ id: string }>(api, "/routes", { projectId: project.id, operatingDate: day, driverId: driver.id, acceptSameDay: true })
+  const offered = async () => {
+    const read = await api.get(`/bulky-bookings/availability?propertyId=${property.id}&from=${today}&to=${daysAfter(today, 14)}`)
+    expect(read.status(), await read.text()).toBe(200)
+    return ((await read.json()) as { days: Day[] }).days
+  }
+  const days = await offered()
+  expect(days.every((offer) => offer.day > today && offer.routes >= 1)).toBe(true)
+  const before = days.find((offer) => offer.day === day)
+  expect(before).toBeTruthy()
 
-  const body = { customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction.id, day: first.day, items: [{ description: "Sofa", quantity: 1 }, { description: "Mattress", quantity: 2 }], note: "By the garage" }
+  const body = { customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction.id, day, items: [{ description: "Sofa", quantity: 1 }, { description: "Mattress", quantity: 2 }], note: "By the garage" }
   const booking = await made<Booking>(api, "/bulky-bookings", body)
-  expect({ status: booking.status, day: booking.day, items: booking.items, stop: booking.stop, scheduleId: booking.scheduleId, productId: booking.productId }).toEqual({ status: "booked", day: first.day, items: body.items, stop: null, scheduleId: schedule.id, productId: bulky.id })
-  const after = ((await (await api.get(`/bulky-bookings/availability?${window}`)).json()) as { days: Day[] }).days.find((day) => day.day === first.day)
-  expect(after).toMatchObject({ booked: 1, left: 0 })
-  const full = await api.post("/bulky-bookings", { data: body })
-  expect(full.status()).toBe(409)
-  expect((await problemOf(full)).detail).toBe(`${first.day} is fully booked: every bulky collection slot that day is taken`)
+  expect(booking).toMatchObject({ status: "booked", day, items: body.items, stop: null, planningAreaId: area.id, scheduleId: null, productId: null })
+  await made<Booking>(api, "/bulky-bookings", body)
+  expect((await offered()).find((offer) => offer.day === day)?.booked).toBeGreaterThanOrEqual((before?.booked ?? 0) + 2)
+  const empty = daysAfter(today, 400)
+  const refused = await api.post("/bulky-bookings", { data: { ...body, day: empty } })
+  expect(refused.status()).toBe(409)
+  expect((await problemOf(refused)).detail).toContain(empty)
 
-  const route = await made<{ id: string }>(api, "/routes", { projectId: project.id, operatingDate: first.day, driverId: driver.id, acceptSameDay: true })
   const stop = await made<{ id: string; service: string; containerId: string | null; propertyId: string | null; bulkyBookingId: string | null }>(api, `/routes/${route.id}/pickups`, { service: "bulky", bulkyBookingId: booking.id })
   expect({ service: stop.service, containerId: stop.containerId, propertyId: stop.propertyId, bulkyBookingId: stop.bulkyBookingId }).toEqual({ service: "bulky", containerId: null, propertyId: property.id, bulkyBookingId: booking.id })
   const routed = (await (await api.get(`/bulky-bookings/${booking.id}`)).json()) as Booking
@@ -115,30 +115,13 @@ test("a place's bulky days come from its area's schedule; a booking takes the da
   }
 })
 
-test("Settings › Bulky schedules adds an area's schedule; the office books a bulky collection through its dialog on a day the place offers, moves it to the next day from its details, and the route of that day's Add stop collects it", async ({ api, page }) => {
+test("the office books a bulky collection through its dialog on a day a route runs, moves it to another from its details, and the route of that day's Add stop collects it", async ({ api, page }) => {
   test.setTimeout(150_000)
-  const { project, area, property, customer, bulky, agreement, fraction, today } = await groundFor(api)
-
-  const read = answerOf(page, "GET", "/bulky-schedules")
-  await page.goto("/settings?pane=operations-bulky-schedules")
-  const pane = page.locator("body")
-  await pick(pane, page, "Project", project.name)
-  expect((await read).status()).toBe(200)
-  await pane.getByRole("button", { name: "Add schedule" }).click()
-  const add = page.getByRole("dialog", { name: "Add schedule" })
-  await pick(add, page, "Planning area", area.name)
-  await pick(add, page, "Frequency", "Daily")
-  await add.getByLabel("Slots a day").fill("2")
-  await pick(add, page, "Charged at", `${bulky.name} per job`)
-  await add.getByLabel("First day in force").fill(today)
-  const [scheduled] = await Promise.all([answerOf(page, "POST", "/bulky-schedules"), add.getByRole("button", { name: "Add schedule" }).click()])
-  expect(scheduled.status(), await scheduled.text()).toBe(201)
-  expect(scheduled.request().postDataJSON()).toEqual({ projectId: project.id, planningAreaId: area.id, frequency: "daily", serviceDays: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], weekRotation: null, holidayPolicy: "skip", slotsPerDay: 2, productId: bulky.id, validFrom: today, validTo: null })
-  await expect(pane.getByRole("row", { name: `${area.name} bulky schedule` })).toContainText("2 slots a day")
-
-  const days = ((await (await api.get(`/bulky-bookings/availability?propertyId=${property.id}&from=${today}&to=${fortnight(today)}`)).json()) as { days: Day[] }).days
-  const [first] = days
-  const route = await made<{ id: string; label: string }>(api, "/routes", { projectId: project.id, operatingDate: days[1].day })
+  const { project, property, customer, agreement, fraction, today } = await groundFor(api)
+  const [first, second] = [daysAfter(today, 2), daysAfter(today, 3)]
+  await made(api, "/routes", { projectId: project.id, operatingDate: first })
+  const route = await made<{ id: string; label: string }>(api, "/routes", { projectId: project.id, operatingDate: second })
+  const dayNamed = (day: string) => page.getByRole("option", { name: new RegExp(`^${formatShortDay(day)} \\d+ route`) })
 
   const listed = answerOf(page, "GET", "/bulky-bookings")
   await page.goto("/operate?module=bulky-bookings")
@@ -154,24 +137,22 @@ test("Settings › Bulky schedules adds an area's schedule; the office books a b
   expect(availability.status()).toBe(200)
   await pick(dialog, page, "Waste fraction", fraction.name)
   await dialog.getByRole("combobox", { name: /^Day/ }).click()
-  await page.getByRole("option", { name: new RegExp(` 2 of 2 left$`) }).first().click()
+  await dayNamed(first).click()
   await dialog.getByLabel("Item 1", { exact: true }).fill("Wardrobe")
   await dialog.getByLabel("Note for the driver").fill("Ring twice")
   const [booked] = await Promise.all([answerOf(page, "POST", "/bulky-bookings"), dialog.getByRole("button", { name: "Book", exact: true }).click()])
   expect(booked.status(), await booked.text()).toBe(201)
-  expect(booked.request().postDataJSON()).toEqual({ customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction.id, day: first.day, items: [{ description: "Wardrobe", quantity: 1 }], note: "Ring twice" })
+  expect(booked.request().postDataJSON()).toEqual({ customerId: customer.id, agreementId: agreement.id, propertyId: property.id, wasteFractionId: fraction.id, day: first, items: [{ description: "Wardrobe", quantity: 1 }], note: "Ring twice" })
   const booking = (await booked.json()) as Booking
 
-  const second = days[1]
   const details = page.getByTestId("bulky-booking-commands")
   await details.getByRole("button", { name: "Change day" }).click()
   const moving = page.getByRole("dialog", { name: "Change day" })
   await moving.getByRole("combobox", { name: "Day" }).click()
-  // The first day now has one slot left; the next, the second day the place offers, both.
-  await page.getByRole("option", { name: / 2 of 2 left$/ }).first().click()
+  await dayNamed(second).click()
   const [moved] = await Promise.all([answerOf(page, "PATCH", `/bulky-bookings/${booking.id}`), moving.getByRole("button", { name: "Move booking" }).click()])
   expect(moved.status(), await moved.text()).toBe(200)
-  expect(moved.request().postDataJSON()).toEqual({ day: second.day })
+  expect(moved.request().postDataJSON()).toEqual({ day: second })
   await expect(toasts(page)).toContainText("Booking moved")
 
   const details_ = await openRoute(page, route)
@@ -187,5 +168,5 @@ test("Settings › Bulky schedules adds an area's schedule; the office books a b
   expect(stopped.request().postDataJSON()).toEqual({ service: "bulky", bulkyBookingId: booking.id })
   expect(((await stopped.json()) as { note: string | null }).note).toBe("Ring twice")
   const routed = (await (await api.get(`/bulky-bookings/${booking.id}`)).json()) as Booking
-  expect([routed.status, routed.day]).toEqual(["routed", second.day])
+  expect([routed.status, routed.day]).toEqual(["routed", second])
 })

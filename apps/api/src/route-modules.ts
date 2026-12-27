@@ -16,7 +16,6 @@ import { availabilityRoutes } from "./routes/availability"
 import { billableEventRoutes } from "./routes/billable-events"
 import { billingRunRoutes } from "./routes/billing-runs"
 import { bulkyBookingRoutes } from "./routes/bulky-bookings"
-import { bulkyScheduleRoutes } from "./routes/bulky-schedules"
 import { catalogueRoutes } from "./routes/catalogue"
 import { collectionCalendarRoutes } from "./routes/collection-calendars"
 import { collectionGroupRoutes } from "./routes/collection-groups"
@@ -192,7 +191,6 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   commodityGradeRoutes,
   baleRoutes,
   pickupExceptionRoutes,
-  bulkyScheduleRoutes,
   bulkyBookingRoutes,
   fieldInspectionRoutes,
   rightSizingRoutes,

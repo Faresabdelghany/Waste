@@ -23,8 +23,8 @@ const formerModule = (answer: { pending: boolean; notGranted: boolean; problem: 
 const formerRead = (viewed: boolean, problem: string | null, answered: boolean, noun: string, notShown = noun, verb = "are") =>
   !viewed ? `The ${notShown} ${verb} not shown to your role.` : problem !== null ? `The ${noun} could not be read from the API: ${problem}` : !answered ? `Reading the ${noun} from the API…` : null
 
-const MODULE_NOUNS: readonly [string, string?, string?][] = [["collection calendars"], ["planning areas"], ["master data", undefined, "is"], ["projects"], ["products"], ["price lists"], ["holiday lists"], ["ticket types"], ["teams", "ticket teams"]]
-const READ_NOUNS: readonly [string, string?, string?][] = [["rules", "exception charges"], ["schedules", "bulky schedules"], ["templates", "message templates"], ["SLA", "ticket SLA", "is"], ["default teams"], ["ticket charges"], ["counting rules"], ["notification zones"], ["pickup exceptions"], ["tanks"]]
+const MODULE_NOUNS: readonly [string, string?, string?][] = [["planning areas"], ["master data", undefined, "is"], ["projects"], ["products"], ["price lists"], ["holiday lists"], ["ticket types"], ["teams", "ticket teams"]]
+const READ_NOUNS: readonly [string, string?, string?][] = [["rules", "exception charges"], ["templates", "message templates"], ["SLA", "ticket SLA", "is"], ["default teams"], ["ticket charges"], ["counting rules"], ["notification zones"], ["pickup exceptions"], ["tanks"]]
 
 describe("a pane over a module's records", () => {
   test("says what each pane said, in every state its read can be in", () => {

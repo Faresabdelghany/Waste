@@ -47,6 +47,7 @@ test("an operator adds a company, a project inside it, and changes both", async 
   }
   await dialog.getByRole("combobox", { name: "Country" }).click()
   await page.getByRole("option", { name: "Denmark", exact: true }).click()
+  await pick(dialog, page, "Language", "Danish")
   const [created] = await Promise.all([answerOf(page, "POST", "/platform/companies"), dialog.getByRole("button", { name: "Add company" }).click()])
   expect(created.status(), await created.text()).toBe(201)
   const company = (await created.json()) as { id: string }
@@ -78,11 +79,14 @@ test("an operator adds a company, a project inside it, and changes both", async 
 
   await page.getByRole("tab", { name: "Company information" }).click()
   await expect(page.getByRole("region", { name: "Company information" })).toContainText(email)
+  await expect(page.getByRole("region", { name: "Company information" })).toContainText("Danish")
   await page.getByRole("button", { name: "Edit company" }).click()
   const identity = page.getByRole("dialog", { name: `Edit ${name}` })
   await identity.getByLabel("Company name", { exact: true }).fill(`${name} Nord`)
+  await pick(identity, page, "Language", "English")
   await identity.getByRole("button", { name: "Save company" }).click()
   await expect(identity).toBeHidden()
+  await expect(page.getByRole("region", { name: "Company information" })).toContainText("English")
 
   // After a reload it is the API's, and the operator's own company holds none of it.
   await page.reload()
@@ -100,7 +104,7 @@ test("an invited administrator opens their link, chooses a password and lands in
   const email = `admin.${Date.now()}@waste-e2e.example`
   const password = "a-password-of-my-own"
   const added = await api.post("/platform/companies", {
-    data: { name, legalName: `${name} A/S`, registrationNumber: `E2E${Date.now()}`, country: "DK", administrator: { fullName: "Ida Holm", email } },
+    data: { name, legalName: `${name} A/S`, registrationNumber: `E2E${Date.now()}`, country: "DK", language: "da", administrator: { fullName: "Ida Holm", email } },
   })
   expect(added.status(), await added.text()).toBe(201)
   const company = (await added.json()) as { id: string; primaryAdministrator: { status: string } }

@@ -1,13 +1,10 @@
 // Bulky Bookings (O11 of #290, @waste/domain/execution/bulky): a customer's
-// bulky items booked onto a collection day of the planning area their place
-// lies in, one slot of the day's capacity each, routed by the office as a
-// stop (`POST /routes/:id/pickups` with `service: bulky`) and charged once
-// that stop is completed (the worker's finance consumer).
+// bulky items booked for a day a route of the project runs on, and routed by
+// the office as a stop (`POST /routes/:id/pickups` with `service: bulky`).
 //
 // The door is the one agreed on #383: `POST /bulky-bookings` takes the
-// customer, the place, the agreement charged, the day, the fraction and the
-// items; `GET /bulky-bookings/availability` answers a place's days with their
-// slots left. Both run the shared statements of
+// customer, the place, the agreement, the day, the fraction and the items;
+// `GET /bulky-bookings/availability` answers the days a place may be booked on. Both run the shared statements of
 // `@waste/db/commands/bulky-bookings`, which hold every rule of a booking, so
 // the citizen portal reaches the same door behind its own fence. Here are the
 // office's fences: the tenant and `inProjects`, a 400 for an id that is not
@@ -27,7 +24,7 @@
 import { Page } from "@waste/contracts/pagination"
 import { BulkyAvailability, BulkyAvailabilityQuery, BulkyBooking, BulkyBookingCancel, BulkyBookingCreate, BulkyBookingListQuery, BulkyBookingPatch } from "@waste/contracts/bulky"
 import type { Tx } from "@waste/db/client"
-import { bookBulky, bulkyDaysAt, replaceBulkyItems, requireChargeableAgreement, requireCustomersAgreement, takeBulkySlot } from "@waste/db/commands/bulky-bookings"
+import { bookBulky, bulkyAreaOf, bulkyDaysOf, replaceBulkyItems, requireBookableAgreement, requireBulkyDay, requireCustomersAgreement } from "@waste/db/commands/bulky-bookings"
 import { projectToday } from "@waste/db/query/project-clock"
 import { agreement } from "@waste/db/schema/agreements"
 import { bulkyBooking } from "@waste/db/schema/bulky"
@@ -90,8 +87,7 @@ async function placeProject(tx: Tx, principal: Principal, place: { propertyId?: 
   return found.projectId
 }
 
-const DAY_REFUSALS =
-  "the place has no location, or lies in no planning area with a bulky schedule; the day is today or earlier, not a bulky collection day where the place is, or fully booked (`2027-03-09 is fully booked: every bulky collection slot that day is taken`)"
+const DAY_REFUSALS = "the day is today or earlier, or no planned or ready route of the project runs on it"
 
 export function bulkyBookingRoutes(deps: RouteDeps) {
   const { now } = deps
@@ -144,14 +140,13 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         operationId: "getBulkyAvailability",
         summary: "The days a place may be booked for a bulky collection",
         description:
-          "The days of the window, both ends included, a place — `propertyId` or `sharedCollectionPointId`, one of the two, of a project the caller works in (400 at the field otherwise), and of `projectId` where the query names one (400 at `projectId` for a project the caller does not work in, at the place's field for a place of another) — may book a bulky collection on: the days of the Bulky Schedule of the planning area the place lies in on each day, its location inside the area's boundary in force that day, after the project's today on its clock, in date order. Each day names its slots, how many bookings not cancelled hold one, how many are left — a full day is listed with none left, and a booking of it is refused — and the schedule and area they are counted under; where two scheduled areas hold the place on a day, the lowest area code's. The days are the schedule's occurrences (`generateOccurrences`): a skipped holiday is no day, and a shifted one is offered on the day it moved to. The window is at most 92 days. A place with no location, or in no planning area with a bulky schedule over the window, is refused (409).",
+          "The days of the window, both ends included, a place — `propertyId` or `sharedCollectionPointId`, one of the two, of a project the caller works in (400 at the field otherwise), and of `projectId` where the query names one (400 at `projectId` for a project the caller does not work in, at the place's field for a place of another) — may book a bulky collection on: each day after the project's today, on its clock, that a planned or ready route of the project runs on, in date order, with how many such routes run and how many bookings not cancelled are for it. A day no route runs on is not listed: add the route first. The window is at most 92 days.",
         module: MODULE,
         action: "view",
         query: BulkyAvailabilityQuery,
         invalid: ["the query names no place or two, a project this account does not work in or a place not of the project it names, a day that is not a calendar day, a window ending before it starts or longer than 92 days, or a place of a project this account does not work in"],
         responses: {
-          200: describeJson("The place's days with their slots.", BulkyAvailability),
-          409: describeProblem("The place has no location, or lies in no planning area with a bulky schedule over the window."),
+          200: describeJson("The days it may be booked on.", BulkyAvailability),
         },
       },
       async (c) => {
@@ -164,7 +159,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
           throw invalidRequest("query", [{ path: propertyId !== undefined ? "propertyId" : "sharedCollectionPointId", message: NOT_THE_PROJECTS_PLACE }])
         const scope: Scope = { companyId: principal.companyId, projectId }
         const today = await projectToday(tx, scope, now)()
-        const days = await bulkyDaysAt(tx, scope, { propertyId: propertyId ?? null, sharedCollectionPointId: sharedCollectionPointId ?? null }, { from, to }, today)
+        const days = await bulkyDaysOf(tx, scope, { from, to }, today)
         return c.json({ days })
       },
     )
@@ -173,7 +168,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
       {
         operationId: "createBulkyBooking",
         summary: "Book a bulky collection",
-        description: `Books a bulky collection for a customer: at one of the two places — a property or a shared collection point of the agreement's project — on a day, of a waste fraction, with its items (at least one, each a description and a count), charged to an agreement of a project the caller works in (400 at \`agreementId\` otherwise). The customer is the company's (400) and the agreement's (400 at \`customerId\`), the place the project's (400 at its field) and the fraction the company's (400). Then the rows: the customer active (409), the place served — an active property, an open or restricted point (409); the agreement signed, in force on the day, and serving the place that day through a subscription there (409 each); then the day: ${DAY_REFUSALS} (409). The booking takes one slot of its day under its schedule's row lock, so two bookings of the last slot take turns and the second is refused. It freezes the area, the schedule and the schedule's product — what its completion is charged at — and stands \`booked\` until the office routes it as a stop (\`POST /routes/{id}/pickups\` with \`service: bulky\`). \`bulky-booking-booked\` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290). The same statement answers the citizen portal's door (#383).`,
+        description: `Books a bulky collection for a customer: at one of the two places — a property or a shared collection point of the agreement's project — on a day, of a waste fraction, with its items (at least one, each a description and a count), under an agreement of a project the caller works in (400 at \`agreementId\` otherwise). The customer is the company's (400) and the agreement's (400 at \`customerId\`), the place the project's (400 at its field) and the fraction the company's (400). Then the rows: the customer active (409), the place served — an active property, an open or restricted point (409); the agreement signed, in force on the day, and serving the place that day through a subscription there (409 each); then the day: ${DAY_REFUSALS} (409). The booking names no product and its collection is charged nothing. It keeps the planning area its place lies in that day, null for none, and stands \`booked\` until the office routes it as a stop (\`POST /routes/{id}/pickups\` with \`service: bulky\`). \`bulky-booking-booked\` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290). The same statement answers the citizen portal's door (#383).`,
         module: MODULE,
         action: "create",
         body: BulkyBookingCreate,
@@ -239,7 +234,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
       {
         operationId: "patchBulkyBooking",
         summary: "Change a bulky booking",
-        description: `Moves a booked Bulky Booking to another day, replaces its items whole, or changes its note; every field is optional and at least one must be given. Under the booking's row lock, only a \`booked\` one changes (409: a routed one's stop is taken off its route first, a collected or cancelled one stands). A new day is judged as on the create — the agreement in force on it and serving the place that day, then ${DAY_REFUSALS} (409) — and takes a slot of it, its area, schedule and product those of the new day; the old day's slot is freed. The way to book again a booking whose stop was missed.`,
+        description: `Moves a booked Bulky Booking to another day, replaces its items whole, or changes its note; every field is optional and at least one must be given. Under the booking's row lock, only a \`booked\` one changes (409: a routed one's stop is taken off its route first, a collected or cancelled one stands). A new day is judged as on the create — the agreement in force on it and serving the place that day, then ${DAY_REFUSALS} (409) — and the booking's area is the new day's; the schedule and the product of a booking made under a Bulky Schedule stay its own. The way to book again a booking whose stop was missed.`,
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -260,14 +255,15 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         const scope: Scope = { companyId: principal.companyId, projectId: current.projectId }
         const place = { propertyId: current.propertyId, sharedCollectionPointId: current.sharedCollectionPointId }
         const moved = fields.day !== undefined && fields.day !== current.day
-        let slot = {}
+        let newDay = {}
         if (moved) {
-          await requireChargeableAgreement(tx, scope, { customerId: current.customerId, agreementId: current.agreementId, place, day: fields.day as string })
-          slot = { day: fields.day, ...(await takeBulkySlot(tx, scope, place, fields.day as string, await projectToday(tx, scope, now)())) }
+          await requireBookableAgreement(tx, scope, { customerId: current.customerId, agreementId: current.agreementId, place, day: fields.day as string })
+          await requireBulkyDay(tx, scope, fields.day as string, await projectToday(tx, scope, now)())
+          newDay = { day: fields.day, planningAreaId: await bulkyAreaOf(tx, scope, place, fields.day as string) }
         }
         await tx
           .update(bulkyBooking)
-          .set({ ...slot, ...(fields.note === undefined ? {} : { note: fields.note }), ...stamp() })
+          .set({ ...newDay, ...(fields.note === undefined ? {} : { note: fields.note }), ...stamp() })
           .where(and(bookingScope(principal), eq(bulkyBooking.id, id)))
         if (fields.items !== undefined) await replaceBulkyItems(tx, scope, id, fields.items)
         const row = await getBooking(tx, principal, id)
@@ -280,7 +276,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         operationId: "cancelBulkyBooking",
         summary: "Cancel a bulky booking",
         description:
-          "Cancels a booked Bulky Booking, saying why: its instant, the person and the reason are stamped, and its slot is freed. Under the booking's row lock, only a `booked` one is cancelled (409: a routed one's stop is taken off its route first, `POST /pickups/{id}/remove`; a collected or cancelled one stands). The row stays, with its items. `bulky-booking-cancelled` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290).",
+          "Cancels a booked Bulky Booking, saying why: its instant, the person and the reason are stamped. Under the booking's row lock, only a `booked` one is cancelled (409: a routed one's stop is taken off its route first, `POST /pickups/{id}/remove`; a collected or cancelled one stands). The row stays, with its items. `bulky-booking-cancelled` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290).",
         module: MODULE,
         action: "edit",
         params: IdParam,

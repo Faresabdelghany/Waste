@@ -155,6 +155,8 @@ const COMPANY: typeof company.$inferInsert = {
   // The seller's address an invoice prints, without which none is issued (@waste/domain/finance/invoice-addresses): the seed's where the company has none, so the demo tenant bills from its first run; Settings › Finance & invoicing edits it, and a seed run leaves that edit alone (`fillWhereMissing`, not an owned column).
   postalAddress: "Kystvej 1\n2300 København S",
   country: "DK",
+  // Its language, where it has none: the operator edits it, and a seed run leaves that edit alone (`fillWhereMissing`).
+  language: "da",
   status: "active",
 }
 
@@ -386,6 +388,7 @@ export async function applyDemo(tx: Tx): Promise<number> {
   changed += await upsertOwned(tx, company, [COMPANY], COMPANY_COLUMNS)
   // The postal address only where the company has none: a person maintains it, and the seed's rule is never to restore a column another actor writes (upsert.ts); the demo still needs one to bill.
   changed += await fillWhereMissing(tx, company, [COMPANY], company.postalAddress)
+  changed += await fillWhereMissing(tx, company, [COMPANY], company.language)
   // The Holiday Lists before the projects, whose list name is a key into them.
   changed += await applyHolidayLists(tx)
   changed += await upsertOwned(tx, project, PROJECTS, PROJECT_COLUMNS)

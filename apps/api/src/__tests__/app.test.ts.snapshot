@@ -53,14 +53,10 @@ POST /billing-runs/preview previewBillingRun bearer 200 400 401 403
 GET /billing-runs/{id} getBillingRun bearer 200 400 401 403 404
 GET /bulky-bookings listBulkyBookings bearer 200 400 401 403
 POST /bulky-bookings createBulkyBooking bearer 201+Location 400 401 403 409
-GET /bulky-bookings/availability getBulkyAvailability bearer 200 400 401 403 409
+GET /bulky-bookings/availability getBulkyAvailability bearer 200 400 401 403
 GET /bulky-bookings/{id} getBulkyBooking bearer 200 400 401 403 404
 PATCH /bulky-bookings/{id} patchBulkyBooking bearer 200 400 401 403 404 409
 POST /bulky-bookings/{id}/cancel cancelBulkyBooking bearer 200 400 401 403 404 409
-GET /bulky-schedules listBulkySchedules bearer 200 400 401 403
-POST /bulky-schedules createBulkySchedule bearer 201+Location 400 401 403 409
-GET /bulky-schedules/{id} getBulkySchedule bearer 200 400 401 403 404
-PATCH /bulky-schedules/{id} patchBulkySchedule bearer 200 400 401 403 404 409
 GET /collection-calendars listCollectionCalendars bearer 200 400 401 403
 POST /collection-calendars createCollectionCalendar bearer 201+Location 400 401 403 409
 GET /collection-calendars/{id} getCollectionCalendar bearer 200 400 401 403 404

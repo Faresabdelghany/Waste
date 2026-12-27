@@ -326,7 +326,8 @@ export async function pickupFacts(tx: Tx, companyId: string, kind: PickupEventFa
  * A bulky collection's charge (O11 of #290): the product its booking froze
  * from its schedule, the booking's items (#449), and the agreement the
  * booking names, with the list it is priced under on the service date; none
- * for a booking cancelled. The
+ * for a booking cancelled, nor for one made without a schedule, which names no
+ * product. The
  * booking is the stop's by the table's shape, so one missing is a broken
  * invariant and thrown.
  */
@@ -334,15 +335,17 @@ async function bulkyFacts(tx: Tx, companyId: string, found: PickupRow): Promise<
   if (found.bulkyBookingId === null) throw new Error("a bulky collection names no booking")
   const scope = { companyId, projectId: found.projectId }
   const [booked] = await tx
-    .select({ agreementId: bulkyBooking.agreementId, cancelledAt: bulkyBooking.cancelledAt, id: product.id, status: product.status, unit: product.unit, vatPercent: product.vatPercent })
+    .select({ agreementId: bulkyBooking.agreementId, cancelledAt: bulkyBooking.cancelledAt, product: { id: product.id, status: product.status, unit: product.unit, vatPercent: product.vatPercent } })
     .from(bulkyBooking)
-    .innerJoin(product, and(eq(product.companyId, bulkyBooking.companyId), eq(product.id, bulkyBooking.productId)))
+    .leftJoin(product, and(eq(product.companyId, bulkyBooking.companyId), eq(product.id, bulkyBooking.productId)))
     .where(and(eq(bulkyBooking.companyId, companyId), eq(bulkyBooking.id, found.bulkyBookingId)))
     .limit(1)
   if (booked === undefined) throw new Error(`bulky booking ${found.bulkyBookingId} of a stop not there`)
   // A cancelled booking is charged nothing, whatever a stop of it says: the API refuses its stop a correction to completed, and this is the second stop.
   if (booked.cancelledAt !== null) return null
-  const bulkyProduct = { id: booked.id, status: booked.status, unit: booked.unit, vatPercent: booked.vatPercent }
+  // Made without a schedule, it names no product and is charged nothing.
+  const bulkyProduct = booked.product
+  if (bulkyProduct === null) return null
   // Its lines, which a product sold by the item is charged by (#449).
   const items = await tx
     .select({ quantity: bulkyBookingItem.quantity })

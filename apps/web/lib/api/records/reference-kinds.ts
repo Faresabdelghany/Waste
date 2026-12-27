@@ -17,7 +17,6 @@ export const MODULES_OF_PREFIX: Readonly<Record<string, readonly SwitchedModuleK
   "ticket-type": ["configure.templates"],
   customer: ["customers.contacts"],
   area: ["configure.areas"],
-  calendar: ["configure.calendars"],
   "holiday-list": ["configure.calendars"],
   fraction: ["configure.master"],
   "container-type": ["configure.master"],
