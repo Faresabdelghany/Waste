@@ -4236,11 +4236,15 @@ export function BusinessWorkspace({
                                     </TableCell>
                                   )
                                 ) : activeModule.contextColumns ? (
-                                  contextColumns.map((column) => (
-                                    <TableCell key={column.label} className="min-w-[120px] text-sm text-muted-foreground">
-                                      <Parts value={contextCell(record, column)} />
-                                    </TableCell>
-                                  ))
+                                  contextColumns.map((column) => {
+                                    const said = contextCell(record, column)
+                                    // A code and its day stay on one line; a list of names may wrap.
+                                    return (
+                                      <TableCell key={column.label} className={cn("min-w-[120px] text-sm text-muted-foreground", said.length <= 28 && "whitespace-nowrap")}>
+                                        <Parts value={said} />
+                                      </TableCell>
+                                    )
+                                  })
                                 ) : (
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[220px] text-sm text-muted-foreground">
