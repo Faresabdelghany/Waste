@@ -16,7 +16,7 @@ import { useTheme } from "next-themes"
 import { isPublicPath } from "@/lib/api/landing"
 import { createExternalStore, type ExternalStore } from "@/lib/external-store"
 import {
-  defaultCustomTheme,
+  customPaletteFor,
   defaultThemeSelection,
   getThemePreset,
   isCustomThemePalette,
@@ -35,6 +35,7 @@ import {
 
 type AppThemeContextValue = {
   selection: AppThemeSelection
+  /** The person's own colours; the theme in use's until they have made some. */
   customPalette: CustomThemePalette
   mounted: boolean
   selectTheme: (selection: AppThemeSelection) => void
@@ -43,7 +44,8 @@ type AppThemeContextValue = {
 
 type AppThemeSnapshot = {
   selection: AppThemeSelection
-  customPalette: CustomThemePalette
+  /** The palette the person keeps; null until they have made one. */
+  keptPalette: CustomThemePalette | null
   mounted: boolean
 }
 
@@ -57,7 +59,7 @@ type AppThemeStoreHandle = ExternalStore<AppThemeSnapshot> & {
 // instead of the state itself (hydration safety under streaming SSR).
 const appThemeServerSnapshot: AppThemeSnapshot = {
   selection: defaultThemeSelection,
-  customPalette: defaultCustomTheme,
+  keptPalette: null,
   mounted: false,
 }
 
@@ -86,13 +88,13 @@ function applyThemePalette(palette: CustomThemePalette) {
 
 function applyThemeSelection(
   selection: AppThemeSelection,
-  customPalette: CustomThemePalette,
+  keptPalette: CustomThemePalette | null,
   setBaseTheme: (theme: string) => void,
 ) {
   const root = document.documentElement
   const palette =
     selection === "custom"
-      ? customPalette
+      ? customPaletteFor(keptPalette, selection)
       : getThemePreset(selection).palette
   const baseTheme = isDarkThemeColor(palette.background) ? "dark" : "light"
 
@@ -102,7 +104,7 @@ function applyThemeSelection(
   setBaseTheme(baseTheme)
 }
 
-const keptPalette = persistedStore<CustomThemePalette>(CUSTOM_THEME_STORAGE_KEY, {
+const storedPalette = persistedStore<CustomThemePalette>(CUSTOM_THEME_STORAGE_KEY, {
   parse: (raw) => {
     const parsed: unknown = JSON.parse(raw)
     return isCustomThemePalette(parsed) ? normalizeCustomTheme(parsed) : null
@@ -115,10 +117,6 @@ const keptSelection = persistedStore<string>(APP_THEME_SELECTION_STORAGE_KEY, as
 
 /** The base theme next-themes keeps under its own key, which a browser holds from before there was a selection. */
 const keptBaseTheme = persistedStore<string>("theme", asText)
-
-function readStoredPalette(): CustomThemePalette {
-  return keptPalette.read() ?? defaultCustomTheme
-}
 
 /** The selection kept, else the base theme migrated, else the default; a storage that cannot be read leaves the default. */
 function readStoredSelection(): AppThemeSelection {
@@ -139,10 +137,15 @@ function createAppThemeStore(): AppThemeStoreHandle {
   let setBaseTheme: (theme: string) => void = () => {}
 
   const selectTheme = (nextSelection: AppThemeSelection) => {
+    const { keptPalette, selection } = store.getSnapshot()
+    // A first custom theme starts from the theme in use, and is the person's own from then on.
+    if (nextSelection === "custom" && keptPalette === null) {
+      setCustomPalette(customPaletteFor(null, selection))
+    }
     store.set((current) => ({ ...current, selection: nextSelection }))
     applyThemeSelection(
       nextSelection,
-      store.getSnapshot().customPalette,
+      store.getSnapshot().keptPalette,
       setBaseTheme,
     )
     // Where the storage refuses it, the selected theme still applies for the current session.
@@ -151,11 +154,11 @@ function createAppThemeStore(): AppThemeStoreHandle {
 
   const setCustomPalette = (nextPalette: CustomThemePalette) => {
     const normalized = normalizeCustomTheme(nextPalette)
-    store.set((current) => ({ ...current, customPalette: normalized }))
+    store.set((current) => ({ ...current, keptPalette: normalized }))
     if (store.getSnapshot().selection === "custom") {
       applyThemeSelection("custom", normalized, setBaseTheme)
     }
-    keptPalette.write(normalized)
+    storedPalette.write(normalized)
   }
 
   return {
@@ -180,33 +183,33 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (publicPage) {
-      store.set({ selection: PUBLIC_PAGE_THEME, customPalette: defaultCustomTheme, mounted: true })
-      applyThemeSelection(PUBLIC_PAGE_THEME, defaultCustomTheme, setBaseTheme)
+      store.set({ selection: PUBLIC_PAGE_THEME, keptPalette: null, mounted: true })
+      applyThemeSelection(PUBLIC_PAGE_THEME, null, setBaseTheme)
       return
     }
-    const storedPalette = readStoredPalette()
+    const keptPalette = storedPalette.read()
     const storedSelection = readStoredSelection()
 
     store.set({
       selection: storedSelection,
-      customPalette: storedPalette,
+      keptPalette,
       mounted: true,
     })
-    applyThemeSelection(storedSelection, storedPalette, setBaseTheme)
+    applyThemeSelection(storedSelection, keptPalette, setBaseTheme)
     keptSelection.write(storedSelection)
   }, [publicPage, setBaseTheme, store])
 
   useEffect(() => {
     if (publicPage) return
     const syncStoredTheme = () => {
-      const storedPalette = readStoredPalette()
+      const keptPalette = storedPalette.read()
       const storedSelection = readStoredSelection()
       store.set((current) => ({
         ...current,
         selection: storedSelection,
-        customPalette: storedPalette,
+        keptPalette,
       }))
-      applyThemeSelection(storedSelection, storedPalette, setBaseTheme)
+      applyThemeSelection(storedSelection, keptPalette, setBaseTheme)
     }
 
     window.addEventListener("storage", syncStoredTheme)
@@ -244,5 +247,13 @@ export function useAppTheme(): AppThemeContextValue {
     store.getSnapshot,
     store.getServerSnapshot,
   )
-  return useMemo(() => ({ ...snapshot, ...store.actions }), [snapshot, store])
+  return useMemo(
+    () => ({
+      selection: snapshot.selection,
+      customPalette: customPaletteFor(snapshot.keptPalette, snapshot.selection),
+      mounted: snapshot.mounted,
+      ...store.actions,
+    }),
+    [snapshot, store],
+  )
 }

@@ -2,19 +2,20 @@
 
 // Settings › Company & projects for a Platform Operator (ADR-0015): every
 // Company in a table, "Add company" with its primary administrator, and each
-// company opened as a page of its own, its information and its projects, where
-// a project is added, the first one too, and edited in the same dialog the company's own pane uses. A company's administrator is
-// e-mailed an invitation as the company is added (ADR-0017); until they have
-// signed in, its information offers the invitation again and its link. Read and written through
+// company opened as a page of its projects, where a project is added, the first
+// one too, and edited in the same dialog the company's own pane uses. What the
+// company is, is changed from its row's pencil. Its administrator is e-mailed
+// an invitation as it is added (ADR-0017); until they have signed in, Edit
+// company offers the invitation again and its link. Read and written through
 // `/platform/companies` (lib/api/platform-companies.ts), never the record
 // store, which holds the signed-in person's company alone; a write to that
 // company has the store and `/me` read again, so its pickers follow.
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Copy, EnvelopeSimple, MagnifyingGlass, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
-import { PillTab, PillTabsList, RecordPageHeader } from "@/components/page-layout"
+import { RecordPageHeader } from "@/components/page-layout"
 import { useApiClient, useApiSession, useApiSessionIdentity } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import { ProjectDialog, ProjectsTable } from "@/components/settings/company-projects-settings"
@@ -26,7 +27,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
-import { Tabs } from "@/components/ui/tabs"
 import { invitationLinkOf } from "@/lib/api/landing"
 import { addCompany, addCompanyProject, changeCompany, changeCompanyProject, listCompanies, listCompanyProjects, makeCompanyInvitationLink, sendCompanyInvitation } from "@/lib/api/platform-companies"
 import { failureSentence, isUnanswered, problemOfError, problemSentence } from "@/lib/api/problem"
@@ -60,8 +60,7 @@ export function CompaniesSettings() {
   const client = useApiClient()
   const who = useApiSessionIdentity()?.who
   const [read, setRead] = useState<Read<PlatformCompany>>({ rows: null, problem: null })
-  // The company opened, on its projects, or on its information where its invitation was not e-mailed and the link is the way in.
-  const [opened, setOpened] = useState<{ id: string; tab: CompanyTab } | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<PlatformCompany | null>(null)
   const ownWrite = useOwnCompanyFollows()
@@ -79,15 +78,14 @@ export function CompaniesSettings() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void load(), [who])
 
-  const open = read.rows?.find((company) => company.id === opened?.id)
-  const setOpenId = (id: string | null) => setOpened(id === null ? null : { id, tab: "projects" })
+  const open = read.rows?.find((company) => company.id === openId)
 
   return (
     <>
       {open === undefined ? (
         <CompaniesTable read={read} onOpen={setOpenId} onEdit={setEditing} onAdd={() => setAdding(true)} />
       ) : (
-        <CompanyPage key={open.id} company={open} startOn={opened?.tab ?? "projects"} onBack={() => setOpenId(null)} onEdit={() => setEditing(open)} onProjectsChanged={load} />
+        <CompanyPage key={open.id} company={open} onBack={() => setOpenId(null)} onProjectsChanged={load} />
       )}
       {adding && (
         <AddCompanyDialog
@@ -95,7 +93,9 @@ export function CompaniesSettings() {
           onAdded={({ invitation, ...company }) => {
             setAdding(false)
             setRead((current) => ({ ...current, rows: [...(current.rows ?? []), company].sort((a, b) => a.name.localeCompare(b.name)) }))
-            setOpened({ id: company.id, tab: invitation.sent ? "projects" : "information" })
+            // Its page, to add its projects; where the invitation was not e-mailed, the window that has the link, the way in.
+            if (invitation.sent) setOpenId(company.id)
+            else setEditing(company)
           }}
         />
       )}
@@ -214,14 +214,12 @@ function CompaniesTable({ read, onOpen, onEdit, onAdd }: { read: Read<PlatformCo
   )
 }
 
-type CompanyTab = "projects" | "information"
 type ProjectRow = { serverId: string; record: BusinessRecord }
 type ProjectDialogState = { mode: "create" } | { mode: "edit"; row: ProjectRow }
 
-function CompanyPage({ company, startOn, onBack, onEdit, onProjectsChanged }: { company: PlatformCompany; startOn: CompanyTab; onBack: () => void; onEdit: () => void; onProjectsChanged: () => Promise<void> }) {
+function CompanyPage({ company, onBack, onProjectsChanged }: { company: PlatformCompany; onBack: () => void; onProjectsChanged: () => Promise<void> }) {
   const client = useApiClient()
   const ownWrite = useOwnCompanyFollows()
-  const [tab, setTab] = useState<string>(startOn)
   const [read, setRead] = useState<Read<ProjectRow>>({ rows: null, problem: null })
   const [dialog, setDialog] = useState<ProjectDialogState | null>(null)
 
@@ -261,63 +259,21 @@ function CompanyPage({ company, startOn, onBack, onEdit, onProjectsChanged }: { 
   }
 
   const records = read.rows?.map((row) => row.record) ?? []
-  const information: [string, ReactNode][] = [
-    ["Name", company.name],
-    ["Legal name", company.legalName],
-    ["Registration number", company.registrationNumber],
-    ["Country", countryName(company.country)],
-    ["Language", company.language === null ? "Not set" : languageName(company.language)],
-    ["Projects", company.projectCount],
-    ["Primary administrator", company.primaryAdministrator?.fullName ?? "None"],
-    ["Administrator's e-mail", company.primaryAdministrator?.email ?? "None"],
-    ["Administrator's account", company.primaryAdministrator === null ? "None" : statusLabel(company.primaryAdministrator.status)],
-  ]
 
   return (
     <AssetPanelShell
-      header={<RecordPageHeader backLabel="Back to companies" onBack={onBack} name={company.name} badge={<CompanyStatusBadge status={company.status} />} line={company.legalName} />}
-      tabs={
-        <Tabs value={tab} onValueChange={setTab}>
-          <PillTabsList>
-            <PillTab value="projects">Projects</PillTab>
-            <PillTab value="information">Company information</PillTab>
-          </PillTabsList>
-        </Tabs>
-      }
+      header={<RecordPageHeader backLabel="Back to companies" onBack={onBack} name={company.name} badge={<CompanyStatusBadge status={company.status} />} />}
     >
-      {tab === "information" ? (
-        <section className="rounded-xl border border-border/60" aria-labelledby="company-information-heading">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 id="company-information-heading" className="text-sm font-semibold text-foreground">
-              Company information
-            </h2>
-            <Button size="sm" variant="outline" onClick={onEdit}>
-              <PencilSimple className="h-4 w-4" />
-              Edit company
-            </Button>
-          </div>
-          <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-            {information.map(([label, value]) => (
-              <div key={label} className="grid gap-1">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="break-words text-sm font-medium text-foreground">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {company.primaryAdministrator?.status === "invited" && <AdministratorInvitation companyId={company.id} administrator={company.primaryAdministrator} />}
-        </section>
-      ) : (
-        <ProjectsTable
-          projects={records}
-          answered={read.rows !== null}
-          emptyMessage={read.problem ?? (read.rows === null ? "Reading the projects…" : "No projects yet.")}
-          onAdd={read.rows === null ? undefined : () => setDialog({ mode: "create" })}
-          onEdit={(record) => {
-            const row = read.rows?.find((candidate) => candidate.record.id === record.id)
-            if (row !== undefined) setDialog({ mode: "edit", row })
-          }}
-        />
-      )}
+      <ProjectsTable
+        projects={records}
+        answered={read.rows !== null}
+        emptyMessage={read.problem ?? (read.rows === null ? "Reading the projects…" : "No projects yet.")}
+        onAdd={read.rows === null ? undefined : () => setDialog({ mode: "create" })}
+        onEdit={(record) => {
+          const row = read.rows?.find((candidate) => candidate.record.id === record.id)
+          if (row !== undefined) setDialog({ mode: "edit", row })
+        }}
+      />
       {dialog !== null && (
         <ProjectDialog
           key={dialog.mode === "edit" ? dialog.row.serverId : "create"}
@@ -395,16 +351,16 @@ function AdministratorInvitation({ companyId, administrator }: { companyId: stri
   }
 
   return (
-    <div className="grid gap-3 border-t border-border px-4 py-4" role="group" aria-label="Administrator's invitation">
+    <div className="grid gap-3 border-t border-border pt-4" role="group" aria-label="Administrator's invitation">
       <p className="text-sm text-muted-foreground">
         {administrator.fullName} has not signed in yet. The invitation lets them choose a password; a link works once, and a newer invitation or link ends the one before it.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void send()}>
+        <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void send()}>
           <EnvelopeSimple className="h-4 w-4" />
           Send invitation again
         </Button>
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void copy()}>
+        <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void copy()}>
           <Copy className="h-4 w-4" />
           Copy invitation link
         </Button>
@@ -414,11 +370,10 @@ function AdministratorInvitation({ companyId, administrator }: { companyId: stri
   )
 }
 
-function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; type?: string; note?: string }) {
-  const { note, ...rest } = input
+function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; type?: string }) {
   return (
-    <Field label={label} required note={note}>
-      <Input aria-label={label} value={value} aria-invalid={refusal !== undefined} onChange={(event) => onChange(event.target.value)} {...rest} />
+    <Field label={label} required>
+      <Input aria-label={label} value={value} aria-invalid={refusal !== undefined} onChange={(event) => onChange(event.target.value)} {...input} />
       {refusal !== undefined && <p className="text-xs text-destructive-foreground">{refusal}</p>}
     </Field>
   )
@@ -463,7 +418,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
     setSaving(true)
     try {
       const company = await addCompany(client, companyCreateOf(draft))
-      // The company stands either way; where the mail did not go, its information opens with the link to hand over.
+      // The company stands either way; where the mail did not go, Edit company opens with the link to hand over.
       if (company.invitation.sent) toast.success(`${company.name} added`, { description: `An invitation was e-mailed to ${company.primaryAdministrator?.email ?? draft.administratorEmail}.` })
       else toast.warning(`${company.name} added, and no invitation was e-mailed`, { description: company.invitation.reason ?? undefined, duration: 12_000 })
       onAdded(company)
@@ -505,14 +460,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
           </DialogSection>
           <DialogSection title="Primary administrator">
             <TextField label="Full name" value={draft.administratorName} refusal={said(draft.administratorName, refusals.administratorName)} onChange={(administratorName) => set({ administratorName })} />
-            <TextField
-              label="E-mail"
-              type="email"
-              note="An invitation to choose a password is e-mailed to this address."
-              value={draft.administratorEmail}
-              refusal={said(draft.administratorEmail, refusals.administratorEmail)}
-              onChange={(administratorEmail) => set({ administratorEmail })}
-            />
+            <TextField label="E-mail" type="email" value={draft.administratorEmail} refusal={said(draft.administratorEmail, refusals.administratorEmail)} onChange={(administratorEmail) => set({ administratorEmail })} />
           </DialogSection>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
@@ -561,6 +509,7 @@ function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCom
           <TextField label="Legal name" value={draft.legalName} refusal={refusals.legalName} onChange={(legalName) => setDraft({ ...draft, legalName })} />
           <TextField label="Registration number" value={draft.registrationNumber} refusal={refusals.registrationNumber} onChange={(registrationNumber) => setDraft({ ...draft, registrationNumber })} />
           <LanguageField required={company.language !== null} value={draft.language} held={company.language ?? ""} onChange={(language) => setDraft({ ...draft, language })} />
+          {company.primaryAdministrator?.status === "invited" && <AdministratorInvitation companyId={company.id} administrator={company.primaryAdministrator} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

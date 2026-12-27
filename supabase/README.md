@@ -130,12 +130,12 @@ The hand actions that brought the Pilot behind this door are Issue #152's slice 
 
 A Platform Operator adds a Company in Settings › Company & projects with its administrator's name and address (ADR-0015). Since ADR-0017 the API then asks Auth to invite that address: Auth makes the Login, without a password, and mails an invitation whose link opens the office app's `/invitation` page. The person chooses a password of at least 8 characters there and lands in their new Company. The access token hook binds the Login to the administrator's User Account when the link is verified.
 
-On the company's page, under Company information, the administrator reads Invited until they have signed in, and two actions stand beside it:
+Until the administrator has signed in, Edit company, opened with the pencil on the company's row, says so and holds two actions:
 
 - **Send invitation again** mails a new invitation.
 - **Copy invitation link** makes the link without mailing anything, for the operator to hand over on a channel the two already share. It is the way in whenever mail is not set up or did not arrive.
 
-A link works once, for a day at most, and a newer invitation or link ends the one before it. When the mail could not be sent the Company is still added: the screen says why and opens the company's information, where the link is.
+A link works once, for a day at most, and a newer invitation or link ends the one before it. When the mail could not be sent the Company is still added: the screen says why and opens Edit company, where the link is.
 
 **An address that already has a Login** gets no invitation, and its password is not touched: the screen says so, and its holder signs in at `/login` with the password they have. If that Login is already bound to another Company's account it cannot open the new one (one Login is one account); use an address that has none.
 
