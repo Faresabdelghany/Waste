@@ -87,6 +87,15 @@ describe("provisioning a company", { skip: database.skip }, () => {
     )
   })
 
+  test("makes a company with no project where none is named", async () => {
+    const { project: _first, ...values } = provision({ registrationNumber: "55667788", email: "no.project@fjordby.example" })
+    const made = await provisionCompany(owner.db, values, newId)
+    assert.equal(made.projectId, null)
+    assert.equal((await owner.db.select().from(project).where(eq(project.companyId, made.companyId))).length, 0)
+    const [admin] = await owner.db.select().from(userAccount).where(eq(userAccount.id, made.administratorId))
+    assert.deepEqual([admin?.allProjects, admin?.primaryAdministrator], [true, true])
+  })
+
   test("refuses a company the register knows, and an address with an open invitation in any company, writing nothing", async () => {
     const companies = await owner.db.select({ id: company.id }).from(company)
     await assert.rejects(provisionCompany(owner.db, provision({ email: "someone.else@fjordby.example" }), newId), (error: unknown) => error instanceof Refused && error.refusal.reason === "conflict" && error.message === companyRegistered("DK", "87654321"))

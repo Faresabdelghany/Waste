@@ -1,6 +1,6 @@
 // Settings › Company & projects for a Platform Operator (ADR-0015): every
-// Company, one added with its first Project and its primary administrator, and
-// the Projects of any one of them. Each route stands behind the operator's
+// Company, one added with its primary administrator, and the Projects of any
+// one of them. Each route stands behind the operator's
 // door (auth/operator.ts) and asks no grant: a role is a company's, and no
 // company decides who runs the platform.
 //
@@ -113,7 +113,7 @@ export function platformRoutes(deps: RouteDeps) {
         operationId: "createPlatformCompany",
         summary: "Add a company",
         description:
-          "Makes a company, onboarding, with everything one starts with: the system roles and their grants, the default decommission reasons and ticket types, its first project, and its primary administrator as an invitation in every project. No e-mail is sent and no login is made: the login made for the administrator's address is bound to the account on its first sign-in.",
+          "Makes a company, onboarding, with everything one starts with: the system roles and their grants, the default decommission reasons and ticket types, and its primary administrator as an invitation in every project. A first project is made beside it where the body names one; without one the company starts with none. No e-mail is sent and no login is made: the login made for the administrator's address is bound to the account on its first sign-in.",
         operator: true,
         body: PlatformCompanyCreate,
         invalid: ["the body is missing a field, holds a value of the wrong shape, or names one the server owns"],

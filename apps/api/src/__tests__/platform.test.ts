@@ -137,6 +137,19 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
     for (const id of [a.companyId, b.companyId, company.id]) assert.ok(seen.includes(id), id)
   })
 
+  test("adds a company with no project, whose first one is then added inside it", async () => {
+    const { project: _first, ...values } = body()
+    const response = await operator("/platform/companies", { method: "POST", body: values })
+    assert.equal(response.status, 201, await response.clone().text())
+    const company = PlatformCompany.parse(await response.json())
+    made.push(company.id)
+    assert.deepEqual([company.projectCount, company.primaryAdministrator?.status], [0, "invited"])
+    const projects = `/platform/companies/${company.id}/projects`
+    assert.deepEqual(((await (await operator(projects)).json()) as { items: unknown[] }).items, [])
+    assert.equal((await operator(projects, { method: "POST", body: another("Havnen") })).status, 201)
+    assert.equal(PlatformCompany.parse(await (await operator(`/platform/companies/${company.id}`)).json()).projectCount, 1)
+  })
+
   test("is refused a registration already taken and an address already invited, nothing written", async () => {
     const values = body()
     await add(values)

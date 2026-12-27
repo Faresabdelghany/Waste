@@ -4,7 +4,7 @@ import type { Message, MessageTemplate } from "@waste/contracts/messaging"
 import { dayIn } from "./dispatched-route"
 import { uniqueName } from "./env"
 import { expect, test } from "./fixtures"
-import { answerOf, pick, toasts } from "./routes-support"
+import { answerOf, pick, sendFrom, toasts } from "./routes-support"
 import { projectNamed, TESTER_PROJECT } from "./tester"
 
 // The service notifications on the Pilot (C18 of #291). Two service e-mails
@@ -69,14 +69,17 @@ test("a project sends a ticket's customer the office's reply, and a cancelled ro
   await page.goto("/settings?pane=message-templates")
   expect((await read).status()).toBe(200)
   await pick(page.locator("body"), page, "Project", project.name)
+  await page.getByRole("tab", { name: "Customer notices" }).click()
   const section = page.getByTestId("customer-notices")
-  await section.getByLabel("Bulky collection booked", { exact: true }).click()
+  await section.getByRole("button", { name: "Edit Bulky collection booked" }).click()
+  const booked = page.getByRole("dialog", { name: "Bulky collection booked" })
+  await booked.getByRole("combobox", { name: "Template" }).click()
+  await expect(page.getByRole("option", { name: "Not sent" })).toBeVisible()
   await expect(page.getByRole("option", { name: reply.name })).toHaveCount(0)
   await page.keyboard.press("Escape")
-  await pick(section, page, "Ticket reply", reply.name)
-  await pick(section, page, "Route cancelled", routeNotice.name)
-  await section.getByTestId("notice-areas-route-cancelled").getByRole("checkbox", { name: area.name }).click()
-  const [saved] = await Promise.all([answerOf(page, "PUT", rulesPath), section.getByRole("button", { name: "Save notices" }).click()])
+  await booked.getByRole("button", { name: "Cancel" }).click()
+  await sendFrom(page, "Ticket reply", reply.name, rulesPath)
+  const saved = await sendFrom(page, "Route cancelled", routeNotice.name, rulesPath, (dialog) => dialog.getByRole("checkbox", { name: area.name }).click())
   expect(saved.status(), await saved.text()).toBe(200)
   expect(saved.request().postDataJSON()).toEqual({
     rules: [
@@ -84,7 +87,8 @@ test("a project sends a ticket's customer the office's reply, and a cancelled ro
       { event: "route-cancelled", templateId: routeNotice.id, planningAreaIds: [area.id] },
     ],
   })
-  await expect(toasts(page)).toContainText("Customer notices saved")
+  await expect(toasts(page)).toContainText("Route cancelled saved")
+  await expect(section.getByRole("row").filter({ hasText: "Route cancelled" })).toContainText(area.name)
 
   try {
     const customer = await made<Named>(api, "/customers", { kind: "person", name: uniqueName("E2E Reply customer"), email: "ticket-replies@waste-e2e.example", serviceMessagesAllowed: true })
