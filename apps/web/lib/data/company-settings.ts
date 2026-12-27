@@ -1,23 +1,16 @@
 // Settings › Company & projects for a Platform Operator (ADR-0015): what is
-// typed in Add company and Edit company, judged before the API is asked. The
-// first project's fields are judged as any project's
-// (lib/data/project-settings.ts); a registration or an address already taken
-// is the API's to say.
+// typed in Add company and Edit company, judged before the API is asked. A
+// company is added with its administrator alone, its projects inside it after;
+// a registration or an address already taken is the API's to say.
 import type { PlatformCompany, PlatformCompanyCreate, PlatformCompanyPatch } from "@waste/contracts/platform"
 import { LABEL_MAX } from "@waste/domain/text"
 
-import { newProjectDraft, projectDraftRefusals, type ProjectDraft } from "@/lib/data/project-settings"
-
 export type CompanyIdentityDraft = { name: string; legalName: string; registrationNumber: string }
-export type CompanyProjectDraft = Pick<ProjectDraft, "name" | "kind" | "language" | "currency" | "timezone">
-export type CompanyDraft = CompanyIdentityDraft & { country: string; project: CompanyProjectDraft; administratorName: string; administratorEmail: string }
+export type CompanyDraft = CompanyIdentityDraft & { country: string; administratorName: string; administratorEmail: string }
 
 export type Refusals<Draft> = Partial<Record<keyof Draft, string>>
 
-export function newCompanyDraft(): CompanyDraft {
-  const { name, kind, language, currency, timezone } = newProjectDraft()
-  return { name: "", legalName: "", registrationNumber: "", country: "", project: { name, kind, language, currency, timezone }, administratorName: "", administratorEmail: "" }
-}
+export const newCompanyDraft = (): CompanyDraft => ({ name: "", legalName: "", registrationNumber: "", country: "", administratorName: "", administratorEmail: "" })
 
 const labelRefusal = (text: string, subject: string, what: string): string | undefined => {
   const trimmed = text.trim()
@@ -34,28 +27,19 @@ export const identityRefusals = (draft: CompanyIdentityDraft): Refusals<CompanyI
     registrationNumber: labelRefusal(draft.registrationNumber, "A company", "registration number"),
   })
 
-export type CompanyDraftRefusals = Refusals<Omit<CompanyDraft, "project">> & { project: Refusals<CompanyProjectDraft> }
-
-export function companyDraftRefusals(draft: CompanyDraft): CompanyDraftRefusals {
-  const { name, kind, language, currency, timezone } = projectDraftRefusals({ ...newProjectDraft(), ...draft.project })
-  return {
-    ...identityRefusals(draft),
-    ...given<CompanyDraft>({
-      country: draft.country === "" ? "A company needs a country" : undefined,
-      administratorName: labelRefusal(draft.administratorName, "An administrator", "name"),
-      administratorEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.administratorEmail.trim()) ? undefined : "An administrator needs an e-mail address",
-    }),
-    project: given<CompanyProjectDraft>({ name, kind, language, currency, timezone }),
-  }
-}
-
-export const isRefused = ({ project, ...own }: CompanyDraftRefusals): boolean => Object.keys(own).length + Object.keys(project).length > 0
+export const companyDraftRefusals = (draft: CompanyDraft): Refusals<CompanyDraft> => ({
+  ...identityRefusals(draft),
+  ...given<CompanyDraft>({
+    country: draft.country === "" ? "A company needs a country" : undefined,
+    administratorName: labelRefusal(draft.administratorName, "An administrator", "name"),
+    administratorEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.administratorEmail.trim()) ? undefined : "An administrator needs an e-mail address",
+  }),
+})
 
 const trimmed = <Draft extends Record<string, string>>(draft: Draft): Draft => Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as Draft
 
-export const companyCreateOf = ({ project, administratorName, administratorEmail, ...identity }: CompanyDraft): PlatformCompanyCreate => ({
+export const companyCreateOf = ({ administratorName, administratorEmail, ...identity }: CompanyDraft): PlatformCompanyCreate => ({
   ...trimmed(identity),
-  project: trimmed(project),
   administrator: { fullName: administratorName.trim(), email: administratorEmail.trim() },
 })
 

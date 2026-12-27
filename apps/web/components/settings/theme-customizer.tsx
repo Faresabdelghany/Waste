@@ -14,6 +14,7 @@ import {
   type CustomThemePreset,
 } from "@/lib/app-themes"
 import { useAppTheme } from "@/components/app-theme-provider"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -24,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-function PaletteSwatches({ palette }: { palette: CustomThemePalette }) {
+function PaletteSwatches({ palette, className = "w-20" }: { palette: CustomThemePalette; className?: string }) {
   const colors = [
     palette.background,
     palette.foreground,
@@ -35,7 +36,7 @@ function PaletteSwatches({ palette }: { palette: CustomThemePalette }) {
   ]
 
   return (
-    <span className="grid h-4 w-20 grid-cols-6 overflow-hidden rounded-full border border-border">
+    <span className={cn("grid h-4 shrink-0 grid-cols-6 overflow-hidden rounded-full border border-border", className)}>
       {colors.map((color, index) => (
         <span
           key={`${color}-${index}`}
@@ -57,15 +58,6 @@ function ThemeChoice({
   disabled: boolean
   onSelect: () => void
 }) {
-  const colors = [
-    preset.palette.background,
-    preset.palette.foreground,
-    preset.palette.surface,
-    preset.palette.surfaceForeground,
-    preset.palette.accent,
-    preset.palette.accentForeground,
-  ]
-
   return (
     <Button variant="unstyled"
       type="button"
@@ -74,21 +66,14 @@ function ThemeChoice({
       aria-checked={selected}
       disabled={disabled}
       onClick={onSelect}
-      className={`min-w-0 rounded-lg border p-2.5 text-left transition-colors disabled:cursor-wait ${
+      className={`flex h-9 w-[152px] items-center gap-2 rounded-lg border px-2.5 text-left transition-colors disabled:cursor-wait ${
         selected
           ? "border-primary bg-primary/5 ring-1 ring-primary/25"
           : "border-border bg-background hover:bg-accent"
       }`}
     >
-      <span className="grid h-7 grid-cols-6 overflow-hidden rounded-md border border-border">
-        {colors.map((color, index) => (
-          <span
-            key={`${color}-${index}`}
-            style={{ backgroundColor: color }}
-          />
-        ))}
-      </span>
-      <span className="mt-2 flex items-center justify-between gap-2">
+      <PaletteSwatches palette={preset.palette} className="w-10" />
+      <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <span
           className={`truncate text-xs font-medium ${selected ? "text-foreground" : "text-muted-foreground"}`}
         >
@@ -187,7 +172,7 @@ export function ThemeCustomizer() {
           <div
             role="radiogroup"
             aria-labelledby="account-theme-label"
-            className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
+            className="mt-3 flex flex-wrap gap-2"
           >
             {customThemePresets.map((preset) => (
               <ThemeChoice
