@@ -13,10 +13,11 @@
 import type { ModuleSpec, RichModuleTable, TimelineFacts } from "@/lib/modules/manifest"
 
 import type { BusinessRecord } from "./business-modules"
+import { factsOfColumn } from "./context-columns"
 
 export type BusinessModuleViewKind = "queue" | "rich" | "standard"
 
-type Viewed = Pick<ModuleSpec, "view">
+type Viewed = Pick<ModuleSpec, "view" | "contextColumns">
 
 /** Governance facts are shown in record details, never offered as table columns. */
 const GOVERNANCE_COLUMN_FACTS: ReadonlySet<string> = new Set([
@@ -60,11 +61,13 @@ export function collectFactColumnOptions(
 ): string[] {
   const table = richTable(module)
   if (!table || table.offersFactColumns === false) return []
+  // What a column of the context already says is not offered as a second one.
+  const drawn = new Set((module.contextColumns ?? []).flatMap(factsOfColumn))
   const labels: string[] = []
   for (const record of records) {
     for (const label of Object.keys(record.facts)) {
       if (GOVERNANCE_COLUMN_FACTS.has(label)) continue
-      if (table.excludedColumnFacts?.has(label)) continue
+      if (table.excludedColumnFacts?.has(label) || drawn.has(label)) continue
       if (!labels.includes(label)) labels.push(label)
     }
   }

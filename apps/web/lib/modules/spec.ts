@@ -42,6 +42,17 @@ export type TimelineFacts = {
   duration?: string
 }
 
+/**
+ * One of the facts a module's rows are read by, drawn as a column of its own:
+ * the first of `facts` a record holds (the label's own fact where none are
+ * named), or the `part`th value of its `context`, for what no fact says.
+ */
+export type ContextColumn = {
+  label: string
+  facts?: readonly string[]
+  part?: number
+}
+
 export type RichModuleTable = {
   /** Fact columns seeded into view options when the module opens. */
   seededFactColumns: readonly string[]
@@ -149,7 +160,10 @@ export type ModuleSpec = {
   title: string
   description: string
   entityLabel: string
-  contextLabel: string
+  /** The heading of the records' `context` where it is one fact, drawn as one column. */
+  contextLabel?: string
+  /** The columns the table draws where `context` joins several facts, one for each. A module names these or the label, never both. */
+  contextColumns?: readonly ContextColumn[]
   valueLabel: string
   primaryAction: string
   /** The surface of its own a module shown `elsewhere` opens: its workspace offers a link there. */

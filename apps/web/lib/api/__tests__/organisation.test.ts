@@ -14,6 +14,7 @@ import type { BusinessRecord } from "../../data/business-modules"
 import { isInProjectScope, isProjectRecordId, projectRecordsOf, type ProjectRecordId } from "../../data/project-scope"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
+import { contextCell } from "@/lib/data/context-columns"
 import { MODULES } from "@/lib/modules/manifest"
 import {
   accessMapOf,
@@ -347,7 +348,7 @@ describe("the service providers", () => {
   test("the list's columns are headed by what the record holds: its country and registration number, then its primary contact (#654)", () => {
     const record = recordFrom(serviceProviderAdapter, nordren, context())
     const spec = MODULES["service-providers.service-providers"]
-    assert.equal(spec.contextLabel, "Country and registration number")
+    assert.deepEqual(spec.contextColumns?.map((column) => [column.label, contextCell(record, column)]), [["Country", "Denmark"], ["Registration number", "40291188"]])
     assert.equal(record.context, "Denmark · 40291188")
     assert.equal(spec.valueLabel, "Primary contact")
     assert.equal(record.value, "Lars Mikkelsen")

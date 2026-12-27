@@ -22,8 +22,9 @@ const everything: ShownOptions = {
   showFillLevel: true,
   showNextCollection: true,
   showProject: true,
+  hiddenColumns: [],
 }
-const nothing: ShownOptions = Object.fromEntries(Object.keys(everything).map((key) => [key, false])) as ShownOptions
+const nothing = Object.fromEntries(Object.entries(everything).map(([key, shown]) => [key, key === "hiddenColumns" ? shown : false])) as unknown as ShownOptions
 
 const record = (extra: Partial<BusinessRecord> = {}): BusinessRecord => ({
   id: "route-1",
@@ -66,6 +67,13 @@ describe("shownColumns", () => {
   test("leaves out what the view options switch off, and a list view has no fact columns", () => {
     assert.deepEqual(headers(table({ options: nothing })), ["Route", "Status", "Progress", "Vehicle", "Driver"])
     assert.deepEqual(headers(table({ options: nothing, rich: false })), ["Route", "Status", "Progress"])
+  })
+
+  test("a context that joins several facts is a column for each, less the ones the view hides", () => {
+    const shown = table({ contextLabel: undefined, contextColumns: [{ label: "Project" }, { label: "Area" }], factColumns: [] })
+    assert.deepEqual(headers(shown), ["Route", "Description", "Project", "Area", "Status", "Progress", "Updated"])
+    assert.deepEqual(cells(shown, record()).slice(2, 4), ["Copenhagen Central", "Østerbro"])
+    assert.deepEqual(headers({ ...shown, options: { ...everything, hiddenColumns: ["Project"] } }), ["Route", "Description", "Area", "Status", "Progress", "Updated"])
   })
 
   test("a fact the record has not is the table's dash", () => {
