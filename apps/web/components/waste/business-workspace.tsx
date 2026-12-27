@@ -73,6 +73,7 @@ import {
   resolveModuleViewKind,
   timelineFactsOf,
 } from "@/lib/data/business-view-kinds"
+import { contextCell, groupedUnder, shownContextColumns } from "@/lib/data/context-columns"
 import {
   calendarRowSummary,
   withDerivedCalendarValue,
@@ -230,6 +231,7 @@ import {
 } from "@/lib/prototype/service-frequencies"
 import {
   defaultBusinessViewOptions,
+  type BusinessColumnChip,
   type BusinessGroupOption,
   type BusinessViewOptions,
   type BusinessViewType,
@@ -1737,30 +1739,30 @@ export function BusinessWorkspace({
         label: "Status",
         count: distinctCount(shownStatusOf, "state"),
       },
-      ...(typeof activeModule.view === "object" ? activeModule.view.groupBy ?? [] : []).map((label) => ({
+      ...[
+        ...(typeof activeModule.view === "object" ? activeModule.view.groupBy ?? [] : []),
+        ...(activeModule.contextColumns ?? []).map((column) => column.label),
+        ...factColumnOptions,
+      ].map((label) => ({
         value: label,
         label,
-        count: distinctCount(
-          (record) => record.facts[label]?.trim() ?? "",
-          "value",
-        ),
-      })),
-      ...factColumnOptions.map((label) => ({
-        value: label,
-        label,
-        count: distinctCount(
-          (record) => record.facts[label]?.trim() ?? "",
-          "value",
-        ),
+        count: distinctCount((record) => groupedUnder(record, label, activeModule.contextColumns), "value"),
       })),
     ]
   }, [
+    activeModule.contextColumns,
     activeModule.view,
     isRichRecordView,
     factColumnOptions,
     shownStatusOf,
     visibleScopedRecords,
   ])
+  // A chip for each of the context's columns, or the one of a context that is one fact.
+  const contextChips: BusinessColumnChip[] = activeModule.contextColumns
+    ? activeModule.contextColumns.map((column) => ({ key: "hiddenColumns", label: column.label }))
+    : [{ key: "showContext", label: activeModule.contextLabel ?? "Business context" }]
+  const contextColumns = shownContextColumns(activeModule.contextColumns, viewOptions.hiddenColumns)
+  const contextColumnCount = activeModule.contextColumns === undefined ? Number(viewOptions.showContext) : contextColumns.length
   const visibleTableColumnCount = isContainersAssetsView
     ? 2 +
       Number(viewOptions.showContainerType) +
@@ -1782,14 +1784,14 @@ export function BusinessWorkspace({
             // columns (net +2).
             isServiceProviderUsersView
             ? 2
-            : Number(viewOptions.showContext)) +
+            : contextColumnCount) +
         Number(viewOptions.showUpdated) +
         activeStaticColumns.length +
         activeFactColumns.length +
         1
       : 3 +
         // The calendars' Validity stands in place of the value (#27).
-        Number(viewOptions.showContext) +
+        contextColumnCount +
         Number(viewOptions.showUpdated)
   const isFleetPlanningView = activeModule.layout === "allocations"
   const fleetPlanningItems = useMemo<TimelineItem[]>(
@@ -1829,7 +1831,7 @@ export function BusinessWorkspace({
       const label =
         groupBy === "status"
           ? shownStatusOf(record)
-          : record.facts[groupBy]?.trim() || `No ${groupBy.toLowerCase()}`
+          : groupedUnder(record, groupBy, activeModule.contextColumns) || `No ${groupBy.toLowerCase()}`
       const group = groups.get(label)
       if (group) group.push(record)
       else groups.set(label, [record])
@@ -1838,7 +1840,7 @@ export function BusinessWorkspace({
       label,
       records,
     }))
-  }, [pagedRecords, isRichRecordView, shownStatusOf, viewOptions.groupBy])
+  }, [activeModule.contextColumns, pagedRecords, isRichRecordView, shownStatusOf, viewOptions.groupBy])
 
   useEffect(() => {
     const activeTab = tabsScrollRef.current?.querySelector<HTMLElement>('[data-state="active"]')
@@ -1855,6 +1857,7 @@ export function BusinessWorkspace({
         defaultBusinessViewOptions.factColumns,
       ),
       staticColumns: [],
+      hiddenColumns: [],
     }))
     setTablePage(1)
   }, [activeModuleId, workspace.id])
@@ -3488,6 +3491,7 @@ export function BusinessWorkspace({
                   rich: isRichRecordView,
                   entityLabel: activeModule.entityLabel,
                   contextLabel: activeModule.contextLabel,
+                  contextColumns: activeModule.contextColumns,
                   valueLabel: activeModule.valueLabel,
                   options: viewOptions,
                   staticColumns: activeStaticColumns,
@@ -3687,10 +3691,12 @@ export function BusinessWorkspace({
                                 { key: "showArea", label: "Area" },
                                 { key: "showServiceDays", label: "Service days" },
                               ] as const)
-                            : ([{ key: "showContext", label: activeModule.contextLabel }] as const)),
+                            : contextChips),
                           { key: "showUpdated", label: "Updated" },
                         ]
-                    : undefined,
+                    : isRichRecordView || isContainersAssetsView
+                      ? undefined
+                      : [{ key: "showDescription", label: "Description" }, ...contextChips, { key: "showUpdated", label: "Updated time" }],
               }}
               actions={
                 <div className="flex items-center gap-2">
@@ -3959,6 +3965,8 @@ export function BusinessWorkspace({
                                 <TableHead>Phone number</TableHead>
                                 <TableHead>Role</TableHead>
                               </>
+                            ) : activeModule.contextColumns ? (
+                              contextColumns.map((column) => <TableHead key={column.label}>{column.label}</TableHead>)
                             ) : (
                               viewOptions.showContext && (
                                 <TableHead>{activeModule.contextLabel}</TableHead>
@@ -4227,6 +4235,16 @@ export function BusinessWorkspace({
                                         : "—"}
                                     </TableCell>
                                   )
+                                ) : activeModule.contextColumns ? (
+                                  contextColumns.map((column) => {
+                                    const said = contextCell(record, column)
+                                    // A code and its day stay on one line; a list of names may wrap.
+                                    return (
+                                      <TableCell key={column.label} className={cn("min-w-[120px] text-sm text-muted-foreground", said.length <= 28 && "whitespace-nowrap")}>
+                                        <Parts value={said} />
+                                      </TableCell>
+                                    )
+                                  })
                                 ) : (
                                   viewOptions.showContext && (
                                     <TableCell className="min-w-[220px] text-sm text-muted-foreground">
