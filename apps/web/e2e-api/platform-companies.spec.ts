@@ -1,13 +1,14 @@
 // Settings › Company & projects for a Platform Operator (ADR-0015): the
 // companies list, "Add company" with its administrator, which opens on no
-// project, and its projects added inside it; and the administrator's
-// invitation (ADR-0017), from its link to their first sign-in, through the
-// stack's real Auth and the access token hook. The stack runs no mail server,
-// so the invitation e-mail is the one that does not go: the company is kept,
-// the screen says so, and the link is the way in. The mark is the owner's to give, so the
-// spec gives it with the owner's script and takes it away after, leaving the
-// administrator the other specs sign in as. A Company cannot be deleted, so
-// each run leaves its `E2E company …`.
+// project, its projects added inside it, and Edit company from the list; and
+// the administrator's invitation (ADR-0017), from its link to their first
+// sign-in, through the stack's real Auth and the access token hook. The stack
+// runs no mail server, so the invitation e-mail is the one that does not go:
+// the company is kept, the screen says so, and Edit company opens with the
+// link, the way in. The mark is the owner's to give, so the spec gives it with
+// the owner's script and takes it away after, leaving the administrator the
+// other specs sign in as. A Company cannot be deleted, so each run leaves its
+// `E2E company …`.
 import { uniqueName } from "./env"
 import { expect, freshContext, test } from "./fixtures"
 import { markOperator } from "./local-stack"
@@ -26,6 +27,7 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await expect(page.getByRole("row").filter({ hasText: "Kystbyen Renovation" })).toBeVisible()
   await page.getByRole("button", { name: "Add company" }).click()
   const dialog = page.getByRole("dialog", { name: "Add company" })
+  await expect(dialog.getByRole("button", { name: /^About/ })).toHaveCount(0)
   await dialog.getByRole("button", { name: "Add company" }).click()
   await expect(dialog.getByText("A company needs a legal name")).toBeVisible()
   for (const [label, value] of [
@@ -43,13 +45,21 @@ test("an operator adds a company, a project inside it, and changes both", async 
   const [created] = await Promise.all([answerOf(page, "POST", "/platform/companies"), dialog.getByRole("button", { name: "Add company" }).click()])
   expect(created.status(), await created.text()).toBe(201)
   const company = (await created.json()) as { id: string }
-  // The stack has no mail server: the company stands, the screen says the invitation did not go, and its information opens with the link.
+  // The stack has no mail server: the company stands, the screen says the invitation did not go, and Edit company opens with the link.
   expect((await created.json()) as { invitation: unknown }).toMatchObject({ invitation: { sent: false } })
   await expect(toasts(page)).toContainText(`${name} added, and no invitation was e-mailed`)
-  await expect(page.getByRole("group", { name: "Administrator's invitation" })).toContainText("Ida Holm has not signed in yet")
+  const identity = page.getByRole("dialog", { name: `Edit ${name}` })
+  await expect(identity.getByRole("group", { name: "Administrator's invitation" })).toContainText("Ida Holm has not signed in yet")
+  await identity.getByRole("button", { name: "Cancel" }).click()
+  await expect(identity).toBeHidden()
 
-  // Its projects, none yet; the first is added here.
-  await page.getByRole("tab", { name: "Projects" }).click()
+  // Its page is its name, its status and its projects, none yet; the first is added here.
+  await page.getByLabel("Search companies").fill(registration)
+  await page.getByRole("button", { name, exact: true }).click()
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+  await expect(page.getByRole("tab")).toHaveCount(0)
+  await expect(page.getByText(`${name} A/S`)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Edit company" })).toHaveCount(0)
   await expect(page.getByText("No projects yet.")).toBeVisible()
   await page.getByRole("button", { name: "New project" }).click()
   const form = page.getByRole("dialog", { name: "New project" })
@@ -69,16 +79,16 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await expect(edit).toBeHidden()
   await expect(page.getByRole("row").filter({ hasText: "Bymidten" })).toContainText("Region")
 
-  await page.getByRole("tab", { name: "Company information" }).click()
-  await expect(page.getByRole("region", { name: "Company information" })).toContainText(email)
-  await expect(page.getByRole("region", { name: "Company information" })).toContainText("Danish")
-  await page.getByRole("button", { name: "Edit company" }).click()
-  const identity = page.getByRole("dialog", { name: `Edit ${name}` })
+  // What the company is, is changed from its row in the list.
+  await page.getByRole("button", { name: "Back to companies" }).click()
+  await page.getByLabel("Search companies").fill(registration)
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText(email)
+  await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click()
+  await expect(identity.getByRole("combobox", { name: "Language" })).toHaveText("Danish")
   await identity.getByLabel("Company name", { exact: true }).fill(`${name} Nord`)
   await pick(identity, page, "Language", "English")
   await identity.getByRole("button", { name: "Save company" }).click()
   await expect(identity).toBeHidden()
-  await expect(page.getByRole("region", { name: "Company information" })).toContainText("English")
 
   // After a reload it is the API's, and the operator's own company holds none of it.
   await page.reload()
@@ -86,6 +96,8 @@ test("an operator adds a company, a project inside it, and changes both", async 
   const row = page.getByRole("row").filter({ hasText: `${name} Nord` })
   await expect(row).toContainText("Onboarding")
   await expect(row.getByRole("cell").nth(4)).toHaveText("1")
+  await page.getByRole("button", { name: `Edit ${name} Nord`, exact: true }).click()
+  await expect(page.getByRole("dialog", { name: `Edit ${name} Nord` }).getByRole("combobox", { name: "Language" })).toHaveText("English")
   const own = (await (await api.get("/projects?limit=200")).json()) as { items: { name: string }[] }
   expect(own.items.map((project) => project.name)).not.toContain("Bymidten")
 })
@@ -102,11 +114,10 @@ test("an invited administrator opens their link, chooses a password and lands in
   const company = (await added.json()) as { id: string; primaryAdministrator: { status: string } }
   expect(company.primaryAdministrator.status).toBe("invited")
 
-  // The operator makes the link on the company's page; it is shown as well as copied.
+  // The operator makes the link in Edit company; it is shown as well as copied.
   await page.goto("/settings?pane=company")
   await page.getByLabel("Search companies").fill(name)
-  await page.getByRole("button", { name, exact: true }).click()
-  await page.getByRole("tab", { name: "Company information" }).click()
+  await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click()
   const invitation = page.getByRole("group", { name: "Administrator's invitation" })
   // Sending again meets the stack's missing mail server, and says what the identity provider answered rather than that the server is away.
   await invitation.getByRole("button", { name: "Send invitation again" }).click()
@@ -152,9 +163,9 @@ test("an invited administrator opens their link, chooses a password and lands in
   // To the operator the administrator is active now, with no invitation left to send, and the API refuses one.
   await page.reload()
   await page.getByLabel("Search companies").fill(name)
-  await page.getByRole("button", { name, exact: true }).click()
-  await page.getByRole("tab", { name: "Company information" }).click()
-  await expect(page.getByRole("region", { name: "Company information" })).toContainText("Active")
-  await expect(page.getByRole("group", { name: "Administrator's invitation" })).toHaveCount(0)
+  await page.getByRole("button", { name: `Edit ${name}`, exact: true }).click()
+  const theirCompany = page.getByRole("dialog", { name: `Edit ${name}` })
+  await expect(theirCompany.getByLabel("Legal name")).toHaveValue(`${name} A/S`)
+  await expect(theirCompany.getByRole("group", { name: "Administrator's invitation" })).toHaveCount(0)
   expect((await api.post(`/platform/companies/${company.id}/invitation-link`)).status()).toBe(409)
 })

@@ -1,150 +1,126 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Check, Copy } from "@phosphor-icons/react/dist/ssr"
+// Settings › Account & appearance's theme: the presets in a drop-down, and
+// beside it the person's own, whose six colours open under it once it is
+// picked. A colour applies as it is written; one that is not a colour yet
+// stays in its field, with why. Kept in this browser (app-theme-provider.tsx).
+
+import { useId, useState } from "react"
+import { Copy } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
 import {
   customThemeColorFields,
   customThemePresets,
+  getThemePreset,
   isHexColor,
+  isLinearThemeId,
   parseCustomTheme,
   serializeCustomTheme,
   type CustomThemePalette,
-  type CustomThemePreset,
 } from "@/lib/app-themes"
 import { useAppTheme } from "@/components/app-theme-provider"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-function PaletteSwatches({ palette, className = "w-20" }: { palette: CustomThemePalette; className?: string }) {
-  const colors = [
-    palette.background,
-    palette.foreground,
-    palette.surface,
-    palette.surfaceForeground,
-    palette.accent,
-    palette.accentForeground,
-  ]
-
+function PaletteSwatches({ palette, className }: { palette: CustomThemePalette; className: string }) {
+  const colors = [palette.background, palette.foreground, palette.surface, palette.surfaceForeground, palette.accent, palette.accentForeground]
   return (
-    <span className={cn("grid h-4 shrink-0 grid-cols-6 overflow-hidden rounded-full border border-border", className)}>
+    <span aria-hidden="true" className={cn("grid h-4 shrink-0 grid-cols-6 overflow-hidden rounded-full border border-border", className)}>
       {colors.map((color, index) => (
-        <span
-          key={`${color}-${index}`}
-          style={{ backgroundColor: color }}
-        />
+        <span key={index} style={{ backgroundColor: color }} />
       ))}
     </span>
   )
 }
 
-function ThemeChoice({
-  preset,
-  selected,
-  disabled,
-  onSelect,
-}: {
-  preset: CustomThemePreset
-  selected: boolean
-  disabled: boolean
-  onSelect: () => void
-}) {
+function ThemeName({ label, palette }: { label: string; palette: CustomThemePalette }) {
   return (
-    <Button variant="unstyled"
-      type="button"
-      role="radio"
-      aria-label={`Use ${preset.label} theme`}
-      aria-checked={selected}
-      disabled={disabled}
-      onClick={onSelect}
-      className={`flex h-9 w-[152px] items-center gap-2 rounded-lg border px-2.5 text-left transition-colors disabled:cursor-wait ${
-        selected
-          ? "border-primary bg-primary/5 ring-1 ring-primary/25"
-          : "border-border bg-background hover:bg-accent"
-      }`}
-    >
-      <PaletteSwatches palette={preset.palette} className="w-10" />
-      <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-        <span
-          className={`truncate text-xs font-medium ${selected ? "text-foreground" : "text-muted-foreground"}`}
-        >
-          {preset.label}
-        </span>
-        {selected && (
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <Check className="h-2.5 w-2.5" weight="bold" />
-          </span>
-        )}
-      </span>
-    </Button>
+    <span className="flex items-center gap-2">
+      <PaletteSwatches palette={palette} className="w-10" />
+      {label}
+    </span>
   )
 }
 
 export function ThemeCustomizer() {
-  const {
-    selection,
-    customPalette,
-    mounted,
-    selectTheme,
-    setCustomPalette,
-  } = useAppTheme()
-  const [draftPalette, setDraftPalette] =
-    useState<CustomThemePalette>(customPalette)
-  const [themeCode, setThemeCode] = useState(
-    serializeCustomTheme(customPalette),
+  const { selection, customPalette, mounted, selectTheme } = useAppTheme()
+  const custom = selection === "custom"
+  const inUse = custom ? { label: "Custom", palette: customPalette } : getThemePreset(selection)
+
+  return (
+    <div className="space-y-4">
+      <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+      <div className="border-y border-border/60 px-4 py-4">
+        <span className="text-sm font-medium text-foreground">Theme</span>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Select value={selection} disabled={!mounted} onValueChange={(next) => isLinearThemeId(next) && selectTheme(next)}>
+            <SelectTrigger aria-label="Theme" className="h-9 w-60">
+              {/* Named here, since the person's own theme is none of the list's. */}
+              <SelectValue>
+                <ThemeName label={inUse.label} palette={inUse.palette} />
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {customThemePresets.map((preset) => (
+                <SelectItem key={preset.id} value={preset.id}>
+                  <ThemeName label={preset.label} palette={preset.palette} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            aria-pressed={custom}
+            disabled={!mounted}
+            onClick={() => selectTheme("custom")}
+            className={cn("h-9 gap-3 rounded-field border-input px-3.5 shadow-none", custom && "border-primary-text ring-1 ring-primary-text dark:border-primary-text")}
+          >
+            Custom theme
+            <PaletteSwatches palette={customPalette} className="w-20" />
+          </Button>
+        </div>
+        {custom && mounted && <CustomColors />}
+      </div>
+    </div>
   )
+}
 
-  useEffect(() => {
-    setDraftPalette(customPalette)
-    setThemeCode(serializeCustomTheme(customPalette))
-  }, [customPalette])
+function CustomColors() {
+  const { customPalette, setCustomPalette } = useAppTheme()
+  const id = useId()
+  /** What is written and is not a colour yet, by its field. */
+  const [drafts, setDrafts] = useState<Partial<Record<keyof CustomThemePalette, string>>>({})
+  const [codeDraft, setCodeDraft] = useState<string | null>(null)
+  const code = codeDraft ?? serializeCustomTheme(customPalette)
 
-  const updateColor = (
-    fieldId: keyof CustomThemePalette,
-    value: string,
-  ) => {
-    const nextDraft = { ...draftPalette, [fieldId]: value }
-    setDraftPalette(nextDraft)
-    if (!isHexColor(value)) return
-
-    const nextPalette = { ...customPalette, [fieldId]: value }
-    setCustomPalette(nextPalette)
-    if (selection !== "custom") selectTheme("custom")
+  const write = (field: keyof CustomThemePalette, value: string) => {
+    const colour = isHexColor(value)
+    setDrafts((current) => ({ ...current, [field]: colour ? undefined : value }))
+    if (!colour) return
+    setCustomPalette({ ...customPalette, [field]: value })
+    setCodeDraft(null)
   }
 
-  const loadPreset = (presetId: string) => {
-    const preset = customThemePresets.find((item) => item.id === presetId)
-    if (!preset) return
-    setCustomPalette(preset.palette)
-    selectTheme("custom")
-  }
-
-  const applyThemeCode = () => {
-    const palette = parseCustomTheme(themeCode)
-    if (!palette) {
-      toast.error("Invalid theme code", {
-        description: "Use six comma-separated hex colors.",
-      })
+  const applyCode = () => {
+    const palette = parseCustomTheme(code)
+    if (palette === null) {
+      toast.error("Not a theme code", { description: "Write six colors with commas between them, like the one shown here." })
       return
     }
     setCustomPalette(palette)
-    selectTheme("custom")
+    setDrafts({})
+    setCodeDraft(null)
     toast.success("Custom theme applied")
   }
 
-  const copyThemeCode = async () => {
-    const code = serializeCustomTheme(customPalette)
+  const copyCode = async () => {
     try {
-      await navigator.clipboard.writeText(code)
+      await navigator.clipboard.writeText(serializeCustomTheme(customPalette))
       toast.success("Theme code copied")
     } catch {
       toast.error("Theme code could not be copied")
@@ -152,169 +128,57 @@ export function ThemeCustomizer() {
   }
 
   return (
-    <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
-      <div className="border-y border-border/60">
-        <div className="px-4 py-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                id="account-theme-label"
-                className="text-sm font-medium text-foreground"
-              >
-                Theme
-              </span>
-            </div>
-          </div>
-          <div
-            role="radiogroup"
-            aria-labelledby="account-theme-label"
-            className="mt-3 flex flex-wrap gap-2"
-          >
-            {customThemePresets.map((preset) => (
-              <ThemeChoice
-                key={preset.id}
-                preset={preset}
-                selected={
-                  mounted
-                    ? selection === preset.id
-                    : preset.id === "ash"
-                }
-                disabled={!mounted}
-                onSelect={() => {
-                  if (mounted) selectTheme(preset.id)
-                }}
-              />
-            ))}
-          </div>
-          <Button variant="unstyled"
-            type="button"
-            aria-pressed={mounted && selection === "custom"}
-            disabled={!mounted}
-            onClick={() => selectTheme("custom")}
-            className={`mt-3 flex w-full items-center justify-between gap-3 border-t border-border/60 pt-3 text-left disabled:cursor-wait ${
-              selection === "custom"
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <span className="text-xs font-medium">
-              {selection === "custom"
-                ? "Custom theme active"
-                : "Customize theme"}
-            </span>
-            <span className="flex items-center gap-2">
-              <PaletteSwatches palette={customPalette} />
-              {selection === "custom" && (
-                <Check className="h-3.5 w-3.5 text-primary-text" weight="bold" />
+    <div role="group" aria-labelledby={`${id}-title`} className="mt-4 space-y-4 border-t border-border/60 pt-4">
+      <p id={`${id}-title`} className="text-sm font-medium text-foreground">
+        Custom colors
+      </p>
+      <div className="grid max-w-[860px] items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {customThemeColorFields.map((field) => {
+          const kept = customPalette[field.id]
+          const draft = drafts[field.id]
+          const fieldId = `${id}-${field.id}`
+          return (
+            <div key={field.id} className="grid gap-2">
+              <Label htmlFor={fieldId}>{field.label}</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label={`${field.label}, pick a color`}
+                  value={kept}
+                  onChange={(event) => write(field.id, event.target.value)}
+                  className="h-9 w-11 shrink-0 cursor-pointer rounded-field border border-input bg-background px-1.5 py-1 dark:bg-input/30"
+                />
+                <Input
+                  id={fieldId}
+                  value={draft ?? kept}
+                  spellCheck={false}
+                  onChange={(event) => write(field.id, event.target.value)}
+                  className="font-mono uppercase"
+                  aria-invalid={draft !== undefined}
+                  aria-describedby={draft === undefined ? undefined : `${fieldId}-refusal`}
+                />
+              </div>
+              {draft !== undefined && (
+                <p id={`${fieldId}-refusal`} className="text-xs text-destructive-foreground">
+                  Write a color as # and six characters, like #475BA1
+                </p>
               )}
-            </span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="grid max-w-[860px] gap-2">
+        <Label htmlFor={`${id}-code`}>Theme code</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input id={`${id}-code`} value={code} spellCheck={false} onChange={(event) => setCodeDraft(event.target.value)} className="min-w-0 flex-[1_1_280px] font-mono uppercase" />
+          <Button type="button" variant="outline" className="rounded-field" onClick={applyCode}>
+            Apply code
+          </Button>
+          <Button type="button" variant="outline" className="rounded-field" onClick={() => void copyCode()}>
+            <Copy className="h-4 w-4" />
+            Copy
           </Button>
         </div>
-
-        {selection === "custom" && mounted && (
-          <div className="space-y-5 border-t border-border/60 px-4 py-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  Custom colors
-                </p>
-              </div>
-              <Select onValueChange={loadPreset}>
-                <SelectTrigger className="h-8 w-40 text-xs">
-                  <SelectValue placeholder="Load preset" />
-                </SelectTrigger>
-                <SelectContent>
-                  {customThemePresets.map((preset) => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      <span className="flex items-center gap-2">
-                        <PaletteSwatches palette={preset.palette} />
-                        {preset.label}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-              {customThemeColorFields.map((field) => {
-                const value = draftPalette[field.id]
-                const isValid = isHexColor(value)
-                return (
-                  <label key={field.id} className="space-y-1.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {field.label}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={
-                          isValid ? value : customPalette[field.id]
-                        }
-                        onChange={(event) =>
-                          updateColor(field.id, event.target.value)
-                        }
-                        className="h-9 w-10 cursor-pointer rounded-md border border-input bg-transparent p-1"
-                        aria-label={`${field.label} color`}
-                      />
-                      <Input
-                        value={value}
-                        onChange={(event) =>
-                          updateColor(field.id, event.target.value)
-                        }
-                        onBlur={() => {
-                          if (!isValid) {
-                            setDraftPalette((current) => ({
-                              ...current,
-                              [field.id]: customPalette[field.id],
-                            }))
-                          }
-                        }}
-                        className="h-9 font-mono text-xs uppercase"
-                        aria-invalid={!isValid}
-                      />
-                      {isValid && (
-                        <Check className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      )}
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-foreground">
-                Theme code
-              </span>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  value={themeCode}
-                  onChange={(event) => setThemeCode(event.target.value)}
-                  className="h-9 min-w-0 flex-1 font-mono text-xs uppercase"
-                  aria-label="Shareable theme code"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={applyThemeCode}
-                >
-                  Apply code
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={copyThemeCode}
-                >
-                  <Copy className="h-4 w-4" />
-                  Copy
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )
