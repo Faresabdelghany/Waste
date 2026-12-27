@@ -102,7 +102,7 @@ export const COMMERCIAL = workspaceSpec("commercial", {
       title: "Payments",
       description: "Money as it arrived, registered by hand or read from a bank statement, and the invoices it pays.",
       entityLabel: "Payment",
-      contextColumns: [{ label: "Payer", part: 0 }, { label: "Paid on" }],
+      contextColumns: [{ label: "Payer" }, { label: "Bank text" }, { label: "Paid on" }],
       valueLabel: "Amount",
       primaryAction: "Register payment",
       lifecycle: ["Unmatched", "Partially allocated", "Allocated"],

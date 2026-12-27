@@ -385,6 +385,8 @@ describe("a subscription", () => {
     assert.deepEqual(record.facts, {
       Kind: "Subscription",
       Agreement: "AGR-2408",
+      Customer: "Østerbro Housing",
+      Payer: "Østerbro Housing",
       Product: `product-${PRODUCT}`,
       Property: `property-${PROPERTY}`,
       Quantity: "1",

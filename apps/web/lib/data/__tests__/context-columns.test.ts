@@ -20,6 +20,12 @@ describe("a context's columns", () => {
     assert.equal(contextCell(placeOnly, { label: "Property", facts: ["Property", "Shared point"] }), "Glass point 4")
   })
 
+  test("keep a name whole that holds the separator itself", () => {
+    const payment = { context: "Private owner · Istedgade 79 · 2026-12-23", facts: { Payer: "Private owner · Istedgade 79", "Paid on": "2026-12-23" } }
+    const columns = MODULES["commercial.payments"].contextColumns ?? []
+    assert.deepEqual(columns.map((column) => contextCell(payment, column)), ["Private owner · Istedgade 79", "—", "2026-12-23"])
+  })
+
   test("read a part of the context where no fact says it", () => {
     const customer = { context: "Person · Owner, Payer · 2 properties", facts: { Kind: "Person" } }
     assert.equal(contextCell(customer, { label: "Role", part: 1 }), "Owner, Payer")

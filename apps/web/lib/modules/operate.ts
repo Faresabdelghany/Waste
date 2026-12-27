@@ -193,7 +193,7 @@ export const OPERATE = workspaceSpec("operate", {
       title: "Scale house",
       description: "The window of our own sites with a weighbridge: each vehicle weighed in at its gross and out at its tare, its load split by fraction and the municipality it came from, and the register of tares it may be weighed out on.",
       entityLabel: "Scale ticket",
-      contextColumns: [{ label: "Site" }, { label: "Customer", facts: ["Customer", "Visitor", "For"] }],
+      contextColumns: [{ label: "Site" }, { label: "Customer", facts: ["Customer", "Visitor", "Haulier", "For"] }],
       valueLabel: "Net weight",
       primaryAction: "Weigh in",
       lifecycle: ["Weighed in", "Completed", "Voided"],
