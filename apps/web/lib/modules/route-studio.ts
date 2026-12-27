@@ -40,15 +40,18 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
         seededFactColumns: [],
         // Offering the stored display facts beside the derived columns would put
         // a stale duplicate next to the derived truth.
-        excludedColumnFacts: new Set(["Recurrence", "Holiday list", "Collection calendar", "Planning area"]),
+        // Project is a dedicated table column.
+        excludedColumnFacts: new Set(["Recurrence", "Holiday list", "Collection calendar", "Planning area", "Project"]),
+        groupBy: ["Project"],
         timeline: { start: ["Planned start"] },
       },
       label: "Route Schemes",
       title: "Route Schemes",
       description: "Effective-dated recurring templates for generating executable routes.",
       entityLabel: "Route scheme",
-      // Rendered as the derived "project · area · service days" context (issue
-      // #30, D15; #254) — see lib/prototype/route-schemes/scheme-list.
+      // The derived "project · area · service days" context (issue #30, D15;
+      // #254) of the cards and the details; the table draws a column for each
+      // — see lib/prototype/route-schemes/scheme-list.
       contextLabel: "Project, area and service days",
       valueLabel: "Demand",
       primaryAction: "New route scheme",

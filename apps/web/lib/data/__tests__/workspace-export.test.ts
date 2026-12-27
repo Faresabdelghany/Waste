@@ -15,6 +15,7 @@ const everything: ShownOptions = {
   showContext: true,
   showUpdated: true,
   showArea: true,
+  showServiceDays: true,
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
@@ -99,10 +100,11 @@ describe("shownColumns", () => {
     assert.equal(cells(shown, { ...calendar, projectIds: [] })[2], "—", "a calendar of no project reads the dash")
   })
 
-  test("the schemes: the derived recurrence and fraction in place of the value", () => {
-    const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ recurrence: "Weekly · Mon", wasteFraction: "Residual" }) })
-    assert.deepEqual(headers(shown), ["Route", "Description", "Project · area", "Status", "Recurrence", "Waste fraction", "Updated"])
-    assert.deepEqual(cells(shown, record()).slice(4, 6), ["Weekly · Mon", "Residual"])
+  test("the schemes: the project, the area and the service days a column each, the derived recurrence and fraction in place of the value", () => {
+    const shown = table({ view: "schemes", rich: false, schemeRowOf: () => ({ area: "Indre By Operations", serviceDays: "Mon–Fri", recurrence: "Every week", wasteFraction: "Residual" }) })
+    assert.deepEqual(headers(shown), ["Route", "Description", "Project", "Area", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])
+    assert.deepEqual(cells(shown, record()).slice(2), ["Copenhagen Central", "Indre By Operations", "Mon–Fri", "Planned", "Every week", "Residual", "2 min ago"])
+    assert.deepEqual(headers({ ...shown, options: { ...everything, showArea: false, showDescription: false } }), ["Route", "Project", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])
   })
 
   test("the containers' asset view: the container's own columns, the sensor read as the cell reads it", () => {

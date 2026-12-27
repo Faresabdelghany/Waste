@@ -61,10 +61,11 @@ test("the seeded schemes are the API's: listed under their derived status, opene
 
   await openSchemes(page)
   await expect(page.getByRole("button", { name: "Open RS-Central · Week A" })).toBeVisible()
-  // The scope column starts every row with its project, then the area where the scheme has one (#254).
-  await expect(page.getByRole("columnheader", { name: "Project, area and service days" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Open RS-Central · Week A" })).toContainText("Copenhagen Central Indre By Operations Mon–Fri")
-  await expect(page.getByRole("button", { name: "Open RS-Østerbro · Organic B" })).toContainText("Copenhagen Central Tue/Thu")
+  // The project, the area and the service days are a column each, the area a dash where the scheme has none.
+  for (const name of ["Project", "Area", "Service days"]) await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible()
+  const cellsOf = (name: string) => page.getByRole("button", { name: `Open ${name}` }).locator("td")
+  for (const [index, text] of ["Copenhagen Central", "Indre By Operations", "Mon–Fri"].entries()) await expect(cellsOf("RS-Central · Week A").nth(index + 1)).toHaveText(text)
+  for (const [index, text] of ["Copenhagen Central", "—", "Tue/Thu"].entries()) await expect(cellsOf("RS-Østerbro · Organic B").nth(index + 1)).toHaveText(text)
   const occurrences = page.waitForResponse((response) => new URL(response.url()).pathname === `/waste-api/route-schemes/${osterbro?.id}/occurrences`)
   await openScheme(page, "RS-Østerbro · Organic B")
   // No fixture lends a scheme its id: the page is the server's row.

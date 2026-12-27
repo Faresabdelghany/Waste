@@ -29,6 +29,7 @@ export type ShownOptions = {
   showContext: boolean
   showUpdated: boolean
   showArea: boolean
+  showServiceDays: boolean
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
@@ -52,8 +53,8 @@ export type ShownTable = {
   projectScopeOf?: (record: BusinessRecord) => string
   /** A calendar's derived Validity, which stands in place of its value. */
   calendarRowOf?: (record: BusinessRecord) => { validity: string } | undefined
-  /** A scheme's derived Recurrence and Waste fraction. */
-  schemeRowOf?: (record: BusinessRecord) => { recurrence: string; wasteFraction: string } | undefined
+  /** A scheme's derived Area, Service days, Recurrence and Waste fraction. */
+  schemeRowOf?: (record: BusinessRecord) => { area: string; serviceDays: string; recurrence: string; wasteFraction: string } | undefined
 }
 
 export function factOf(record: BusinessRecord, label: string, fallback = "—"): string {
@@ -112,6 +113,10 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
   if (table.view === "routes") {
     if (options.showProject) columns.push(fact("Project"))
     if (options.showArea) columns.push(fact("Area"))
+  } else if (table.view === "schemes") {
+    if (options.showProject) columns.push(fact("Project"))
+    if (options.showArea) columns.push({ header: "Area", cell: (record) => table.schemeRowOf?.(record)?.area ?? "—" })
+    if (options.showServiceDays) columns.push({ header: "Service days", cell: (record) => table.schemeRowOf?.(record)?.serviceDays ?? "—" })
   } else if (table.view === "provider-users") {
     columns.push(
       { header: "Email", cell: (record) => factOf(record, "Email", factOf(record, "User email")) },

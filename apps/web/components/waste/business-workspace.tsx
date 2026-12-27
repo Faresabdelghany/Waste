@@ -1357,13 +1357,14 @@ export function BusinessWorkspace({
   // Per-scheme derived row presentation, one pass over one related-records
   // load: the live Attention warnings (issue #25, D5/D20 — recomputed from
   // canonical stored configuration, never read from persisted "Validation
-  // warnings" facts) plus the Recurrence / Waste fraction cells (issue #30,
+  // warnings" facts) plus the Area / Service days / Recurrence / Waste fraction cells (issue #30,
   // D15 — derived from structured submittedValues, so editing a scheme
   // changes them with no stored display string involved).
   const schemeRowsById = useMemo(() => {
     if (!isSchemesView) {
       return new Map<string, SchemeRowSummary & { attention: string[] }>()
     }
+    const areas = recordsAt(PLANNING_AREAS_MODULE)
     const related = {
       schemes: activeRecords,
       allocations: recordsAt(VEHICLE_PLANNING),
@@ -1374,7 +1375,7 @@ export function BusinessWorkspace({
       activeRecords.map((record) => [
         record.id,
         {
-          ...schemeRowSummary(record),
+          ...schemeRowSummary(record, areas),
           attention: schemeAttention(record, related),
         },
       ]),
@@ -1775,6 +1776,8 @@ export function BusinessWorkspace({
         Number(showRouteStarColumn) +
         (isRoutesView
           ? Number(viewOptions.showProject) + Number(viewOptions.showArea)
+          : isSchemesView
+          ? Number(viewOptions.showProject) + Number(viewOptions.showArea) + Number(viewOptions.showServiceDays)
           : // Email, Phone number, and Role replace the context and value
             // columns (net +2).
             isServiceProviderUsersView
@@ -3678,7 +3681,13 @@ export function BusinessWorkspace({
                         [{ key: "showUpdated", label: "Updated" }]
                       : [
                           { key: "showDescription", label: "Description" },
-                          { key: "showContext", label: activeModule.contextLabel },
+                          ...(isSchemesView
+                            ? ([
+                                { key: "showProject", label: "Project" },
+                                { key: "showArea", label: "Area" },
+                                { key: "showServiceDays", label: "Service days" },
+                              ] as const)
+                            : ([{ key: "showContext", label: activeModule.contextLabel }] as const)),
                           { key: "showUpdated", label: "Updated" },
                         ]
                     : undefined,
@@ -3938,6 +3947,12 @@ export function BusinessWorkspace({
                                 )}
                                 {viewOptions.showArea && <TableHead>Area</TableHead>}
                               </>
+                            ) : isSchemesView ? (
+                              <>
+                                {viewOptions.showProject && <TableHead>Project</TableHead>}
+                                {viewOptions.showArea && <TableHead>Area</TableHead>}
+                                {viewOptions.showServiceDays && <TableHead>Service days</TableHead>}
+                              </>
                             ) : isServiceProviderUsersView ? (
                               <>
                                 <TableHead>Email</TableHead>
@@ -4126,7 +4141,7 @@ export function BusinessWorkspace({
                                 )}
                                 <TableCell
                                   className={cn(
-                                    "min-w-[240px]",
+                                    isSchemesView ? "min-w-[180px]" : "min-w-[240px]",
                                     viewOptions.density === "compact" && "py-2",
                                   )}
                                 >
@@ -4164,6 +4179,24 @@ export function BusinessWorkspace({
                                     {viewOptions.showArea && (
                                       <TableCell className="min-w-[120px] whitespace-nowrap text-sm text-muted-foreground">
                                         {recordFactValue(record, "Area")}
+                                      </TableCell>
+                                    )}
+                                  </>
+                                ) : isSchemesView ? (
+                                  <>
+                                    {viewOptions.showProject && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {recordFactValue(record, "Project")}
+                                      </TableCell>
+                                    )}
+                                    {viewOptions.showArea && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {schemeRowsById.get(record.id)?.area ?? "—"}
+                                      </TableCell>
+                                    )}
+                                    {viewOptions.showServiceDays && (
+                                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                        {schemeRowsById.get(record.id)?.serviceDays ?? "—"}
                                       </TableCell>
                                     )}
                                   </>
@@ -4217,10 +4250,10 @@ export function BusinessWorkspace({
                                 )}
                                 {isSchemesView ? (
                                   <>
-                                    <TableCell className="min-w-[170px] whitespace-nowrap text-sm text-muted-foreground">
+                                    <TableCell className="min-w-[140px] text-sm text-muted-foreground">
                                       {schemeRowsById.get(record.id)?.recurrence ?? "—"}
                                     </TableCell>
-                                    <TableCell className="min-w-[140px] whitespace-nowrap text-sm text-muted-foreground">
+                                    <TableCell className="min-w-[110px] text-sm text-muted-foreground">
                                       {schemeRowsById.get(record.id)?.wasteFraction ?? "—"}
                                     </TableCell>
                                   </>
