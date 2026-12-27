@@ -35,7 +35,7 @@ describe("provisioning a company", { skip: database.skip }, () => {
   let owner: Database
 
   const provision = (over: Partial<{ registrationNumber: string; email: string }> = {}): CompanyProvision => ({
-    company: { name: "Fjordby Affald", legalName: "Fjordby Affald A/S", registrationNumber: over.registrationNumber ?? "87654321", country: "DK" },
+    company: { name: "Fjordby Affald", legalName: "Fjordby Affald A/S", registrationNumber: over.registrationNumber ?? "87654321", country: "DK", language: "da" },
     project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" },
     administrator: { email: over.email ?? "Ida.Holm@fjordby.example", fullName: "Ida Holm" },
   })
@@ -68,7 +68,7 @@ describe("provisioning a company", { skip: database.skip }, () => {
   test("writes the company onboarding, its roles with every grant, its reasons, its first project and its primary administrator as an Invitation", async () => {
     const made = await provisionCompany(owner.db, provision(), newId)
     const [row] = await owner.db.select().from(company).where(eq(company.id, made.companyId))
-    assert.deepEqual([row?.name, row?.status, row?.companyId], ["Fjordby Affald", "onboarding", made.companyId])
+    assert.deepEqual([row?.name, row?.language, row?.status, row?.companyId], ["Fjordby Affald", "da", "onboarding", made.companyId])
     const roles = await owner.db.select().from(role).where(eq(role.companyId, made.companyId))
     assert.deepEqual(roles.map((each) => each.key).sort(), SYSTEM_ROLES.map((each) => each.key).sort())
     const grants = await owner.db.select().from(roleGrant).where(eq(roleGrant.companyId, made.companyId))
@@ -85,6 +85,15 @@ describe("provisioning a company", { skip: database.skip }, () => {
       ["ida.holm@fjordby.example", made.roleIds["company-administrator"], true, true, null, made.companyId],
       "an Invitation the access token hook binds on first sign-in by its address",
     )
+  })
+
+  test("makes a company with no project where none is named", async () => {
+    const { project: _first, ...values } = provision({ registrationNumber: "55667788", email: "no.project@fjordby.example" })
+    const made = await provisionCompany(owner.db, values, newId)
+    assert.equal(made.projectId, null)
+    assert.equal((await owner.db.select().from(project).where(eq(project.companyId, made.companyId))).length, 0)
+    const [admin] = await owner.db.select().from(userAccount).where(eq(userAccount.id, made.administratorId))
+    assert.deepEqual([admin?.allProjects, admin?.primaryAdministrator], [true, true])
   })
 
   test("refuses a company the register knows, and an address with an open invitation in any company, writing nothing", async () => {

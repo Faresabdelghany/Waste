@@ -10,7 +10,7 @@ import { describe, test } from "node:test"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 import { PROBLEM_MEDIA_TYPE } from "@waste/domain/requests"
 
-import { PasswordChangeRefused, SignInRefused, type ApiSession } from "../auth"
+import { InvitationRefused, PasswordChangeRefused, SignInRefused, type ApiSession } from "../auth"
 import { get } from "../client"
 import { landingOf } from "../landing"
 import { PHONE_ONLY_SENTENCE, PhoneOnlyAccount } from "../phone-only"
@@ -305,6 +305,44 @@ describe("changing the password", () => {
     const { session } = await signedIn([() => json({ code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400)])
     await assert.rejects(() => session.updatePassword("not it", "a password of my own"), PasswordChangeRefused)
     assert.equal(session.store.getSnapshot().session?.accessToken, "a1")
+  })
+})
+
+describe("accepting an invitation (ADR-0017)", () => {
+  const starting = (answers: Array<(call: Call) => Response | Promise<Response>>) => {
+    const script = scripted(answers)
+    const session = createApiSession({ api: API, auth: AUTH, fetch: script.fetch, now: () => NOW })
+    session.hydrate(null)
+    return { session, calls: script.calls }
+  }
+  const asked = (calls: Call[]) => calls.map((call) => `${call.init.method} ${call.url}`)
+
+  test("opens the link's session, sets the password under it, and is signed in as that person from then on", async () => {
+    const { session, calls } = starting([() => tokens("first", "auth-ida"), () => json({ id: "auth-ida" })])
+    await session.acceptInvitation("hashed-token", "a password of mine")
+    assert.deepEqual(asked(calls), ["POST https://project.supabase.co/auth/v1/verify", "PUT https://project.supabase.co/auth/v1/user"])
+    assert.equal((calls[1].init.headers as Record<string, string>).authorization, "Bearer first")
+    const state = session.store.getSnapshot()
+    assert.deepEqual([state.session?.accessToken, state.session?.userId, state.ended], ["first", "auth-ida", null])
+  })
+
+  test("a link Auth no longer takes signs nobody in, and leaves whoever was signed in as they were", async () => {
+    const { session } = await signedIn([() => json({ code: 403, error_code: "otp_expired", msg: "Email link is invalid or has expired" }, 403)])
+    await assert.rejects(session.acceptInvitation("hashed-token", "a password of mine"), (error: unknown) => error instanceof InvitationRefused && error.kind === "link")
+    assert.equal(session.store.getSnapshot().session?.accessToken, "a1")
+  })
+
+  test("a password Auth refuses keeps the session the link opened, so the next try sets it without spending the link again", async () => {
+    const { session, calls } = starting([
+      () => tokens("first", "auth-ida"),
+      () => json({ code: 422, error_code: "weak_password", msg: "Password should contain at least one digit." }, 422),
+      () => json({ id: "auth-ida" }),
+    ])
+    await assert.rejects(session.acceptInvitation("hashed-token", "no digits here"), (error: unknown) => error instanceof InvitationRefused && error.kind === "password")
+    assert.equal(session.store.getSnapshot().session, null, "nobody is signed in on a Login with no password")
+    await session.acceptInvitation("hashed-token", "with 1 digit now")
+    assert.deepEqual(asked(calls), ["POST https://project.supabase.co/auth/v1/verify", "PUT https://project.supabase.co/auth/v1/user", "PUT https://project.supabase.co/auth/v1/user"])
+    assert.equal(session.store.getSnapshot().session?.accessToken, "first")
   })
 })
 

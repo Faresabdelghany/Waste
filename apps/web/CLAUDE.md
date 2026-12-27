@@ -39,7 +39,7 @@ The Next.js App Router prototype (TypeScript, Tailwind CSS v4, shadcn/ui). Recor
 
 - Every storage key is a constant in `lib/storage-keys.ts`, read through `readPersisted`, which carries a value over from a retired key.
 - Persisted ids and hrefs go through `lib/data/legacy-ids.ts` (`migrateLegacyState`, `migrateLegacyId`, `migrateLegacyHref`). Retired names — Contractor, Contract area, the `wastehero` keys and ids — live only there, in `lib/storage-keys.ts`, in the redirects of `next.config.mjs` and in the stores' `LEGACY_*` maps. Keep those maps: they migrate state that browsers still hold.
-- Planning areas and Collection calendars are Settings modules; resolve them through `PLANNING_AREAS_MODULE` (`lib/data/planning-areas.ts`) and `COLLECTION_CALENDARS_MODULE` (`lib/data/collection-calendars.ts`) rather than spelling the workspace and module.
+- Planning areas and Holiday lists are Settings modules; resolve them through `PLANNING_AREAS_MODULE` (`lib/data/planning-areas.ts`) and `HOLIDAY_LISTS_MODULE` (`lib/data/holiday-lists.ts`, the key `configure.calendars`) rather than spelling the workspace and module.
 
 ## Map planning
 

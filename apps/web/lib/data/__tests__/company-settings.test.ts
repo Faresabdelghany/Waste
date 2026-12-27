@@ -5,14 +5,14 @@ import { test } from "node:test"
 
 import { PlatformCompanyCreate, type PlatformCompany } from "@waste/contracts/platform"
 
-import { companyCreateOf, companyDraftRefusals, companyMatches, companyPatchOf, isRefused, newCompanyDraft, type CompanyDraft } from "../company-settings"
+import { companyCreateOf, companyDraftRefusals, companyMatches, companyPatchOf, newCompanyDraft, type CompanyDraft } from "../company-settings"
 
 const typed: CompanyDraft = {
   name: " North City Waste ",
   legalName: "North City Waste A/S",
   registrationNumber: "11223344",
   country: "DK",
-  project: { name: "North City Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" },
+  language: "da",
   administratorName: "Ida Holm",
   administratorEmail: "ida@northcity.example",
 }
@@ -25,30 +25,38 @@ const company = {
   legalName: "North City Waste A/S",
   registrationNumber: "11223344",
   country: "DK",
+  language: "da",
   status: "onboarding",
   projectCount: 1,
   primaryAdministrator: { fullName: "Ida Holm", email: "ida@northcity.example", status: "invited" },
 } satisfies PlatformCompany
 
 test("a whole draft is a body the contract takes, trimmed", () => {
-  assert.equal(isRefused(companyDraftRefusals(typed)), false)
+  assert.deepEqual(companyDraftRefusals(typed), {})
   const body = PlatformCompanyCreate.parse(companyCreateOf(typed))
   assert.equal(body.name, "North City Waste")
+  assert.equal(body.project, undefined, "its projects are added inside it")
   assert.deepEqual(body.administrator, { fullName: "Ida Holm", email: "ida@northcity.example" })
 })
 
-test("an empty draft is refused at every field, and a wrong currency or address at its own", () => {
-  const { project, ...own } = companyDraftRefusals(newCompanyDraft())
-  assert.deepEqual(Object.keys(own).sort(), ["administratorEmail", "administratorName", "country", "legalName", "name", "registrationNumber"])
-  assert.deepEqual(Object.keys(project).sort(), ["currency", "kind", "language", "name", "timezone"])
-  const wrong = companyDraftRefusals({ ...typed, administratorEmail: "ida", project: { ...typed.project, currency: "dkk" } })
-  assert.deepEqual([Object.keys(wrong).sort(), Object.keys(wrong.project)], [["administratorEmail", "project"], ["currency"]])
+test("an empty draft is refused at every field, and a wrong address at its own", () => {
+  assert.deepEqual(Object.keys(companyDraftRefusals(newCompanyDraft())).sort(), ["administratorEmail", "administratorName", "country", "language", "legalName", "name", "registrationNumber"])
+  assert.deepEqual(Object.keys(companyDraftRefusals({ ...typed, administratorEmail: "ida" })), ["administratorEmail"])
 })
 
 test("an edit sends what moved, and nothing when nothing did", () => {
+  const { name, legalName, registrationNumber, language } = company
+  const draft = { name, legalName, registrationNumber, language }
+  assert.equal(companyPatchOf(company, draft), null)
+  assert.deepEqual(companyPatchOf(company, { ...draft, name: "Nord" }), { name: "Nord" })
+  assert.deepEqual(companyPatchOf(company, { ...draft, language: "en" }), { language: "en" })
+})
+
+test("a company with no language yet is edited without one, and given one when it is picked", () => {
   const { name, legalName, registrationNumber } = company
-  assert.equal(companyPatchOf(company, { name, legalName, registrationNumber }), null)
-  assert.deepEqual(companyPatchOf(company, { name: "Nord", legalName, registrationNumber }), { name: "Nord" })
+  const unsaid = { ...company, language: null }
+  assert.equal(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "" }), null)
+  assert.deepEqual(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "da" }), { language: "da" })
 })
 
 test("a search reads the names, the registration and the administrator", () => {

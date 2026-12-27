@@ -47,8 +47,20 @@ export const SIGN_IN_PATH = "/login"
 /** Where a published project's public pages live, `/p/<slug>/…` (ADR-0010): read by anyone, so the gate never stands in front of them. */
 export const PUBLIC_PATH_PREFIX = "/p/"
 
-/** Whether a path is one of the public pages, which need no session: a published project's, and the portal's sign-in (#382). */
-export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || pathname === PORTAL_SIGN_IN_PATH
+/** Where an invitation's link opens (ADR-0017): the page a new Company's administrator chooses their password on, the link's one-time token in its fragment. */
+export const INVITATION_PATH = "/invitation"
+
+/** The link an invitation's one-time token makes on this web: the token in the fragment, which no server and no log is sent. */
+export const invitationLinkOf = (origin: string, tokenHash: string): string => `${origin}${INVITATION_PATH}#token_hash=${encodeURIComponent(tokenHash)}`
+
+/** The token an invitation link carries in its fragment, or null where it carries none. */
+export function invitationTokenOf(hash: string): string | null {
+  const token = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash).get("token_hash")
+  return token === null || token === "" ? null : token
+}
+
+/** Whether a path is one of the public pages, which need no session: a published project's, the portal's sign-in (#382), and an invitation's page, whose visitor has no password yet. */
+export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || pathname === PORTAL_SIGN_IN_PATH || pathname === INVITATION_PATH
 
 
 export const OFFICE_LANDING = "/operate"

@@ -1,22 +1,23 @@
 "use client"
 
 // Settings › Company & projects for a Platform Operator (ADR-0015): every
-// Company in a table, "Add company" with its first project and its primary
-// administrator, and each company opened as a page of its own, its
-// information and its projects, where a project is added and edited in the
-// same dialog the company's own pane uses. Read and written through
+// Company in a table, "Add company" with its primary administrator, and each
+// company opened as a page of its own, its information and its projects, where
+// a project is added, the first one too, and edited in the same dialog the company's own pane uses. A company's administrator is
+// e-mailed an invitation as the company is added (ADR-0017); until they have
+// signed in, its information offers the invitation again and its link. Read and written through
 // `/platform/companies` (lib/api/platform-companies.ts), never the record
 // store, which holds the signed-in person's company alone; a write to that
 // company has the store and `/me` read again, so its pickers follow.
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
-import { MagnifyingGlass, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
+import { Copy, EnvelopeSimple, MagnifyingGlass, PencilSimple, Plus } from "@phosphor-icons/react/dist/ssr"
 import { toast } from "sonner"
 
-import { RecordPageHeader } from "@/components/page-layout"
+import { PillTab, PillTabsList, RecordPageHeader } from "@/components/page-layout"
 import { useApiClient, useApiSession, useApiSessionIdentity } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore } from "@/components/platform/business-record-store"
-import { ProjectDialog, ProjectFieldLists, ProjectsTable } from "@/components/settings/company-projects-settings"
+import { ProjectDialog, ProjectsTable } from "@/components/settings/company-projects-settings"
 import { AssetPanelShell, DialogSection, EmptyRow, Field, RecordsSection } from "@/components/settings/settings-pane-kit"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -25,10 +26,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TablePagination, useTablePagination } from "@/components/ui/table-pagination"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { addCompany, addCompanyProject, changeCompany, changeCompanyProject, listCompanies, listCompanyProjects } from "@/lib/api/platform-companies"
-import { failureSentence, problemOfError } from "@/lib/api/problem"
-import { NOTHING_RESOLVED, recordFrom } from "@/lib/api/records/adapter"
+import { Tabs } from "@/components/ui/tabs"
+import { invitationLinkOf } from "@/lib/api/landing"
+import { addCompany, addCompanyProject, changeCompany, changeCompanyProject, listCompanies, listCompanyProjects, makeCompanyInvitationLink, sendCompanyInvitation } from "@/lib/api/platform-companies"
+import { failureSentence, isUnanswered, problemOfError, problemSentence } from "@/lib/api/problem"
+import { languageName, NOTHING_RESOLVED, recordFrom } from "@/lib/api/records/adapter"
 import { projectAdapter } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import {
@@ -37,16 +39,15 @@ import {
   companyMatches,
   companyPatchOf,
   identityRefusals,
-  isRefused,
   newCompanyDraft,
   type CompanyDraft,
   type CompanyIdentityDraft,
-  type CompanyProjectDraft,
 } from "@/lib/data/company-settings"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { COUNTRY_CODES, countryName } from "@/lib/data/countries"
+import { choicesWith, languageChoices } from "@/lib/data/project-choices"
 import { isLocalRefusal, statusLabel } from "@/lib/records/fields"
-import type { PlatformCompany } from "@waste/contracts/platform"
+import type { PlatformCompany, PlatformCompanyCreated } from "@waste/contracts/platform"
 
 /** A project's mapping reads nothing beside the project. */
 const NO_CONTEXT = { resolve: NOTHING_RESOLVED }
@@ -59,7 +60,8 @@ export function CompaniesSettings() {
   const client = useApiClient()
   const who = useApiSessionIdentity()?.who
   const [read, setRead] = useState<Read<PlatformCompany>>({ rows: null, problem: null })
-  const [openId, setOpenId] = useState<string | null>(null)
+  // The company opened, on its projects, or on its information where its invitation was not e-mailed and the link is the way in.
+  const [opened, setOpened] = useState<{ id: string; tab: CompanyTab } | null>(null)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<PlatformCompany | null>(null)
   const ownWrite = useOwnCompanyFollows()
@@ -77,22 +79,23 @@ export function CompaniesSettings() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void load(), [who])
 
-  const open = read.rows?.find((company) => company.id === openId)
+  const open = read.rows?.find((company) => company.id === opened?.id)
+  const setOpenId = (id: string | null) => setOpened(id === null ? null : { id, tab: "projects" })
 
   return (
     <>
       {open === undefined ? (
         <CompaniesTable read={read} onOpen={setOpenId} onEdit={setEditing} onAdd={() => setAdding(true)} />
       ) : (
-        <CompanyPage key={open.id} company={open} onBack={() => setOpenId(null)} onEdit={() => setEditing(open)} onProjectsChanged={load} />
+        <CompanyPage key={open.id} company={open} startOn={opened?.tab ?? "projects"} onBack={() => setOpenId(null)} onEdit={() => setEditing(open)} onProjectsChanged={load} />
       )}
       {adding && (
         <AddCompanyDialog
           onClose={() => setAdding(false)}
-          onAdded={(company) => {
+          onAdded={({ invitation, ...company }) => {
             setAdding(false)
             setRead((current) => ({ ...current, rows: [...(current.rows ?? []), company].sort((a, b) => a.name.localeCompare(b.name)) }))
-            setOpenId(company.id)
+            setOpened({ id: company.id, tab: invitation.sent ? "projects" : "information" })
           }}
         />
       )}
@@ -211,13 +214,14 @@ function CompaniesTable({ read, onOpen, onEdit, onAdd }: { read: Read<PlatformCo
   )
 }
 
+type CompanyTab = "projects" | "information"
 type ProjectRow = { serverId: string; record: BusinessRecord }
 type ProjectDialogState = { mode: "create" } | { mode: "edit"; row: ProjectRow }
 
-function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: PlatformCompany; onBack: () => void; onEdit: () => void; onProjectsChanged: () => Promise<void> }) {
+function CompanyPage({ company, startOn, onBack, onEdit, onProjectsChanged }: { company: PlatformCompany; startOn: CompanyTab; onBack: () => void; onEdit: () => void; onProjectsChanged: () => Promise<void> }) {
   const client = useApiClient()
   const ownWrite = useOwnCompanyFollows()
-  const [tab, setTab] = useState("projects")
+  const [tab, setTab] = useState<string>(startOn)
   const [read, setRead] = useState<Read<ProjectRow>>({ rows: null, problem: null })
   const [dialog, setDialog] = useState<ProjectDialogState | null>(null)
 
@@ -262,6 +266,7 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
     ["Legal name", company.legalName],
     ["Registration number", company.registrationNumber],
     ["Country", countryName(company.country)],
+    ["Language", company.language === null ? "Not set" : languageName(company.language)],
     ["Projects", company.projectCount],
     ["Primary administrator", company.primaryAdministrator?.fullName ?? "None"],
     ["Administrator's e-mail", company.primaryAdministrator?.email ?? "None"],
@@ -273,10 +278,10 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
       header={<RecordPageHeader backLabel="Back to companies" onBack={onBack} name={company.name} badge={<CompanyStatusBadge status={company.status} />} line={company.legalName} />}
       tabs={
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="projects">Projects</TabsTrigger>
-            <TabsTrigger value="information">Company information</TabsTrigger>
-          </TabsList>
+          <PillTabsList>
+            <PillTab value="projects">Projects</PillTab>
+            <PillTab value="information">Company information</PillTab>
+          </PillTabsList>
         </Tabs>
       }
     >
@@ -299,6 +304,7 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
               </div>
             ))}
           </dl>
+          {company.primaryAdministrator?.status === "invited" && <AdministratorInvitation companyId={company.id} administrator={company.primaryAdministrator} />}
         </section>
       ) : (
         <ProjectsTable
@@ -333,7 +339,82 @@ function CompanyPage({ company, onBack, onEdit, onProjectsChanged }: { company: 
   )
 }
 
-function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; list?: string; type?: string; note?: string }) {
+/**
+ * Why an invitation was not sent or its link not made, in the API's own
+ * sentence: its 502 and 503 here say what the identity provider answered, or
+ * that the deployment holds no key, which "the server could not be reached"
+ * would hide. A request the API never answered is still told that way.
+ */
+function invitationFailure(error: unknown): string {
+  const problem = problemOfError(error)
+  return isUnanswered(problem) || (problem.status !== 502 && problem.status !== 503) ? failureSentence(problem) : problemSentence(problem)
+}
+
+/**
+ * What an operator does for an administrator who has not signed in yet
+ * (ADR-0017): e-mail the invitation again, or make its link and hand it over
+ * where mail is not set up or did not arrive. A refusal is the API's own
+ * sentence, which says why the action is unavailable.
+ */
+function AdministratorInvitation({ companyId, administrator }: { companyId: string; administrator: NonNullable<PlatformCompany["primaryAdministrator"]> }) {
+  const client = useApiClient()
+  const [busy, setBusy] = useState<"send" | "link" | null>(null)
+  const [link, setLink] = useState<string | null>(null)
+
+  const send = async () => {
+    if (client === null) return
+    setBusy("send")
+    try {
+      await sendCompanyInvitation(client, companyId)
+      // The mail just sent carries the only link that works now.
+      setLink(null)
+      toast.success(`Invitation sent to ${administrator.email}`)
+    } catch (error) {
+      toast.error(invitationFailure(error), { duration: 12_000 })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const copy = async () => {
+    if (client === null) return
+    setBusy("link")
+    try {
+      const made = invitationLinkOf(window.location.origin, (await makeCompanyInvitationLink(client, companyId)).tokenHash)
+      setLink(made)
+      // The link stays on screen below, so a browser that refuses the clipboard loses nothing.
+      await navigator.clipboard.writeText(made).then(
+        () => toast.success("Invitation link copied"),
+        () => toast.message("Invitation link made", { description: "Copy it from the field below." }),
+      )
+    } catch (error) {
+      toast.error(invitationFailure(error), { duration: 12_000 })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="grid gap-3 border-t border-border px-4 py-4" role="group" aria-label="Administrator's invitation">
+      <p className="text-sm text-muted-foreground">
+        {administrator.fullName} has not signed in yet. The invitation lets them choose a password; a link works once, and a newer invitation or link ends the one before it.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void send()}>
+          <EnvelopeSimple className="h-4 w-4" />
+          Send invitation again
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void copy()}>
+          <Copy className="h-4 w-4" />
+          Copy invitation link
+        </Button>
+      </div>
+      {link !== null && <Input readOnly value={link} aria-label="Invitation link" className="h-8 font-mono text-xs" onFocus={(event) => event.target.select()} />}
+    </div>
+  )
+}
+
+function TextField({ label, value, refusal, onChange, ...input }: { label: string; value: string; refusal: string | undefined; onChange: (value: string) => void; placeholder?: string; type?: string; note?: string }) {
   const { note, ...rest } = input
   return (
     <Field label={label} required note={note}>
@@ -343,24 +424,48 @@ function TextField({ label, value, refusal, onChange, ...input }: { label: strin
   )
 }
 
-function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (company: PlatformCompany) => void }) {
+/** The company's language: the languages a project's is chosen from, and the one it holds. */
+function LanguageField({ value, held = "", refusal, required, onChange }: { value: string; held?: string; refusal?: string; required?: boolean; onChange: (language: string) => void }) {
+  const [choices] = useState(() => choicesWith(languageChoices(), held, languageName))
+  return (
+    <Field label="Language" required={required}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-label="Language" aria-invalid={refusal !== undefined}>
+          <SelectValue placeholder="Choose a language" />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((choice) => (
+            <SelectItem key={choice.value} value={choice.value}>
+              {choice.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {refusal !== undefined && <p className="text-xs text-destructive-foreground">{refusal}</p>}
+    </Field>
+  )
+}
+
+function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (company: PlatformCompanyCreated) => void }) {
   const client = useApiClient()
   const [draft, setDraft] = useState<CompanyDraft>(newCompanyDraft)
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const refusals = companyDraftRefusals(draft)
+  const refused = Object.keys(refusals).length > 0
   const set = (change: Partial<CompanyDraft>) => setDraft({ ...draft, ...change })
-  const setProject = (change: Partial<CompanyProjectDraft>) => set({ project: { ...draft.project, ...change } })
   const said = (typed: string, refusal: string | undefined) => (tried || typed !== "" ? refusal : undefined)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setTried(true)
-    if (isRefused(refusals) || client === null) return
+    if (refused || client === null) return
     setSaving(true)
     try {
       const company = await addCompany(client, companyCreateOf(draft))
-      toast.success(`${company.name} added`, { description: "Its administrator is invited. No e-mail is sent; they can sign in once a login is made for their address." })
+      // The company stands either way; where the mail did not go, its information opens with the link to hand over.
+      if (company.invitation.sent) toast.success(`${company.name} added`, { description: `An invitation was e-mailed to ${company.primaryAdministrator?.email ?? draft.administratorEmail}.` })
+      else toast.warning(`${company.name} added, and no invitation was e-mailed`, { description: company.invitation.reason ?? undefined, duration: 12_000 })
       onAdded(company)
     } catch (error) {
       toast.error(failureSentence(problemOfError(error)))
@@ -368,7 +473,6 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
     }
   }
 
-  const { project } = draft
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
@@ -397,21 +501,14 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
               </Select>
               {said(draft.country, refusals.country) !== undefined && <p className="text-xs text-destructive-foreground">{refusals.country}</p>}
             </Field>
-          </DialogSection>
-          <DialogSection title="First project">
-            <TextField label="Project name" placeholder="North City Central" value={project.name} refusal={said(project.name, refusals.project.name)} onChange={(name) => setProject({ name })} />
-            <TextField label="Kind" placeholder="Municipality" list="project-kinds" value={project.kind} refusal={said(project.kind, refusals.project.kind)} onChange={(kind) => setProject({ kind })} />
-            <TextField label="Timezone" placeholder="Europe/Copenhagen" list="project-timezones" value={project.timezone} refusal={said(project.timezone, refusals.project.timezone)} onChange={(timezone) => setProject({ timezone })} />
-            <TextField label="Currency" placeholder="DKK" value={project.currency} refusal={said(project.currency, refusals.project.currency)} onChange={(currency) => setProject({ currency })} />
-            <TextField label="Language" placeholder="da" note="A language tag, such as da or en-GB." value={project.language} refusal={said(project.language, refusals.project.language)} onChange={(language) => setProject({ language })} />
-            <ProjectFieldLists />
+            <LanguageField required value={draft.language} refusal={said(draft.language, refusals.language)} onChange={(language) => set({ language })} />
           </DialogSection>
           <DialogSection title="Primary administrator">
             <TextField label="Full name" value={draft.administratorName} refusal={said(draft.administratorName, refusals.administratorName)} onChange={(administratorName) => set({ administratorName })} />
             <TextField
               label="E-mail"
               type="email"
-              note="No e-mail is sent. They can sign in once a login is made for this address."
+              note="An invitation to choose a password is e-mailed to this address."
               value={draft.administratorEmail}
               refusal={said(draft.administratorEmail, refusals.administratorEmail)}
               onChange={(administratorEmail) => set({ administratorEmail })}
@@ -421,7 +518,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || (tried && isRefused(refusals))}>
+            <Button type="submit" disabled={saving || (tried && refused)}>
               Add company
             </Button>
           </DialogFooter>
@@ -433,7 +530,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
 
 function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCompany; onClose: () => void; onSaved: (company: PlatformCompany) => void }) {
   const client = useApiClient()
-  const [draft, setDraft] = useState<CompanyIdentityDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber })
+  const [draft, setDraft] = useState<CompanyIdentityDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber, language: company.language ?? "" })
   const [saving, setSaving] = useState(false)
   const refusals = identityRefusals(draft)
 
@@ -463,6 +560,7 @@ function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCom
           <TextField label="Company name" value={draft.name} refusal={refusals.name} onChange={(name) => setDraft({ ...draft, name })} />
           <TextField label="Legal name" value={draft.legalName} refusal={refusals.legalName} onChange={(legalName) => setDraft({ ...draft, legalName })} />
           <TextField label="Registration number" value={draft.registrationNumber} refusal={refusals.registrationNumber} onChange={(registrationNumber) => setDraft({ ...draft, registrationNumber })} />
+          <LanguageField required={company.language !== null} value={draft.language} held={company.language ?? ""} onChange={(language) => setDraft({ ...draft, language })} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

@@ -1,79 +1,26 @@
 // The wire of bulky-waste booking (O11 of #290,
-// @waste/domain/execution/bulky): an area's Bulky Schedules, the Bulky
-// Bookings that take a slot of one of its days, and the days a place may be
-// booked on. The routes are apps/api/src/routes/bulky-schedules.ts and
-// bulky-bookings.ts.
+// @waste/domain/execution/bulky): the Bulky Bookings, and the days a place
+// may be booked on. The routes are apps/api/src/routes/bulky-bookings.ts.
 //
-// A schedule is effective-dated per planning area (ADR-0005): its area and
-// its recurrence are its key, so a patch moves the slots, the product and the
-// end alone — end it and add another, as a price row. A booking names its
-// customer, the place (one of two), the agreement it is charged to, the day,
-// the fraction and the items; the area, the schedule and the product are the
-// server's, read from the place and the day. Its status is a reading, and its
-// stop the office's Add stop (`PickupAdd.bulkyBookingId`).
-import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_SLOTS_PER_DAY_MAX, BULKY_WINDOW_DAYS_MAX, ONE_PLACE, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
+// A booking names its customer, the place (one of two), the agreement it is
+// made under, the day, the fraction and the items; the area is the server's,
+// read from the place and the day. Its status is a reading, and its stop the
+// office's Add stop (`PickupAdd.bulkyBookingId`).
+import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, ONE_PLACE, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
 import { BULKY_BOOKING_STATUSES } from "@waste/domain/execution/vocabulary"
-import { weekRotationShape, WEEK_ROTATION_WITH_FORTNIGHTLY } from "@waste/domain/planning/schemes"
 import { placesNamed } from "@waste/domain/registry/served-places"
 import * as z from "zod"
 
 import { IsoDate, IsoDateTime } from "./dates"
 import { PickupStatus } from "./execution"
 import { Id } from "./ids"
-import { HolidayPolicy, RecurrenceFrequency, ServiceDays, WeekRotation } from "./planning"
 import { dayWindow, ProjectScopedListQuery, requiredDayWindow } from "./queries"
 import { NonNegativeInt, PositiveInt, resourceBodies, stamped } from "./resource"
 import { Label, Paragraph } from "./text"
-import { effectiveDated, effectiveDatedBodies } from "./validity"
 
 /** Where a booking stands: booked, routed by a planned stop, collected by a completed one, or cancelled. */
 export const BulkyBookingStatus = z.enum(BULKY_BOOKING_STATUSES)
 export type BulkyBookingStatus = z.infer<typeof BulkyBookingStatus>
-
-const weekRotationWithFortnightly = { message: WEEK_ROTATION_WITH_FORTNIGHTLY, path: ["weekRotation"] }
-
-const SlotsPerDay = PositiveInt.max(BULKY_SLOTS_PER_DAY_MAX)
-
-export const BulkySchedule = effectiveDated(
-  z.object({
-    ...stamped,
-    projectId: Id,
-    planningAreaId: Id,
-    frequency: RecurrenceFrequency,
-    serviceDays: ServiceDays,
-    /** Which ISO-week parity an every-2-weeks schedule serves; null for every other frequency. */
-    weekRotation: WeekRotation.nullable(),
-    holidayPolicy: HolidayPolicy,
-    slotsPerDay: SlotsPerDay,
-    /** What a booking is charged at once collected: a product of the project sold by the job. */
-    productId: Id,
-  }),
-)
-export type BulkySchedule = z.infer<typeof BulkySchedule>
-
-/** A patch moves the slots, the product and the end, a null end reopening the schedule; the area and the recurrence are the schedule's key and its start its period's — end it and add another. */
-const bulkyScheduleBodies = effectiveDatedBodies(
-  {
-    projectId: Id,
-    planningAreaId: Id,
-    frequency: RecurrenceFrequency,
-    serviceDays: ServiceDays.min(1),
-    weekRotation: WeekRotation.nullable().optional(),
-    holidayPolicy: HolidayPolicy.default("skip"),
-    slotsPerDay: SlotsPerDay,
-    productId: Id,
-  },
-  { createOnly: { projectId: true, planningAreaId: true, frequency: true, serviceDays: true, weekRotation: true, holidayPolicy: true, validFrom: true } },
-)
-
-export const BulkyScheduleCreate = bulkyScheduleBodies.create.refine(weekRotationShape, weekRotationWithFortnightly)
-export type BulkyScheduleCreate = z.infer<typeof BulkyScheduleCreate>
-
-export const BulkySchedulePatch = bulkyScheduleBodies.patch
-export type BulkySchedulePatch = z.infer<typeof BulkySchedulePatch>
-
-export const BulkyScheduleListQuery = ProjectScopedListQuery.extend({ planningAreaId: Id.optional(), validOn: IsoDate.optional() })
-export type BulkyScheduleListQuery = z.infer<typeof BulkyScheduleListQuery>
 
 export const BulkyItem = z.strictObject({
   description: Label,
@@ -99,10 +46,11 @@ export const BulkyBooking = z.object({
   items: z.array(BulkyItem),
   note: Paragraph.nullable(),
   status: BulkyBookingStatus,
-  /** The planning area the place lay in, the schedule whose slot it takes, and the product it is charged at, as on the day it was booked. */
-  planningAreaId: Id,
-  scheduleId: Id,
-  productId: Id,
+  /** The planning area the place lies in on the day; null where it lies in none. */
+  planningAreaId: Id.nullable(),
+  /** The Bulky Schedule it was booked under, and the product it is charged at: a booking's made before 2026-12-27, null since. */
+  scheduleId: Id.nullable(),
+  productId: Id.nullable(),
   /** Its live stop; null while booked or cancelled. */
   stop: BulkyStop.nullable(),
   bookedBy: Id.nullable(),
@@ -114,7 +62,7 @@ export type BulkyBooking = z.infer<typeof BulkyBooking>
 
 const onePlace = (body: { propertyId?: string | null; sharedCollectionPointId?: string | null }): boolean => placesNamed(body) === 1
 
-/** `POST /bulky-bookings`: the customer, the place, the agreement charged, the day, the fraction and the items. A patch moves a booked booking's day, judged again, replaces its items whole, or changes its note. */
+/** `POST /bulky-bookings`: the customer, the place, the agreement, the day, the fraction and the items. A patch moves a booked booking's day, judged again, replaces its items whole, or changes its note. */
 const bulkyBookingBodies = resourceBodies(
   {
     customerId: Id,
@@ -164,17 +112,10 @@ export const BulkyAvailabilityQuery = requiredDayWindow(
 )
 export type BulkyAvailabilityQuery = z.infer<typeof BulkyAvailabilityQuery>
 
-/** One day the place may be booked on, with its slots, and the schedule and area they are counted under. */
-export const BulkyAvailableDay = z.object({
-  day: IsoDate,
-  slots: PositiveInt,
-  booked: NonNegativeInt,
-  left: NonNegativeInt,
-  planningAreaId: Id,
-  scheduleId: Id,
-})
+/** One day the place may be booked on: how many routes of its project not started yet run on it, and how many bookings are for it. */
+export const BulkyAvailableDay = z.object({ day: IsoDate, routes: PositiveInt, booked: NonNegativeInt })
 export type BulkyAvailableDay = z.infer<typeof BulkyAvailableDay>
 
-/** The place's days in the window, in date order: each one after the project's today, full ones included with none left. */
+/** The place's days in the window, in date order: each one after the project's today that a route runs on. */
 export const BulkyAvailability = z.object({ days: z.array(BulkyAvailableDay) })
 export type BulkyAvailability = z.infer<typeof BulkyAvailability>

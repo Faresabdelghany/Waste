@@ -38,7 +38,7 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"]
 
 /** The icons the nav draws a pane with, by name: components/settings maps each to its glyph. */
-export type SettingsPaneIcon = "bell" | "buildings" | "calendar-blank" | "calendar-check" | "couch" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
+export type SettingsPaneIcon = "bell" | "buildings" | "calendar-check" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
 
 /** The params of a pane's own address, besides `tab`, which a pane with tabs reads. */
 export type SettingsParam = "type" | "record" | "kind"
@@ -123,16 +123,6 @@ const PANES = [
     params: ["record"],
   },
   {
-    id: "collection-calendars",
-    reads: ["configure.calendars"],
-    section: "operations",
-    label: "Collection calendars",
-    icon: "calendar-blank",
-    title: "Collection calendars",
-    description: "Validity periods, maintained per project and year; a project's holidays are the days of the company's holiday list it names.",
-    params: ["record"],
-  },
-  {
     id: "holiday-lists",
     reads: ["configure.calendars"],
     section: "operations",
@@ -140,15 +130,7 @@ const PANES = [
     icon: "calendar-check",
     title: "Holiday lists",
     description: "The company's holiday lists, one per country, and the dated holidays of each; which list every project rests on, and its weekend.",
-  },
-  {
-    id: "operations-bulky-schedules",
-    reads: ["route-studio.schemes"],
-    section: "operations",
-    label: "Bulky schedules",
-    icon: "couch",
-    title: "Bulky schedules",
-    description: "The days each planning area collects bulky waste on, how many bookings a day takes, and what a booking is charged once collected.",
+    absorbs: { "collection-calendars": null },
   },
   {
     id: "master-data",

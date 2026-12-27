@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures"
 
 // Slice 1 of #81 (Issue #175): the planning configuration read from the API.
 // The setup project's administrator session is the browser's, and the areas
-// and calendars are the seeded tenant's (#143): what the fixture suite's
+// and holiday lists are the seeded tenant's (#143): what the fixture suite's
 // tests of the same surfaces cannot say —
 // a status read off the API's versions, a row the fixtures do not have, an
 // id the server minted — is said here.
@@ -36,23 +36,12 @@ test("Settings › Areas & Zones lists the API's areas under the status their ve
   await expect(page.getByRole("row", { name: /Nasr City Operations/ })).toContainText("Draft")
 })
 
-test("a legacy Plan calendars link lands on Settings › Collection calendars, which lists the API's calendars and opens the one the link names", async ({ api, page }) => {
+test("a legacy Plan calendars link, and the retired Collection calendars pane's, land on Settings › Holiday lists", async ({ page }) => {
   await page.goto("/plan?module=calendars")
-  await expect(page).toHaveURL(/\/settings\?pane=collection-calendars/)
-  await expect(page.getByRole("heading", { name: "Collection calendars" }).first()).toBeVisible()
-  await expect(page.getByRole("cell", { name: "Copenhagen Central 2026" }).first()).toBeVisible()
-  await expect(page.getByRole("cell", { name: "Cairo Operations 2027" }).first()).toBeVisible()
-
-  // A calendar's web id is the server's from the start (`calendar-<uuid>`), so the deep link names it by the API's id.
-  const listed = await api.get("/collection-calendars?limit=200")
-  expect(listed.status()).toBe(200)
-  const { items } = (await listed.json()) as { items: { id: string; name: string }[] }
-  const central = items.find((calendar) => calendar.name === "Copenhagen Central 2026")
-  expect(central).toBeDefined()
-  await page.goto(`/settings?pane=collection-calendars&record=calendar-${central?.id}`)
-  const dialog = page.getByRole("dialog", { name: "Edit collection calendar" })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel("Calendar name")).toHaveValue("Copenhagen Central 2026")
-  await page.keyboard.press("Escape")
-  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/\/settings\?pane=holiday-lists/)
+  await expect(page.getByRole("heading", { name: "Holiday lists" }).first()).toBeVisible()
+  await page.goto("/settings?pane=collection-calendars")
+  await expect(page.getByRole("heading", { name: "Holiday lists" }).first()).toBeVisible()
+  await expect(page.getByRole("cell", { name: "Danish public holidays" }).first()).toBeVisible()
+  await expect(page.getByText("Collection calendars")).toHaveCount(0)
 })

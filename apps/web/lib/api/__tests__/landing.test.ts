@@ -8,7 +8,7 @@ import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-ro
 
 import type { Grants } from "@/lib/modules/grants"
 import { navItems } from "@/lib/data/sidebar"
-import { afterSignIn, carriesNext, gateOf, isFramed, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
+import { afterSignIn, carriesNext, gateOf, invitationLinkOf, invitationTokenOf, isFramed, landingOf, landingRedirectOf, returnPath, signInTarget, viewsNavItem, type GateState } from "../landing"
 
 const NORDREN = { id: "01a0d2a4-a280-7003-8000-000000000001", legalName: "NordRen ApS" }
 const OFFICE = { serviceProvider: null }
@@ -112,6 +112,20 @@ describe("the sign-in gate", () => {
     assert.equal(gateOf(pilot({ hydrated: false }), "/p/kystbyen/drop-off"), "show")
     assert.equal(gateOf(pilot({}), "/portal"), "sign-in", "the citizen portal is a signed-in surface")
     assert.equal(gateOf(pilot({}), "/p"), "sign-in")
+  })
+
+  test("never stands in front of an invitation's page, whose visitor has no password yet (ADR-0017), and the page is outside the office's frame", () => {
+    assert.equal(gateOf(pilot({}), "/invitation"), "show")
+    assert.equal(gateOf(pilot({ hydrated: false }), "/invitation"), "show")
+    assert.equal(gateOf(pilot({}), "/invitations"), "sign-in")
+    assert.equal(isFramed("/invitation"), false)
+  })
+
+  test("an invitation's link carries its token in the fragment, and the page reads it back; a link without one carries none", () => {
+    const link = invitationLinkOf("https://waste.example", "a+b/c=")
+    assert.equal(link, "https://waste.example/invitation#token_hash=a%2Bb%2Fc%3D")
+    assert.equal(invitationTokenOf(new URL(link).hash), "a+b/c=")
+    assert.deepEqual([invitationTokenOf(""), invitationTokenOf("#"), invitationTokenOf("#token_hash="), invitationTokenOf("#other=1")], [null, null, null, null])
   })
 
   test("never stands in front of /login", () => {

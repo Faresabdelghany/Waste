@@ -58,6 +58,7 @@ describe("the company endpoints", { skip: database.skip }, () => {
       assert.equal(body.name, a.name)
       assert.equal(body.legalName, `${a.name} A/S`)
       assert.equal(body.country, "DK")
+      assert.equal(body.language, null, "none until the operator picks one")
       assert.equal(body.status, "active")
       assert.match(body.registrationNumber, /^\d{8}$/)
       assert.equal(body.createdAt, body.updatedAt, "nothing has changed it since it was seeded")

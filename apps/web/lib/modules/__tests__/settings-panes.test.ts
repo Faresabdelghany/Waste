@@ -103,7 +103,7 @@ describe("the Settings nav", () => {
 
   test("a pane is headed by its section, or by its own label where its tabs or records title themselves", () => {
     const heading = (id: string) => settingsPaneHeading(settingsPaneOf(id)!)
-    assert.equal(heading("operations-bulky-schedules"), "Operations")
+    assert.equal(heading("master-data"), "Operations")
     assert.equal(heading("notifications-on-api"), "Personal")
     assert.equal(heading("tickets"), "Tickets")
     assert.equal(heading("access"), "Users & roles")
@@ -153,8 +153,8 @@ describe("Settings addresses", () => {
 describe("the nav a role is listed", () => {
   const ids = (role: string | null) => settingsNav("", () => [], role === null ? null : charterOf(role)).flatMap((section) => section.panes.map((pane) => pane.id))
 
-  test("lists a Dispatcher, who views no configuration, its own panes and the bulky schedules it reads, never Users & roles or Master data", () => {
-    assert.deepEqual(ids("dispatcher"), ["account", "notifications-on-api", "operations-bulky-schedules"])
+  test("lists a Dispatcher, who views no configuration, its own panes, never Users & roles or Master data", () => {
+    assert.deepEqual(ids("dispatcher"), ["account", "notifications-on-api"])
   })
 
   test("lists a Finance Specialist its finance, products and price lists, and the Integration Writer its integrations", () => {

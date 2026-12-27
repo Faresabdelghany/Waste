@@ -1,6 +1,6 @@
 // The company's Holiday Lists (Settings › Operations › Holiday lists,
-// 2026-11-05) as records: the second kind of `configure.calendars`, the API's
-// grant key for `/holiday-lists`, beside the per-year calendars. A list is
+// 2026-11-05) as records: the rows of `configure.calendars`, the API's
+// grant key for `/holiday-lists`. A list is
 // `holiday-list-<uuid>` from the start, named, of one country, its days
 // spelled as a calendar's are — `holidayDates` and `holidayNames` — so
 // `resolveProjectCalendar` (lib/prototype/route-schemes/project-calendar)
@@ -15,7 +15,7 @@ import { HOLIDAY_LIST_KEYS, HOLIDAY_LIST_KIND, HOLIDAY_LIST_PREFIX, holidayListE
 import { holidayEntryValues } from "@/lib/prototype/route-schemes/holiday-lists"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 
 import { create, get, listAll, patch, put, remove } from "../client"
 import { patchOf, type RecordAction, type ResourceAdapter } from "./adapter"
@@ -96,5 +96,5 @@ export const holidayListAdapter: ResourceAdapter<HolidayList, unknown, HolidayLi
 
 /** Removes a list through the store's `sendAction`; the module is read again by the caller once it lands. */
 export function removeHolidayList(sendAction: SendAction, recordId: string): Promise<ActionOutcome<null>> {
-  return sendAction(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId, recordId, REMOVE_HOLIDAY_LIST) as Promise<ActionOutcome<null>>
+  return sendAction(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId, recordId, REMOVE_HOLIDAY_LIST) as Promise<ActionOutcome<null>>
 }

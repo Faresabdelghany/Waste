@@ -4,7 +4,7 @@
 //   the rows every company starts with (`companyDefaultRows`,
 //   commands/company-defaults.ts): the system roles and their grants, the
 //   Decommission Reasons and a default Ticket Type per kind;
-//   its first Project; and
+//   its first Project, where the caller names one; and
 //   its primary Company Administrator, an Invitation in every project — an
 //   account no Login is bound to yet, which the access token hook binds on
 //   first sign-in by its address.
@@ -38,12 +38,13 @@ import { companyDefaultRows } from "./company-defaults"
 import { refuseDuplicate } from "./shared"
 
 export type CompanyProvision = {
-  company: { name: string; legalName: string; registrationNumber: string; country: string }
-  project: { name: string; kind: string; language: string; currency: string; timezone: string }
+  company: { name: string; legalName: string; registrationNumber: string; country: string; language: string }
+  /** Its first project; without one the company starts with none, and its projects are added inside it. */
+  project?: { name: string; kind: string; language: string; currency: string; timezone: string } | undefined
   administrator: { email: string; fullName: string }
 }
 
-export type ProvisionedCompany = { companyId: string; projectId: string; administratorId: string; roleIds: Readonly<Record<SystemRoleKey, string>> }
+export type ProvisionedCompany = { companyId: string; projectId: string | null; administratorId: string; roleIds: Readonly<Record<SystemRoleKey, string>> }
 
 export const companyRegistered = (country: string, registrationNumber: string): string => `A company is registered as ${registrationNumber} in ${country} already`
 export const invitationOpen = (email: string): string =>
@@ -86,7 +87,7 @@ const REGISTRATION_TAKEN = "company_country_registration_number_key"
  * refused by its key.
  */
 export async function insertCompany(tx: Tx, companyId: string, provision: CompanyProvision, newId: () => string): Promise<ProvisionedCompany> {
-  const projectId = newId()
+  const projectId = provision.project === undefined ? null : newId()
   const administratorId = newId()
   const roleIds = Object.fromEntries(SYSTEM_ROLES.map((systemRole) => [systemRole.key, newId()])) as Record<SystemRoleKey, string>
   const idOf = (key: SystemRoleKey) => roleIds[key]
@@ -98,7 +99,7 @@ export async function insertCompany(tx: Tx, companyId: string, provision: Compan
   await tx.insert(roleGrant).values(starts.grants)
   await tx.insert(decommissionReason).values(starts.decommissionReasons)
   await tx.insert(ticketType).values(starts.ticketTypes)
-  await tx.insert(project).values({ id: projectId, companyId, ...provision.project, status: "onboarding" })
+  if (projectId !== null && provision.project !== undefined) await tx.insert(project).values({ id: projectId, companyId, ...provision.project, status: "onboarding" })
   await tx.insert(userAccount).values({
     id: administratorId,
     companyId,

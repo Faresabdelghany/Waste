@@ -38,13 +38,13 @@ import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 import { countryName, languageName } from "@/lib/api/records/adapter"
 import { isCompanyRecord } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { COLLECTION_CALENDARS_MODULE } from "@/lib/data/collection-calendars"
+import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { paymentReferenceSchemeLabel } from "@/lib/data/finance-settings"
+import { choicesWith, currencyChoices, kindChoices, languageChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
 import { projectRecordsOf } from "@/lib/data/project-scope"
 import {
   newProjectDraft,
-  PROJECT_KIND_SUGGESTIONS,
   projectDraftOf,
   projectDraftRefusals,
   projectRecordOf,
@@ -67,15 +67,7 @@ const valueOf = (record: BusinessRecord, key: string): string => {
   return typeof value === "string" ? value : ""
 }
 
-/** The IANA zones the browser knows, offered as the timezone field's suggestions; the field takes any name of the shape. */
-function timezoneSuggestions(): readonly string[] {
-  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] }
-  try {
-    return intl.supportedValuesOf?.("timeZone") ?? []
-  } catch {
-    return []
-  }
-}
+const CHOSEN_LABELS = { kind: "Kind", timezone: "Timezone", currency: "Currency", language: "Language" } as const
 
 type DialogState = { mode: "create" } | { mode: "edit"; record: BusinessRecord }
 
@@ -90,7 +82,7 @@ function OwnCompanySettings() {
   const { upsertRecord } = useBusinessRecordStore()
   const { loadMe } = useApiSession()
   const organisation = useModuleRecords(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId)
-  const calendars = useModuleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)
+  const calendars = useModuleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)
   const writes = writesOn(useGrants(), "configure.organization")
   const [dialog, setDialog] = useState<DialogState | null>(null)
 
@@ -224,6 +216,7 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
     ["Legal name", valueOf(company, "legalName") || company.name],
     ["Registration number", valueOf(company, "registrationNumber")],
     ["Country", countryName(valueOf(company, "country"))],
+    ["Language", valueOf(company, "language") === "" ? "Not set" : languageName(valueOf(company, "language"))],
     ["Status", company.status],
   ]
   return (
@@ -234,7 +227,7 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its invoice identity is set in Finance & invoicing.</p>
       </div>
-      <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-5">
+      <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-6">
         {details.map(([label, value]) => (
           <div key={label} className="grid gap-1">
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -243,24 +236,6 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
         ))}
       </dl>
     </section>
-  )
-}
-
-/** What a project's Kind and Timezone fields suggest, by the ids their `list` names. */
-export function ProjectFieldLists() {
-  return (
-    <>
-      <datalist id="project-kinds">
-        {PROJECT_KIND_SUGGESTIONS.map((kind) => (
-          <option key={kind} value={kind} />
-        ))}
-      </datalist>
-      <datalist id="project-timezones">
-        {timezoneSuggestions().map((zone) => (
-          <option key={zone} value={zone} />
-        ))}
-      </datalist>
-    </>
   )
 }
 
@@ -281,7 +256,10 @@ export function ProjectDialog({
   write: (record: BusinessRecord, done: () => void, settled: () => void) => void
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft() : projectDraftOf(editing)))
+  // As the dialog opened: what the project holds stays on offer, whatever is picked meanwhile.
+  const [kept] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft() : projectDraftOf(editing)))
+  const [choices] = useState(() => ({ kinds: kindChoices(), timezones: timezoneChoices(), currencies: currencyChoices(), languages: languageChoices() }))
+  const [draft, setDraft] = useState<ProjectDraft>(kept)
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const refusals = projectDraftRefusals(draft)
@@ -307,23 +285,29 @@ export function ProjectDialog({
     )
   }
 
-  const textField = (field: ProjectDraftField & ("name" | "kind" | "language" | "currency" | "timezone"), label: string, options: { placeholder?: string; list?: string; note?: string } = {}) => {
+  const chosenField = (field: "kind" | "timezone" | "currency" | "language", choices: readonly Choice[], options: { note?: string; labelOf?: (value: string) => string } = {}) => {
+    const label = CHOSEN_LABELS[field]
     const refusal = shownRefusal(field)
     return (
       <Field label={label} required note={options.note}>
-        <Input
-          aria-label={label}
-          value={draft[field]}
-          list={options.list}
-          placeholder={options.placeholder}
-          aria-invalid={refusal !== undefined}
-          onChange={(event) => set(field, event.target.value)}
-        />
+        <Select value={draft[field]} onValueChange={(value) => set(field, value)}>
+          <SelectTrigger aria-label={label} aria-invalid={refusal !== undefined}>
+            <SelectValue placeholder={`Choose a ${label.toLowerCase()}`} />
+          </SelectTrigger>
+          <SelectContent>
+            {choicesWith(choices, kept[field], options.labelOf).map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {refusal !== undefined && <p className="text-xs text-destructive-foreground">{refusal}</p>}
       </Field>
     )
   }
 
+  const nameRefusal = shownRefusal("name")
   const termsRefusal = shownRefusal("paymentTermsDays")
   const toleranceRefusal = shownRefusal("weightTolerancePercent")
 
@@ -340,9 +324,11 @@ export function ProjectDialog({
           }}
         >
           <DialogSection title="Project">
-            {textField("name", "Name", { placeholder: "Copenhagen Central" })}
-            {textField("kind", "Kind", { list: "project-kinds", placeholder: "Municipality", note: "A municipality, a contract, a region or a business unit." })}
-            <ProjectFieldLists />
+            <Field label="Name" required>
+              <Input aria-label="Name" value={draft.name} placeholder="Copenhagen Central" aria-invalid={nameRefusal !== undefined} onChange={(event) => set("name", event.target.value)} />
+              {nameRefusal !== undefined && <p className="text-xs text-destructive-foreground">{nameRefusal}</p>}
+            </Field>
+            {chosenField("kind", choices.kinds)}
             <Field label="Status">
               <Select value={draft.status} onValueChange={(value) => set("status", PROJECT_STATUSES.find((status) => status === value) ?? draft.status)}>
                 <SelectTrigger aria-label="Status">
@@ -359,9 +345,9 @@ export function ProjectDialog({
             </Field>
           </DialogSection>
           <DialogSection title="Local context">
-            {textField("timezone", "Timezone", { list: "project-timezones", placeholder: "Europe/Copenhagen", note: "The clock the project's times are shown on." })}
-            {textField("currency", "Currency", { placeholder: "DKK", note: "Its prices and invoices are in it." })}
-            {textField("language", "Language", { placeholder: "da", note: "A language tag, such as da or en-GB." })}
+            {chosenField("timezone", choices.timezones, { note: "The clock the project's times are shown on." })}
+            {chosenField("currency", choices.currencies, { note: "Its prices and invoices are in it." })}
+            {chosenField("language", choices.languages, { note: "The language its customers are written to in.", labelOf: languageName })}
           </DialogSection>
           <DialogSection title="Working week">
             <fieldset className="grid gap-2 sm:col-span-2">

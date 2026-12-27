@@ -71,6 +71,8 @@ export const Company = z.object({
   /** As the company registry spells it (a CVR number in Denmark); unique per country. */
   registrationNumber: Label,
   country: Country,
+  /** The company's own language; null until the operator sets it. */
+  language: Language.nullable(),
   status: CompanyStatus,
   /** The invoice identity (#291 C4), what an invoice document prints; each null until the administrator sets it. */
   vatNumber: VatNumber.nullable(),

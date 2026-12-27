@@ -53,14 +53,10 @@ POST /billing-runs/preview previewBillingRun bearer 200 400 401 403
 GET /billing-runs/{id} getBillingRun bearer 200 400 401 403 404
 GET /bulky-bookings listBulkyBookings bearer 200 400 401 403
 POST /bulky-bookings createBulkyBooking bearer 201+Location 400 401 403 409
-GET /bulky-bookings/availability getBulkyAvailability bearer 200 400 401 403 409
+GET /bulky-bookings/availability getBulkyAvailability bearer 200 400 401 403
 GET /bulky-bookings/{id} getBulkyBooking bearer 200 400 401 403 404
 PATCH /bulky-bookings/{id} patchBulkyBooking bearer 200 400 401 403 404 409
 POST /bulky-bookings/{id}/cancel cancelBulkyBooking bearer 200 400 401 403 404 409
-GET /bulky-schedules listBulkySchedules bearer 200 400 401 403
-POST /bulky-schedules createBulkySchedule bearer 201+Location 400 401 403 409
-GET /bulky-schedules/{id} getBulkySchedule bearer 200 400 401 403 404
-PATCH /bulky-schedules/{id} patchBulkySchedule bearer 200 400 401 403 404 409
 GET /collection-calendars listCollectionCalendars bearer 200 400 401 403
 POST /collection-calendars createCollectionCalendar bearer 201+Location 400 401 403 409
 GET /collection-calendars/{id} getCollectionCalendar bearer 200 400 401 403 404
@@ -250,6 +246,8 @@ GET /platform/companies listPlatformCompanies bearer 200 400 401 403
 POST /platform/companies createPlatformCompany bearer 201+Location 400 401 403 409
 GET /platform/companies/{id} getPlatformCompany bearer 200 400 401 403 404
 PATCH /platform/companies/{id} patchPlatformCompany bearer 200 400 401 403 404 409
+POST /platform/companies/{id}/invitation sendPlatformCompanyInvitation bearer 200 400 401 403 404 409 502 503
+POST /platform/companies/{id}/invitation-link makePlatformCompanyInvitationLink bearer 200 400 401 403 404 409 502 503
 GET /platform/companies/{id}/projects listPlatformCompanyProjects bearer 200 400 401 403 404
 POST /platform/companies/{id}/projects createPlatformCompanyProject bearer 201+Location 400 401 403 404 409
 GET /platform/companies/{id}/projects/{projectId} getPlatformCompanyProject bearer 200 400 401 403 404
