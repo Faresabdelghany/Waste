@@ -56,6 +56,7 @@ export type BusinessViewOptions = {
   showContext: boolean
   showUpdated: boolean
   showArea: boolean
+  showServiceDays: boolean
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
@@ -75,6 +76,7 @@ export const defaultBusinessViewOptions: BusinessViewOptions = {
   showContext: true,
   showUpdated: true,
   showArea: true,
+  showServiceDays: true,
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
@@ -351,7 +353,7 @@ export function BusinessViewOptionsPopover({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 w-36 justify-between gap-2 rounded-lg border-border/60 bg-transparent px-3 text-xs font-normal"
+                      className="h-8 w-36 justify-between gap-2 rounded-lg border-border/60 bg-background px-3 text-xs font-normal"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {(() => {

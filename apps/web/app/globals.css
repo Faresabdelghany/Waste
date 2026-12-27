@@ -109,7 +109,6 @@
   --theme-canvas: #ffffff;
   --theme-sidebar: #f1f2f5;
   --theme-raised: #f7f7f9;
-  --theme-popover: #ffffff;
   --theme-hover: #f0f0f3;
   --theme-border: #e4e3e7;
   --theme-muted-foreground: #66676c;
@@ -162,6 +161,14 @@
   --theme-muted-foreground: color-mix(in srgb, var(--custom-foreground) 78%, var(--custom-background));
   --theme-input: color-mix(in srgb, var(--custom-foreground) 45%, var(--custom-background));
   --theme-primary-text: color-mix(in srgb, var(--custom-accent) 55%, var(--custom-foreground));
+}
+
+/*
+ * Under a light theme, a person's own included, everything that opens over the
+ * page (a menu, a select's list, a popover) is white. A dark theme raises it.
+ */
+:root[data-app-theme]:not(.dark) {
+  --theme-popover: #ffffff;
 }
 
 :root:is(
@@ -296,6 +303,11 @@
 
   .glass-popover {
     --glass-base: var(--color-popover);
+  }
+
+  /* White stays white under a light theme: nothing of the page tints it. */
+  :root:not(.dark) .glass-popover {
+    --glass-alpha: 100%;
   }
 
   .glass-canvas {

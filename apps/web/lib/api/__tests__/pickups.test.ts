@@ -242,7 +242,7 @@ describe("a pickup", () => {
 
   test("the Pickups table and its export head each column by what it holds: the route and the waste fraction, the status, then the service (#675)", () => {
     const { entityLabel, contextLabel, valueLabel } = ROUTE_STUDIO.modules.pickups
-    const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showContainerType: false, showWasteFraction: false, showAddress: false, showFillLevel: false, showNextCollection: false, showProject: false }
+    const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showServiceDays: false, showContainerType: false, showWasteFraction: false, showAddress: false, showFillLevel: false, showNextCollection: false, showProject: false }
     const columns = shownColumns({ view: "records", rich: false, entityLabel, contextLabel, valueLabel, options: shown, staticColumns: [], factColumns: [] })
     assert.deepEqual(columns.map((column) => column.header), ["Pickup", "Route and waste fraction", "Status", "Service"])
     const rows = [first, { ...second, origin: "office", service: "swap" } as const, { ...third, status: "skipped", reason: "removed-by-dispatcher", outcomeAt: "2026-10-01T04:40:00.000Z" } as const]
