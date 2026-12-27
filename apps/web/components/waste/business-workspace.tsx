@@ -118,7 +118,7 @@ import {
 } from "@/lib/prototype/route-schemes/scheme-list"
 import { recurrenceSentence, todayIso } from "@waste/domain/planning/recurrence"
 import { PARAGRAPH_MAX } from "@waste/domain/text"
-import { formatShortDay, SERVICE_DAY_SHORT_LABELS } from "@waste/domain/days"
+import { formatShortDay, isIsoDate, SERVICE_DAY_SHORT_LABELS } from "@waste/domain/days"
 import {
   effectiveDayRules,
   matchPlansFromValues,
@@ -295,7 +295,10 @@ import { useActorName } from "@/components/platform/shell-identity"
 import { mayOn } from "@/lib/modules/grants"
 import { recurrenceFromValues, serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 import { RecordToolbar } from "@/components/platform/record-toolbar"
-import { offersTimeline } from "@/lib/data/time-window"
+import { nearestTimelineDay, offersTimeline, recordsOnDay, timelineByDay } from "@/lib/data/time-window"
+import { TimelineDayPicker } from "@/components/platform/timeline-day-picker"
+import { useProjectTimezoneOf } from "@/components/platform/use-command-support"
+import { dayIn } from "@/lib/format/clock"
 import { countedOf, pluralOf } from "@/lib/format/counts"
 import { duplicateFieldErrors } from "@/lib/data/form-uniqueness"
 import { duplicateNameNotice } from "@/lib/data/duplicate-names"
@@ -1047,6 +1050,12 @@ export function BusinessWorkspace({
     (values: BusinessFormValues) => quickSchemeRecurrenceCalendar(values, calendarProjects, moduleRecords(COLLECTION_CALENDARS_MODULE.workspaceId, COLLECTION_CALENDARS_MODULE.moduleId)),
     [moduleRecords, calendarProjects],
   )
+  // The day picked for the Timeline; null is today, on the clock of the project listed, the person's first where every project is.
+  const [pickedTimelineDay, setPickedTimelineDay] = useState<string | null>(null)
+  const timezoneOf = useProjectTimezoneOf()
+  const projectToday = dayIn(new Date(), timezoneOf(listProjectScope === ALL_PROJECTS ? projectLabels[0]?.id : listProjectScope))
+  // Today is kept as null, so it goes on being today as the day turns; a cleared date field is today too.
+  const goToTimelineDay = (day: string) => setPickedTimelineDay(day === projectToday || !isIsoDate(day) ? null : day)
   const [selectedRecord, setSelectedRecord] = useState<BusinessRecord | null>(null)
   // The record the address names that the module it names does not hold (#674).
   const [unresolvedRecordId, setUnresolvedRecordId] = useState<string | null>(null)
@@ -1566,6 +1575,12 @@ export function BusinessWorkspace({
   const activeViewType: BusinessViewType = isRichRecordView && (viewOptions.viewType !== "timeline" || timelineOffered)
     ? viewOptions.viewType
     : "table"
+  // The Timeline of records that stand on days is read one day at a time, opening on today: the count and the export are that day's too.
+  const timelineDay = activeViewType === "timeline" && timelineByDay(visibleScopedRecords, timelineFacts) ? (pickedTimelineDay ?? projectToday) : null
+  const shownRecords = useMemo(
+    () => (timelineDay === null ? filteredRecords : recordsOnDay(filteredRecords, timelineFacts, timelineDay)),
+    [filteredRecords, timelineDay, timelineFacts],
+  )
   const effectiveShowPrimaryAction = showPrimaryAction && hasGrant("create") && !keptOnApi
   // A surface's own dialog stands with its actions' grants — the create grant unless it names others — whatever the fixture form (#186: Settlements').
   const primary = primaryOf(
@@ -1859,6 +1874,7 @@ export function BusinessWorkspace({
       staticColumns: [],
       hiddenColumns: [],
     }))
+    setPickedTimelineDay(null)
     setTablePage(1)
   }, [activeModuleId, workspace.id])
 
@@ -3485,7 +3501,7 @@ export function BusinessWorkspace({
             onClick={() => {
               // The rows the table shows under the search, the filters and the scope, every page of them, by the columns it draws (#292).
               const rows = exportShownRows(
-                withShownStatus(filteredRecords),
+                withShownStatus(shownRecords),
                 {
                   view: isContainersAssetsView ? "containers" : isRoutesView ? "routes" : isServiceProviderUsersView ? "provider-users" : isCalendarsView ? "calendars" : isSchemesView ? "schemes" : "records",
                   rich: isRichRecordView,
@@ -3710,7 +3726,9 @@ export function BusinessWorkspace({
                   )}
                 </div>
               }
-            />
+            >
+              {timelineDay !== null && <TimelineDayPicker day={timelineDay} today={projectToday} onChange={goToTimelineDay} />}
+            </RecordToolbar>
           )}
         </div>
         )}
@@ -3812,7 +3830,7 @@ export function BusinessWorkspace({
           </section>
 
           <TableCard
-            summary={<Parts items={[listCountLabel(filteredRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />}
+            summary={<Parts items={[listCountLabel(shownRecords.length, visibleScopedRecords.length, rowsAnswered), fixedScopeLabel ?? (listProjectScope !== projectScope ? projectChoiceLabel(listProjectScope, projectChoice.projects) : undefined)]} />}
             actions={moduleActions}
           >
             {isFleetPlanningView ? (
@@ -3884,8 +3902,9 @@ export function BusinessWorkspace({
               />
             ) : activeViewType === "timeline" ? (
               <BusinessRecordDayTimeline
-                records={filteredRecords}
+                records={shownRecords}
                 facts={timelineFacts}
+                onDay={timelineDay === null ? undefined : { day: timelineDay, nearest: nearestTimelineDay(filteredRecords, timelineFacts, timelineDay), goTo: goToTimelineDay }}
                 narrowed={narrowed}
                 waiting={rowsAwaited}
                 onOpenRecord={openRecord}
