@@ -3,7 +3,7 @@ import { describe, test } from "node:test"
 
 import type { BusinessRecord } from "../../prototype-record"
 import { SCHEME_ATTENTION, shownSchemeStatus } from "../lifecycle"
-import { schemeListContext, schemeWasteFractionLabel } from "../scheme-list"
+import { schemeListContext, schemeRowSummary, schemeWasteFractionLabel } from "../scheme-list"
 
 function stub(extra: Partial<BusinessRecord> = {}): BusinessRecord {
   return {
@@ -44,6 +44,20 @@ describe("the row context (#254): the project, then the planning area where the 
   test("a record without structured days still names its scope; with nothing, the empty fact", () => {
     assert.equal(schemeListContext(stub({ submittedValues: { planningAreaId: "area-indreby" } }), areas, "Copenhagen Central"), "Copenhagen Central · Indre By Operations")
     assert.equal(schemeListContext(stub(), areas, ""), "—")
+  })
+})
+
+describe("the table's Area and Service days columns", () => {
+  const areas = [stub({ id: "area-indreby", name: "Indre By Operations" })]
+  const columnsOf = (submittedValues: Record<string, string>) => {
+    const { area, serviceDays } = schemeRowSummary(stub({ submittedValues }), areas)
+    return [area, serviceDays]
+  }
+
+  test("each holds its own part, and a dash where the scheme has none", () => {
+    assert.deepEqual(columnsOf({ planningAreaId: "area-indreby", serviceDays: "monday, tuesday, wednesday, thursday, friday" }), ["Indre By Operations", "Mon–Fri"])
+    assert.deepEqual(columnsOf({ serviceDays: "tuesday, thursday" }), ["—", "Tue/Thu"])
+    assert.deepEqual(columnsOf({ planningAreaId: "area-gone" }), ["—", "—"])
   })
 })
 

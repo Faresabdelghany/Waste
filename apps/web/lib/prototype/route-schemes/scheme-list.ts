@@ -106,13 +106,19 @@ export function schemeWasteFractionLabel(record: BusinessRecord): string {
 }
 
 export type SchemeRowSummary = {
+  /** "—" where the scheme has no planning area, or its area is gone. */
+  area: string
+  serviceDays: string
   recurrence: string
   wasteFraction: string
 }
 
-/** The derived table cells for one scheme row (D15). */
-export function schemeRowSummary(record: BusinessRecord): SchemeRowSummary {
+/** The derived table cells for one scheme row (D15): the parts of its row context the table draws a column each for, and its rule. */
+export function schemeRowSummary(record: BusinessRecord, areas: readonly BusinessRecord[]): SchemeRowSummary {
+  const days = serviceDaysFromValues(record.submittedValues ?? {})
   return {
+    area: schemeAreaName(record, areas) ?? EMPTY_FACT,
+    serviceDays: days.length === 0 ? EMPTY_FACT : formatWorkingDays(days),
     recurrence: schemeRecurrenceSummary(record),
     wasteFraction: schemeWasteFractionLabel(record),
   }
