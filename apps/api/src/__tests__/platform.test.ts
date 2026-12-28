@@ -182,6 +182,11 @@ describe("a platform operator", { skip: database.skip || owned.skip }, () => {
     assert.equal(renamed.status, 200)
     const { name, language } = PlatformCompany.parse(await renamed.json())
     assert.deepEqual([name, language], ["Fjordby Genbrug", "nb"])
+    const running = await operator(`/platform/companies/${id}`, { method: "PATCH", body: { status: "active" } })
+    assert.equal(PlatformCompany.parse(await running.json()).status, "active")
+    const back = await operator(`/platform/companies/${id}`, { method: "PATCH", body: { status: "onboarding" } })
+    assert.equal(PlatformCompany.parse(await back.json()).status, "onboarding")
+    assert.equal((await operator(`/platform/companies/${id}`, { method: "PATCH", body: { status: "closed" } })).status, 400, "a status outside the list")
 
     const projects = `/platform/companies/${id}/projects`
     const response = await operator(projects, { method: "POST", body: another("Havnen") })

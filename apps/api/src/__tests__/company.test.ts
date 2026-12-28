@@ -117,11 +117,22 @@ describe("the company endpoints", { skip: database.skip }, () => {
       assert.match(body.errors?.[0].message ?? "", /at least one/i)
     })
 
-    test("refuses a member it does not own, the status above all", async () => {
-      const response = await olivia("/company", { method: "PATCH", body: { name: "Whatever", status: "active" } })
+    test("changes the status, onboarding or active, and refuses any other", async () => {
+      const onboarding = await olivia("/company", { method: "PATCH", body: { status: "onboarding" } })
+      assert.equal(onboarding.status, 200)
+      assert.equal(Company.parse(await onboarding.json()).status, "onboarding")
+      const active = await olivia("/company", { method: "PATCH", body: { status: "active" } })
+      assert.equal(Company.parse(await active.json()).status, "active")
+      const other = await olivia("/company", { method: "PATCH", body: { status: "closed" } })
+      assert.equal(other.status, 400)
+      assert.deepEqual((await readProblem(other)).errors?.map((error) => error.path), ["status"])
+    })
+
+    test("refuses a member it does not own", async () => {
+      const response = await olivia("/company", { method: "PATCH", body: { name: "Whatever", id: a.companyId } })
       assert.equal(response.status, 400)
       const body = await readProblem(response)
-      assert.ok(body.errors?.some((error) => /status/.test(error.message)), JSON.stringify(body.errors))
+      assert.ok(body.errors?.some((error) => /id/.test(error.message)), JSON.stringify(body.errors))
     })
 
     test("refuses a country that is not two uppercase letters, naming the field", async () => {

@@ -88,6 +88,7 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await expect(identity.getByRole("combobox", { name: "Language" })).toHaveText("Danish")
   await identity.getByLabel("Company name", { exact: true }).fill(`${name} Nord`)
   await pick(identity, page, "Language", "English")
+  await pick(identity, page, "Status", "Active")
   await identity.getByRole("button", { name: "Save company" }).click()
   await expect(identity).toBeHidden()
 
@@ -95,7 +96,7 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await page.reload()
   await page.getByLabel("Search companies").fill(registration)
   const row = page.getByRole("row").filter({ hasText: `${name} Nord` })
-  await expect(row).toContainText("Onboarding")
+  await expect(row).toContainText("Active")
   await expect(row.getByRole("cell").nth(4)).toHaveText("1")
   await page.getByRole("button", { name: `Edit ${name} Nord`, exact: true }).click()
   await expect(page.getByRole("dialog", { name: `Edit ${name} Nord` }).getByRole("combobox", { name: "Language" })).toHaveText("English")

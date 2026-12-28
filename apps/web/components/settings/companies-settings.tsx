@@ -41,7 +41,7 @@ import {
   identityRefusals,
   newCompanyDraft,
   type CompanyDraft,
-  type CompanyIdentityDraft,
+  type CompanyEditDraft,
 } from "@/lib/data/company-settings"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { COUNTRY_CODES, countryName } from "@/lib/data/countries"
@@ -49,6 +49,7 @@ import { choicesWith, languageChoices } from "@/lib/data/project-choices"
 import { companyLanguageOf } from "@/lib/data/project-settings"
 import { isLocalRefusal, statusLabel } from "@/lib/records/fields"
 import type { PlatformCompany, PlatformCompanyCreated } from "@waste/contracts/platform"
+import { COMPANY_STATUSES } from "@waste/domain/access/vocabulary"
 
 /** A project's mapping reads nothing beside the project. */
 const NO_CONTEXT = { resolve: NOTHING_RESOLVED }
@@ -479,7 +480,7 @@ function AddCompanyDialog({ onClose, onAdded }: { onClose: () => void; onAdded: 
 
 function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCompany; onClose: () => void; onSaved: (company: PlatformCompany) => void }) {
   const client = useApiClient()
-  const [draft, setDraft] = useState<CompanyIdentityDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber, language: company.language ?? "" })
+  const [draft, setDraft] = useState<CompanyEditDraft>({ name: company.name, legalName: company.legalName, registrationNumber: company.registrationNumber, language: company.language ?? "", status: company.status })
   const [saving, setSaving] = useState(false)
   const refusals = identityRefusals(draft)
 
@@ -510,6 +511,20 @@ function EditCompanyDialog({ company, onClose, onSaved }: { company: PlatformCom
           <TextField label="Legal name" value={draft.legalName} refusal={refusals.legalName} onChange={(legalName) => setDraft({ ...draft, legalName })} />
           <TextField label="Registration number" value={draft.registrationNumber} refusal={refusals.registrationNumber} onChange={(registrationNumber) => setDraft({ ...draft, registrationNumber })} />
           <LanguageField required={company.language !== null} value={draft.language} held={company.language ?? ""} onChange={(language) => setDraft({ ...draft, language })} />
+          <Field label="Status">
+            <Select value={draft.status} onValueChange={(value) => setDraft({ ...draft, status: COMPANY_STATUSES.find((status) => status === value) ?? draft.status })}>
+              <SelectTrigger aria-label="Status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMPANY_STATUSES.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {statusLabel(status)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           {company.primaryAdministrator?.status === "invited" && <AdministratorInvitation companyId={company.id} administrator={company.primaryAdministrator} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

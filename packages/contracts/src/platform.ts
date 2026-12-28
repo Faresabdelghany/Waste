@@ -53,7 +53,8 @@ export type PlatformCompanyCreated = z.infer<typeof PlatformCompanyCreated>
 export const PlatformInvitationLink = z.object({ tokenHash: z.string().min(1) })
 export type PlatformInvitationLink = z.infer<typeof PlatformInvitationLink>
 
+/** What an operator may change about a company: its identity, and where it stands, which no rule moves on its own. */
 export const PlatformCompanyPatch = z
-  .strictObject({ name: Label.optional(), legalName: Label.optional(), registrationNumber: Label.optional(), language: Language.optional() })
+  .strictObject({ name: Label.optional(), legalName: Label.optional(), registrationNumber: Label.optional(), language: Language.optional(), status: z.enum(COMPANY_STATUSES).optional() })
   .refine(changesSomething, somethingToChange)
 export type PlatformCompanyPatch = z.infer<typeof PlatformCompanyPatch>

@@ -1,7 +1,7 @@
 "use client"
 
 // Settings › Organization › Company & projects on the Pilot (#744): the
-// Company, read-only — a Company is made outside the app
+// Company, read-only but for its status — a Company is made outside the app
 // (`pnpm db:provision-company`), and its invoice identity is Settings ›
 // Finance & invoicing's — and its Projects, each an operating scope (a
 // municipality, a contract, a region), made through `POST /projects` and
@@ -56,9 +56,9 @@ import {
 import { writesOn } from "@/lib/modules/grants"
 import { holidayListName, isHolidayListRecord } from "@/lib/prototype/route-schemes/holiday-list-records"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
-import { PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
+import { COMPANY_STATUSES, PROJECT_STATUSES, type CompanyStatus } from "@waste/domain/access/vocabulary"
 import { SERVICE_DAY_LABELS, SERVICE_DAYS } from "@waste/domain/days"
-import { statusLabel } from "@/lib/records/fields"
+import { statusLabel, statusToken } from "@/lib/records/fields"
 
 /** What the Select says for a project resting on its weekend alone. */
 const NO_LIST = "__none__"
@@ -86,6 +86,7 @@ function OwnCompanySettings() {
   const calendars = useModuleRecords(HOLIDAY_LISTS_MODULE.workspaceId, HOLIDAY_LISTS_MODULE.moduleId)
   const writes = writesOn(useGrants(), "configure.organization")
   const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [editingCompany, setEditingCompany] = useState(false)
 
   const records = organisation.records.filter((record) => !isSoftDeleted(record))
   const company = records.find(isCompanyRecord) ?? null
@@ -98,7 +99,14 @@ function OwnCompanySettings() {
 
   return (
     <AssetPanelShell toolbar={null}>
-      {company !== null && organisation.ready && <CompanyDetails company={company} />}
+      {company !== null && organisation.ready && <CompanyDetails company={company} onEdit={writes.edit ? () => setEditingCompany(true) : undefined} />}
+      {company !== null && editingCompany && (
+        <CompanyStatusDialog
+          company={company}
+          write={(record, done, settled) => whenSaved(upsertRecord(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId, record), done, settled)}
+          onClose={() => setEditingCompany(false)}
+        />
+      )}
       <ProjectsTable
         projects={organisation.ready ? projects : []}
         answered={moduleAnswered(organisation)}
@@ -208,8 +216,8 @@ export function ProjectsTable({
   )
 }
 
-/** The Company as the API holds it: read here, never written. */
-function CompanyDetails({ company }: { company: BusinessRecord }) {
+/** The Company as the API holds it: read here, its status alone changed, where the caller may. */
+function CompanyDetails({ company, onEdit }: { company: BusinessRecord; onEdit?: () => void }) {
   const details: [string, string][] = [
     ["Name", valueOf(company, "name")],
     ["Legal name", valueOf(company, "legalName") || company.name],
@@ -220,11 +228,19 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
   ]
   return (
     <section className="rounded-xl border border-border/60" aria-labelledby="company-details-heading">
-      <div className="border-b border-border px-4 py-3">
-        <h2 id="company-details-heading" className="text-sm font-semibold text-foreground">
-          Company
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its invoice identity is set in Finance & invoicing.</p>
+      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div>
+          <h2 id="company-details-heading" className="text-sm font-semibold text-foreground">
+            Company
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its invoice identity is set in Finance & invoicing.</p>
+        </div>
+        {onEdit !== undefined && (
+          <Button size="sm" variant="outline" onClick={onEdit}>
+            <PencilSimple className="h-4 w-4" />
+            Edit company
+          </Button>
+        )}
       </div>
       <dl className="grid gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-6">
         {details.map(([label, value]) => (
@@ -235,6 +251,67 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
         ))}
       </dl>
     </section>
+  )
+}
+
+/** The company's status, onboarding or active: the one thing its own administrator changes here. */
+function CompanyStatusDialog({ company, write, onClose }: { company: BusinessRecord; write: (record: BusinessRecord, done: () => void, settled: () => void) => void; onClose: () => void }) {
+  const current = COMPANY_STATUSES.find((status) => status === statusToken(company.status))
+  const [status, setStatus] = useState<CompanyStatus | undefined>(current)
+  const [saving, setSaving] = useState(false)
+  const name = valueOf(company, "name") || company.name
+
+  const save = () => {
+    if (status === undefined || status === current) return onClose()
+    setSaving(true)
+    write(
+      { ...company, status: statusLabel(status) },
+      () => {
+        onClose()
+        toast.success(`${name} saved`)
+      },
+      () => setSaving(false),
+    )
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>Edit {name}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save()
+          }}
+        >
+          <Field label="Status">
+            <Select value={status} onValueChange={(value) => setStatus(COMPANY_STATUSES.find((candidate) => candidate === value) ?? status)}>
+              <SelectTrigger aria-label="Status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMPANY_STATUSES.map((candidate) => (
+                  <SelectItem key={candidate} value={candidate}>
+                    {statusLabel(candidate)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              Save company
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

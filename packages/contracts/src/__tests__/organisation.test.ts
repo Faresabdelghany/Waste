@@ -136,8 +136,12 @@ describe("CompanyPatch", () => {
     assert.deepEqual(refusal(CompanyPatch.safeParse({})), [{ path: "", message: "Give at least one field to change" }])
   })
 
-  test("refuses a member it does not own, the status included: onboarding to active is an operator's act", () => {
-    assert.match(refusal(CompanyPatch.safeParse({ name: "x", status: "active" }))[0].message, /status/)
+  test("changes the status, onboarding or active alone", () => {
+    assert.deepEqual(CompanyPatch.parse({ status: "active" }), { status: "active" })
+    assert.deepEqual(refusal(CompanyPatch.safeParse({ status: "closed" })).map((issue) => issue.path), ["status"])
+  })
+
+  test("refuses a member it does not own", () => {
     assert.match(refusal(CompanyPatch.safeParse({ name: "x", id: ID }))[0].message, /id/)
     assert.match(refusal(CompanyPatch.safeParse({ name: "x", createdAt: STAMPS.createdAt }))[0].message, /createdAt/)
   })
