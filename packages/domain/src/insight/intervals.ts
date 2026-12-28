@@ -9,7 +9,7 @@
 // The statements count by day and this module folds the days into intervals,
 // so the rule that says which interval a day is in is spelled once, here,
 // and never as a `date_trunc` beside it in SQL. Pure string arithmetic over
-// UTC midnights, like finance/periods.ts: a calendar day has no clock.
+// UTC midnights: a calendar day has no clock.
 import { addDays, daysInclusive, isIsoDate, mondayOf } from "../days"
 import type { ReportInterval } from "./vocabulary"
 

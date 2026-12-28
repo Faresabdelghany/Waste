@@ -19,8 +19,7 @@ import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resource, type ResourceAdapter, type ServerModule } from "../records/adapter"
 import { type LocalRefusal } from "@/lib/records/fields"
 import { accessModule, DEACTIVATE_PROVIDER, DEACTIVATE_USER, REACTIVATE_PROVIDER, REACTIVATE_USER, REPLACE_ROLE_GRANTS, roleAdapter, serviceProviderAdapter, serviceProvidersModule, userAdapter } from "../records/organisation"
-import { isInactiveProvider, providerTakesNewWork } from "../../data/provider-money"
-import { commercialRowsFor } from "../../data/commercial-pickers"
+import { isInactiveProvider, providerTakesNewWork } from "../../data/provider-records"
 import { commandRecord, loaded, resolverOver, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 
@@ -296,9 +295,4 @@ describe("a service provider's deactivate and reactivate (#739)", () => {
     assert.equal(outcome.what, "NordRen ApS was not deactivated")
   })
 
-  test("an award's provider picker leaves an inactive provider out", () => {
-    const inactive = recordFrom(serviceProviderAdapter, { ...nordren, id: "01a0d2a4-a280-7003-8000-000000000002", legalName: "CityHaul A/S", status: "inactive" }, context())
-    const rows = commercialRowsFor("serviceProviderId", {}, { products: [], priceRows: [], areas: [], agreements: [], providers: [nordrenRecord, inactive] })
-    assert.deepEqual(rows?.map((record) => record.name), ["NordRen ApS"])
-  })
 })

@@ -1,5 +1,5 @@
 // Ticket Types on the wire (#545 of #544). A Ticket Type is the company's own
-// name for a kind of case — "Bulky waste collection", "Container size change"
+// name for a kind of case — "Garden waste collection", "Container size change"
 // — inside one kind, which keeps the kind's behaviour
 // (@waste/domain/resolution/ticket-types). It carries its custom fields, in
 // order, and the roles allowed to give each status command; each set is
@@ -37,7 +37,7 @@ import {
   TICKET_FIELD_KEY_SHAPE,
   TICKET_TYPE_FIELDS_MAX,
 } from "@waste/domain/resolution/ticket-types"
-import { TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_ACTION_TRIGGERS, TICKET_COMMANDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_MESSAGE_RECIPIENTS, TICKET_TYPE_STATUSES } from "@waste/domain/resolution/vocabulary"
+import { TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_ACTION_TRIGGERS, TICKET_COMMANDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_TYPE_STATUSES } from "@waste/domain/resolution/vocabulary"
 import * as z from "zod"
 
 import { Id } from "./ids"
@@ -64,10 +64,6 @@ export type TicketActionKind = z.infer<typeof TicketActionKind>
 /** A status an action moves a ticket to, by the command that leads there. */
 export const TicketActionCommand = z.enum(TICKET_ACTION_COMMANDS)
 export type TicketActionCommand = z.infer<typeof TicketActionCommand>
-
-/** Whom a message is written to: the ticket's customer, or the party of a role at its property. */
-export const TicketMessageRecipient = z.enum(TICKET_MESSAGE_RECIPIENTS)
-export type TicketMessageRecipient = z.infer<typeof TicketMessageRecipient>
 
 /** A status command a type may name roles for. */
 export const TicketCommand = z.enum(TICKET_COMMANDS)
@@ -119,9 +115,6 @@ export const TicketTypeAction = z.object({
   command: TicketActionCommand.nullable(),
   /** With `complete` alone: what the ticket ends in. */
   resolution: TicketResolution.nullable(),
-  /** A template of the ticket's project by this name. */
-  messageTemplateName: Label.nullable(),
-  recipient: TicketMessageRecipient.nullable(),
   followUpTypeId: Id.nullable(),
   /** The vehicle whose next route a plan in a route books the ticket's stop on. */
   vehicleId: Id.nullable(),
@@ -219,8 +212,6 @@ export const TicketTypeActionBody = z.strictObject({
   priority: TicketPriority.nullable().default(null),
   command: TicketActionCommand.nullable().default(null),
   resolution: TicketResolution.nullable().default(null),
-  messageTemplateName: Label.nullable().default(null),
-  recipient: TicketMessageRecipient.nullable().default(null),
   followUpTypeId: Id.nullable().default(null),
   vehicleId: Id.nullable().default(null),
   daysAhead: NonNegativeInt.nullable().default(null),

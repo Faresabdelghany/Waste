@@ -71,10 +71,8 @@ export const PICKUP_OUTCOMES = without(PICKUP_STATUSES, "planned")
 export const PICKUP_REASONS = ["inaccessible", "contamination", "not-presented", "capacity", "safety", "other", "route-ended", "route-cancelled", "removed-by-dispatcher", "regeneration"] as const
 /** Who put a stop on its route (#111): generation, or the office by hand, whose stop a refresh never skips or moves. */
 export const PICKUP_ORIGINS = ["generation", "office"] as const
-/** What a stop is for (O3 of #290): emptying its container — generation's only service, and the office's too — or one of the office's work orders: a container delivered, removed or swapped, repaired or washed where it stands; or, since O11, a Bulky Booking's collection, the office's stop at an address with no container; and, since M12 of #293, a fly-tipping ticket's clearance, the office's stop at the ticket's point with no container. */
-export const PICKUP_SERVICES = ["empty", "deliver", "remove", "swap", "repair", "wash", "bulky", "clear"] as const
-/** Where a Bulky Booking stands (O11 of #290): a reading of its cancel stamp and the stop that names it, never stored. */
-export const BULKY_BOOKING_STATUSES = ["booked", "routed", "collected", "cancelled"] as const
+/** What a stop is for (O3 of #290): emptying its container — generation's only service, and the office's too — or one of the office's work orders: a container delivered, removed or swapped, repaired or washed where it stands; or, since M12 of #293, a fly-tipping ticket's clearance, the office's stop at the ticket's point with no container. */
+export const PICKUP_SERVICES = ["empty", "deliver", "remove", "swap", "repair", "wash", "clear"] as const
 /** Why a route was cancelled (O5 of #290): the office's eight, then the one the system writes when a run no longer plans the route. */
 export const ROUTE_CANCEL_REASON_CODES = ["vehicle-breakdown", "crew-unavailable", "weather", "road-closure", "holiday", "duplicate", "merged", "other", "regeneration"] as const
 /** What a Proof of Service is: seven driver events — five about a stop, two about the route — five kinds of evidence, and the dispatcher's correction. */
@@ -108,7 +106,6 @@ export type PickupOutcome = (typeof PICKUP_OUTCOMES)[number]
 export type PickupReason = (typeof PICKUP_REASONS)[number]
 export type PickupOrigin = (typeof PICKUP_ORIGINS)[number]
 export type PickupService = (typeof PICKUP_SERVICES)[number]
-export type BulkyBookingStatus = (typeof BULKY_BOOKING_STATUSES)[number]
 export type RouteCancelReasonCode = (typeof ROUTE_CANCEL_REASON_CODES)[number]
 export type ProofKind = (typeof PROOF_KINDS)[number]
 export type ExecutionSource = (typeof EXECUTION_SOURCES)[number]
@@ -139,21 +136,21 @@ export type DriverPickupReason = (typeof DRIVER_PICKUP_REASONS)[number]
  * an extra one, of a container on the route already, included — a repair and
  * a wash, each of a container where it stands, and since O3b a delivery, a
  * removal and a swap, which move a container through the ledger as the stop
- * is completed (execution/work-orders.ts), and since O11 a Bulky Booking's
- * collection, at the booking's address with no container, and since M12 of
+ * is completed (execution/work-orders.ts), and since M12 of
  * #293 a fly-tipping ticket's clearance, at the ticket's point with no
- * container. Generation's stops are emptyings alone. A value beside the lists, like the driver's six reasons.
+ * container. Generation's stops are emptyings alone. A value beside the lists,
+ * like the driver's six reasons.
  */
 export const OFFICE_STOP_SERVICES = PICKUP_SERVICES
 export type OfficeStopService = (typeof OFFICE_STOP_SERVICES)[number]
 
 /**
  * The office's work orders (O3 of #290): every office service but an
- * emptying, which is a collection, a bulky collection, which is a
- * booking's, and a clearance, which is a fly-tipping ticket's. A value beside the lists, like the office's services it is drawn
+ * emptying, which is a collection, and a clearance, which is a fly-tipping
+ * ticket's. A value beside the lists, like the office's services it is drawn
  * from.
  */
-export const WORK_ORDER_SERVICES = without(OFFICE_STOP_SERVICES, "empty", "bulky", "clear")
+export const WORK_ORDER_SERVICES = without(OFFICE_STOP_SERVICES, "empty", "clear")
 export type WorkOrderService = (typeof WORK_ORDER_SERVICES)[number]
 
 /**
@@ -170,7 +167,7 @@ export const REGENERATION_CANCEL = "regeneration" satisfies RouteCancelReasonCod
 
 /**
  * The reasons a Pickup Exception is missed for (M5 of #293): the driver's
- * reasons the customer caused — the wrong waste, a bin not out, a bin that
+ * reasons caused at the property — the wrong waste, a bin not out, a bin that
  * could not be reached, and the driver's `other` — never the operator's own
  * (`capacity`, `safety`) nor one the system writes. A value beside the lists,
  * like the driver's six.
@@ -209,10 +206,7 @@ export type MissedPickupStatus = (typeof MISSED_PICKUP_STATUSES)[number]
 /** Whether a stop in this status was missed: skipped or failed. Takes a status read as text too, as a form's value is. */
 export const pickupMissed = (status: string): status is MissedPickupStatus => isOneOf(status, MISSED_PICKUP_STATUSES)
 
-/** A stop not missed: planned or completed, so a Bulky Booking's stop in one of them is its live stop — one per booking, which the database holds too. A value of `PICKUP_STATUSES`, not a vocabulary. */
-export const LIVE_STOP_STATUSES = without(PICKUP_STATUSES, ...MISSED_PICKUP_STATUSES)
-
-/** The statuses a contaminant code is named by a new tag or a new rule in (`@waste/domain/status-gates`); a stop tagged before keeps its tag. */
+/** The statuses a contaminant code is named by a new tag in (`@waste/domain/status-gates`); a stop tagged before keeps its tag. */
 export const ACTIVE_CONTAMINANT_CODE_STATUSES = ["active"] as const satisfies readonly ContaminantCodeStatus[]
 
 // Where a route is in its day, as the rules that ask read it. Values of
@@ -235,7 +229,6 @@ export const EXECUTION_VOCABULARIES = {
   PICKUP_REASONS,
   PICKUP_ORIGINS,
   PICKUP_SERVICES,
-  BULKY_BOOKING_STATUSES,
   ROUTE_CANCEL_REASON_CODES,
   PROOF_KINDS,
   EXECUTION_SOURCES,

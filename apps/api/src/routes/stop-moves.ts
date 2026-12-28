@@ -17,16 +17,14 @@
 // `pickup-skipped` written, as `remove` does (`takeOffStop`) — and the
 // office's own stop of the same work put on the other route, judged there as
 // Add stop judges one (`addOfficeStop`, routes/pickups.ts): the container's
-// placement or the address on that route's service date, a bulky booking for
-// its day, a ledger work order's bookings and holds, the same work booked
-// twice. A stop booked to answer an open ticket takes the ticket with it: the
+// placement or the address on that route's service date, a ledger work
+// order's bookings and holds, the same work booked twice. A stop booked to answer an open ticket takes the ticket with it: the
 // new stop is booked for it, the ticket's comment and the booking ledger
 // saying so. That is what makes a move survive the next generation run with
 // no hold of its own: a refresh never brings back a stop the dispatcher took
 // off, and never skips, moves or doubles the office's (#111;
 // @waste/domain/execution/stop-moves). The stop added names the one it was
-// moved from (`moved_from_pickup_id`, migration 0055), which Finance reads it
-// as: a scheduled collection moved is still billed as one.
+// moved from (`moved_from_pickup_id`).
 //
 // Both routes are locked in id order, the order a generation run and a bulk
 // dispatch lock routes in, before either is read; both must not have started
@@ -113,7 +111,6 @@ function addedAs(row: PickupRow, ticketId: string | undefined): PickupAdd {
   const service = row.service
   const answers = ticketId === undefined ? {} : { ticketId }
   const note = { note: row.note }
-  if (service === "bulky") return { service, bulkyBookingId: row.bulkyBookingId, ...note }
   // A clearance (M12 of #293) moves with the open ticket it clears, whose point it stands at; one whose ticket closed has nothing left to clear.
   if (service === "clear") {
     if (ticketId === undefined) throw problem(409, { detail: CLEARS_NO_OPEN_TICKET })
@@ -122,7 +119,7 @@ function addedAs(row: PickupRow, ticketId: string | undefined): PickupAdd {
   if (row.containerId === null) return { service, propertyId: row.propertyId, wasteFractionId: row.wasteFractionId, ...note, ...answers }
   switch (service) {
     case "deliver":
-      return { service, containerId: row.containerId, subscriptionId: row.subscriptionId, wasteFractionId: row.wasteFractionId, ...note, ...answers }
+      return { service, containerId: row.containerId, propertyId: row.propertyId, wasteFractionId: row.wasteFractionId, serviceFrequencyId: row.serviceFrequencyId, ...note, ...answers }
     case "remove":
     case "swap":
       return { service, containerId: row.containerId, warehouseId: row.warehouseId, replacementContainerId: row.replacementContainerId, ...note, ...answers }
@@ -197,7 +194,7 @@ const STATES =
   "Both routes are `planned` or `ready`: one that runs is refused (409, `Route RC-1042 is active; its order is frozen`) and a completed or cancelled one does not change. On a `ready` route the driver's device sees the change through the reads it already makes, and an active Plan reads stale until the route is measured again."
 
 const MOVE =
-  "Each stop moved is taken off where it stood — `skipped` with the reason `removed-by-dispatcher`, its note naming the route it went to, `pickup-skipped` written — and the office's own stop of the same work is added to the other route as `POST /routes/{id}/pickups` adds one, after its last position, in the order the stops stood: judged on that route's service date (a container with no placement then, a bulky booking for another day, a work order's container no longer where its move takes it from, the same work planned there already are each a 409 in Add stop's words), and booked for the open ticket the stop answered, where it answered one. An emptying is refused onto a route that empties the container already (409, `Route RC-1043 empties container BIN-7 already; take one of the two stops off instead`), and a stop the route's planned vehicle cannot serve (O7 of #290) — a fraction none of its compartments carries, a container its type does not lift, a stop heavier than one trip of its fraction — is refused (409, `WH-24 has no compartment for Glass, which 2 stops of route RC-1042 collect`). Generation never brings back the stop taken off nor skips or doubles the office's, so the move outlives the next run with no hold. A refusal rolls back the whole move. Under both routes' row locks, taken in id order; both routes' `updatedAt` move."
+  "Each stop moved is taken off where it stood — `skipped` with the reason `removed-by-dispatcher`, its note naming the route it went to, `pickup-skipped` written — and the office's own stop of the same work is added to the other route as `POST /routes/{id}/pickups` adds one, after its last position, in the order the stops stood: judged on that route's service date (a container with no placement then, a work order's container no longer where its move takes it from, the same work planned there already are each a 409 in Add stop's words), and booked for the open ticket the stop answered, where it answered one. An emptying is refused onto a route that empties the container already (409, `Route RC-1043 empties container BIN-7 already; take one of the two stops off instead`), and a stop the route's planned vehicle cannot serve (O7 of #290) — a fraction none of its compartments carries, a container its type does not lift, a stop heavier than one trip of its fraction — is refused (409, `WH-24 has no compartment for Glass, which 2 stops of route RC-1042 collect`). Generation never brings back the stop taken off nor skips or doubles the office's, so the move outlives the next run with no hold. A refusal rolls back the whole move. Under both routes' row locks, taken in id order; both routes' `updatedAt` move."
 
 const NO_SUCH_ROUTE = describeProblem("No route with that id in the projects this account works in: a Service Provider's account moves no stop.")
 

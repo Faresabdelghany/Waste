@@ -2,7 +2,7 @@
 // Organisation & Access needed none of this: a company's projects, roles and
 // users are the company's, and `company_id = the caller's` was the whole
 // scope. The Registry is the first context whose rows belong to a Project —
-// a service frequency, a product, a property, an agreement, a container —
+// a service frequency, a property, a container —
 // and an account reaches some projects and not others (`all_projects`, else
 // its Project Access rows, resolved once per request in principal.ts).
 //
@@ -10,7 +10,7 @@
 // tenant, as everywhere, and `inProjects`, the projects of the principal.
 // They are not the same fence and neither implies the other — the tenant
 // fence in the database knows nothing about Project Access — and a route that
-// spells only the first would show one project's products to an account that
+// spells only the first would show one project's containers to an account that
 // works in another.
 //
 // The two answers a scope gives are different on purpose:
@@ -31,7 +31,7 @@
 // its reads are 404s, and every write it names a project in is refused. That
 // is a filter and not a refusal by design: whether the surface is open to it
 // at all is its role's grant (require.ts), and a provider that may see
-// products still only sees the products of projects it works in, which is
+// containers still only sees the containers of projects it works in, which is
 // none of them.
 import { inArray, sql, type SQL } from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"

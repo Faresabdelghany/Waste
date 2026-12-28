@@ -1,7 +1,7 @@
 // Which planning areas hold a place on a day (O29 of #290, row 1.13): the
 // address → zone read. An area holds the place when its boundary in force on
 // the day (`validOn`, one version per area at a time) contains the point, as
-// generation's matcher and a bulky booking judge a place (`st_contains`). Two
+// generation's matcher judges a place (`st_contains`). Two
 // areas may overlap, so a place can sit in several; they come in code order,
 // the order a person reads a project's areas in. An area with no boundary in
 // force on the day holds nothing, whatever it held before.
@@ -14,8 +14,8 @@ import type { PlanningAreaPurpose } from "@waste/domain/planning/vocabulary"
 import { and, asc, eq, sql } from "drizzle-orm"
 
 import type { Tx } from "../client"
-import type { ScopedProject } from "./collection-days"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
+import type { Scope } from "./project-clock"
 import { validOn } from "./valid-on"
 
 /** A planning area as the read answers it: the area itself, not its outline. */
@@ -33,7 +33,7 @@ export type PlanningAreaAt = {
 export type PlacePoint = readonly [number, number]
 
 /** The project's areas of `purpose` whose boundary in force on `day` contains `point`, in code order. */
-export async function planningAreasAt(tx: Tx, scope: ScopedProject, point: PlacePoint, day: string, purpose: PlanningAreaPurpose): Promise<PlanningAreaAt[]> {
+export async function planningAreasAt(tx: Tx, scope: Scope, point: PlacePoint, day: string, purpose: PlanningAreaPurpose): Promise<PlanningAreaAt[]> {
   const [lng, lat] = point
   return tx
     .select({

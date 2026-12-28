@@ -5,15 +5,11 @@
 // `acceptSameDay` — on assign, reschedule, a new ad-hoc route and a split;
 // and the order the refusals come in: away, allocated, double-booked, unfit.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { RouteDetail } from "@waste/contracts/routes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
 import { containerServicePlacement } from "@waste/db/schema/containers"
-import { customer } from "@waste/db/schema/customers"
 import { route as routeTable } from "@waste/db/schema/execution"
 import { driver } from "@waste/db/schema/fleet"
 import { plan } from "@waste/db/schema/routing"
@@ -57,20 +53,12 @@ describe("a route's crew against the rest of its day", { skip: database.skip || 
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
       await tx.insert(driver).values({ id: anna.id, ...scoped, name: anna.name, employment: "employee", licenceClass: "ce", licenceExpiry: "2030-12-31", status: "active" })
       // The bins served at their addresses since January, so a split's stops find their placements on the new route.
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Københavns Boliger", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-343-DAY", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
       for (const [bin, place] of [
         [ex.containers.bin1, ex.properties.parkvej],
         [ex.containers.bin2, ex.properties.havnegade],
         [ex.containers.bin3, ex.properties.norrebrogade],
       ] as const) {
-        const subscriptionId = testId()
-        await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId, productId, propertyId: place.id })
-        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, subscriptionId, wasteFractionId: ex.fractions.residual.id })
+        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, propertyId: place.id, wasteFractionId: ex.fractions.residual.id })
       }
     })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOW })

@@ -13,7 +13,7 @@ import { invalidRequest } from "../problem"
 
 /**
  * What a record's own row is set to when a set that travels with it is
- * replaced (a Property's parties, a Collection Group's rule): nothing but the
+ * replaced (a Drop-off Point's hours, a Collection Group's rule): nothing but the
  * stamp, since the set is what changed. The trigger would move `updated_at`
  * whatever the update said; naming it is naming what changed, and the update
  * is also what answers "there is no such record here" under the caller's

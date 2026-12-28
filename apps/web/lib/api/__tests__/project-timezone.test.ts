@@ -19,7 +19,7 @@ import { askedAgain } from "../records/server-records"
 import { ApiProblem, unansweredProblem } from "../problem"
 import { UNREACHABLE_STATUS } from "../client"
 
-const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" }
+const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen" }
 const projectId = projectWebIdOf(copenhagen)
 const STARTED = "2026-12-12T09:26:00.000Z"
 

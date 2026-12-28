@@ -30,7 +30,7 @@ import type { PgColumn } from "drizzle-orm/pg-core"
 
 import type { Db } from "../client"
 import { literal } from "../schema/checks"
-import { weightReview } from "../schema/finance"
+import { weightReview } from "../schema/weight-reviews"
 
 /** What the lookup yields for an unload: its latest review's id, decision, the correction it wrote, and when it was recorded. */
 export const WEIGHT_REVIEW_COLUMNS = {

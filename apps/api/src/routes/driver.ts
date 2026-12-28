@@ -164,11 +164,10 @@ import type { Problem } from "@waste/contracts/problem"
 import { Route } from "@waste/contracts/routes"
 import type { Tx } from "@waste/db/client"
 import { recordUnload, stationTakes } from "@waste/db/commands/unloads"
-import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { driverCommand, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
 import { ticket, ticketBooking } from "@waste/db/schema/resolution"
 import { tankInstallation } from "@waste/db/schema/tanks"
@@ -197,7 +196,6 @@ import { receiptColumns, receiptOf, type ReceiptRow } from "@waste/db/shapes/dri
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 import { unloadAnswered, unloadsFrom } from "@waste/db/shapes/unloads"
 import { vehicleLabel } from "@waste/db/shapes/vehicles"
-import { bulkyItemsOf } from "@waste/db/shapes/bulky-bookings"
 
 import { type DriverProfile, NO_DRIVER_PROFILE, resolveDriver } from "../auth/driver"
 import { actorOf, type Principal } from "../auth/principal"
@@ -375,9 +373,7 @@ async function openSessionOf(tx: Tx, companyId: string, profile: DriverProfile):
  * project key hold every pickup to one place that is there, so a row
  * with neither address is a broken invariant and thrown, not a client's. The
  * container is a left join: an address-only stop the office added (#111)
- * names none, and is on the list with its address and a null label; a bulky
- * collection (O11 of #290) carries its booking's items, what the driver
- * takes away; a stop at a tank (M11 of #293) the tank its container
+ * names none, and is on the list with its address and a null label; a stop at a tank (M11 of #293) the tank its container
  * stands for on the route's service date, what the driver pumps; and a
  * clearance of fly-tipping (M12 of #293), which stands at a point and at no
  * address, carries its point as `location` and the point's coordinates as its
@@ -410,11 +406,6 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
     .where(and(eq(pickup.companyId, companyId), eq(pickup.routeId, routeId)))
     .orderBy(asc(pickup.position), asc(pickup.id))
-  const items = await bulkyItemsOf(
-    tx,
-    companyId,
-    rows.flatMap((row) => (row.bulkyBookingId === null ? [] : [row.bulkyBookingId])),
-  )
   const confirmed = await confirmationsOfRoute(tx, companyId, routeId)
   const tanks = await tanksOfRoute(tx, companyId, routeId)
   const faults = await faultsOfRoute(tx, companyId, routeId)
@@ -426,10 +417,9 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
     if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
     // The place's own words for the driver; a property's `notes` are the office's and never reach a phone.
     const driverInstructions = propertyInstructions
-    const bulkyItems = stop.bulkyBookingId === null ? [] : (items.get(stop.bulkyBookingId) ?? [])
     const containerConfirmedAt = confirmed.get(stop.id)?.toISOString() ?? null
     const tank = stop.containerId === null ? null : (tanks.get(stop.containerId) ?? null)
-    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, bulkyItems, containerConfirmedAt, tank, containerSize: sizeOf(containerTypeName, containerVolume), replacementContainerSize: sizeOf(replacementTypeName, replacementVolume), fault: faults.get(stop.id) ?? null, recorded: added.get(stop.id) ?? [] }
+    return { ...pickupOf(stop), address, driverInstructions, location, containerLabel, wasteFractionName, replacementContainerLabel, containerConfirmedAt, tank, containerSize: sizeOf(containerTypeName, containerVolume), replacementContainerSize: sizeOf(replacementTypeName, replacementVolume), fault: faults.get(stop.id) ?? null, recorded: added.get(stop.id) ?? [] }
   })
 }
 
@@ -535,8 +525,6 @@ type Applier = {
   now: Date
   /** Where a replay with a differing body, a rejection no receipt can hold, or a start the index held at the write is noted. */
   log: (entry: unknown) => void
-  /** What a ticket's automation queues a message with, for a ticket a command opens or services. */
-  send: Send
 }
 
 /** What was read for one command beyond the domain's lookups: the rows themselves, for the receipt and the effects. */
@@ -963,7 +951,7 @@ async function runEffects(tx: Tx, applier: Applier, envelope: DriverCommandEnvel
           .set({ status: effect.status, reason: effect.reason, outcomeAt: new Date(effect.at) })
           .where(and(eq(pickup.companyId, companyId), eq(pickup.id, effect.pickupId)))
         // What the outcome sets going: a work order's ledger movements and the booked ticket's service as the stop completes (O3b, O3c of #290); a miss reaches the ticket through Resolution's consumer.
-        await stopOutcomeChanged(tx, actorOf(applier.principal), applier.send, effect.pickupId, { from: "planned", to: effect.status, occurredAt: effect.at, by: "driver" }, applier.now)
+        await stopOutcomeChanged(tx, actorOf(applier.principal), effect.pickupId, { from: "planned", to: effect.status, occurredAt: effect.at, by: "driver" }, applier.now)
         break
       case "append-unload": {
         const { unload: draft } = effect
@@ -1003,7 +991,6 @@ async function runEffects(tx: Tx, applier: Applier, envelope: DriverCommandEnvel
               occurredAt: draft.occurredAt,
               takes,
               now: () => applier.now,
-              send: applier.send,
             })
           }
         }
@@ -1153,7 +1140,7 @@ async function applyOne(tx: Tx, applier: Applier, envelope: DriverCommandEnvelop
 }
 
 export function driverDoorRoutes(deps: RouteDeps) {
-  const { now, log, jobs } = deps
+  const { now, log } = deps
   return routes(deps)
     .get(
       "/driver/me",
@@ -1320,7 +1307,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const profile = await resolveDriver(tx, principal)
         const at = now()
-        const applier: Applier = { principal, profile, clock: { now: at.toISOString(), skewAheadMs: OCCURRED_AT_SKEW_MS, backdateMs: COMMAND_BACKDATE_MS }, now: at, log, send: jobs.send }
+        const applier: Applier = { principal, profile, clock: { now: at.toISOString(), skewAheadMs: OCCURRED_AT_SKEW_MS, backdateMs: COMMAND_BACKDATE_MS }, now: at, log }
         const outcomes: CommandOutcomeRow[] = []
         for (const envelope of commands) outcomes.push(await applyOne(tx, applier, envelope))
         const body: DriverCommandBatchOutcome = { outcomes }

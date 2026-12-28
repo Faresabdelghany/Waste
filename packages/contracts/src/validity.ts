@@ -1,6 +1,6 @@
-// Effective dating on the wire (ADR-0005, Issue #78). An Agreement, a
-// Subscription and a Container Service Placement each carry a period instead
-// of a status someone has to remember to change: what is in force is what the
+// Effective dating on the wire (ADR-0005, Issue #78). A Container
+// Service Placement, a Route Scheme and a Service Area each carry a period
+// instead of a status someone has to remember to change: what is in force is what the
 // period says about the day asked.
 //
 // The period is half-open. `validFrom` is the first day the row is in force
@@ -10,7 +10,7 @@
 // packages/db/src/sql/exclude-overlapping.ts) and why an end equal to the
 // start is refused here: an empty period is an empty range, and the database
 // would not even see it as a conflict. `validTo: null` is open ended, the
-// common case for a running agreement.
+// common case for a container in service.
 //
 // "Pending", "expiring", "expired" and "terminated" are readings of the
 // period against a day; none of them is a column and none is on the wire. A

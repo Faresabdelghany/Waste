@@ -14,10 +14,9 @@
 // Relations name another module's row by web id: the project
 // (configure.organization), the container type, the fraction and the
 // frequency (master data, filtered by kind in the dialog), the warehouse
-// (resources.warehouses, slice 5a), and the subscription (customers.
-// agreements, slice 9a), offered with the place it is delivered at (#184),
-// since that is where the container will serve; the API's 409 says when the
-// place is not served (#79).
+// (resources.warehouses, slice 5a), and the property it is placed at
+// (customers.properties); the API's 409 says when the property is not served
+// (#79).
 import { MOVEMENT_SHAPES } from "@waste/domain/resources/asset-state"
 import { ADJUSTMENT_TARGETS, ASSET_STATUSES, STOCK_PLACES, type AssetStatus, type StockMovementKind, type StockPlaceKind } from "@waste/domain/resources/vocabulary"
 import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
@@ -25,25 +24,21 @@ import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import { moduleAt } from "@/lib/modules/keys"
 import { statusToken } from "@/lib/records/fields"
 
-import { AGREEMENTS_MODULE } from "./agreements"
 import { type BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { MASTER_DATA_MODULE } from "./master-data"
-import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, STOCKING_WAREHOUSES } from "./referable"
+import { NO_SERVED_PROPERTY, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, STOCKING_WAREHOUSES } from "./referable"
 
 export const ORGANISATION_MODULE = moduleAt("configure.organization")
 export const WAREHOUSES_MODULE = moduleAt("resources.warehouses")
 export const CONTAINERS_MODULE = moduleAt("resources.containers")
 
-/**
- * The container's commands as the dialogs offer them, in the ledger's order: into stock, into service, on under another
- * subscription where it stands (#771, no movement), back, between places, out, and the correction door.
- */
-export const CONTAINER_COMMANDS_OFFERED = ["receive", "issue", "moveSubscription", "return", "transfer", "decommission", "adjust"] as const
+/** The container's commands as the dialogs offer them, in the ledger's order: into stock, into service, back, between places, out, and the correction door. */
+export const CONTAINER_COMMANDS_OFFERED = ["receive", "issue", "return", "transfer", "decommission", "adjust"] as const
 export type OfferedContainerCommand = (typeof CONTAINER_COMMANDS_OFFERED)[number]
 
-/** The command that moves a container to another subscription where it stands (#771): no Stock Movement, so offered in service alone. */
-export const MOVE_SUBSCRIPTION = "moveSubscription" satisfies OfferedContainerCommand
+/** What a container with no service frequency reads as. */
+export const NOT_ON_A_SCHEDULE = "Not emptied on a schedule"
 
 /** What a container with no Stock Movement yet reads as: it has no asset state. */
 export const NO_STOCK_RECORD = "No stock movement"
@@ -65,8 +60,8 @@ export function containerAddress(record: Pick<BusinessRecord, "facts" | "context
   return warehouse === undefined ? state : `${state} · ${warehouse}`
 }
 
-/** The Stock Movement each command appends; a move to another subscription appends none. */
-const MOVEMENT_OF: Readonly<Record<Exclude<OfferedContainerCommand, typeof MOVE_SUBSCRIPTION>, StockMovementKind>> = { receive: "receipt", issue: "issue", return: "return", transfer: "transfer", decommission: "decommission", adjust: "adjustment" }
+/** The Stock Movement each command appends. */
+const MOVEMENT_OF: Readonly<Record<OfferedContainerCommand, StockMovementKind>> = { receive: "receipt", issue: "issue", return: "return", transfer: "transfer", decommission: "decommission", adjust: "adjustment" }
 
 /** Where a container stands in each asset state, the place its next movement leaves from; with no stock record it has yet to come from its supplier. */
 const PLACE_OF: Readonly<Record<AssetStatus, StockPlaceKind>> = { "in-warehouse": "warehouse", "in-maintenance": "maintenance", "in-service": "service", retired: "scrap" }
@@ -74,20 +69,21 @@ const PLACE_OF: Readonly<Record<AssetStatus, StockPlaceKind>> = { "in-warehouse"
 /**
  * The commands a container's asset state takes, by the movement shapes the
  * API and the database hold it to (`MOVEMENT_SHAPES`): no Issue before it is
- * received, no second Receive, no Return out of a warehouse, and a move to
- * another subscription only in service. A state this
+ * received, no second Receive, no Return out of a warehouse. A state this
  * does not know offers every command, and the API decides.
  */
 export function containerCommandsTaken(assetStatus: string): readonly OfferedContainerCommand[] {
   const token = statusToken(assetStatus)
   const from: StockPlaceKind | undefined = token === statusToken(NO_STOCK_RECORD) ? "supplier" : (ASSET_STATUSES as readonly string[]).includes(token) ? PLACE_OF[token as AssetStatus] : undefined
   if (from === undefined) return CONTAINER_COMMANDS_OFFERED
-  return CONTAINER_COMMANDS_OFFERED.filter((name) => (name === MOVE_SUBSCRIPTION ? from === "service" : MOVEMENT_SHAPES[MOVEMENT_OF[name]].from.includes(from)))
+  return CONTAINER_COMMANDS_OFFERED.filter((name) => MOVEMENT_SHAPES[MOVEMENT_OF[name]].from.includes(from))
 }
 
 /** How a form and a fact spell an ownership, as the fixtures do. */
 export const OWNERSHIP_LABELS: Readonly<Record<(typeof CONTAINER_OWNERSHIPS)[number], string>> = { company: "Company owned", customer: "Customer owned", unrecorded: "Unrecorded" }
 const PLACE_LABELS: Readonly<Record<(typeof ADJUSTMENT_TARGETS)[number], string>> = { warehouse: "Warehouse", maintenance: "Maintenance at the warehouse", scrap: "Scrap" }
+
+const SERVICE_FREQUENCY: BusinessFormField = { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, description: "How often it is emptied. Leave it out for a container not emptied on a schedule." }
 
 const IDENTITY_FIELDS: readonly BusinessFormField[] = [
   { id: "projectId", label: "Operating project", type: "select", required: true, relation: ORGANISATION_MODULE },
@@ -121,7 +117,7 @@ export function containerEditForm(record: BusinessRecord): BusinessFormSchema {
   const placement: BusinessFormField[] = placed
     ? [
         { id: "wasteFraction", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
-        { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, description: "Blank serves at the product's cadence." },
+        SERVICE_FREQUENCY,
         ...(ended ? [{ id: "placementTo", label: "Last day in service", type: "date" as const, required: true, description: "Corrects the end the return or decommission set." }] : []),
       ]
     : []
@@ -203,18 +199,13 @@ const commandForm = (title: string, description: string, submitLabel: string, fi
 /** Each command's dialog, its fields the keys its `toBody` reads. */
 export const CONTAINER_COMMAND_FORMS: Readonly<Record<OfferedContainerCommand, BusinessFormSchema>> = {
   receive: commandForm("Receive", "The container arrives from a supplier into a warehouse: its first stock record.", "Receive", [warehouse(), occurredAt, reference]),
-  issue: commandForm("Issue into service", "The container enters service at a subscription's place, from the stock it stands in: the placement and the issue movement together.", "Issue into service", [
-    // The fraction before the subscription: the subscriptions offered are those whose product collects it (#792).
+  issue: commandForm("Issue into service", "The container enters service at a property, from the stock it stands in: the placement and the issue movement together.", "Issue into service", [
+    { id: "propertyId", label: "Property", type: "select", required: true, relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, description: "The property it stands at." },
     { id: "wasteFractionId", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
-    { id: "subscriptionId", label: "Subscription", type: "select", required: true, relation: AGREEMENTS_MODULE, emptyLabel: NO_FITTING_SUBSCRIPTION, description: "The subscription it serves, at the place the subscription is delivered at: one whose product takes this container's type and collects the waste fraction picked, and a full one is listed but not offered (#754, #792)." },
-    { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, description: "Blank serves at the product's cadence." },
+    SERVICE_FREQUENCY,
     { id: "validFrom", label: "First day in service", type: "date", required: true },
     occurredAt,
     reference,
-  ]),
-  moveSubscription: commandForm("Move to another subscription", "The container stays where it stands and in service: its placement ends the day before and goes on under the new subscription, with no warehouse movement.", "Move to another subscription", [
-    { id: "from", label: "Under the new subscription from", type: "date", required: true, description: "The first day it serves the new subscription." },
-    { id: "toSubscriptionId", label: "New subscription", type: "select", required: true, relation: AGREEMENTS_MODULE, emptyLabel: "No subscription of this project at the place it serves, in force from that day", description: "A subscription of the container's project at the place it serves, in force from that day." },
   ]),
   return: commandForm("Return", "Out of service into stock: the placement ends and the return is recorded together.", "Return", [warehouse(), stockPlace, lastDay(true, "The placement ends after this day."), occurredAt, reason(false), reference], "The container's placement ends."),
   transfer: commandForm("Transfer", "From one place in stock to another, recorded on arrival.", "Transfer", [warehouse("Where it arrives."), stockPlace, occurredAt, reason(false), reference]),

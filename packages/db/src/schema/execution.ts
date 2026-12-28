@@ -38,9 +38,8 @@
 //
 // `pickup` carries the place and the fraction on the service date as keys
 // (#104 §7.11): a placement that moves next month must not move a pickup
-// generated for this week, so generation resolves the subscription's place
-// and the placement's fraction once and the pickup names them; the address
-// stays the property's. Its `projectKey` carries the route
+// generated for this week, so generation resolves the placement's property and
+// fraction once and the pickup names them; the address stays the property's. Its `projectKey` carries the route
 // (`pickup_route_id_project_key`), so a proof or a receipt names a pickup of
 // the route it names and no other, the way the Stock Movement ledger names a
 // placement of the container it moves. `pickup_outcome_shape` and
@@ -58,12 +57,7 @@
 // container on a route, a partial unique index over `origin = 'generation'`:
 // the office's may repeat a container already there — an extra emptying, a
 // repair, a wash — and its nulls are distinct, so a route takes any number
-// of address-only stops. Since O11 a stop may be a Bulky Booking's
-// collection, `bulky`: the office's, at the booking's address with no
-// container (`pickup_bulky_shape` ties the service to the booking it names
-// and to no container), one live stop — planned or completed — per booking
-// (`pickup_bulky_booking_id_key`), so a booking's stop missed is routed again
-// on another.
+// of address-only stops.
 //
 // `session` is per Route, from `start-route` to `end-route` (#104 §7.3), its
 // id the start command's; open or ended is a reading of `ended_at`, paused of
@@ -88,7 +82,7 @@
 // with its weights in whole kilograms (§7.15): `net_kg` is given, gross and
 // tare come together or not at all, and where both are given net is gross
 // less tare (`unload_weights_shape`, the prototype's own sentence). Weight
-// control is Finance's review over these rows (Issue #112, `weight_review`):
+// control is the office's review over these rows (Issue #112, `weight_review`):
 // a wrong unload is corrected there by a new row naming the old and nothing
 // here is updated, and the row carries `unload_project_key` since 0010 for
 // the review to point at.
@@ -136,27 +130,25 @@
 // system that crosses companies.
 import { CONTAINERLESS_SERVICES, POINT_SERVICES } from "@waste/domain/execution/office-stops"
 import { PROOF_SHAPES } from "@waste/domain/execution/proof-shapes"
-import { CODED_PROOF_KINDS, COMMAND_OUTCOMES, DRIVER_COMMAND_KINDS, EXECUTION_SOURCES, FILL_LEVELS, LIVE_STOP_STATUSES, MISSED_PICKUP_STATUSES, PICKUP_ORIGINS, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_SERVICES, PICKUP_STATUSES, PROOF_KINDS, ROUTE_CANCEL_REASON_CODES, ROUTE_STATUSES, UNLOAD_REFUSAL_REASONS } from "@waste/domain/execution/vocabulary"
+import { CODED_PROOF_KINDS, COMMAND_OUTCOMES, DRIVER_COMMAND_KINDS, EXECUTION_SOURCES, FILL_LEVELS, MISSED_PICKUP_STATUSES, PICKUP_ORIGINS, PICKUP_OUTCOMES, PICKUP_REASONS, PICKUP_SERVICES, PICKUP_STATUSES, PROOF_KINDS, ROUTE_CANCEL_REASON_CODES, ROUTE_STATUSES, UNLOAD_REFUSAL_REASONS } from "@waste/domain/execution/vocabulary"
 import { OUTBOX_AGGREGATES, OUTBOX_KINDS } from "@waste/domain/outbox/vocabulary"
 import { sql, type SQL } from "drizzle-orm"
 import { boolean, check, date, index, integer, jsonb, text, time, timestamp, unique, uniqueIndex, uuid, type PgColumn } from "drizzle-orm/pg-core"
 
 import { tableObjectName } from "../names"
 import { userAccount } from "./access"
-import { subscription } from "./agreements"
-import { wasteFraction } from "./catalogue"
+import { serviceFrequency, wasteFraction } from "./catalogue"
 import { exactlyOne, literal, oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps } from "./columns"
 import { container } from "./containers"
-import { property } from "./customers"
 import { driver, vehicle } from "./fleet"
 import { generationRun } from "./generation"
 import { geometry, validGeometry } from "./geometry"
 import { company, project, serviceProvider } from "./organisation"
-import { bulkyBooking } from "./bulky"
 import { contaminantCode } from "./pickup-exceptions"
 import { depot, unloadingStation, warehouse } from "./places"
-import { inPublishedProject, policies } from "./policies"
+import { policies } from "./policies"
+import { property } from "./properties"
 import { companyReference, indexOn, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique, type ProjectTable } from "./references"
 import { collectionGroup, routeScheme } from "./route-schemes"
 import { wms } from "./wms"
@@ -278,23 +270,7 @@ export const route = wms.table(
   ],
 )
 
-export const routePolicies = policies(route, {
-  exempt: WRITTEN_IN_BULK,
-  door: {
-    columns: [
-      route.id,
-      route.companyId,
-      route.projectId,
-      route.collectionGroupId,
-      route.serviceDate,
-      route.operatingDate,
-      route.status,
-      route.cancelledByGeneration,
-      route.heldAt,
-    ],
-    rows: inPublishedProject("route"),
-  },
-})
+export const routePolicies = policies(route, { exempt: WRITTEN_IN_BULK })
 
 export const pickup = wms.table(
   "pickup",
@@ -313,7 +289,7 @@ export const pickup = wms.table(
     /** What the stop is for (O3 of #290): `empty`, every stop before the column and every one generation writes, or one of the office's work orders. */
     service: text({ enum: PICKUP_SERVICES }).notNull().default("empty"),
     note: text(),
-    /** The place on the service date, from the subscription the placement valid that day named, or none on a clearance, which stands at its `location`. */
+    /** The place on the service date, from the placement valid that day, or none on a clearance, which stands at its `location`. */
     propertyId: uuid(),
     /** The point a clearance stands at (M12 of #293): its fly-tipping ticket's, copied when the office booked it, and null for every other service. */
     location: geometry.point(),
@@ -325,8 +301,8 @@ export const pickup = wms.table(
     outcomeAt: instant(),
     /** Why a skipped or failed pickup was not collected; none otherwise. */
     reason: text({ enum: PICKUP_REASONS }),
-    /** A delivery's subscription (O3b of #290): what the container serves under once its completion issues it, at the stop's place. */
-    subscriptionId: uuid(),
+    /** A delivery's cadence: what the container is emptied at once its completion places it at the stop's property; null for one not emptied on a schedule. */
+    serviceFrequencyId: uuid(),
     /** A removal's or a swap's warehouse: where the container taken is returned to. */
     warehouseId: uuid(),
     /** A swap's replacement: the container from stock its completion issues in place of the one taken. */
@@ -350,15 +326,12 @@ export const pickup = wms.table(
     takenContainerId: uuid().generatedAlwaysAs(sql`case when "status" = 'planned' and "service" in ('remove', 'swap') then "container_id" end`),
     /** The wrong waste the stop was tagged with (M5 of #293): on a stop missed for contamination, or collected all the same. */
     contaminantCodeId: uuid(),
-    /** The Bulky Booking a `bulky` stop collects (O11 of #290), and none for any other service. */
-    bulkyBookingId: uuid(),
     /**
      * The stop this one was moved from, with its route (O23 of #290): a stop
      * never changes its route, so a move takes the stop off and adds the
      * office's stop of the same work on the other route, naming the stop it
-     * stands for. Billing reads a moved stop as the one it was moved from — a
-     * scheduled collection stays one — and the stop taken off is known as
-     * moved by the stop naming it. Null on every stop no move made.
+     * stands for, and the stop taken off is known as moved by the stop naming
+     * it. Null on every stop no move made.
      */
     movedFromRouteId: uuid(),
     movedFromPickupId: uuid(),
@@ -370,7 +343,7 @@ export const pickup = wms.table(
     tenantReference(t, [t.projectId], project),
     projectReference(t, [t.routeId], route),
     projectReference(t, [t.containerId], container),
-    projectReference(t, [t.subscriptionId], subscription),
+    projectReference(t, [t.serviceFrequencyId], serviceFrequency),
     projectReference(t, [t.warehouseId], warehouse),
     projectReference(t, [t.replacementContainerId], container),
     projectReference(t, [t.propertyId], property),
@@ -387,13 +360,8 @@ export const pickup = wms.table(
     oneOf(t.fillLevel),
     check(tableObjectName(t.id.table, "service_origin_shape", "pickup"), sql`${t.service} = 'empty' or ${t.origin} = 'office'`),
     check(tableObjectName(t.id.table, "service_container_shape", "pickup"), sql`${t.service} in (${sql.raw(CONTAINERLESS_SERVICES.map(literal).join(", "))}) or ${t.containerId} is not null`),
-    // A bulky collection is a booking's, at its address with no container, and nothing else names a booking (O11 of #290).
-    check(tableObjectName(t.id.table, "bulky_shape", "pickup"), sql`(${t.service} = 'bulky') = (${t.bulkyBookingId} is not null) and (${t.service} <> 'bulky' or ${t.containerId} is null)`),
-    projectReference(t, [t.bulkyBookingId], bulkyBooking),
-    // A booking has one live stop at a time: planned, or the one that collected it.
-    uniqueIndex(tableObjectName(t.id.table, "bulky_booking_id_key", "pickup")).on(t.companyId, t.bulkyBookingId).where(sql`${t.bulkyBookingId} is not null and ${t.status} in (${sql.raw(LIVE_STOP_STATUSES.map(literal).join(", "))})`),
-    // What each service books beside its container, and nothing else books it (O3b of #290, `BOOKED_WITH`).
-    check(tableObjectName(t.id.table, "subscription_shape", "pickup"), sql`(${t.service} = 'deliver') = (${t.subscriptionId} is not null)`),
+    // What each service books beside its container, and nothing else books it (O3b of #290, `BOOKED_WITH`); a delivery may name no cadence.
+    check(tableObjectName(t.id.table, "service_frequency_shape", "pickup"), sql`${t.service} = 'deliver' or ${t.serviceFrequencyId} is null`),
     check(tableObjectName(t.id.table, "warehouse_shape", "pickup"), sql`(${t.service} in ('remove', 'swap')) = (${t.warehouseId} is not null)`),
     check(tableObjectName(t.id.table, "replacement_shape", "pickup"), sql`(${t.service} = 'swap') = (${t.replacementContainerId} is not null) and (${t.replacementContainerId} is null or ${t.replacementContainerId} <> ${t.containerId})`),
     uniqueIndex(tableObjectName(t.id.table, "reserved_container_id_key", "pickup")).on(t.companyId, t.reservedContainerId).where(sql`${t.reservedContainerId} is not null`),
@@ -415,13 +383,12 @@ export const pickup = wms.table(
     tenantIndex(t, t.containerId),
     tenantIndex(t, t.propertyId),
     tenantIndex(t, t.wasteFractionId),
-    tenantIndex(t, t.subscriptionId),
+    tenantIndex(t, t.serviceFrequencyId),
     tenantIndex(t, t.warehouseId),
     tenantIndex(t, t.replacementContainerId),
     // The stop list in order.
     tenantIndex(t, t.routeId, t.position),
     tenantIndex(t, t.contaminantCodeId),
-    tenantIndex(t, t.bulkyBookingId),
     projectReference(t, [t.movedFromRouteId, t.movedFromPickupId], t as ProjectTable, [t.routeId, t.id]),
     check(tableObjectName(t.id.table, "moved_from_shape", "pickup"), sql`(${t.movedFromRouteId} is null) = (${t.movedFromPickupId} is null) and (${t.movedFromPickupId} is null or ${t.origin} = 'office')`),
     uniqueIndex(tableObjectName(t.id.table, "moved_from_pickup_id_key", "pickup")).on(t.companyId, t.movedFromPickupId).where(sql`${t.movedFromPickupId} is not null`),

@@ -18,8 +18,8 @@
 // refuses every move an edit makes.
 //
 // An edit corrects the identity through `PATCH /containers/:id` and, where
-// the container has a placement, that placement's fraction, its cadence
-// override and an end the ledger has already set, through
+// the container has a placement, that placement's fraction, its service
+// frequency and an end the ledger has already set, through
 // `PATCH /placements/:id`: two requests, the container's first, then the row
 // read back with its placements (the residual the planning adapters accept:
 // two requests are not one transaction). A placement's end is the ledger's:
@@ -30,15 +30,15 @@
 //
 // Relations by web id through the store's resolver: the project and the
 // container type (master data, slice 2) by name; the warehouse (slice 5a) and
-// the subscription (slice 9a) as id chips until their modules load. Where the
-// container stands is the place its placement in force today is delivered
-// at, through its subscription (container-places.ts, #184): the point as
-// typed coordinates, the name and address as facts, and the planning area
-// containing the point, which the map and the rule preview read. No fixture
+// the property as id chips until their modules load. Where the container
+// stands is the property its placement in force today names
+// (container-places.ts, #184): the point as typed coordinates, the name and
+// address as facts, and the planning area containing the point, which the map
+// and the rule preview read. No fixture
 // lends its id: a server container is `asset-<uuid>` from the start, the
 // API's id the handle the schemes' groups name it by (the plan on #81,
 // fixture ids (b)).
-import type { Container, ContainerOwnership, ContainerServicePlacement, SubscriptionMove } from "@waste/contracts/containers"
+import type { Container, ContainerOwnership, ContainerServicePlacement } from "@waste/contracts/containers"
 import type { StockMovement } from "@waste/contracts/stock"
 import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import { WAREHOUSE_WITH_A_STOCK_PLACE } from "@waste/domain/resources/asset-state"
@@ -50,8 +50,10 @@ import { PROMISED_RATE_KEY } from "@/lib/prototype/service-frequencies"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { formLabels } from "@/lib/data/business-form-records"
-import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, OWNERSHIP_LABELS, type OfferedContainerCommand } from "@/lib/data/containers"
+import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, NOT_ON_A_SCHEDULE, OWNERSHIP_LABELS, type OfferedContainerCommand } from "@/lib/data/containers"
+import { NO_ONE } from "@/lib/data/form-values"
 import { masterDataKindOf } from "@/lib/data/master-data"
+import { isPropertyRecord, PROPERTY_PREFIX } from "@/lib/data/properties"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 
 import { command, create, get, listAll, patch } from "../client"
@@ -80,7 +82,7 @@ const KIND = {
   frequency: { owns: (record: BusinessRecord) => masterDataKindOf(record) === "service-frequency" },
   decommissionReason: { owns: (record: BusinessRecord) => masterDataKindOf(record) === "decommission-reason" },
   movement: { owns: (record: BusinessRecord) => record.recordKind === "Stock movement", bare: true },
-  subscription: { bare: true },
+  property: { owns: isPropertyRecord },
 } satisfies Record<string, ReferenceRule>
 
 const isOwnership = (value: string): value is ContainerOwnership => (CONTAINER_OWNERSHIPS as readonly string[]).includes(value)
@@ -105,6 +107,7 @@ const periodOf = (placement: ContainerServicePlacement) => (placement.validTo ==
 const PICK_CONTAINER_TYPE = "Pick a container type"
 const PICK_FRACTION = "Pick a waste fraction"
 const PICK_REASON = "Pick a decommission reason"
+const PICK_PROPERTY = "Pick the property it stands at"
 const PICK_FREQUENCY = "Pick a service frequency"
 const OWNERSHIP_WORDS = `Ownership is ${CONTAINER_OWNERSHIPS.slice(0, -1).join(", ")} or ${CONTAINER_OWNERSHIPS.at(-1)}`
 export const PLACEMENT_ENDS_BY_THE_LEDGER = "A placement ends when its container is returned or decommissioned"
@@ -129,10 +132,10 @@ type ContainerWrite = {
 }
 
 /**
- * The promise a placement's effective frequency makes, from the API's
+ * The promise a placement's frequency makes, from the API's
  * interval as the master data read it (O22 of #290): collections per week,
- * or "" where there is none to reconcile — on demand, or a frequency this
- * account has not read. The browser's preview reconciles a scheme's cadence
+ * or "" where there is none to reconcile — no schedule, on demand, or a
+ * frequency this account has not read. The browser's preview reconciles a scheme's cadence
  * against it (`schemeFrequencyPromiseOfRecord`), never the fixture catalog.
  */
 function promisedRateOf(context: MappingContext, frequencyId: string | null): string {
@@ -146,8 +149,12 @@ function promisedRateOf(context: MappingContext, frequencyId: string | null): st
   return rate === null ? "" : String(rate)
 }
 
-/** The placement half of an edit: the fraction, the cadence override and a corrected end; null when none moved. */
-function placementPatchOf(before: BusinessRecord, after: BusinessRecord, context: MappingContext): { id: string; patch: Record<string, unknown> } | null | LocalRefusal {
+/** The record with a frequency given up — "Not emptied on a schedule" picked — as one naming none. */
+const withoutSchedule = (record: BusinessRecord): BusinessRecord => (typed(record, "serviceFrequencyId") === NO_ONE ? { ...record, submittedValues: { ...record.submittedValues, serviceFrequencyId: "" } } : record)
+
+/** The placement half of an edit: the fraction, the service frequency and a corrected end; null when none moved. */
+function placementPatchOf(before: BusinessRecord, edited: BusinessRecord, context: MappingContext): { id: string; patch: Record<string, unknown> } | null | LocalRefusal {
+  const after = withoutSchedule(edited)
   const moved = (key: string) => typed(before, key) !== typed(after, key)
   if (!moved("wasteFraction") && !moved("serviceFrequencyId") && !moved("placementTo")) return null
   const placementId = typed(before, "placementId")
@@ -305,34 +312,18 @@ export const CONTAINER_COMMANDS = {
   }, labelsOf("adjust")),
   // The Registry's one door into service: the placement and the issue movement together.
   issue: lifecycle("placements", "issued into service", (input, record, context) => {
-    const subscriptionId = inputReference(input, "subscriptionId", "subscription", context, KIND.subscription)
-    if (subscriptionId === undefined) return refusal("subscriptionId", "Give the subscription's id")
+    const propertyId = inputReference(input, "propertyId", PROPERTY_PREFIX, context, KIND.property)
+    if (propertyId === undefined) return refusal("propertyId", PICK_PROPERTY)
     const wasteFractionId = inputReference(input, "wasteFractionId", "fraction", context, KIND.fraction)
     if (wasteFractionId === undefined) return refusal("wasteFractionId", PICK_FRACTION)
-    const frequencyNamed = said(input, "serviceFrequencyId") !== undefined
-    const serviceFrequencyId = inputReference(input, "serviceFrequencyId", "frequency", context, KIND.frequency)
+    const frequency = said(input, "serviceFrequencyId")
+    const frequencyNamed = frequency !== undefined && frequency !== NO_ONE
+    const serviceFrequencyId = !frequencyNamed ? undefined : inputReference(input, "serviceFrequencyId", "frequency", context, KIND.frequency)
     if (frequencyNamed && serviceFrequencyId === undefined) return refusal("serviceFrequencyId", PICK_FREQUENCY)
     const validFrom = said(input, "validFrom")
     if (validFrom === undefined || !ISO_DAY.test(validFrom)) return refusal("validFrom", "Give the first day it serves")
-    return bodyOf({ subscriptionId }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
+    return bodyOf({ propertyId }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
   }, labelsOf("issue")),
-  // On under another subscription where it stands (#771): its placement ends on the day and goes on under the new one, with no
-  // movement, so the ledger is not read again.
-  moveSubscription: {
-    toBody: (input, _record, context) => {
-      const subscriptionId = inputReference(input, "toSubscriptionId", "subscription", context, KIND.subscription)
-      if (subscriptionId === undefined) return refusal("toSubscriptionId", "Pick a subscription")
-      const on = said(input, "from")
-      if (on === undefined || !ISO_DAY.test(on)) return refusal("from", "Give the first day under the new subscription")
-      return { subscriptionId, on } satisfies SubscriptionMove
-    },
-    labels: formLabels(CONTAINER_COMMAND_FORMS.moveSubscription, { subscriptionId: "toSubscriptionId", on: "from" }),
-    run: async (client, serverId, body) => {
-      await command<ContainerServicePlacement>(client, `/containers/${serverId}/subscription-move`, body)
-      return readBack(client, serverId)
-    },
-    refused: (record) => `${record.name} was not moved to another subscription`,
-  },
 } satisfies Record<string, RecordCommand<ContainerResource>>
 
 export type ContainerCommand = keyof typeof CONTAINER_COMMANDS
@@ -383,8 +374,7 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
     if (placement !== undefined) {
       facts["Waste fractions"] = nameVia(context, "fraction", placement.wasteFractionId)
       facts.Placement = periodOf(placement)
-      facts.Subscription = nameVia(context, "subscription", placement.subscriptionId)
-      if (placement.effectiveServiceFrequencyId !== null) facts["Service frequency"] = nameVia(context, "frequency", placement.effectiveServiceFrequencyId)
+      facts["Service frequency"] = placement.serviceFrequencyId === null ? NOT_ON_A_SCHEDULE : nameVia(context, "frequency", placement.serviceFrequencyId)
     }
     if (resource.notes !== null) facts.Notes = resource.notes
     // The ledger has it out of service — returned or retired, its placement's last day still ahead — so it stands at no place today (#776).
@@ -411,10 +401,10 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
         assetStatus: state?.status ?? "",
         warehouseId: state?.warehouseId ? webIdVia(context, "warehouse", state.warehouseId) : "",
         placementId: placement?.id ?? "",
-        subscriptionId: placement?.subscriptionId ? webIdVia(context, "subscription", placement.subscriptionId) : "",
+        propertyId: placement === undefined ? "" : webIdVia(context, PROPERTY_PREFIX, placement.propertyId),
         wasteFraction: placement ? webIdVia(context, "fraction", placement.wasteFractionId) : "",
         serviceFrequencyId: placement?.serviceFrequencyId ? webIdVia(context, "frequency", placement.serviceFrequencyId) : "",
-        [PROMISED_RATE_KEY]: placement === undefined ? "" : promisedRateOf(context, placement.effectiveServiceFrequencyId),
+        [PROMISED_RATE_KEY]: placement === undefined ? "" : promisedRateOf(context, placement.serviceFrequencyId),
         placementFrom: placement?.validFrom ?? "",
         placementTo: placement?.validTo ? lastDayIn(placement.validTo) : "",
         ...place.values,

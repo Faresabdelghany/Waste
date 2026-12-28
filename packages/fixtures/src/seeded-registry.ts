@@ -48,8 +48,6 @@ const HARBOR_STREETS: ReadonlyArray<readonly [string, string]> = [
   ["Helsinkigade", "2150 Nordhavn"],
 ]
 
-const OWNERS = ["Østerbro Housing", "KAB Bolig", "Jeudan A/S", "DEAS Ejendomme", "Private", "By & Havn"] as const
-
 export const SEEDED_PROPERTY_TYPES = ["Residential", "Commercial", "Mixed use"] as const
 export type SeededPropertyType = (typeof SEEDED_PROPERTY_TYPES)[number]
 
@@ -64,13 +62,7 @@ export type SeededProperty = {
   address: string
   propertyNumber: string
   propertyType: SeededPropertyType
-  /** An organisation's name, or `Private`. */
-  owner: string
-  /** The owner, or `Municipal payer`. */
-  payer: string
   status: SeededPropertyStatus
-  /** The one agreement the property is served under: `AGR-2600`. */
-  agreementNumber: string
 }
 
 export const SEEDED_WASTE_FRACTIONS = ["Residual", "Organic", "Paper", "Cardboard", "Glass", "Plastic", "Metal"] as const
@@ -147,7 +139,6 @@ export function seededProperty(index: number): SeededProperty {
   const streets = inCopenhagen ? COPENHAGEN_STREETS : HARBOR_STREETS
   const [street, postal] = streets[index % streets.length]
   const name = `${street} ${3 + ((index * 7) % 120)}`
-  const owner = OWNERS[index % OWNERS.length]
   return {
     recordId: seededPropertyRecordId(index),
     project: inCopenhagen ? "copenhagen" : "harbor",
@@ -155,10 +146,7 @@ export function seededProperty(index: number): SeededProperty {
     address: `${name}, ${postal}`,
     propertyNumber: `CPH-9${1000 + index}`,
     propertyType: SEEDED_PROPERTY_TYPES[index % SEEDED_PROPERTY_TYPES.length],
-    owner,
-    payer: index % 4 === 3 ? "Municipal payer" : owner,
     status: index % 12 === 7 ? "Prospect" : index % 12 === 10 ? "On hold" : "Active",
-    agreementNumber: `AGR-${2600 + index}`,
   }
 }
 

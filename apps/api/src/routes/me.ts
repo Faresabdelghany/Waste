@@ -74,7 +74,7 @@ export function meRoutes(deps: RouteDeps) {
       operationId: "getMe",
       summary: "Who am I here?",
       description:
-        "The caller as this request resolved them: the account the token is bound to, its company, its role with the grants in force, the projects it works in — each with its clock, its currency and its calendar: the days it rests on and the holiday list it rests on with that list's days, whatever the role's grants, so a scheme's dates are previewed as generation decides them —, its Service Provider, if any, and the active driver profile bound to it, if any — a client lands a driver on the driver's app by that and nothing else. Nothing is cached: a changed grant shows on the next call.",
+        "The caller as this request resolved them: the account the token is bound to, its company, its role with the grants in force, the projects it works in — each with its clock and its calendar: the days it rests on and the holiday list it rests on with that list's days, whatever the role's grants, so a scheme's dates are previewed as generation decides them —, its Service Provider, if any, and the active driver profile bound to it, if any — a client lands a driver on the driver's app by that and nothing else. Nothing is cached: a changed grant shows on the next call.",
       responses: {
         200: {
           description: "The caller's account, company, role with grants, projects, Service Provider and driver profile.",

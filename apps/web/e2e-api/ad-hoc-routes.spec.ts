@@ -31,7 +31,7 @@ type Container = { id: string; label: string }
 type Placement = { containerId: string; projectId: string; wasteFractionId: string }
 type AddedPickup = { id: string; routeId: string; position: number; sequence?: number; status: string; origin: string; service: string; containerId: string | null; propertyId: string | null; wasteFractionId: string; note: string | null }
 type Ledgered = Container & { projectId: string; containerTypeId: string; assetState: { status: string; warehouseId: string | null; placementId: string | null } | null }
-type PlacementRead = { id: string; subscriptionId: string; propertyId: string; wasteFractionId: string }
+type PlacementRead = { id: string; propertyId: string; wasteFractionId: string }
 type ApiTicket = { id: string; label: string; status: string; resolution: string | null; recollectionRouteId: string | null; recollectionPickupId: string | null; bookedRouteId: string | null; bookedPickupId: string | null }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -41,7 +41,7 @@ async function pickMatching(within: Locator, page: Page, label: string, option: 
   await page.getByRole("option", { name: option }).click()
 }
 
-/** A property of the project made for the run, active, and so served as a subscription's place would be. */
+/** A property of the project made for the run, active, and so one a stop may be at. */
 async function propertyFor(api: APIRequestContext, project: Project, prefix: string): Promise<Property> {
   const placed = await api.post("/properties", { data: { projectId: project.id, name: uniqueName(prefix), address: "Parkvej 18, 2100 København Ø", kind: "residential" } })
   expect(placed.status(), await placed.text()).toBe(201)
@@ -59,7 +59,7 @@ test("New route makes the office's own route on a project's day with no scheme; 
   const [project, driver, residual] = await Promise.all([projectNamed(api, "Copenhagen Central"), driverNamed(api, SEEDED_DRIVER.name), residualOf(api)])
   const property = await propertyFor(api, project, "E2E Ad-hoc property")
   const today = dayIn("Europe/Copenhagen")
-  const note = uniqueName("E2E Bulky collection")
+  const note = uniqueName("E2E Extra collection")
 
   const listed = answerOf(page, "GET", "/routes")
   await page.goto("/route-studio?module=routes")
@@ -276,31 +276,26 @@ test("a swap is booked through Add stop with its replacement from stock and its 
     expect(response.status(), await response.text()).toBe(200)
     return (await response.json()) as PlacementRead
   }
-  // The seed's containers serve with no stock record, so the swap's two are made for the run, of the type of the one the route empties: the one taken received and put into service since yesterday under the subscription that one serves, the replacement received into stock.
+  // The seed's containers serve with no stock record, so the swap's two are made for the run, of the type of the one the route empties: the one taken received and put into service since yesterday at the property that one stands at, the replacement received into stock.
   // A place still served: a placement needs an active property, and the route stops at the seed's prospects and properties on hold too.
   const activeProperties = new Set((await listAll<Named & { status: string }>(api, "/properties")).filter((row) => row.status === "active").map((row) => row.id))
   const generated = before.pickups.find((pickup) => pickup.origin === "generation" && pickup.containerId !== null && pickup.propertyId !== null && activeProperties.has(pickup.propertyId))
   expect(generated, `${route.label} needs one of generation's stops at an active property`).toBeTruthy()
   const seeded = await containerRead(generated?.containerId ?? "")
-  const [servedUnder] = await listAll<PlacementRead>(api, "/placements", { containerId: seeded.id, validOn: route.serviceDate })
-  expect(servedUnder, `${seeded.label} serves on ${route.serviceDate}`).toBeTruthy()
+  const [standing] = await listAll<PlacementRead>(api, "/placements", { containerId: seeded.id, validOn: route.serviceDate })
+  expect(standing, `${seeded.label} serves on ${route.serviceDate}`).toBeTruthy()
   const warehouse = (await listAll<Named>(api, "/warehouses")).find((row) => row.name === "Nordhavn Warehouse")
   expect(warehouse, "the seed holds Nordhavn Warehouse").toBeTruthy()
-  const inStock = async (prefix: string, containerTypeId = seeded.containerTypeId) => {
-    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId } })
+  const inStock = async (prefix: string) => {
+    const created = await api.post("/containers", { data: { projectId: route.projectId, label: uniqueName(prefix).replace(/\s+/g, "-"), containerTypeId: seeded.containerTypeId } })
     expect(created.status(), await created.text()).toBe(201)
     const container = (await created.json()) as Ledgered
     const received = await api.post(`/containers/${container.id}/receive`, { data: { warehouseId: warehouse?.id } })
     expect(received.status(), await received.text()).toBe(201)
     return container
   }
-  // The office's issue holds the container to its subscription (#754): of the type its product collects, where it names one, for the fraction it collects, where it names one (#792) — the seed places its Paper bins under the Cardboard product for Cardboard (#797) — and within its quantity, which the seed sets to the containers it placed, so it is raised by the one issued here.
-  const under = (await (await api.get(`/subscriptions/${servedUnder.subscriptionId}`)).json()) as { productId: string; quantity: number }
-  const sold = (await (await api.get(`/products/${under.productId}`)).json()) as { containerTypeId: string | null; wasteFractionId: string | null }
-  const raised = await api.patch(`/subscriptions/${servedUnder.subscriptionId}`, { data: { quantity: under.quantity + 1 } })
-  expect(raised.status(), await raised.text()).toBe(200)
-  const taken = await inStock("E2E-TAKEN", sold.containerTypeId ?? seeded.containerTypeId)
-  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { subscriptionId: servedUnder.subscriptionId, wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId, validFrom: addDays(today, -1) } })
+  const taken = await inStock("E2E-TAKEN")
+  const issued = await api.post(`/containers/${taken.id}/placements`, { data: { propertyId: standing.propertyId, wasteFractionId: standing.wasteFractionId, validFrom: addDays(today, -1) } })
   expect(issued.status(), await issued.text()).toBe(201)
   const replacement = await inStock("E2E-SWAP")
   const label = replacement.label
@@ -335,9 +330,9 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   const serving = await containerRead(replacement.id)
   expect(serving.assetState?.status).toBe("in-service")
   const placed = await placementRead(serving.assetState?.placementId)
-  const where = ({ subscriptionId, propertyId, wasteFractionId }: PlacementRead) => ({ subscriptionId, propertyId, wasteFractionId })
+  const where = ({ propertyId, wasteFractionId }: PlacementRead) => ({ propertyId, wasteFractionId })
   // The replacement serves where the one taken did, for the fraction that one was issued for.
-  expect(where(placed)).toEqual({ ...where(servedUnder), wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId })
+  expect(where(placed)).toEqual(where(standing))
 })
 
 test("a defective bin's ticket books its repair on a dispatched route from the ticket itself, and the driver's completion services the ticket (O3c of #290)", async ({ api, browser, page }) => {

@@ -57,7 +57,7 @@ import { STOP_MATCH_VEHICLE_TYPES } from "@waste/fixtures/taxonomy"
 import { sortServiceDays } from "@waste/domain/planning/recurrence"
 import { SERVICE_DAY_SHORT_LABELS, type ServiceDay } from "@waste/domain/days"
 import { cn } from "@/lib/utils"
-import { providerTakesNewWork } from "@/lib/data/provider-money"
+import { providerTakesNewWork } from "@/lib/data/provider-records"
 import { serviceDaysFromValues } from "@/lib/prototype/route-schemes/recurrence-values"
 
 /** The planning area picker's value for a rule group matching within the scheme's area. */

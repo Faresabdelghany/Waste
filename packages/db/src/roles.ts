@@ -15,15 +15,10 @@
 // write right on any (sql/pgboss.ts) but DELETE on the one ledger whose
 // retention its purge holds, `session_position` (sql/retention-purge.ts, O8
 // of #290) — every other write the worker makes runs as API_ROLE under
-// `withCompany`, fenced like a request's; the public door's anonymous reads
-// run as PUBLIC_ROLE (Issue #293, ADR-0010), which logs in as nobody — the
-// API's connection sets it for a public request's transaction alone — and
-// SELECTs exactly the columns the tables' `door` declarations name, under
-// policies of its own. Spelled once here, so a URL cannot retarget a
+// `withCompany`, fenced like a request's. Spelled once here, so a URL cannot retarget a
 // statement meant for one role at some other role.
 export const API_ROLE = "wms_api"
 export const WORKER_ROLE = "wms_worker"
-export const PUBLIC_ROLE = "wms_public"
 
 /** A role name a statement may splice in: lowercase letters, digits and underscores, never quoted. */
 export const PLAIN_ROLE = /^[a-z_][a-z0-9_]*$/
@@ -38,30 +33,27 @@ export type RoleUrls = { readonly local: string; readonly pilot: string }
  * - `always`: wherever the API runs, from its own URL, so on the Pilot a
  *   NOLOGIN is a write barrier an earlier run left closed;
  * - `where-set`: where its own URL is set, an environment that runs none of
- *   its processes giving it no login;
- * - `never`: another role SETs it, and nothing grants it a login.
+ *   its processes giving it no login.
  */
-export type RoleLogin = "owner" | "always" | "where-set" | "never"
+export type RoleLogin = "owner" | "always" | "where-set"
 
-type Facts = {
+/** A role a URL logs in as: the owner, or one bootstrap and grant-logins give LOGIN. */
+export type DatabaseRole = {
   readonly name: string
   /** Whether the write barrier sets it NOLOGIN while a restore or a reset-to-seed runs, and recover-logins gives its login back. */
   readonly barrier: boolean
   /** Whether the fingerprint records its attributes, settings and memberships: every role the migrations create. */
   readonly fingerprint: boolean
+  readonly login: RoleLogin
+  readonly urls: RoleUrls
 }
-/** A role a URL logs in as: the owner, or one bootstrap and grant-logins give LOGIN. */
-export type LoginRole = Facts & { readonly login: Exclude<RoleLogin, "never">; readonly urls: RoleUrls }
-export type DatabaseRole = LoginRole | (Facts & { readonly login: "never" })
-
-export const OWNER: LoginRole = { name: "postgres", login: "owner", urls: { local: "DATABASE_ADMIN_URL", pilot: "PILOT_DATABASE_ADMIN_URL" }, barrier: false, fingerprint: false }
+export const OWNER: DatabaseRole = { name: "postgres", login: "owner", urls: { local: "DATABASE_ADMIN_URL", pilot: "PILOT_DATABASE_ADMIN_URL" }, barrier: false, fingerprint: false }
 
 export const DATABASE_ROLES: readonly DatabaseRole[] = [
   OWNER,
   { name: API_ROLE, login: "always", urls: { local: "DATABASE_URL", pilot: "PILOT_DATABASE_URL" }, barrier: true, fingerprint: true },
   { name: WORKER_ROLE, login: "where-set", urls: { local: "WORKER_DATABASE_URL", pilot: "PILOT_WORKER_DATABASE_URL" }, barrier: true, fingerprint: true },
-  { name: PUBLIC_ROLE, login: "never", barrier: false, fingerprint: true },
 ]
 
 /** The roles bootstrap and grant-logins give LOGIN from a URL of their own, and the state check reports. */
-export const GRANTED_ROLES: readonly LoginRole[] = DATABASE_ROLES.filter((role): role is LoginRole => role.login === "always" || role.login === "where-set")
+export const GRANTED_ROLES: readonly DatabaseRole[] = DATABASE_ROLES.filter((role) => role.login === "always" || role.login === "where-set")

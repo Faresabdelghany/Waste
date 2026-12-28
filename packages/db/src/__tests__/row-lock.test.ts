@@ -48,7 +48,7 @@ describe("lockRow and lockRows against Postgres, as the API's role", { skip: dat
     await migrateDatabase(fresh.url)
     owner = createDb(fresh.url, { max: 1 })
     await owner.db.insert(company).values({ id: COMPANY, companyId: COMPANY, name: "Company c", legalName: "Company c A/S", registrationNumber: "1000000c", country: "DK", status: "active" })
-    const place = { companyId: COMPANY, kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" } as const
+    const place = { companyId: COMPANY, kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" } as const
     await owner.db.insert(project).values([
       { id: PROJECT, name: "Copenhagen Central", ...place },
       { id: OTHER_PROJECT, name: "Nordhavn", ...place },

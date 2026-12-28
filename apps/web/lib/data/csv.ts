@@ -13,7 +13,7 @@
 //
 // Building the text is pure and tested; `downloadBlob` is the one browser
 // call, a Blob behind a temporary link, which `downloadCsv` hands a text and
-// a file the API wrote (an invoice's document) hands its bytes.
+// a file the API wrote (a transfer note's document) hands its bytes.
 
 export type CsvCell = string | number | null | undefined
 

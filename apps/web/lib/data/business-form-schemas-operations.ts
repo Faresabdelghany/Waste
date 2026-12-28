@@ -352,7 +352,7 @@ export const operationsBusinessFormSchemas = [
     recordKind: "Ticket",
     title: "Create ticket",
     description:
-      "Create a scoped case for a customer request, complaint, operational deviation, or internal task. Customer-visible messages, internal comments, attachments, assignment, and automation history remain separate parts of the Ticket.",
+      "Create a scoped case for a request, complaint, operational deviation, or internal task. Comments, attachments, assignment, and automation history remain separate parts of the Ticket.",
     submitLabel: "Create ticket",
     nameField: "subject",
     contextFieldIds: ["projectId", "ticketType", "priority"],
@@ -384,7 +384,7 @@ export const operationsBusinessFormSchemas = [
             required: true,
             relation: moduleAt("configure.templates"),
             description:
-              "Relationship: active type version supplies category, custom fields, SLA, portal visibility, and eligible actions.",
+              "Relationship: active type version supplies category, custom fields, SLA, and eligible actions.",
           },
           {
             id: "category",
@@ -422,7 +422,7 @@ export const operationsBusinessFormSchemas = [
       },
       {
         id: "business-context",
-        title: "Customer and operational context",
+        title: "Operational context",
         description:
           "Validation: at least one permitted Property, Container, or Route relationship is required. All targets must belong to the Ticket's Project and the creator's data scope.",
         fields: [
@@ -460,20 +460,15 @@ export const operationsBusinessFormSchemas = [
       },
       {
         id: "content-visibility",
-        title: "Description, messages, and evidence",
+        title: "Description and evidence",
         description:
-          "Customer-visible content and internal notes are stored separately. Attachments require an explicit visibility classification; restricted operational or financial data cannot be exposed to portal users.",
+          "Attachments require an explicit visibility classification.",
         fields: [
           {
             id: "description",
             label: "Case description",
             type: "textarea",
             required: true,
-          },
-          {
-            id: "customerMessage",
-            label: "Customer-visible message",
-            type: "textarea",
           },
           {
             id: "internalComment",
@@ -580,7 +575,7 @@ export const operationsBusinessFormSchemas = [
         id: "proof-sync",
         title: "Proof and synchronization",
         description:
-          "Proof requirements depend on outcome, Agreement, Project, and Ticket type. Offline events keep original event time, upload time, device identity, and synchronization state.",
+          "Proof requirements depend on outcome, Project, and Ticket type. Offline events keep original event time, upload time, device identity, and synchronization state.",
         fields: [
           {
             id: "gpsEvidence",
@@ -826,7 +821,7 @@ export const operationsBusinessFormSchemas = [
         id: "decision-integrity",
         title: "Decision and downstream effect",
         description:
-          "Approval may release collection and Billable Event readiness. Rejection or discrepancy above tolerance requires an actionable reason and may require a Ticket. A correction creates a new linked adjustment.",
+          "Approval may release the collection. Rejection or discrepancy above tolerance requires an actionable reason and may require a Ticket. A correction creates a new linked adjustment.",
         fields: [
           {
             id: "decisionReason",
@@ -841,13 +836,6 @@ export const operationsBusinessFormSchemas = [
             relation: moduleAt("operate.tickets"),
           },
           {
-            id: "releaseForBilling",
-            label: "Release eligible service events for billing validation",
-            type: "checkbox",
-            defaultValue: false,
-            description: "Available only after approved collection and weight controls.",
-          },
-          {
             id: "originalPreserved",
             label: "Preserve the original record and append this action",
             type: "checkbox",
@@ -857,33 +845,6 @@ export const operationsBusinessFormSchemas = [
         ],
       },
     ],
-  },
-  {
-    // Bulky Bookings (O11 of #290): on the Pilot the module's own dialog books
-    // one (components/waste/commands/bulky-surfaces.tsx), since its days are
-    // those a route runs on; this schema names the record's fields.
-    key: "operate.bulky-bookings",
-    mode: "create",
-    recordKind: "Bulky booking",
-    title: "Book bulky collection",
-    description: "A customer's bulky items, collected at their place on a day a route runs.",
-    submitLabel: "Book",
-    contextFieldIds: ["customerId", "day"],
-    sections: [
-      {
-        id: "booking",
-        title: "Booking",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
-          { id: "customerId", label: "Customer", type: "select", required: true, relation: moduleAt("customers.contacts") },
-          { id: "agreementId", label: "Agreement", type: "select", required: true, relation: moduleAt("customers.agreements") },
-          { id: "propertyId", label: "Property", type: "select", required: true, relation: moduleAt("customers.properties") },
-          { id: "day", label: "Day", type: "date", required: true },
-          { id: "note", label: "Note for the driver", type: "textarea" },
-        ],
-      },
-    ],
-    execution: { kind: "create-record", initialStatus: "Booked", completionMessage: "Bulky collection booked." },
   },
   // The scale house (M16a of #293): the module's form is Weigh in; Register tare, Weigh out and Void are the surfaces' own.
   WEIGH_IN_FORM,
@@ -895,7 +856,7 @@ export const operationsBusinessFormSchemas = [
     recordKind: "Driver session action",
     title: "Record driver action",
     description:
-      "Record an action inside an authenticated Driver Session created from an actual Route assignment. Drivers cannot create arbitrary sessions, see unrelated Routes, or change commercial and office-only records.",
+      "Record an action inside an authenticated Driver Session created from an actual Route assignment. Drivers cannot create arbitrary sessions, see unrelated Routes, or change office-only records.",
     submitLabel: "Record driver action",
     nameField: "actionType",
     contextFieldIds: ["sessionId", "routeId", "actionType", "occurredAt"],
@@ -960,7 +921,7 @@ export const operationsBusinessFormSchemas = [
         id: "stop-outcome-proof",
         title: "Stop outcome and proof",
         description:
-          "Validation: stop belongs to the assigned Route; outcome transition is valid; skip, fail, reschedule, and problem actions require a governed reason; required proof depends on Project, Agreement, and outcome.",
+          "Validation: stop belongs to the assigned Route; outcome transition is valid; skip, fail, reschedule, and problem actions require a governed reason; required proof depends on Project and outcome.",
         fields: [
           {
             id: "stopReference",
@@ -1009,7 +970,7 @@ export const operationsBusinessFormSchemas = [
         id: "offline-privacy",
         title: "Offline integrity and privacy",
         description:
-          "Offline actions are queued once with a stable identity and later synchronized without duplicate completion. Customer data is limited to access and service instructions; location capture states its purpose.",
+          "Offline actions are queued once with a stable identity and later synchronized without duplicate completion. Property data is limited to access and service instructions; location capture states its purpose.",
         fields: [
           {
             id: "offline",
@@ -1042,7 +1003,7 @@ export const operationsBusinessFormSchemas = [
           },
           {
             id: "assignedScopeConfirmed",
-            label: "This action is limited to the assigned Route and permitted customer data",
+            label: "This action is limited to the assigned Route and permitted property data",
             type: "checkbox",
             required: true,
             defaultValue: false,
@@ -1304,12 +1265,6 @@ export const operationsBusinessFormSchemas = [
         title: "Service demand and stop pattern",
         fields: [
           {
-            id: "productId",
-            label: "Product or service",
-            type: "select",
-            relation: moduleAt("commercial.products"),
-          },
-          {
             id: "containerId",
             label: "Container or asset",
             type: "select",
@@ -1362,7 +1317,7 @@ export const operationsBusinessFormSchemas = [
     recordKind: "Operational Planning Area version",
     title: "Create operational planning area",
     description:
-      "Create a versioned geographic area for routing, planning, or notifications. An operational Planning Area helps group work; it is not a commercial service area and does not award service provider responsibility.",
+      "Create a versioned geographic area for routing, planning, or notifications. An operational Planning Area helps group work; it is not a service area and does not award service provider responsibility.",
     submitLabel: "Create area version",
     nameField: "areaName",
     contextFieldIds: ["projectId", "purpose", "effectiveFrom", "effectiveTo"],
@@ -1427,7 +1382,7 @@ export const operationsBusinessFormSchemas = [
         id: "geometry-relations",
         title: "Boundary and operational relationships",
         description:
-          "Geometry must be valid, reviewable, and within permitted Project geography. Overlaps with service areas are shown for impact review but never transfer commercial ownership.",
+          "Geometry must be valid, reviewable, and within permitted Project geography. Overlaps with service areas are shown for impact review but never transfer service provider responsibility.",
         fields: [
           {
             id: "geometry",
@@ -1459,7 +1414,7 @@ export const operationsBusinessFormSchemas = [
             label: "Notification audience",
             type: "textarea",
             description:
-              "Required for a Notification zone and restricted to roles or customers in the selected Project.",
+              "Required for a Notification zone and restricted to roles in the selected Project.",
           },
           {
             id: "contractBoundaryReview",

@@ -19,10 +19,9 @@
 // caller's `company_id` and its role's grant (the API's auth/principal.ts,
 // auth/require.ts), so holding one buys nothing.
 //
-// The worker became the second process writing rows (Issue #109 part B and
-// #112 part B): the shared write statements (src/commands/* — `openTicket`,
-// `recordBillableEvent`, `issueInvoice`, `runBilling`, the outbox's `emit`)
-// mint their ids here, and `newId` is the one sequence of whichever process
+// The worker is the second process writing rows (Issue #109 part B): the
+// shared write statements (src/commands/* — `openTicket`, `startGenerationRun`,
+// the outbox's `emit`) mint their ids here, and `newId` is the one sequence of whichever process
 // imports it, so a route and the command it calls count up from the same last
 // id.
 import { ID_RANDOM_BYTES, mintId, nextId } from "@waste/domain/ids"

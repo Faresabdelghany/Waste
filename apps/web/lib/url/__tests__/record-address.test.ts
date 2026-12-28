@@ -46,8 +46,8 @@ test("a record the address names that is not there is said by its kind and the i
 })
 
 test("an address naming a module the workspace does not offer says so over the module shown instead", () => {
-  assert.deepEqual(moduleNotFound("Customers", "no-such-module", "Properties"), {
+  assert.deepEqual(moduleNotFound("Resources", "no-such-module", "Containers"), {
     title: "Module not found",
-    description: "Customers has no module no-such-module shown to your role, the one this address names. Properties is shown instead.",
+    description: "Resources has no module no-such-module shown to your role, the one this address names. Containers is shown instead.",
   })
 })

@@ -45,7 +45,7 @@ function storageRow(integrations: Integrations): IntegrationRow {
 }
 
 export function importRow(latest: ImportRun | null): IntegrationRow {
-  const base = { id: "imports", name: "CSV import", direction: "Inbound", description: "Customers, properties, containers and agreements from a file, each row's outcome kept." }
+  const base = { id: "imports", name: "CSV import", direction: "Inbound", description: "Properties and containers from a file, each row's outcome kept." }
   if (latest === null) return { ...base, state: "No import yet", tone: "neutral" }
   const { created, updated, unchanged, refused } = latest.counts
   const recorded = created + updated + unchanged + refused

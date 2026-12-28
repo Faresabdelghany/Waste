@@ -1,9 +1,6 @@
 import { DRIVER_PICKUP_REASONS, type DriverPickupReason } from "@waste/domain/execution/vocabulary"
 
-import { moduleAt } from "@/lib/modules/keys"
-import {
-  commercialImproveBusinessFormSchemas,
-} from "@/lib/data/business-form-schemas-commercial-improve"
+import { providerImproveBusinessFormSchemas } from "@/lib/data/business-form-schemas-providers-improve"
 import {
   customerResourceBusinessFormSchemas,
 } from "@/lib/data/business-form-schemas-customers-resources"
@@ -64,36 +61,10 @@ const actionExecutions: Record<string, BusinessFormExecution> = {
     reviewBeforeSubmit: true,
     completionMessage: "The planned allocation was recorded without changing execution facts.",
   },
-  "customers.citizen-portal": {
-    kind: "preview",
-    sourceField: "propertyId",
-    completionMessage: "The scoped portal preview is ready.",
-  },
   "resources.inventory": {
     kind: "append-event",
     sourceField: "stockItemId",
     completionMessage: "The stock movement was appended to the inventory ledger.",
-  },
-  "commercial.billing": {
-    kind: "start-workflow",
-    reviewBeforeSubmit: true,
-    completionMessage: "The reviewed billing run was started with a reproducible selection snapshot.",
-  },
-  "commercial.products": {
-    kind: "create-record",
-    reviewBeforeSubmit: true,
-    completionMessage: "Product created — add its price in Price Engine with Add price.",
-  },
-  "commercial.price-rows": {
-    kind: "create-record",
-    reviewBeforeSubmit: true,
-    completionMessage: "Price added — resolution follows the most-conditions rule.",
-  },
-  "commercial.service-provider-prices": {
-    kind: "create-record",
-    reviewBeforeSubmit: true,
-    completionMessage:
-      "Service provider price created — the bid is locked; Apply index moves the current fee from here.",
   },
 }
 
@@ -104,28 +75,6 @@ const conditionalFields: Record<
   "customers.properties.registryId": {
     condition: { fieldId: "source", equals: "property-registry" },
     required: true,
-  },
-  "customers.groups.agreementId": {
-    condition: { fieldId: "serviceEffect", equals: "agreement" },
-    required: true,
-  },
-  "customers.groups.effectiveFrom": {
-    condition: {
-      fieldId: "serviceEffect",
-      oneOf: ["frequency", "pricing", "agreement"],
-    },
-    required: true,
-  },
-  "customers.contacts.projectId": {
-    condition: { fieldId: "projectScope", equals: "project" },
-    required: true,
-  },
-  "customers.contacts.organizationId": {
-    condition: { fieldId: "partyType", equals: "company" },
-    required: true,
-  },
-  "customers.contacts.connectedCompanyId": {
-    condition: { fieldId: "partyType", equals: "person" },
   },
   "resources.depots.serviceProviderId": {
     condition: { fieldId: "ownership", equals: "service-provider" },
@@ -161,22 +110,6 @@ const conditionalFields: Record<
       fieldId: "movementType",
       oneOf: ["receipt", "transfer"],
     },
-    required: true,
-  },
-  "commercial.events.overrideReason": {
-    condition: { fieldId: "manualAmount", hasValue: true },
-    required: true,
-  },
-  "commercial.events.blockReason": {
-    condition: { fieldId: "eventState", equals: "blocked" },
-    required: true,
-  },
-  "commercial.billing.scheduleId": {
-    condition: { fieldId: "runMode", equals: "schedule" },
-    required: true,
-  },
-  "commercial.billing.periodStart": {
-    condition: { fieldId: "runMode", equals: "date-range" },
     required: true,
   },
   "improve.performance.serviceProviderId": {
@@ -377,13 +310,6 @@ function enhanceField(
     }
   }
 
-  if (fieldKey === "commercial.events.customerId") {
-    enhanced = {
-      ...enhanced,
-      relation: moduleAt("customers.contacts"),
-    }
-  }
-
   // A single select at the master module for a fraction stands in with
   // static keys, since fixture mode has no master rows of that kind; a
   // multiselect (a vehicle's compartments, a station's accepted set, #180)
@@ -422,15 +348,7 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
   const hasScopeField = fieldIds.has("scope")
   const sections = schema.sections.map((section) => ({
     ...section,
-    fields: section.fields
-      .filter(
-        (field) =>
-          !(
-            schema.key === "commercial.billing" &&
-            field.id === "resultRoutingConfirmed"
-          ),
-      )
-      .map((field) => enhanceField(schema, field, hasScopeField)),
+    fields: section.fields.map((field) => enhanceField(schema, field, hasScopeField)),
   }))
   const validationRules = [
     ...(schema.validationRules ?? []),
@@ -498,17 +416,6 @@ function enhanceSchema(schema: BusinessFormSchema): BusinessFormSchema {
           },
         ]
       : []),
-    ...(schema.key === "commercial.service-provider-prices"
-      ? [
-          {
-            type: "date-order" as const,
-            startField: "validFrom",
-            endField: "validUntil",
-            allowSame: true,
-            message: "Valid until must be on or after Valid from.",
-          },
-        ]
-      : []),
   ]
 
   const execution =
@@ -550,7 +457,7 @@ export function withFormRules(schema: BusinessFormSchema): BusinessFormSchema {
 export const businessFormSchemas: readonly BusinessFormSchema[] = [
   ...operationsBusinessFormSchemas,
   ...customerResourceBusinessFormSchemas,
-  ...commercialImproveBusinessFormSchemas,
+  ...providerImproveBusinessFormSchemas,
 ].map(enhanceSchema)
 
 const duplicateKeys = businessFormSchemas

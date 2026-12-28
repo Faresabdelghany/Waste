@@ -3,8 +3,8 @@
 // is not asked to manage policies, so there is one owner of the statement and
 // no second spelling), and this function is the place that spells it:
 //
-//   ALTER TABLE "wms"."agreement" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
-//   CREATE POLICY "agreement_tenant_fence" ON "wms"."agreement" AS PERMISSIVE FOR ALL TO wms_api
+//   ALTER TABLE "wms"."route" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+//   CREATE POLICY "route_tenant_fence" ON "wms"."route" AS PERMISSIVE FOR ALL TO wms_api
 //     USING ("company_id" = (select wms.current_company_id()))
 //     WITH CHECK ("company_id" = (select wms.current_company_id()));
 //

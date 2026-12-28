@@ -8,18 +8,16 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
-import { Agreement, Subscription } from "@waste/contracts/agreements"
 import { AuditEvent } from "@waste/contracts/audit"
-import { ContainerType, Product, WasteFraction } from "@waste/contracts/catalogue"
+import { ContainerType, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
 import { CollectionCalendar } from "@waste/contracts/collection-calendars"
-import { Container } from "@waste/contracts/containers"
+import { Container, ContainerServicePlacement } from "@waste/contracts/containers"
 import { Driver, Vehicle } from "@waste/contracts/fleet"
 import { Depot } from "@waste/contracts/places"
 import { PlanningAreaBoundary } from "@waste/contracts/planning-areas"
-import { Customer, Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import { ImportBatchResult, ImportPreview, ImportRun, ImportRunRow, type ImportKind, type ImportRowResult } from "@waste/contracts/imports"
 import { Page } from "@waste/contracts/pagination"
-import { PriceList } from "@waste/contracts/price-lists"
 import { VehicleType } from "@waste/contracts/vehicle-types"
 import { createDb, type Database } from "@waste/db/client"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
@@ -30,6 +28,7 @@ import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { readProblem } from "./read-problem"
+import { warehouseIn } from "./stock-fixtures"
 import { dropTenant, grantRole, seedTenant, type Tenant } from "./tenant"
 import { signingKeys, type SigningKeys } from "./tokens"
 
@@ -38,13 +37,15 @@ const database = databaseUnderTest()
 const owner = ownerUnderTest()
 const ImportRunPage = Page(ImportRun)
 const ImportRunRowPage = Page(ImportRunRow)
-const CustomerPage = Page(Customer)
-const AgreementPage = Page(Agreement)
-const SubscriptionPage = Page(Subscription)
+const PropertyPage = Page(Property)
+const PlacementPage = Page(ContainerServicePlacement)
 const AuditEventPage = Page(AuditEvent)
 
 const JANUARY = "2026-01-01"
 const JULY = "2026-07-01"
+
+/** A property row, residential and named by its address unless `more` says otherwise. */
+const home = (address: string, more: Cells = {}): Cells => ({ address, name: address, kind: "residential", ...more })
 
 type Cells = Record<string, string>
 type Schema<T> = { parse: (value: unknown) => T }
@@ -63,7 +64,7 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
   let b: Tenant
   let app: ReturnType<typeof createApp>
   let olivia: Call
-  /** The custom role on Copenhagen Central only: the import's grants, and `view` and `edit` on Customers and nothing more, so a new customer is refused and a match written. */
+  /** The custom role on Copenhagen Central only: the import's grants, and `view` and `edit` on Properties and nothing more, so a new property is refused and a match written. */
   let viewer: Call
   /** The Service Provider Manager: no grant on the import at all. */
   let lars: Call
@@ -74,13 +75,8 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
   let copenhagen: string
   let harbor: string
 
-  let acme: Customer
-  let boligforening: Customer
   let parkvej: Property
   let bin: ContainerType
-  let residual: Product
-  let nextDoor: Property
-  let tariff: PriceList
 
   const create = async <T extends { id: string }>(call: Call, path: string, values: unknown, schema: Schema<T>): Promise<T> =>
     created(call, path, await call(path, { method: "POST", body: values }), schema)
@@ -95,8 +91,7 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
     harbor = a.projects.harbor.id
     await grantRole(pool, a.companyId, a.roles.viewer.id, [
       { moduleKey: "improve.imports", actions: ["view", "create"] },
-      { moduleKey: "customers.contacts", actions: ["view", "edit"] },
-      { moduleKey: "customers.properties", actions: ["view"] },
+      { moduleKey: "customers.properties", actions: ["view", "edit"] },
     ])
     await grantRole(pool, b.companyId, b.roles.viewer.id, [{ moduleKey: "improve.imports", actions: ["view", "create"] }])
     app = createApp({ probe: pool, pool, verifier: keys.verifier })
@@ -106,16 +101,8 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
     other = callingAs(app, keys, b.users.olivia, b.companyId)
     ungranted = callingAs(app, keys, b.users.viewer, b.companyId)
 
-    acme = await create(olivia, "/customers", { kind: "organisation", name: "Acme Housing", registrationNumber: "11111111", phone: "+45 11 11 11 11" }, Customer)
-    boligforening = await create(olivia, "/customers", { kind: "organisation", name: "Kystbyen Boligforening", email: "admin@boligforening.example" }, Customer)
-    // Two customers behind one administrator's address, which therefore names neither.
-    await create(olivia, "/customers", { kind: "organisation", name: "Strandvej Ejerforening", email: "office@administrator.example" }, Customer)
-    await create(olivia, "/customers", { kind: "organisation", name: "Havnevej Ejerforening", email: "office@administrator.example" }, Customer)
     parkvej = await create(olivia, "/properties", { projectId: copenhagen, name: "Parkvej 18", address: "Parkvej 18, 2100 København Ø", kind: "residential" }, Property)
     bin = await create(olivia, "/container-types", { name: "240 L bin", volumeLitres: 240 }, ContainerType)
-    residual = await create(olivia, "/products", { projectId: copenhagen, name: "Residual collection", kind: "container-collection", unit: "pickup", status: "active" }, Product)
-    nextDoor = await create(olivia, "/properties", { projectId: copenhagen, name: "Parkvej 20", address: "Parkvej 20, 2100 København Ø", kind: "residential" }, Property)
-    tariff = await create(olivia, "/price-lists", { projectId: copenhagen, code: "cph-2026", name: "Copenhagen 2026", validFrom: JANUARY }, PriceList)
   })
   after(async () => {
     if (a) await dropTenant(pool, a.companyId, ownerPool)
@@ -139,10 +126,8 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
   }
   const commit = async (call: Call, kind: ImportKind, rows: ReturnType<typeof rowsOf>, projectId?: string): Promise<ImportBatchResult> =>
     sendBatch(call, await startRun(call, kind, rows.length, projectId), rows)
-  const customersNamed = async (name: string): Promise<Customer[]> => {
-    const response = await olivia("/customers?limit=200")
-    return CustomerPage.parse(await response.json()).items.filter((customer) => customer.name === name)
-  }
+  const propertiesNamed = async (name: string): Promise<Property[]> =>
+    PropertyPage.parse(await (await olivia("/properties?limit=200")).json()).items.filter((property) => property.name === name)
   const read = async <T>(path: string, schema: Schema<T>, call: Call = olivia): Promise<T> => {
     const response = await call(path)
     assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
@@ -151,7 +136,7 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
 
   describe("GET /imports/templates/:kind", () => {
     test("answers each kind's header row as a UTF-8 CSV attachment, with commas or, asked, semicolons", async () => {
-      for (const kind of ["customers", "properties", "containers", "agreements"] as const) {
+      for (const kind of ["properties", "containers", "waste-fractions"] as const) {
         const response = await olivia(`/imports/templates/${kind}`)
         assert.equal(response.status, 200)
         assert.equal(response.headers.get("content-type"), "text/csv; charset=utf-8")
@@ -160,67 +145,56 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
         assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "the byte-order mark a spreadsheet reads UTF-8 by")
         assert.equal(new TextDecoder().decode(bytes.slice(3)), `${IMPORT_COLUMNS[kind].map((column) => column.header).join(",")}\r\n`)
       }
-      const semicolons = await olivia("/imports/templates/customers?separator=semicolon")
-      assert.equal((await semicolons.text()).replace(/^﻿/, ""), `${IMPORT_COLUMNS.customers.map((column) => column.header).join(";")}\r\n`)
+      const semicolons = await olivia("/imports/templates/properties?separator=semicolon")
+      assert.equal((await semicolons.text()).replace(/^﻿/, ""), `${IMPORT_COLUMNS.properties.map((column) => column.header).join(";")}\r\n`)
     })
 
     test("refuses a kind there is no import of, and a role without the import's grant", async () => {
       assert.equal((await olivia("/imports/templates/collection-routes")).status, 400)
-      assert.equal((await lars("/imports/templates/customers")).status, 403)
+      assert.equal((await lars("/imports/templates/properties")).status, 403)
     })
   })
 
   describe("POST /imports/preview", () => {
-    test("answers what each customer row would become and stores nothing: made, matched and left, matched and changed, refused in the column's sentence", async () => {
+    test("answers what each property row would become and stores nothing: made, matched and left, matched and changed, refused in the column's sentence", async () => {
       const result = await preview(
         olivia,
-        "customers",
+        "properties",
         rowsOf(
-          { kind: "organisation", name: "Nordhavn Erhverv", "registration number": "22222222" },
-          { kind: "person", name: "Ida Holm", email: "Ida.Holm@example.com" },
-          { kind: "organisation", name: "Acme Housing", "registration number": "11111111", phone: "+45 11 11 11 11" },
-          { kind: "organisation", name: "Acme Housing", "registration number": "11111111", phone: "+45 99 99 99 99" },
-          { kind: "organisation", name: "Kystbyen Boligforening", email: "ADMIN@boligforening.example", "service messages": "no" },
-          { kind: "organisation", name: "No Key At All" },
-          { name: "No Kind", email: "nokind@example.com" },
-          { kind: "robot", name: "Wrong Kind", email: "robot@example.com" },
-          { kind: "person", name: "Bad Mail", email: "not-an-email" },
-          { kind: "person", name: "Unsure", email: "unsure@example.com", "service messages": "maybe" },
-          { kind: "organisation", name: "Shared Address", email: "office@administrator.example" },
-          // The row before made Nordhavn: this one sees it, as the commit would.
-          { kind: "organisation", name: "Nordhavn Erhverv", "registration number": "22222222", phone: "+45 22 22 22 22" },
+          home("Nordhavn 1"),
+          home(parkvej.address, { name: parkvej.name }),
+          home(parkvej.address, { name: parkvej.name, notes: "Gate code 1234" }),
+          { name: "No Address", kind: "residential" },
+          { address: "Nordhavn 2", name: "No Kind" },
+          home("Nordhavn 3", { kind: "castle" }),
+          // The first row made Nordhavn 1: this one sees it, as the commit would.
+          home("nordhavn 1", { name: "Nordhavn 1", "registry id": "100023456" }),
         ),
+        copenhagen,
       )
       const rows = result.rows.map(outcome)
-      assert.deepEqual(rows[0], { row: 2, outcome: "created", key: "registration number 22222222", detail: null })
-      assert.deepEqual(rows[1], { row: 3, outcome: "created", key: "email ida.holm@example.com", detail: null })
-      assert.deepEqual(rows[2], { row: 4, outcome: "unchanged", key: "registration number 11111111", detail: null })
-      assert.equal(result.rows[2]?.resourceId, acme.id)
-      assert.deepEqual(rows[3], { row: 5, outcome: "updated", key: "registration number 11111111", detail: null })
-      assert.deepEqual(rows[4], { row: 6, outcome: "updated", key: "email admin@boligforening.example", detail: null }, "the e-mail matched whatever its case, and service messages moved")
-      assert.equal(result.rows[4]?.resourceId, boligforening.id)
-      assert.deepEqual(rows[5], { row: 7, outcome: "refused", key: null, detail: "registration number: give it or the e-mail: a customer is matched on one" })
-      assert.deepEqual(rows[6], { row: 8, outcome: "refused", key: "email nokind@example.com", detail: "kind: give it on every row" })
-      assert.match(rows[7]?.detail ?? "", /^kind: Invalid option/)
-      assert.match(rows[8]?.detail ?? "", /^email: Invalid email/)
-      assert.equal(rows[9]?.detail, "service messages: yes or no")
-      assert.equal(rows[10]?.detail, "email: 2 customers have the e-mail office@administrator.example: give the registration number to say which")
-      assert.deepEqual(rows[11], { row: 13, outcome: "updated", key: "registration number 22222222", detail: null })
-      assert.deepEqual(result.counts, { created: 2, updated: 3, unchanged: 1, refused: 6 })
+      assert.deepEqual(rows[0], { row: 2, outcome: "created", key: "address Nordhavn 1", detail: null })
+      assert.deepEqual(rows[1], { row: 3, outcome: "unchanged", key: `address ${parkvej.address}`, detail: null })
+      assert.equal(result.rows[1]?.resourceId, parkvej.id)
+      assert.deepEqual(rows[2], { row: 4, outcome: "updated", key: `address ${parkvej.address}`, detail: null })
+      assert.deepEqual(rows[3], { row: 5, outcome: "refused", key: null, detail: "address: give it on every row" })
+      assert.deepEqual(rows[4], { row: 6, outcome: "refused", key: "address Nordhavn 2", detail: "kind: give it on every row" })
+      assert.match(rows[5]?.detail ?? "", /^kind: Invalid option/)
+      assert.deepEqual(rows[6], { row: 8, outcome: "updated", key: "address nordhavn 1", detail: null })
+      assert.deepEqual(result.counts, { created: 1, updated: 2, unchanged: 1, refused: 3 })
 
-      assert.deepEqual(await customersNamed("Nordhavn Erhverv"), [], "a preview stores nothing")
-      const stored = await read(`/customers/${acme.id}`, Customer)
-      assert.equal(stored.phone, "+45 11 11 11 11")
+      assert.deepEqual(await propertiesNamed("Nordhavn 1"), [], "a preview stores nothing")
+      assert.equal((await read(`/properties/${parkvej.id}`, Property)).notes, parkvej.notes)
     })
 
     test("refuses a cell under a header the kind does not know, at the cell, and holds the project to the kind", async () => {
-      const unknown = await olivia("/imports/preview", { method: "POST", body: { kind: "customers", fileName: "c.csv", rows: rowsOf({ kind: "person", name: "X", colour: "red" }) } })
+      const unknown = await olivia("/imports/preview", { method: "POST", body: { kind: "properties", projectId: copenhagen, fileName: "p.csv", rows: rowsOf(home("X", { colour: "red" })) } })
       assert.equal(unknown.status, 400)
       const problem = await readProblem(unknown)
       assert.equal(problem.errors?.[0]?.path, "rows.0.values.colour")
-      assert.match(problem.errors?.[0]?.message ?? "", /^Not a column of a customers import; the columns are kind, name, registration number/)
+      assert.match(problem.errors?.[0]?.message ?? "", /^Not a column of a properties import; the columns are address, name, kind/)
 
-      const named = await olivia("/imports/preview", { method: "POST", body: { kind: "customers", projectId: copenhagen, fileName: "c.csv", rows: rowsOf({ kind: "person", name: "X" }) } })
+      const named = await olivia("/imports/preview", { method: "POST", body: { kind: "container-types", projectId: copenhagen, fileName: "t.csv", rows: rowsOf({ name: "X" }) } })
       assert.deepEqual((await readProblem(named)).errors, [{ path: "projectId", message: "These records are the company's, not a project's: an import of them names no project" }])
       const missing = await olivia("/imports/preview", { method: "POST", body: { kind: "properties", fileName: "p.csv", rows: rowsOf({ address: "X" }) } })
       assert.deepEqual((await readProblem(missing)).errors?.map((error) => error.path), ["projectId"])
@@ -229,49 +203,45 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
     })
 
     test("asks the import's create and the target module's view of the request, and the target's create per row", async () => {
-      assert.equal((await lars("/imports/preview", { method: "POST", body: { kind: "customers", fileName: "c.csv", rows: rowsOf({ kind: "person", name: "X" }) } })).status, 403)
-      const blind = await ungranted("/imports/preview", { method: "POST", body: { kind: "customers", fileName: "c.csv", rows: rowsOf({ kind: "person", name: "X", email: "x@example.com" }) } })
+      assert.equal((await lars("/imports/preview", { method: "POST", body: { kind: "properties", projectId: copenhagen, fileName: "p.csv", rows: rowsOf(home("X")) } })).status, 403)
+      const blind = await ungranted("/imports/preview", { method: "POST", body: { kind: "properties", projectId: b.projects.copenhagen.id, fileName: "p.csv", rows: rowsOf(home("X")) } })
       assert.equal(blind.status, 403)
-      assert.equal((await readProblem(blind)).detail, "This account's role does not allow view on customers.contacts")
+      assert.equal((await readProblem(blind)).detail, "This account's role does not allow view on customers.properties")
 
-      const result = await preview(
-        viewer,
-        "customers",
-        rowsOf({ kind: "organisation", name: "Brand New", "registration number": "33333333" }, { kind: "organisation", name: "Acme Housing", "registration number": "11111111", phone: "+45 33 33 33 33" }),
-      )
+      const result = await preview(viewer, "properties", rowsOf(home("Brand New 1"), home(parkvej.address, { name: parkvej.name, notes: "Ring first" })), copenhagen)
       assert.deepEqual(result.rows.map(outcome), [
-        { row: 2, outcome: "refused", key: "registration number 33333333", detail: "This account's role does not allow create on customers.contacts" },
-        { row: 3, outcome: "updated", key: "registration number 11111111", detail: null },
+        { row: 2, outcome: "refused", key: "address Brand New 1", detail: "This account's role does not allow create on customers.properties" },
+        { row: 3, outcome: "updated", key: `address ${parkvej.address}`, detail: null },
       ])
     })
   })
 
   describe("POST /imports and POST /imports/:id/rows", () => {
     test("writes a run a batch at a time, records each row, answers a batch sent again as recorded, and refuses rows beyond the file", async () => {
-      const run = await startRun(olivia, "customers", 3)
-      assert.deepEqual([run.kind, run.projectId, run.rowCount, run.status, run.requestedBy], ["customers", null, 3, "running", a.users.olivia.id])
+      const run = await startRun(olivia, "properties", 3, copenhagen)
+      assert.deepEqual([run.kind, run.projectId, run.rowCount, run.status, run.requestedBy], ["properties", copenhagen, 3, "running", a.users.olivia.id])
       assert.deepEqual(run.counts, { created: 0, updated: 0, unchanged: 0, refused: 0 })
 
-      const first = rowsOf({ kind: "organisation", name: "Batch One", "registration number": "44444444" }, { kind: "organisation", name: "No Key" })
+      const first = rowsOf(home("Batch One"), { name: "No Address", kind: "residential" })
       const answered = await sendBatch(olivia, run, first)
       assert.deepEqual(answered.rows.map((row) => row.outcome), ["created", "refused"])
       assert.deepEqual(answered.run.counts, { created: 1, updated: 0, unchanged: 0, refused: 1 })
       assert.equal(answered.run.status, "running")
-      const [made] = await customersNamed("Batch One")
+      const [made] = await propertiesNamed("Batch One")
       assert.equal(made?.id, answered.rows[0]?.resourceId)
 
       // The answer was lost and the batch is sent again whole: nothing is written twice.
       const again = await sendBatch(olivia, run, first)
       assert.deepEqual(again.rows, answered.rows)
       assert.deepEqual(again.run.counts, answered.run.counts)
-      assert.equal((await customersNamed("Batch One")).length, 1)
+      assert.equal((await propertiesNamed("Batch One")).length, 1)
 
-      const tooMany = await olivia(`/imports/${run.id}/rows`, { method: "POST", body: { rows: [{ row: 4, values: { kind: "person", name: "Four", email: "four@example.com" } }, { row: 5, values: { kind: "person", name: "Five", email: "five@example.com" } }] } })
+      const tooMany = await olivia(`/imports/${run.id}/rows`, { method: "POST", body: { rows: [{ row: 4, values: home("Four") }, { row: 5, values: home("Five") }] } })
       assert.equal(tooMany.status, 409)
       assert.equal((await readProblem(tooMany)).detail, "The run holds 3 rows and has recorded 2; this batch would record 2 more")
-      assert.deepEqual(await customersNamed("Four"), [], "a refused batch writes nothing")
+      assert.deepEqual(await propertiesNamed("Four"), [], "a refused batch writes nothing")
 
-      const last = await sendBatch(olivia, run, [{ row: 4, values: { kind: "organisation", name: "Batch One", "registration number": "44444444" } }])
+      const last = await sendBatch(olivia, run, [{ row: 4, values: home("Batch One") }])
       assert.deepEqual(last.rows.map((row) => row.outcome), ["unchanged"])
       assert.equal(last.run.status, "completed")
       assert.deepEqual(last.run.counts, { created: 1, updated: 0, unchanged: 1, refused: 1 })
@@ -281,43 +251,33 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
       const rows = await read(`/imports/${run.id}/rows`, ImportRunRowPage)
       assert.deepEqual(rows.items.map((row) => [row.row, row.outcome]), [[2, "created"], [3, "refused"], [4, "unchanged"]])
       const refusals = await read(`/imports/${run.id}/rows?outcome=refused`, ImportRunRowPage)
-      assert.deepEqual(refusals.items.map((row) => [row.row, row.detail]), [[3, "registration number: give it or the e-mail: a customer is matched on one"]])
+      assert.deepEqual(refusals.items.map((row) => [row.row, row.detail]), [[3, "address: give it on every row"]])
     })
 
-    test("writes properties with their parties, matching an address whatever its case and spacing", async () => {
+    test("writes properties, matching an address whatever its case and spacing", async () => {
       const result = await commit(
         olivia,
         "properties",
         rowsOf(
-          { address: "Strandvejen 4, 2100 København Ø", name: "Strandvejen 4", kind: "residential", parties: "owner: 11111111; payer: admin@boligforening.example" },
-          { address: "  parkvej 18,   2100 København Ø ", name: "Parkvej 18", kind: "residential", "registry id": "100023456", parties: "owner: 11111111" },
+          { address: "Strandvejen 4, 2100 København Ø", name: "Strandvejen 4", kind: "residential" },
+          { address: "  parkvej 18,   2100 København Ø ", name: "Parkvej 18", kind: "residential", "registry id": "100023456" },
           { address: "Parkvej 18, 2100 København Ø", name: "Parkvej 18", kind: "residential" },
-          { address: "Søndergade 1", name: "Søndergade 1", kind: "residential", parties: "landlord: 11111111" },
-          { address: "Søndergade 2", name: "Søndergade 2", kind: "residential", parties: "owner: 99999999" },
           { address: "Søndergade 3", name: "Søndergade 3", kind: "castle" },
         ),
         copenhagen,
       )
-      assert.deepEqual(result.rows.slice(0, 5).map(outcome), [
+      assert.deepEqual(result.rows.slice(0, 3).map(outcome), [
         { row: 2, outcome: "created", key: "address Strandvejen 4, 2100 København Ø", detail: null },
         // A cell is trimmed before it is read, whoever sent it.
         { row: 3, outcome: "updated", key: "address parkvej 18,   2100 København Ø", detail: null },
         { row: 4, outcome: "unchanged", key: "address Parkvej 18, 2100 København Ø", detail: null },
-        { row: 5, outcome: "refused", key: "address Søndergade 1", detail: "parties: landlord is not a role; the roles are owner, payer, tenant, administrator, service-contact" },
-        { row: 6, outcome: "refused", key: "address Søndergade 2", detail: "parties: No customer of this company has registration number 99999999" },
       ])
-      assert.equal(result.rows[5]?.outcome, "refused")
-      assert.match(result.rows[5]?.detail ?? "", /^kind: Invalid option/)
+      assert.equal(result.rows[3]?.outcome, "refused")
+      assert.match(result.rows[3]?.detail ?? "", /^kind: Invalid option/)
       assert.equal(result.rows[1]?.resourceId, parkvej.id)
-      const strandvejen = await read(`/properties/${result.rows[0]!.resourceId}`, Property)
-      assert.deepEqual(
-        strandvejen.parties.map((party) => [party.customerId, party.role]).sort(),
-        [[acme.id, "owner"], [boligforening.id, "payer"]].sort(),
-      )
       const corrected = await read(`/properties/${parkvej.id}`, Property)
       assert.equal(corrected.registryId, "100023456")
       assert.equal(corrected.address, "Parkvej 18, 2100 København Ø", "the key's own cell is never patched")
-      assert.deepEqual(corrected.parties.map((party) => [party.customerId, party.role]), [[acme.id, "owner"]])
     })
 
     test("writes containers by label, naming the type, and refuses a label of another project and a type the company has not", async () => {
@@ -341,6 +301,52 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
       ])
       const made = await read(`/containers/${result.rows[0]!.resourceId}`, Container)
       assert.deepEqual([made.projectId, made.containerTypeId, made.barcode, made.ownership], [copenhagen, bin.id, "5702", "customer"])
+    })
+
+    test("places a containers row's container at the property it names, once, corrects that placement, and refuses a place it cannot make out", async () => {
+      await create(olivia, "/waste-fractions", { key: "residual-placed", name: "Residual (placed)" }, WasteFraction)
+      const paper = await create(olivia, "/waste-fractions", { key: "paper-placed", name: "Paper (placed)" }, WasteFraction)
+      const weekly = await create(olivia, "/service-frequencies", { projectId: copenhagen, name: "Import weekly", collectionsPerWeek: 1, weeksBetween: 1 }, ServiceFrequency)
+      const standing = (label: string, more: Cells = {}): Cells => ({ label, "container type": "240 L bin", property: "parkvej 18, 2100 København Ø", "waste fraction": "Residual-Placed", "placed from": JANUARY, ...more })
+
+      const nowhere = await commit(olivia, "containers", rowsOf(standing("PLACED-1")), copenhagen)
+      assert.deepEqual(nowhere.rows.map(outcome), [
+        { row: 2, outcome: "refused", key: "label PLACED-1", detail: "property: This project has no warehouse that takes stock, and a container is received into one before it is placed" },
+      ])
+      await warehouseIn(pool, a.companyId, copenhagen, "WH-IMPORT")
+
+      const result = await commit(
+        olivia,
+        "containers",
+        rowsOf(
+          standing("PLACED-1"),
+          standing("PLACED-1"),
+          standing("PLACED-1", { "waste fraction": "paper-placed", "service frequency": "Import weekly" }),
+          standing("PLACED-1", { "placed from": JULY }),
+          { label: "PLACED-2", "container type": "240 L bin", "placed from": JANUARY },
+          { label: "PLACED-2", "container type": "240 L bin", property: parkvej.address, "placed from": JANUARY },
+          { label: "PLACED-2", "container type": "240 L bin", property: parkvej.address, "waste fraction": "residual-placed" },
+          standing("PLACED-2", { property: "Nowhere 1" }),
+          standing("PLACED-2", { "waste fraction": "glass-placed" }),
+          standing("PLACED-2", { "service frequency": "Hourly" }),
+        ),
+        copenhagen,
+      )
+      assert.deepEqual(result.rows.slice(0, 3).map((row) => row.outcome), ["created", "unchanged", "updated"])
+      assert.equal(result.rows[3]?.outcome, "refused", "it already stands somewhere, so it is not issued again")
+      assert.deepEqual(result.rows.slice(4).map((row) => row.detail), [
+        "property: give it with the placed from: a container is placed at a property",
+        "waste fraction: give it with the property",
+        "placed from: give it with the property",
+        "property: No property of this project is at Nowhere 1",
+        "waste fraction: No waste fraction of this company has the key glass-placed",
+        "service frequency: No service frequency of this project is named Hourly",
+      ])
+      const placements = (await read(`/placements?containerId=${result.rows[0]!.resourceId}`, PlacementPage)).items
+      assert.deepEqual(
+        placements.map((placement) => [placement.propertyId, placement.wasteFractionId, placement.serviceFrequencyId, placement.validFrom, placement.validTo]),
+        [[parkvej.id, paper.id, weekly.id, JANUARY, null]],
+      )
     })
 
     test("writes the catalogue (O30 of #290): waste fractions by key, container types by name, vehicle types by key with their container types by name", async () => {
@@ -519,71 +525,16 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
       )
     })
 
-    test("writes agreements with a subscription per row, both or neither, matched on the number and the first day", async () => {
-      const result = await commit(
-        olivia,
-        "agreements",
-        rowsOf(
-          { number: "IMP-1", customer: "11111111", payer: "admin@boligforening.example", "billing cadence": "Monthly", "valid from": JANUARY, "price list": "CPH-2026", product: "Residual collection", property: "Parkvej 18, 2100 København Ø", quantity: "2" },
-          { number: "IMP-1", customer: "11111111", payer: "admin@boligforening.example", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø" },
-          { number: "IMP-1", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "parkvej 18, 2100 København Ø", quantity: "2" },
-          { number: "IMP-1", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "Parkvej 18, 2100 København Ø", quantity: "3" },
-          { number: "IMP-2", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Garden waste", property: "Parkvej 18, 2100 København Ø" },
-          { number: "IMP-3", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, quantity: "1" },
-          { number: "IMP-4", customer: "11111111", "billing cadence": "monthly", "valid from": "1 January", product: "Residual collection" },
-          { number: "IMP-5", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, "subscription from": JANUARY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø" },
-          { number: "IMP-6", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, status: "active" },
-          // IMP-6's payer is its customer, its cell empty: a new customer takes the payer with it.
-          { number: "IMP-6", customer: "admin@boligforening.example", "billing cadence": "monthly", "valid from": JULY },
-          // IMP-1's payer was named apart, and stays when the customer moves with the payer's cell empty.
-          { number: "IMP-1", customer: "44444444", "billing cadence": "monthly", "valid from": JANUARY },
-          { number: "IMP-7", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø", quantity: "99999999999" },
-        ),
-        copenhagen,
-      )
-      assert.deepEqual(result.rows.map(outcome), [
-        { row: 2, outcome: "created", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 18, 2100 København Ø", detail: null },
-        { row: 3, outcome: "created", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 20, 2100 København Ø", detail: null },
-        { row: 4, outcome: "unchanged", key: "number IMP-1 from 2026-01-01, Residual collection at parkvej 18, 2100 København Ø", detail: null },
-        { row: 5, outcome: "updated", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 18, 2100 København Ø", detail: null },
-        { row: 6, outcome: "refused", key: "number IMP-2 from 2026-01-01, Garden waste at Parkvej 18, 2100 København Ø", detail: "product: No product of this project is named Garden waste" },
-        { row: 7, outcome: "refused", key: "number IMP-3 from 2026-01-01", detail: "product: a subscription names its product: give it, or leave quantity empty" },
-        { row: 8, outcome: "refused", key: "number IMP-4 from 1 January, Residual collection", detail: "valid from: a day as YYYY-MM-DD" },
-        { row: 9, outcome: "refused", key: "number IMP-5 from 2026-07-01, Residual collection at Parkvej 20, 2100 København Ø from 2026-01-01", detail: "subscription from: Outside the agreement's period" },
-        { row: 10, outcome: "created", key: "number IMP-6 from 2026-07-01", detail: null },
-        { row: 11, outcome: "updated", key: "number IMP-6 from 2026-07-01", detail: null },
-        { row: 12, outcome: "updated", key: "number IMP-1 from 2026-01-01", detail: null },
-        { row: 13, outcome: "refused", key: "number IMP-7 from 2026-07-01, Residual collection at Parkvej 20, 2100 København Ø", detail: "quantity: a whole number no larger than 2147483647" },
-      ])
-      const agreements = AgreementPage.parse(await (await olivia(`/agreements?projectId=${copenhagen}&limit=200`)).json()).items
-      const imp1 = agreements.find((agreement) => agreement.number === "IMP-1")!
-      assert.equal(imp1.id, result.rows[0]?.resourceId, "an agreements row names the agreement")
-      // The price list was named CPH-2026 and is coded cph-2026: a code is matched case aside.
-      const [batchOne] = await customersNamed("Batch One")
-      assert.deepEqual([imp1.customerId, imp1.payerCustomerId, imp1.billingCadence, imp1.currency, imp1.priceListId, imp1.status], [batchOne?.id, boligforening.id, "monthly", "DKK", tariff.id, "draft"])
-      const imp6 = agreements.find((agreement) => agreement.number === "IMP-6")
-      assert.deepEqual([imp6?.customerId, imp6?.payerCustomerId], [boligforening.id, boligforening.id], "a payer that was the customer moved with it")
-      assert.equal(agreements.some((agreement) => agreement.number === "IMP-5"), false, "a refused subscription takes its agreement with it")
-      const lines = SubscriptionPage.parse(await (await olivia(`/agreements/${imp1.id}/subscriptions`)).json()).items
-      assert.deepEqual(
-        lines.map((line) => [line.productId, line.propertyId, line.quantity, line.validFrom]),
-        [
-          [residual.id, parkvej.id, 3, JANUARY],
-          [residual.id, nextDoor.id, 1, JANUARY],
-        ],
-      )
-    })
-
     test("records every row it writes in the audit log under the caller and the request's reason, or the import's own without one", async () => {
-      const history = async (id: string) => (await read(`/audit-events?table=customer&rowId=${id}`, AuditEventPage)).items
-      const run = await startRun(olivia, "customers", 2)
-      const plain = await sendBatch(olivia, run, [{ row: 2, values: { kind: "organisation", name: "Audited Without", "registration number": "66666666" } }])
+      const history = async (id: string) => (await read(`/audit-events?table=property&rowId=${id}`, AuditEventPage)).items
+      const run = await startRun(olivia, "properties", 2, copenhagen)
+      const plain = await sendBatch(olivia, run, [{ row: 2, values: home("Audited Without") }])
       const [without] = await history(plain.rows[0]!.resourceId!)
-      assert.deepEqual([without?.action, without?.actor?.id, without?.reason], ["insert", a.users.olivia.id, "CSV import customers.csv"])
+      assert.deepEqual([without?.action, without?.actor?.id, without?.reason], ["insert", a.users.olivia.id, "CSV import properties.csv"])
 
       const reasoned = await olivia(`/imports/${run.id}/rows`, {
         method: "POST",
-        body: { rows: [{ row: 3, values: { kind: "organisation", name: "Audited With", "registration number": "77777777" } }] },
+        body: { rows: [{ row: 3, values: home("Audited With") }] },
         headers: { [CHANGE_REASON_HEADER]: encodeURIComponent("Moving from the old register") },
       })
       assert.equal(reasoned.status, 201)
@@ -592,14 +543,10 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
     })
 
     test("asks the target's grants per row on a commit too, and writes what the role may", async () => {
-      const result = await commit(
-        viewer,
-        "customers",
-        rowsOf({ kind: "organisation", name: "Viewer's New", "registration number": "55555555" }, { kind: "organisation", name: "Acme Housing", "registration number": "11111111", phone: "+45 55 55 55 55" }),
-      )
+      const result = await commit(viewer, "properties", rowsOf(home("Viewer's New"), home(parkvej.address, { name: parkvej.name, notes: "Ring first" })), copenhagen)
       assert.deepEqual(result.rows.map((row) => row.outcome), ["refused", "updated"])
-      assert.equal((await read(`/customers/${acme.id}`, Customer)).phone, "+45 55 55 55 55")
-      assert.deepEqual(await customersNamed("Viewer's New"), [])
+      assert.equal((await read(`/properties/${parkvej.id}`, Property)).notes, "Ring first")
+      assert.deepEqual(await propertiesNamed("Viewer's New"), [])
     })
   })
 
@@ -611,16 +558,16 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
       const ids = page.items.map((run) => run.id)
       assert.deepEqual([...ids].sort().reverse(), ids)
       assert.ok(page.items.every((run) => run.projectId === null || [copenhagen, harbor].includes(run.projectId)))
-      assert.ok((await read("/imports?kind=agreements", ImportRunPage)).items.every((run) => run.kind === "agreements"))
+      assert.ok((await read("/imports?kind=properties", ImportRunPage)).items.every((run) => run.kind === "properties"))
       assert.deepEqual((await read(`/imports?projectId=${harbor}`, ImportRunPage)).items.map((run) => run.id), [harborRun.id])
 
-      // The viewer works in Copenhagen Central alone: the company's Customers runs and Copenhagen's, never Harbor's.
+      // The viewer works in Copenhagen Central alone: the company's runs and Copenhagen's, never Harbor's.
       const seen = await read("/imports?limit=200", ImportRunPage, viewer)
       assert.ok(seen.items.length > 0)
       assert.ok(seen.items.every((run) => run.projectId === null || run.projectId === copenhagen))
       assert.equal((await viewer(`/imports/${harborRun.id}`)).status, 404)
-      // A run's ledger names the records it matched, so the viewer, who reads customers and properties and no containers, reads no containers run, Copenhagen's included.
-      assert.deepEqual([...new Set(seen.items.map((run) => run.kind))].sort(), ["customers", "properties"])
+      // A run's ledger names the records it matched, so the viewer, who reads properties and no containers, reads no containers run, Copenhagen's included.
+      assert.deepEqual([...new Set(seen.items.map((run) => run.kind))].sort(), ["properties"])
       const copenhagenContainers = page.items.find((run) => run.kind === "containers" && run.projectId === copenhagen)
       assert.ok(copenhagenContainers !== undefined)
       assert.equal((await viewer(`/imports/${copenhagenContainers.id}`)).status, 404)

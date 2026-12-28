@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
-import { A_CONTAINER_OR_AN_ADDRESS, A_DELIVERY_AT_ITS_SUBSCRIPTION, A_SWAP_FOR_ANOTHER, A_WORK_ORDER_OF_A_CONTAINER, AN_ADDRESS_WITH_ITS_FRACTION, BOOKED_BY_NO_OTHER, BOOKS, REASON_WITH_A_MISS, reasonWithOutcome, THE_CONTAINER_ALONE } from "@waste/domain/execution/office-stops"
+import { A_CONTAINER_OR_AN_ADDRESS, A_DELIVERY_AT_A_PROPERTY, A_DELIVERY_WITH_ITS_FRACTION, A_SWAP_FOR_ANOTHER, A_WORK_ORDER_OF_A_CONTAINER, AN_ADDRESS_WITH_ITS_FRACTION, BOOKED_BY_NO_OTHER, BOOKS, REASON_WITH_A_MISS, reasonWithOutcome, THE_CONTAINER_ALONE } from "@waste/domain/execution/office-stops"
 import { NamedPickup, Pickup, PickupAdd, PickupCorrection, PickupDetail, PickupListItem, PickupListQuery, PickupRemove } from "../pickups"
 import { refusal } from "./expect"
 
@@ -29,11 +29,10 @@ const pickup = {
   wasteFractionId: THIRD,
   arrivedAt: "2026-10-05T06:20:00.000Z",
   outcomeAt: WHEN,
-  subscriptionId: null,
+  serviceFrequencyId: null,
   warehouseId: null,
   replacementContainerId: null,
   location: null,
-  bulkyBookingId: null,
   movedFromPickupId: null,
   fill: null,
   ...STAMPS,
@@ -146,12 +145,14 @@ describe("the dispatcher's commands", () => {
     }
   })
 
-  test("a delivery books its subscription, and its fraction where the product names none; its place is the subscription's (O3b of #290)", () => {
-    assert.deepEqual(PickupAdd.parse({ service: "deliver", containerId: ID, subscriptionId: OTHER }), { service: "deliver", containerId: ID, subscriptionId: OTHER })
-    assert.deepEqual(PickupAdd.parse({ service: "deliver", containerId: ID, subscriptionId: OTHER, wasteFractionId: THIRD }).wasteFractionId, THIRD)
-    assert.deepEqual(refusal(PickupAdd.safeParse({ service: "deliver", containerId: ID })), [{ path: "subscriptionId", message: BOOKS.subscriptionId }])
-    assert.deepEqual(refusal(PickupAdd.safeParse({ service: "deliver", containerId: ID, subscriptionId: OTHER, propertyId: OTHER })), [{ path: "propertyId", message: A_DELIVERY_AT_ITS_SUBSCRIPTION }])
-    assert.deepEqual(refusal(PickupAdd.safeParse({ service: "deliver", containerId: ID, subscriptionId: OTHER, warehouseId: THIRD })), [{ path: "warehouseId", message: BOOKED_BY_NO_OTHER.warehouseId }])
+  test("a delivery names its container, the property and the fraction it is placed with, and how often it is emptied if on a schedule (O3b of #290)", () => {
+    const delivery = { service: "deliver", containerId: ID, propertyId: OTHER, wasteFractionId: THIRD }
+    assert.deepEqual(PickupAdd.parse(delivery), delivery)
+    assert.equal(PickupAdd.parse({ ...delivery, serviceFrequencyId: OTHER }).serviceFrequencyId, OTHER)
+    assert.equal(PickupAdd.parse({ ...delivery, serviceFrequencyId: null }).serviceFrequencyId, null, "not emptied on a schedule")
+    assert.deepEqual(refusal(PickupAdd.safeParse({ service: "deliver", containerId: ID, wasteFractionId: THIRD })), [{ path: "propertyId", message: A_DELIVERY_AT_A_PROPERTY }])
+    assert.deepEqual(refusal(PickupAdd.safeParse({ service: "deliver", containerId: ID, propertyId: OTHER })), [{ path: "wasteFractionId", message: A_DELIVERY_WITH_ITS_FRACTION }])
+    assert.deepEqual(refusal(PickupAdd.safeParse({ ...delivery, warehouseId: THIRD })), [{ path: "warehouseId", message: BOOKED_BY_NO_OTHER.warehouseId }])
   })
 
   test("a removal books its warehouse; a swap its replacement, another container, and its warehouse (O3b of #290)", () => {
@@ -165,22 +166,22 @@ describe("the dispatcher's commands", () => {
 
   test("an emptying, a repair or a wash books nothing of the ledger's", () => {
     for (const service of ["empty", "repair", "wash"]) {
-      assert.deepEqual(refusal(PickupAdd.safeParse({ service, containerId: ID, subscriptionId: OTHER })), [{ path: "subscriptionId", message: BOOKED_BY_NO_OTHER.subscriptionId }], service)
+      assert.deepEqual(refusal(PickupAdd.safeParse({ service, containerId: ID, serviceFrequencyId: OTHER })), [{ path: "serviceFrequencyId", message: BOOKED_BY_NO_OTHER.serviceFrequencyId }], service)
       assert.deepEqual(refusal(PickupAdd.safeParse({ service, containerId: ID, replacementContainerId: OTHER })), [{ path: "replacementContainerId", message: BOOKED_BY_NO_OTHER.replacementContainerId }], service)
     }
   })
 
   test("a stop may name the ticket it is booked to answer, by id; the API holds the ticket to the stop (O3c of #290)", () => {
-    assert.equal(PickupAdd.parse({ service: "deliver", containerId: ID, subscriptionId: OTHER, ticketId: THIRD }).ticketId, THIRD)
+    assert.equal(PickupAdd.parse({ service: "deliver", containerId: ID, propertyId: OTHER, wasteFractionId: THIRD, ticketId: THIRD }).ticketId, THIRD)
     assert.equal(PickupAdd.parse({ containerId: ID }).ticketId, undefined)
     assert.deepEqual(refusal(PickupAdd.safeParse({ containerId: ID, ticketId: "T-8831" })).map((issue) => issue.path), ["ticketId"])
   })
 
   test("a pickup carries its bookings, null where its service books none, and reads one from before them as booking none", () => {
-    const booked = { ...pickup, service: "swap", subscriptionId: null, warehouseId: THIRD, replacementContainerId: OTHER }
+    const booked = { ...pickup, service: "swap", serviceFrequencyId: null, warehouseId: THIRD, replacementContainerId: OTHER }
     assert.deepEqual(Pickup.parse(booked), booked)
-    const { subscriptionId: _s, warehouseId: _w, replacementContainerId: _r, ...before } = pickup
-    assert.deepEqual([Pickup.parse(before).subscriptionId, Pickup.parse(before).warehouseId, Pickup.parse(before).replacementContainerId], [null, null, null])
+    const { serviceFrequencyId: _s, warehouseId: _w, replacementContainerId: _r, ...before } = pickup
+    assert.deepEqual([Pickup.parse(before).serviceFrequencyId, Pickup.parse(before).warehouseId, Pickup.parse(before).replacementContainerId], [null, null, null])
   })
 
   test("remove carries the reason and nothing else", () => {

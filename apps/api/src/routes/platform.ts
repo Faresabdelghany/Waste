@@ -290,7 +290,7 @@ export function platformRoutes(deps: RouteDeps) {
         responses: {
           201: describeCreated("The project as it was written.", Project),
           404: NO_COMPANY,
-          409: describeProblem("The company already has a project with that name, or a FI card's scheme is named while the company has no creditor number."),
+          409: describeProblem("The company already has a project with that name."),
         },
       },
       async (c) => {
@@ -340,7 +340,7 @@ export function platformRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The project as it now stands.", Project),
           404: NO_PROJECT,
-          409: describeProblem("The company already has another project with that name, another project already publishes itself under that slug, or a FI card's scheme is named while the company has no creditor number."),
+          409: describeProblem("The company already has another project with that name."),
         },
       },
       async (c) => {

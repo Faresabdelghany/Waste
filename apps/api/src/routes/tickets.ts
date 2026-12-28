@@ -1,8 +1,7 @@
 // The Ticket as the office reads, opens and moves it (Issue #109;
 // ADR-0001, ADR-0004, ADR-0005): "a case that owns the resolution of a
 // request, deviation, complaint, task, or operational issue" (CONTEXT.md).
-// `GET /tickets` lists them — with `?customerId=`, the citizen portal's read
-// model — `POST /tickets` opens one, `GET /tickets/:id` reads one with its
+// `GET /tickets` lists them, `POST /tickets` opens one, `GET /tickets/:id` reads one with its
 // history and the alerts naming it, `PATCH /tickets/:id` moves the case's own
 // fields, seven commands move what the machine and the assignment own
 // (`assign`, `start`, `wait`, `hold`, `complete`, `reject`, `reopen`),
@@ -37,8 +36,7 @@
 // re-collection route's, since that reference asks the route to run: 409
 // after the 400, the #79 shape. What Resolution publishes — `ticket-opened`,
 // `ticket-completed`, `ticket-rejected` — goes into the outbox in the
-// request's transaction with the `Ticket` as answered (@waste/db/commands/outbox); Finance
-// is their consumer.
+// request's transaction with the `Ticket` as answered (@waste/db/commands/outbox).
 //
 // Every command and the patch carry the tenant and `inProjects`; the reads —
 // the list, a ticket's read and its history — and the comment carry the
@@ -48,17 +46,15 @@
 // runs, in that route's project, from its workspace — the row's source is
 // `service-provider`, its assignee and its alert the office's to give — and
 // reads and writes the ticket's `service-provider` thread of the history
-// alone, never the office's internal notes, the customer's thread or the
+// alone, never the office's internal notes or the
 // alerts; the patch and the seven commands find no row for it, the family's
-// 404. The
-// grant is `operate.tickets`, `view` to read, `create` to open a ticket and
+// 404. The grant is `operate.tickets`, `view` to read, `create` to open a ticket and
 // to comment, `edit` for the patch and the seven commands.
 import { Page } from "@waste/contracts/pagination"
-import { NamedTicket, type Ticket, TicketAssign, TicketAssignees, TicketAssigneesQuery, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
+import { NamedTicket, type Ticket, TicketAssign, TicketAssignees, TicketAssigneesQuery, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketEvidence, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait, type TicketLinks, type TicketLinksSet } from "@waste/contracts/tickets"
 import type { Tx } from "@waste/db/client"
 import { assigneesIn, assignTicket } from "@waste/db/commands/ticket-assignment"
 import { moveTicket, type TicketMoveColumns } from "@waste/db/commands/ticket-automation"
-import { propertyParty } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import type { Action } from "@waste/domain/access/modules"
@@ -67,9 +63,8 @@ import { DUE_BEFORE_OCCURRED, dueBeforeOccurred, OCCURRED_NOT_AHEAD, PICKUP_WITH
 import { closedTicket, ticketTransition } from "@waste/domain/resolution/transitions"
 import { CLOSED_TICKET_STATUSES, isClosedTicketStatus, OPEN_TICKET_STATUSES, type TicketCommand } from "@waste/domain/resolution/vocabulary"
 import { OPEN_ROUTE_STATUSES, pickupMissed, type MissedPickupStatus } from "@waste/domain/execution/vocabulary"
-import { refuseUnofferedProduct } from "@waste/domain/registry/catalogue"
 import { refuseUnless } from "@waste/domain/status-gates"
-import { and, eq, exists, gte, inArray, isNotNull, isNull, lt, notInArray, or, type SQL } from "drizzle-orm"
+import { and, eq, gte, inArray, isNotNull, isNull, lt, notInArray, or, type SQL } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { appendTicketEvent, BY_SLA, dueWithin, openTicket, slaHoursOf, ticketRefOf } from "@waste/db/commands/open-ticket"
 import { alertOf } from "@waste/db/shapes/alerts"
@@ -88,14 +83,11 @@ import { namedTicket, namesFor, ticketNames } from "./ticket-names"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
 import { findReachedRoute } from "./execution-shapes"
-import { partyInForce } from "./property-writes"
 import {
   NOT_A_PICKUP,
   NOT_A_ROUTE,
   requireAccountInProject,
-  requireAgreement,
   requireContainer,
-  requireCustomer,
   requireDriver,
   requirePickup,
   requireProperty,
@@ -106,8 +98,7 @@ import {
 } from "./references"
 import { alertsNamingTicket, eventsOfTicket, findTicket, getReachedTicket, historyReadable, listTickets, lockedTicket, noSuchTicket, PROVIDER_THREAD, ticketScope } from "./resolution-shapes"
 import { requireNotAhead } from "./shared"
-import { requireTicketWorkProduct } from "./ticket-charges"
-import { recordCustomerReply, replyBody, stopEvidenceFor } from "./ticket-evidence"
+import { stopEvidenceFor } from "./ticket-evidence"
 import { openingIssues, refuseRetiredType, requireFieldsToComplete, requireMayGive, rulesOfTicket, typeAfterPatch, typeToOpen, valueIssues } from "./ticket-type-rules"
 
 const MODULE = "operate.tickets"
@@ -129,8 +120,6 @@ export const OFFICE_ASSIGNS = "The office assigns a ticket"
 /** What a provider's ticket naming a team is told, at `teamId`: the office hands a ticket to a team (O30 of #290, row 7.20). */
 export const OFFICE_HANDS_TO_TEAMS = "The office hands a ticket to a team"
 export const OFFICE_LINKS_ALERTS = "The office links an alert to a ticket"
-/** What a provider's comment meant for the customer is told, at `visibility`. */
-export const OFFICE_SPEAKS_TO_CUSTOMERS = "The office speaks to the customer: a service provider's comment is for the office and the provider"
 
 /**
  * A ticket a Service Provider's account raises (#291 slice 23b): about a
@@ -185,8 +174,7 @@ const namedIn = (set: TicketLinksSet | undefined): Set<keyof TicketLinks> => new
  * routes/references.ts's words: a route of the project, a pickup of that
  * route (`PICKUP_WITH_ITS_ROUTE` where the row would carry a pickup and no
  * route, the route's key being what carries the pickup), a container, a
- * property, a driver, an agreement and a parent ticket of the
- * project, a customer of the company. Only what the body named is held —
+ * property, a driver and a parent ticket of the project. Only what the body named is held —
  * a stored link the body did not move is no new reference — except the
  * pickup, held again when the body moved the route under it. No status is
  * asked of any (§7.13).
@@ -200,8 +188,6 @@ async function requireLinks(tx: Tx, scope: Scope, after: TicketLinks, named: Rea
   }
   if (named.has("containerId")) await requireContainer(tx, scope, after.containerId, at("containerId"))
   if (named.has("propertyId")) await requireProperty(tx, scope, after.propertyId, at("propertyId"))
-  if (named.has("customerId")) await requireCustomer(tx, scope.companyId, after.customerId, at("customerId"))
-  if (named.has("agreementId")) await requireAgreement(tx, scope, after.agreementId, at("agreementId"))
   if (named.has("driverId")) await requireDriver(tx, scope, after.driverId, at("driverId"))
   if (named.has("parentTicketId")) {
     if (self !== undefined && after.parentTicketId === self) throw invalidRequest("body", [{ path: at("parentTicketId"), message: NOT_ITS_OWN_PARENT }])
@@ -262,18 +248,6 @@ async function detailOf(tx: Tx, principal: Principal, row: TicketRow): Promise<T
   return { ...answered, names: await ticketNames(tx, principal, [answered], history), events: history, alerts: alerts.map(alertOf) }
 }
 
-/** The tickets a customer may see: those naming the customer, or a property a party row names them on today, in any role (#374) — one `exists`, so two roles at one property is one ticket and not two. */
-const visibleTo = (tx: Tx, companyId: string, customerId: string, now: Date) =>
-  or(
-    eq(ticket.customerId, customerId),
-    exists(
-      tx
-        .select({ party: propertyParty.id })
-        .from(propertyParty)
-        .where(and(eq(propertyParty.companyId, companyId), eq(propertyParty.customerId, customerId), eq(propertyParty.propertyId, ticket.propertyId), partyInForce(now))),
-    ),
-  )
-
 const commandProblems = (action: Action) => ({
   404: describeProblem(
     action === "edit"
@@ -285,7 +259,7 @@ const commandProblems = (action: Action) => ({
 const CLOSED = "A completed or rejected ticket is refused (409, `Ticket T-8831 is completed; reopen it first`)."
 
 /** What else refuses a status command beside the grant: the ticket's type naming the roles that may give it (#545 of #544). */
-const TYPE_ROLE_REFUSED = `the ticket's type names the roles that may give this command and the caller's is not one of them (\`Only Case handler may complete a ticket of type Bulky waste collection\`)`
+const TYPE_ROLE_REFUSED = `the ticket's type names the roles that may give this command and the caller's is not one of them (\`Only Case handler may complete a ticket of type Container request\`)`
 
 /** What every status command says of the ticket's type (#545 of #544). */
 const TYPE_ROLES = " Where the ticket's type names the roles that may give the command (`PUT /ticket-types/{id}/permissions`), a caller of another role is refused (403, naming them), after the machine's own 409."
@@ -295,8 +269,6 @@ const TYPE_ACTIONS = " The type's actions on the status reached (`PUT /ticket-ty
 
 /** The note on the `status-changed` row of a case the stop's record answered. */
 const ANSWERED_BY_RECORD = "Answered with the stop's record."
-/** The 409 of a reply with evidence on a ticket about no stop. */
-const NO_STOP = "This ticket names no stop, so no record answers it"
 
 /**
  * The fields an edit moves, flat, as an `edited` row names them (#767): the case's own, each link by its key, and
@@ -345,7 +317,7 @@ function overdueAt(overdue: boolean, at: Date): SQL | undefined {
 const { list: listEvents } = scoped(ticketEvent, { noun: "ticket event", reach: "company", columns: eventColumns })
 
 export function ticketRoutes(deps: RouteDeps) {
-  const { now, jobs } = deps
+  const { now } = deps
   /**
    * One machine command: the lock, the read, the transition, and on a move
    * the move every door writes (`moveTicket`), with what the command carries
@@ -377,7 +349,7 @@ export function ticketRoutes(deps: RouteDeps) {
       if (command === "complete") requireFieldsToComplete(rules, { label: labelOf(current), fieldValues: current.fieldValues })
     }
     const beside = await beyond(current)
-    const row = await moveTicket(tx, { send: jobs.send, by: principal.user.id, companyId: principal.companyId, newId, now }, current, { to: transition.to, set: beside, note, recordedBy: principal.user.id, at })
+    const row = await moveTicket(tx, { by: principal.user.id, companyId: principal.companyId, newId, now }, current, { to: transition.to, set: beside, note, recordedBy: principal.user.id, at })
     return { row, wrote: true }
   }
 
@@ -388,22 +360,21 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "listTickets",
         summary: "The tickets of the caller's projects",
         description:
-          "One page of tickets, oldest first (ids are time-ordered, so a cursor over them is a cursor over time), from the projects the caller works in — or, for a Service Provider's account, which works in none, the tickets about a route its provider runs (as `GET /routes` reaches it). `projectId` narrows it to one of those projects; naming another is refused. `status` is one of the six, `open=true` the four open statuses and `open=false` the two closed (the two combine with `status`), `overdue=true` the open tickets whose `dueAt` has passed on the request's clock and `overdue=false` every other — closed, without a due date, or not due yet — `kind`, `ticketTypeId` (#545 of #544), `priority` and `source` one each, `assigneeUserAccountId` one account's tickets, `teamId` one team's and `unassigned=true` the tickets nobody works (`false` those somebody does) — so `teamId` with `open=true` and `unassigned=true` is the team's queue, which anyone with the grant takes from (O30 of #290) — `propertyId`, `routeId`, `pickupId`, `containerId` and `driverId` the tickets naming that row, and `from` and `to` the tickets whose `occurredAt` falls in a window of days — both ends inclusive, on the UTC calendar day, so `to=2026-10-05` takes the whole of the 5th (`to` on or after `from`). `customerId` is the citizen portal's read model: the tickets naming the customer, or naming a property a party row names them on in any role — one row per ticket however many roles they hold — held to a customer of this company (400 on the query); its fence on the portal's own login is the portal issue's. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of tickets, oldest first (ids are time-ordered, so a cursor over them is a cursor over time), from the projects the caller works in — or, for a Service Provider's account, which works in none, the tickets about a route its provider runs (as `GET /routes` reaches it). `projectId` narrows it to one of those projects; naming another is refused. `status` is one of the six, `open=true` the four open statuses and `open=false` the two closed (the two combine with `status`), `overdue=true` the open tickets whose `dueAt` has passed on the request's clock and `overdue=false` every other — closed, without a due date, or not due yet — `kind`, `ticketTypeId` (#545 of #544), `priority` and `source` one each, `assigneeUserAccountId` one account's tickets, `teamId` one team's and `unassigned=true` the tickets nobody works (`false` those somebody does) — so `teamId` with `open=true` and `unassigned=true` is the team's queue, which anyone with the grant takes from (O30 of #290) — `propertyId`, `routeId`, `pickupId`, `containerId` and `driverId` the tickets naming that row, and `from` and `to` the tickets whose `occurredAt` falls in a window of days — both ends inclusive, on the UTC calendar day, so `to=2026-10-05` takes the whole of the 5th (`to` on or after `from`). Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         query: TicketListQuery,
-        invalid: ["a filter is malformed", "the window runs backwards", "`projectId` is not a project this account works in", "`customerId` is not a customer of this company"],
+        invalid: ["a filter is malformed", "the window runs backwards", "`projectId` is not a project this account works in"],
         responses: {
           200: describeJson("One page of tickets.", TicketPage),
         },
       },
       async (c) => {
-        const { limit, cursor, projectId, status, open, overdue, kind, ticketTypeId, priority, source, assigneeUserAccountId, teamId, unassigned, customerId, propertyId, routeId, pickupId, containerId, driverId, from, to } = c.req.valid("query")
+        const { limit, cursor, projectId, status, open, overdue, kind, ticketTypeId, priority, source, assigneeUserAccountId, teamId, unassigned, propertyId, routeId, pickupId, containerId, driverId, from, to } = c.req.valid("query")
         const at = pageAt({ cursor, limit })
         const tx = c.get("tx")
         const principal = c.get("principal")
         if (projectId !== undefined) requireProject(principal, projectId, "projectId", "query")
-        if (customerId !== undefined) await requireCustomer(tx, principal.companyId, customerId, "customerId", "query")
         const page = await listTickets(
           tx,
           principal,
@@ -419,7 +390,6 @@ export function ticketRoutes(deps: RouteDeps) {
           assigneeUserAccountId === undefined ? undefined : eq(ticket.assigneeUserAccountId, assigneeUserAccountId),
           teamId === undefined ? undefined : eq(ticket.teamId, teamId),
           unassigned === undefined ? undefined : unassigned ? isNull(ticket.assigneeUserAccountId) : isNotNull(ticket.assigneeUserAccountId),
-          customerId === undefined ? undefined : visibleTo(tx, principal.companyId, customerId, now()),
           propertyId === undefined ? undefined : eq(ticket.propertyId, propertyId),
           routeId === undefined ? undefined : eq(ticket.routeId, routeId),
           pickupId === undefined ? undefined : eq(ticket.pickupId, pickupId),
@@ -460,7 +430,7 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "createTicket",
         summary: "Open a ticket",
         description:
-          "Opens a case in a project the caller works in (400 at `projectId` otherwise): the number is taken from the company's counter (`T-<n>`, never renumbered), the row is written `open`, and a `created` event is appended with the assignee if one and the caller as its recorder. `source` is one of the office's doors and defaults to `office`; `driver-app` and `dispatch` are the outbox consumer's and are refused. `occurredAt` is when the issue or request happened, the request's clock when absent, and may run at most five minutes ahead of it (400, `Occurred cannot be in the future.`) — with no lower bound, since the office records a complaint made yesterday. `dueAt` is the due date, null for none, and comes on or after `occurredAt` — the same instant allowed — or is refused (400 at `dueAt`, `Due comes on or after Occurred.`); absent, it is the project's SLA target of the ticket's kind and priority counted from `occurredAt` (`GET /projects/:id/ticket-sla`: the kind's own target, else every kind's), and none where the project sets neither. Every link named is held to the ticket's project (400 at `links.<field>`): a route of the project, a pickup of that route (a pickup is named with its route, 400 at `links.pickupId`), a container, a property, an agreement, a driver and a parent ticket of the project, a customer of the company; no status gates a link — a ticket is about whatever it is about. `assigneeUserAccountId` is an account of this company that is not deactivated and works in the project (400). `teamId` is the team the ticket waits with (O30 of #290): one of this company's (400) that is active (409, `The team \"…\" is retired; a ticket waits with an active team`), null for none, and, absent, the project's default team for the kind (`GET /projects/:id/ticket-team-defaults`) while that team is active, else none. `alertId` is an alert of the project (400) that is not resolved (409, `This alert is resolved and does not change`) and not linked to another ticket (409, `This alert is linked to ticket T-8831; an alert links to one ticket`); its `ticketId` is set in the same transaction. The `ticket-opened` event is written in the same transaction, carrying the ticket as answered, and `ticket-assigned` after it where an assignee is named (O16 of #290). A Service Provider's account opens a ticket about a route its provider runs alone: `links.routeId` names one (as `GET /routes` reaches it), `projectId` is that route's project, the source is left to its default — the API writes `service-provider` — and neither an assignee, a team nor an alert is named, those being the office's; each refused (400) at its field. A `missed-collection` naming an emptying whose driver recorded the bin was not presented — skipped or failed, reason `not-presented`, and not since corrected by the office — is answered by that record as it opens, unless `answerFromRecord` is false: a customer-visible `comment` quoting the record (as `GET /tickets/{id}/evidence` writes it) is appended, the case is completed `answered`, and `ticket-completed` follows `ticket-opened`; the 201 answers it completed. The reply is recorded, not sent: sending is the communications slice's, and a reply recorded before it is never sent after it. The ticket's Ticket Type (#545 of #544) is `ticketTypeId`, a type of this company (400, `Not a ticket type of this company`) that is active (409, `The ticket type \"…\" is retired; a ticket is of an active type`), whose kind `kind` agrees with where both are named (400 at `kind`), the ticket taking the type's kind; `kind` alone opens the kind's default type. `fieldValues` holds the type's custom fields' values by key: each key a field of the type and each value one its field takes (400 at `fieldValues.<key>`), and every field the type requires to open filled in (400 at its key, `Fill in Requested date: a ticket of type … is opened with it`). The type's opening actions (#546 of #544, `PUT /ticket-types/{id}/actions`) run after `ticket-opened`, in the same transaction, as the system and held to neither the type's roles nor its required fields, each leaving its line in the history; the 201 answers the ticket as they leave it. `ticket-assigned` for the body's assignee follows `ticket-opened` before them, carrying the ticket as it opened, and an action's assignee is told by its own; a missed collection its type's actions closed is not answered closed again, the record's reply recorded all the same. `location` is the case's point, a flat GeoJSON point, null or absent for none (M12 of #293): where fly-tipping lies, which a clearance booked for the ticket stands at.",
+          "Opens a case in a project the caller works in (400 at `projectId` otherwise): the number is taken from the company's counter (`T-<n>`, never renumbered), the row is written `open`, and a `created` event is appended with the assignee if one and the caller as its recorder. `source` is one of the office's doors and defaults to `office`; `driver-app` and `dispatch` are the outbox consumer's and are refused. `occurredAt` is when the issue or request happened, the request's clock when absent, and may run at most five minutes ahead of it (400, `Occurred cannot be in the future.`) — with no lower bound, since the office records a complaint made yesterday. `dueAt` is the due date, null for none, and comes on or after `occurredAt` — the same instant allowed — or is refused (400 at `dueAt`, `Due comes on or after Occurred.`); absent, it is the project's SLA target of the ticket's kind and priority counted from `occurredAt` (`GET /projects/:id/ticket-sla`: the kind's own target, else every kind's), and none where the project sets neither. Every link named is held to the ticket's project (400 at `links.<field>`): a route of the project, a pickup of that route (a pickup is named with its route, 400 at `links.pickupId`), a container, a property, a driver and a parent ticket of the project; no status gates a link — a ticket is about whatever it is about. `assigneeUserAccountId` is an account of this company that is not deactivated and works in the project (400). `teamId` is the team the ticket waits with (O30 of #290): one of this company's (400) that is active (409, `The team \"…\" is retired; a ticket waits with an active team`), null for none, and, absent, the project's default team for the kind (`GET /projects/:id/ticket-team-defaults`) while that team is active, else none. `alertId` is an alert of the project (400) that is not resolved (409, `This alert is resolved and does not change`) and not linked to another ticket (409, `This alert is linked to ticket T-8831; an alert links to one ticket`); its `ticketId` is set in the same transaction. The `ticket-opened` event is written in the same transaction, carrying the ticket as answered, and `ticket-assigned` after it where an assignee is named (O16 of #290). A Service Provider's account opens a ticket about a route its provider runs alone: `links.routeId` names one (as `GET /routes` reaches it), `projectId` is that route's project, the source is left to its default — the API writes `service-provider` — and neither an assignee, a team nor an alert is named, those being the office's; each refused (400) at its field. A `missed-collection` naming an emptying whose driver recorded the bin was not presented — skipped or failed, reason `not-presented`, and not since corrected by the office — is answered by that record as it opens, unless `answerFromRecord` is false: the case is completed `answered`, and `ticket-completed` follows `ticket-opened`; the 201 answers it completed. The ticket's Ticket Type (#545 of #544) is `ticketTypeId`, a type of this company (400, `Not a ticket type of this company`) that is active (409, `The ticket type \"…\" is retired; a ticket is of an active type`), whose kind `kind` agrees with where both are named (400 at `kind`), the ticket taking the type's kind; `kind` alone opens the kind's default type. `fieldValues` holds the type's custom fields' values by key: each key a field of the type and each value one its field takes (400 at `fieldValues.<key>`), and every field the type requires to open filled in (400 at its key, `Fill in Requested date: a ticket of type … is opened with it`). The type's opening actions (#546 of #544, `PUT /ticket-types/{id}/actions`) run after `ticket-opened`, in the same transaction, as the system and held to neither the type's roles nor its required fields, each leaving its line in the history; the 201 answers the ticket as they leave it. `ticket-assigned` for the body's assignee follows `ticket-opened` before them, carrying the ticket as it opened, and an action's assignee is told by its own; a missed collection its type's actions closed is not closed again. `location` is the case's point, a flat GeoJSON point, null or absent for none (M12 of #293): where fly-tipping lies, which a clearance booked for the ticket stands at.",
         module: MODULE,
         action: "create",
         body: TicketCreate,
@@ -519,15 +489,14 @@ export function ticketRoutes(deps: RouteDeps) {
           sourceEventId: null,
           newId,
           now: () => at,
-          automation: { send: jobs.send, by: principal.user.id },
+          automation: { by: principal.user.id },
         })
         if (kind !== "missed-collection" || !body.answerFromRecord || links.pickupId === null) return created(c, "/tickets", await namedTicket(tx, principal, answered))
-        // A missed collection the stop's record answers is answered as it opens (M6): the reply that quotes the record, then the case completed `answered`, in this transaction.
+        // A missed collection the stop's record answers is answered as it opens (M6): the case completed `answered`, in this transaction.
         const opened = await findTicket(tx, principal, answered.id)
         const evidence = opened === undefined ? null : await stopEvidenceFor(tx, principal.companyId, opened)
         if (opened === undefined || evidence === null || !evidence.answeredByRecord) return created(c, "/tickets", await namedTicket(tx, principal, answered))
-        await recordCustomerReply(tx, { companyId: principal.companyId, projectId: opened.projectId, id: opened.id }, { status: opened.status, assigneeUserAccountId: opened.assigneeUserAccountId }, evidence.reply, principal.user.id)
-        // The type's opening actions may have closed it already: the reply stands, and the case is not closed twice.
+        // The type's opening actions may have closed it already: the case is not closed twice.
         if (isClosedTicketStatus(opened.status)) return created(c, "/tickets", await namedTicket(tx, principal, ticketOf(opened)))
         const { row } = await moved(tx, principal, opened.id, "complete", ANSWERED_BY_RECORD, async () => ({ resolution: "answered", recollectionRouteId: null, recollectionPickupId: null }), { asPerson: false, at })
         return created(c, "/tickets", await namedTicket(tx, principal, ticketOf(row)))
@@ -693,9 +662,9 @@ export function ticketRoutes(deps: RouteDeps) {
       "/tickets/:id/wait",
       {
         operationId: "waitTicket",
-        summary: "Wait for the customer",
+        summary: "Wait for someone outside the office",
         description:
-          "The `wait` command: `open`, `in-progress` or `on-hold` becomes `pending` — waiting for the customer, and the note says for what — with a `status-changed` event carrying the note. A ticket already pending answers 200 as it stands, without a write or an event. Under the ticket's row lock. " + CLOSED + TYPE_ROLES + TYPE_ACTIONS,
+          "The `wait` command: `open`, `in-progress` or `on-hold` becomes `pending` — waiting for someone outside the office, and the note says for what — with a `status-changed` event carrying the note. A ticket already pending answers 200 as it stands, without a write or an event. Under the ticket's row lock. " + CLOSED + TYPE_ROLES + TYPE_ACTIONS,
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -747,37 +716,34 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "completeTicket",
         summary: "Complete a ticket",
         description:
-          "The `complete` command: any open status becomes `completed` with the `resolution` — `recollected`, `serviced`, `answered`, `no-action` or `duplicate` — `closedAt` stamped with the request's clock, and a `status-changed` event carrying the resolution and the note. With `recollected`, and only then (400 at `recollectionRouteId` otherwise), the body may name the route the re-collection rides on: a route of the ticket's project (400, `Not a route of this project`) that has not ended — a completed or cancelled route is refused (409, `Route RC-1042 is completed; a re-collection rides on a route that has not ended`), the one status gate a ticket's links have, since this reference asks the route to run. Beside the route it may name the stop of it the re-collection is — the one the office added through `POST /routes/{id}/pickups` (#111), `recollectionPickupId` — which is a stop of that route (400, `Not a pickup of this route`), never named without it (400 at `recollectionPickupId`), and not one that was missed: a skipped or failed stop — the stop the ticket is about among them — is refused (409, `Stop 3 of route RC-1042 is failed; a re-collection names a stop that is planned or collected`). Resolution makes no route and no pickup: the re-collection is Execution's, and the ticket names it. With `recollected` or `serviced`, and only then (400 at `productId` otherwise), the body may name the product the work is charged at (#291 C3): a product of the ticket's project (400, `Not a product of this project`), never one sold by the month (400, `A product sold by the month is a recurring charge; …`), and offered (409, the #79 gate); without one, the project's charge for the ticket's kind stands in (`PUT /ticket-charges`). Finance prices the ticket's event at it. Not idempotent: a second completion is a change a person meant. Under the ticket's row lock. " +
+          "The `complete` command: any open status becomes `completed` with the `resolution` — `recollected`, `serviced`, `answered`, `no-action` or `duplicate` — `closedAt` stamped with the request's clock, and a `status-changed` event carrying the resolution and the note. With `recollected`, and only then (400 at `recollectionRouteId` otherwise), the body may name the route the re-collection rides on: a route of the ticket's project (400, `Not a route of this project`) that has not ended — a completed or cancelled route is refused (409, `Route RC-1042 is completed; a re-collection rides on a route that has not ended`), the one status gate a ticket's links have, since this reference asks the route to run. Beside the route it may name the stop of it the re-collection is — the one the office added through `POST /routes/{id}/pickups` (#111), `recollectionPickupId` — which is a stop of that route (400, `Not a pickup of this route`), never named without it (400 at `recollectionPickupId`), and not one that was missed: a skipped or failed stop — the stop the ticket is about among them — is refused (409, `Stop 3 of route RC-1042 is failed; a re-collection names a stop that is planned or collected`). Resolution makes no route and no pickup: the re-collection is Execution's, and the ticket names it. Not idempotent: a second completion is a change a person meant. Under the ticket's row lock. " +
           CLOSED +
           TYPE_ROLES +
           " A ticket whose type requires a field to open or to complete that it leaves empty is refused (409, `Ticket T-8831 needs Decision before it is completed`), before the body's 400s." +
-          " The `ticket-completed` event is written in the same transaction, carrying the ticket as the completion left it; Finance is its consumer." +
+          " The `ticket-completed` event is written in the same transaction, carrying the ticket as the completion left it." +
           TYPE_ACTIONS,
         module: MODULE,
         action: "edit",
         params: IdParam,
         body: TicketComplete,
-        invalid: ["the body is missing the resolution or the note, names a member the command does not take, names a re-collection route with another resolution, a re-collection stop without its route, a route that is not the project's or a stop that is not that route's, or a product with a resolution nothing is charged for, a product that is not the project's or one sold by the month"],
+        invalid: ["the body is missing the resolution or the note, names a member the command does not take, names a re-collection route with another resolution, a re-collection stop without its route, or a route that is not the project's or a stop that is not that route's"],
         forbidden: TYPE_ROLE_REFUSED,
         responses: {
           200: describeJson("The ticket, completed.", NamedTicket),
           ...commandProblems("edit"),
-          409: describeProblem("The ticket is completed or rejected already, leaves a field its type requires empty, the re-collection route has ended, the re-collection stop was missed, or the product is not offered; the detail says which."),
+          409: describeProblem("The ticket is completed or rejected already, leaves a field its type requires empty, the re-collection route has ended, or the re-collection stop was missed; the detail says which."),
         },
       },
       async (c) => {
         const { id } = c.req.valid("param")
-        const { resolution, note, recollectionRouteId, recollectionPickupId, productId } = c.req.valid("json")
+        const { resolution, note, recollectionRouteId, recollectionPickupId } = c.req.valid("json")
         const tx = c.get("tx")
         const principal = c.get("principal")
         const at = now()
         const { row } = await moved(tx, principal, id, "complete", note, async (current) => {
           const scope = { companyId: principal.companyId, projectId: current.projectId }
-          // The product's 400s, then the route's, then the gate on the product: every 400 before a 409 that needs the body.
-          const productStatus = productId === undefined ? undefined : await requireTicketWorkProduct(tx, scope, productId)
           if (recollectionRouteId !== undefined) await requireRouteNotEnded(tx, scope, recollectionRouteId, recollectionPickupId)
-          refuseUnofferedProduct(productStatus)
-          return { resolution, recollectionRouteId: recollectionRouteId ?? null, recollectionPickupId: recollectionPickupId ?? null, chargeProductId: productId ?? null }
+          return { resolution, recollectionRouteId: recollectionRouteId ?? null, recollectionPickupId: recollectionPickupId ?? null }
         }, { at })
         return c.json(await namedTicket(c.get("tx"), c.get("principal"), ticketOf(row)))
       },
@@ -821,7 +787,7 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "reopenTicket",
         summary: "Reopen a closed ticket",
         description:
-          "The `reopen` command: `completed` or `rejected` becomes `open` with the body's note as the `status-changed` event's body, and the closing columns — `resolution`, `recollectionRouteId` with `recollectionPickupId`, `chargeProductId` and `closedAt` — are cleared, since a reopened ticket is open; the closing stands in the history. A ticket that is open in any of the four open statuses answers 200 as it stands, without a write or an event. Under the ticket's row lock." + TYPE_ROLES,
+          "The `reopen` command: `completed` or `rejected` becomes `open` with the body's note as the `status-changed` event's body, and the closing columns — `resolution`, `recollectionRouteId` with `recollectionPickupId`, and `closedAt` — are cleared, since a reopened ticket is open; the closing stands in the history. A ticket that is open in any of the four open statuses answers 200 as it stands, without a write or an event. Under the ticket's row lock." + TYPE_ROLES,
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -846,7 +812,7 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "getTicketEvidence",
         summary: "What the stop a ticket is about recorded",
         description:
-          "The stop the ticket names (`links.pickupId`), read as one thing for the office and for the reply its customer is sent: the stop's outcome and reason, what it is for (`service`), whether the outcome stands on the office's correction (`corrected`), when it was recorded, where the device stood for it — the latest completion's, skip's or failure's place, the office's correction's where one stands, the arrival's where the outcome recorded none — the proofs taken at the stop, the reply that quotes them on the project's clock, and whether the record alone answers the case (a `missed-collection` whose emptying the driver recorded skipped or failed `not-presented`, never on the office's correction). Read under the ticket's grant, the proofs are told narrowed to what the reply quotes — their kind, door, time, reason, corrected outcome and object key — and never with the device, the account, the session, the driver's note or a weight, which `GET /pickups/{id}` keeps under the stops' grant; a photo's or a signature's bytes are signed for through `GET /pickups/{id}/proof-objects`, under that grant too. `stop` is null for a ticket about no stop.",
+          "The stop the ticket names (`links.pickupId`), read as one thing: the stop's outcome and reason, what it is for (`service`), whether the outcome stands on the office's correction (`corrected`), when it was recorded, where the device stood for it — the latest completion's, skip's or failure's place, the office's correction's where one stands, the arrival's where the outcome recorded none — the proofs taken at the stop, and whether the record alone answers the case (a `missed-collection` whose emptying the driver recorded skipped or failed `not-presented`, never on the office's correction). Read under the ticket's grant, the proofs are told narrowed to their kind, door, time, reason, corrected outcome and object key, and never with the device, the account, the session, the driver's note or a weight, which `GET /pickups/{id}` keeps under the stops' grant; a photo's or a signature's bytes are signed for through `GET /pickups/{id}/proof-objects`, under that grant too. `stop` is null for a ticket about no stop.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -865,47 +831,13 @@ export function ticketRoutes(deps: RouteDeps) {
         return c.json(answer)
       },
     )
-    .post(
-      "/tickets/:id/reply-with-evidence",
-      {
-        operationId: "replyToTicketWithEvidence",
-        summary: "Reply to the customer with the stop's record",
-        description:
-          "One step: a customer-visible `comment` whose body is the reply `GET /tickets/{id}/evidence` writes, the body's `note` after it, and with `complete` the case completed `answered` in the same transaction — the `status-changed` row, `closedAt` and the `ticket-completed` event, as `complete` writes them. Under the ticket's row lock. A ticket about no stop is refused (409, `This ticket names no stop, so no record answers it`); with `complete`, a completed or rejected ticket is refused as `complete` refuses it, while the reply alone is taken on a closed ticket, as a comment is. The reply is recorded, not sent: sending is the communications slice's, and a reply recorded before it is never sent after it. Answers 201 with the ticket's history, and no `Location`, like a comment. With `complete`, the completion is a person's command held to the ticket's type (#545 of #544): where the type names the roles that may complete it, a caller of another role is refused (403, naming them), and a ticket short of a field its type requires is refused (409, `Ticket T-8831 needs Decision before it is completed`).",
-        module: MODULE,
-        action: "edit",
-        params: IdParam,
-        body: TicketReplyWithEvidence,
-        invalid: ["the body names a member the command does not take"],
-        forbidden: TYPE_ROLE_REFUSED,
-        responses: {
-          201: describeJson("The ticket with its history, the reply its last comment.", TicketDetail),
-          ...commandProblems("edit"),
-          409: describeProblem("The ticket names no stop, or, with `complete`, it is completed or rejected already or leaves a field its type requires empty."),
-        },
-      },
-      async (c) => {
-        const { id } = c.req.valid("param")
-        const { note, complete } = c.req.valid("json")
-        const tx = c.get("tx")
-        const principal = c.get("principal")
-        const at = now()
-        const current = await lockedTicket(tx, principal, id)
-        const evidence = await stopEvidenceFor(tx, principal.companyId, current)
-        if (evidence === null) throw problem(409, { detail: NO_STOP })
-        // A completion the machine refuses is a 409, which discards the request's transaction and the reply with it (the guard, auth/principal.ts).
-        await recordCustomerReply(tx, { companyId: principal.companyId, projectId: current.projectId, id: current.id }, { status: current.status, assigneeUserAccountId: current.assigneeUserAccountId }, replyBody(evidence, note), principal.user.id)
-        const row = complete ? (await moved(tx, principal, id, "complete", ANSWERED_BY_RECORD, async () => ({ resolution: "answered", recollectionRouteId: null, recollectionPickupId: null }), { at })).row : current
-        return c.json(await detailOf(tx, principal, row), 201)
-      },
-    )
     .get(
       "/tickets/:id/events",
       {
         operationId: "listTicketEvents",
         summary: "One ticket's history",
         description:
-          "One page of the ticket's history, oldest first — a cursor over time-ordered ids is a cursor over recording order — each row a snapshot of the status and the assignee after it: the `created` row, every `assigned` and `status-changed` with its note or reason, every `comment` with its body, who may read it and its attachment key. `kind` narrows it to one kind, `visibility` to the rows the office alone may read or to the customer's — `visibility=customer` is the thread the portal reads, and leaves every internal row out; `visibility=service-provider` the thread of the provider that runs the ticket's route. A Service Provider's account reads that thread alone. A ticket of another company, or one outside the caller's reach — its projects, or the tickets about a route a Service Provider's account runs — is a ticket that does not exist here. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of the ticket's history, oldest first — a cursor over time-ordered ids is a cursor over recording order — each row a snapshot of the status and the assignee after it: the `created` row, every `assigned` and `status-changed` with its note or reason, every `comment` with its body, who may read it and its attachment key. `kind` narrows it to one kind, `visibility` to the rows the office alone may read, or, `visibility=service-provider`, to the thread of the provider that runs the ticket's route. A Service Provider's account reads that thread alone. A ticket of another company, or one outside the caller's reach — its projects, or the tickets about a route a Service Provider's account runs — is a ticket that does not exist here. Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         params: IdParam,
@@ -941,7 +873,7 @@ export function ticketRoutes(deps: RouteDeps) {
         operationId: "commentTicket",
         summary: "Comment on a ticket",
         description:
-          "Appends a `comment` to the ticket's history: the `body`, who may read it (`internal`, the office's, unless `customer` is said — the row the portal then reads), and the Storage key of an attachment if one was uploaded. The key is `<companyId>/<ticketId>/<objectId>.<jpg|jpeg|png|webp|pdf>` in the bucket `ticket-attachments`: `<objectId>` is a UUID the client minted for the object before uploading it, and the first two segments are held to this ticket's company and id, so a caller cannot name another tenant's object or another ticket's (400 at `objectKey`, `The attachment key names another company or another ticket`). Taken on a closed ticket too — a note after the fact is a note — and touches the ticket's row not at all: nothing of the case moves, and `updatedAt` stays. Its snapshot, the status and the assignee after it, is read under the ticket's row lock, so a comment and a command on one ticket take turns and the history never shows a comment stamped with a status the row had already left. Answers 201 with the event and no `Location`, like the ledger's commands: a history row has no single-row read (`GET /tickets/{id}/events` is a list), and `Location` names where a row is read. `service-provider` is the thread the office and the Service Provider running the ticket's route read. A Service Provider's account comments on a ticket it reads (as `GET /tickets/{id}` reaches it) in that thread alone — the default is written as it — and `customer` is refused (400), since the office speaks to the customer.",
+          "Appends a `comment` to the ticket's history: the `body`, who may read it (`internal`, the office's, unless `service-provider` is said), and the Storage key of an attachment if one was uploaded. The key is `<companyId>/<ticketId>/<objectId>.<jpg|jpeg|png|webp|pdf>` in the bucket `ticket-attachments`: `<objectId>` is a UUID the client minted for the object before uploading it, and the first two segments are held to this ticket's company and id, so a caller cannot name another tenant's object or another ticket's (400 at `objectKey`, `The attachment key names another company or another ticket`). Taken on a closed ticket too — a note after the fact is a note — and touches the ticket's row not at all: nothing of the case moves, and `updatedAt` stays. Its snapshot, the status and the assignee after it, is read under the ticket's row lock, so a comment and a command on one ticket take turns and the history never shows a comment stamped with a status the row had already left. Answers 201 with the event and no `Location`, like the ledger's commands: a history row has no single-row read (`GET /tickets/{id}/events` is a list), and `Location` names where a row is read. `service-provider` is the thread the office and the Service Provider running the ticket's route read. A Service Provider's account comments on a ticket it reads (as `GET /tickets/{id}` reaches it) in that thread alone: the default is written as it.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -960,20 +892,15 @@ export function ticketRoutes(deps: RouteDeps) {
         // The row's lock, though the row is not written: the snapshot below is read under it, so a `start` in flight is waited for and the comment carries the status it wrote, never one the row has left. Read through the reach: a provider comments on the tickets it reads.
         await lockRow(tx, ticket, { companyId: principal.companyId, id })
         const current = await getReachedTicket(tx, principal, id)
-        // A provider's comment is its thread's (the contracts default the visibility to `internal`, which from a provider's account is that thread too); the customer's is the office's to write.
-        const fromProvider = providerIdOf(principal) !== null
-        if (fromProvider && visibility === "customer") throw invalidRequest("body", [{ path: "visibility", message: OFFICE_SPEAKS_TO_CUSTOMERS }])
         // The key's first two segments are this row's company and ticket; its third is the object's id, a UUID the client minted before the upload, held to its shape by the contracts and to nothing else here. As specified (#109 §7.23) the third segment was the comment's event id, which the server mints, so no client could ever have posted a matching key and only the 400 was reachable; the rule was corrected at integration.
         if (objectKey !== undefined && !objectKey.startsWith(`${principal.companyId}/${current.id}/`)) {
           throw invalidRequest("body", [{ path: "objectKey", message: KEY_NAMES_ANOTHER }])
         }
         const ref = { companyId: principal.companyId, projectId: current.projectId, id: current.id }
         const snapshot = { status: current.status, assigneeUserAccountId: current.assigneeUserAccountId }
-        // A provider's comment is its thread (the contracts refuse it the customer's); a comment the customer reads is a reply, written the one way a reply is (ticket-evidence.ts), where its sending will be.
-        const row =
-          visibility === "customer" && !fromProvider
-            ? await recordCustomerReply(tx, ref, snapshot, body, principal.user.id, objectKey ?? null)
-            : await appendTicketEvent(tx, ref, { kind: "comment", ...snapshot, resolution: null, body, visibility: fromProvider ? PROVIDER_THREAD : visibility, objectKey: objectKey ?? null, recordedBy: principal.user.id, sourceEventId: null })
+        // A provider's comment is its thread's, the contracts' default of `internal` included.
+        const readable = providerIdOf(principal) === null ? visibility : PROVIDER_THREAD
+        const row = await appendTicketEvent(tx, ref, { kind: "comment", ...snapshot, resolution: null, body, visibility: readable, objectKey: objectKey ?? null, recordedBy: principal.user.id, sourceEventId: null })
         return c.json(eventOf(row), 201)
       },
     )

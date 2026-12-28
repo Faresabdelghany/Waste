@@ -21,12 +21,11 @@
 // worker is a bug and not a fact to swallow. Then one transaction as
 // `wms_api` under `withCompany(event.companyId)`, the job's tenant, in which
 // the worker's cross-tenant role reads nothing, since the job carries its
-// company: the container's label, the place's address, the route's two
-// drivers and the agreement and customer the container served under on the
-// route's service date are read beside the payload in one statement each —
-// and, for a stop the office's cancellation closed, the route's days and
-// cancel code and the project's clock, since a cancellation ahead of the
-// route's day, or as a duplicate or a merge, missed nothing (#672) — the plain facts
+// company: the container's label, the place's address and the route's two
+// drivers are read beside the payload in one statement each — and, for a stop
+// the office's cancellation closed, the route's days and cancel code and the
+// project's clock, since a cancellation ahead of the route's day, or as a
+// duplicate or a merge, missed nothing (#672) — the plain facts
 // go to the domain's `ticketFor`, and where it answers a draft the ticket is
 // opened through the same `openTicket` the office's create runs
 // (`@waste/db/commands/open-ticket`) with `createdBy` null and
@@ -37,8 +36,8 @@
 // from that instant (`BY_SLA`, O4 of #290), and the draft's links are what the
 // event named — a problem on the route names no stop and so no container and
 // no place, and reads only the route's driver. An address-only stop the office
-// added (#111) names no container either: it reads no label and no
-// placement, so its ticket names the stop and its place, and no agreement.
+// added (#111) names no container either: it reads no label, so its ticket
+// names the stop and its place.
 //
 // Which case an event's ticket belongs to is the domain's (`caseRuleOf`,
 // `@waste/domain/resolution/cases`, #258): one case per driver's device and
@@ -68,7 +67,7 @@
 // The miss is a comment on the ticket saying what happened and why
 // (`stopMissed`), keyed by the event's id like any fold, for the office to
 // book another stop, and no case of its own; its completion reaches the
-// ticket in the completing request instead, since that event is Finance's.
+// ticket in the completing request instead, and is none of these kinds.
 //
 // The events of one driver or one stop meet their case one at a time: each
 // takes a transaction advisory lock on the rule's key, the driver's or the
@@ -108,11 +107,10 @@ import { appendTicketEvent, BY_SLA, openTicket, ticketRefOf, type TicketDraft, t
 import { moveTicket } from "@waste/db/commands/ticket-automation"
 import { bookedTicket } from "@waste/db/commands/ticket-stops"
 import { newId } from "@waste/db/ids"
-import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
 import { container } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
 import { route } from "@waste/db/schema/execution"
+import { property } from "@waste/db/schema/properties"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 import { withCompany } from "@waste/db/tenant"
@@ -120,12 +118,11 @@ import { dayInTimezone } from "@waste/domain/clock"
 import { stopMissed } from "@waste/domain/resolution/ticket-stops"
 import { caseRuleOf, copiedNote, superseding, supersededNote, supersedingNote, type CaseRule, type ProblemAsFound, type Superseding } from "@waste/domain/resolution/cases"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
-import { RESOLUTION_EVENT_KINDS, skipMisses, ticketFor, type EventFacts, type ResolutionEventKind, type RouteCancellationFacts, type TicketDraft as DomainDraft } from "@waste/domain/resolution/from-event"
+import { RESOLUTION_EVENT_KINDS, ticketFor, type EventFacts, type ResolutionEventKind, type RouteCancellationFacts, type TicketDraft as DomainDraft } from "@waste/domain/resolution/from-event"
 import { OPEN_TICKET_STATUSES, type TicketKind } from "@waste/domain/resolution/vocabulary"
 import { advisoryLock } from "@waste/db/commands/shared"
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { labelOf, ticketColumns, type TicketRow } from "@waste/db/shapes/tickets"
-import { subscribedPlacementOn } from "@waste/db/query/placement-in-force"
 import { projectTimezone } from "@waste/db/query/project-clock"
 
 import { defineOutboxConsumer, payloadOf, type RelayedEvent } from "../runtime/outbox"
@@ -186,31 +183,18 @@ async function cancellationOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>, 
   return { cancelledOn: dayInTimezone(new Date(event.occurredAt), await projectTimezone(tx, companyId, projectId)), ...found }
 }
 
-/** The route's Actual Assignment driver — null while nobody started it — its Planned one, and its service date; nulls where the route is not there. */
-async function routeOf(tx: Tx, companyId: string, routeId: string): Promise<{ actualDriverId: string | null; plannedDriverId: string | null; serviceDate: string | null }> {
-  const [found] = await tx.select({ actualDriverId: route.actualDriverId, plannedDriverId: route.plannedDriverId, serviceDate: route.serviceDate }).from(route).where(and(eq(route.companyId, companyId), eq(route.id, routeId))).limit(1)
-  return found ?? { actualDriverId: null, plannedDriverId: null, serviceDate: null }
+/** The route's Actual Assignment driver — null while nobody started it — and its Planned one; nulls where the route is not there. */
+async function routeOf(tx: Tx, companyId: string, routeId: string): Promise<{ actualDriverId: string | null; plannedDriverId: string | null }> {
+  const [found] = await tx.select({ actualDriverId: route.actualDriverId, plannedDriverId: route.plannedDriverId }).from(route).where(and(eq(route.companyId, companyId), eq(route.id, routeId))).limit(1)
+  return found ?? { actualDriverId: null, plannedDriverId: null }
 }
 
-const NOBODY = { agreementId: null, customerId: null }
-
-/**
- * What a stop's event reads beside its payload: the container's label, the
- * place's address, the route's two drivers, and — where the event can open a
- * case — the agreement the container served under on the route's service
- * date and its customer, through the container's placement in force that
- * day (`subscribedPlacementOn`), the one generation named the stop's place from.
- */
-async function stopReads(tx: Tx, event: RelayedEvent<ResolutionEventKind>, pickup: { routeId: string; containerId: string | null; propertyId: string | null }, opensCase: boolean) {
-  const { companyId, projectId } = event
-  const [label, address, onRoute] = [await containerLabel(tx, companyId, pickup.containerId), await addressOf(tx, companyId, pickup), await routeOf(tx, companyId, pickup.routeId)]
-  const placement = opensCase && onRoute.serviceDate !== null && pickup.containerId !== null ? await subscribedPlacementOn(tx, { companyId, projectId }, pickup.containerId, onRoute.serviceDate) : undefined
+/** What a stop's event reads beside its payload: the container's label, the place's address and the route's two drivers. */
+async function stopReads(tx: Tx, companyId: string, pickup: { routeId: string; containerId: string | null; propertyId: string | null }) {
   return {
-    containerLabel: label,
-    address,
-    actualDriverId: onRoute.actualDriverId,
-    plannedDriverId: onRoute.plannedDriverId,
-    ...(placement === undefined ? NOBODY : { agreementId: placement.agreement.id, customerId: placement.agreement.customerId }),
+    containerLabel: await containerLabel(tx, companyId, pickup.containerId),
+    address: await addressOf(tx, companyId, pickup),
+    ...(await routeOf(tx, companyId, pickup.routeId)),
   }
 }
 
@@ -231,8 +215,6 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
       const proof = pickup.proofs?.[0]
       const reason = pickup.reason ?? proof?.reason ?? null
       const cancellation = event.kind === "pickup-skipped" && reason === "route-cancelled" ? await cancellationOf(tx, event, pickup.routeId) : undefined
-      // A skip opens a case only where the route's end, or a cancellation that lost the stop, closed it: the driver's own skip, and a cancel ahead of the day, read no agreement for nothing.
-      const opensCase = event.kind === "pickup-failed" || skipMisses(reason, cancellation)
       return {
         kind: event.kind,
         routeId: pickup.routeId,
@@ -242,7 +224,7 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
         service: pickup.service,
         reason,
         note: pickup.note ?? proof?.note ?? null,
-        ...(await stopReads(tx, event, pickup, opensCase)),
+        ...(await stopReads(tx, companyId, pickup)),
         ...(cancellation === undefined ? {} : { cancellation }),
       }
     }
@@ -263,7 +245,7 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
         propertyId: pickup.propertyId,
         reason: problem?.reason ?? null,
         note: problem?.note ?? null,
-        ...(await stopReads(tx, event, pickup, true)),
+        ...(await stopReads(tx, companyId, pickup)),
       }
     }
     case "command-rejected": {
@@ -345,7 +327,7 @@ const commentOn = (row: TicketRow, body: string, sourceEventId: string | null): 
  * and its words, and the problems folded into it since, copied onto the
  * missed collection; otherwise each case names the other in a comment.
  */
-async function supersede(tx: Tx, companyId: string, problem: TicketRow, missed: TicketRow, at: Date, send: Send): Promise<Superseding> {
+async function supersede(tx: Tx, companyId: string, problem: TicketRow, missed: TicketRow, at: Date): Promise<Superseding> {
   const found = superseding(await asFound(tx, companyId, problem))
   const how = found === "duplicate" && ticketTransition(problem.status, "complete", labelOf(problem)).kind === "move" ? "duplicate" : "named"
   if (how === "duplicate") {
@@ -355,7 +337,7 @@ async function supersede(tx: Tx, companyId: string, problem: TicketRow, missed: 
       .where(and(eq(ticketEvent.companyId, companyId), eq(ticketEvent.ticketId, problem.id), eq(ticketEvent.kind, "comment"), isNotNull(ticketEvent.sourceEventId)))
       .orderBy(asc(ticketEvent.id))
     // A completion as the system's own: the duplicate's type's completion actions run (#546 of #544).
-    await moveTicket(tx, { send, by: null, companyId, newId, now: () => at }, problem, { to: "completed", set: { resolution: "duplicate", parentTicketId: missed.id }, note: supersededNote(how, labelOf(missed)), recordedBy: null, at })
+    await moveTicket(tx, { by: null, companyId, newId, now: () => at }, problem, { to: "completed", set: { resolution: "duplicate", parentTicketId: missed.id }, note: supersededNote(how, labelOf(missed)), recordedBy: null, at })
     await appendTicketEvent(tx, ticketRefOf(companyId, missed), commentOn(missed, supersedingNote(how, { label: labelOf(problem), description: problem.description }), null), newId)
     for (const { body } of folded) if (body !== null) await appendTicketEvent(tx, ticketRefOf(companyId, missed), commentOn(missed, copiedNote(labelOf(problem), body), null), newId)
     return how
@@ -389,7 +371,7 @@ async function bookedTicketOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>):
   return { row, missed: stopMissed({ position: stop.position, route: onRoute === undefined ? stop.routeId : routeLabel(onRoute.number), service: stop.service ?? "empty", outcome, reason, open }) }
 }
 
-async function consume(api: Database, event: RelayedEvent<ResolutionEventKind>, now: () => Date, send: Send): Promise<OpenTicketsOutcome> {
+async function consume(api: Database, event: RelayedEvent<ResolutionEventKind>, now: () => Date): Promise<OpenTicketsOutcome> {
   return await withCompany(api.db, event.companyId, async (tx) => {
     const { companyId, projectId } = event
     // A stop booked to answer a ticket: its miss is that ticket's news, and no case of its own.
@@ -416,9 +398,9 @@ async function consume(api: Database, event: RelayedEvent<ResolutionEventKind>, 
     }
     // The case it supersedes locked before the counter, so a wait on the office's hold of that case holds no company row the company's numbering waits on.
     const superseded = rule === undefined ? undefined : await openCaseOf(tx, companyId, projectId, rule, rule.supersedes)
-    const { row } = await openTicket(tx, { companyId, draft: asTicketDraft(event, draft), createdBy: null, sourceEventId: event.id, newId, now, automation: { send, by: null } })
+    const { row } = await openTicket(tx, { companyId, draft: asTicketDraft(event, draft), createdBy: null, sourceEventId: event.id, newId, now, automation: { by: null } })
     if (superseded === undefined) return { outcome: "opened", ticketId: row.id }
-    return { outcome: "opened", ticketId: row.id, superseded: { ticketId: superseded.id, as: await supersede(tx, companyId, superseded, row, now(), send) } }
+    return { outcome: "opened", ticketId: row.id, superseded: { ticketId: superseded.id, as: await supersede(tx, companyId, superseded, row, now()) } }
   })
 }
 
@@ -427,9 +409,9 @@ async function readBack(api: Database, event: RelayedEvent<ResolutionEventKind>)
   return await withCompany(api.db, event.companyId, (tx) => handled(tx, event.companyId, event.id))
 }
 
-export async function openTicketFor(event: RelayedEvent<ResolutionEventKind>, { api, now, log, send }: Pick<JobContext, "api" | "now" | "log" | "send">): Promise<OpenTicketsOutcome> {
+export async function openTicketFor(event: RelayedEvent<ResolutionEventKind>, { api, now, log }: Pick<JobContext, "api" | "now" | "log">): Promise<OpenTicketsOutcome> {
   try {
-    const outcome = await consume(api, event, now, send)
+    const outcome = await consume(api, event, now)
     const superseded = outcome.outcome === "opened" && outcome.superseded !== undefined ? `, ticket ${outcome.superseded.ticketId} ${outcome.superseded.as === "duplicate" ? "its duplicate" : "named"}` : ""
     log(`resolution.open-tickets: ${event.kind} ${event.id} → ${outcome.outcome}${"ticketId" in outcome ? ` (ticket ${outcome.ticketId}${superseded})` : ""}`)
     return outcome

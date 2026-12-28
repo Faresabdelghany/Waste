@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { PARTY_SHAPE } from "@waste/domain/scale-house/rules"
 import { TARE_SOURCES } from "@waste/domain/scale-house/vocabulary"
 
-import { ScaleTicket, ScaleTicketAmountDue, ScaleTicketComplete, ScaleTicketTare, ScaleTicketCreate, ScaleTicketListQuery, ScaleTicketPatch, ScaleTicketVoid, VehicleTare, VehicleTareCreate, VehicleTarePatch } from "../scale-house"
+import { ScaleTicket, ScaleTicketComplete, ScaleTicketTare, ScaleTicketCreate, ScaleTicketListQuery, ScaleTicketPatch, ScaleTicketVoid, VehicleTare, VehicleTareCreate, VehicleTarePatch } from "../scale-house"
 import { refusal, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -21,14 +20,14 @@ describe("a registered tare (M16a of #293)", () => {
     assert.equal(VehicleTareCreate.safeParse({ ...create, tareKg: 0 }).success, false)
   })
 
-  test("is re-weighed, owned, labelled or retired, and its plates are what it is", () => {
+  test("is re-weighed, labelled or retired, and its plates are what it is", () => {
     assert.equal(VehicleTarePatch.parse({ tareKg: 8_200 }).tareKg, 8_200)
     assert.equal(VehicleTarePatch.safeParse({}).success, false)
     assert.equal(VehicleTarePatch.safeParse({ plate: "XY 1" }).success, false)
   })
 
   test("reads with its keys as stored", () => {
-    const tare = { ...STAMPS, projectId: ID, plate: "CN42018", trailerPlate: null, containerRef: null, tareKg: 8_120, weighedOn: "2026-10-01", customerId: null, label: null, status: "active" }
+    const tare = { ...STAMPS, projectId: ID, plate: "CN42018", trailerPlate: null, containerRef: null, tareKg: 8_120, weighedOn: "2026-10-01", label: null, status: "active" }
     assert.deepEqual(VehicleTare.parse(tare), tare)
   })
 })
@@ -40,22 +39,16 @@ describe("a ticket's tare (M16a of #293)", () => {
 })
 
 describe("a scale ticket (M16a of #293)", () => {
-  const account = { projectId: ID, unloadingStationId: ID, vehiclePlate: "CN 42 018", party: "account", customerId: ID, agreementId: OTHER, grossKg: 12_340 }
-  const cash = { projectId: ID, unloadingStationId: ID, vehiclePlate: "AB 12 345", party: "cash", visitorName: "Lars", grossKg: 2_340 }
+  const create = { projectId: ID, unloadingStationId: ID, vehiclePlate: "CN 42 018", grossKg: 12_340 }
 
-  test("is weighed in at its gross, for an account customer under an agreement or a walk-in", () => {
-    assert.deepEqual(ScaleTicketCreate.parse(account), account)
-    assert.deepEqual(ScaleTicketCreate.parse(cash), cash)
-    refusesWhatTheServerOwns(ScaleTicketCreate, account)
+  test("is weighed in at its gross, naming who brought the load where they gave a name", () => {
+    assert.deepEqual(ScaleTicketCreate.parse(create), create)
+    assert.equal(ScaleTicketCreate.parse({ ...create, visitorName: "Lars" }).visitorName, "Lars")
+    refusesWhatTheServerOwns(ScaleTicketCreate, create)
   })
 
-  test("names its customer and agreement exactly when it is an account's", () => {
-    assert.deepEqual(refusal(ScaleTicketCreate.safeParse({ ...account, agreementId: undefined })).map((issue) => [issue.path, issue.message]), [["customerId", PARTY_SHAPE]])
-    assert.deepEqual(refusal(ScaleTicketCreate.safeParse({ ...cash, customerId: ID })).map((issue) => [issue.path, issue.message]), [["customerId", PARTY_SHAPE]])
-  })
-
-  test("changes only its walk-in name and its note while open", () => {
-    assert.equal(ScaleTicketPatch.parse({ note: "Paid by card" }).note, "Paid by card")
+  test("changes only who brought it and its note while open", () => {
+    assert.equal(ScaleTicketPatch.parse({ note: "Lid missing" }).note, "Lid missing")
     assert.equal(ScaleTicketPatch.safeParse({}).success, false)
     assert.equal(ScaleTicketPatch.safeParse({ grossKg: 1 }).success, false)
   })
@@ -91,9 +84,6 @@ describe("a scale ticket (M16a of #293)", () => {
       trailerPlate: null,
       containerRef: null,
       vehicleId: null,
-      party: "cash",
-      customerId: null,
-      agreementId: null,
       visitorName: null,
       grossKg: 12_340,
       weighedInAt: "2026-10-29T08:00:00.000Z",
@@ -103,7 +93,7 @@ describe("a scale ticket (M16a of #293)", () => {
       weighedOutAt: "2026-10-29T08:20:00.000Z",
       netKg: 4_220,
       status: "completed",
-      lines: [{ id: OTHER, position: 1, wasteFractionId: ID, originMunicipality: null, netKg: 4_220, productId: null, volumeLitres: null }],
+      lines: [{ id: OTHER, position: 1, wasteFractionId: ID, originMunicipality: null, netKg: 4_220 }],
       routeId: null,
       unloadId: null,
       unmatchedReason: null,
@@ -116,32 +106,8 @@ describe("a scale ticket (M16a of #293)", () => {
     assert.deepEqual(ScaleTicket.parse(ticket), ticket)
   })
 
-  test("is listed by project, site, standing, party and customer", () => {
-    assert.equal(ScaleTicketListQuery.parse({ status: "open", party: "cash" }).party, "cash")
+  test("is listed by project, site and standing", () => {
+    assert.equal(ScaleTicketListQuery.parse({ status: "open", unloadingStationId: ID }).unloadingStationId, ID)
     assert.equal(ScaleTicketListQuery.safeParse({ status: "weighed" }).success, false)
-  })
-})
-
-describe("the window's prices (M16b of #293)", () => {
-  test("a line names the product it is sold by, and a volume for one sold by the cubic metre", () => {
-    const line = { wasteFractionId: ID, netKg: 900, productId: OTHER, volumeLitres: 1_500 }
-    assert.deepEqual(ScaleTicketComplete.parse({ tare: { source: "registered" }, lines: [line] }).lines, [line])
-    assert.equal(ScaleTicketComplete.safeParse({ tare: { source: "registered" }, lines: [{ ...line, volumeLitres: 0 }] }).success, false)
-  })
-
-  test("what is due reads each line priced or blocked, and the totals", () => {
-    const due = {
-      ticketId: ID,
-      currency: "DKK",
-      lines: [
-        { lineId: OTHER, productId: ID, quantity: 0.9, unitPriceMinor: 54_000, netMinor: 54_000, vatMinor: 13_500, blockReason: null },
-        { lineId: ID, productId: null, quantity: null, unitPriceMinor: null, netMinor: null, vatMinor: null, blockReason: "no-product" },
-      ],
-      netMinor: 54_000,
-      vatMinor: 13_500,
-      totalMinor: 67_500,
-      complete: false,
-    }
-    assert.deepEqual(ScaleTicketAmountDue.parse(due), due)
   })
 })

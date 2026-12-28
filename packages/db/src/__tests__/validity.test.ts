@@ -16,7 +16,7 @@ import { refusedWith, withSpecimen, type Tx } from "./specimen"
 
 const database = databaseUnderTest()
 
-// An effective-dated record: which container an agreement covered, and when.
+// An effective-dated record: which container stood somewhere, and when.
 const specimen = wms.table(
   "specimen_validity",
   { ...id, ...tenant, ...validity, containerId: uuid().notNull(), label: text().notNull() },

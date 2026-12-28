@@ -62,8 +62,6 @@ export type Read<Row> = (tx: Tx, principal: Principal) => {
 type Options = {
   /** The family's name in its 404: "No <noun> <id> in the projects this account works in". */
   noun: string
-  /** A condition every row of the family meets beside its reach: a message the office reads names a customer. */
-  also?: SQL
   /** A page's order: oldest first unless the family reads newest first. */
   order?: "asc" | "desc"
   /** What the caller reads where it is not what it commands: more for a provider's account, which reads the rows it is assigned and commands none of them, or less, as a provider's account reads only its team's roles. */
@@ -85,13 +83,13 @@ export function scoped<Columns extends SelectedFields, Row = SelectResultFields<
 export function scoped<Columns extends SelectedFields, Row = SelectResultFields<Columns>>(table: TenantTable, options: Options & Source<Columns, Row> & { reach: Fence }): Scoped<Row>
 export function scoped<Columns extends SelectedFields, Row = SelectResultFields<Columns>>(
   table: TenantTable & { projectId?: PgColumn },
-  { noun, reach, columns, read: readOwn, also, order = "asc", reads, place: placed }: Options & Source<Columns, Row> & { reach: "projects" | "company" | Fence },
+  { noun, reach, columns, read: readOwn, order = "asc", reads, place: placed }: Options & Source<Columns, Row> & { reach: "projects" | "company" | Fence },
 ): Scoped<Row> {
   const fence = (principal: Principal): SQL | undefined => {
     const tenant = eq(table.companyId, principal.companyId)
-    if (reach === "company") return and(tenant, also)
-    if (reach === "projects") return and(tenant, inProjects(table.projectId as PgColumn, principal), also)
-    return and(tenant, reach(principal), also)
+    if (reach === "company") return tenant
+    if (reach === "projects") return and(tenant, inProjects(table.projectId as PgColumn, principal))
+    return and(tenant, reach(principal))
   }
   const readable = (tx: Tx, principal: Principal): SQL | undefined => (reads === undefined ? fence(principal) : reads(tx, principal))
   const place = placed ?? (reach === "company" ? "in this company" : IN_PROJECTS)

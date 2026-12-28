@@ -50,8 +50,8 @@
 //
 // `project_access` is which projects a user works in (or `all_projects` on the
 // account); `service_provider_access` is a provider user's grant for their
-// provider. What that unlocks (the Service Areas assigned to the provider) is
-// resolved when Finance & Contracting lands.
+// provider. What that unlocks is the
+// Service Areas assigned to the provider.
 //
 // `platform_operator` (ADR-0015) marks the User Accounts that run the platform
 // itself: they see every Company and add one. The owner alone writes it

@@ -29,13 +29,4 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     homePath: "/service-provider-workspace",
     viewLabel: "Service provider workspace",
   },
-  {
-    id: "osterbro-housing",
-    name: "Østerbro Housing",
-    detail: "Parkvej 18 · Authorized property user",
-    email: "drift@osterbro-housing.example",
-    initials: "ØH",
-    homePath: "/portal",
-    viewLabel: "Citizen portal",
-  },
 ]

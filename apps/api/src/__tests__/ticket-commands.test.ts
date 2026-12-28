@@ -123,7 +123,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const again = await refused(await command(fresh.id, "complete", { resolution: "no-action", note: "Twice" }), 409)
       assert.equal(again.detail, `Ticket ${done.label} is completed; reopen it first`, "not idempotent: a second resolution is a change a person meant")
       assert.equal((await eventsAbout(fresh.id)).length, 2)
-      const plain = await commanded((await opened()).id, "complete", { resolution: "answered", note: "Told the customer the collection day" })
+      const plain = await commanded((await opened()).id, "complete", { resolution: "answered", note: "Told the resident the collection day" })
       assert.deepEqual([plain.resolution, plain.recollectionRouteId], ["answered", null])
     })
 
@@ -162,13 +162,13 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.equal((await refused(await command(fresh.id, "reject", { reason: "Twice" }), 409)).detail, `Ticket ${gone.label} is rejected; reopen it first`)
       assert.deepEqual((await refused(await command(fresh.id, "reject", {}), 400)).errors?.map((error) => error.path), ["reason"])
 
-      const back = await commanded(fresh.id, "reopen", { note: "The customer sent the agreement" })
+      const back = await commanded(fresh.id, "reopen", { note: "The resident sent the photo" })
       assert.deepEqual([back.status, back.resolution, back.recollectionRouteId, back.closedAt], ["open", null, null, null])
       assert.equal((await commanded(fresh.id, "reopen", { note: "Once more" })).updatedAt, back.updatedAt, "reopening an open ticket writes nothing")
       assert.deepEqual((await history(fresh.id)).map((event) => [event.kind, event.status, event.resolution, event.body]), [
         ["created", "open", null, null],
         ["status-changed", "rejected", null, "The address is served by another company"],
-        ["status-changed", "open", null, "The customer sent the agreement"],
+        ["status-changed", "open", null, "The resident sent the photo"],
       ], "the closing stands in the history")
       assert.equal((await eventsAbout(fresh.id)).length, 2, "a reopen is nobody else's news")
 
@@ -192,11 +192,11 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         return TicketEvent.parse(await response.json())
       }
       const internal = await comment({ body: "Called the yard" })
-      const theirsToRead = await comment({ body: "We will re-collect on Tuesday", visibility: "customer" })
+      const theirsToRead = await comment({ body: "Can you go back on Tuesday?", visibility: "service-provider" })
       const all = await history(fresh.id)
       assert.deepEqual(all.map((event) => event.kind), ["created", "status-changed", "comment", "comment"])
       assert.deepEqual((await history(fresh.id, "?kind=comment")).map((event) => event.id), [internal.id, theirsToRead.id])
-      assert.deepEqual((await history(fresh.id, "?visibility=customer")).map((event) => [event.id, event.body]), [[theirsToRead.id, "We will re-collect on Tuesday"]], "the portal's thread leaves every internal row out")
+      assert.deepEqual((await history(fresh.id, "?visibility=service-provider")).map((event) => [event.id, event.body]), [[theirsToRead.id, "Can you go back on Tuesday?"]], "the provider's thread leaves every internal row out")
       assert.equal((await history(fresh.id, "?visibility=internal")).length, 3)
       const first = EventPage.parse(await (await olivia(`/tickets/${fresh.id}/events?limit=2`)).json())
       assert.equal(first.items.length, 2)

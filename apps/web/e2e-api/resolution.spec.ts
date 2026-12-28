@@ -74,7 +74,7 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
 
   // A command is offered where it moves the ticket: an open ticket offers no Reopen.
   const commands = details.getByTestId("ticket-commands")
-  await expect(commands.getByRole("button")).toHaveText(["Start", "Waiting for customer", "Put on hold", "Complete", "Reject"])
+  await expect(commands.getByRole("button")).toHaveText(["Start", "Set waiting", "Put on hold", "Complete", "Reject"])
   const [started] = await Promise.all([answerOf(page, "POST", `/tickets/${ticket.id}/start`), commands.getByRole("button", { name: "Start" }).click()])
   expect(started.status()).toBe(200)
   expect(started.request().postDataJSON()).toEqual({})
@@ -116,16 +116,13 @@ test("the office opens a ticket about a route, assigns it to themselves, starts 
   await expect(page.getByRole("main").getByText(subject).first()).toBeVisible()
 })
 
-test("the list heads one column Ticket and the number its own, and Customer and Property say whom and where a ticket is about, each once (#253)", async ({ api, page }) => {
+test("the list heads one column Ticket and the number its own, and Property says where a ticket is about, once (#253)", async ({ api, page }) => {
   const project = await projectNamed(api, "Copenhagen Central")
-  const made = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Ticket customer") } })
-  expect(made.status(), await made.text()).toBe(201)
-  const customer = (await made.json()) as Named
   const placed = await api.post("/properties", { data: { projectId: project.id, name: uniqueName("E2E Ticket property"), address: "Parkvej 18, 2100 København Ø", kind: "residential" } })
   expect(placed.status(), await placed.text()).toBe(201)
   const property = (await placed.json()) as Named
   const subject = uniqueName("E2E blocked gate")
-  const created = await api.post("/tickets", { data: { projectId: project.id, subject, description: "The gate code changed", kind: "access-issue", links: { customerId: customer.id, propertyId: property.id } } })
+  const created = await api.post("/tickets", { data: { projectId: project.id, subject, description: "The gate code changed", kind: "access-issue", links: { propertyId: property.id } } })
   expect(created.status(), await created.text()).toBe(201)
   const ticket = (await created.json()) as ApiTicket
 
@@ -144,7 +141,6 @@ test("the list heads one column Ticket and the number its own, and Customer and 
     return headers.indexOf(heading)
   }
   const cells = main.getByRole("button", { name: `Open ${subject}` }).getByRole("cell")
-  await expect(cells.nth(column("Customer"))).toHaveText(customer.name)
   await expect(cells.nth(column("Property"))).toHaveText(property.name)
   await expect(cells.nth(column("Number"))).toHaveText(ticket.label)
 })

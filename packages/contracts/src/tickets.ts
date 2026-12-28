@@ -5,7 +5,7 @@
 // `label` as a route's are), its kind, status, priority and source, the
 // case's own words, when it happened and when it is due, who works it, who
 // opened it — a person (`createdBy`) or an outbox event (`sourceEventId`),
-// never both — what it is about (`links`, nine ids the database checks, any,
+// never both — what it is about (`links`, six ids the database checks, any,
 // several or none: an internal task is a ticket about nothing but itself),
 // and the three closing columns `reopen` clears. `TicketDetail` is the ticket
 // with its history in recording order and the alerts naming it.
@@ -46,11 +46,7 @@
 // a row that disagrees with its kind does not parse on the client either.
 import { ticketLabel } from "@waste/domain/numbering"
 import { ticketEventShapeIssue } from "@waste/domain/resolution/event-shapes"
-import { KIND_OR_TYPE, kindOrTypeKey, TICKET_TYPE_SETTINGS_MAX } from "@waste/domain/resolution/ticket-types"
 import {
-  CHARGE_WITH_A_BILLABLE_RESOLUTION,
-  chargeWithABillableResolution,
-  KIND_CHARGED_ONCE,
   LABEL_IS_THE_NUMBER,
   PICKUP_WITH_ITS_ROUTE,
   pickupWithItsRoute,
@@ -59,7 +55,6 @@ import {
   RECOLLECTION_STOP_WITH_ITS_ROUTE,
   recollectionRouteWithRecollected,
   recollectionStopWithItsRoute,
-  REPLY_NOTE_MAX,
   TYPE_OR_KIND,
 } from "@waste/domain/resolution/tickets"
 import { OFFICE_TICKET_SOURCES } from "@waste/domain/resolution/vocabulary"
@@ -87,16 +82,13 @@ export const TicketCountedBy = z.object({
 })
 export type TicketCountedBy = z.infer<typeof TicketCountedBy>
 
-/** What a ticket is about: nine ids the database checks, each null where the ticket names none. */
-
+/** What a ticket is about: six ids the database checks, each null where the ticket names none. */
 export const TicketLinks = z.object({
   routeId: Id.nullable(),
   /** A pickup of the route the ticket names. */
   pickupId: Id.nullable(),
   containerId: Id.nullable(),
   propertyId: Id.nullable(),
-  customerId: Id.nullable(),
-  agreementId: Id.nullable(),
   driverId: Id.nullable(),
   /** The parent case; never the ticket itself. */
   parentTicketId: Id.nullable(),
@@ -158,12 +150,6 @@ export const ticketFields = {
    * and never as a dead letter.
    */
   recollectionPickupId: Id.nullable().default(null),
-  /**
-   * The product its completion charges (#291 C3), where the completion named
-   * one; null otherwise, the project's charge for the ticket's kind standing in.
-   * Absent on an event the outbox took before #291 C3, and read as null.
-   */
-  chargeProductId: Id.nullable().default(null),
   /** When the ticket was completed or rejected; null while open. */
   closedAt: IsoDateTime.nullable(),
   /**
@@ -190,8 +176,7 @@ export type Ticket = z.infer<typeof Ticket>
  * The names of the rows a ticket and its history name, by id (QA of the
  * Pilot's demo): each person's full name, its team's, its routes' and stops'
  * labels (`RC-1042`, `Stop 3 · BIN-82014`), its container's label, its
- * property's, customer's and driver's names, its agreement's
- * number, its product's name and its parent's label. Whoever reads the
+ * property's and driver's names and its parent's label. Whoever reads the
  * ticket reads what it names in words, though the role may read none of those
  * rows themselves; ids absent here are ids the API found no row for. A
  * Service Provider's account is told the names of its own provider's people
@@ -225,7 +210,7 @@ export const TicketEvent = z
     resolution: TicketResolution.nullable(),
     /** The comment, the note a command carried, the reason a rejection gave. */
     body: Paragraph.nullable(),
-    /** Who may read it: `customer` on a comment the customer may read. */
+    /** Who may read it: `service-provider` on a comment the provider running the ticket's route may read. */
     visibility: TicketVisibility,
     /** An attachment's Storage key, on a comment. */
     objectKey: TicketObjectKey.nullable(),
@@ -267,8 +252,6 @@ export const TicketLinksSet = z.strictObject({
   pickupId: Id.nullable().optional(),
   containerId: Id.nullable().optional(),
   propertyId: Id.nullable().optional(),
-  customerId: Id.nullable().optional(),
-  agreementId: Id.nullable().optional(),
   driverId: Id.nullable().optional(),
   parentTicketId: Id.nullable().optional(),
 })
@@ -317,9 +300,8 @@ const ticketBodies = resourceBodies(
     alertId: Id.optional(),
     /**
      * A missed collection against a stop recorded `not-presented` is answered by
-     * the stop's record (#293 M6): the reply quoting it is recorded for the
-     * customer and the case completed `answered` in the same transaction.
-     * False opens it for the office to judge instead.
+     * the stop's record (#293 M6): the case is completed `answered` in the
+     * same transaction. False opens it for the office to judge instead.
      */
     answerFromRecord: z.boolean().default(true).describe("Defaults to true: a missed collection the stop's record answers is answered, not opened."),
   },
@@ -354,7 +336,7 @@ export type TicketAssign = z.infer<typeof TicketAssign>
 export const TicketStart = z.strictObject({ note: Paragraph.optional() })
 export type TicketStart = z.infer<typeof TicketStart>
 
-/** `POST /tickets/:id/wait`: waiting for the customer, and the note says for what. */
+/** `POST /tickets/:id/wait`: waiting for someone outside the office, and the note says for what. */
 export const TicketWait = z.strictObject({ note: Paragraph })
 export type TicketWait = z.infer<typeof TicketWait>
 
@@ -364,9 +346,8 @@ export type TicketHold = z.infer<typeof TicketHold>
 
 const recollectionRouteWithRecollectedAt = { message: RECOLLECTION_ROUTE_WITH_RECOLLECTED, path: ["recollectionRouteId"] }
 const recollectionStopWithItsRouteAt = { message: RECOLLECTION_STOP_WITH_ITS_ROUTE, path: ["recollectionPickupId"] }
-const chargeWithABillableResolutionAt = { message: CHARGE_WITH_A_BILLABLE_RESOLUTION, path: ["productId"] }
 
-/** `POST /tickets/:id/complete`: what the ticket ended in, the note, — with `recollected` — the route the re-collection rides on and the stop of it the re-collection is, and — with `recollected` or `serviced` — the product its work is charged at. */
+/** `POST /tickets/:id/complete`: what the ticket ended in, the note, and, with `recollected`, the route the re-collection rides on and the stop of it the re-collection is. */
 export const TicketComplete = z
   .strictObject({
     resolution: TicketResolution,
@@ -375,43 +356,10 @@ export const TicketComplete = z
     recollectionRouteId: Id.optional(),
     /** A stop of that route: the one the office added for the re-collection (#111); with the route alone. */
     recollectionPickupId: Id.optional(),
-    /** An offered product of the ticket's project, not sold by the month; without it, the project's charge for the ticket's kind (#291 C3). */
-    productId: Id.optional(),
   })
   .refine(recollectionRouteWithRecollected, recollectionRouteWithRecollectedAt)
   .refine(recollectionStopWithItsRoute, recollectionStopWithItsRouteAt)
-  .refine(chargeWithABillableResolution, chargeWithABillableResolutionAt)
 export type TicketComplete = z.infer<typeof TicketComplete>
-
-/** The product a completed ticket of one kind, or of one Ticket Type (#548 of #544), is charged at when its completion names none: exactly one of the two, the type's own winning over its kind's. */
-export const TicketCharge = z.object({ kind: TicketKind.nullable(), ticketTypeId: Id.nullable(), productId: Id })
-export type TicketCharge = z.infer<typeof TicketCharge>
-
-/** `GET /ticket-charges`: a project's charges, a kind or a type at most once, in the kinds' order, then the types'. */
-export const TicketCharges = z.object({ projectId: Id, charges: z.array(TicketCharge) })
-export type TicketCharges = z.infer<typeof TicketCharges>
-
-/** `PUT /ticket-charges`: a project's charges, replaced whole — a kind left out is charged at nothing afterwards, a type left out at its kind's; each entry exactly one of a kind and a type, and each product an offered product of the project, not sold by the month, which only the route can judge. */
-export const TicketChargesSet = z
-  .strictObject({
-    projectId: Id,
-    charges: z
-      .array(z.strictObject({ kind: TicketKind.nullable().default(null), ticketTypeId: Id.nullable().default(null).describe("Null when absent: a kind's charge."), productId: Id }))
-      .max(TicketKind.options.length + TICKET_TYPE_SETTINGS_MAX),
-  })
-  // zod 4 runs a check on a body whose fields failed: read the entries with care.
-  .superRefine((body, context) => {
-    for (const [index, charge] of body.charges.entries()) {
-      if (charge !== undefined && (charge.kind === null) === (charge.ticketTypeId === null)) context.addIssue({ code: "custom", message: KIND_OR_TYPE, path: ["charges", index] })
-    }
-    const keys = body.charges.filter((charge) => charge !== undefined).map(kindOrTypeKey)
-    if (new Set(keys).size !== keys.length) context.addIssue({ code: "custom", message: KIND_CHARGED_ONCE, path: ["charges"] })
-  })
-export type TicketChargesSet = z.infer<typeof TicketChargesSet>
-
-/** `GET /ticket-charges`: the project the charges are read for. */
-export const TicketChargesQuery = z.object({ projectId: Id })
-export type TicketChargesQuery = z.infer<typeof TicketChargesQuery>
 
 /** `POST /tickets/:id/reject`: the reason, which becomes the history row's body. */
 export const TicketReject = z.strictObject({ reason: Paragraph })
@@ -421,16 +369,16 @@ export type TicketReject = z.infer<typeof TicketReject>
 export const TicketReopen = z.strictObject({ note: Paragraph })
 export type TicketReopen = z.infer<typeof TicketReopen>
 
-/** `POST /tickets/:id/comments`: a note on the thread, the office's unless said to be the customer's, with an attachment's key if one was uploaded. */
+/** `POST /tickets/:id/comments`: a note on the thread, the office's alone unless said to be shared with the provider, with an attachment's key if one was uploaded. */
 export const TicketComment = z.strictObject({
   body: Paragraph,
-  visibility: TicketVisibility.default("internal").describe("Defaults to internal when absent: the office's to read, not the customer's; service-provider is the thread the office and the provider running the ticket's route read, and what a provider's comment always is."),
+  visibility: TicketVisibility.default("internal").describe("Defaults to internal when absent: the office's to read; service-provider is the thread the office and the provider running the ticket's route read, and what a provider's comment always is."),
   /** `<companyId>/<ticketId>/<objectId>.<ext>`: the route holds the company and the ticket to the row's own, the object's id is the client's (#109 §7.23 as corrected). */
   objectKey: TicketObjectKey.optional(),
 })
 export type TicketComment = z.infer<typeof TicketComment>
 
-/** A page of tickets: one project's, by status or open at all, overdue or not, by kind, priority or source, by assignee or team, assigned or not, about a customer, a property, a route, a pickup, a container or a driver, over a window of when they happened. */
+/** A page of tickets: one project's, by status or open at all, overdue or not, by kind, priority or source, by assignee or team, assigned or not, about a property, a route, a pickup, a container or a driver, over a window of when they happened. */
 export const TicketListQuery = dayWindow(
   ProjectScopedListQuery.extend({
   status: TicketStatus.optional(),
@@ -448,8 +396,6 @@ export const TicketListQuery = dayWindow(
   teamId: Id.optional(),
   /** Likewise a boolean: `true` is a ticket nobody works, `false` one somebody does. */
   unassigned: QueryFlag.optional(),
-  /** The portal's read: the tickets naming the customer, or a property they are a party to. */
-  customerId: Id.optional(),
   propertyId: Id.optional(),
   routeId: Id.optional(),
   pickupId: Id.optional(),
@@ -459,7 +405,7 @@ export const TicketListQuery = dayWindow(
 )
 export type TicketListQuery = z.infer<typeof TicketListQuery>
 
-/** A page of one ticket's history: by kind, and by who may read it — `customer` is what the portal reads. */
+/** A page of one ticket's history: by kind, and by who may read it. */
 export const TicketEventListQuery = PageRequest.extend({
   kind: TicketEventKind.optional(),
   visibility: TicketVisibility.optional(),
@@ -490,8 +436,7 @@ export type EvidenceProof = z.infer<typeof EvidenceProof>
  * What the stop a ticket is about recorded (#293 M6): its outcome, when, where
  * the device stood for it, the proofs taken there in recording order — a
  * photo's or a signature's bytes are signed for through
- * `GET /pickups/{id}/proof-objects`, never here — the reply that quotes it,
- * and whether a missed collection is answered by it.
+ * `GET /pickups/{id}/proof-objects`, never here — and whether a missed collection is answered by it.
  */
 export const StopEvidence = z.object({
   pickupId: Id,
@@ -506,8 +451,6 @@ export const StopEvidence = z.object({
   at: IsoDateTime.nullable(),
   location: FlatPoint.nullable(),
   proofs: z.array(EvidenceProof),
-  /** The customer-visible reply that quotes the record, its time on the project's clock. */
-  reply: z.string(),
   /** Whether a missed collection against this stop is answered by the record. */
   answeredByRecord: z.boolean(),
 })
@@ -516,10 +459,3 @@ export type StopEvidence = z.infer<typeof StopEvidence>
 /** `GET /tickets/:id/evidence`: the stop's evidence, or null for a ticket about no stop. */
 export const TicketEvidence = z.object({ stop: StopEvidence.nullable() })
 export type TicketEvidence = z.infer<typeof TicketEvidence>
-
-/** `POST /tickets/:id/reply-with-evidence`: one step — the reply quoting the stop's record, the office's note after it, and the case completed `answered` where asked. */
-export const TicketReplyWithEvidence = z.strictObject({
-  note: Paragraph.max(REPLY_NOTE_MAX).optional(),
-  complete: z.boolean().default(false).describe("Defaults to false: the reply alone; true completes the case `answered` in the same transaction."),
-})
-export type TicketReplyWithEvidence = z.infer<typeof TicketReplyWithEvidence>

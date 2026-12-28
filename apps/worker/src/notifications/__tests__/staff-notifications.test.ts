@@ -2,8 +2,7 @@
 // of this file's own: an alert raised e-mails every active account that asked
 // for alerts that severe and reads it on the board in its project, and nobody
 // else; a ticket assigned e-mails its assignee where they asked; a redelivery
-// writes nothing; and the send takes a staff notice without asking anyone's
-// consent.
+// writes nothing; and the send takes a staff notice to its address.
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, test } from "node:test"
@@ -78,7 +77,7 @@ describe("the staff notices", { skip: api.skip || owner.skip }, () => {
       ])
       await tx.insert(roleGrant).values([
         { companyId, roleId: board, moduleKey: ALERTS_MODULE, action: "view" },
-        { companyId, roleId: clerk, moduleKey: "customers.contacts", action: "view" },
+        { companyId, roleId: clerk, moduleKey: "customers.properties", action: "view" },
       ])
       await tx.insert(userAccount).values([
         // Ida: every project, alerts from high.
@@ -132,7 +131,7 @@ describe("the staff notices", { skip: api.skip || owner.skip }, () => {
   const noticesFor = (sourceEventId: string) =>
     withCompany(pool.db, tenant.companyId, (tx) =>
       tx
-        .select({ userAccountId: message.userAccountId, recipient: message.recipient, purpose: message.purpose, channel: message.channel, subject: message.subject, body: message.body, status: message.status, customerId: message.customerId })
+        .select({ userAccountId: message.userAccountId, recipient: message.recipient, channel: message.channel, subject: message.subject, body: message.body, status: message.status })
         .from(message)
         .where(and(eq(message.sourceEventId, sourceEventId), isNotNull(message.userAccountId)))
         .orderBy(asc(message.userAccountId)),
@@ -147,7 +146,7 @@ describe("the staff notices", { skip: api.skip || owner.skip }, () => {
     const notices = await noticesFor(event.id)
     assert.deepEqual(notices.map((notice) => notice.userAccountId).sort(), [people.ida.id, people.jonas.id].sort(), "not Karin (not her project), Ole (no grant) or Pia (deactivated)")
     for (const notice of notices) {
-      assert.deepEqual([notice.purpose, notice.channel, notice.status, notice.customerId, notice.subject], ["staff", "email", "queued", null, "Critical alert · Hydraulics leaking"])
+      assert.deepEqual([notice.channel, notice.status, notice.subject], ["email", "queued", "Critical alert · Hydraulics leaking"])
       assert.match(notice.body, /^A critical alert was raised in Copenhagen Central\.\n\nHydraulics leaking\nWH-24 left a trail on Parkvej\./)
     }
     assert.deepEqual(sent.slice(before).map((job) => job.name), [SEND_MESSAGE_QUEUE, SEND_MESSAGE_QUEUE], "each notice's send job beside it")
@@ -183,7 +182,7 @@ describe("the staff notices", { skip: api.skip || owner.skip }, () => {
     assert.equal((await notifyStaffFor({ ...unasked, kind: "ticket-assigned" }, context())).queued, 0, "Ida asked for alerts, not assignments")
   })
 
-  test("the send takes a staff notice to its address without asking anyone's consent", async () => {
+  test("the send takes a staff notice to its address", async () => {
     const payload = await raised("critical")
     const event = outboxJob(tenant, { kind: "alert-raised", aggregateKind: "alert", aggregateId: payload.id, payload })
     await notifyStaffFor({ ...event, kind: "alert-raised" }, context())

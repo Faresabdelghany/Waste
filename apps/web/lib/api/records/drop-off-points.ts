@@ -112,7 +112,6 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
     const takes = namesOf(fractions)
     if (takes !== undefined) facts.Takes = takes
     if (point.exceptions.length > 0) facts.Exceptions = String(point.exceptions.length)
-    if (point.publicNote !== null) facts["Public note"] = point.publicNote
     if (project.name !== undefined) facts.Project = project.name
     return {
       name: point.name,
@@ -134,7 +133,6 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
         ...coordinatesOf(point.location),
         openAlways: point.openAlways,
         closedOnHolidays: point.closedOnHolidays,
-        publicNote: point.publicNote ?? "",
         notes: point.notes ?? "",
         [DROP_OFF_FRACTIONS_KEY]: fractions.map((fraction) => fraction.webId).join(","),
         [DROP_OFF_HOURS_KEY]: hours,
@@ -164,7 +162,6 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
     if (isLocalRefusal(exceptions)) return exceptions
     const status = createStatusOf(record, DROP_OFF_POINT_STATUSES, "a drop-off point")
     if (isLocalRefusal(status)) return status
-    const publicNote = typed(record, "publicNote")
     const notes = typed(record, "notes")
     return {
       projectId,
@@ -175,7 +172,6 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
       location,
       openAlways: typedFlag(record, "openAlways") ?? false,
       closedOnHolidays: typedFlag(record, "closedOnHolidays") ?? false,
-      ...(publicNote === undefined ? {} : { publicNote }),
       ...(notes === undefined ? {} : { notes }),
       ...(status === undefined ? {} : { status }),
       wasteFractionIds,
@@ -212,7 +208,6 @@ export const dropOffPointAdapter: ResourceAdapter<DropOffPoint, unknown, DropOff
           location: isLocalRefusal(at) || at === null ? undefined : at,
           openAlways: typedFlag(record, "openAlways"),
           closedOnHolidays: typedFlag(record, "closedOnHolidays"),
-          publicNote: typed(record, "publicNote") ?? null,
           notes: typed(record, "notes") ?? null,
         }
       }),

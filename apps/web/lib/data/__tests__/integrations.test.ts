@@ -53,9 +53,9 @@ describe("the latest CSV import", () => {
     id: "0199a000-0000-7000-8000-000000000001",
     createdAt: "2026-10-28T09:00:00Z",
     updatedAt: "2026-10-28T09:00:00Z",
-    kind: "customers",
+    kind: "properties",
     projectId: null,
-    fileName: "customers.csv",
+    fileName: "properties.csv",
     rowCount,
     counts,
     status: "completed",
@@ -64,8 +64,8 @@ describe("the latest CSV import", () => {
 
   test("none yet, every row imported, some refused, and a run not yet complete", () => {
     assert.deepEqual([importRow(null).state, importRow(null).tone], ["No import yet", "neutral"])
-    assert.deepEqual([importRow(run({ created: 6, updated: 2, unchanged: 2, refused: 0 })).state, importRow(run({ created: 6, updated: 2, unchanged: 2, refused: 0 })).tone], ["customers.csv · 10 rows imported", "healthy"])
-    assert.deepEqual([importRow(run({ created: 6, updated: 0, unchanged: 0, refused: 4 })).state, importRow(run({ created: 6, updated: 0, unchanged: 0, refused: 4 })).tone], ["customers.csv · 4 of 10 rows refused", "warning"])
-    assert.equal(importRow(run({ created: 3, updated: 0, unchanged: 0, refused: 0 })).state, "customers.csv · 3 of 10 rows recorded")
+    assert.deepEqual([importRow(run({ created: 6, updated: 2, unchanged: 2, refused: 0 })).state, importRow(run({ created: 6, updated: 2, unchanged: 2, refused: 0 })).tone], ["properties.csv · 10 rows imported", "healthy"])
+    assert.deepEqual([importRow(run({ created: 6, updated: 0, unchanged: 0, refused: 4 })).state, importRow(run({ created: 6, updated: 0, unchanged: 0, refused: 4 })).tone], ["properties.csv · 4 of 10 rows refused", "warning"])
+    assert.equal(importRow(run({ created: 3, updated: 0, unchanged: 0, refused: 0 })).state, "properties.csv · 3 of 10 rows recorded")
   })
 })

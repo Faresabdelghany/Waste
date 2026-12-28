@@ -17,7 +17,7 @@ export type Project = { id: string; name: string }
 export type Role = { id: string; key: string | null; name: string }
 export type User = { id: string; email: string; fullName: string; roleId: string; allProjects: boolean; projectIds: string[]; serviceProviderId: string | null; status: string }
 
-/** The Route Planner: reads Planning and the customers, and has no grant on the organisation, the providers or the accounts. */
+/** The Route Planner: reads Planning and the properties, and has no grant on the organisation, the providers or the accounts. */
 export const TESTER_ROLE = "Route Planner"
 export const TESTER_PROJECT = "Copenhagen Central"
 

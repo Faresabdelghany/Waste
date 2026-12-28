@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { BULKY_SERVICE_SECONDS, expectedKg, routeWorkload, serviceSecondsOf, UNKNOWN_SERVICE_SECONDS, WORK_ORDER_SERVICE_SECONDS, type WorkloadStop } from "../workload"
+import { CLEAR_SERVICE_SECONDS, expectedKg, routeWorkload, serviceSecondsOf, UNKNOWN_SERVICE_SECONDS, WORK_ORDER_SERVICE_SECONDS, type WorkloadStop } from "../workload"
 
 const bin = (values: Partial<WorkloadStop> = {}): WorkloadStop => ({ service: "empty", status: "planned", volumeLitres: 240, densityKgPerCubicMetre: 150, containerServiceSeconds: 30, ...values })
 
@@ -30,10 +30,10 @@ describe("a stop's service time", () => {
     }
   })
 
-  test("a bulky collection (O11 of #290) takes its own figure, and loads waste whose weight nothing says", () => {
-    assert.equal(serviceSecondsOf({ service: "bulky", containerServiceSeconds: null }), BULKY_SERVICE_SECONDS)
-    const reading = routeWorkload([{ service: "bulky", status: "planned", volumeLitres: null, densityKgPerCubicMetre: null, containerServiceSeconds: null }], null)
-    assert.deepEqual([reading.stopSeconds, reading.expectedKg, reading.unexpectedStops], [BULKY_SERVICE_SECONDS, null, 1])
+  test("a clearance (M12 of #293) takes its own figure, and loads waste whose weight nothing says", () => {
+    assert.equal(serviceSecondsOf({ service: "clear", containerServiceSeconds: null }), CLEAR_SERVICE_SECONDS)
+    const reading = routeWorkload([{ service: "clear", status: "planned", volumeLitres: null, densityKgPerCubicMetre: null, containerServiceSeconds: null }], null)
+    assert.deepEqual([reading.stopSeconds, reading.expectedKg, reading.unexpectedStops], [CLEAR_SERVICE_SECONDS, null, 1])
   })
 })
 

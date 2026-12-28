@@ -2,10 +2,8 @@
 // ADR-0001). An office account works in projects and reaches a project's
 // rows through `inProjects` (projects.ts). A provider's account works in no
 // project — Lars, the Service Provider Manager at NordRen, has one Service
-// Provider Access and no Project Access — and until Finance it reached
-// nothing of the company's operation at all. Finance is where a provider's
-// own records live: the Service Area Assignment says who holds an area when,
-// and everything a provider reads follows from it.
+// Provider Access and no Project Access. The Service Area Assignment says who
+// holds an area when, and everything a provider reads follows from it.
 //
 // Two predicates, both `where` fragments a statement carries beside the
 // tenant, and both a SQL `false` for an account they do not apply to, the way
@@ -35,30 +33,26 @@
 // spelled once for them. Every command of those families stays the office's
 // (`inProjects` alone, routes/execution-shapes.ts's `routeScope`), so a
 // provider's account whose role is granted `edit` finds no row to command —
-// the family's 404, as a settlement's commands answer it.
+// the family's 404.
 //
 // `reachesAssignments` is what a provider's account reaches directly and
 // today (§7.22): its own assignments — the rows naming its provider — and,
-// through them, the areas they name, the prices under them and the
-// settlements over them. For an account with a provider the fragment is
+// through them, the areas they name. For an account with a provider the fragment is
 // `service_provider_id = <the provider>`; for one with projects it is
 // `inProjects` over the assignment's project; never both widened — an account
 // with a provider is bounded to it whatever else it holds, since the
 // provider's rows are what the account is for. `reachesThroughAssignments` is
-// the same reach for the three families whose rows hang off an assignment,
-// spelled once for them: the office's `inProjects` over the row's own
-// project, a provider's `exists` over the assignment that names the row. A
-// provider account never reaches a price list, a billable event, a billing
-// run or an invoice: those families carry `inProjects` alone, and a provider
-// works in no project.
+// the same reach for an area, which hangs off an assignment: the office's
+// `inProjects` over the area's own project, a provider's `exists` over the
+// assignment that names it.
 import type { Tx } from "@waste/db/client"
 import { todayOnClock } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
 import { route } from "@waste/db/schema/execution"
-import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea } from "@waste/db/schema/finance"
 import { project } from "@waste/db/schema/organisation"
 import { depot } from "@waste/db/schema/places"
 import { routeScheme } from "@waste/db/schema/route-schemes"
+import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea } from "@waste/db/schema/service-areas"
 import type { ModuleKey } from "@waste/domain/access/modules"
 import { and, eq, exists, sql, type SQL } from "drizzle-orm"
 import { alias, type PgColumn } from "drizzle-orm/pg-core"
@@ -202,16 +196,13 @@ export type AssignmentChildColumns = { projectId: PgColumn }
 
 /**
  * The `where` fragment that keeps a statement over a family whose rows hang
- * off an assignment — an area through the assignments naming it, a provider
- * price and a settlement through the assignment they are made under — to the
- * rows the caller reaches (§7.22), spelled once for the three: `inProjects`
+ * off an assignment — an area through the assignments naming it — to the
+ * rows the caller reaches (§7.22): `inProjects`
  * over the row's own project for an office account, so an area nobody has
  * assigned yet is still the office's to see, and for a provider's account
  * `exists` one assignment the caller reaches (`reachesAssignments`) that
  * `named` ties to the row — `eq(serviceAreaAssignment.serviceAreaId,
- * serviceArea.id)` for an area, `eq(serviceAreaAssignment.id,
- * serviceProviderPrice.serviceAreaAssignmentId)` for a price, the same for
- * a settlement. `providerIdOf` says which; `tx` is what the subquery is
+ * serviceArea.id)`. `providerIdOf` says which; `tx` is what the subquery is
  * built on, so it is one statement with the caller's.
  */
 export function reachesThroughAssignments(tx: Tx, principal: Principal, on: AssignmentChildColumns, named: SQL): SQL {

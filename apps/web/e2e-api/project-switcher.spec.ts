@@ -9,8 +9,7 @@ import { listAll } from "./tester"
 // with the project's id), a Settings list (Areas & Zones, which says the
 // project beside its count) and Map Planning (fewer markers, the project named
 // in its toolbar), and survives a reload; choosing in the Dashboard's own
-// Project select moves the sidebar. Nothing here dispatches a route or calls
-// the public door.
+// Project select moves the sidebar. Nothing here dispatches a route.
 type Named = { id: string; name: string }
 type Me = { projects: Named[] }
 type PlanningArea = { id: string; projectId: string; name: string }

@@ -18,7 +18,6 @@ import {
   seededProperty,
 } from "@waste/fixtures/seeded-registry"
 
-import { peakInForce, productCollects, productTakes } from "@waste/domain/registry/subscription-fit"
 
 import { DEMO_PROJECT_IDS } from "../seed/ids"
 import { REGISTRY_IDS, REGISTRY_MAP_PLACES, REGISTRY_ROWS } from "../seed/registry"
@@ -54,20 +53,12 @@ describe("the Registry seed's generated rows against @waste/domain's generator",
         ],
         property.recordId,
       )
-      const agreement = rowOf(REGISTRY_ROWS.agreements, REGISTRY_IDS.agreements[property.agreementNumber], "agreement")
-      assert.deepEqual(
-        [agreement.number, agreement.projectId, agreement.status, agreement.validFrom],
-        property.status === "Prospect"
-          ? [property.agreementNumber, row.projectId, "draft", "2026-10-01"]
-          : [property.agreementNumber, row.projectId, "active", "2026-01-01"],
-        property.agreementNumber,
-      )
     }
   })
 
-  test("every seeded container is the domain's, keyed by its record id, of the type its name spells, or its product's where it is placed under one that names a type (#797)", () => {
+  test("every seeded container is the domain's, keyed by its record id, of the type its name spells, or the one its fraction is collected in where it is placed (#797)", () => {
     const typeIdNamed = (name: string) => REGISTRY_ROWS.containerTypes.find((row) => row.name === name)?.id
-    const productTypes = { Residual: "Two-wheel bin · 240 L", Paper: "Four-wheel bin · 660 L", Cardboard: "Four-wheel bin · 660 L", Glass: "Igloo · 2,500 L" } as Record<string, string>
+    const placedTypes = { Residual: "Two-wheel bin · 240 L", Paper: "Four-wheel bin · 660 L", Cardboard: "Four-wheel bin · 660 L", Glass: "Igloo · 2,500 L" } as Record<string, string>
     const ownerships = { "Company owned": "company", "Customer owned": "customer" }
     for (const container of containers) {
       const row = rowOf(REGISTRY_ROWS.containers, REGISTRY_IDS.containers[container.recordId], "container")
@@ -76,7 +67,7 @@ describe("the Registry seed's generated rows against @waste/domain's generator",
         [
           DEMO_PROJECT_IDS[container.project],
           container.label,
-          typeIdNamed((container.inService ? productTypes[container.fraction] : undefined) ?? container.containerType),
+          typeIdNamed((container.inService ? placedTypes[container.fraction] : undefined) ?? container.containerType),
           container.barcode,
           container.rfid,
           container.serialNumber,
@@ -87,25 +78,27 @@ describe("the Registry seed's generated rows against @waste/domain's generator",
     }
   })
 
-  test("a seeded container in service is placed at its property, under its agreement, when a product collects its fraction, for the fraction the product collects, and from October when it is Future", () => {
-    const collected = new Set(["Residual", "Paper", "Cardboard", "Glass"])
+  test("a seeded container in service whose fraction the office has placed stands at its property, paper as cardboard, emptied as often as its record says, from October when it is Future or its property a Prospect", () => {
+    const placedAs: Record<string, string> = { Residual: "Residual", Paper: "Cardboard", Cardboard: "Cardboard", Glass: "Glass" }
     const fractionIdNamed = (name: string) => REGISTRY_ROWS.wasteFractions.find((row) => row.name === name)?.id
     for (const container of containers) {
       const placement = REGISTRY_ROWS.containerServicePlacements.find((row) => row.containerId === REGISTRY_IDS.containers[container.recordId])
-      if (!container.inService || !collected.has(container.fraction)) {
+      const fraction = container.inService ? placedAs[container.fraction] : undefined
+      if (fraction === undefined) {
         assert.equal(placement, undefined, `${container.label} stands unplaced`)
         continue
       }
       assert.ok(placement, `${container.label} is placed`)
       const property = seededProperty(container.propertyIndex)
-      const subscription = rowOf(REGISTRY_ROWS.subscriptions, placement.subscriptionId ?? undefined, "subscription")
       assert.deepEqual(
-        [subscription.propertyId, subscription.agreementId, placement.wasteFractionId, placement.validFrom],
+        [placement.projectId, placement.propertyId, placement.wasteFractionId, placement.serviceFrequencyId, placement.validFrom, placement.validTo],
         [
+          DEMO_PROJECT_IDS[container.project],
           REGISTRY_IDS.properties[property.recordId],
-          REGISTRY_IDS.agreements[property.agreementNumber],
-          fractionIdNamed(container.fraction === "Paper" ? "Cardboard" : container.fraction),
-          container.status === "Future" ? "2026-10-01" : subscription.validFrom,
+          fractionIdNamed(fraction),
+          container.serviceFrequencyId === null ? null : REGISTRY_IDS.serviceFrequencies[container.project][container.serviceFrequencyId],
+          container.status === "Future" || property.status === "Prospect" ? "2026-10-01" : "2026-01-01",
+          null,
         ],
         container.label,
       )
@@ -123,46 +116,6 @@ describe("the Registry seed's generated rows against @waste/domain's generator",
       const property = seededProperty(container.propertyIndex)
       const stored = rowOf(REGISTRY_ROWS.properties, REGISTRY_IDS.properties[property.recordId], "property").location
       assert.deepEqual([place?.area, place?.spot], [container.planningArea?.id, stored], container.label)
-    }
-  })
-})
-
-describe("the Registry seed's placements against the rules an issue into service holds to (#754, #792, #797)", () => {
-  const products = new Map(REGISTRY_ROWS.products.map((row) => [row.id, row]))
-  const subscriptions = new Map(REGISTRY_ROWS.subscriptions.map((row) => [row.id, row]))
-  const containerRows = new Map(REGISTRY_ROWS.containers.map((row) => [row.id, row]))
-  const placed = REGISTRY_ROWS.containerServicePlacements.map((placement) => {
-    const subscription = subscriptions.get(placement.subscriptionId ?? undefined)
-    const product = subscription && products.get(subscription.productId)
-    const placedContainer = containerRows.get(placement.containerId)
-    assert.ok(subscription && product && placedContainer, `placement ${placement.id} names rows the seed proposes`)
-    return { placement, product, container: placedContainer }
-  })
-
-  test("there are placements to hold to the rules", () => {
-    assert.ok(placed.length > 0)
-  })
-
-  test("every placement serves a fraction its subscription's product collects", () => {
-    const wrong = placed.filter(({ placement, product }) => !productCollects(product.wasteFractionId, placement.wasteFractionId))
-    assert.deepEqual(
-      wrong.map(({ container, product }) => `${container.label} under ${product.name}`),
-      [],
-    )
-  })
-
-  test("every placed container is of a type its subscription's product takes", () => {
-    const wrong = placed.filter(({ container, product }) => !productTakes(product.containerTypeId, container.containerTypeId))
-    assert.deepEqual(
-      wrong.map(({ container, product }) => `${container.label} under ${product.name}`),
-      [],
-    )
-  })
-
-  test("no subscription holds more containers than its quantity", () => {
-    for (const subscription of REGISTRY_ROWS.subscriptions) {
-      const periods = placed.filter(({ placement }) => placement.subscriptionId === subscription.id).map(({ placement }) => ({ validFrom: placement.validFrom, validTo: placement.validTo ?? null }))
-      assert.ok(peakInForce(periods, subscription.validFrom) <= (subscription.quantity ?? 1), `subscription ${subscription.id} holds more than ${subscription.quantity}`)
     }
   })
 })

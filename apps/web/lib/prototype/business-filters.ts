@@ -26,8 +26,6 @@ export type BusinessFilters = {
   collectionCalendars: string[]
   planningAreas: string[]
   propertyTypes: string[]
-  /** A provider price's or a settlement's award (`provider-money-lists.ts`). */
-  serviceAreas: string[]
   /** A service provider's country, the one fact of the wire's its list can be narrowed by (#654). */
   countries: string[]
   roles: string[]
@@ -42,19 +40,9 @@ export type BusinessFilters = {
   assignees: string[]
   /** What a case's due date reads as: overdue, on track, met, breached or none (O4 of #290). */
   sla: string[]
-  /** The Finance lists' relations (#185): a price row's list, an event's product, payer and agreement, an invoice's run. */
-  priceLists: string[]
-  products: string[]
-  customers: string[]
-  agreements: string[]
-  /** Why a billable event cannot be invoiced. */
-  blockReasons: string[]
-  billingRuns: string[]
-  /** What an invoice's payments make of it (#291 C6). */
-  paymentStatuses: string[]
   /** What an unload's load on board reads as against its project's tolerance: within, above or not measured (O9 of #290). */
   tolerance: string[]
-  /** The Settings lists': a user's organisation, a role's or a product's type, a role's scope, a calendar's project, a planning area's purpose. */
+  /** The Settings lists': a user's organisation, a role's type, a role's scope, a calendar's project, a planning area's purpose. */
   organizations: string[]
   types: string[]
   scopes: string[]
@@ -92,7 +80,6 @@ export const BUSINESS_FILTER_CHIP_LABELS: Readonly<Record<BusinessFilterKey, str
   collectionCalendars: "Holiday list",
   planningAreas: "Planning area",
   propertyTypes: "Property type",
-  serviceAreas: "Service area",
   countries: "Country",
   roles: "Role",
   ticketTypes: "Type",
@@ -103,13 +90,6 @@ export const BUSINESS_FILTER_CHIP_LABELS: Readonly<Record<BusinessFilterKey, str
   severities: "Severity",
   assignees: "Assignee",
   sla: "SLA",
-  priceLists: "Price list",
-  products: "Product",
-  customers: "Customer",
-  agreements: "Agreement",
-  blockReasons: "Block reason",
-  billingRuns: "Billing run",
-  paymentStatuses: "Payment",
   tolerance: "Tolerance",
   organizations: "Organization",
   types: "Type",

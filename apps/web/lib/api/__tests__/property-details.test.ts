@@ -11,8 +11,6 @@ import type { ApiClient } from "../client"
 import { propertyPickupExceptions, propertyZones } from "../property-details"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
-const FEE = "01a0d3a5-e5e0-7000-8000-0000000000f1"
-const RULE = "01a0d3a5-e5e0-7000-8000-0000000000a1"
 const STAMP = "2026-01-01T00:00:00.000Z"
 
 const zone = (code: string, name: string): PlanningArea => ({ id: ID, projectId: ID, code, name, purpose: "notification", createdAt: STAMP, updatedAt: STAMP })
@@ -29,7 +27,6 @@ const item = (): PickupException => ({
   service: "empty",
   propertyId: ID,
   evidenceProofId: null,
-  judgement: { ruleId: RULE, index: 1, free: false, productId: FEE },
 })
 
 describe("a property's zones", () => {

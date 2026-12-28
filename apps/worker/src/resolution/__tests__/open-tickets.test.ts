@@ -54,7 +54,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
   let tenant: ConsumerTenant
   const lines: string[] = []
   const NOW = at("13:30")
-  const context = () => ({ api: pool, now: () => NOW, log: (line: string) => void lines.push(line), send: async () => null })
+  const context = () => ({ api: pool, now: () => NOW, log: (line: string) => void lines.push(line) })
 
   before(async () => {
     pool = createDb(api.url, { max: 4 })
@@ -94,9 +94,9 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: Not presented. Note: No bin at the kerb"],
     )
     assert.deepEqual(
-      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.driverId, row.customerId, row.agreementId, row.parentTicketId],
-      [seeded.id, failedId, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId, tenant.customerId, tenant.agreementId, null],
-      "the links the event named, the driver the route's actual one, and the customer and agreement BIN-1 served under on the service date",
+      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.driverId, row.parentTicketId],
+      [seeded.id, failedId, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId, null],
+      "the links the event named, the driver the route's actual one",
     )
     assert.deepEqual([row.createdBy, row.sourceEventId, row.assigneeUserAccountId, row.dueAt, row.projectId], [null, event.id, null, null, tenant.projectId], "an event's ticket: nobody's, the event's id, no SLA")
     assert.equal(row.occurredAt.toISOString(), event.occurredAt, "when it happened is the event's instant")
@@ -163,14 +163,14 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
           occurredAt: NOW,
           dueAt: null,
           assigneeUserAccountId: null,
-          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,
         sourceEventId: null,
         newId,
         now: () => NOW,
-        automation: { send: async () => null, by: null },
+        automation: { by: null },
       })
       await book(tx, { id: row.id, projectId: row.projectId }, missed.id, stopId)
       // The office books the next stop before the worker has heard of the first one's miss: the ticket's columns now name only the next.
@@ -202,14 +202,14 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
           occurredAt: NOW,
           dueAt: null,
           assigneeUserAccountId: null,
-          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,
         sourceEventId: null,
         newId,
         now: () => NOW,
-        automation: { send: async () => null, by: null },
+        automation: { by: null },
       })
       await book(tx, { id: row.id, projectId: row.projectId }, seeded.id, stopId)
       return row.id
@@ -233,7 +233,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((await historyOf(booked)).at(-1)?.body, `The emptying at stop 1 of route ${seeded.label} failed: inaccessible.`)
   })
 
-  test("a pickup-failed of an address-only stop the office added, on its ad-hoc route, opens the stop's missed collection by its address — no container, no label, no placement and so no agreement — and is never a dead letter (#111)", async () => {
+  test("a pickup-failed of an address-only stop the office added, on its ad-hoc route, opens the stop's missed collection by its address — no container and no label — and is never a dead letter (#111)", async () => {
     const seeded = await seedRoute(pool, tenant, { adHoc: true, pickups: [{ container: null, status: "failed", reason: "inaccessible", note: "Gate locked" }] })
     const [failedId] = seeded.pickupIds
     const event = outboxJob(tenant, { kind: "pickup-failed", aggregateKind: "pickup", aggregateId: failedId, payload: pickupPayload(tenant, seeded.id, failedId, { container: null, status: "failed", reason: "inaccessible", note: "Gate locked" }, []) })
@@ -242,9 +242,9 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const [row] = await ticketsFrom(event.id)
     assert.deepEqual([row.kind, row.subject], ["missed-collection", "Missed collection at Havnegade 3, 1058 København K"])
     assert.deepEqual(
-      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.driverId, row.customerId, row.agreementId],
-      [seeded.id, failedId, null, tenant.properties.havnegade.id, tenant.driverId, null, null],
-      "the stop and its place; no container was there to read a placement of",
+      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.driverId],
+      [seeded.id, failedId, null, tenant.properties.havnegade.id, tenant.driverId],
+      "the stop and its place, and no container",
     )
   })
 
@@ -255,7 +255,6 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((await openTicketFor(endedEvent, context())).outcome, "opened")
     const [byEnd] = await ticketsFrom(endedEvent.id)
     assert.deepEqual([byEnd.kind, byEnd.priority, byEnd.source, byEnd.subject, byEnd.driverId, byEnd.containerId, byEnd.propertyId], ["missed-collection", "medium", "driver-app", "Missed collection: BIN-2 at Havnegade 3, 1058 København K", tenant.driverId, tenant.containers.bin2.id, tenant.properties.havnegade.id])
-    assert.deepEqual([byEnd.customerId, byEnd.agreementId], [null, null], "BIN-2 served under no agreement that day")
     assert.equal(byEnd.description, "The route ended before this stop was collected. Reason: Route ended.")
 
     const cancelled = await seedRoute(pool, tenant, { status: "cancelled", pickups: [{ container: "bin1", status: "skipped", reason: "route-cancelled" }] })
@@ -281,7 +280,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     const missed = async (event: RelayedEvent<"pickup-skipped">, why: string) => {
       assert.equal((await openTicketFor(event, context())).outcome, "opened", why)
       const [row] = await ticketsFrom(event.id)
-      assert.deepEqual([row.kind, row.source, row.customerId, row.agreementId], ["missed-collection", "dispatch", tenant.customerId, tenant.agreementId], why)
+      assert.deepEqual([row.kind, row.source], ["missed-collection", "dispatch"], why)
     }
     const onTheDay = at("07:12").toISOString()
 
@@ -339,12 +338,6 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       [routeTicket.kind, routeTicket.subject, routeTicket.routeId, routeTicket.pickupId, routeTicket.containerId, routeTicket.propertyId, routeTicket.driverId],
       ["reported-problem", "Problem reported: Safety", seeded.id, null, null, null, tenant.driverId],
       "on the route: no stop, so no container and no place",
-    )
-    assert.deepEqual([routeTicket.customerId, routeTicket.agreementId], [null, null], "nor a customer or an agreement")
-    assert.deepEqual(
-      [stopTicket.customerId, stopTicket.agreementId],
-      [tenant.customerId, tenant.agreementId],
-      "a problem on a stop names whom the stop served",
     )
     assert.equal(routeTicket.description, "The driver reported a problem. Reason: Safety. Note: Road closed at the harbour")
 
@@ -607,9 +600,9 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       const problemId =
         touched === "the office's own"
           ? await withCompany(pool.db, tenant.companyId, async (tx) => {
-              const links = { routeId: seeded.id, pickupId: stop, containerId: tenant.containers.bin2.id, propertyId: tenant.properties.havnegade.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
-              const draft = { projectId: tenant.projectId, kind: "reported-problem" as const, priority: "medium" as const, source: "phone" as const, subject: "Caller: bin blocked", description: "The customer called: the bin is blocked.", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links, alertId: null }
-              return (await openTicket(tx, { companyId: tenant.companyId, draft, createdBy: tenant.officeUserId, sourceEventId: null, newId, now: () => NOW, automation: { send: async () => null, by: null } })).row.id
+              const links = { routeId: seeded.id, pickupId: stop, containerId: tenant.containers.bin2.id, propertyId: tenant.properties.havnegade.id, driverId: null, parentTicketId: null }
+              const draft = { projectId: tenant.projectId, kind: "reported-problem" as const, priority: "medium" as const, source: "phone" as const, subject: "Caller: bin blocked", description: "The resident called: the bin is blocked.", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links, alertId: null }
+              return (await openTicket(tx, { companyId: tenant.companyId, draft, createdBy: tenant.officeUserId, sourceEventId: null, newId, now: () => NOW, automation: { by: null } })).row.id
             })
           : ((await openTicketFor(problemOn(seeded, stop, "bin2", "Blocked by scaffolding"), context())) as { ticketId: string }).ticketId
       await withCompany(pool.db, tenant.companyId, async (tx) => {
@@ -618,7 +611,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
         if (touched === "assigned") await tx.update(ticket).set({ assigneeUserAccountId: tenant.officeUserId }).where(row)
         if (touched === "edited") await tx.update(ticket).set({ priority: "high" }).where(row)
         if (touched === "commented") {
-          await appendTicketEvent(tx, { companyId: tenant.companyId, projectId: tenant.projectId, id: problemId }, { kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the customer; someone goes at 15:00", visibility: "internal", objectKey: null, recordedBy: tenant.officeUserId, sourceEventId: null }, newId)
+          await appendTicketEvent(tx, { companyId: tenant.companyId, projectId: tenant.projectId, id: problemId }, { kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "Called the resident; someone goes at 15:00", visibility: "internal", objectKey: null, recordedBy: tenant.officeUserId, sourceEventId: null }, newId)
         }
       })
       const before = await ticketById(problemId)
@@ -735,12 +728,12 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       withCompany(pool.db, tenant.companyId, (tx) =>
         openTicket(tx, {
           companyId: tenant.companyId,
-          draft: { projectId: tenant.projectId, kind: "missed-collection", priority: "high", source: "driver-app", subject: "Again", description: "Again", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, alertId: null },
+          draft: { projectId: tenant.projectId, kind: "missed-collection", priority: "high", source: "driver-app", subject: "Again", description: "Again", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }, alertId: null },
           createdBy: null,
           sourceEventId: event.id,
           newId,
           now: () => NOW,
-          automation: { send: async () => null, by: null },
+          automation: { by: null },
         }),
       ),
       (error: unknown) => (error as { cause?: { constraint_name?: string } }).cause?.constraint_name === "ticket_source_event_id_idx",

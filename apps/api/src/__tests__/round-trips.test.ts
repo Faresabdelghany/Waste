@@ -113,8 +113,8 @@ describe("round trips per authenticated request", { skip: database.skip || owner
   })
 
   test("a list is five: the handler's one statement beside the guard's", async () => {
-    await answered(olivia, "/customers?limit=200")()
-    assert.equal(await proxy.count(answered(olivia, "/customers?limit=200")), 5)
+    await answered(olivia, "/properties?limit=200")()
+    assert.equal(await proxy.count(answered(olivia, "/properties?limit=200")), 5)
   })
 
   test("an API key's GET /me is six: its key's row is read before the account it belongs to", async () => {

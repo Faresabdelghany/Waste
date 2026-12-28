@@ -22,7 +22,7 @@ import { activityLabel, activityReading } from "@waste/domain/service-providers/
 import { splitList } from "@/lib/prototype/record-values"
 
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { ROUTES_MODULE_LOCATION } from "@/lib/data/commercial"
+import { ROUTES_MODULE } from "@/lib/data/routes"
 import { ACTIVITY_KIND_KEY, ACTIVITY_PREFIX, ACTIVITY_RECORD_KIND, ACTIVITY_STATUS_KEY, closeBodyOf, daysText, kindLabel, PROVIDER_ACTIVITIES_MODULE, rejectBodyOf } from "@/lib/data/provider-activities"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
@@ -149,7 +149,7 @@ function serverIdAt(record: BusinessRecord, key: string, prefix: string, context
 function subjectOf(record: BusinessRecord, kind: ServiceProviderActivityCreate["kind"], context: MappingContext) {
   if (kind === "route-day-change" || kind === "vehicle-change" || kind === "stop-set-change" || kind === "waste-fraction-change") {
     const routeId = typed(record, "routeId")
-    const route = routeId === undefined ? undefined : context.resolve.find(moduleKeyOf(ROUTES_MODULE_LOCATION.workspaceId, ROUTES_MODULE_LOCATION.moduleId), (candidate) => candidate.id === routeId)
+    const route = routeId === undefined ? undefined : context.resolve.find(moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId), (candidate) => candidate.id === routeId)
     if (route === undefined) return refusal("routeId", ROUTE_REFUSED)
     const projectId = serverIdAt(route, "projectId", PROJECT_PREFIX, context, ROUTE_REFUSED)
     const routeSchemeId = serverIdAt(route, "schemeId", SCHEME_PREFIX, context, ROUTE_REFUSED)

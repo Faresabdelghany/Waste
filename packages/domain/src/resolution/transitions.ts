@@ -15,8 +15,8 @@
 // label (`T-8831`, `ticketLabel` in ../numbering) as a route is by `RC-1042`.
 //
 // The ticket machine (#109 §3): `open | pending | on-hold → in-progress` by
-// `start`, `open | in-progress | on-hold → pending` by `wait` (waiting for the
-// customer), `open | in-progress | pending → on-hold` by `hold` (waiting on
+// `start`, `open | in-progress | on-hold → pending` by `wait` (waiting for
+// someone outside the office), `open | in-progress | pending → on-hold` by `hold` (waiting on
 // us), any open status `→ completed` by `complete` and `→ rejected` by
 // `reject`, and `completed | rejected → open` by `reopen`. A command on the
 // status it leads to is `stay`; `reopen` on an open ticket is `stay`; and

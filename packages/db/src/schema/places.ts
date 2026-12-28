@@ -23,7 +23,7 @@
 //
 // `unloading_station` is where a route empties, and it is the company's and
 // not a project's, because ARC Amager is where every Copenhagen project
-// unloads — the reasoning that made a Customer the company's. So it carries
+// unloads. So it carries
 // `tenantKey` for the schemes that point at it, its code and name are unique
 // per company, and it has the same two shape checks as a depot beside a
 // `weighbridge` flag. `unloading_station_fraction` is what it accepts, one

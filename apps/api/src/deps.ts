@@ -10,13 +10,11 @@ import type { BuildInfo } from "@waste/contracts/health"
 import { FakeProvider } from "@waste/routing/fake"
 import type { RoutingIdentity, RoutingProvider } from "@waste/routing/provider"
 import { QuotaEngine, quotaKnobs } from "@waste/routing/quota"
-import type { Context, MiddlewareHandler } from "hono"
 
 import type { AddressRegister } from "./address-register/register"
+import { Allowance } from "./allowance"
 import { operatorDoor } from "./auth/operator"
-import { portalDoor } from "./auth/portal"
 import { authenticate, identify } from "./auth/principal"
-import { Allowance, FEED_ADDRESSES_PER_CLIENT, FEED_REQUESTS_PER_ADDRESS, FeedAllowance, PUBLIC_REQUESTS_PER_MINUTE, publicDoor, type PublicEnv } from "./auth/public-door"
 import type { Verifier } from "./auth/verify"
 import type { LoginInviter } from "./login-invitations"
 import type { Guards } from "./operation"
@@ -34,7 +32,7 @@ export const PREVIEW_CALLS_PER_MINUTE = 10
  * otherwise (M8 of #293): ten a second on average, room for an in-cab system
  * or a gate posting as events happen and for a sync paging through a list,
  * and a ceiling on what one leaked key can do before it is revoked. Counted
- * per API instance, in memory, as the public door's allowance is (ADR-0010).
+ * per API instance, in memory (allowance.ts).
  */
 export const API_KEY_REQUESTS_PER_MINUTE = 600
 
@@ -78,24 +76,14 @@ export type AppOptions = {
    * test injects one over a scripted fake.
    */
   routingEngine?: QuotaEngine
-  /** Each public client's requests a minute on the public door (ADR-0010): PUBLIC_REQUESTS_PER_MINUTE unless set, on the app's clock. */
-  publicRequestsPerMinute?: number
-  /** The public door's allowance itself, where a test injects one with a small allowance or a pinned clock. */
-  publicAllowance?: Allowance
   /** Each API Key's requests a minute (M8 of #293): API_KEY_REQUESTS_PER_MINUTE unless set, on the app's clock. */
   apiKeyRequestsPerMinute?: number
   /** The keys' allowance itself, where a test injects a small one or a pinned clock. */
   apiKeyAllowance?: Allowance
-  /** An address's calendar feed's own allowance, per client and address and per client across addresses; a test injects small bounds or a pinned clock. */
-  feedAllowance?: FeedAllowance
   /** Each company's weighbridge batches a minute (O27 of #290); the module's own unless a test injects a small allowance or a pinned clock. */
   weighbridgeAllowance?: Allowance
   /** A weighbridge batch's bytes before the token is read; the module's own unless a test injects a small bound. */
   weighbridgeMaxBodyBytes?: number
-  /** The socket's peer address, the public door's client where no trusted proxy names one: server.ts reads the Node request's; a test has none. */
-  peer?: (c: Context) => string | undefined
-  /** How many proxies in front of the API append to X-Forwarded-For (PUBLIC_TRUSTED_PROXIES): 0, the default, ignores the header. */
-  trustedProxies?: number
   /** The address register the lookup and a property's `addressId` ask (#291 C13); null where ADDRESS_PROVIDER names none, and the lookup answers 503. server.ts builds it from the environment, with the token; a test injects the fake, scripted down where it needs the 502. */
   addressRegister?: AddressRegister | null
   /** The proofs' Storage (O1 of #290), which signs uploads and reads of photos and signatures; null where the deployment holds no service-role key, and its routes answer 503. server.ts builds it from the environment; a test injects a fake. */
@@ -113,9 +101,6 @@ export type RouteDeps = Guards & {
   storage: ProofStorage | null
   invitations: LoginInviter | null
   addressRegister: AddressRegister | null
-  /** The public door (ADR-0010), and the calendar feed's, counted by its address as well. */
-  publicDoor: MiddlewareHandler<PublicEnv>
-  feedDoor: MiddlewareHandler<PublicEnv>
   weighbridgeAllowance?: Allowance
   weighbridgeMaxBodyBytes?: number
 }
@@ -129,13 +114,8 @@ export function routeDeps({
   jobs = createJobSender(probe),
   routingEngine = previewEngine(new FakeProvider()),
   routing = { name: routingEngine.name },
-  publicRequestsPerMinute = PUBLIC_REQUESTS_PER_MINUTE,
-  publicAllowance = new Allowance(publicRequestsPerMinute, now),
   apiKeyRequestsPerMinute = API_KEY_REQUESTS_PER_MINUTE,
   apiKeyAllowance = new Allowance(apiKeyRequestsPerMinute, now),
-  feedAllowance = new FeedAllowance(FEED_REQUESTS_PER_ADDRESS, FEED_ADDRESSES_PER_CLIENT, now),
-  peer = () => undefined,
-  trustedProxies = 0,
   storage = null,
   invitations = null,
   addressRegister = null,
@@ -146,7 +126,6 @@ export function routeDeps({
     authenticate: authenticate({ pool, verifier, apiKeyAllowance }),
     identify: identify({ pool, verifier, apiKeyAllowance }),
     operator: operatorDoor({ pool, verifier, apiKeyAllowance }),
-    portal: portalDoor({ pool, verifier }),
     now,
     log,
     jobs,
@@ -155,9 +134,6 @@ export function routeDeps({
     storage,
     invitations,
     addressRegister,
-    publicDoor: publicDoor({ pool, allowance: publicAllowance, peer, trustedProxies }),
-    // A feed is counted by its address too: the path's `:id`, read before it is validated, so a malformed one counts like any other.
-    feedDoor: publicDoor({ pool, allowance: { take: (client, c) => feedAllowance.take(client, c.req.param("id") ?? "") }, peer, trustedProxies }),
     weighbridgeAllowance,
     weighbridgeMaxBodyBytes,
   }

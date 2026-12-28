@@ -20,12 +20,11 @@ export type PlanTrip = (typeof PLAN_TRIPS)[number]
 
 /**
  * Why an optimiser's Plan holds a stop outside its Service Window (O14 of
- * #290): its property's hours and its agreement's window never overlap, so it
- * was ordered with no window; or no order reached it inside its window, so it
- * was ordered again without one. A Plan never loses a stop: it keeps the stop
- * and says which, for the office to mend the record or the route.
+ * #290): no order reached it inside its property's hours, so it was ordered
+ * again without a window. A Plan never loses a stop: it keeps the stop and
+ * says which, for the office to mend the record or the route.
  */
-export const PLAN_STOP_WARNINGS = ["windows-disjoint", "window-unreachable"] as const
+export const PLAN_STOP_WARNINGS = ["window-unreachable"] as const
 export type PlanStopWarning = (typeof PLAN_STOP_WARNINGS)[number]
 
 /**

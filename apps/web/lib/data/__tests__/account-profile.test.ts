@@ -6,15 +6,15 @@ import { describe, test } from "node:test"
 import type { Me } from "@waste/contracts/me"
 
 import { actorNameOf, initialsOf, profileOf } from "../account-profile"
-import { CITIZEN_IDENTITY, OPERATOR_IDENTITY, SERVICE_PROVIDER_IDENTITY } from "../fixture-identity"
+import { OPERATOR_IDENTITY, SERVICE_PROVIDER_IDENTITY } from "../fixture-identity"
 import { createPlanningAreaRecord } from "../planning-areas"
 
 const COMPANY = { id: "01a0d2a4-a280-7001-8000-000000000001", name: "Kystbyen Renovation" }
 const ROLE = { id: "01a0d2a4-a280-7004-8000-000000000001", key: "company-administrator", name: "Company Administrator", scope: "Company", system: true, grants: [] }
 const PROJECTS = [
-  { id: "01a0d2a4-a280-7002-8000-000000000003", name: "Cairo Operations", timezone: "Africa/Cairo", currency: "EGP", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
-  { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
-  { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
+  { id: "01a0d2a4-a280-7002-8000-000000000003", name: "Cairo Operations", timezone: "Africa/Cairo", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
+  { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
+  { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null },
 ]
 
 const fares: Me = {
@@ -82,7 +82,6 @@ describe("who acts in a shell", () => {
     assert.equal(actorNameOf(true, null, "fares.abdelghany@kystbyen.example", OPERATOR_IDENTITY), "fares.abdelghany@kystbyen.example")
     assert.equal(actorNameOf(false, fares, "fares.abdelghany@kystbyen.example", OPERATOR_IDENTITY), "Olivia Larsen")
     assert.equal(actorNameOf(false, null, null, SERVICE_PROVIDER_IDENTITY), "Lars Mikkelsen")
-    assert.equal(actorNameOf(false, null, null, CITIZEN_IDENTITY), "Østerbro Housing")
   })
 
   test("so a record made on the Pilot names /me's user as who submitted it", () => {

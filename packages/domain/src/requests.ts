@@ -11,9 +11,6 @@
 export const INT4_MAX = 2_147_483_647
 export const INT4_MIN = -2_147_483_648
 
-/** Whether a number a route computed from a body — a quantity times a price, an indexed fee — still fits an `integer` column. */
-export const fitsInt4 = (value: number): boolean => Number.isInteger(value) && value >= INT4_MIN && value <= INT4_MAX
-
 /** Whether a patch changes something: a patch with nothing in it is a request that means nothing. */
 export const changesSomething = (patch: object): boolean => Object.keys(patch).length > 0
 

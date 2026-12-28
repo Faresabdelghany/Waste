@@ -16,19 +16,15 @@ import { OUTBOX_AGGREGATES, OUTBOX_KINDS, type OutboxKind as Kind } from "@waste
 import * as z from "zod"
 
 import { Alert } from "./alerts"
-import { Application } from "./applications"
-import { BulkyBooking } from "./bulky"
 import { IsoDateTime } from "./dates"
 import { DriverCommandReceipt } from "./driver-commands"
 import { Id } from "./ids"
-import { InvoiceDetail } from "./invoices"
 import { Pickup } from "./pickups"
 import { ProofOfService } from "./proofs"
 import { stamped } from "./resource"
 import { routeFields } from "./routes"
 import { ScaleTicket } from "./scale-house"
-import { SettlementDetail } from "./settlements"
-import { Ticket, TicketEvent } from "./tickets"
+import { Ticket } from "./tickets"
 import { Unload } from "./unloads"
 import { WeightReview } from "./weight-control"
 
@@ -87,14 +83,8 @@ export const OUTBOX_PAYLOADS = {
   "ticket-opened": Ticket,
   "ticket-completed": Ticket,
   "ticket-rejected": Ticket,
-  "invoice-issued": InvoiceDetail,
-  "settlement-closed": SettlementDetail,
-  "application-decided": Application,
   "alert-raised": Alert,
   "ticket-assigned": Ticket,
-  "bulky-booking-booked": BulkyBooking,
-  "bulky-booking-cancelled": BulkyBooking,
-  "ticket-replied": TicketEvent,
   "weight-reviewed": WeightReview,
   "scale-ticket-completed": ScaleTicket,
   "scale-ticket-voided": ScaleTicket,

@@ -5,7 +5,6 @@ import { describe, test } from "node:test"
 import { EACH_FRACTION_ONCE } from "@waste/domain/registry/catalogue"
 
 import { DropOffPoint, DropOffPointCreate, DropOffPointExceptionsSet, DropOffPointFractionsSet, DropOffPointHoursSet, DropOffPointListQuery, DropOffPointPatch } from "../drop-off-points"
-import { DropOffPointsQuery, PublicDropOffPoints } from "../public"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -21,7 +20,6 @@ describe("DropOffPoint", () => {
       ...create,
       openAlways: false,
       closedOnHolidays: true,
-      publicNote: "Bring ID.",
       status: "active",
       notes: null,
       wasteFractionIds: [ID],
@@ -92,27 +90,9 @@ describe("the sets", () => {
   })
 })
 
-describe("DropOffPointListQuery and the public shapes", () => {
+describe("DropOffPointListQuery", () => {
   test("a list is one project's, by status and kind", () => {
     assert.equal(DropOffPointListQuery.safeParse({ projectId: OTHER, status: "active", kind: "bring-bank" }).success, true)
     assert.equal(DropOffPointListQuery.safeParse({ projectId: OTHER, kind: "depot" }).success, false)
-  })
-
-  test("the map asks by a fraction's key, or for every point", () => {
-    assert.deepEqual(DropOffPointsQuery.parse({}), {})
-    assert.deepEqual(DropOffPointsQuery.parse({ fraction: "glass" }), { fraction: "glass" })
-    assert.equal(DropOffPointsQuery.safeParse({ fraction: "Glass jars" }).success, false)
-  })
-
-  test("a public point carries no code and no office notes", () => {
-    const answer = {
-      project: { slug: "kystbyen", name: "Kystbyen", language: "da", timezone: "Europe/Copenhagen", branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } },
-      fraction: { key: "glass", name: "Glas" },
-      from: "2026-10-24",
-      truncated: false,
-      points: [{ id: ID, name: "Genbrugsstation Amager", kind: "recycling-centre", address: "Kraftværksvej 31", location: POINT, fractions: ["Glas"], publicNote: null, week: [{ date: "2026-10-24", windows: [{ opensAt: "10:00", closesAt: "17:00" }], allDay: false, note: null }] }],
-    }
-    const parsed = PublicDropOffPoints.parse({ ...answer, points: [{ ...answer.points[0], code: "GS-AMAGER", notes: "The office's" }] })
-    assert.deepEqual(parsed, answer, "what the door's answer may not carry is stripped from it, never passed on")
   })
 })

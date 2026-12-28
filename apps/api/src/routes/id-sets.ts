@@ -6,27 +6,20 @@
 // here once and each route module says only which table, which columns and
 // which check.
 //
-// It is a sibling of routes/members.ts and not a fourth descriptor there, for
-// the reason collection-calendars.ts spelled its own: an entry there is a row
-// named by id *with a role* on a *project-scoped* child of a project-scoped
-// parent, and `Entry`, `Parent`, `MemberTable` and `replaceSet` all carry the
-// role and the project. An entry here is an id and nothing else, and the
-// tables are the company's — `container_type_vehicle_type`,
-// `unloading_station_fraction` and `unloading_station_project` have no
-// `project_id` of their own, since a type and a station are the company's
-// (the last names the projects a station serves, #759, as its entries). Generalising members.ts over both shapes would
-// make every one of its callers spell an optional role and an optional project
-// for a thing that has neither. The four steps are the same, though, and kept
-// the same: a page loads every parent's entries in one query and groups them,
-// a body's ids are held to what their key allows in one statement, the
-// replacement is delete-then-insert inside the request's one transaction
-// with the record's own row stamped first (`stamp()`, routes/shared.ts), and
-// the read order is by the entry's id — the contracts say a set is sorted by
-// id — for a page, a single read and the answer to a write alike, so what a
-// write answers is what the next read says. A read that answers each record
-// with its set inside the record's own statement takes the set as a column
-// of the row instead (`idsColumn`), in the same order: the stations of
-// `GET /driver/me`, one statement per list (#144).
+// An entry here is an id and nothing else, and the tables are the company's —
+// `container_type_vehicle_type`, `unloading_station_fraction` and
+// `unloading_station_project` have no `project_id` of their own, since a type
+// and a station are the company's (the last names the projects a station
+// serves, #759, as its entries). A page loads every parent's entries in one
+// query and groups them, a body's ids are held to what their key allows in one
+// statement, the replacement is delete-then-insert inside the request's one
+// transaction with the record's own row stamped first (`stamp()`,
+// routes/shared.ts), and the read order is by the entry's id — the contracts
+// say a set is sorted by id — for a page, a single read and the answer to a
+// write alike, so what a write answers is what the next read says. A read that
+// answers each record with its set inside the record's own statement takes the
+// set as a column of the row instead (`idsColumn`), in the same order: the
+// stations of `GET /driver/me`, one statement per list (#144).
 //
 // Every statement carries `company_id = the caller's` beside the fence
 // (ADR-0001): the parent's company is what a row inherits, and there is no
@@ -38,7 +31,7 @@
 // path, so a body naming one bad id and a body naming one among two hundred
 // are told the same thing and the sentence is spelled once. The two
 // statements themselves — that one, and a page's entries grouped by parent —
-// are routes/sets.ts's since the #101 review, shared with members.ts.
+// are routes/sets.ts's since the #101 review.
 //
 // A create and a PUT answer the set they were given, `asRead`, rather than
 // reading the rows they just wrote back: the body was held to what its key

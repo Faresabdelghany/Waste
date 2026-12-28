@@ -8,10 +8,10 @@
 // containers the rule matches as its stops. It names a depot only where a
 // spec asks for one, and a route of one inside the horizon is ordered by the
 // optimiser rather than measured in the generated order (#172).
-import type { APIRequestContext, Locator, Page, Response } from "@playwright/test"
+import type { APIRequestContext, Locator, Page } from "@playwright/test"
 import type { ActivePlan } from "@waste/contracts/plans"
 
-import { addDays, dayIn, generate, type Pickup, type Route } from "./dispatched-route"
+import { addDays, dayIn, generate, WINDOW_DAYS, type Pickup, type Route } from "./dispatched-route"
 import { chainLanded, expect } from "./fixtures"
 import { listAll, projectNamed } from "./tester"
 
@@ -76,10 +76,19 @@ export async function schemeWithRoutes(api: APIRequestContext, name: string, day
 }
 
 /**
+ * How many days a scheme crewed with the seeded driver or truck is generated
+ * over, for `schemeWithRoutes`: a week past the weeks `dispatchedRouteFor`
+ * generates of the seeded scheme, whose routes hold that crew on every weekday
+ * until a spec has taken them. Its last week is free whatever ran before.
+ */
+export const PAST_THE_SEEDED_ROUTES = WINDOW_DAYS + 7
+
+/**
  * The first of the routes on a day its crew runs no other route of (O7 of
  * #290): the API refuses one driver or truck on two routes at once, and every
  * scheme these tests generate starts at the same time, so two tests crewing
- * the first route of theirs with the seeded crew would book it twice.
+ * the first route of theirs with the seeded crew would book it twice. The
+ * routes reach `PAST_THE_SEEDED_ROUTES`, so one of them is always free.
  */
 export async function routeWithCrewFree(api: APIRequestContext, routes: readonly ApiRoute[], crew: { driverId?: string; vehicleId?: string }): Promise<ApiRoute> {
   const window = { from: routes[0].operatingDate, to: routes[routes.length - 1].operatingDate }
@@ -98,17 +107,6 @@ export async function routeWithCrewFree(api: APIRequestContext, routes: readonly
 export async function pick(within: Locator, page: Page, label: string, option: string) {
   await within.getByRole("combobox", { name: new RegExp(`^${label}`) }).click()
   await page.getByRole("option", { name: option, exact: true }).click()
-}
-
-/** Has a customer notice sent from a template in its own dialog (Settings › Message templates › Customer notices), and answers the save. */
-export async function sendFrom(page: Page, notice: string, template: string, rulesPath: string, also: (dialog: Locator) => Promise<void> = async () => {}): Promise<Response> {
-  await page.getByTestId("customer-notices").getByRole("button", { name: `Edit ${notice}` }).click()
-  const dialog = page.getByRole("dialog", { name: notice })
-  await pick(dialog, page, "Template", template)
-  await also(dialog)
-  const [saved] = await Promise.all([answerOf(page, "PUT", rulesPath), dialog.getByRole("button", { name: "Save" }).click()])
-  await expect(dialog).toBeHidden()
-  return saved
 }
 
 /** Opens a scheme's page from Route Studio's list once every switched module's rows have landed (a scheme's question counts the routes, read after the schemes), narrowed to its name first: a developer's stack accumulates schemes across runs. */

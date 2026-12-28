@@ -33,11 +33,10 @@
 // that run on a shared day: a structural rule beside the others, re-run when
 // a group's days, vehicle or driver move.
 //
-// The rule and the list are replaced the way routes/members.ts replaces a
-// membership — the record stamped first, then delete-then-insert inside the
-// request's transaction, never a diff — but through a sibling here rather
-// than `replaceSet`: that descriptor is one table with a role per entry, and
-// the rule is three things over two tables and a column, the list a
+// The rule and the list are replaced as every set is — the record stamped
+// first, then delete-then-insert inside the request's transaction, never a
+// diff — but not through routes/id-sets.ts's `replaceIdSet`: that is one
+// table of ids, and the rule is three things over two tables and a column, the list a
 // positioned one. The mechanics of writing them are routes/scheme-groups.ts's,
 // shared with the scheme's create.
 //

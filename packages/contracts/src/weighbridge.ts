@@ -1,7 +1,7 @@
 // A weighbridge's tickets on the wire (O27 of #290, row 8.8). The ingest,
 // `POST /weighbridge-tickets`, takes a batch of the station's own tickets —
 // its code, the ticket's number, the vehicle's plate, when it was weighed,
-// the weights, and the product as a fraction's key or a waste code — under
+// the weights, and the waste as a fraction's key or a waste code — under
 // the same weights rule as an Unload (unloads.ts). Each ticket is answered in
 // the body's order: matched to a route and written as its Unload, kept
 // unmatched with the reason the office reads, replayed (the station and the
@@ -46,9 +46,9 @@ export const WeighbridgeTicketIn = z
     netKg: PositiveInt,
     grossKg: PositiveInt.optional(),
     tareKg: PositiveInt.optional(),
-    /** The product as the company keys a fraction, `residual`. */
+    /** The waste as the company keys a fraction, `residual`. */
     fractionKey: Slug().optional(),
-    /** The product as a waste code, compact, `200301`: the one fraction filed under it. */
+    /** The waste as a waste code, compact, `200301`: the one fraction filed under it. */
     wasteCode: WasteCode.optional(),
   })
   .refine(weightsPaired, bothGrossAndTare)

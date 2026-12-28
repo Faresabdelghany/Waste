@@ -4,13 +4,10 @@ import { after, before, describe, test } from "node:test"
 import { DropOffPoint } from "@waste/contracts/drop-off-points"
 import type { Point } from "@waste/contracts/geojson"
 import { Page } from "@waste/contracts/pagination"
-import { PublicDropOffPoints } from "@waste/contracts/public"
 import { createDb, type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { collectionCalendar } from "@waste/db/schema/collection-calendars"
-import { holidayList, holidayListHoliday, project } from "@waste/db/schema/organisation"
 import { withCompany } from "@waste/db/tenant"
-import { and, eq } from "drizzle-orm"
 
 import { createApp } from "../app"
 import { callingAs, type Call } from "./calls"
@@ -25,23 +22,19 @@ const database = databaseUnderTest()
 const DropOffPointPage = Page(DropOffPoint)
 const MODULE = "resources.drop-off-points"
 
-/** Monday 21 December 2026, morning in Copenhagen: the public map's week runs to Sunday the 27th, Christmas Day the Friday. */
-const NOW = new Date("2026-12-21T08:00:00.000Z")
 const amager: Point = { type: "Point", coordinates: [12.6105, 55.6521] }
 
-describe("the drop-off point endpoints and the public map", { skip: database.skip }, () => {
+describe("the drop-off point endpoints", { skip: database.skip }, () => {
   let pool: Database
   let keys: SigningKeys
   let a: Tenant
   let b: Tenant
-  let app: ReturnType<typeof createApp>
   let olivia: Call
   /** The custom role, granted view, create and edit, with Project Access to Copenhagen Central only. */
   let viewer: Call
   let other: Call
   /** A role with `configure.access` and nothing else: the 403s. */
   let ungranted: Call
-  let slug: string
   const ids = { glass: testId(), batteries: testId(), theirs: testId(), calendar: testId() }
 
   before(async () => {
@@ -50,22 +43,18 @@ describe("the drop-off point endpoints and the public map", { skip: database.ski
     a = await seedTenant(pool)
     b = await seedTenant(pool)
     await grantRole(pool, a.companyId, a.roles.viewer.id, [{ moduleKey: MODULE, actions: ["view", "create", "edit"] }])
-    app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOW })
+    const app = createApp({ probe: pool, pool, verifier: keys.verifier })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     viewer = callingAs(app, keys, a.users.viewer, a.companyId)
     other = callingAs(app, keys, b.users.olivia, b.companyId)
     ungranted = callingAs(app, keys, b.users.viewer, b.companyId)
-    slug = `drop-off-${testId().replaceAll("-", "").slice(-12)}`
     const copenhagen = a.projects.copenhagen.id
     await withCompany(pool.db, a.companyId, async (tx) => {
       await tx.insert(wasteFraction).values([
         { id: ids.glass, companyId: a.companyId, key: "glass", name: "Glas" },
         { id: ids.batteries, companyId: a.companyId, key: "batteries", name: "Batterier" },
       ])
-      await tx.update(project).set({ publicSlug: slug, holidayList: "Danish public holidays" }).where(eq(project.id, copenhagen))
       await tx.insert(collectionCalendar).values({ id: ids.calendar, companyId: a.companyId, projectId: copenhagen, validFrom: "2026-01-01", name: `Holidays ${testId().slice(-6)}` })
-      // The day is on the company's list the project rests on (2026-11-05), not on the calendar.
-      await tx.insert(holidayListHoliday).values({ companyId: a.companyId, holidayListId: (await tx.select({ id: holidayList.id }).from(holidayList).where(and(eq(holidayList.companyId, a.companyId), eq(holidayList.name, "Danish public holidays"))))[0].id, day: "2026-12-25", name: "Juledag" })
     })
     await withCompany(pool.db, b.companyId, async (tx) => {
       await tx.insert(wasteFraction).values({ id: ids.theirs, companyId: b.companyId, key: "glass", name: "Glass" })
@@ -175,13 +164,12 @@ describe("the drop-off point endpoints and the public map", { skip: database.ski
     })
 
     test("a patch changes what it names, never the project, the code or a set", async () => {
-      // In the unpublished project, so the point it makes active stays off the public map below.
       const made = await create(olivia, body(a.projects.harbor.id, `GS-${testId().slice(-4)}`))
-      const active = await olivia(`/drop-off-points/${made.id}`, { method: "PATCH", body: { status: "active", publicNote: "Husk ID." } })
+      const active = await olivia(`/drop-off-points/${made.id}`, { method: "PATCH", body: { status: "active", notes: "Bring ID." } })
       assert.equal(active.status, 200)
       assert.deepEqual(
-        (({ status, publicNote }) => ({ status, publicNote }))(DropOffPoint.parse(await active.json())),
-        { status: "active", publicNote: "Husk ID." },
+        (({ status, notes }) => ({ status, notes }))(DropOffPoint.parse(await active.json())),
+        { status: "active", notes: "Bring ID." },
       )
       await refused(await olivia(`/drop-off-points/${made.id}`, { method: "PATCH", body: { code: "GS-NEW" } }), 400)
       await refused(await olivia(`/drop-off-points/${made.id}`, { method: "PATCH", body: { hours: [] } }), 400)
@@ -210,85 +198,6 @@ describe("the drop-off point endpoints and the public map", { skip: database.ski
         page.items.map((item) => [item.id, item.kind, item.wasteFractionIds]),
         [[bank.id, "bring-bank", [ids.glass]]],
       )
-    })
-  })
-
-  describe("GET /public/:slug/drop-off-points", () => {
-    let centre: DropOffPoint
-    let bank: DropOffPoint
-
-    before(async () => {
-      centre = await point(`GS-PUB-${testId().slice(-4)}`, {
-        name: "A Genbrugsstation Amager",
-        status: "active",
-        closedOnHolidays: true,
-        publicNote: "Husk ID.",
-        notes: "The office's own",
-        wasteFractionIds: [ids.batteries, ids.glass],
-        hours: [
-          { weekday: "monday", opensAt: "10:00", closesAt: "18:00" },
-          { weekday: "friday", opensAt: "10:00", closesAt: "18:00" },
-        ],
-        exceptions: [{ date: "2026-12-24", opensAt: "09:00", closesAt: "12:00", note: "Juleaften" }],
-      })
-      bank = await point(`BB-PUB-${testId().slice(-4)}`, { name: "B Glascontainer Holmbladsgade", kind: "bring-bank", status: "active", openAlways: true, wasteFractionIds: [ids.glass] })
-      await point(`GS-DRAFT-${testId().slice(-4)}`, { name: "C Draft", wasteFractionIds: [ids.glass] })
-      await create(olivia, body(a.projects.harbor.id, `GS-HARBOR-${testId().slice(-4)}`, { status: "active", wasteFractionIds: [ids.glass] }))
-    })
-
-    const map = async (query = "") => {
-      const response = await app.request(`/public/${slug}/drop-off-points${query}`)
-      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
-      assert.equal(response.headers.get("cache-control"), "public, max-age=60")
-      return PublicDropOffPoints.parse(await response.json())
-    }
-
-    test("the project's active points by name, each with its week: exceptions and the project's holidays applied, never a code or the office's notes", async () => {
-      const found = await map()
-      assert.equal(found.from, "2026-12-21")
-      assert.deepEqual(found.fraction, null)
-      assert.equal(found.truncated, false, "a project's points, all of them, under the map's bound")
-      assert.deepEqual(
-        found.points.map((entry) => entry.id),
-        [centre.id, bank.id],
-        "not the draft, not the unpublished project's",
-      )
-      const [first, second] = found.points
-      assert.deepEqual(first?.fractions, ["Batterier", "Glas"])
-      assert.equal(first?.publicNote, "Husk ID.")
-      assert.deepEqual(
-        first?.week.map((day) => [day.date, day.windows.map((window) => `${window.opensAt}–${window.closesAt}`).join(" "), day.note]),
-        [
-          ["2026-12-21", "10:00–18:00", null],
-          ["2026-12-22", "", null],
-          ["2026-12-23", "", null],
-          ["2026-12-24", "09:00–12:00", "Juleaften"],
-          ["2026-12-25", "", "Juledag"],
-          ["2026-12-26", "", null],
-          ["2026-12-27", "", null],
-        ],
-      )
-      assert.ok(second?.week.every((day) => day.allDay), "open always, holidays included, since it does not close on them")
-      const raw = (await (await app.request(`/public/${slug}/drop-off-points`)).json()) as { points: Record<string, unknown>[] }
-      assert.ok(raw.points.every((entry) => !("code" in entry) && !("notes" in entry) && !("status" in entry)), "no code, no office notes, no status")
-      assert.ok(!JSON.stringify(raw).includes("The office's own"))
-    })
-
-    test("by a fraction's key: the points taking it, named; an unknown key finds none", async () => {
-      const batteries = await map("?fraction=batteries")
-      assert.deepEqual(batteries.fraction, { key: "batteries", name: "Batterier" })
-      assert.deepEqual(
-        batteries.points.map((entry) => entry.id),
-        [centre.id],
-      )
-      const nothing = await map("?fraction=textiles")
-      assert.deepEqual([nothing.fraction, nothing.points], [null, []])
-      const malformed = await app.request(`/public/${slug}/drop-off-points?fraction=Glass%20jars`)
-      assert.equal(malformed.status, 400)
-    })
-
-    test("an unpublished slug is a 404", async () => {
-      assert.equal((await app.request("/public/no-such-door/drop-off-points")).status, 404)
     })
   })
 })

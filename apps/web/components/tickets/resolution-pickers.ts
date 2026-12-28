@@ -12,11 +12,8 @@
 // an existing one, and the API's 409 says why (#79) — but for one: the
 // re-collection's route is picked among the routes that have not ended,
 // which is the reference's own rule (#126), and its stop (#111) among that
-// route's stops that are planned or collected — the API refuses a missed one
-// — and a completion's product (#291 C3) among the project's not sold by the
-// month, a recurring charge being no ticket's work; an optional pick offers
-// None first, since a select cannot be emptied, and the product's None leaves
-// the project's charge for the ticket's type, else its kind, to stand in.
+// route's stops that are planned or collected — the API refuses a missed
+// one; an optional pick offers None first, since a select cannot be emptied.
 // The stop a ticket is about (M6 of #293) is one of its route's, of any
 // outcome: a missed one is what a complaint is about.
 import { useEffect, useState } from "react"
@@ -33,12 +30,10 @@ import { CONTAINERS_MODULE, ORGANISATION_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { isTicketTypeRecord } from "@/lib/api/records/ticket-types"
 import { ACCESS_MODULE, recollectionStopOptions, TICKET_NUMBER_FACT, ticketAssigneeOptions, ticketFormFor, ticketKindLabel, TICKETS_MODULE, ticketStopOptions } from "@/lib/data/tickets"
-import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { keptOptions, keptValue } from "@/lib/data/place-pickers"
-import { NO_ONE } from "@/lib/data/properties"
-import { ticketWorkProductOptions } from "@/lib/data/ticket-charges"
+import { NO_ONE } from "@/lib/data/form-values"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 
@@ -88,7 +83,7 @@ function assigneesOf(client: ApiClient, projectId: string): Promise<readonly Bus
 
 /**
  * Who a ticket of each of the person's projects may be assigned to, by name, for a role that reads no users (QA of the Pilot's demo):
- * `GET /ticket-assignees` per `/me` project, under the tickets' own grant, so Customer Service's Assign picker offers more than None.
+ * `GET /ticket-assignees` per `/me` project, under the tickets' own grant, so its Assign picker offers more than None.
  * Null until every project has answered, and while the role reads the users module itself, whose rows the picker offers instead.
  */
 function useTicketAssignees(wanted: boolean): ReadonlyMap<string, readonly BusinessFormOption[]> | null {
@@ -123,7 +118,6 @@ export function useResolutionPickers(): RelationPickers {
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
   const tickets = useModuleRecords(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId)
   const pickups = useModuleRecords(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId)
-  const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
   // The ticket types (#545 of #544), kept in the teams' module: the API's alone, so no fixture stands in for one.
   const teams = useModuleRecords(TICKET_TEAMS_MODULE.workspaceId, TICKET_TEAMS_MODULE.moduleId)
   // The modules a dialog waits on. Not the stops: the re-collection's stop is
@@ -171,9 +165,6 @@ export function useResolutionPickers(): RelationPickers {
       // The stop a ticket is about: the picked route's, whatever their outcome.
       case "pickupId":
         return ticketStopOptions(pickups.records, typeof values.routeId === "string" ? values.routeId : undefined)
-      // The product a re-collection's or a service's work is charged at: optional, so the dialog never waits on the products, as it never does on the stops.
-      case "productId":
-        return [{ value: NO_ONE, label: "None: the ticket kind's charge" }, ...ticketWorkProductOptions(products.records, projectId)]
       case "containerId":
         return optional(inProject(containers.records, projectId).map((record) => optionOf(record)))
       case "ticketId":

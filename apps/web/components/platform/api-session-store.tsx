@@ -37,7 +37,6 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import { isExpired } from "@/lib/api/auth"
 import type { ApiClient } from "@/lib/api/client"
 import { API_CONFIG, AUTH_CONFIG, type ApiConfig, type AuthConfig } from "@/lib/api/config"
-import { isPortalSession } from "@/lib/api/portal-session"
 import { createApiSession, whoOf, type ApiSessionController, type SessionState } from "@/lib/api/session"
 import { API_SESSION_STORAGE_KEY } from "@/lib/storage-keys"
 
@@ -76,8 +75,7 @@ export function ApiSessionProvider({ children, api = API_CONFIG, auth = AUTH_CON
     let readFor: string | null = null
     const follow = () => {
       const { session } = controller.store.getSnapshot()
-      // A portal session (#382) has no `/me`: its pages read `/portal/me` themselves.
-      const who = session === null || controller.client() === null || isPortalSession(session) ? null : whoOf(session)
+      const who = session === null || controller.client() === null ? null : whoOf(session)
       if (who === readFor) return
       readFor = who
       if (who === null) return
@@ -122,12 +120,6 @@ export type ApiSessionValue = SessionState & {
   choosePasswordByLink: ApiSessionController["choosePasswordByLink"]
   /** Asks for the link to choose a new password (ADR-0018). */
   requestPasswordReset: ApiSessionController["requestPasswordReset"]
-  /** Asks for the portal's magic link (#382). */
-  requestSignInLink: ApiSessionController["requestSignInLink"]
-  /** Opens the session a magic link brought back. */
-  adopt: ApiSessionController["adopt"]
-  /** Whether the open session is the citizen portal's (#382): its token names a Customer. */
-  portal: boolean
 }
 
 export function useApiSession(): ApiSessionValue {
@@ -144,9 +136,6 @@ export function useApiSession(): ApiSessionValue {
       updatePassword: controller.updatePassword,
       choosePasswordByLink: controller.choosePasswordByLink,
       requestPasswordReset: controller.requestPasswordReset,
-      requestSignInLink: controller.requestSignInLink,
-      adopt: controller.adopt,
-      portal: isPortalSession(snapshot.session),
     }),
     [snapshot, controller],
   )
@@ -180,7 +169,6 @@ export function useApiSessionIdentity(): ApiSessionIdentity | null {
   const controller = useApiSessionController()
   const { session } = useSessionState(controller)
   const baseUrl = controller.api?.baseUrl
-  // A portal session (#382) is no office session: the record store, which loads per identity, reads nothing for it.
-  const who = session === null || isExpired(session) || isPortalSession(session) ? null : whoOf(session)
+  const who = session === null || isExpired(session) ? null : whoOf(session)
   return useMemo(() => (baseUrl === undefined || who === null ? null : { baseUrl, who }), [baseUrl, who])
 }

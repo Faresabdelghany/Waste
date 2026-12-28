@@ -279,21 +279,22 @@ describe("ticket types", { skip: database.skip || owner.skip }, () => {
 
     test("the actions are replaced whole and read by trigger, each trigger's in the order they run; each names what its kind needs, moves to no status its trigger is, and names the company's team, person and type", async () => {
       const desk = await newTeam("Container desk")
+      const check = await newType("Swap check", "internal-task")
       const type = await newType("Container swap")
       const set = await ok(
         await putActions(olivia, type.id, [
-          { trigger: "completed", kind: "send-message", messageTemplateName: "Swap done", recipient: "ticket-customer" },
+          { trigger: "completed", kind: "open-follow-up", followUpTypeId: check.id },
           { trigger: "opened", kind: "assign-team", teamId: desk.id },
           { trigger: "opened", kind: "set-priority", priority: "high" },
         ]),
         TicketType,
       )
       assert.deepEqual(
-        set.actions.map((action) => [action.trigger, action.kind, action.teamId, action.priority, action.messageTemplateName]),
+        set.actions.map((action) => [action.trigger, action.kind, action.teamId, action.priority, action.followUpTypeId]),
         [
           ["opened", "assign-team", desk.id, null, null],
           ["opened", "set-priority", null, "high", null],
-          ["completed", "send-message", null, null, "Swap done"],
+          ["completed", "open-follow-up", null, null, check.id],
         ],
       )
       assert.deepEqual((await ok(await olivia(`/ticket-types/${type.id}`), TicketType)).actions, set.actions)
@@ -355,7 +356,6 @@ describe("ticket types", { skip: database.skip || owner.skip }, () => {
         await putActions(olivia, type.id, [
           { trigger: "completed", kind: "open-follow-up", followUpTypeId: old.id },
           { trigger: "completed", kind: "open-follow-up", followUpTypeId: check.id },
-          { trigger: "completed", kind: "send-message", messageTemplateName: "Container delivered", recipient: "ticket-customer" },
         ]),
         TicketType,
       )
@@ -370,7 +370,6 @@ describe("ticket types", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(await linesOf(ticket.id), [
         'Automation of Container delivery on completion: no follow-up opened: the ticket type "Old check" is retired.',
         `Automation of Container delivery on completion: follow-up ${followUp.label} (Delivery check) opened.`,
-        'Automation of Container delivery on completion: not sent: this ticket\'s project has no active message template "Container delivered".',
       ])
       assert.deepEqual(await linesOf(followUp.id), ["Automation of Delivery check on opening: priority set to low."])
     })

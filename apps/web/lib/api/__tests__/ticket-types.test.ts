@@ -45,7 +45,7 @@ import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
 const NOW = new Date("2026-11-05T10:00:00Z")
 const STAMPS = { createdAt: "2026-11-05T08:00:00.000Z", updatedAt: "2026-11-05T08:00:00.000Z" }
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 
 const handlerId = "01a0d2a4-a280-7004-8000-000000000001"
@@ -170,7 +170,7 @@ describe("a ticket type", () => {
 describe("a ticket type's automation (#546 of #544)", () => {
   const teamId = "01a0d2a4-a280-7050-8000-000000000001"
   const vehicleId = "01a0d2a4-a280-7051-8000-000000000001"
-  const NONE = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, messageTemplateName: null, recipient: null, followUpTypeId: null, vehicleId: null, daysAhead: null }
+  const NONE = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, followUpTypeId: null, vehicleId: null, daysAhead: null }
   const wire: TicketTypeAction[] = [
     { ...NONE, trigger: "opened", kind: "assign-team", teamId },
     { ...NONE, trigger: "opened", kind: "plan-in-route", vehicleId, daysAhead: 2 },
@@ -204,9 +204,9 @@ describe("a ticket type's automation (#546 of #544)", () => {
     assert.equal(outcome.kind, "updated")
   })
 
-  test("a trigger that closes the ticket offers a message or a follow-up alone; a plan in a route is offered where a stop naming the ticket's container answers the kind", () => {
-    assert.deepEqual(actionKindsFor("completed", "overflow"), ["send-message", "open-follow-up"])
-    assert.deepEqual(actionKindsFor("rejected", "overflow"), ["send-message", "open-follow-up"])
+  test("a trigger that closes the ticket offers a follow-up alone; a plan in a route is offered where a stop naming the ticket's container answers the kind", () => {
+    assert.deepEqual(actionKindsFor("completed", "overflow"), ["open-follow-up"])
+    assert.deepEqual(actionKindsFor("rejected", "overflow"), ["open-follow-up"])
     assert.ok(actionKindsFor("opened", "overflow").includes("plan-in-route"))
     assert.ok(!actionKindsFor("opened", "container-request").includes("plan-in-route"), "a delivery names more than the container")
     assert.ok(!actionKindsFor("opened", "complaint").includes("plan-in-route"))
@@ -251,7 +251,7 @@ describe("a ticket of a type", () => {
   })
 
   test("the details' edit of the fields clears a blank one, keeps a value no field of the type holds, and the patch sends what moved with null for a clear", () => {
-    const ticket = { id: "01a0d2a4-a280-7040-8000-000000000001", ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "container-request", ticketTypeId: bulkyId, fieldValues: { "requested-date": "2026-11-12", bags: 2, legacy: "kept" }, status: "open", priority: "none", source: "office", subject: "A sofa", description: "Collect it", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null } satisfies Ticket
+    const ticket = { id: "01a0d2a4-a280-7040-8000-000000000001", ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "container-request", ticketTypeId: bulkyId, fieldValues: { "requested-date": "2026-11-12", bags: 2, legacy: "kept" }, status: "open", priority: "none", source: "office", subject: "A sofa", description: "Collect it", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null } satisfies Ticket
     const record = recordFrom(ticketAdapter, ticket, withTypes)
     assert.equal(record.facts.Type, "Bulky waste collection")
     assert.equal(record.submittedValues?.ticketTypeId, bulkyRecord.id)
@@ -267,7 +267,7 @@ describe("a ticket of a type", () => {
   })
 
   test("a role that reads no types still patches a ticket: its type is named by the id its web id carries, as a team's is", () => {
-    const ticket = { id: "01a0d2a4-a280-7040-8000-000000000002", ...STAMPS, projectId: copenhagen.id, number: 1002, label: "T-1002", kind: "container-request", ticketTypeId: bulkyId, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A sofa", description: "Collect it", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null } satisfies Ticket
+    const ticket = { id: "01a0d2a4-a280-7040-8000-000000000002", ...STAMPS, projectId: copenhagen.id, number: 1002, label: "T-1002", kind: "container-request", ticketTypeId: bulkyId, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A sofa", description: "Collect it", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null } satisfies Ticket
     // The types' module never read: the store holds the organisation and the accounts alone.
     const record = recordFrom(ticketAdapter, ticket, context)
     assert.equal(record.submittedValues?.ticketTypeId, `ticket-type-${bulkyId}`)

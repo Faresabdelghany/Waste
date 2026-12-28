@@ -1,7 +1,6 @@
 // A staff member's own notices on the API (O16 of #290) against a real
 // database: the preferences, nothing until chosen, replaced whole and read
-// back, each person's own; the notices they were sent, read by them alone and
-// left out of the customers' delivery log.
+// back, each person's own; the notices they were sent, read by them alone.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
@@ -78,7 +77,7 @@ describe("a staff member's notices", { skip: database.skip }, () => {
     assert.deepEqual(await preferences(olivia), { alertRaisedMinSeverity: "critical", ticketAssigned: false }, "untouched")
   })
 
-  test("the notices sent are read by their recipient alone, newest first, and are no customer's message", async () => {
+  test("the notices sent are read by their recipient alone, newest first", async () => {
     // Each a millisecond apart: an id's order is its time's, and two minted in one millisecond have none.
     const minted = Date.now()
     let made = 0
@@ -89,7 +88,6 @@ describe("a staff member's notices", { skip: database.skip }, () => {
       userAccountId,
       sourceEventId: testId(),
       channel: "email",
-      purpose: "staff",
       recipient: "someone@example.test",
       subject,
       body: "…",
@@ -101,17 +99,13 @@ describe("a staff member's notices", { skip: database.skip }, () => {
     await withCompany(pool.db, a.companyId, (tx) => tx.insert(message).values([first, second, veras]))
 
     const mine = NoticePage.parse(await (await olivia("/me/notices")).json())
-    assert.deepEqual(mine.items.map((item) => [item.subject, item.userAccountId, item.customerId, item.purpose]), [
-      [second.subject, a.users.olivia.id, null, "staff"],
-      [first.subject, a.users.olivia.id, null, "staff"],
+    assert.deepEqual(mine.items.map((item) => [item.subject, item.userAccountId]), [
+      [second.subject, a.users.olivia.id],
+      [first.subject, a.users.olivia.id],
     ])
     assert.deepEqual(NoticePage.parse(await (await viewer("/me/notices")).json()).items.map((item) => item.subject), [veras.subject])
     const paged = NoticePage.parse(await (await olivia("/me/notices?limit=1")).json())
     assert.deepEqual(paged.items.map((item) => item.id), [second.id])
     assert.deepEqual(NoticePage.parse(await (await olivia(`/me/notices?limit=1&cursor=${paged.nextCursor}`)).json()).items.map((item) => item.id), [first.id])
-
-    const log = NoticePage.parse(await (await olivia("/messages")).json())
-    assert.deepEqual(log.items, [], "the delivery log is the customers'")
-    assert.equal((await olivia(`/messages/${first.id}`)).status, 404)
   })
 })

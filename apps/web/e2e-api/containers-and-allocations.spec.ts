@@ -3,6 +3,7 @@ import { formatDayMonth } from "@waste/domain/days"
 
 import { expect, test } from "./fixtures"
 import { uniqueName } from "./env"
+import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // Slice 5b (#181): Resources › Containers and Fleet › Vehicle Planning on the
 // API, through their command surfaces (components/waste/commands). A
@@ -110,6 +111,41 @@ test("Containers: registered, received, refused a second receipt by sentence, mo
   await page.getByRole("tab", { name: "Inventory" }).click()
   await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill(label)
   await expect(page.getByRole("button", { name: new RegExp(`^Open .+ · ${label}$`) })).toHaveCount(3)
+})
+
+test("Containers: put into service at a property with its waste fraction and no service frequency, its details naming both", async ({ page, api }) => {
+  const project = await projectNamed(api, TESTER_PROJECT)
+  const [types, warehouses, fractions] = await Promise.all([
+    listAll<{ id: string }>(api, "/container-types"),
+    listAll<{ id: string; projectId: string; status: string }>(api, "/warehouses"),
+    listAll<{ id: string; name: string }>(api, "/waste-fractions"),
+  ])
+  const residual = fractions.find((fraction) => fraction.name === "Residual")
+  const warehouse = warehouses.find((candidate) => candidate.projectId === project.id && candidate.status === "active")
+  if (types[0] === undefined || warehouse === undefined || residual === undefined) throw new Error("the seed holds a container type, an active warehouse of the project and Residual")
+  const placed = await api.post("/properties", { data: { projectId: project.id, name: uniqueName("E2E Service house"), address: "Parkvej 18, 2100 København Ø", kind: "residential" } })
+  expect(placed.status(), await placed.text()).toBe(201)
+  const property = (await placed.json()) as { id: string; name: string }
+  const made = await api.post("/containers", { data: { projectId: project.id, label: uniqueName("E2E-SRV").replace(/\s+/g, "-"), containerTypeId: types[0].id } })
+  expect(made.status(), await made.text()).toBe(201)
+  const container = (await made.json()) as Container
+  const received = await api.post(`/containers/${container.id}/receive`, { data: { warehouseId: warehouse.id } })
+  expect(received.status(), await received.text()).toBe(201)
+
+  await openLoaded(page, `/resources?module=containers&record=asset-${container.id}`, /^\/containers$/)
+  const details = page.getByRole("dialog").filter({ has: page.getByTestId("container-commands") })
+  await expect(details.getByTestId("container-commands").getByRole("button", { name: "Issue into service", exact: true })).toBeEnabled({ timeout: 30_000 })
+  const issued = await runCommand(page, "Issue into service", new RegExp(`^/containers/${container.id}/placements$`), async () => {
+    await pick(page, "Property", new RegExp(`^${property.name}`))
+    await pick(page, "Waste fraction", /^Residual/)
+    await page.getByRole("dialog").getByLabel(/^First day in service/).fill("2026-10-01")
+  })
+  expect(issued.status(), await issued.text()).toBe(201)
+  expect(issued.request().postDataJSON()).toMatchObject({ propertyId: property.id, wasteFractionId: residual.id, validFrom: "2026-10-01" })
+  expect(issued.request().postDataJSON()).not.toHaveProperty("serviceFrequencyId")
+  await expect(details.getByText("In service").first()).toBeVisible()
+  await expect(details).toContainText(property.name)
+  await expect(details).toContainText("Residual")
 })
 
 test("Vehicle Planning: allocated over a window of its own, confirmed and released, the history read back", async ({ page, api }) => {

@@ -21,7 +21,7 @@ import { CODE_WITH_CONTAMINATION, REASON_WITH_A_MISS } from "@waste/domain/execu
 import { routesInWindow } from "@/lib/prototype/map-planning/routes"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { NO_ONE } from "../../data/properties"
+import { NO_ONE } from "../../data/form-values"
 import { contaminantCodeOptions } from "../../data/routes"
 import { FIXTURE_GAZETTEER } from "@waste/fixtures/gazetteer"
 import { problemSentence } from "../problem"
@@ -44,7 +44,7 @@ import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7005-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const bin240: ContainerType = { id: "01a0d2a4-a280-7008-8000-000000000002", ...STAMPS, name: "Two-wheel bin · 240 L", volumeLitres: 240, serviceSeconds: null }
 const container = (id: string, label: string): Container => ({ id, ...STAMPS, projectId: copenhagen.id, label, containerTypeId: bin240.id, barcode: null, rfid: null, serialNumber: null, ownership: "company", notes: null, assetState: null })
@@ -94,10 +94,9 @@ const pickupOf = (id: string, containerId: string, position: number, over: Parti
   propertyId: "01a0d2a4-a280-7011-8000-000000000001",
   location: null,
   wasteFractionId: residual.id,
-  subscriptionId: null,
+  serviceFrequencyId: null,
   warehouseId: null,
   replacementContainerId: null,
-  bulkyBookingId: null,
   movedFromPickupId: null,
   fill: null,
   arrivedAt: null,
@@ -211,17 +210,17 @@ describe("a pickup", () => {
     assert.equal(recordFrom(pickupAdapter, second, context()).facts["Added by"], undefined, "a generated stop says nothing of the kind")
   })
 
-  test("a delivery says its subscription, a removal its warehouse, a swap its replacement and its warehouse, unnamed until their modules load, never by id chip (O3b of #290)", () => {
-    const subscription = "01a0d2a4-a280-7021-8000-000000000001"
+  test("a delivery says its service frequency, a removal its warehouse, a swap its replacement and its warehouse, unnamed until their modules load, never by id chip (O3b of #290)", () => {
+    const frequency = "01a0d2a4-a280-7021-8000-000000000001"
     const warehouse = "01a0d2a4-a280-7009-8000-000000000001"
     const office = { ...second, origin: "office" } as const
-    const delivery = recordFrom(pickupAdapter, { ...office, service: "deliver", subscriptionId: subscription }, context())
-    assert.deepEqual([delivery.facts.Type, delivery.facts.Subscription, delivery.facts["Back to warehouse"], delivery.facts.Replacement], ["Delivery", NAME_AWAITED, undefined, undefined])
+    const delivery = recordFrom(pickupAdapter, { ...office, service: "deliver", serviceFrequencyId: frequency }, context())
+    assert.deepEqual([delivery.facts.Type, delivery.facts["Service frequency"], delivery.facts["Back to warehouse"], delivery.facts.Replacement], ["Delivery", NAME_UNKNOWN, undefined, undefined])
     const removal = recordFrom(pickupAdapter, { ...office, service: "remove", warehouseId: warehouse }, context())
-    assert.deepEqual([removal.facts.Type, removal.facts.Subscription, removal.facts["Back to warehouse"]], ["Removal", undefined, NAME_AWAITED])
+    assert.deepEqual([removal.facts.Type, removal.facts["Service frequency"], removal.facts["Back to warehouse"]], ["Removal", undefined, NAME_AWAITED])
     const swap = recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: bin44831.id }, context())
     assert.deepEqual([swap.facts.Type, swap.facts.Replacement, swap.facts["Back to warehouse"]], ["Swap", "BIN-44831", NAME_AWAITED])
-    assert.equal(recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: subscription }, context()).facts.Replacement, NAME_UNKNOWN, "a replacement the read containers do not hold is unnamed, never its id chip")
+    assert.equal(recordFrom(pickupAdapter, { ...office, service: "swap", warehouseId: warehouse, replacementContainerId: frequency }, context()).facts.Replacement, NAME_UNKNOWN, "a replacement the read containers do not hold is unnamed, never its id chip")
   })
 
   test("a decided stop says when, on the project's clock, and why it was missed", () => {
@@ -339,8 +338,8 @@ describe("the pickup's commands", () => {
   const correct = pickupAdapter.commands?.[CORRECT_PICKUP]
   const detail = (pickup: Pickup, proofs: ProofOfService[] = []): PickupDetail => ({ ...pickup, proofs })
 
-  test("each names the route's modules too (`touches`): a stop removed or corrected moves its route's progress, on the Routes table and the Live board, and where a bulky booking stands (O11 of #290)", () => {
-    for (const [name, command] of Object.entries(pickupAdapter.commands ?? {})) assert.deepEqual(command.touches, ["route-studio.routes", "operate.bulky-bookings"], name)
+  test("each names the route's modules too (`touches`): a stop removed or corrected moves its route's progress, on the Routes table and the Live board", () => {
+    for (const [name, command] of Object.entries(pickupAdapter.commands ?? {})) assert.deepEqual(command.touches, ["route-studio.routes"], name)
   })
 
   test("remove carries its reason; without one it is refused here", async () => {

@@ -1,7 +1,7 @@
 // The trigger that keeps `updated_at` honest, hand-written into the migration
 // file of every table that spreads the `timestamps` column set:
 //
-//   CREATE TRIGGER "agreement_touch_updated_at" BEFORE UPDATE ON "wms"."agreement"
+//   CREATE TRIGGER "route_touch_updated_at" BEFORE UPDATE ON "wms"."route"
 //     FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at();
 //
 // The function is the foundation migration's; it sets `updated_at` to the

@@ -11,21 +11,17 @@
 // is handed to a team, New ticket asking for none; the links and the
 // words by Edit ticket's patch (#767), and the project is read-only. Beyond
 // the team, the details show what the forms ask and no more: no source, no
-// point, no customer, agreement or parent case,
-// whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
+// point and no parent case, whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
 // and saved on the ticket from there. A row the person cannot change is
 // plain text, never a button. A
 // patch is a line in the history, naming what it moved from what to what. A
 // link is the linked row's name with its way there where its module has
 // loaded the row, its id chip otherwise.
-// The composer writes a comment, an internal note unless said to be the
-// customer's. No attachment and no SMS: the pilot has neither (#126).
+// The composer writes the office's internal note, or a provider's comment on
+// the thread it shares with the office (#291 C24). No attachment and no SMS: the pilot has neither (#126).
 //
 // A ticket about a stop shows what the stop recorded (M6 of #293): the
-// outcome, when, where, its proofs with their photos and signatures, and the
-// reply that quotes them, which Reply with the record writes on the
-// customer's thread — the note after it, and the case completed `answered`
-// where asked.
+// outcome, when, where, and its proofs with their photos and signatures.
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, ArrowSquareOut, ChatCircleText, CheckCircle, ClockCounterClockwise, LockKey, PaperPlaneTilt, PencilSimple, Truck, X } from "@phosphor-icons/react/dist/ssr"
 import Link from "next/link"
@@ -56,14 +52,15 @@ import { shownOn } from "@/lib/format/clock"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "@/lib/data/routes"
 import { ADD_STOP } from "@/lib/api/records/routes"
-import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, REPLY_WITH_EVIDENCE, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, type TicketCommandName } from "@/lib/api/records/tickets"
-import { ACCESS_MODULE, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, replyWithEvidenceForm, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
+import { ASSIGN_TICKET, commentOnTicket, editedLines, ticketPersonName, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, ticketDetail, ticketEvidence, TICKET_FIELD_VALUES_KEY, ticketFieldValuesOf, TICKET_LINKS, TICKET_MACHINE_COMMANDS, type TicketCommandName } from "@/lib/api/records/tickets"
+import { ACCESS_MODULE, DUE_BEFORE_OCCURRED, dueBeforeOccurred, isOpenTicketStatus, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_LINK_KEYS, TICKET_NUMBER_FACT, TICKET_SLA_FACT, type TicketCommandWithForm, ticketKindLabel, TICKETS_MODULE, updateTicketRecord } from "@/lib/data/tickets"
 import { isTicketTypeRecord, typeLetsRole } from "@/lib/api/records/ticket-types"
 import { DRIVERS_MODULE } from "@/lib/data/allocations"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
-import { NO_ONE, PROPERTIES_MODULE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/form-values"
+import { PROPERTIES_MODULE } from "@/lib/data/properties"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { editFieldsForm, fieldValuesAfterEdit, formValuesOfFields, shownFieldValue, typeFieldsOf } from "@/lib/data/ticket-types"
 import { bookableRoutes, bookAStopWaits, bookStopForm, bookStopInput, bookStopValues, clearancePoint, offersBookAStop } from "@/lib/data/ticket-stops"
@@ -98,7 +95,7 @@ const LINK_MODULES: Readonly<Record<string, ModuleLocation>> = {
 const COMMAND_LABELS: Readonly<Record<TicketCommandName, string>> = {
   assign: "Assign",
   start: "Start",
-  wait: "Waiting for customer",
+  wait: "Set waiting",
   hold: "Put on hold",
   complete: "Complete",
   reject: "Reject",
@@ -108,7 +105,7 @@ const COMMAND_LABELS: Readonly<Record<TicketCommandName, string>> = {
 const COMMAND_DONE: Readonly<Record<TicketCommandName, string>> = {
   assign: "Ticket assigned",
   start: "Ticket started",
-  wait: "Ticket waiting for the customer",
+  wait: "Ticket waiting",
   hold: "Ticket on hold",
   complete: "Ticket completed",
   reject: "Ticket rejected",
@@ -117,13 +114,10 @@ const COMMAND_DONE: Readonly<Record<TicketCommandName, string>> = {
 
 const COMPOSER = {
   internal: { label: "Internal note", hint: "Only the office reads it", placeholder: "Write an internal note…", action: "Add note", done: "Internal note added" },
-  customer: { label: "Customer-visible comment", hint: "The customer reads it too", placeholder: "Write a comment the customer reads…", action: "Add comment", done: "Comment added" },
   // A Service Provider's account writes and reads the ticket's service-provider thread alone (#291 slice 23b, C24).
   "service-provider": { label: "Comment to the office", hint: "The office and your team read it", placeholder: "Write a comment to the office…", action: "Add comment", done: "Comment added" },
 } as const
 type Visibility = keyof typeof COMPOSER
-const OFFICE_THREADS: readonly Visibility[] = ["internal", "customer"]
-const PROVIDER_THREADS: readonly Visibility[] = ["service-provider"]
 
 /** The window's right edge, where its Details stand: a command's form takes their place. The window's own size, below, in one place each way. */
 const TICKET_WINDOW_DOCK: PanelDock = {
@@ -143,7 +137,7 @@ function ticketPriorityTone(priority: string): StatusTone {
   return "neutral"
 }
 
-type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "reply" } | { kind: "book" }
+type Open = { kind: "command"; name: TicketCommandWithForm; values: BusinessFormValues } | { kind: "edit" } | { kind: "fields" } | { kind: "book" }
 
 export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessRecord; onClose: () => void }) {
   const state = useServerModuleState(workspaceId, moduleId)
@@ -173,13 +167,11 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const alertWebId = (serverId: string) => [...(alertsState?.serverIds ?? [])].find(([, id]) => id === serverId)?.[0] ?? webIdOf(ALERT_PREFIX, serverId)
   const [open, setOpen] = useState<Open | null>(null)
   const [message, setMessage] = useState("")
-  // A provider's account raises and comments on its own thread, and moves no ticket: the office's commands, edits, booking and replies are not offered it (#291 C24).
-  const threads = useIsProviderAccount() ? PROVIDER_THREADS : OFFICE_THREADS
+  // A provider's account raises and comments on its own thread, and moves no ticket: the office's commands, edits and booking are not offered it (#291 C24).
+  const visibility: Visibility = useIsProviderAccount() ? "service-provider" : "internal"
   const offeredCommand = useCommandOffered(TICKETS_MODULE)
   const offeredStop = useCommandOffered(ROUTES_MODULE)
   const patches = offeredCommand(PATCH_RECORD)
-  const [chosen, setVisibility] = useState<Visibility>("internal")
-  const visibility = threads.includes(chosen) ? chosen : threads[0]
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
   const { me } = useApiSession()
@@ -206,14 +198,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
     send(name, input, (outcome) => {
       setOpen(null)
       toast.success(COMMAND_DONE[name], { description: `${label} is ${outcome.record.status.toLowerCase()}.` })
-    })
-
-  /** The reply with the stop's record: a command, since it may complete the case, so the row and its history are read again. */
-  const reply = (input: BusinessFormValues) =>
-    send(REPLY_WITH_EVIDENCE, input, () => {
-      setOpen(null)
-      const completed = input.complete === true
-      toast.success(completed ? "Reply recorded and ticket completed" : "Reply recorded", { description: completed ? `${label} is answered with the stop's record.` : `The record is on ${label}'s customer thread.` })
     })
 
   const command = (name: TicketCommandName) => {
@@ -276,7 +260,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
       setSending(false)
       if (outcome.kind !== "done") return
       setMessage("")
-      setVisibility(threads[0])
       setChanges((count) => count + 1)
       toast.success(COMPOSER[visibility].done)
     })
@@ -287,8 +270,8 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   // Book a stop (O3c of #290): on an open ticket a stop answers, once the routes are read.
   const bookable = offeredStop(ADD_STOP) && offersBookAStop(value("kind"), status)
   const bookingWaits = bookAStopWaits(routesState)
-  // What the case is about, as the forms ask it: the route, the stop, the container, the property and the driver. The customer,
-  // the agreement and a parent case are no rows here, whoever set them.
+  // What the case is about, as the forms ask it: the route, the stop, the container, the property and the driver. A parent
+  // case is no row here, whoever set it.
   const links = TICKET_LINKS.flatMap(([key, , fact]) => {
     const webId = value(key)
     if (webId === "" || !TICKET_LINK_KEYS.includes(key)) return []
@@ -386,13 +369,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
               <div className="mx-auto max-w-4xl overflow-hidden rounded-xl border border-border bg-background shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15">
                 <div className={cn("flex items-center gap-2 border-b px-3 py-2", visibility === "internal" ? "border-warning/20 bg-warning/5" : "border-info/20 bg-info/5")}>
                   {visibility === "internal" ? <LockKey className="h-4 w-4 shrink-0 text-warning-foreground" /> : <ChatCircleText className="h-4 w-4 shrink-0 text-info" />}
-                  <div className="flex gap-1" role="radiogroup" aria-label="Who reads it">
-                    {threads.map((mode) => (
-                      <Button key={mode} type="button" role="radio" aria-checked={visibility === mode} size="sm" variant={visibility === mode ? "secondary" : "ghost"} className="h-7 text-xs" onClick={() => setVisibility(mode)}>
-                        {COMPOSER[mode].label}
-                      </Button>
-                    ))}
-                  </div>
+                  <span className="text-xs font-medium">{COMPOSER[visibility].label}</span>
                   <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">{COMPOSER[visibility].hint}</span>
                 </div>
                 <Textarea
@@ -450,7 +427,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                   {live.facts[TICKET_SLA_FACT] !== undefined && <Row label="SLA" value={live.facts[TICKET_SLA_FACT]} />}
                   <Row label="Occurred" value={live.facts.Occurred ?? ""} />
                   {live.facts.Resolution !== undefined && <Row label="Resolution" value={live.facts.Resolution} />}
-                  {live.facts["Charged at"] !== undefined && <Row label="Charged at" value={live.facts["Charged at"]} />}
                   {live.facts["Re-collection route"] !== undefined && <Row label="Re-collection route" value={live.facts["Re-collection route"]} />}
                   {live.facts["Re-collection stop"] !== undefined && <Row label="Re-collection stop" value={live.facts["Re-collection stop"]} />}
                   {live.facts.Closed !== undefined && <Row label="Closed" value={live.facts.Closed} />}
@@ -552,15 +528,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
 
               {aboutAStop && (
                 <section data-testid="ticket-evidence">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">Evidence</h3>
-                    {offeredCommand(REPLY_WITH_EVIDENCE) && (
-                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={!offered || evidence == null} onClick={() => setOpen({ kind: "reply" })}>
-                        <ChatCircleText className="h-3.5 w-3.5" />
-                        Reply with the record
-                      </Button>
-                    )}
-                  </div>
+                  <h3 className="text-sm font-semibold text-foreground">Evidence</h3>
                   {evidenceRead.problem !== null ? (
                     <p className="mt-3 text-sm text-destructive-foreground">{evidenceRead.problem}</p>
                   ) : evidence === undefined ? (
@@ -586,12 +554,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
                         </ul>
                       )}
                       {objects.problem !== null && <p className="text-xs text-muted-foreground">The photos are not shown: {objects.problem}</p>}
-                      <figure className="rounded-lg border border-info/20 bg-info/5 px-3 py-2">
-                        <figcaption className="text-xs font-medium text-info-foreground">The reply quoting the record</figcaption>
-                        <blockquote className="mt-1 text-sm leading-6" data-testid="ticket-evidence-reply">
-                          {evidence.reply}
-                        </blockquote>
-                      </figure>
                     </div>
                   )}
                 </section>
@@ -648,9 +610,6 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
           initialValueOverrides={formValuesOfFields(type.id, fieldValues)}
         />
       )}
-      {open?.kind === "reply" && (
-        <BusinessRecordFormDialog schema={replyWithEvidenceForm(isOpenTicketStatus(status))} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={reply} relationOptions={() => []} />
-      )}
       {open?.kind === "edit" && (
         <BusinessRecordFormDialog
           schema={TICKET_EDIT_FORM}
@@ -665,15 +624,14 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   )
 }
 
-/** How the history shows a comment of each thread: the office's internal note, the customer's, and the one the office and the route's provider share (#291 C24). */
+/** How the history shows a comment of each thread: the office's internal note, and the one the office and the route's provider share (#291 C24). */
 const COMMENT_THREADS = {
   internal: { title: "Internal note", badge: "Internal", Icon: LockKey, iconClass: "text-warning-foreground", badgeClass: "border-warning/30 bg-warning/10 text-warning-foreground" },
-  customer: { title: "Customer-visible comment", badge: "Customer", Icon: ChatCircleText, iconClass: "text-info", badgeClass: "border-info/30 bg-info/10 text-info-foreground" },
   "service-provider": { title: "Service provider thread", badge: "Service provider", Icon: Truck, iconClass: "text-highlight", badgeClass: "border-highlight/30 bg-highlight/10 text-highlight-foreground" },
 } as const
 
 /** A comment's thread by its visibility; one the history does not know reads as the office's own, as it did before the provider's. */
-const threadOf = (visibility: string | null): keyof typeof COMMENT_THREADS => (visibility === "customer" || visibility === "service-provider" ? visibility : "internal")
+const threadOf = (visibility: string | null): keyof typeof COMMENT_THREADS => (visibility === "service-provider" ? visibility : "internal")
 
 function HistoryRow({ event, who, assignee, at, edits }: { event: TicketEvent; who: string; assignee: string | undefined; at: string; edits: readonly string[] }) {
   const title =

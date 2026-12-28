@@ -26,17 +26,16 @@ import { newId } from "../ids"
 import { migrateDatabase } from "../migrate"
 import { resetToSeed, SWEPT_TABLES, sweepOrder } from "../reset-to-seed"
 import { projectAccess, role, roleGrant, userAccount } from "../schema/access"
-import { containerType, product, wasteFraction } from "../schema/catalogue"
+import { containerType, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import { customer, property } from "../schema/customers"
 import { outboxEvent, pickup, route } from "../schema/execution"
-import { billingRun, invoice, priceList, priceListRow } from "../schema/finance"
 import { driver, vehicle } from "../schema/fleet"
 import { vehicleType } from "../schema/fleet-types"
 import { generationRun } from "../schema/generation"
 import { company, project } from "../schema/organisation"
 import { depot, unloadingStation, warehouse } from "../schema/places"
 import { planningArea } from "../schema/planning-areas"
+import { property } from "../schema/properties"
 import { ticket, ticketEvent } from "../schema/resolution"
 import { collectionGroup, routeScheme } from "../schema/route-schemes"
 import { stockMovement } from "../schema/stock"
@@ -61,16 +60,14 @@ const OTHER = {
   fraction: "018f7c42-0000-7000-8000-000000000005",
   containerType: "018f7c42-0000-7000-8000-000000000006",
   container: "018f7c42-0000-7000-8000-000000000007",
-  customer: "018f7c42-0000-7000-8000-000000000008",
   property: "018f7c42-0000-7000-8000-000000000009",
-  product: "018f7c42-0000-7000-8000-00000000000a",
 }
 
 /** A queue of this file's own on its own database, for the jobs a reset leaves behind. */
 const SPECIMEN_QUEUE = "reset.specimen"
 
 /** What a company's operational rows hang off. */
-type Ground = { companyId: string; projectId: string; accountId: string; containerId: string; propertyId: string; fractionId: string; customerId: string; productId: string }
+type Ground = { companyId: string; projectId: string; accountId: string; containerId: string; propertyId: string; fractionId: string }
 
 /** One company's rows in every `wms` table: each table's rows ordered by id, as the database renders them. */
 type Snapshot = Record<string, Record<string, unknown>[]>
@@ -168,37 +165,12 @@ async function operate(tx: Tx, ground: Ground): Promise<void> {
     .values({ ...scoped, number: 1000, kind: "missed-collection", ticketTypeId: await defaultTicketTypeOf(tx, companyId, "missed-collection", newId), source: "phone", subject: "Bin not emptied", description: "The bin was missed on Monday", occurredAt: at, createdBy: by })
     .returning({ id: ticket.id })
   await tx.insert(ticketEvent).values({ ...scoped, ticketId: opened.id, kind: "created", status: "open", recordedBy: by })
-  // Finance: a tariff, a completed run and its invoice, a ledger.
-  const [list] = await tx.insert(priceList).values({ ...scoped, code: "TESTER-PL", name: "A tester's tariff", currency: "DKK", validFrom: "2026-01-01" }).returning({ id: priceList.id })
-  await tx.insert(priceListRow).values({ ...scoped, priceListId: list.id, productId: ground.productId, unitPriceMinor: 12_000, validFrom: "2026-01-01" })
-  const [billed] = await tx
-    .insert(billingRun)
-    .values({ ...scoped, periodFrom: "2026-10-01", periodTo: "2026-10-31", status: "completed", completedAt: at, requestedBy: by })
-    .returning({ id: billingRun.id })
-  await tx.insert(invoice).values({
-    ...scoped,
-    number: 1000,
-    kind: "invoice",
-    customerId: ground.customerId,
-    currency: "DKK",
-    issuedOn: "2026-11-01",
-    dueOn: "2026-12-01",
-    periodFrom: "2026-10-01",
-    periodTo: "2026-10-31",
-    billingRunId: billed.id,
-    netMinor: 12_000,
-    vatMinor: 3_000,
-    grossMinor: 15_000,
-    issuedBy: by,
-    parties: { seller: { legalName: "Test Renovation A/S", registrationNumber: "12345678", vatNumber: null, postalAddress: null, bankIban: null, bankBic: null, fikCreditorNumber: null }, buyer: { name: "Test Customer", registrationNumber: null, billingAddress: null } },
-  })
-  // The counters, as generation, Resolution, a billing run and the scale house take them.
+  // The counters, as generation, Resolution and the scale house take them.
   await tx
     .update(company)
     .set({
       nextRouteNumber: sql`${company.nextRouteNumber} + 1`,
       nextTicketNumber: sql`${company.nextTicketNumber} + 1`,
-      nextInvoiceNumber: sql`${company.nextInvoiceNumber} + 1`,
       nextScaleTicketNumber: sql`${company.nextScaleTicketNumber} + 1`,
     })
     .where(eq(company.id, companyId))
@@ -274,16 +246,14 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     await owner.db.transaction(async (tx) => {
       const own = { companyId: OTHER.company }
       await tx.insert(company).values({ id: OTHER.company, ...own, name: "Another company", legalName: "Another company A/S", registrationNumber: "87654321", country: "DK", status: "active" })
-      await tx.insert(project).values({ id: OTHER.project, ...own, name: "Aarhus", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ id: OTHER.project, ...own, name: "Aarhus", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
       await tx.insert(role).values({ id: OTHER.role, ...own, name: "Everything", scope: "Company", description: "All of it", system: false })
       await tx.insert(userAccount).values({ id: OTHER.account, ...own, authUserId: randomUUID(), email: "someone@another.example", fullName: "Some One", roleId: OTHER.role, allProjects: true, primaryAdministrator: true })
       await tx.insert(roleGrant).values({ ...own, roleId: OTHER.role, moduleKey: "configure.access", action: "view" })
       await tx.insert(wasteFraction).values({ id: OTHER.fraction, ...own, key: "residual", name: "Residual" })
       await tx.insert(containerType).values({ id: OTHER.containerType, ...own, name: "240 L bin", volumeLitres: 240 })
       await tx.insert(container).values({ id: OTHER.container, ...own, projectId: OTHER.project, label: "BIN-1", containerTypeId: OTHER.containerType, ownership: "company" })
-      await tx.insert(customer).values({ id: OTHER.customer, ...own, kind: "organisation", name: "Someone A/S", status: "active" })
       await tx.insert(property).values({ id: OTHER.property, ...own, projectId: OTHER.project, name: "Strøget 1", address: "Strøget 1, 8000 Aarhus C", kind: "commercial", status: "active" })
-      await tx.insert(product).values({ id: OTHER.product, ...own, projectId: OTHER.project, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup" })
       await operate(tx, {
         companyId: OTHER.company,
         projectId: OTHER.project,
@@ -291,8 +261,6 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
         containerId: OTHER.container,
         propertyId: OTHER.property,
         fractionId: OTHER.fraction,
-        customerId: OTHER.customer,
-        productId: OTHER.product,
       })
     })
     otherBefore = await snapshot(OTHER.company)
@@ -344,13 +312,11 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
       containerId: await seededId("container", `project_id = '${copenhagen}'`),
       propertyId: await seededId("property", `project_id = '${copenhagen}'`),
       fractionId: await seededId("waste_fraction"),
-      customerId: await seededId("customer"),
-      productId: await seededId("product", `project_id = '${copenhagen}'`),
     }
     await owner.db.transaction(async (tx) => {
       await operate(tx, ground)
       // Seeded rows edited: a Registry row renamed, a column the seed does not write set, a placement ended by deletion, a project renamed.
-      await tx.update(customer).set({ name: "Renamed by a tester" }).where(eq(customer.id, ground.customerId))
+      await tx.update(property).set({ name: "Renamed by a tester" }).where(eq(property.id, ground.propertyId))
       await tx.update(container).set({ notes: "Dented" }).where(eq(container.id, ground.containerId))
       await tx.delete(containerServicePlacement).where(eq(containerServicePlacement.id, await seededId("container_service_placement")))
       await tx.update(project).set({ name: "Harbour, renamed" }).where(eq(project.id, DEMO_IDS.projects.harbor))
@@ -375,10 +341,10 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     assert.ok(Date.parse(resetAt) > Date.parse(seedInstant))
     assert.deepEqual(withoutMintedIds(reset), withoutMintedIds(expectedAfterReset(seeded, resetAt, { company: [DEMO], project: [DEMO_IDS.projects.harbor] })))
     const [counters] = await owner.db
-      .select({ route: company.nextRouteNumber, ticket: company.nextTicketNumber, invoice: company.nextInvoiceNumber, scaleTicket: company.nextScaleTicketNumber })
+      .select({ route: company.nextRouteNumber, ticket: company.nextTicketNumber, scaleTicket: company.nextScaleTicketNumber })
       .from(company)
       .where(eq(company.id, DEMO))
-    assert.deepEqual(counters, { route: 1000, ticket: 1000, invoice: 1000, scaleTicket: 1000 }, "the counters a fresh seed leaves, the columns' defaults")
+    assert.deepEqual(counters, { route: 1000, ticket: 1000, scaleTicket: 1000 }, "the counters a fresh seed leaves, the columns' defaults")
 
     // What it says: every row it deleted, table by table, the news no relay will send, the jobs left to fail.
     const expectedSweep = Object.entries(operated)
@@ -463,7 +429,7 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
         env: { PATH: process.env.PATH, DATABASE_ADMIN_URL: fresh.url, ...env },
       })
     await owner.db.transaction(async (tx) => {
-      await tx.update(customer).set({ name: "Renamed again" }).where(eq(customer.id, await seededId("customer")))
+      await tx.update(property).set({ name: "Renamed again" }).where(eq(property.id, await seededId("property")))
       await tx.update(company).set({ nextTicketNumber: 1001 }).where(eq(company.id, DEMO))
       await tx
         .insert(outboxEvent)
@@ -480,7 +446,7 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     // Every swept row but the outbox's was the seed's, and comes back from it.
     assert.equal(
       said[3],
-      `The seed wrote ${sweptRows(before) - 1} rows; the route, ticket, invoice and scale-ticket counters were put back to 1000, 1000, 1000 and 1000, as a fresh seed leaves them.`,
+      `The seed wrote ${sweptRows(before) - 1} rows; the route, ticket and scale-ticket counters were put back to 1000, 1000 and 1000, as a fresh seed leaves them.`,
     )
     assert.match(said[4], /^Audit history: the company's \d+ rows went with the sweep; the trail begins again with the seed writing the tenant back\.$/)
     assert.deepEqual(said.slice(5), ["Outbox: 1 unpublished event went with the sweep and will never be relayed.", "pg-boss: no waiting job names the company.", ""])
@@ -494,7 +460,7 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     assert.deepEqual([...lines.slice(0, 3), ...lines.slice(4)], [
       sweptLine(settled),
       "Kept Organisation & Access — the company, its projects, service providers, roles, grants, User Accounts and their access — so every Login stays bound; the seeded rows are back at the seed's word, and 1 account the seed does not name is as it was.",
-      `The seed wrote ${sweptRows(settled)} rows; the route, ticket, invoice and scale-ticket counters were already at 1000, 1000, 1000 and 1000, as a fresh seed leaves them.`,
+      `The seed wrote ${sweptRows(settled)} rows; the route, ticket and scale-ticket counters were already at 1000, 1000 and 1000, as a fresh seed leaves them.`,
       "Outbox: no unpublished event was swept.",
       "pg-boss: 2 waiting jobs still name the company and are left on their queues: when a worker takes one it meets a tenant without the rows it names, and either finds nothing to do or fails, is retried and ends failed — an outbox consumer's copy on outbox.dead, which is not to be redriven.",
       "",
@@ -509,7 +475,7 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
 
   test("a reset that fails anywhere, a postcondition included, leaves the demo company as it was: the sweep and the seed are one transaction", async () => {
     await owner.db.transaction(async (tx) => {
-      await tx.update(customer).set({ name: "Renamed before a failed reset" }).where(eq(customer.id, await seededId("customer")))
+      await tx.update(property).set({ name: "Renamed before a failed reset" }).where(eq(property.id, await seededId("property")))
       await tx
         .insert(outboxEvent)
         .values({ companyId: DEMO, projectId: DEMO_IDS.projects.copenhagen, kind: "route-dispatched", aggregateKind: "route", aggregateId: randomUUID(), occurredAt: new Date(), payload: {} })
@@ -524,14 +490,14 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     // Each trigger lives on this file's own database, for the one reset it breaks.
     const breaking = async (body: string, when: "before" | "after", expected: RegExp) => {
       await owner.sql.unsafe(`create function public.reset_test_break() returns trigger language plpgsql as $$ begin ${body}; return new; end $$`)
-      await owner.sql.unsafe(`create trigger reset_test_break ${when} insert on wms.customer for each row execute function public.reset_test_break()`)
+      await owner.sql.unsafe(`create trigger reset_test_break ${when} insert on wms.property for each row execute function public.reset_test_break()`)
       try {
         await assert.rejects(resetToSeed(fresh.url, DEMO), (error) => {
           assert.match(said(error), expected)
           return true
         })
       } finally {
-        await owner.sql.unsafe("drop trigger reset_test_break on wms.customer")
+        await owner.sql.unsafe("drop trigger reset_test_break on wms.property")
         await owner.sql.unsafe("drop function public.reset_test_break()")
       }
       assert.deepEqual(await snapshot(DEMO), before)
@@ -539,7 +505,7 @@ describe("reset-to-seed against a database of its own", { skip: database.skip },
     // The seed refused halfway through writing the Registry back, after the sweep.
     await breaking("raise exception 'refused by the test'", "before", /refused by the test/)
     // The seed writes, and something moves what it wrote: the postcondition finds the seed with rows still to change.
-    await breaking("update wms.customer set name = name || ' (moved)' where id = new.id", "after", /the seed found \d+ rows still to change after the reset, so the reset was rolled back/)
+    await breaking("update wms.property set name = name || ' (moved)' where id = new.id", "after", /the seed found \d+ rows still to change after the reset, so the reset was rolled back/)
     assert.deepEqual(await snapshot(OTHER.company), otherBefore)
   })
 })

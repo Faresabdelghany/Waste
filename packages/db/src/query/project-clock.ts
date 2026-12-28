@@ -1,9 +1,8 @@
 // The project's clock and calendar as a statement reads them, spelled once
 // for the API, the worker and the commands (Issue #112 part B; the SQL twins
 // and the calendar read since #574): its timezone, what an instant
-// is rendered as a day in (@waste/domain/clock); its currency, ISO 4217 as the
-// contracts checked it; today on its clock; and its calendar, the weekend it
-// rests on and the holidays of the list it names. The project is the
+// is rendered as a day in (@waste/domain/clock); today on its clock; and its
+// calendar, the weekend it rests on and the holidays of the list it names. The project is the
 // caller's — proved under the request's scope a moment ago, or the one a job's
 // event names — so its absence here is a bug and is thrown.
 //
@@ -20,8 +19,7 @@
 // the name a person gave it, else the known list's own (`holidayListOf`,
 // @waste/domain/planning/generation). Every reader of a project's calendar —
 // generation, the occurrence read, a route's operating day, the held routes a
-// change re-decides, the collection days, the public map and the bulky
-// bookings — reads it through `readProjectCalendar`; a project without a list
+// change re-decides — reads it through `readProjectCalendar`; a project without a list
 // has no holidays.
 import { dayInTimezone } from "@waste/domain/clock"
 import { NO_HOLIDAYS } from "@waste/domain/days"
@@ -46,25 +44,13 @@ export async function projectTimezone(tx: Tx, companyId: string, projectId: stri
   return row.timezone
 }
 
-/** The project's currency: what a price list defaults to and a default list must be in, and what a provider price is quoted in. */
-export async function projectCurrency(tx: Tx, companyId: string, projectId: string): Promise<string> {
-  const [row] = await tx
-    .select({ currency: project.currency })
-    .from(project)
-    .where(and(eq(project.companyId, companyId), eq(project.id, projectId)))
-    .limit(1)
-  if (row === undefined) throw new Error(`projectCurrency: no project ${projectId} in company ${companyId}`)
-  return row.currency
-}
-
 /** Today on a project's clock, asked for at most once per request or job. */
 export type Today = () => Promise<string>
 
 /**
  * Today on the project's clock — the caller's `now` rendered as a day in
  * `project.timezone` — read once, however many times it is asked, and not at
- * all when nobody asks: a Collection Group's licence day, a billing run's
- * `issuedOn`, a credit note's. The clock is the caller's and never
+ * all when nobody asks: a Collection Group's licence day. The clock is the caller's and never
  * `new Date()` here, so a test pins the day.
  */
 export function projectToday(tx: Tx, scope: Scope, now: () => Date): Today {

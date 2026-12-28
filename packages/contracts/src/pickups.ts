@@ -66,7 +66,7 @@ export const Pickup = z.object({
    * What the stop is for (O3 of #290): `empty`, emptying its container, or
    * one of the office's work orders. On every answer; absent on an event the
    * outbox took before it, every one of which emptied, so it reads as
-   * `empty` — and Finance's pricing of a stop reads it off the payload.
+   * `empty`.
    */
   service: PickupService.default("empty"),
   /** Why a skipped or failed pickup was not collected; null otherwise. */
@@ -85,16 +85,15 @@ export const Pickup = z.object({
   /** When the status left planned. */
   outcomeAt: IsoDateTime.nullable(),
   /**
-   * What a ledger work order booked (O3b of #290): a delivery's subscription,
-   * a removal's or a swap's warehouse, a swap's replacement; null where the
-   * service books none. Absent on an event the outbox took before them, which
+   * What a ledger work order booked (O3b of #290): a delivery's service
+   * frequency, how often the container is emptied once delivered, null for not
+   * on a schedule; a removal's or a swap's warehouse, a swap's replacement;
+   * null where the service books none. Absent on an event the outbox took before them, which
    * booked none, so each reads as null.
    */
-  subscriptionId: Id.nullable().default(null),
+  serviceFrequencyId: Id.nullable().default(null),
   warehouseId: Id.nullable().default(null),
   replacementContainerId: Id.nullable().default(null),
-  /** The Bulky Booking a `bulky` stop collects (O11 of #290); null for any other service, and absent on an event the outbox took before it, which named none. */
-  bulkyBookingId: Id.nullable().default(null),
   /** The stop this one was moved from onto its route (O23 of #290), which it stands for; null on every stop no move made, and absent on an event the outbox took before moves, which named none. */
   movedFromPickupId: Id.nullable().default(null),
   /** How full its container was, the driver's latest estimate (M23 of #293); null where none was given, and absent on an event the outbox took before it, which carried none. */
@@ -160,10 +159,10 @@ const addedStopShaped = (body: Parameters<typeof addedStopIssues>[0], context: z
  */
 export const PickupAdd = z
   .strictObject({
-    service: OfficeStopService.default("empty").describe("An emptying when absent; every work order names a container, a delivery, a removal and a swap their ledger bookings, a bulky collection its booking alone, and a clearance its fly-tipping ticket and the fraction it collects."),
+    service: OfficeStopService.default("empty").describe("An emptying when absent; every work order names a container, a delivery the property and the fraction it is placed with, a removal and a swap their ledger bookings, and a clearance its fly-tipping ticket and the fraction it collects."),
     containerId: Id.nullable().optional(),
-    /** A delivery's: the subscription the container serves under once delivered, which says the place. */
-    subscriptionId: Id.nullable().optional(),
+    /** A delivery's: how often the container is emptied once delivered; null or absent is not on a schedule. */
+    serviceFrequencyId: Id.nullable().optional(),
     /** A removal's or a swap's: the warehouse the container taken goes back to. */
     warehouseId: Id.nullable().optional(),
     /** A swap's: the container from stock that replaces the one taken. */
@@ -173,8 +172,6 @@ export const PickupAdd = z
     note: Paragraph.nullable().optional(),
     /** The ticket the stop is booked to answer (O3c of #290): an open container request, overflow or defect of the route's project, whose container and place the stop is held to, or a fly-tipping ticket with a location, whose point a clearance stands at (M12 of #293); it then names this stop as its booking. */
     ticketId: Id.nullable().optional(),
-    /** The Bulky Booking a `bulky` stop collects (O11 of #290): a booked one of the route's project, for the route's day, whose place and fraction the stop takes. */
-    bulkyBookingId: Id.nullable().optional(),
   })
   .superRefine(addedStopShaped)
 export type PickupAdd = z.infer<typeof PickupAdd>

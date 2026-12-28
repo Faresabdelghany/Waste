@@ -10,7 +10,6 @@ import { buildCustomRoute } from "next/dist/lib/build-custom-route"
 import nextConfig from "../../next.config.mjs"
 import ConfigurePage from "../../app/configure/page"
 import ImprovePage from "../../app/improve/page"
-import TemplatesPage from "../../app/templates/page"
 
 /** Where a path is sent: the first redirect whose source matches, as Next tries them (with its own `/_next` kept out). */
 async function redirectOf(pathname: string): Promise<string | undefined> {
@@ -22,7 +21,7 @@ async function redirectOf(pathname: string): Promise<string | undefined> {
 }
 
 describe("the removed portfolio dashboard's addresses", () => {
-  test("a project's pages go to the routes, the clients to Customers, the tasks and the inbox to Tickets", async () => {
+  test("a project's pages go to the routes, the clients to the Properties, the tasks and the inbox to Tickets", async () => {
     const landings: Record<string, string> = {
       "/projects/1": "/route-studio?module=routes",
       "/projects/1/backlog": "/route-studio?module=routes",
@@ -66,8 +65,7 @@ async function redirectedFor(page: (props: { searchParams: Promise<Record<string
 }
 
 describe("the pages that only redirect", () => {
-  test("/templates opens Message templates, /configure Settings where it opens", () => {
-    assert.equal(redirectedTo(TemplatesPage), "/settings?pane=message-templates")
+  test("/configure opens Settings where it opens", () => {
     assert.equal(redirectedTo(ConfigurePage), "/settings?pane=account")
   })
 

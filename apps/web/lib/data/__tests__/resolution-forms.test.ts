@@ -20,12 +20,12 @@ import { filledRuleBreaks } from "../business-form-records"
 import { ALERT_COMMAND_FORMS, ALERT_FORM, ALERT_LIST_INITIAL, alertListReaders, createAlertRecord, ticketValuesOfAlert } from "../alerts"
 import type { BusinessFormSchema, BusinessFormValues } from "../business-form-types"
 import { type BusinessRecord } from "../business-modules"
-import { NO_ONE } from "../properties"
+import { NO_ONE } from "../form-values"
 import { createTicketRecord, MINE, opennessOf, recollectionStopOptions, TICKET_COMMAND_FORMS, TICKET_EDIT_FORM, TICKET_FORM, TICKET_LABELS, TICKET_LINK_KEYS, TICKET_LIST_INITIAL, ticketAssigneeOptions, ticketListReaders, updateTicketRecord } from "../tickets"
 
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 
 const ids = {
@@ -33,14 +33,11 @@ const ids = {
   route: "01a0d2a4-a280-7030-8000-000000000001",
   pickup: "01a0d2a4-a280-7033-8000-000000000001",
   container: "01a0d2a4-a280-7020-8000-000000000001",
-  customer: "01a0d2a4-a280-7003-8000-000000000001",
   property: "01a0d2a4-a280-7021-8000-000000000001",
-  agreement: "01a0d2a4-a280-7023-8000-000000000001",
   driver: "01a0d2a4-a280-7014-8000-000000000001",
   vehicle: "01a0d2a4-a280-7013-8000-000000000001",
   ticket: "01a0d2a4-a280-7040-8000-000000000001",
   alert: "01a0d2a4-a280-7041-8000-000000000001",
-  product: "01a0d2a4-a280-700a-8000-000000000005",
   team: "01a0d2a4-a280-7042-8000-000000000001",
 }
 const row = (id: string, recordKind: string): BusinessRecord => ({ ...projectRecord, id, name: id, recordKind, facts: {}, submittedValues: {} })
@@ -50,15 +47,11 @@ const rows: Array<[string, BusinessRecord, string]> = [
   ["route-studio.routes", row(`route-${ids.route}`, "Route"), ids.route],
   ["route-studio.pickups", row(`pickup-${ids.pickup}`, "Pickup"), ids.pickup],
   ["resources.containers", row(`asset-${ids.container}`, "Container"), ids.container],
-  // An organisation is `company-<uuid>` as the registry's adapter makes it, and no tenant company.
-  ["customers.contacts", row(`company-${ids.customer}`, "Customer"), ids.customer],
   ["customers.properties", row(`property-${ids.property}`, "Property"), ids.property],
-  ["customers.agreements", row(`agreement-${ids.agreement}`, "Agreement"), ids.agreement],
   ["fleet.drivers", row(`driver-${ids.driver}`, "Driver"), ids.driver],
   ["fleet.vehicles", row(`vehicle-${ids.vehicle}`, "Vehicle"), ids.vehicle],
   ["operate.tickets", row(`ticket-${ids.ticket}`, "Ticket"), ids.ticket],
   ["operate.exceptions", row(`alert-${ids.alert}`, "Alert"), ids.alert],
-  ["commercial.products", row(`product-${ids.product}`, "Product"), ids.product],
   ["configure.templates", row(`team-${ids.team}`, "Ticket team"), ids.team],
 ]
 const state: ServerRecordsState = new Map(rows.map(([key, record, serverId]) => [key, loaded({ records: [record], serverIds: new Map([[record.id, serverId]]) }, 1)]))
@@ -97,9 +90,9 @@ describe("New ticket", () => {
   })
 
   /** What the office is asked on neither form, and shown on no details: the API settles it, or the container and the property already say it. */
-  const NOT_THE_OFFICES = ["source", "teamId", "location", "customerId", "agreementId", "parentTicketId"]
+  const NOT_THE_OFFICES = ["source", "teamId", "location", "parentTicketId"]
 
-  test("asks for nothing the API settles or another row already says: no source, team, point, customer, agreement or parent", () => {
+  test("asks for nothing the API settles or another row already says: no source, team, point or parent", () => {
     const asked = fieldIdsOf(TICKET_FORM)
     for (const left of NOT_THE_OFFICES) assert.ok(!asked.includes(left), `${left} is no field of New ticket`)
     const body = ticketAdapter.toCreateBody?.(createTicketRecord(filled, { now: 1 }), context) as Record<string, unknown>
@@ -130,13 +123,13 @@ describe("New ticket", () => {
 })
 
 describe("the ticket's command dialogs", () => {
-  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null }
+  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null }
   const record = recordFrom(ticketAdapter, ticket, context)
   const filled: Record<keyof typeof TICKET_COMMAND_FORMS, [BusinessFormValues, { safeParse: (body: unknown) => { success: boolean } }]> = {
     assign: [{ assigneeUserAccountId: web("configure.access"), note: "Taking it" }, TicketAssign],
     wait: [{ note: "The gate code" }, TicketWait],
     hold: [{ note: "A crane" }, TicketHold],
-    complete: [{ resolution: "recollected", recollectionRouteId: web("route-studio.routes"), recollectionPickupId: web("route-studio.pickups"), productId: web("commercial.products"), note: "On tomorrow's route" }, TicketComplete],
+    complete: [{ resolution: "recollected", recollectionRouteId: web("route-studio.routes"), recollectionPickupId: web("route-studio.pickups"), note: "On tomorrow's route" }, TicketComplete],
     reject: [{ reason: "Not ours" }, TicketReject],
     reopen: [{ note: "Came back" }, TicketReopen],
   }

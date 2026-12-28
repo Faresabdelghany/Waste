@@ -1,19 +1,16 @@
 // The cadence against the promise on the API (O22 of #290): a scheme's read
 // and write answers carry `warnings` naming the containers it collects whose
-// effective service frequency — the placement's override, or its
-// subscription's product's — its cadence under- or over-serves, judged on the
-// API's `service_frequency` intervals. A warning never refuses the write.
+// placement's service frequency its cadence under- or over-serves, judged on
+// the API's `service_frequency` intervals. A warning never refuses the write.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { Page } from "@waste/contracts/pagination"
 import { RouteScheme } from "@waste/contracts/route-schemes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { containerType, product, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { withCompany } from "@waste/db/tenant"
 
 import { createApp } from "../app"
@@ -39,7 +36,7 @@ describe("a route scheme's frequency warnings", { skip: database.skip }, () => {
   let pool: Database
   let a: Tenant
   let olivia: Call
-  /** Ground: the weekly promise every container inherits from its product, unless its placement overrides it. */
+  /** Ground: the promises the placements name. */
   const ids = {
     fraction: testId(),
     type: testId(),
@@ -80,23 +77,15 @@ describe("a route scheme's frequency warnings", { skip: database.skip }, () => {
         bin(ids.laterBin, "BIN-L"),
         bin(ids.endedBin, "BIN-E"),
       ])
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      const subscriptionId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ids.type, wasteFractionId: ids.fraction, serviceFrequencyId: ids.weekly })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-022", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId, productId, propertyId: ids.property })
-      const placement = (containerId: string, serviceFrequencyId: string | null, validFrom = "2026-01-01", validTo: string | null = null) => ({ id: testId(), ...scoped, validFrom, validTo, containerId, subscriptionId, wasteFractionId: ids.fraction, serviceFrequencyId })
+      const placement = (containerId: string, serviceFrequencyId: string | null, validFrom = "2026-01-01", validTo: string | null = null) => ({ id: testId(), ...scoped, validFrom, validTo, containerId, propertyId: ids.property, wasteFractionId: ids.fraction, serviceFrequencyId })
       await tx.insert(containerServicePlacement).values([
-        placement(ids.weeklyBin, null),
+        placement(ids.weeklyBin, ids.weekly),
         placement(ids.twiceBin, ids.twice),
         placement(ids.demandBin, ids.onDemand),
         // Placed from next year: no promise today, the weekly one for a scheme that starts then.
-        placement(ids.laterBin, null, "2027-01-04"),
+        placement(ids.laterBin, ids.weekly, "2027-01-04"),
         // Placed through June alone: its promise stood on 30 June and stands no more today.
-        placement(ids.endedBin, null, "2026-01-01", "2026-07-01"),
+        placement(ids.endedBin, ids.weekly, "2026-01-01", "2026-07-01"),
       ])
     })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })

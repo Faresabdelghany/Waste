@@ -17,26 +17,26 @@ describe("TicketType", () => {
   test("is the company's, by a name, of one kind, active or retired, its kind's default or not, with its fields, permissions and actions", () => {
     const type = {
       id: ID,
-      name: "Bulky waste collection",
+      name: "Garden waste collection",
       kind: "container-request",
       description: null,
       status: "active",
       isDefault: false,
       fields: [{ key: "requested-date", label: "Requested date", helpText: null, input: "date", choices: [], requirement: "to-open" }],
       permissions: [{ command: "complete", roleIds: [OTHER] }],
-      actions: [{ trigger: "opened", kind: "assign-team", teamId: OTHER, userAccountId: null, priority: null, command: null, resolution: null, messageTemplateName: null, recipient: null, followUpTypeId: null, vehicleId: null, daysAhead: null }],
+      actions: [{ trigger: "opened", kind: "assign-team", teamId: OTHER, userAccountId: null, priority: null, command: null, resolution: null, followUpTypeId: null, vehicleId: null, daysAhead: null }],
       createdAt: STAMP,
       updatedAt: STAMP,
     }
     assert.deepEqual(TicketType.parse(type), type)
-    assert.equal(TicketType.safeParse({ ...type, kind: "bulky" }).success, false)
+    assert.equal(TicketType.safeParse({ ...type, kind: "garden" }).success, false)
     assert.equal(TicketType.safeParse({ ...type, permissions: [{ command: "assign", roleIds: [] }] }).success, false, "assign moves no status")
   })
 
   test("a create starts active, not the default, without a description unless it says, and refuses what the server owns", () => {
-    assert.deepEqual(TicketTypeCreate.parse({ name: "Bulky waste collection", kind: "container-request" }), { name: "Bulky waste collection", kind: "container-request", description: null, status: "active", isDefault: false })
+    assert.deepEqual(TicketTypeCreate.parse({ name: "Garden waste collection", kind: "container-request" }), { name: "Garden waste collection", kind: "container-request", description: null, status: "active", isDefault: false })
     assert.deepEqual(refusal(TicketTypeCreate.safeParse({ name: "Retired default", kind: "other", status: "inactive", isDefault: true })), [{ path: "status", message: DEFAULT_TYPE_OFFERED }])
-    refusesWhatTheServerOwns(TicketTypeCreate, { name: "Bulky waste collection", kind: "container-request" })
+    refusesWhatTheServerOwns(TicketTypeCreate, { name: "Garden waste collection", kind: "container-request" })
   })
 
   test("a patch never moves the kind, makes a type the default and never unmakes it, and changes something", () => {
@@ -71,8 +71,8 @@ describe("TicketTypePermissionsSet", () => {
 
 describe("TicketTypeActionsSet (#546 of #544)", () => {
   test("an action leaves out what its kind does not take", () => {
-    assert.deepEqual(TicketTypeActionsSet.parse({ actions: [{ trigger: "completed", kind: "send-message", messageTemplateName: "Container delivered", recipient: "owner" }] }), {
-      actions: [{ trigger: "completed", kind: "send-message", teamId: null, userAccountId: null, priority: null, command: null, resolution: null, messageTemplateName: "Container delivered", recipient: "owner", followUpTypeId: null, vehicleId: null, daysAhead: null }],
+    assert.deepEqual(TicketTypeActionsSet.parse({ actions: [{ trigger: "completed", kind: "open-follow-up", followUpTypeId: OTHER }] }), {
+      actions: [{ trigger: "completed", kind: "open-follow-up", teamId: null, userAccountId: null, priority: null, command: null, resolution: null, followUpTypeId: OTHER, vehicleId: null, daysAhead: null }],
     })
     assert.equal(TicketTypeActionsSet.safeParse({ actions: [] }).success, true, "a type with no automation")
   })
@@ -84,7 +84,6 @@ describe("TicketTypeActionsSet (#546 of #544)", () => {
     assert.deepEqual(refusal(TicketTypeActionsSet.safeParse({ actions: [{ trigger: "rejected", kind: "assign-team", teamId: ID }] })), [{ path: "actions.0.teamId", message: "A ticket reaching rejected is closed and keeps its team" }])
     assert.equal(TicketTypeActionsSet.safeParse({ actions: [{ trigger: "opened", kind: "set-status", command: "reopen" }] }).success, false, "reopen is no action's: open is no trigger")
     assert.equal(TicketTypeActionsSet.safeParse({ actions: [{ trigger: "open", kind: "set-priority", priority: "high" }] }).success, false)
-    assert.equal(TicketTypeActionsSet.safeParse({ actions: [{ trigger: "opened", kind: "send-message", messageTemplateName: "Hello", recipient: "neighbour" }] }).success, false)
   })
 
   test("a plan in a route names a vehicle and how many days ahead, within the domain's days (#546, part 2)", () => {
@@ -126,7 +125,7 @@ describe("a ticket's type and its values", () => {
       assigneeUserAccountId: null,
       createdBy: OTHER,
       sourceEventId: null,
-      links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+      links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null },
       resolution: null,
       recollectionRouteId: null,
       closedAt: null,

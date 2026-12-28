@@ -88,7 +88,7 @@ const draft = (alertId: string | null = null): TicketDraft => ({
   occurredAt: STAMP,
   dueAt: null,
   assigneeUserAccountId: OLIVIA,
-  links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+  links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null },
   alertId,
 })
 
@@ -101,7 +101,7 @@ describe("openTicket", () => {
   test("takes the number from the counter, writes the row, appends the created event and emits ticket-opened, in that order, and names no alert it was not given", async () => {
     const { tx, statements } = scripted()
     const newId = minter()
-    const { row, answered } = await openTicket(tx, { companyId: COMPANY, draft: draft(), createdBy: OLIVIA, sourceEventId: null, newId, now: () => OPENED, automation: { send: async () => null, by: null } })
+    const { row, answered } = await openTicket(tx, { companyId: COMPANY, draft: draft(), createdBy: OLIVIA, sourceEventId: null, newId, now: () => OPENED, automation: { by: null } })
     assert.deepEqual(shape(statements), ["select ticket_type", "select ticket_team_default", "update company", "insert ticket", "insert ticket_event", "insert outbox_event", "insert outbox_event", "select ticket", "select ticket_type_action", "select ticket"])
 
     const [, , counter, ticketRow, created, outbox, assigned] = statements
@@ -133,7 +133,7 @@ describe("openTicket", () => {
   test("links the alert after the event and before the outbox, under the alert's lock, and a consumer's ticket carries the event's id and no person", async () => {
     const { tx, statements } = scripted({ status: "new", ticketId: null })
     const SOURCE = "01a0d3a5-e5e0-7000-8000-000000000009"
-    const { row } = await openTicket(tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: null, sourceEventId: SOURCE, newId: minter(), now: () => OPENED, automation: { send: async () => null, by: null } })
+    const { row } = await openTicket(tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: null, sourceEventId: SOURCE, newId: minter(), now: () => OPENED, automation: { by: null } })
     assert.deepEqual(shape(statements), ["select ticket_type", "select ticket_team_default", "update company", "insert ticket", "insert ticket_event", "select alert for no key update", "select alert", "update alert", "insert outbox_event", "insert outbox_event", "select ticket", "select ticket_type_action", "select ticket"])
     const linked = statements[7]
     assert.deepEqual(linked.values, { ticketId: row.id }, "the alert now names the ticket")
@@ -143,7 +143,7 @@ describe("openTicket", () => {
 
   test("is refused by a resolved alert, and by one linked to another ticket, before the outbox is written", async () => {
     const resolved = scripted({ status: "resolved", ticketId: null })
-    await assert.rejects(openTicket(resolved.tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: OLIVIA, sourceEventId: null, newId: minter(), now: () => OPENED, automation: { send: async () => null, by: null } }), (error: unknown) => {
+    await assert.rejects(openTicket(resolved.tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: OLIVIA, sourceEventId: null, newId: minter(), now: () => OPENED, automation: { by: null } }), (error: unknown) => {
       assert.deepEqual([error instanceof Refused, (error as Refused).refusal?.reason], [true, "conflict"])
       assert.match((error as { message: string }).message, /This alert is resolved and does not change/)
       return true
@@ -151,7 +151,7 @@ describe("openTicket", () => {
     assert.deepEqual(shape(resolved.statements), ["select ticket_type", "select ticket_team_default", "update company", "insert ticket", "insert ticket_event", "select alert for no key update", "select alert"], "nothing after the refusal: the transaction is the caller's to roll back")
 
     const taken = scripted({ status: "acknowledged", ticketId: "01a0d3a5-e5e0-7000-8000-00000000000a" })
-    await assert.rejects(openTicket(taken.tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: OLIVIA, sourceEventId: null, newId: minter(), now: () => OPENED, automation: { send: async () => null, by: null } }), (error: unknown) => {
+    await assert.rejects(openTicket(taken.tx, { companyId: COMPANY, draft: draft(ALERT), createdBy: OLIVIA, sourceEventId: null, newId: minter(), now: () => OPENED, automation: { by: null } }), (error: unknown) => {
       assert.deepEqual([error instanceof Refused, (error as Refused).refusal?.reason], [true, "conflict"])
       assert.match((error as { message: string }).message, /This alert is linked to ticket T-8831; an alert links to one ticket/)
       return true
@@ -166,7 +166,7 @@ describe("appendTicketEvent", () => {
   test("writes the row under the ticket's three ids with an id the minter gives it, so two rows appended in turn read in that order", async () => {
     const { tx, statements } = scripted()
     const mint = minter()
-    const first = await appendTicketEvent(tx, ref, { kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "A note", visibility: "customer", objectKey: null, recordedBy: OLIVIA, sourceEventId: null }, mint)
+    const first = await appendTicketEvent(tx, ref, { kind: "comment", status: "open", assigneeUserAccountId: null, resolution: null, body: "A note", visibility: "service-provider", objectKey: null, recordedBy: OLIVIA, sourceEventId: null }, mint)
     const second = await appendTicketEvent(tx, ref, { kind: "status-changed", status: "in-progress", assigneeUserAccountId: null, resolution: null, body: null, visibility: "internal", objectKey: null, recordedBy: OLIVIA, sourceEventId: null }, mint)
     assert.ok(first.id < second.id, "the minter's ids count up, so the history's order is the id order")
     assert.deepEqual(shape(statements), ["insert ticket_event", "insert ticket_event"])

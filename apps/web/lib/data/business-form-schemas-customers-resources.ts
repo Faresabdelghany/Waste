@@ -1,13 +1,10 @@
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
-import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
 const projectRelation = moduleAt("configure.organization")
-
-const customerOrCompanyRelation = moduleAt("customers.contacts")
 
 const propertyRelation = moduleAt("customers.properties")
 
@@ -17,14 +14,8 @@ const sourceOptions = [
   { value: "integration", label: "Connected integration" },
 ] as const
 
-const recordStateOptions = [
-  { value: "draft", label: "Draft" },
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-] as const
-
 /**
- * Entity-specific contracts for the current Customers and Resources tabs.
+ * Entity-specific contracts for the Properties and Resources tabs.
  *
  * `mode: "create"` means the tab owns creation of the named entity.
  * `mode: "action"` means the primary button must launch the governed domain
@@ -43,7 +34,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     description: "",
     submitLabel: "Create property",
     nameField: "displayName",
-    contextFieldIds: ["projectId", "serviceAddress", "ownerCustomerId"],
+    contextFieldIds: ["projectId", "serviceAddress"],
     sections: [
       {
         id: "scope-source",
@@ -115,37 +106,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
         ],
       },
       {
-        id: "parties",
-        title: "Connected parties",
-        fields: [
-          {
-            id: "ownerCustomerId",
-            label: "Owner or responsible customer",
-            type: "select",
-            required: true,
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "payerCustomerId",
-            label: "Payer",
-            type: "select",
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "primaryContactId",
-            label: "Primary service contact",
-            type: "select",
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "relationshipEffectiveFrom",
-            label: "Party relationships effective from",
-            type: "date",
-            required: true,
-          },
-        ],
-      },
-      {
         id: "operating-context",
         title: "Operating context",
         fields: [
@@ -153,611 +113,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "specialConditions",
             label: "Special service conditions",
             type: "textarea",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    key: "customers.groups",
-    mode: "create",
-    recordKind: "Property Group",
-    title: "Create property group",
-    description:
-      "Create an administrative, reporting, or service grouping while preserving every member Property as an independent record.",
-    submitLabel: "Create property group",
-    nameField: "name",
-    contextFieldIds: ["projectId", "purpose", "responsibleCustomerId"],
-    sections: [
-      {
-        id: "scope-source",
-        title: "Scope and source",
-        fields: [
-          {
-            id: "projectId",
-            label: "Operating project",
-            type: "select",
-            required: true,
-            relation: projectRelation,
-          },
-          {
-            id: "source",
-            label: "Record source",
-            type: "select",
-            required: true,
-            defaultValue: "manual",
-            options: sourceOptions,
-          },
-        ],
-      },
-      {
-        id: "identity-purpose",
-        title: "Identity and purpose",
-        description:
-          "Purpose determines whether membership is descriptive only or may influence service. A reporting-only group cannot change service or price.",
-        fields: [
-          {
-            id: "name",
-            label: "Group name",
-            type: "text",
-            required: true,
-          },
-          {
-            id: "purpose",
-            label: "Group purpose",
-            type: "select",
-            required: true,
-            options: [
-              { value: "administration", label: "Administration" },
-              { value: "reporting", label: "Reporting only" },
-              { value: "service", label: "Shared service rules" },
-              { value: "agreement", label: "Agreement management" },
-            ],
-          },
-          {
-            id: "status",
-            label: "Initial state",
-            type: "select",
-            required: true,
-            defaultValue: "draft",
-            options: recordStateOptions,
-          },
-          {
-            id: "responsibleCustomerId",
-            label: "Responsible customer or company",
-            type: "select",
-            relation: customerOrCompanyRelation,
-          },
-        ],
-      },
-      {
-        id: "membership",
-        title: "Membership",
-        description:
-          "The property selector is repeatable. At least one permitted Property is required before activation. A Property may join several groups for different purposes.",
-        fields: [
-          {
-            id: "memberPropertyId",
-            label: "Member property",
-            type: "select",
-            required: true,
-            description: "Repeat to add more members; membership retains its own history.",
-            relation: propertyRelation,
-          },
-          {
-            id: "membershipRole",
-            label: "Default membership role",
-            type: "select",
-            options: [
-              { value: "member", label: "Member" },
-              { value: "administrator", label: "Administrator" },
-              { value: "payer", label: "Payer" },
-              { value: "reporting", label: "Reporting only" },
-            ],
-          },
-        ],
-      },
-      {
-        id: "service-effect",
-        title: "Service effect and effective period",
-        description:
-          "When purpose is Service or Agreement, an effective start date and explicit effect are required. Conflicting active service groups must be resolved before activation.",
-        fields: [
-          {
-            id: "serviceEffect",
-            label: "Service effect",
-            type: "select",
-            required: true,
-            defaultValue: "none",
-            options: [
-              { value: "none", label: "No service effect" },
-              { value: "frequency", label: "Collection frequency" },
-              { value: "pricing", label: "Price applicability" },
-              { value: "agreement", label: "Agreement or subscription rules" },
-            ],
-          },
-          {
-            id: "agreementId",
-            label: "Related agreement or template",
-            type: "select",
-            description:
-              "Required when the selected service effect is Agreement; the Agreement remains the authoritative commercial record.",
-            relation: moduleAt("customers.agreements"),
-          },
-          {
-            id: "effectiveFrom",
-            label: "Effective from",
-            type: "date",
-            description: "Required for any service-affecting group.",
-          },
-          {
-            id: "effectiveTo",
-            label: "Effective to",
-            type: "date",
-            description: "Optional; must be later than Effective from.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    key: "customers.contacts",
-    mode: "create",
-    recordKind: "Customer",
-    title: "Create customer",
-    description:
-      "Create a person or organization and connect it to Properties through explicit roles, authorization, and effective dates.",
-    submitLabel: "Create customer",
-    nameField: "displayName",
-    contextFieldIds: ["partyType", "projectScope", "relationshipRole"],
-    validationRules: [{ type: "filled", fields: ["email", "phone"], when: { fieldId: "partyType", oneOf: ["person"] }, at: ["email"], message: "A person needs an email address or phone number." }],
-    sections: [
-      {
-        id: "scope-source",
-        title: "Scope and source",
-        description:
-          "A party may be company-wide or introduced through one project. Project scope does not itself grant portal authorization.",
-        fields: [
-          {
-            id: "projectScope",
-            label: "Initial data scope",
-            type: "select",
-            required: true,
-            defaultValue: "project",
-            options: [
-              { value: "project", label: "Selected project" },
-              { value: "company", label: "Company-wide customer relationship" },
-            ],
-          },
-          {
-            id: "projectId",
-            label: "Operating project",
-            type: "select",
-            description: "Required when Initial data scope is Selected project.",
-            relation: projectRelation,
-          },
-          {
-            id: "source",
-            label: "Record source",
-            type: "select",
-            required: true,
-            defaultValue: "manual",
-            options: [
-              ...sourceOptions,
-              { value: "business-registry", label: "Business registry lookup" },
-            ],
-          },
-        ],
-      },
-      {
-        id: "identity",
-        title: "Party identity",
-        description:
-          "Required validation is type-specific: a Person needs a name and at least one service contact method; a Company needs legal name and organization identifier when locally required.",
-        fields: [
-          {
-            id: "partyType",
-            label: "Party type",
-            type: "select",
-            required: true,
-            options: [
-              { value: "person", label: "Person" },
-              { value: "company", label: "Company or organization" },
-            ],
-          },
-          {
-            id: "displayName",
-            label: "Display or legal name",
-            type: "text",
-            required: true,
-          },
-          {
-            id: "organizationId",
-            label: "Organization identifier",
-            type: "text",
-            description: "CVR, registry number, or equivalent for a Company.",
-          },
-          {
-            id: "email",
-            label: "Email",
-            type: "text",
-            placeholder: "name@example.com",
-          },
-          {
-            id: "phone",
-            label: "Phone",
-            type: "text",
-            format: "phone",
-            placeholder: "+45 33 11 22 33",
-          },
-          {
-            id: "billingAddress",
-            label: "Billing or correspondence address",
-            type: "textarea",
-          },
-          {
-            // The customer's own terms (#291 C4); blank pays by its project's.
-            id: "paymentTermsDays",
-            label: "Payment terms (days)",
-            type: "number",
-            min: 0,
-            max: 365,
-            description: "Days an invoice to this customer is due after issue. Leave blank for the project's terms.",
-          },
-        ],
-      },
-      {
-        id: "relationship",
-        title: "Initial customer relationship",
-        description:
-          "The relation selector is repeatable. Communication preference, legal authorization, property role, and portal access are separate records.",
-        fields: [
-          {
-            id: "relationshipRole",
-            label: "Role",
-            type: "select",
-            required: true,
-            options: [
-              { value: "customer", label: "Customer" },
-              { value: "owner", label: "Property owner" },
-              { value: "tenant", label: "Tenant" },
-              { value: "payer", label: "Payer" },
-              { value: "administrator", label: "Property administrator" },
-              { value: "service-contact", label: "Service contact" },
-            ],
-          },
-          {
-            id: "propertyId",
-            label: "Connected property",
-            type: "select",
-            description:
-              "Optional for a standalone customer or prospect; required for property-specific roles.",
-            relation: propertyRelation,
-          },
-          {
-            id: "connectedCompanyId",
-            label: "Connected company",
-            type: "select",
-            description: "For a Person acting on behalf of an organization.",
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "effectiveFrom",
-            label: "Relationship effective from",
-            type: "date",
-            required: true,
-          },
-          {
-            id: "effectiveTo",
-            label: "Relationship effective to",
-            type: "date",
-            description: "Optional; must follow Effective from.",
-          },
-          {
-            id: "serviceMessagesAllowed",
-            label: "Allow required service messages",
-            type: "checkbox",
-            defaultValue: true,
-            description:
-              "This records a delivery preference, not marketing consent or legal portal authorization.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    // The Applications (#293 M7): a customer's written request as it reached
-    // the office, on the API; its decision is a command of its own.
-    key: "customers.applications",
-    mode: "create",
-    recordKind: "Application",
-    title: "Record application",
-    description: "A customer's written request to change how they are served or billed, as it reached the office. The office reviews and decides it; a decision is appended and never rewritten.",
-    submitLabel: "Record application",
-    // No nameField: the generic form holds a name unique in its module, and two customers may well ask in the same words; the server numbers the Application and names it.
-    // Until it answers, the row is told by this name, never by the minute it was made (#748).
-    pendingName: "The new application",
-    contextFieldIds: ["kind", "customerId"],
-    sections: [
-      {
-        id: "application",
-        title: "Application",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: "kind", label: "Applies for", type: "select", required: true, options: APPLICATION_KIND_OPTIONS },
-          { id: "channel", label: "Received by", type: "select", required: true, defaultValue: "email", options: APPLICATION_CHANNEL_OPTIONS },
-          { id: "receivedOn", label: "Received on", type: "date", required: true },
-          { id: "customerId", label: "Customer", type: "select", required: true, relation: moduleAt("customers.contacts") },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties"), description: "The address it concerns." },
-          { id: "subscriptionId", label: "Subscription", type: "select", relation: moduleAt("customers.agreements") },
-          { id: "statement", label: "What the customer asks", type: "textarea", required: true },
-        ],
-      },
-    ],
-    execution: { kind: "create-record", initialStatus: "Received", completionMessage: "Application recorded." },
-  },
-  {
-    key: "customers.agreements",
-    mode: "create",
-    recordKind: "Agreement",
-    title: "Create agreement",
-    description:
-      "Create an effective-dated customer entitlement. Product, Subscription, Price, service address, and payer remain linked records with their own history.",
-    submitLabel: "Create draft agreement",
-    nameField: "agreementNumber",
-    contextFieldIds: ["projectId", "customerId", "payerId"],
-    sections: [
-      {
-        id: "scope-source",
-        title: "Scope and source",
-        fields: [
-          {
-            id: "projectId",
-            label: "Operating project",
-            type: "select",
-            required: true,
-            relation: projectRelation,
-          },
-          {
-            id: "source",
-            label: "Agreement source",
-            type: "select",
-            required: true,
-            defaultValue: "manual",
-            options: [
-              ...sourceOptions,
-              { value: "template", label: "Agreement template" },
-            ],
-          },
-        ],
-      },
-      {
-        id: "identity-parties",
-        title: "Agreement identity and parties",
-        description:
-          "Customer and payer are required before activation and may be different. At least one Property or Property Group must receive service.",
-        fields: [
-          {
-            id: "agreementNumber",
-            label: "Agreement number",
-            type: "text",
-            required: true,
-            description: "Must be unique inside the company.",
-          },
-          {
-            id: "agreementTemplate",
-            label: "Agreement template",
-            type: "text",
-            placeholder: "Municipal Housing v4",
-          },
-          {
-            id: "customerId",
-            label: "Customer",
-            type: "select",
-            required: true,
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "payerId",
-            label: "Payer",
-            type: "select",
-            required: true,
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "propertyId",
-            label: "Service property",
-            type: "select",
-            relation: propertyRelation,
-          },
-          {
-            id: "propertyGroupId",
-            label: "Service property group",
-            type: "select",
-            relation: moduleAt("customers.groups"),
-          },
-        ],
-      },
-      {
-        id: "effective-period",
-        title: "Effective period",
-        description:
-          "The start date is mandatory. End date is optional and must follow the start date. Amendments create a new effective version rather than rewriting active or historical meaning.",
-        fields: [
-          {
-            id: "effectiveFrom",
-            label: "Effective from",
-            type: "date",
-            required: true,
-          },
-          {
-            id: "effectiveTo",
-            label: "Effective to",
-            type: "date",
-          },
-          {
-            id: "billingCadence",
-            label: "Billing cadence",
-            type: "select",
-            required: true,
-            options: [
-              { value: "monthly", label: "Monthly" },
-              { value: "quarterly", label: "Quarterly" },
-              { value: "annual", label: "Annual" },
-              { value: "manual", label: "Manual" },
-            ],
-          },
-          {
-            // Any ISO 4217 code, checked by shape as the contracts check it, and the project's own once one is picked (#747): never a list that leaves a project's currency out.
-            id: "currency",
-            label: "Currency",
-            type: "text",
-            required: true,
-            format: "currency",
-            placeholder: "DKK",
-            description: "The project's currency when a project is picked. The price list is one in this currency.",
-          },
-        ],
-      },
-      {
-        id: "initial-service",
-        title: "Initial subscription",
-        description:
-          "Optional while saving a Draft. Activation validates required product fields, compatible service location/container, valid Price, payer, and service responsibility.",
-        fields: [
-          {
-            id: "productId",
-            label: "Product or service",
-            type: "select",
-            relation: moduleAt("commercial.products"),
-          },
-          {
-            id: "priceListId",
-            label: "Price list",
-            type: "select",
-            description: "A price list is a tag on price rows; the agreement stores the tag.",
-            options: [
-              { value: "PL-Copenhagen-2026", label: "PL-Copenhagen-2026" },
-              { value: "PL-Harbor-2026", label: "PL-Harbor-2026" },
-            ],
-          },
-          {
-            // The agreement stores no frequency of its own (issue #20): the
-            // promise lives on the frequency record the assigned container
-            // references, and the agreement displays what it inherits.
-            id: "containerId",
-            label: "Assigned container",
-            type: "select",
-            description:
-              "Service frequency is inherited from the assigned container's frequency record.",
-            relation: moduleAt("resources.containers"),
-          },
-          {
-            id: "internalNotes",
-            label: "Internal contract notes",
-            type: "textarea",
-            description: "Never shown in the citizen portal.",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    key: "customers.citizen-portal",
-    mode: "action",
-    recordKind: "Portal Preview",
-    title: "Preview citizen portal",
-    description:
-      "Open the project-branded portal as an authorized property user. Portal activity is system-captured; office users must not create generic activity rows.",
-    submitLabel: "Open scoped preview",
-    contextFieldIds: ["projectId", "propertyId", "authorizationRole"],
-    sections: [
-      {
-        id: "portal-scope",
-        title: "Portal scope",
-        description:
-          "Required validation: the selected contact must have active authorization for the selected Property. Preview never grants access or changes authorization.",
-        fields: [
-          {
-            id: "projectId",
-            label: "Portal project",
-            type: "select",
-            required: true,
-            relation: projectRelation,
-          },
-          {
-            id: "portalConfigurationId",
-            label: "Published portal configuration",
-            type: "select",
-            required: true,
-            relation: moduleAt("configure.portals"),
-          },
-          {
-            id: "propertyId",
-            label: "Authorized property",
-            type: "select",
-            required: true,
-            relation: propertyRelation,
-          },
-          {
-            id: "portalUserId",
-            label: "Preview as contact",
-            type: "select",
-            required: true,
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "authorizationRole",
-            label: "Authorization role",
-            type: "select",
-            required: true,
-            options: [
-              { value: "resident", label: "Resident" },
-              { value: "property-admin", label: "Property administrator" },
-              { value: "payer", label: "Payer" },
-              { value: "service-contact", label: "Service contact" },
-            ],
-          },
-        ],
-      },
-      {
-        id: "preview",
-        title: "Preview context",
-        fields: [
-          {
-            id: "language",
-            label: "Language",
-            type: "select",
-            required: true,
-            options: [
-              { value: "da", label: "Danish" },
-              { value: "en", label: "English" },
-              { value: "no", label: "Norwegian" },
-              { value: "fi", label: "Finnish" },
-            ],
-          },
-          {
-            id: "startArea",
-            label: "Start at",
-            type: "select",
-            required: true,
-            defaultValue: "overview",
-            options: [
-              { value: "overview", label: "Service overview" },
-              { value: "calendar", label: "Collection calendar" },
-              { value: "containers", label: "Containers" },
-              { value: "requests", label: "Requests and tickets" },
-              { value: "messages", label: "Messages" },
-              { value: "documents", label: "Invoices and documents" },
-            ],
-          },
-          {
-            id: "includeDraftContent",
-            label: "Include draft branding and content",
-            type: "checkbox",
-            defaultValue: false,
-            description:
-              "Available only to portal administrators and clearly marked as preview-only.",
           },
         ],
       },
@@ -872,7 +227,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             type: "select",
             required: true,
             description:
-              "Additional fractions retain their order. Active legacy agreements can lock fraction edits.",
+              "Additional fractions retain their order.",
             options: [
               { value: "residual", label: "Residual" },
               { value: "organic", label: "Organic" },
@@ -930,7 +285,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
         id: "location-status",
         title: "Location and manual lifecycle",
         description:
-          "Available, Future, Ended, and On hold come from an agreement and are display-only. New unassigned units normally enter In storage, which requires a storage depot.",
+          "New units with no property normally enter In storage, which requires a storage depot.",
         fields: [
           {
             id: "status",
@@ -1534,7 +889,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     mode: "create",
     recordKind: "Drop-off Point",
     title: "New drop-off point",
-    description: "A place residents bring waste to themselves: a staffed recycling centre or a bring bank on a street. An active point of a published project is on its public map.",
+    description: "A place residents bring waste to themselves: a staffed recycling centre or a bring bank on a street.",
     submitLabel: "Create drop-off point",
     nameField: "name",
     contextFieldIds: ["projectId", "kind"],
@@ -1562,7 +917,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             defaultValue: "draft",
             options: [
               { value: "draft", label: "Draft — the office's alone" },
-              { value: "active", label: "Active — on the public map" },
+              { value: "active", label: "Active" },
               { value: "closed", label: "Closed" },
             ],
           },
@@ -1579,7 +934,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             id: "acceptedFractionIds",
             label: "Takes",
             type: "multiselect",
-            description: "The fractions a resident may hand in here; the public map lists the points that take each fraction.",
+            description: "The fractions a resident may hand in here.",
             relation: moduleAt("configure.master"),
           },
           { id: "openAlways", label: "Open always", type: "checkbox", description: "A bring bank on a street: no hours to keep." },
@@ -1596,21 +951,11 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             label: "Exceptions",
             type: "textarea",
             placeholder: "2026-12-24 09:00–12:00 Christmas Eve\n2026-12-25 closed Christmas Day",
-            description: "A line a date: closed or its hours, then a note residents read. An exception wins over the week and the holidays; a day gone by is dropped when you save.",
+            description: "A line a date: closed or its hours, then a note. An exception wins over the week and the holidays; a day gone by is dropped when you save.",
           },
-          { id: "publicNote", label: "Note on the public map", type: "textarea", placeholder: "Bring ID. Vans need a permit." },
-          { id: "notes", label: "Office notes", type: "textarea", description: "Never shown on the public map." },
+          { id: "notes", label: "Office notes", type: "textarea" },
         ],
       },
     ],
   },
 ]
-
-export function getCustomerResourceBusinessFormSchema(
-  workspaceId: "customers" | "resources",
-  moduleId: string,
-): BusinessFormSchema | undefined {
-  return customerResourceBusinessFormSchemas.find(
-    (schema) => schema.key === `${workspaceId}.${moduleId}`,
-  )
-}

@@ -7,7 +7,6 @@
 // two never holding it; the driver door reading an address-only stop; and
 // the ticket's `complete · recollected` naming the stop the office added.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { DriverRouteDetail } from "@waste/contracts/driver-commands"
@@ -16,10 +15,8 @@ import { Page } from "@waste/contracts/pagination"
 import { Route, RouteDetail, RouteListItem } from "@waste/contracts/routes"
 import { Ticket } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { withCompany } from "@waste/db/tenant"
 import { activeAnd, doesNotChange } from "@waste/domain/execution/transitions"
@@ -68,7 +65,7 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
   let other: Call
   /** BIN-9, placed at Parkvej 18 as glass since January: the container the office's stop names. */
   let placed: { id: string; label: string }
-  /** BIN-8, whose placement and subscription stand while the agreement over them ended on 1 October: placed nowhere in force on Tuesday. */
+  /** BIN-8, whose placement ended on 1 October: placed nowhere in force on Tuesday. */
   let lapsed: { id: string; label: string }
   let inactive: { id: string }
 
@@ -91,27 +88,15 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
     inactive = { id: testId() }
     const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      const subscriptionId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped, name: "Glass 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.glass.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-111", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id })
       await tx.insert(container).values({ id: placed.id, ...scoped, label: placed.label, containerTypeId: ex.containerTypes.bin.id, ownership: "company" })
       // BIN-9 is the stop's container; BIN-1 is placed too, and is a stop of the fixtures' planned route already.
       await tx.insert(containerServicePlacement).values([
-        { id: testId(), ...scoped, validFrom: "2026-01-01", containerId: placed.id, subscriptionId, wasteFractionId: ex.fractions.glass.id },
-        { id: testId(), ...scoped, validFrom: "2026-01-01", containerId: ex.containers.bin1.id, subscriptionId, wasteFractionId: ex.fractions.residual.id },
+        { id: testId(), ...scoped, validFrom: "2026-01-01", containerId: placed.id, propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.glass.id },
+        { id: testId(), ...scoped, validFrom: "2026-01-01", containerId: ex.containers.bin1.id, propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id },
       ])
-      // An agreement that ended on 1 October over a subscription and a placement left open, as an import may leave them: generation would not plan BIN-8 on Tuesday, and neither may the office.
-      const endedId = testId()
-      const endedSubscriptionId = testId()
-      await tx.insert(agreement).values({ id: endedId, ...scoped, validFrom: "2026-01-01", validTo: "2026-10-01", number: "AGR-110", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: endedSubscriptionId, ...scoped, validFrom: "2026-01-01", agreementId: endedId, productId, propertyId: ex.properties.norrebrogade.id })
+      // A placement that ended on 1 October: generation would not plan BIN-8 on Tuesday, and neither may the office.
       await tx.insert(container).values({ id: lapsed.id, ...scoped, label: lapsed.label, containerTypeId: ex.containerTypes.bin.id, ownership: "company" })
-      await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: lapsed.id, subscriptionId: endedSubscriptionId, wasteFractionId: ex.fractions.residual.id })
+      await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", validTo: "2026-10-01", containerId: lapsed.id, propertyId: ex.properties.norrebrogade.id, wasteFractionId: ex.fractions.residual.id })
       await tx.insert(property).values({ id: inactive.id, ...scoped, name: "Gammel Kongevej 1", address: "Gammel Kongevej 1, 1610 København V", kind: "residential", location: TOWN_HALL, status: "inactive" })
     })
     app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })
@@ -258,7 +243,7 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       assert.deepEqual((await refused(await add(planned, { propertyId: ex.properties.harbor.id, wasteFractionId: ex.fractions.residual.id }), 400)).errors, [{ path: "propertyId", message: "Not a property of this project" }])
       assert.deepEqual((await refused(await add(planned, { propertyId: ex.properties.parkvej.id, wasteFractionId: testId() }), 400)).errors?.map((error) => error.path), ["wasteFractionId"])
       assert.equal((await refused(await add(planned, { containerId: ex.containers.bin2.id }), 409)).detail, notPlacedOn("BIN-2"))
-      assert.equal((await refused(await add(planned, { containerId: lapsed.id }), 409)).detail, notPlacedOn("BIN-8"), "its placement stands, its agreement does not: not in force, as generation judges a stop")
+      assert.equal((await refused(await add(planned, { containerId: lapsed.id }), 409)).detail, notPlacedOn("BIN-8"), "its placement is not in force, as generation judges a stop")
       assert.deepEqual((await refused(await add(planned, { service: "wash", propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id }), 400)).errors?.map((error) => error.path), ["containerId"], "a work order is of a container")
       assert.equal((await refused(await add(planned, { propertyId: inactive.id, wasteFractionId: ex.fractions.residual.id }), 409)).detail, "The property is inactive; a stop needs an active property")
       assert.equal((await read(planned)).pickups.filter((pickup) => pickup.origin === "office").length, 1, "the one stop the first test added")
@@ -283,7 +268,7 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       const removed = await olivia(`/pickups/${wash.id}/remove`, { method: "POST", body: { reason: "Booked twice" } })
       assert.equal(removed.status, 200, JSON.stringify(await removed.clone().json()))
       assert.equal((await added(route.id, { service: "wash", containerId: placed.id }, viewer)).service, "wash")
-      // The route's read carries each stop's service, the payload Finance prices by later.
+      // The route's read carries each stop's service.
       assert.deepEqual((await read(route.id)).pickups.map((pickup) => pickup.service), ["empty", "repair", "wash", "wash"])
       // The ad-hoc route's service date is its day: the placement valid on Tuesday is the one read.
       assert.equal(stop.wasteFractionId, ex.fractions.glass.id)
@@ -318,8 +303,8 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       const completed = Ticket.parse(await response.json())
       assert.deepEqual([completed.resolution, completed.recollectionRouteId, completed.recollectionPickupId], ["recollected", route.id, stop.id])
       const [event] = (await eventsAbout(ticket.id)).filter((row) => row.kind === "ticket-completed")
-      assert.deepEqual(event?.payload, completed, "Finance reads the stop off the event")
-      const reopened = Ticket.parse(await (await olivia(`/tickets/${ticket.id}/reopen`, { method: "POST", body: { note: "The customer called again" } })).json())
+      assert.deepEqual(event?.payload, completed, "the stop is read off the event")
+      const reopened = Ticket.parse(await (await olivia(`/tickets/${ticket.id}/reopen`, { method: "POST", body: { note: "The resident called again" } })).json())
       assert.deepEqual([reopened.recollectionRouteId, reopened.recollectionPickupId], [null, null])
     })
   })

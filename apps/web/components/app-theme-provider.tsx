@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  Suspense,
   useContext,
   useEffect,
   useMemo,
@@ -10,10 +9,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
-import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
 
-import { isPublicPath } from "@/lib/api/landing"
 import { createExternalStore, type ExternalStore } from "@/lib/external-store"
 import {
   customPaletteFor,
@@ -23,7 +20,6 @@ import {
   isDarkThemeColor,
   migrateThemeSelection,
   normalizeCustomTheme,
-  PUBLIC_PAGE_THEME,
   type AppThemeSelection,
   type CustomThemePalette,
 } from "@/lib/app-themes"
@@ -173,20 +169,11 @@ function createAppThemeStore(): AppThemeStoreHandle {
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const { setTheme: setBaseTheme } = useTheme()
   const [store] = useState(createAppThemeStore)
-  // A public page (#506) takes PUBLIC_PAGE_THEME whatever the browser holds, and writes and follows nothing stored.
-  // Seeded from the address so the first effect is already right; PublicPathWatch follows client navigation.
-  const [publicPage, setPublicPage] = useState(() => typeof window !== "undefined" && isPublicPath(window.location.pathname))
-
   useEffect(() => {
     store.bindSetBaseTheme(setBaseTheme)
   }, [setBaseTheme, store])
 
   useEffect(() => {
-    if (publicPage) {
-      store.set({ selection: PUBLIC_PAGE_THEME, keptPalette: null, mounted: true })
-      applyThemeSelection(PUBLIC_PAGE_THEME, null, setBaseTheme)
-      return
-    }
     const keptPalette = storedPalette.read()
     const storedSelection = readStoredSelection()
 
@@ -197,10 +184,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     })
     applyThemeSelection(storedSelection, keptPalette, setBaseTheme)
     keptSelection.write(storedSelection)
-  }, [publicPage, setBaseTheme, store])
+  }, [setBaseTheme, store])
 
   useEffect(() => {
-    if (publicPage) return
     const syncStoredTheme = () => {
       const keptPalette = storedPalette.read()
       const storedSelection = readStoredSelection()
@@ -214,27 +200,13 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("storage", syncStoredTheme)
     return () => window.removeEventListener("storage", syncStoredTheme)
-  }, [publicPage, setBaseTheme, store])
+  }, [setBaseTheme, store])
 
   return (
     <AppThemeContext.Provider value={store}>
-      <Suspense fallback={null}>
-        <PublicPathWatch onChange={setPublicPage} />
-      </Suspense>
       {children}
     </AppThemeContext.Provider>
   )
-}
-
-// The pathname is request data: read in the root layout outside a Suspense
-// boundary it stops every dynamic route from prerendering, so it is read here
-// alone, and renders nothing.
-function PublicPathWatch({ onChange }: { onChange: (publicPage: boolean) => void }) {
-  const pathname = usePathname()
-  useEffect(() => {
-    onChange(isPublicPath(pathname ?? ""))
-  }, [onChange, pathname])
-  return null
 }
 
 export function useAppTheme(): AppThemeContextValue {

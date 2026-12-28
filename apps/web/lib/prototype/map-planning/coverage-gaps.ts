@@ -2,9 +2,7 @@
 // Scheme lists, and which scheme stops fall on containers that cannot be
 // served. A container needs service when it is in service today
 // (`containerInService`: a placement serving it, for one the API holds;
-// Available, for a fixture's, #232) and its Agreement fact does not say
-// ended, paused, or future (no fact at all is not a reason to skip it). A
-// stop on one that serves only from a later day is no unservable stop
+// Available, for a fixture's, #232). A stop on one that serves only from a later day is no unservable stop
 // (`containerServesAhead`): a scheme starting then plans it. A container is covered when a scheme that still takes part in
 // planning and is Validated, Scheduled, or Effective resolves it as a stop on
 // any service day — through lib/prototype/route-schemes/groups, the one seam every
@@ -23,20 +21,13 @@ export type CoverageGaps = {
   covered: ReadonlySet<string>
   /** Needing containers no counting scheme lists. */
   uncovered: ReadonlySet<string>
-  /** Scheme stops on containers that do not need service (defect, ended agreement, …). */
+  /** Scheme stops on containers that do not need service (defect, in storage, …). */
   unservable: ReadonlySet<string>
   /** Schemes whose stops counted. */
   schemesConsidered: number
 }
 
 export type CoverageCounts = { needing: number; covered: number; uncovered: number; unservable: number }
-
-const INACTIVE_AGREEMENT = /·\s*(ended|paused|future|cancelled|terminated)\b/i
-
-export function needsService(container: Pick<BusinessRecord, "status" | "facts" | "submittedValues">): boolean {
-  if (!containerInService(container)) return false
-  return !INACTIVE_AGREEMENT.test(container.facts.Agreement ?? "")
-}
 
 const COUNTING_STATUSES = new Set(["Validated", "Scheduled", "Effective"])
 
@@ -45,7 +36,7 @@ export function coverageGaps(
   schemes: readonly BusinessRecord[],
   today: string,
 ): CoverageGaps {
-  const needing = new Set(containers.filter(needsService).map((container) => container.id))
+  const needing = new Set(containers.filter(containerInService).map((container) => container.id))
   const known = new Set(containers.map((container) => container.id))
 
   const planned = new Set<string>()
@@ -69,7 +60,7 @@ export function coverageGaps(
     [...planned].filter((id) => {
       if (needing.has(id)) return false
       const container = byId.get(id)
-      return container === undefined || !containerServesAhead(container) || INACTIVE_AGREEMENT.test(container.facts.Agreement ?? "")
+      return container === undefined || !containerServesAhead(container)
     }),
   )
   return { needing, covered, uncovered, unservable, schemesConsidered }

@@ -41,11 +41,9 @@ describe("duplicateFieldErrors", () => {
     assert.deepEqual(duplicateFieldErrors(schema, typed, [...others, written], { except: [undefined, written.id] }), {})
   })
 
-  test("the row being edited is not its own duplicate; a field skipped is not checked", () => {
+  test("the row being edited is not its own duplicate", () => {
     const editing = provider("service-provider-a", typed.legalName, typed.registrationNumber)
     assert.deepEqual(duplicateFieldErrors(schema, typed, [editing], { except: [editing.id] }), {})
-    const other = provider("service-provider-b", typed.legalName, "1")
-    assert.deepEqual(duplicateFieldErrors(schema, typed, [other], { except: [], skip: (id) => id === "legalName" }), {})
   })
 })
 

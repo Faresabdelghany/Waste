@@ -20,15 +20,6 @@ type ProviderPageSpec = {
    * the API's fleet options (lib/modules/fleet.ts).
    */
   showWorkspaceActionsOnApi?: boolean
-  /**
-   * A page its own component draws rather than its modules' lists, with no
-   * module placed on it: the workspace whose modules' grants it reads. The
-   * Prices & settlements page reads the API's provider-facing reads of
-   * `commercial.service-provider-prices` and `commercial.settlements`
-   * (components/waste/provider-money-page.tsx), since the office's modules
-   * name products, projects and events a provider's role does not read.
-   */
-  ownView?: { workspaceId: WorkspaceId }
 }
 
 export type ProviderPage = ProviderPageSpec & {
@@ -45,7 +36,6 @@ const PAGES: readonly ProviderPageSpec[] = [
   { id: "tickets", label: "Tickets", showWorkspaceActions: true },
   { id: "activities", label: "Activities", showWorkspaceActions: true },
   { id: "team", label: "Team", showWorkspaceActions: true },
-  { id: "settlements", label: "Prices & settlements", showWorkspaceActions: false, ownView: { workspaceId: "commercial" } },
 ]
 
 export function providerPagePath(id: ProviderPageId): string {
@@ -54,5 +44,5 @@ export function providerPagePath(id: ProviderPageId): string {
 
 export const PROVIDER_PAGES: readonly ProviderPage[] = PAGES.map((page) => {
   const modules = providerPageModules(page.id)
-  return { ...page, path: providerPagePath(page.id), workspaceId: page.ownView?.workspaceId ?? modules[0].workspaceId, moduleIds: modules.map((module) => module.moduleId) }
+  return { ...page, path: providerPagePath(page.id), workspaceId: modules[0].workspaceId, moduleIds: modules.map((module) => module.moduleId) }
 })

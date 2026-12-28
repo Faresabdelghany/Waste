@@ -95,7 +95,7 @@ export const FLEET = workspaceSpec("fleet", {
       primaryAction: "Add driver",
       lifecycle: ["Invited", "Active", "Absent", "Suspended", "Inactive"],
       rules: [
-        "Driver access is limited to assigned work and necessary customer information.",
+        "Driver access is limited to assigned work and necessary property information.",
         "Skills and licences participate in route compatibility checks.",
         "Location tracking follows configured lawful purpose, notice, and retention.",
       ],

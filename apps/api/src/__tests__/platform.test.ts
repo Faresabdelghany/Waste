@@ -35,10 +35,10 @@ const body = (over: { registrationNumber?: string; email?: string } = {}) => ({
   registrationNumber: over.registrationNumber ?? `T${randomInt(1e12)}`,
   country: "DK",
   language: "da",
-  project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" },
+  project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen" },
   administrator: { fullName: "Ida Holm", email: over.email ?? `Ida.${randomUUID()}@fjordby.example` },
 })
-const another = (name: string) => ({ name, kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" })
+const another = (name: string) => ({ name, kind: "Contract", language: "da", timezone: "Europe/Copenhagen" })
 
 describe("a platform operator", { skip: database.skip || owned.skip }, () => {
   let pool: Database

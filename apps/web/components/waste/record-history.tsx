@@ -63,8 +63,6 @@ export function RecordHistory({ workspaceId, moduleId, record }: { workspaceId: 
           nameOf: (serverId) => resolve.byServerId(serverId)?.name,
           when: (recordedAt, event) => shownOn(recordedAt, timezoneOf(event)),
           fieldOf: historyFieldsOf(getBusinessFormSchema(workspaceId, moduleId)?.sections.flatMap((section) => section.fields) ?? []),
-          // The record's own currency where its facts say it (a price row's list), else its project's.
-          currencyOf: (event) => row.facts.Currency ?? me?.projects.find((own) => own.id === event.projectId)?.currency,
         })
 
   if (read.problem === null && read.shown !== null && entries.length === 0) return <PanelList title="History" empty="No change has been recorded." />

@@ -41,7 +41,7 @@
 // ad-hoc route, is never among a scheme's routes, so no run reads it.
 //
 // The stops. The database answers, per service date, every container of the
-// project under a placement, subscription and agreement valid that day, with
+// project under a placement valid that day, with
 // its label, type and fraction, whether its place has a location and which
 // of the day's planning areas — the scheme's and the rule groups' own (O30
 // of #290) — hold that location in their boundary in force that day (the query is the
@@ -349,14 +349,14 @@ export function planRoutes(input: PlanRoutesInput): RoutePlan {
   return { walk, occurrences, decisions, holidaysSkipped }
 }
 
-/** A container of the project as the database answers it for one service date: under a placement, subscription and agreement valid that day. */
+/** A container of the project as the database answers it for one service date: under a placement valid that day. */
 export type StopCandidate = {
   containerId: string
   label: string
   containerTypeId: string
   /** The placement's fraction that day. */
   wasteFractionId: string
-  /** The subscription's property that day. */
+  /** The placement's property that day. */
   propertyId: string | null
   /** Whether the place has a location at all; without one containment cannot be judged. */
   located: boolean
@@ -367,8 +367,6 @@ export type StopCandidate = {
    * boundary.
    */
   containedIn: readonly string[]
-  /** Whether a pause of its subscription is in force that day (#291): no group plans it, and it is not unlocated, since nobody wants it collected. */
-  paused: boolean
   /** The tank installation it is the container of, in force that day (M11 of #293), whose due-from-last cadence decides the days it is wanted (`tankWaits`); null for a container that is no tank. */
   tank: TankCadence | null
 }
@@ -447,15 +445,14 @@ const stopOf = (candidate: StopCandidate, position: number): PlannedStop => ({
  * Every group's stops on one service date with the tie-breaks applied:
  * `groups` are the ones that run that day, in any order. Manual groups claim
  * first in position order, then rule groups in position order take what is
- * left; a container is on one route a day. A container whose subscription is
- * paused that day (#291) is passed over by both: no stop, no claim, and not
- * unlocated, and so is a tank that waits on the gate's day (M11 of #293,
- * `tankWaits`): not yet due, or due with its stop held on an earlier date.
- * What a rule matches (`ruleMatchSet`, the drift stamp) still counts both,
- * since neither is drift.
+ * left; a container is on one route a day. A tank that waits on the
+ * gate's day (M11 of #293, `tankWaits`) — not yet due, or due with its stop
+ * held on an earlier date — is passed over by both: no stop, no claim, and not
+ * unlocated. What a rule matches (`ruleMatchSet`, the drift stamp) still
+ * counts it, since waiting is not drift.
  */
 export function resolveStops(groups: readonly StopGroup[], candidates: readonly StopCandidate[], compatible: ReadonlySet<string>, gate: TankGate): ResolvedStops {
-  const passedOver = (candidate: StopCandidate): boolean => candidate.paused || tankWaits(candidate, gate)
+  const passedOver = (candidate: StopCandidate): boolean => tankWaits(candidate, gate)
   const byId = new Map(candidates.map((candidate) => [candidate.containerId, candidate]))
   const ordered = [...groups].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
   const claimed = new Set<string>()
@@ -544,8 +541,7 @@ const samePlace = (existing: ExistingPickup, stop: PlannedStop): boolean =>
  * the plan's stop for that container is not inserted beside it — the
  * container is collected at the office's. That holds whatever the office's
  * stop now stands at: one the dispatcher removed keeps the container off the
- * route, as any stop a person decided does, and how a collection both planned
- * and asked for by the office is charged is Finance's follow-up to decide. An
+ * route, as any stop a person decided does. An
  * office stop for another service — a repair, a wash (O3 of #290) — empties
  * nothing, so the plan's emptying of its container goes on the route beside it.
  */

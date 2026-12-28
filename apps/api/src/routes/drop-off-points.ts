@@ -5,8 +5,7 @@
 // registers one, `GET`/`PATCH /drop-off-points/:id` read and change one, and
 // `PUT /drop-off-points/:id/fractions`, `…/hours` and `…/exceptions` each
 // replace one set whole. No delete: `status: "closed"` is what removing a
-// point means, and a draft is the office's alone until it is made active and
-// reaches the public map (routes/public.ts).
+// point means.
 //
 // A point is the project's, as a depot is: every statement carries the
 // tenant and `inProjects`, a create names a project the caller works in, the
@@ -19,7 +18,7 @@
 // hours by weekday and opening, exceptions by date.
 //
 // The sets are judged by the domain's own rules in the contracts
-// (`hoursIssues`, `exceptionIssues`), the ones the public map reads the days
+// (`hoursIssues`, `exceptionIssues`), the ones the web draws the days
 // by; the table's two window checks stand behind them. Every fraction is a
 // waste fraction of this company (400 at `wasteFractionIds.N`). The grant is
 // `resources.drop-off-points`.
@@ -63,7 +62,6 @@ const columns = {
   location: dropOffPoint.location,
   openAlways: dropOffPoint.openAlways,
   closedOnHolidays: dropOffPoint.closedOnHolidays,
-  publicNote: dropOffPoint.publicNote,
   status: dropOffPoint.status,
   notes: dropOffPoint.notes,
   createdAt: dropOffPoint.createdAt,
@@ -102,7 +100,6 @@ function pointOf(row: Row, sets: Sets): DropOffPoint {
     location: row.location as FlatPoint,
     openAlways: row.openAlways,
     closedOnHolidays: row.closedOnHolidays,
-    publicNote: row.publicNote,
     status: row.status,
     notes: row.notes,
     ...sets,
@@ -264,7 +261,7 @@ export function dropOffPointRoutes(deps: RouteDeps) {
         operationId: "createDropOffPoint",
         summary: "Register a drop-off point",
         description:
-          "Registers a drop-off point in a project the caller works in. The code is the stable reference a person quotes (`GS-AMAGER`) and is set once; the code and the name are each unique inside the project. The location is required — the public map draws it — and one off the globe is refused. `kind` is `recycling-centre` or `bring-bank`. `openAlways` marks a point with no hours and `closedOnHolidays` closes it on the project's holidays; both default to false. The status defaults to `draft`: a point reaches the public map when it is made `active`. The body may carry the sets it starts with — `wasteFractionIds`, each a waste fraction of this company; `hours`; `exceptions` — judged as their own routes judge them, each empty when absent. `notes` are the office's own and never public; `publicNote` is shown on the map. The server mints the id.",
+          "Registers a drop-off point in a project the caller works in. The code is the stable reference a person quotes (`GS-AMAGER`) and is set once; the code and the name are each unique inside the project. The location is required and one off the globe is refused. `kind` is `recycling-centre` or `bring-bank`. `openAlways` marks a point with no hours and `closedOnHolidays` closes it on the project's holidays; both default to false. The status defaults to `draft`. The body may carry the sets it starts with — `wasteFractionIds`, each a waste fraction of this company; `hours`; `exceptions` — judged as their own routes judge them, each empty when absent. `notes` are the office's own. The server mints the id.",
         module: MODULE,
         action: "create",
         body: DropOffPointCreate,
@@ -323,7 +320,7 @@ export function dropOffPointRoutes(deps: RouteDeps) {
         operationId: "patchDropOffPoint",
         summary: "Change a drop-off point",
         description:
-          "Changes one drop-off point of the caller's projects; every field is optional and at least one must be given. The location may move but not be cleared. Making the point `active` puts it on the public map of a published project; `closed` takes it off. The project and the code do not change, and the sets are their own routes.",
+          "Changes one drop-off point of the caller's projects; every field is optional and at least one must be given. The location may move but not be cleared. The project and the code do not change, and the sets are their own routes.",
         module: MODULE,
         action: "edit",
         params: IdParam,

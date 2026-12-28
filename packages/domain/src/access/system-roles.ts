@@ -101,7 +101,7 @@ function workspace(id: WorkspaceKey, actions: readonly Action[], except: readonl
     .map((moduleKey) => ({ moduleKey, actions }))
 }
 
-/** The Operate modules a Service Provider never reads: the scale house's window (M16a of #293), whose tickets name the office's customers and walk-ins, and the inspections' (M23 of #293), whose photos and findings at a customer's bins are the office's to follow up. */
+/** The Operate modules a Service Provider never reads: the scale house's window (M16a of #293), whose tickets name the people who came to it, and the inspections' (M23 of #293), whose photos and findings at a property's bins are the office's to follow up. */
 const OFFICE_OPERATE: readonly ModuleKey[] = ["operate.scale-house", "operate.inspections"]
 
 function only(moduleKey: ModuleKey, actions: readonly Action[]): Grant {
@@ -143,7 +143,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("resources", VIEW_EDIT),
       workspace("service-providers", VIEW_EDIT),
       workspace("customers", VIEW),
-      workspace("commercial", VIEW),
       workspace("improve", VIEW),
       // Areas & Zones (2026-09-03) and Collection Calendars (2026-09-16) moved
       // from Plan to Settings: the roles that had full Plan access keep full
@@ -206,21 +205,15 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "customer-service",
     name: "Customer Service",
     scope: "Assigned projects",
-    description: "Customers, properties, tickets, and communication",
+    description: "Properties and tickets",
     system: true,
     grants: charter(
       workspace("customers", VIEW_EDIT_CREATE),
       workspace("operate", VIEW_EDIT_CREATE),
       // The stops a ticket is about, read: their photos are the evidence a missed-collection dispute is answered with (M6 of #293).
       only("route-studio.pickups", VIEW),
-      // The catalogue it sells from (#291): the products a subscription names and the price lists an agreement is priced under, read and never set.
-      only("commercial.products", VIEW),
-      only("commercial.price-rows", VIEW),
-      only("commercial.invoices", VIEW),
-      // Whether a customer's payment arrived (#291 C6): read, never registered or matched.
-      only("commercial.payments", VIEW),
       only("configure.templates", VIEW_EDIT),
-      // The projects and the fractions its panes name, read: it changes neither, and publishing a project stays the administrator's.
+      // The projects and the fractions its panes name, read: it changes neither.
       only("configure.organization", VIEW),
       only("configure.master", VIEW),
       // The Drop-off Points residents bring waste to (#293, M3): it keeps their hours and fractions up to date.
@@ -231,21 +224,19 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "finance-specialist",
     name: "Finance Specialist",
     scope: "Company or project",
-    description: "Prices, billing, invoices, and settlements",
+    description: "Properties, service providers, and reports",
     system: true,
     grants: charter(
-      workspace("commercial", ALL),
       workspace("customers", VIEW),
       workspace("service-providers", VIEW),
       workspace("improve", VIEW),
-      only("configure.finance", VIEW_EDIT),
     ),
   },
   {
     key: "service-provider-manager",
     name: "Service Provider Manager",
     scope: PROVIDER_ROLE_SCOPE,
-    description: "Service provider users, fleet, routes, and settlements",
+    description: "Service provider users, fleet, and routes",
     system: true,
     grants: charter(
       workspace("service-providers", VIEW_EDIT),
@@ -265,8 +256,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       only("service-providers.service-provider-workspace", ALL),
       // Its proposals and notes to the office (#474): opened and withdrawn here, decided only by the office.
       only("service-providers.activities", VIEW_EDIT_CREATE),
-      only("commercial.service-provider-prices", VIEW),
-      only("commercial.settlements", VIEW),
     ),
   },
   {
@@ -283,9 +272,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("fleet", VIEW_EDIT),
       workspace("route-studio", VIEW),
       workspace("operate", VIEW, OFFICE_OPERATE),
-      // What its provider is paid, read on its own Prices & settlements page as the manager reads it: never set, calculated or closed from a provider's account.
-      only("commercial.service-provider-prices", VIEW),
-      only("commercial.settlements", VIEW),
     ),
   },
   {

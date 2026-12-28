@@ -11,7 +11,6 @@
 // kind is answered by, on the chosen vehicle's next route, booked as Add
 // stop books it.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { DriverCommandBatchOutcome, type CommandOutcomeRow } from "@waste/contracts/driver-commands"
@@ -20,9 +19,6 @@ import { RouteDetail } from "@waste/contracts/routes"
 import { TicketType } from "@waste/contracts/ticket-types"
 import { Ticket } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
-import { customer } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { ticketBooking, ticketEvent } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
@@ -62,10 +58,8 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
   /** On a custom role in Copenhagen alone, given the templates' edit: keeps types without working the harbour. */
   let viewer: Call
   let warehouseId: string
-  let subscriptionId: string
   let bin = 40
 
-  const scoped = () => ({ companyId: a.companyId, projectId: a.projects.copenhagen.id })
   const refused = async (response: Response, status: number) => {
     assert.equal(response.status, status, JSON.stringify(await response.clone().json()))
     return await readProblem(response)
@@ -73,7 +67,7 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
   const inStock = async () => stocked(olivia, { projectId: a.projects.copenhagen.id, label: `BIN-${bin++}`, containerTypeId: ex.containerTypes.bin.id }, warehouseId)
   const inService = async () => {
     const into = await inStock()
-    const response = await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId, wasteFractionId: ex.fractions.residual.id, validFrom: "2026-01-01", occurredAt: "2026-01-01T08:00:00.000Z" } })
+    const response = await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id, validFrom: "2026-01-01", occurredAt: "2026-01-01T08:00:00.000Z" } })
     assert.equal(response.status, 201, JSON.stringify(await response.clone().json()))
     return into
   }
@@ -130,16 +124,6 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
       { moduleKey: "configure.templates", actions: ["view", "edit"] },
     ])
     warehouseId = await warehouseIn(pool, a.companyId, a.projects.copenhagen.id, "TS-1")
-    subscriptionId = testId()
-    await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped(), name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped(), validFrom: "2026-01-01", number: "AGR-401", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 })
-    })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     mads = callingAs(app, keys, ex.logins.mads, a.companyId)
@@ -155,7 +139,7 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
     test("a container request booked as a delivery: the ticket names the stop, and its history says which", async () => {
       const request = await opened("container-request")
       const route = await running()
-      const stop = await added(route.id, { service: "deliver", containerId: (await inStock()).id, subscriptionId, ticketId: request.id })
+      const stop = await added(route.id, { service: "deliver", containerId: (await inStock()).id, propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id, ticketId: request.id })
       const booked = await ticketOf(request.id)
       assert.deepEqual([booked.bookedRouteId, booked.bookedPickupId, booked.status], [route.id, stop.id, "open"])
       assert.deepEqual(await bookingsOf(request.id), [stop.id], "the ledger keeps the booking")
@@ -202,7 +186,7 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
     test("the driver's completion services the ticket, recorded by the driver, naming the stop, ticket-completed emitted once", async () => {
       const request = await opened("container-request")
       const route = await running()
-      const stop = await added(route.id, { service: "deliver", containerId: (await inStock()).id, subscriptionId, ticketId: request.id })
+      const stop = await added(route.id, { service: "deliver", containerId: (await inStock()).id, propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id, ticketId: request.id })
       await driven(route.id, stop.id, "complete-pickup")
       const served = await ticketOf(request.id)
       assert.deepEqual([served.status, served.resolution], ["completed", "serviced"])
@@ -276,7 +260,7 @@ describe("a stop booked to answer a ticket", { skip: database.skip || owner.skip
       const route = await running()
       const placed = await inService()
       const stop = await added(route.id, { service: "repair", containerId: placed.id, ticketId: defect.id })
-      assert.equal((await olivia(`/tickets/${defect.id}/complete`, { method: "POST", body: { resolution: "no-action", note: "Customer fixed it" } })).status, 200)
+      assert.equal((await olivia(`/tickets/${defect.id}/complete`, { method: "POST", body: { resolution: "no-action", note: "The resident fixed it" } })).status, 200)
       await driven(route.id, stop.id, "complete-pickup")
       const history = await historyOf(defect.id)
       assert.equal(history.at(-1)?.body, servedAfterClose({ position: stop.position, route: route.label, service: "repair" }))

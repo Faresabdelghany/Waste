@@ -144,7 +144,7 @@ export function labelled(problem: Problem, labels: FieldLabels | undefined): Lab
 
 /**
  * A wire path in words, for a path no form labels: `validTo` is "Valid to",
- * `parties.2.customerId` "Parties 3 customer", an index counted from one, a
+ * `lines.2.wasteFractionId` "Lines 3 waste fraction", an index counted from one, a
  * reference's `Id` dropped and a segment that repeats the one before said
  * once (`boundary.boundary`), as a person names the thing and not its key.
  */

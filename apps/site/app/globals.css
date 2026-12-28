@@ -271,8 +271,6 @@ img, svg { display: block; }
 .step--2 { background-image: url("/photos/forest.webp"); }
 .step--3 { background-image: url("/photos/round-small.webp"); background-position: 45% 40%; }
 .step--4 { background-image: url("/photos/road.webp"); background-position: 55% 50%; }
-.step--5 { background-image: url("/photos/forest.webp"); background-position: 90% 10%; background-size: 320%; }
-.step--6 { background-image: url("/photos/autumn.webp"); }
 
 .reasons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5rem 2rem; text-align: center; }
 .reasons p { margin-top: 0.7rem; color: var(--ink-soft); }

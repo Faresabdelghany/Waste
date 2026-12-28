@@ -34,9 +34,7 @@
 // - a role's password and validity are left out, and so is the LOGIN of a
 //   role a URL logs in as: the Pilot's app roles log in with their own
 //   credentials and the local stack's with bootstrap's, and their LOGIN state
-//   is a check of its own (`verifyLogins`, src/pilot/barrier.ts). A role
-//   that logs in as nobody has its LOGIN recorded, since no environment gives
-//   it one;
+//   is a check of its own (`verifyLogins`, src/pilot/barrier.ts);
 // - an extension's version and a sequence's current value are left out.
 //
 // Every definition is deparsed by Postgres itself (`pg_get_constraintdef`,
@@ -61,8 +59,9 @@ import { PGBOSS_SCHEMA } from "./sql/pgboss"
 /** The committed fingerprint of a database migrated from this checkout's files. `_`-prefixed: drizzle-kit reads every other file of `meta/` as a snapshot. */
 export const FINGERPRINT_FILE = path.join(MIGRATIONS_FOLDER, "meta", "_fingerprint.txt")
 
-const FINGERPRINTED = DATABASE_ROLES.filter((role) => role.fingerprint)
-export const FINGERPRINT_ROLES: readonly string[] = FINGERPRINTED.map((role) => role.name)
+export const FINGERPRINT_ROLES: readonly string[] = DATABASE_ROLES.filter((role) => role.fingerprint).map((role) => role.name)
+/** The role migration 0140 drops, which the cluster keeps while another of its databases is behind that file, its membership in the API role with it: that is the other database's, not this one's. */
+const DROPPED_ROLE = "wms_public"
 /** The extensions the foundation installs into `extensions`. */
 const EXTENSIONS = ["btree_gist", "postgis"] as const
 /** The functions the migrations put outside their own schemas, as `schema.name`. */
@@ -213,13 +212,12 @@ async function readFingerprint(sql: Sql): Promise<string[]> {
     lines.push(extension === undefined ? `extension ${name} missing` : `extension ${name} schema=${extension.schema}`)
   }
 
-  for (const { name, login } of FINGERPRINTED) {
-    const [attributes] = await sql<{ spelled: string; login: boolean }[]>`
+  for (const name of FINGERPRINT_ROLES) {
+    const [attributes] = await sql<{ spelled: string }[]>`
       select format('superuser=%s inherit=%s createrole=%s createdb=%s replication=%s bypassrls=%s connlimit=%s',
-                    rolsuper::text, rolinherit::text, rolcreaterole::text, rolcreatedb::text, rolreplication::text, rolbypassrls::text, rolconnlimit) as spelled,
-             rolcanlogin as login
+                    rolsuper::text, rolinherit::text, rolcreaterole::text, rolcreatedb::text, rolreplication::text, rolbypassrls::text, rolconnlimit) as spelled
       from pg_roles where rolname = ${name}`
-    lines.push(attributes === undefined ? `role ${name} missing` : `role ${name} ${attributes.spelled}${login === "never" ? ` login=${attributes.login}` : ""}`)
+    lines.push(attributes === undefined ? `role ${name} missing` : `role ${name} ${attributes.spelled}`)
   }
   for (const setting of await sql<{ name: string; database: string | null; config: string }[]>`
     select r.rolname as name, d.datname::text as database, array_to_json(s.setconfig)::text as config
@@ -233,7 +231,7 @@ async function readFingerprint(sql: Sql): Promise<string[]> {
     select r.rolname as role, m.rolname as member, g.rolname as grantor, am.admin_option as admin, am.inherit_option as inherit, am.set_option as set
     from pg_auth_members am
     join pg_roles r on r.oid = am.roleid join pg_roles m on m.oid = am.member join pg_roles g on g.oid = am.grantor
-    where r.rolname = any(${roles}) or m.rolname = any(${roles})`
+    where (r.rolname = any(${roles}) or m.rolname = any(${roles})) and r.rolname <> ${DROPPED_ROLE}`
   lines.push(
     ...memberships
       .map((m) => `membership ${role(m.role)} member=${role(m.member)} grantor=${role(m.grantor)} admin=${m.admin} inherit=${m.inherit} set=${m.set}`)

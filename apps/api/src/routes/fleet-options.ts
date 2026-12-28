@@ -11,7 +11,7 @@
 // in today, exactly what `requireReachedProject` accepts on a create — and the
 // company's vehicle types and waste fractions, which a create holds a body to
 // (`requireVehicleType`, `requireWasteFraction`). No key, no density, no
-// container types, no timezone or currency: a name and the id a body names.
+// container types, no timezone: a name and the id a body names.
 //
 // The depots are those projects' active ones, an id, a name and the project
 // it belongs to: a vehicle's or a driver's home depot is a depot of its own

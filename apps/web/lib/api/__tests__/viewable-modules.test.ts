@@ -42,10 +42,10 @@ describe("the switched modules a person's grants let the store read", () => {
   test("are exactly the ones viewed, for a role between the two", () => {
     const grants: Grants = [
       { moduleKey: "configure.areas", actions: ["view", "edit"] },
-      { moduleKey: "customers.contacts", actions: ["view"] },
+      { moduleKey: "customers.properties", actions: ["view"] },
       { moduleKey: "operate.driver-app", actions: ["view", "edit"] },
     ]
-    assert.deepEqual(keysOf(viewableModules(grants, SERVER_MODULES)), ["customers.contacts", "configure.areas"])
+    assert.deepEqual(keysOf(viewableModules(grants, SERVER_MODULES)), ["configure.areas", "customers.properties"])
   })
 
   test("take the ticket teams and types under the tickets' grant too, as the API reads them (#545 of #544): a Dispatcher picks a type and fills in its fields", () => {
@@ -56,15 +56,8 @@ describe("the switched modules a person's grants let the store read", () => {
       new Map(SERVER_MODULES.filter((module) => module.alsoViewedUnder !== undefined).map((module) => [moduleKeyOf(module.workspaceId, module.moduleId), module.alsoViewedUnder])),
       new Map([
         ["configure.templates", ["operate.tickets"]],
-        ["configure.organization", ["configure.finance"]],
       ]),
     )
-  })
-
-  test("take the company and its projects under the finance grant too, as the API reads them: the Finance Specialist's Finance & invoicing is their invoice identity and terms", () => {
-    const finance = keysOf(viewableModules(systemRole("finance-specialist").grants, SERVER_MODULES))
-    assert.ok(finance.includes("configure.organization"))
-    assert.equal(keysOf(viewableModules(systemRole("dispatcher").grants, SERVER_MODULES)).includes("configure.organization"), false, "a role without either is never read them")
   })
 
   test("are none for an empty grants list, or a grant that allows nothing", () => {

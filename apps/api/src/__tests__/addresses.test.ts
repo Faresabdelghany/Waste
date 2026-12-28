@@ -10,7 +10,7 @@ import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
 import { Address, AddressSearch } from "@waste/contracts/addresses"
-import { Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import type { Point } from "@waste/contracts/geojson"
 import { createDb, type Database } from "@waste/db/client"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"

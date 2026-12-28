@@ -1,6 +1,6 @@
 // A weighbridge's tickets read automatically (O27 of #290, row 8.8). A
 // weighbridge knows its own station, its ticket's number, the plate of the
-// vehicle on it, when it weighed, the weights, and the product it was told —
+// vehicle on it, when it weighed, the weights, and the waste it was told —
 // a fraction's key or a waste code — and nothing of a Route. So a ticket is
 // kept as itself and matched: to the route its vehicle was out on when it was
 // weighed — the session that spans the instant, else the vehicle's one route

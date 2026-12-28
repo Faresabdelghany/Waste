@@ -47,7 +47,6 @@ export type SelectionStatistics = {
   assumedWeightKg: number
   collectedWeightKg: number
   assumedVolumeLitres: number
-  activeAgreements: number
 }
 
 /** kg per litre when neither the type nor the fraction says. */
@@ -175,15 +174,12 @@ function collectedWeight(
   return total
 }
 
-const ACTIVE_AGREEMENT = /^(AGR-[\w-]+)\s*·\s*active\b/i
-
 export function selectionStatistics(
   containers: readonly BusinessRecord[],
   inputs: StatisticsInputs,
 ): SelectionStatistics {
   const properties = new Set<string>()
   const collectionPoints = new Set<string>()
-  const agreements = new Set<string>()
   const fractionCounts = new Map<string, number>()
   let collections = 0
   let assumedWeightKg = 0
@@ -193,8 +189,6 @@ export function selectionStatistics(
     const property = containerPropertyKey(container) ?? container.id
     properties.add(property)
     collectionPoints.add(`${property}|${cleanFact(container.facts["Curb location"]) ?? ""}`)
-    const agreement = ACTIVE_AGREEMENT.exec(container.facts.Agreement ?? "")
-    if (agreement) agreements.add(agreement[1].toUpperCase())
     for (const fraction of containerFractions(container)) {
       fractionCounts.set(fraction, (fractionCounts.get(fraction) ?? 0) + 1)
     }
@@ -215,6 +209,5 @@ export function selectionStatistics(
     assumedWeightKg,
     collectedWeightKg: collectedWeight(containers, inputs),
     assumedVolumeLitres,
-    activeAgreements: agreements.size,
   }
 }

@@ -32,6 +32,7 @@ import { company, holidayList, project, serviceProvider } from "../schema/organi
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme } from "../schema/route-schemes"
 import { triggersOf } from "../sql/audit-trail"
+import { serviceArea, serviceAreaAssignment } from "../schema/service-areas"
 import { withCompany } from "../tenant"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
 import { outside, refusedWith, rolledBack, rolledBackIn } from "./specimen"
@@ -124,7 +125,6 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
     name: "Copenhagen Central",
     kind: "Municipality",
     language: "da",
-    currency: "DKK",
     timezone: "Europe/Copenhagen",
     status: "active",
     weekend: ["saturday", "sunday"],
@@ -210,7 +210,6 @@ describe("the Planning tables against a fresh database", { skip: database.skip }
     })
 
   test("0006 created the nine tables in wms, the eight still standing each fenced (row-level security enabled and forced, one policy for the API role) and with its updated_at trigger", async () => {
-    // The API role's policies alone: the public door's own (0017) are public-door.test.ts's question.
     const names = Object.values(tables).map(getTableName).sort()
     const [{ dropped }] = await owner.sql<{ dropped: string | null }[]>`select to_regclass('wms.collection_calendar_holiday')::text as dropped`
     assert.equal(dropped, null, "the calendars' holidays are dropped")
@@ -229,7 +228,7 @@ describe("the Planning tables against a fresh database", { skip: database.skip }
 
   test("and gave project its working week: the weekend defaults to Saturday and Sunday, the holiday list to none, and a day outside the seven is refused (23514 project_weekend_subset_of)", () =>
     seeded(async (tx) => {
-      await tx.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "onboarding" })
+      await tx.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "onboarding" })
       const [harbor] = await tx.select({ weekend: project.weekend, holidayList: project.holidayList }).from(project).where(eq(project.id, a.spare))
       assert.deepEqual(harbor, { weekend: ["saturday", "sunday"], holidayList: null })
       // Cairo rests Friday–Saturday, and the column takes it as said.
@@ -322,7 +321,7 @@ describe("the Planning tables against a fresh database", { skip: database.skip }
       // A second project of company a, with a planning area and a container
       // of its own. The tenant is the same, so only the project_id in the key
       // stands between them.
-      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
       await tx.insert(planningArea).values({ id: a.harborArea, companyId: a.company, projectId: a.harbor, code: "OP-HAR-01", name: "Harbor", purpose: "route-planning" })
       await tx.insert(container).values({ id: a.harborContainer, companyId: a.company, projectId: a.harbor, label: "BIN-82015", containerTypeId: a.containerType, ownership: "company" })
 
@@ -366,7 +365,7 @@ describe("the Planning tables against a fresh database", { skip: database.skip }
       await tx.insert(routeScheme).values(scheme({ name: "Residual weekly", validFrom: "2026-07-01" }))
       // Another name over the same period is another scheme, and the key is the project's: the same name in another project of the company is another scheme too.
       await tx.insert(routeScheme).values(scheme({ id: a.other, name: "Residual weekly, north", validFrom: OPENED }))
-      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
       await tx.insert(routeScheme).values(scheme({ id: a.third, name: "Residual weekly", validFrom: OPENED, projectId: a.harbor, planningAreaId: null }))
     }))
 
@@ -379,6 +378,27 @@ describe("the Planning tables against a fresh database", { skip: database.skip }
       )
       // Next year's record starts the day this year's ends.
       await tx.insert(collectionCalendar).values(calendar("Copenhagen Central 2027", "2027-01-01", "2028-01-01"))
+    }))
+
+  test("one Service Area of a code and one provider holding it at a time (23P01 service_area_no_overlap, service_area_assignment_no_overlap); each may start the day the last ends, and an assignment names an area of its own project (23503)", () =>
+    seeded(async (tx) => {
+      const scoped = { companyId: a.company, projectId: a.project }
+      const area = (id: string, validFrom: string) => ({ id, ...scoped, validFrom, code: "CA-Ø-2", name: "Østerbro", boundaryText: "Østerbro as the contract draws it" })
+      await tx.insert(serviceArea).values(area(a.spare, OPENED))
+      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(serviceArea).values(area(a.other, "2027-01-01"))), refusedWith("23P01", /service_area_no_overlap/))
+      const held = (id: string, validFrom: string) => ({ id, ...scoped, validFrom, serviceAreaId: a.spare, serviceProviderId: a.serviceProvider })
+      await tx.insert(serviceAreaAssignment).values(held(a.spare, OPENED))
+      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(serviceAreaAssignment).values(held(a.other, "2026-07-01"))), refusedWith("23P01", /service_area_assignment_no_overlap/))
+      // A transfer: the old assignment ends on the day the new one starts.
+      await tx.update(serviceAreaAssignment).set({ validTo: "2026-07-01" }).where(eq(serviceAreaAssignment.id, a.spare))
+      await tx.insert(serviceAreaAssignment).values(held(a.other, "2026-07-01"))
+      await tx.update(serviceArea).set({ validTo: "2027-01-01" }).where(eq(serviceArea.id, a.spare))
+      await tx.insert(serviceArea).values(area(a.other, "2027-01-01"))
+      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
+      await assert.rejects(
+        tx.transaction((savepoint) => savepoint.insert(serviceAreaAssignment).values({ ...held(a.harbor, "2025-01-01"), projectId: a.harbor, validTo: OPENED })),
+        refusedWith("23503", /service_area_assignment_service_area_id_fk/),
+      )
     }))
 
   test("a boundary that is not a valid polygon is refused (23514 planning_area_boundary_boundary_valid): a ring that crosses itself, and one off the map", () =>

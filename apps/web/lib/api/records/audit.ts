@@ -1,9 +1,8 @@
 // A row's history (#291): the API's audit log of one row and of the sets it
 // is the parent of, newest first (`GET /audit-events?table=…&rowId=…`). The
 // row is named by its kind's audited table (`ResourceAdapter.auditTable`) and
-// its server id; a kind whose table keeps no history — a ledger, execution,
-// the money the work makes — and a row the API has not answered yet have
-// none to read. The read is under the grant the row's module is read under,
+// its server id; a kind whose table keeps no history — a ledger, execution — and
+// a row the API has not answered yet have none to read. The read is under the grant the row's module is read under,
 // so a person who sees the row may read its history.
 import type { AuditedTable, AuditEvent } from "@waste/contracts/audit"
 

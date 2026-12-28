@@ -23,8 +23,7 @@
 // another type — and `name` is what a person reads. Both are unique per
 // company, each collision with its own sentence.
 //
-// The container types are the set that travels with the record, in the sense
-// of routes/members.ts, through the company-wide, role-less sibling in
+// The container types are the set that travels with the record, through
 // routes/id-sets.ts: read with the type sorted by id, a page's loaded in one
 // query, a create may carry the set it starts with, a patch never touches it,
 // and the PUT replaces it whole, the type's own row stamped first so

@@ -1,7 +1,7 @@
 // What a table is to the rest of the package beyond its columns, declared
 // beside it in its schema module with `policies(table, { … })`: what its audit
-// trigger needs, whether the reset to the seed keeps its rows, what the public
-// door may read of it, and the document counters it carries.
+// trigger needs, whether the reset to the seed keeps its rows, and the document
+// counters it carries.
 // `src/table-policies.ts` gathers the declarations in one walk over the
 // schema's exports and derives every list the package holds the database to.
 //
@@ -21,13 +21,7 @@
 // generation run steps the route counter once per route — so the table's audit
 // trigger ignores them, and they are no seed's word, so the reset to the seed
 // puts each back to its column default.
-//
-// `door`: the columns the public door's role may read (ADR-0010), and its rows
-// as the predicate of the table's one policy for that role. A column left out
-// is one no public answer can carry, whatever a route's code asks.
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
-
-import { quoted } from "../names"
 
 export type Audit = {
   /** The column of this table naming the row it is a set or a child of. */
@@ -35,8 +29,6 @@ export type Audit = {
   /** Columns whose values are no history and stay out of the log: an API Key's hash (M8 of #293). */
   ignored?: readonly PgColumn[]
 }
-
-export type Door = { columns: readonly PgColumn[]; rows: string }
 
 /** Counters by the key the table's columns are read and written under: the table's own field names. */
 export type Counters = Readonly<Record<string, PgColumn>>
@@ -46,7 +38,6 @@ type Classified = { audited: Audit; exempt?: never } | { exempt: string; audited
 export type Declaration = Classified & {
   /** The reset to the seed keeps the company's rows of this table. */
   kept?: true
-  door?: Door
   counters?: Counters
 }
 
@@ -58,10 +49,3 @@ export class TablePolicies {
 }
 
 export const policies = (table: PgTable, declaration: Declaration): TablePolicies => new TablePolicies(table, declaration)
-
-/** A row inside the company the public request set. */
-export const IN_COMPANY = `${quoted("company_id")} = (select wms.current_company_id())`
-
-/** A row inside the company the request set, of a project that publishes itself: what every project-scoped table the door reads is bounded by. */
-export const inPublishedProject = (table: string): string =>
-  `${IN_COMPANY} and exists (select 1 from "wms"."project" "published" where "published"."company_id" = ${quoted(table)}.${quoted("company_id")} and "published"."id" = ${quoted(table)}.${quoted("project_id")} and "published"."public_slug" is not null)`

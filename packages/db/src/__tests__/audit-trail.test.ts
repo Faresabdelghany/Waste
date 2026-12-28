@@ -26,8 +26,8 @@ import { columnName } from "../names"
 import { API_ROLE } from "../roles"
 import { role, roleGrant, userAccount } from "../schema/access"
 import { auditEvent } from "../schema/audit"
-import { customer } from "../schema/customers"
-import { company, project } from "../schema/organisation"
+import { wasteFraction } from "../schema/catalogue"
+import { company, project, serviceProvider } from "../schema/organisation"
 import { AUDIT_TRAIL, auditTrail, replaceAuditTrail } from "../sql/audit-trail"
 import { normalised, statementsOf } from "../sql/hand-written"
 import { AUDITED, EXEMPT, TABLES } from "../table-policies"
@@ -69,9 +69,9 @@ describe("the audit trail's classification", () => {
     }
   })
 
-  test("the hot tables are exempt: execution, generation, routing and the money the work makes", () => {
+  test("the hot tables are exempt: execution, generation, routing and the tickets the work opens", () => {
     const exempt = new Set(EXEMPT.map((entry) => nameOf(entry.table)))
-    for (const hot of ["route", "pickup", "session", "plan", "plan_stop", "plan_leg", "routing_quota", "generation_run", "generation_match", "billable_event", "outbox_event", "ticket", "alert"]) assert.ok(exempt.has(hot), hot)
+    for (const hot of ["route", "pickup", "session", "plan", "plan_stop", "plan_leg", "routing_quota", "generation_run", "generation_match", "outbox_event", "ticket", "alert"]) assert.ok(exempt.has(hot), hot)
   })
 })
 
@@ -97,14 +97,15 @@ const ID = {
   project: "018f7c2e-c000-7000-8000-000000000002",
   role: "018f7c2e-c000-7000-8000-000000000003",
   olivia: "018f7c2e-c000-7000-8000-000000000004",
-  customer: "018f7c2e-c000-7000-8000-000000000005",
+  fraction: "018f7c2e-c000-7000-8000-000000000005",
   grant: "018f7c2e-c000-7000-8000-000000000006",
+  provider: "018f7c2e-c000-7000-8000-000000000007",
 }
 
 /** A company with a project, a role and an account, written as the owner before the settings are made. */
 async function seed(tx: Tx): Promise<void> {
   await tx.insert(company).values({ id: ID.company, companyId: ID.company, name: "Audit A/S", legalName: "Audit A/S", registrationNumber: "10000099", country: "DK", status: "active" })
-  await tx.insert(project).values({ id: ID.project, companyId: ID.company, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: ID.project, companyId: ID.company, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(role).values({ id: ID.role, companyId: ID.company, key: null, name: "Desk", scope: "Company", description: "d", system: false })
   await tx.insert(userAccount).values({ id: ID.olivia, companyId: ID.company, email: "olivia@audit.example", fullName: "Olivia Larsen", roleId: ID.role, allProjects: true })
 }
@@ -162,35 +163,23 @@ describe("the audit trigger against a fresh database", { skip: database.skip }, 
   test("a request's insert, update and delete are three rows: the values written, the columns that moved, the values it had — with the actor and the reason", async () => {
     await rolledBack(owner.db, async (tx) => {
       await seed(tx)
-      await asRequest(tx, "Moved to the housing association")
-      await tx.insert(customer).values({ id: ID.customer, companyId: ID.company, kind: "organisation", name: "Østerbro Housing", email: "kontor@osterbro.example", status: "active" })
-      await tx.update(customer).set({ name: "Østerbro Boligselskab" }).where(eq(customer.id, ID.customer))
-      await tx.update(customer).set({ name: "Østerbro Boligselskab" }).where(eq(customer.id, ID.customer))
-      await tx.delete(customer).where(eq(customer.id, ID.customer))
-      const rows = await historyOf(tx, ID.customer)
+      await asRequest(tx, "Corrected against the register")
+      await tx.insert(serviceProvider).values({ id: ID.provider, companyId: ID.company, legalName: "NordRen ApS", registrationNumber: "40000099", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "lars@nordren.example" })
+      for (let time = 0; time < 2; time += 1) await tx.update(serviceProvider).set({ legalName: "NordRen A/S" }).where(eq(serviceProvider.id, ID.provider))
+      await tx.delete(serviceProvider).where(eq(serviceProvider.id, ID.provider))
+      const rows = await historyOf(tx, ID.provider)
       assert.deepEqual(rows.map((row) => row.action), ["insert", "update", "delete"], "an update that moved nothing is no row")
       const [inserted, updated, deleted] = rows
-      assert.deepEqual(inserted.changed, {
-        kind: [null, "organisation"],
-        name: [null, "Østerbro Housing"],
-        email: [null, "kontor@osterbro.example"],
-        service_messages_allowed: [null, true],
-        status: [null, "active"],
-      }, "every column with a value, less the id, the tenant and the stamps")
-      assert.deepEqual(updated.changed, { name: ["Østerbro Housing", "Østerbro Boligselskab"] })
-      assert.deepEqual(deleted.changed, {
-        kind: ["organisation", null],
-        name: ["Østerbro Boligselskab", null],
-        email: ["kontor@osterbro.example", null],
-        service_messages_allowed: [true, null],
-        status: ["active", null],
-      }, "the row's last values")
+      const written = { legal_name: "NordRen ApS", registration_number: "40000099", country: "DK", contact_name: "Lars Mikkelsen", contact_email: "lars@nordren.example", status: "active" }
+      assert.deepEqual(inserted.changed, Object.fromEntries(Object.entries(written).map(([column, value]) => [column, [null, value]])), "every column with a value, less the id, the tenant and the stamps")
+      assert.deepEqual(updated.changed, { legal_name: ["NordRen ApS", "NordRen A/S"] })
+      assert.deepEqual(deleted.changed, Object.fromEntries(Object.entries({ ...written, legal_name: "NordRen A/S" }).map(([column, value]) => [column, [value, null]])), "the row's last values")
       for (const row of rows) {
-        assert.equal(row.tableName, "customer")
+        assert.equal(row.tableName, "service_provider")
         assert.equal(row.companyId, ID.company)
-        assert.equal(row.projectId, null, "a customer is company-wide")
+        assert.equal(row.projectId, null, "a service provider is company-wide")
         assert.equal(row.actorUserAccountId, ID.olivia)
-        assert.equal(row.reason, "Moved to the housing association")
+        assert.equal(row.reason, "Corrected against the register")
         assert.equal(row.parentTable, null)
       }
       assert.equal(new Set(rows.map((row) => row.transactionId)).size, 1, "one transaction, one id")
@@ -215,11 +204,11 @@ describe("the audit trigger against a fresh database", { skip: database.skip }, 
     })
   })
 
-  test("the company's document counters are no history: a run, a ticket or an invoice stepping one writes nothing, a rename does", async () => {
+  test("the company's document counters are no history: a run, a ticket or a scale ticket stepping one writes nothing, a rename does", async () => {
     await rolledBack(owner.db, async (tx) => {
       await seed(tx)
       await asRequest(tx)
-      await tx.update(company).set({ nextRouteNumber: sql`${company.nextRouteNumber} + 25`, nextTicketNumber: sql`${company.nextTicketNumber} + 1`, nextInvoiceNumber: sql`${company.nextInvoiceNumber} + 3` }).where(eq(company.id, ID.company))
+      await tx.update(company).set({ nextRouteNumber: sql`${company.nextRouteNumber} + 25`, nextTicketNumber: sql`${company.nextTicketNumber} + 1`, nextScaleTicketNumber: sql`${company.nextScaleTicketNumber} + 3` }).where(eq(company.id, ID.company))
       assert.deepEqual(await changesOf(tx, ID.company), [])
       await tx.update(company).set({ name: "Audit Renovation A/S", nextRouteNumber: sql`${company.nextRouteNumber} + 1` }).where(eq(company.id, ID.company))
       const [renamed] = await changesOf(tx, ID.company)
@@ -227,11 +216,11 @@ describe("the audit trigger against a fresh database", { skip: database.skip }, 
     })
   })
 
-  test("every series a document is numbered in is no history: numbering a route, a ticket, an invoice or a scale ticket writes nothing on the company", async () => {
+  test("every series a document is numbered in is no history: numbering a route, a ticket or a scale ticket writes nothing on the company", async () => {
     await rolledBack(owner.db, async (tx) => {
       await seed(tx)
       await asRequest(tx)
-      for (const series of ["nextRouteNumber", "nextTicketNumber", "nextInvoiceNumber", "nextScaleTicketNumber"] as const) {
+      for (const series of ["nextRouteNumber", "nextTicketNumber", "nextScaleTicketNumber"] as const) {
         assert.equal(await nextNumber(tx, ID.company, series), 1000, series)
       }
       assert.deepEqual(await changesOf(tx, ID.company), [])
@@ -242,8 +231,8 @@ describe("the audit trigger against a fresh database", { skip: database.skip }, 
     await rolledBack(owner.db, async (tx) => {
       await seed(tx)
       await asRequest(tx)
-      await tx.insert(customer).values({ id: ID.customer, companyId: ID.company, kind: "person", name: "Mikkel", status: "active" })
-      assert.equal((await historyOf(tx, ID.customer)).length, 1, "the API role's insert was appended")
+      await tx.insert(wasteFraction).values({ id: ID.fraction, companyId: ID.company, key: "residual", name: "Residual waste" })
+      assert.equal((await historyOf(tx, ID.fraction)).length, 1, "the API role's insert was appended")
       for (const rewrite of [sql`update wms.audit_event set reason = 'rewritten'`, sql`delete from wms.audit_event`]) {
         await assert.rejects(
           tx.transaction((savepoint) => savepoint.execute(rewrite)),
@@ -257,9 +246,9 @@ describe("the audit trigger against a fresh database", { skip: database.skip }, 
     await rolledBack(owner.db, async (tx) => {
       await seed(tx)
       await tx.execute(sql`select set_config('wms.company_id', ${ID.company}, true)`)
-      await tx.insert(customer).values({ id: ID.customer, companyId: ID.company, kind: "person", name: "Mikkel", status: "active" })
+      await tx.insert(wasteFraction).values({ id: ID.fraction, companyId: ID.company, key: "residual", name: "Residual waste" })
       assert.ok((await tx.select().from(auditEvent).where(eq(auditEvent.companyId, ID.company))).length > 0)
-      await tx.delete(customer).where(eq(customer.companyId, ID.company))
+      await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, ID.company))
       await tx.delete(userAccount).where(eq(userAccount.companyId, ID.company))
       await tx.delete(role).where(eq(role.companyId, ID.company))
       await tx.delete(project).where(eq(project.companyId, ID.company))

@@ -21,8 +21,8 @@
 //   stands there in the database. The vertices keep six decimals, the
 //   decimetre the Registry's points keep, and the ring is closed on its first
 //   vertex. Cairo's area has no located container, so it has no boundary.
-//   Every boundary is in force from 2026-01-01, the day the seed's agreements
-//   and price lists start, and open-ended: one version per area, since the
+//   Every boundary is in force from 2026-01-01, the day the seed's
+//   placements start, and open-ended: one version per area, since the
 //   fixture's "Effective 1 Sep 2026" on Østerbro Zone 2 dates a revision the
 //   prototype never drew. The areas overlap — each Copenhagen area's
 //   containers are spread over the whole city by the generator's rotation —
@@ -72,7 +72,7 @@
 //   Lars Møller, holds a licence that ran out on 2026-09-05, and a group the
 //   API would refuse to name him on is not seeded — the operator renews his
 //   licence and assigns him, or another driver, before a dispatch. BIN-91007
-//   stays picked: its fraction is Metal, which no product collects, so it has
+//   stays picked: its fraction is Metal, which the seed places none of, so it has
 //   no placement, and a generation run writes no pickup for it while the
 //   other three generate — the expected result. The run's warning for it is
 //   its `unlocated` count, the server's word for a pick it could not place;

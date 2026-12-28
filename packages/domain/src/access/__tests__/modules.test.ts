@@ -14,10 +14,10 @@ describe("the module vocabulary", () => {
     assert.equal(new Set(MODULE_KEYS).size, MODULE_KEYS.length, "a module key is spelled twice")
   })
 
-  test("the workspaces are the prototype's ten, in sidebar order; the standalone control centre is not one of them", () => {
+  test("the workspaces are the sidebar's nine, in its order; the standalone control centre is not one of them", () => {
     assert.deepEqual(
       [...WORKSPACE_KEYS],
-      ["operate", "plan", "route-studio", "fleet", "customers", "resources", "service-providers", "commercial", "improve", "configure"],
+      ["operate", "plan", "route-studio", "fleet", "customers", "resources", "service-providers", "improve", "configure"],
     )
     // Configure carries the Control Center module; the workspace of the same
     // name is a route alias and has no row of its own.

@@ -42,7 +42,7 @@ export type RouteDetail = Route & { pickups: Pickup[] }
 export type GenerationRun = { id: string; status: string; routesCreated: number; routesRefreshed: number; error: string | null }
 
 /** How far ahead the helper generates: four weeks is twenty weekday routes, room for a developer stack's reruns. */
-const WINDOW_DAYS = 28
+export const WINDOW_DAYS = 28
 
 export function dayIn(timezone: string, at: Date = new Date()): string {
   return dayInTimezone(at, timezone)

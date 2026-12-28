@@ -14,14 +14,12 @@
 // A dialog names the project, the fraction, the receiving station and our
 // vehicle by their web ids, which go out as their server ids; a hauler's load
 // gives the plate instead. The instants are typed on the project's clock and
-// go out as instants; the costs are typed in the project's currency and go out
-// as its minor units, never billed. What the API refuses is the store's toast
+// go out as instants. What the API refuses is the store's toast
 // in its words. The grant is `route-studio.weights`, not the stations' own: a
 // role without it is told so where the stock would be.
 import type { MaterialStock, MaterialStockRow, OutboundLoad } from "@waste/contracts/haul-out"
 import { SAME_STATION, SAY_WHY } from "@waste/domain/execution/haul-out"
 
-import { minorOf } from "@/lib/commercial/money"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { STATIONS_MODULE } from "@/lib/data/haul-out"
 
@@ -55,15 +53,6 @@ function kilograms(input: CommandInput, key: string, message: string, { signed =
   if (!(signed ? /^-?\d+$/ : /^\d+$/).test(typed)) return refusal(key, message)
   const kg = Number(typed)
   return (signed ? kg !== 0 : kg >= 1) && Number.isSafeInteger(kg) ? kg : refusal(key, message)
-}
-
-function cost(input: CommandInput, key: string, currency: string): number | undefined | LocalRefusal {
-  const typed = text(input, key)
-  if (typed === "") return undefined
-  // A cost is in the project's currency, never one the web presumes (#747).
-  if (currency === "") return refusal(key, "The project's currency is not read yet: leave the cost blank, or try again once the projects have loaded")
-  const minor = minorOf(typed, currency)
-  return Number.isNaN(minor) ? refusal(key, `Give the cost as an amount in ${currency}, such as 1850.00, or leave it blank`) : minor
 }
 
 function instant(input: CommandInput, key: string, message: string): string | LocalRefusal {
@@ -118,11 +107,6 @@ export function sendLoadBody(input: CommandInput, record: BusinessRecord, contex
   if (isRefusal(tareKg)) return tareKg
   if ((grossKg === undefined) !== (tareKg === undefined)) return refusal("tareKg", "Give the gross and the tare together, or neither")
   if (grossKg !== undefined && tareKg !== undefined && netKg !== grossKg - tareKg) return refusal("netKg", "The net is the gross less the tare")
-  const currency = text(input, "currency")
-  const haulCostMinor = cost(input, "haulCost", currency)
-  if (isRefusal(haulCostMinor)) return haulCostMinor
-  const disposalCostMinor = cost(input, "disposalCost", currency)
-  if (isRefusal(disposalCostMinor)) return disposalCostMinor
   const outboundTicket = optional(text(input, "outboundTicket"))
   const note = optional(text(input, "note"))
   return {
@@ -136,8 +120,6 @@ export function sendLoadBody(input: CommandInput, record: BusinessRecord, contex
     netKg: netKg!,
     ...(grossKg === undefined ? {} : { grossKg, tareKg }),
     ...(outboundTicket === undefined ? {} : { outboundTicket }),
-    ...(haulCostMinor === undefined ? {} : { haulCostMinor }),
-    ...(disposalCostMinor === undefined ? {} : { disposalCostMinor }),
     ...(note === undefined ? {} : { note }),
   }
 }

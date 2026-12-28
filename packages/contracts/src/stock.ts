@@ -138,7 +138,7 @@ const warehouseWithAStockPlace = { message: WAREHOUSE_WITH_A_STOCK_PLACE, path: 
 export const Adjust = z
   .strictObject({
     toKind: AdjustmentTarget,
-    /** The warehouse arrived at, exactly when the target is not scrap; a form with the field may send null for scrap, the two-field convention `SubscriptionCreate` documents. */
+    /** The warehouse arrived at, exactly when the target is not scrap; a form with the field may send null for scrap. */
     warehouseId: Id.nullable().optional(),
     reason: Paragraph,
     /** The movement this one corrects, one of this container's. */

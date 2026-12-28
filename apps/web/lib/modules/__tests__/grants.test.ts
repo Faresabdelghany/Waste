@@ -18,11 +18,11 @@ const meOf = (grants: Grants) => ({ role: { grants } })
 
 describe("the grants", () => {
   test("allow an action on a module only where they name both; nothing without grants", () => {
-    const grants: Grants = [{ moduleKey: "customers.contacts", actions: ["view", "edit"] }]
-    assert.equal(allows(grants, "customers.contacts", "edit"), true)
-    assert.equal(allows(grants, "customers.contacts", "create"), false)
+    const grants: Grants = [{ moduleKey: "resources.containers", actions: ["view", "edit"] }]
+    assert.equal(allows(grants, "resources.containers", "edit"), true)
+    assert.equal(allows(grants, "resources.containers", "create"), false)
     assert.equal(allows(grants, "customers.properties", "view"), false)
-    assert.equal(allows(undefined, "customers.contacts", "view"), false)
+    assert.equal(allows(undefined, "resources.containers", "view"), false)
   })
 
   test("view the modules they grant `view` on", () => {
@@ -50,12 +50,12 @@ describe("the account signed in", () => {
     assert.equal(accountGrants({ apiConfigured: true, me: meOf(grants), fixtureRole: "service-provider-manager" }), grants)
   })
 
-  test("on the Pilot, the office's account works under /me's grants: a role that views the customers and edits none is offered no edit and no create there", () => {
+  test("on the Pilot, the office's account works under /me's grants: a role that views the containers and edits none is offered no edit and no create there", () => {
     const grants = accountGrants({ apiConfigured: true, me: meOf(charter("route-planner")) })
     assert.deepEqual(grants, charter("route-planner"))
-    assert.equal(mayOn(grants, "customers.contacts", "view"), true)
-    assert.equal(mayOn(grants, "customers.contacts", "edit"), false)
-    assert.equal(mayOn(grants, "customers.contacts", "create"), false)
+    assert.equal(mayOn(grants, "resources.containers", "view"), true)
+    assert.equal(mayOn(grants, "resources.containers", "edit"), false)
+    assert.equal(mayOn(grants, "resources.containers", "create"), false)
     assert.equal(mayOn(grants, "configure.organization", "view"), false)
   })
 
@@ -66,11 +66,9 @@ describe("the account signed in", () => {
 })
 
 describe("what a pane offers a role to write", () => {
-  test("follows create and edit apart: the Operations Manager edits master data and makes none, Customer Service writes no product or price list", () => {
+  test("follows create and edit apart: the Operations Manager edits master data and makes none, Customer Service writes neither", () => {
     assert.deepEqual(writesOn(charterOf("operations-manager"), "configure.master"), { create: false, edit: true })
     assert.deepEqual(writesOn(charterOf("customer-service"), "configure.master"), { create: false, edit: false })
-    assert.deepEqual(writesOn(charterOf("customer-service"), "commercial.products"), { create: false, edit: false })
-    assert.deepEqual(writesOn(charterOf("finance-specialist"), "commercial.price-rows"), { create: true, edit: true })
     assert.deepEqual(writesOn(null, "configure.master"), { create: true, edit: true }, "fixture mode")
   })
 })

@@ -2,8 +2,8 @@
 // (docs/architecture/backend-architecture.md). A table spreads the sets it
 // needs into its columns and adds the checks that go with them:
 //
-//   export const agreement = wms.table(
-//     "agreement",
+//   export const tankInstallation = wms.table(
+//     "tank_installation",
 //     { ...id, ...projectScoped, ...timestamps, ...validity, containerId: uuid().notNull() },
 //     (columns) => [validPeriod(columns)],
 //   )

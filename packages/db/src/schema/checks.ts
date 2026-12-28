@@ -28,7 +28,7 @@
 // others are not, counted rather than spelled as a chain of ands, so the text
 // does not grow quadratically with a third column. The label names what the
 // columns are two ways of saying, so the refusal reads as the rule
-// (`subscription_location_exactly_one`) and not as a list of columns.
+// (`field_inspection_subject_exactly_one`) and not as a list of columns.
 //
 // `subsetOf(column)` and `nonEmpty(column)` are `oneOf` for a set
 // (Issue #97): a closed vocabulary that a row holds several of — the days a
@@ -48,7 +48,7 @@
 //
 // `timeWindow(columns, label, [start, end])` (O14 of #290): two times of day
 // that are a window of one day, given together or not at all, the end after
-// the start — a stop's access hours, an agreement's promise, a driver's
+// the start — a property's access hours, a driver's
 // shift. A window across midnight is not one, since every time here is read
 // against a single operating date.
 import { getTableColumns, getTableName, is, sql } from "drizzle-orm"

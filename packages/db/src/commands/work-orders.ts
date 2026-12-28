@@ -1,17 +1,18 @@
 // The ledger's work orders at completion (O3b of #290): a delivery, a removal
 // or a swap the driver completes moves its container through the Stock
 // Movement ledger in the same transaction, dated by the completion (D3) — a
-// delivery is the `issue` into a placement under the subscription it was
-// booked with, from the completion's day on the project's clock; a removal is
+// delivery is the `issue` into a placement at the stop's property, with the
+// fraction and the emptying frequency it was booked with, from the
+// completion's day on the project's clock; a removal is
 // the `return` to the warehouse it was booked with, ending the placement in
 // force on that day as 10a ends it; a swap is the return of the container
-// taken and the issue of its replacement under the placement's subscription,
-// with its fraction and cadence, one after the other.
+// taken and the issue of its replacement at the placement's property, with its
+// fraction and frequency, one after the other.
 //
 // The movements are the ledger's own statements (`stock-ledger.ts`), recorded
 // by whoever completed the stop. They run in a savepoint inside the
 // completion's: a refusal — the container issued elsewhere meanwhile, a
-// warehouse closed, a subscription ended — rolls back the ledger's partial
+// warehouse closed, a property no longer served — rolls back the ledger's partial
 // writes alone, and the completion stands, since the stop happened (D8). The
 // office is then told by an internal task carrying the ledger's own sentence
 // (`ledgerNotRecorded`), to record by hand what the driver did; anything but
@@ -31,12 +32,11 @@ import { and, desc, eq } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { newId } from "../ids"
-import type { Send } from "../jobs"
 import { validOn } from "../query/valid-on"
 import { container, containerServicePlacement } from "../schema/containers"
-import { property } from "../schema/customers"
 import { pickup } from "../schema/execution"
 import { project } from "../schema/organisation"
+import { property } from "../schema/properties"
 import { NO_TICKET_LINKS } from "../shapes/tickets"
 import { openTicket } from "./open-ticket"
 import type { Actor } from "./shared"
@@ -53,7 +53,7 @@ type CompletedStop = {
   routeId: string
   service: PickupService
   containerId: string | null
-  subscriptionId: string | null
+  serviceFrequencyId: string | null
   warehouseId: string | null
   replacementContainerId: string | null
   wasteFractionId: string
@@ -76,15 +76,15 @@ async function moveFor(tx: Tx, actor: Actor, stop: CompletedStop & { service: Le
   const taken = await containerRef(tx, companyId, stop.containerId as string)
   const says = { occurredAt, at }
   if (stop.service === "deliver") {
-    await issueContainer(tx, actor, taken, { subscriptionId: stop.subscriptionId as string, wasteFractionId: stop.wasteFractionId, validFrom: day }, says)
+    await issueContainer(tx, actor, taken, { propertyId: stop.propertyId as string, wasteFractionId: stop.wasteFractionId, serviceFrequencyId: stop.serviceFrequencyId, validFrom: day }, says)
     return
   }
-  // The placement in force as the swap reads it, before the return ends it: its subscription, fraction and cadence go to the replacement.
+  // The placement in force as the swap reads it, before the return ends it: its property, fraction and frequency go to the replacement.
   const [inForce] =
     stop.service === "swap"
       ? await tx
           .select({
-            subscriptionId: containerServicePlacement.subscriptionId,
+            propertyId: containerServicePlacement.propertyId,
             wasteFractionId: containerServicePlacement.wasteFractionId,
             serviceFrequencyId: containerServicePlacement.serviceFrequencyId,
           })
@@ -100,7 +100,7 @@ async function moveFor(tx: Tx, actor: Actor, stop: CompletedStop & { service: Le
     }
     if (inForce === undefined) throw Refused.conflict(`Container ${taken.label} has no placement in force on ${day} for its replacement to take over`)
     const replacement = await containerRef(tx, companyId, stop.replacementContainerId as string)
-    await issueContainer(tx, actor, replacement, { subscriptionId: inForce.subscriptionId, wasteFractionId: inForce.wasteFractionId, serviceFrequencyId: inForce.serviceFrequencyId, validFrom: day }, says)
+    await issueContainer(tx, actor, replacement, { propertyId: inForce.propertyId, wasteFractionId: inForce.wasteFractionId, serviceFrequencyId: inForce.serviceFrequencyId, validFrom: day }, says)
   }
 }
 
@@ -113,7 +113,7 @@ async function ledgerStop(tx: Tx, companyId: string, pickupId: string): Promise<
       routeId: pickup.routeId,
       service: pickup.service,
       containerId: pickup.containerId,
-      subscriptionId: pickup.subscriptionId,
+      serviceFrequencyId: pickup.serviceFrequencyId,
       warehouseId: pickup.warehouseId,
       replacementContainerId: pickup.replacementContainerId,
       wasteFractionId: pickup.wasteFractionId,
@@ -134,9 +134,9 @@ async function ledgerStop(tx: Tx, companyId: string, pickupId: string): Promise<
  * office's internal task with the ledger's sentence where it refused them.
  * Nothing for a stop whose service moves nothing. `occurredAt` is the
  * completion's; `at` the caller's clock, which the ledger holds the instant
- * to; `by` who completed it; `send` what the task's automation queues with.
+ * to; `by` who completed it.
  */
-async function recordLedgerWork(tx: Tx, actor: Actor, send: Send, pickupId: string, occurredAt: string, at: Date, by: CompletedBy): Promise<void> {
+async function recordLedgerWork(tx: Tx, actor: Actor, pickupId: string, occurredAt: string, at: Date, by: CompletedBy): Promise<void> {
   const work = await ledgerStop(tx, actor.companyId, pickupId)
   if (work === undefined) return
   const completed = new Date(occurredAt)
@@ -148,7 +148,7 @@ async function recordLedgerWork(tx: Tx, actor: Actor, send: Send, pickupId: stri
   } catch (error) {
     if (!(error instanceof Refused)) throw error
     const words = ledgerNotRecorded({ ...(await workFacts(tx, actor.companyId, work)), by, completedAt: timeInTimezone(completed, work.timezone), sentence: error.refusal.sentence })
-    await openLedgerTask(tx, actor, send, work, words, SOURCE_OF[by], at)
+    await openLedgerTask(tx, actor, work, words, SOURCE_OF[by], at)
   }
 }
 
@@ -159,16 +159,16 @@ async function recordLedgerWork(tx: Tx, actor: Actor, send: Send, pickupId: stri
  * office's task saying the movements stand. Nothing for any other move, or a
  * stop whose service moves nothing.
  */
-export async function ledgerHearsOfStop(tx: Tx, actor: Actor, send: Send, pickupId: string, outcome: { from: PickupStatus; to: PickupStatus; occurredAt: string; by: CompletedBy }, at: Date): Promise<void> {
+export async function ledgerHearsOfStop(tx: Tx, actor: Actor, pickupId: string, outcome: { from: PickupStatus; to: PickupStatus; occurredAt: string; by: CompletedBy }, at: Date): Promise<void> {
   if (outcome.to === "completed" && outcome.from !== "completed") {
-    await recordLedgerWork(tx, actor, send, pickupId, outcome.occurredAt, at, outcome.by)
+    await recordLedgerWork(tx, actor, pickupId, outcome.occurredAt, at, outcome.by)
     return
   }
   if (outcome.from !== "completed" || !pickupMissed(outcome.to)) return
   const work = await ledgerStop(tx, actor.companyId, pickupId)
   if (work === undefined) return
   const words = ledgerMovedThenCorrected({ ...(await workFacts(tx, actor.companyId, work)), outcome: outcome.to, correctedAt: timeInTimezone(at, work.timezone) })
-  await openLedgerTask(tx, actor, send, work, words, "dispatch", at)
+  await openLedgerTask(tx, actor, work, words, "dispatch", at)
 }
 
 /** The work as a ticket names it: its containers by label and its place by address. */
@@ -185,7 +185,7 @@ async function workFacts(tx: Tx, companyId: string, stop: CompletedStop & { serv
 }
 
 /** The office's task about a ledger work order: about the stop, its route, its container and its place. */
-async function openLedgerTask(tx: Tx, actor: Actor, send: Send, stop: CompletedStop, words: { kind: "internal-task"; priority: "high"; subject: string; description: string }, source: "driver-app" | "dispatch", at: Date): Promise<void> {
+async function openLedgerTask(tx: Tx, actor: Actor, stop: CompletedStop, words: { kind: "internal-task"; priority: "high"; subject: string; description: string }, source: "driver-app" | "dispatch", at: Date): Promise<void> {
   await openTicket(tx, {
     companyId: actor.companyId,
     draft: {
@@ -202,7 +202,7 @@ async function openLedgerTask(tx: Tx, actor: Actor, send: Send, stop: CompletedS
       alertId: null,
     },
     createdBy: actor.userAccountId,
-    automation: { send, by: actor.userAccountId },
+    automation: { by: actor.userAccountId },
     sourceEventId: null,
     newId,
     now: () => at,

@@ -4,8 +4,8 @@
 // (`propertyZones`, lib/api/property-details.ts).
 // Two zones may overlap, so a property can lie in several; a property with no
 // point yet lies in none until it is placed. The collection days are not read
-// from here: they come from the property's subscriptions and the schemes that
-// collect them.
+// from here: they come from the schemes that collect the
+// property's containers.
 import type { PlanningAreasAt } from "@waste/contracts/planning-areas"
 
 import { type Grants, mayOn } from "@/lib/modules/grants"

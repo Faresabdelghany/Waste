@@ -47,7 +47,7 @@ const tables: Record<string, PgTable> = { company, project, serviceProvider, rol
 async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   const own = ids(n)
   await tx.insert(company).values({ id: own.company, companyId: own.company, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
-  await tx.insert(project).values({ id: own.project, companyId: own.company, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: own.project, companyId: own.company, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(serviceProvider).values({ id: own.provider, companyId: own.company, legalName: "NordRen ApS", registrationNumber: `2000000${n}`, country: "DK", contactName: "Lars Mikkelsen", contactEmail: `lars@${n}.example` })
   await tx.insert(role).values({ id: own.role, companyId: own.company, key: "company-administrator", name: "Company Administrator", scope: "Company", description: "Everything in the company", system: true })
   await tx.insert(userAccount).values([
@@ -82,7 +82,6 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
     })
 
   test("0002 created the eight tables in wms, each fenced (row-level security enabled and forced, one policy for the API role) and with its updated_at trigger", async () => {
-    // The API role's policies alone: the public door's own (0017) are public-door.test.ts's question.
     // These eight by name: the later contexts' tables are on this database too, and each is its own file's question.
     const names = ["company", "project", "project_access", "role", "role_grant", "service_provider", "service_provider_access", "user_account"]
     const rows = await owner.sql<{ table: string; enabled: boolean; forced: boolean; policies: string[]; triggers: string[] }[]>`
@@ -99,8 +98,7 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
         enabled: true,
         forced: true,
         policies: [`${table}_tenant_fence`],
-        // A Login is one kind (#382): user_account carries the trigger that refuses a Portal Account's Login.
-        triggers: table === "user_account" ? [...triggersOf(table), "user_account_login_is_one_kind"].sort() : triggersOf(table),
+        triggers: triggersOf(table),
       })),
     )
   })
@@ -124,10 +122,10 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
         refusedWith("23514", /company_status_one_of/),
       )
       await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: outside("Active") })),
+        tx.transaction((savepoint) => savepoint.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: outside("Active") })),
         refusedWith("23514", /project_status_one_of/),
       )
-      await tx.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "onboarding" })
+      await tx.insert(project).values({ id: a.spare, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "onboarding" })
     }))
 
   test("a row that names another company's role, project or provider is refused by the composite key (23503), whatever the API does", () =>
@@ -154,7 +152,7 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
       )
       // The plain key: a company that does not exist.
       await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(project).values({ id: a.spare, companyId: a.spare, name: "Nowhere", kind: "Region", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })),
+        tx.transaction((savepoint) => savepoint.insert(project).values({ id: a.spare, companyId: a.spare, name: "Nowhere", kind: "Region", language: "da", timezone: "Europe/Copenhagen", status: "active" })),
         refusedWith("23503", /project_company_id_fk/),
       )
       // The same rows within the tenant land.
@@ -225,7 +223,7 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
       )
       await tx.insert(company).values({ id: a.spare, companyId: a.spare, name: "Twin abroad", legalName: "Twin", registrationNumber: "1000000a", country: "SE", status: "onboarding" })
       await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(project).values({ id: b.spare, companyId: a.company, name: "Copenhagen Central", kind: "Region", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })),
+        tx.transaction((savepoint) => savepoint.insert(project).values({ id: b.spare, companyId: a.company, name: "Copenhagen Central", kind: "Region", language: "da", timezone: "Europe/Copenhagen", status: "active" })),
         refusedWith("23505", /project_name_key/),
       )
       await assert.rejects(
@@ -296,7 +294,7 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
       await tx.execute(sql`set local search_path = wms, extensions`)
       assert.deepEqual(await counts(tx), none)
       await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(project).values({ companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })),
+        tx.transaction((savepoint) => savepoint.insert(project).values({ companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })),
         refusedWith("42501", /new row violates row-level security policy for table "project"/),
       )
     }))
@@ -304,10 +302,10 @@ describe("the Organisation & Access tables against a fresh database", { skip: da
   test("as the API role under its company, a write for another company is refused (42501) and its own lands", () =>
     asCompany(a.company, async (tx) => {
       await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(project).values({ companyId: b.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })),
+        tx.transaction((savepoint) => savepoint.insert(project).values({ companyId: b.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })),
         refusedWith("42501", /new row violates row-level security policy for table "project"/),
       )
-      await tx.insert(project).values({ companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
       assert.deepEqual((await tx.select({ name: project.name }).from(project).orderBy(project.name)).map((row) => row.name), ["Copenhagen Central", "Harbor"])
     }))
 })

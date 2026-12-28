@@ -149,14 +149,14 @@ describe("the request path against the database", { skip: database.skip }, () =>
       assert.equal(body.serviceProvider, null)
     })
 
-    test("names each project's clock and currency, which a role that does not view the organisation reads its rows on", async () => {
+    test("names each project's clock, which a role that does not view the organisation reads its rows on", async () => {
       const body = Me.parse(await (await get("/me", await tokenFor(a.users.olivia, a.companyId))).json())
       assert.deepEqual(
-        body.projects.map((p) => [p.name, p.timezone, p.currency]),
+        body.projects.map((p) => [p.name, p.timezone]),
         [
-          ["Cairo Operations", "Africa/Cairo", "EGP"],
-          ["Copenhagen Central", "Europe/Copenhagen", "DKK"],
-          ["Harbor Commercial", "Europe/Copenhagen", "DKK"],
+          ["Cairo Operations", "Africa/Cairo"],
+          ["Copenhagen Central", "Europe/Copenhagen"],
+          ["Harbor Commercial", "Europe/Copenhagen"],
         ],
       )
     })
@@ -353,7 +353,6 @@ describe("the request path against the database", { skip: database.skip }, () =>
       name,
       kind: "Contract",
       language: "da",
-      currency: "DKK",
       timezone: "Europe/Copenhagen",
       status: "onboarding",
     })

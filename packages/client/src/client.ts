@@ -144,7 +144,7 @@ export function fileNameOf(disposition: string | null): string | null {
 }
 
 /**
- * `GET path` for a file (`/invoices/:id/document`), asking for `accept`: the
+ * `GET path` for a file (`/unloads/:id/transfer-note`), asking for `accept`: the
  * body's bytes as they came. A refusal is a problem as for any read.
  */
 export async function getFile(client: ApiClient, path: string, accept: string): Promise<ApiFile> {

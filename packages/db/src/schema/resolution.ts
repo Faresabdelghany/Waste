@@ -21,12 +21,11 @@
 // nothing, and a key from here would make it join something) and the
 // consumer's idempotency key, a partial unique index the shape of
 // `session_route_open_idx`; `ticket_origin_shape` ties the two together. What
-// the ticket is about is nine links the database checks — a route, a pickup
+// the ticket is about is six links the database checks — a route, a pickup
 // *of that route* through `pickup_route_id_project_key` (the shape a proof's
 // reference has, with `ticket_pickup_shape` saying a pickup names its route,
 // since Postgres leaves a composite key with a null member unchecked), a
-// container, a property, an agreement, a driver, a
-// customer (the company's, since a Customer is), and a parent ticket through
+// container, a property, a driver, and a parent ticket through
 // the table's own project key, `ticket_parent_shape` refusing a ticket its own
 // parent — any, several or none, since an internal task is a ticket about
 // nothing but itself. Three shape checks hold the closing columns to the
@@ -38,10 +37,6 @@
 // `recollection_pickup_id`, a pickup *of that route* through the same
 // project key the ticket's own pickup reaches, `ticket_recollection_pickup_shape`
 // saying the stop names its route; `reopen` clears it with the route.
-// Since #291 C3 the completion may name the product its work is charged at,
-// `charge_product_id`, a product of the project, with a resolution Finance
-// charges for alone (`ticket_charge_shape`, over the domain's
-// `BILLABLE_RESOLUTIONS`); `reopen` clears it with the resolution.
 // Since O3c of #290 a ticket a stop answers — a container request, an
 // overflow, a defective container — names the stop the office booked for it,
 // `booked_route_id` and `booked_pickup_id`, a pickup of that route through the
@@ -81,7 +76,7 @@
 // Storage key (`<company_id>/<ticket_id>/<object_id>.<ext>` in
 // `ticket-attachments`, the company and the ticket held to the row's own by
 // the API and the object's id the client's) and may be the
-// customer's to read (`visibility`); every other kind is `internal`. A
+// Service Provider's to read (`visibility`); every other kind is `internal`. A
 // consumer's comment — a `command-rejected` folded into the driver's open
 // case — carries the event's id as its own `source_event_id`, the second
 // idempotency key. The history's index leads with the ticket, so it is the
@@ -116,24 +111,23 @@ import { TICKET_EVENT_SHAPES } from "@waste/domain/resolution/event-shapes"
 import { TICKET_SLA_HOURS_MAX } from "@waste/domain/resolution/sla"
 import { ACTION_PARAMETER_KEYS, ACTION_PARAMETERS, PLAN_DAYS_AHEAD_MAX, type TicketActionParameters } from "@waste/domain/resolution/automation"
 import { COUNTING_LIMIT_MAX } from "@waste/domain/resolution/counting-rules"
-import { ALERT_KINDS, ALERT_RULES, ALERT_SEVERITIES, ALERT_SOURCES, ALERT_STATUSES, BILLABLE_RESOLUTIONS, COUNTING_PERIODS, COUNTING_RULE_STATUSES, TEAM_STATUSES, TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_ACTION_TRIGGERS, TICKET_COMMANDS, TICKET_EVENT_KINDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_KINDS, TICKET_MESSAGE_RECIPIENTS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPE_STATUSES, TICKET_VISIBILITIES, type TicketActionKind } from "@waste/domain/resolution/vocabulary"
+import { ALERT_KINDS, ALERT_RULES, ALERT_SEVERITIES, ALERT_SOURCES, ALERT_STATUSES, COUNTING_PERIODS, COUNTING_RULE_STATUSES, TEAM_STATUSES, TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_ACTION_TRIGGERS, TICKET_COMMANDS, TICKET_EVENT_KINDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPE_STATUSES, TICKET_VISIBILITIES, type TicketActionKind } from "@waste/domain/resolution/vocabulary"
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm"
 import { boolean, check, date, index, integer, jsonb, text, timestamp, unique, uniqueIndex, uuid, type PgColumn } from "drizzle-orm/pg-core"
 
 import { tableObjectName } from "../names"
 import { role, userAccount } from "./access"
-import { agreement } from "./agreements"
-import { containerType, product, wasteFraction } from "./catalogue"
+import { containerType, wasteFraction } from "./catalogue"
 import { exactlyOne, literal, lowercase, oneOf, positive } from "./checks"
 import { geometry, validGeometry } from "./geometry"
 import { id, projectScoped, recorded, tenant, timestamps } from "./columns"
 import { container } from "./containers"
-import { customer, property } from "./customers"
 import { pickup, route } from "./execution"
 import { driver, vehicle } from "./fleet"
 import { outboundLoad } from "./haul-out"
 import { company, project } from "./organisation"
 import { policies } from "./policies"
+import { property } from "./properties"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantKey, tenantReference, tenantUnique, type ProjectTable } from "./references"
 import { wms } from "./wms"
 
@@ -185,7 +179,7 @@ export const teamMember = wms.table(
 export const teamMemberPolicies = policies(teamMember, { audited: { parent: teamMember.teamId } })
 
 // The Ticket Type (#545 of #544): the company's own name for a kind of case —
-// "Bulky waste collection", "Container size change" — inside one kind, which
+// "Overflowing glass bank", "Container size change" — inside one kind, which
 // keeps the kind's behaviour (@waste/domain/resolution/ticket-types). The
 // company's and no project's, like the Team; configuration the office edits
 // under `configure.templates`, audited; retired by its status, never deleted,
@@ -304,9 +298,7 @@ function actionKindClause(kind: TicketActionKind, columns: Record<keyof TicketAc
 // the parameters its kind carries and none other
 // (`ticket_type_action_kind_shape`, one CASE built from the domain's
 // `ACTION_PARAMETERS`): a team, a person, a priority, a status with a
-// completion's resolution, a message template by name — its project's, since
-// a template is a project's and the type the company's — and the recipient,
-// or the type of a follow-up, or the vehicle whose next route a ticket is
+// completion's resolution, the type of a follow-up, or the vehicle whose next route a ticket is
 // planned in and how many days ahead (#546, part 2) — a vehicle is a
 // project's, so the action keeps its project beside it for the key. The set
 // is replaced whole with its type
@@ -330,8 +322,6 @@ export const ticketTypeAction = wms.table(
     priority: text({ enum: TICKET_PRIORITIES }),
     command: text({ enum: TICKET_ACTION_COMMANDS }),
     resolution: text({ enum: TICKET_RESOLUTIONS }),
-    messageTemplateName: text(),
-    recipient: text({ enum: TICKET_MESSAGE_RECIPIENTS }),
     followUpTypeId: uuid(),
     /** The vehicle's project, for the key: a vehicle is a project's and a type the company's. */
     vehicleProjectId: uuid(),
@@ -352,7 +342,6 @@ export const ticketTypeAction = wms.table(
     oneOf(t.priority),
     oneOf(t.command),
     oneOf(t.resolution),
-    oneOf(t.recipient),
     check(tableObjectName(t.id.table, "kind_shape", "ticketTypeAction"), sql`case ${t.kind} ${sql.join(TICKET_ACTION_KINDS.map((kind) => actionKindClause(kind, t)), sql` `)} else false end`),
     check(tableObjectName(t.id.table, "vehicle_shape", "ticketTypeAction"), sql`(${t.vehicleId} is null) = (${t.vehicleProjectId} is null)`),
     check(tableObjectName(t.id.table, "days_ahead_range", "ticketTypeAction"), sql`${t.daysAhead} between 0 and ${sql.raw(String(PLAN_DAYS_AHEAD_MAX))}`),
@@ -433,7 +422,7 @@ export const ticket = wms.table(
     priority: text({ enum: TICKET_PRIORITIES }).notNull().default("none"),
     /** Provenance; never patched. */
     source: text({ enum: TICKET_SOURCES }).notNull(),
-    /** The case's headline and its description: the office's or the citizen's own words. */
+    /** The case's headline and its description: the office's own words. */
     subject: text().notNull(),
     description: text().notNull(),
     /** When the issue or request happened: the caller's word, or the event's; not when the row was made. */
@@ -454,9 +443,7 @@ export const ticket = wms.table(
     pickupId: uuid(),
     containerId: uuid(),
     propertyId: uuid(),
-    agreementId: uuid(),
     driverId: uuid(),
-    customerId: uuid(),
     /** Where the case is, as a point (M12 of #293): fly-tipping's, which a clearance booked for it stands at; null for none. */
     location: geometry.point(),
     /** A sub-case's parent; never itself. */
@@ -467,8 +454,6 @@ export const ticket = wms.table(
     recollectionRouteId: uuid(),
     /** The stop of that route the re-collection is, where the office added one (#111, migration 0016); never without the route. */
     recollectionPickupId: uuid(),
-    /** The product its completion charges, with a re-collection or a service (#291 C3, migration 0033); cleared by reopen. */
-    chargeProductId: uuid(),
     /** When the ticket was completed or rejected; cleared by reopen. */
     closedAt: instant(),
     /** The route of the stop the office booked to answer the ticket (O3c of #290); with its pickup or not at all. */
@@ -494,14 +479,11 @@ export const ticket = wms.table(
     projectReference(t, [t.routeId, t.pickupId], pickup, [pickup.routeId, pickup.id]),
     projectReference(t, [t.containerId], container),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.agreementId], agreement),
     projectReference(t, [t.driverId], driver),
-    tenantReference(t, [t.customerId], customer),
     projectReference(t, [t.parentTicketId], t as ProjectTable),
     projectReference(t, [t.recollectionRouteId], route),
     // The re-collection's stop is a stop of the route it rides on (#111): the key carries the route on both sides, as the ticket's own pickup's does.
     projectReference(t, [t.recollectionRouteId, t.recollectionPickupId], pickup, [pickup.routeId, pickup.id]),
-    projectReference(t, [t.chargeProductId], product),
     // The booked stop is a stop of its route (O3c of #290), as the re-collection's is.
     projectReference(t, [t.bookedRouteId, t.bookedPickupId], pickup, [pickup.routeId, pickup.id]),
     tenantReference(t, [t.countingRuleId], countingRule),
@@ -522,8 +504,6 @@ export const ticket = wms.table(
     check(tableObjectName(t.id.table, "recollection_shape", "ticket"), sql`${t.recollectionRouteId} is null or ${t.resolution} is not distinct from 'recollected'`),
     // The re-collection's stop names its route (#111): Postgres leaves a composite key with a null member unchecked.
     check(tableObjectName(t.id.table, "recollection_pickup_shape", "ticket"), sql`${t.recollectionPickupId} is null or ${t.recollectionRouteId} is not null`),
-    // The product a completion charges goes with a resolution Finance charges for (#291 C3). The resolution is named not null, since `null in (...)` is null and a null check passes: an open ticket has none and may still not carry the product.
-    check(tableObjectName(t.id.table, "charge_shape", "ticket"), sql`${t.chargeProductId} is null or (${t.resolution} is not null and ${t.resolution} in (${sql.raw(BILLABLE_RESOLUTIONS.map(literal).join(", "))}))`),
     // The booked stop and its route together or not at all: Postgres leaves a composite key with a null member unchecked.
     check(tableObjectName(t.id.table, "booked_shape", "ticket"), sql`(${t.bookedRouteId} is null) = (${t.bookedPickupId} is null)`),
     check(
@@ -550,11 +530,8 @@ export const ticket = wms.table(
     tenantIndex(t, t.pickupId),
     tenantIndex(t, t.containerId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.agreementId),
     tenantIndex(t, t.driverId),
-    tenantIndex(t, t.customerId),
     tenantIndex(t, t.parentTicketId),
-    tenantIndex(t, t.chargeProductId),
     tenantIndex(t, t.recollectionRouteId),
     tenantIndex(t, t.recollectionPickupId),
     tenantIndex(t, t.bookedRouteId),
@@ -593,7 +570,7 @@ export const ticketEvent = wms.table(
     resolution: text({ enum: TICKET_RESOLUTIONS }),
     /** The comment, the note a command carried, the reason a rejection gave. */
     body: text(),
-    /** Who may read it: `customer` on a comment the customer may read. */
+    /** Who may read it: `service-provider` on a comment the provider may read. */
     visibility: text({ enum: TICKET_VISIBILITIES }).notNull().default("internal"),
     /** The Storage object of an attachment on a comment, under the row's own ids. */
     objectKey: text(),
@@ -629,8 +606,7 @@ export const ticketEvent = wms.table(
 // Every stop a ticket booked (#422): the ticket's own columns are the current
 // booking, which a rebooking replaces, and this ledger keeps each one, so a
 // stop's outcome heard after its ticket was booked again — a miss the worker
-// hears late, a correction to completed — still finds the ticket, and Finance
-// still knows the stop answered one. A stop is booked as it is added, so one
+// hears late, a correction to completed — still finds the ticket. A stop is booked as it is added, so one
 // ticket at most ever books it (`ticket_booking_pickup_id_key`). A leaf no
 // other table keys to, so no cycle for the reset to the seed's sweep.
 export const ticketBooking = wms.table(

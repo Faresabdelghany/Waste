@@ -10,7 +10,7 @@ const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
 const ticket = { stationCode: "ARC-AMAGER", ticketNumber: "WB-2026-3901", vehicleRegistration: "CN 42 018", weighedAt: "2026-10-05T10:40:00.000Z", netKg: 8540, grossKg: 18_540, tareKg: 10_000, fractionKey: "residual" }
 
 describe("a weighbridge ticket as the ingest takes it (O27 of #290)", () => {
-  test("is the station's code and number, the plate, the instant, the weights and the product, by key or by waste code", () => {
+  test("is the station's code and number, the plate, the instant, the weights and the waste, by key or by waste code", () => {
     assert.deepEqual(WeighbridgeTicketIn.parse(ticket), ticket)
     assert.equal(WeighbridgeTicketIn.parse({ ...ticket, fractionKey: undefined, wasteCode: "200133*" }).wasteCode, "200133*")
     refusesWhatTheServerOwns(WeighbridgeTicketIn, ticket)

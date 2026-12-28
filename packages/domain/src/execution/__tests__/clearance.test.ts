@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { A_CLEARANCE_WITH_ITS_FRACTION, A_FLY_TIPPING_TICKET, addedStopIssues, CONTAINERLESS_SERVICES, ONLY_A_BULKY_COLLECTION, POINT_SERVICES, THE_TICKET_ALONE } from "../office-stops"
+import { A_CLEARANCE_WITH_ITS_FRACTION, A_FLY_TIPPING_TICKET, addedStopIssues, CONTAINERLESS_SERVICES, POINT_SERVICES, THE_TICKET_ALONE } from "../office-stops"
 import { SERVICE_NOUNS } from "../services"
 import { OFFICE_STOP_SERVICES, WORK_ORDER_SERVICES } from "../vocabulary"
 import { CLEAR_SERVICE_SECONDS, loadsWaste, serviceSecondsOf } from "../workload"
@@ -25,8 +25,8 @@ describe("a clearance's shape", () => {
     assert.deepEqual(addedStopIssues({ service: "clear", ticketId: "ticket" }), [{ path: "wasteFractionId", message: A_CLEARANCE_WITH_ITS_FRACTION }])
   })
 
-  test("names no container, place, booking or ledger booking: the ticket's point is where it stands", () => {
-    for (const path of ["containerId", "propertyId", "bulkyBookingId", "subscriptionId", "warehouseId", "replacementContainerId"] as const) {
+  test("names no container, place or ledger booking: the ticket's point is where it stands", () => {
+    for (const path of ["containerId", "propertyId", "serviceFrequencyId", "warehouseId", "replacementContainerId"] as const) {
       assert.deepEqual(addedStopIssues({ service: "clear", ticketId: "ticket", wasteFractionId: "residual", [path]: "x" }), [{ path, message: THE_TICKET_ALONE }], path)
     }
     // A null counts as not given, as a form sends one for the field it leaves empty.
@@ -35,7 +35,6 @@ describe("a clearance's shape", () => {
 
   test("leaves every other service's shape as it was", () => {
     assert.deepEqual(addedStopIssues({ service: "empty", containerId: "bin" }), [])
-    assert.deepEqual(addedStopIssues({ service: "empty", containerId: "bin", bulkyBookingId: "booking" }), [{ path: "bulkyBookingId", message: ONLY_A_BULKY_COLLECTION }])
     assert.deepEqual(addedStopIssues({ service: "repair", containerId: "bin", ticketId: "ticket" }), [], "a work order may still answer a ticket")
   })
 })

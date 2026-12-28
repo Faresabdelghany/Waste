@@ -6,10 +6,9 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
-import { Agreement, Subscription } from "@waste/contracts/agreements"
-import { ContainerType, Product, WasteFraction } from "@waste/contracts/catalogue"
+import { ContainerType, WasteFraction } from "@waste/contracts/catalogue"
 import { ContainerServicePlacement, type Container } from "@waste/contracts/containers"
-import { Customer, Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import { Page } from "@waste/contracts/pagination"
 import { TankInspection, TankInstallation } from "@waste/contracts/tanks"
 import { createDb, type Database } from "@waste/db/client"
@@ -47,9 +46,7 @@ describe("the tank register (M11 of #293)", { skip: database.skip || owner.skip 
   let copenhagen: string
   let residual: WasteFraction
   let tankType: ContainerType
-  let emptying: Product
   let warehouse: string
-  let householder: Customer
 
   type Schema<T> = { parse: (value: unknown) => T }
   async function make<T extends { id: string }>(call: Call, path: string, values: unknown, schema: Schema<T>): Promise<T> {
@@ -70,9 +67,7 @@ describe("the tank register (M11 of #293)", { skip: database.skip || owner.skip 
     viewer = callingAs(app, keys, a.users.viewer, a.companyId)
     residual = await make(olivia, "/waste-fractions", { key: "sludge-tanks", name: "Sludge (tanks)" }, WasteFraction)
     tankType = await make(olivia, "/container-types", { name: "Septic tank (tanks)", volumeLitres: 3000 }, ContainerType)
-    emptying = await make(olivia, "/products", { projectId: copenhagen, name: "Tank emptying (tanks)", kind: "container-collection", unit: "pickup", status: "active" }, Product)
     warehouse = await warehouseIn(pool, a.companyId, copenhagen, "WH-TANK")
-    householder = await make(olivia, "/customers", { kind: "person", name: "Karen Septic" }, Customer)
   })
 
   after(async () => {
@@ -81,13 +76,11 @@ describe("the tank register (M11 of #293)", { skip: database.skip || owner.skip 
     await ownerPool?.close()
   })
 
-  /** A property, an agreement for it, and a container placed there from January: what a tank is registered on. */
+  /** A property, and a container placed there from January: what a tank is registered on. */
   const placed = async (name: string): Promise<{ property: Property; container: Container }> => {
     const property = await make(olivia, "/properties", { projectId: copenhagen, name, address: `${name}, 4000 Roskilde`, kind: "residential" }, Property)
-    const agreement = await make(olivia, "/agreements", { projectId: copenhagen, number: `T-${name}`, customerId: householder.id, payerCustomerId: householder.id, status: "active", billingCadence: "annual", currency: "DKK", validFrom: "2026-01-01" }, Agreement)
-    const subscription = await make(olivia, `/agreements/${agreement.id}/subscriptions`, { productId: emptying.id, propertyId: property.id, validFrom: "2026-01-01" }, Subscription)
     const container = await stocked(olivia, { projectId: copenhagen, label: `TANK-${name.replace(/\W/g, "")}`, containerTypeId: tankType.id }, warehouse)
-    await make(olivia, `/containers/${container.id}/placements`, { subscriptionId: subscription.id, wasteFractionId: residual.id, validFrom: "2026-01-01" }, ContainerServicePlacement)
+    await make(olivia, `/containers/${container.id}/placements`, { propertyId: property.id, wasteFractionId: residual.id, validFrom: "2026-01-01" }, ContainerServicePlacement)
     return { property, container }
   }
 

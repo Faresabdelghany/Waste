@@ -3,8 +3,7 @@
 // use-command-support.ts) for the fields slice 9b adds. A picker hides no row
 // by status — a status gates a new reference and never an existing one, and
 // the API's 409 says why one is refused (#79) — so a row not Active shows its
-// status beside its name. A subscription is named with the place it is
-// delivered at, since a container put into service under it serves there.
+// status beside its name.
 // The fleet and the places a route or an allocation names are its project's
 // (#673), as the API judges them, and so are the warehouses and
 // properties a new reference names (#746, #748), in the statuses the API
@@ -13,23 +12,22 @@
 import { servesProject } from "@waste/domain/resources/places"
 
 import { isTrailerRecord } from "@/lib/modules/fleet"
-import { statusToken, typed } from "@/lib/records/fields"
+import { statusToken } from "@/lib/records/fields"
 import { splitList } from "@/lib/prototype/record-values"
-import { containerServesAhead, servingReadingOf } from "@/lib/prototype/route-schemes/matching"
-import { peakInForce, productCollects, productTakes } from "@waste/domain/registry/subscription-fit"
+import { containerServesAhead } from "@/lib/prototype/route-schemes/matching"
 
-import { isSubscriptionRecord } from "./agreements"
 import type { BusinessFormField, BusinessFormOption, BusinessFormValues, BusinessRelationTarget } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
+import { NOT_ON_A_SCHEDULE } from "./containers"
+import { NO_ONE } from "./form-values"
 import { recordsForProject } from "./project-scope"
-import { NO_ONE } from "./properties"
 
 const optionOf = (record: BusinessRecord, label = record.name): BusinessFormOption => ({ value: record.id, label: record.status === "Active" ? label : `${label} · ${record.status}` })
 
 export const rowOptions = (records: readonly BusinessRecord[]): BusinessFormOption[] => records.map((record) => optionOf(record))
 
-/** The rows of a single optional pick, None first: a select cannot be emptied, so taking a pick back is picking None (`NO_ONE`). */
-export const optionalRowOptions = (records: readonly BusinessRecord[]): BusinessFormOption[] => [{ value: NO_ONE, label: "None" }, ...rowOptions(records)]
+/** The service frequencies a container may be emptied at, none first: a select cannot be emptied, so taking a frequency back is picking `NO_ONE`. */
+export const frequencyOptions = (frequencies: readonly BusinessFormOption[]): BusinessFormOption[] => [{ value: NO_ONE, label: NOT_ON_A_SCHEDULE }, ...frequencies]
 
 /**
  * The value a picker keeps offered although no row holds it: the one the
@@ -62,68 +60,6 @@ export function statusOffered(relation: Pick<BusinessRelationTarget, "allowedSta
  */
 export function referableRows<T extends Pick<BusinessRecord, "projectIds" | "status">>(field: Pick<BusinessFormField, "relation">, records: readonly T[], projectId: string | undefined): T[] {
   return recordsForProject(records, projectId).filter((record) => statusOffered(field.relation, record))
-}
-
-export function subscriptionOptions(records: readonly BusinessRecord[], projectId: string | undefined): BusinessFormOption[] {
-  return subscriptionsOf(records, projectId).map((record) => optionOf(record, subscriptionLabel(record)))
-}
-
-const subscriptionsOf = (records: readonly BusinessRecord[], projectId: string | undefined) =>
-  records
-    .filter(isSubscriptionRecord)
-    .filter((record) => projectId === undefined || record.projectIds === undefined || record.projectIds.length === 0 || record.projectIds.includes(projectId))
-
-function subscriptionLabel(record: BusinessRecord): string {
-  const place = record.facts.Property
-  return place === undefined ? record.name : `${record.name} · ${place}`
-}
-
-/** What a subscription holding its quantity says beside its name, disabled: the containers in service at the fullest and the quantity. */
-export const fullLabel = (inService: number, quantity: number) => `full: ${inService} of ${quantity} in service`
-
-/**
- * Whether a subscription's product takes a container of the type and
- * collects the fraction (#754, #779, #792), as the API judges an issue and a
- * move: a product naming neither takes any, one the store holds no product of
- * is offered for the API to judge, and so is a type or a fraction not known.
- */
-export function productFits(subscription: BusinessRecord, products: readonly BusinessRecord[], containerType: string | undefined, fraction: string | undefined): boolean {
-  const productId = typed(subscription, "productId")
-  const sold = productId === undefined ? undefined : products.find((candidate) => candidate.id === productId)
-  if (sold === undefined) return true
-  return (containerType === undefined || productTakes(typed(sold, "containerType") ?? null, containerType)) && (fraction === undefined || productCollects(typed(sold, "wasteFraction") ?? null, fraction))
-}
-
-/**
- * The subscriptions Issue into service offers a container (#754), as the API
- * judges them: the project's, whose product takes the container's type and
- * collects the fraction the form picks (#792) — a product naming none takes
- * any, and one the role reads no product of is offered for the API to judge —
- * and, of those, the ones already holding their quantity from `from` on
- * listed but disabled, saying so. The containers in service are counted off
- * the other containers' serving (`SERVING_KEY`), the placements the store
- * read, at the fullest day from `from` (`peakInForce`, the API's own count).
- */
-export function issueSubscriptionOptions(
-  records: readonly BusinessRecord[],
-  read: { products: readonly BusinessRecord[]; containers: readonly BusinessRecord[] },
-  issuing: BusinessRecord,
-  projectId: string | undefined,
-  from: string,
-  fraction?: string,
-): BusinessFormOption[] {
-  const containerType = typed(issuing, "containerType")
-  const servings = read.containers.filter((record) => record.id !== issuing.id).flatMap((record) => servingReadingOf(record)?.periods ?? [])
-  return subscriptionsOf(records, projectId)
-    .filter((subscription) => productFits(subscription, read.products, containerType, fraction === "" ? undefined : fraction))
-    .map((subscription) => {
-      const option = optionOf(subscription, subscriptionLabel(subscription))
-      const quantity = Number(typed(subscription, "quantity") ?? "1")
-      if (!Number.isInteger(quantity) || quantity < 1) return option
-      const placed = servings.filter((period) => period.subscriptionId === subscription.id).map((period) => ({ validFrom: period.from, validTo: period.until }))
-      const inService = peakInForce(placed, from)
-      return inService < quantity ? option : { ...option, label: `${option.label} · ${fullLabel(inService, quantity)}`, disabled: true }
-    })
 }
 
 /** The form's multiselect of the projects an unloading station serves (#759), by web id, on the station's record; empty is every project. */

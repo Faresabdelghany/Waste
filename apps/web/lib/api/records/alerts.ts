@@ -22,7 +22,7 @@ import { ALERT_KINDS, ALERT_SEVERITIES } from "@waste/domain/resolution/vocabula
 
 import { moduleAt } from "@/lib/modules/keys"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { NO_ONE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/form-values"
 
 import { command, create, get, listAll } from "../client"
 import { said, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"

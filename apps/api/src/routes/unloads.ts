@@ -4,7 +4,7 @@
 // weighbridge ticket the device did not record — a forgotten one, a ticket
 // that came by post. The row is a ledger's (`recorded`, `appendOnly`): it is
 // never updated here, and weight control — approve, reject, correct — is
-// Finance's review over these rows (Issue #112, routes/weight-control.ts), a
+// the review over these rows (Issue #112, routes/weight-control.ts), a
 // wrong unload corrected there by a new row naming the old.
 //
 // The office's capture is `source = dispatch`, `recordedBy` the caller,
@@ -47,7 +47,7 @@
 // `GET /unloads/:id/transfer-note` (O18 of #290) answers the unload's waste
 // transfer note as a PDF: made of its rows (routes/transfer-notes.ts) by the
 // domain's model and `@waste/documents`' renderer, imported inside the
-// handler alone as the invoice's document is, its bytes' sha256 the ETag. A
+// handler alone, its bytes' sha256 the ETag. A
 // load the station refused and an unload a review corrected have none (409).
 //
 // Every statement carries the tenant and `inProjects`; the grant is

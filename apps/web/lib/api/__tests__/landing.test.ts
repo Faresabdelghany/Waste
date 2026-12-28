@@ -107,13 +107,6 @@ describe("the sign-in gate", () => {
     assert.equal(gateOf(pilot({}), "/"), "sign-in")
   })
 
-  test("never stands in front of a published project's public pages, which are anyone's (ADR-0010), and no page merely named like one", () => {
-    assert.equal(gateOf(pilot({}), "/p/kystbyen/drop-off"), "show")
-    assert.equal(gateOf(pilot({ hydrated: false }), "/p/kystbyen/drop-off"), "show")
-    assert.equal(gateOf(pilot({}), "/portal"), "sign-in", "the citizen portal is a signed-in surface")
-    assert.equal(gateOf(pilot({}), "/p"), "sign-in")
-  })
-
   test("never stands in front of an invitation's page, whose visitor has no password yet (ADR-0017), and the page is outside the office's frame", () => {
     assert.equal(gateOf(pilot({}), "/invitation"), "show")
     assert.equal(gateOf(pilot({ hydrated: false }), "/invitation"), "show")
@@ -192,13 +185,13 @@ describe("the sidebar's pages", () => {
 
 describe("a Service Provider's account on a page not its own (#704)", () => {
   test("is sent to its workspace from any office page", () => {
-    for (const page of ["/operate", "/performance", "/customers", "/route-studio", "/plan", "/commercial"]) {
+    for (const page of ["/operate", "/performance", "/customers", "/route-studio", "/plan"]) {
       assert.equal(landingRedirectOf(PROVIDER, page), "/service-provider-workspace", page)
     }
   })
 
-  test("stays on its workspace, its settings, /login and the public pages", () => {
-    for (const page of ["/service-provider-workspace", "/service-provider-workspace/team", "/settings", "/login", "/p/kystbyen/calendar"]) {
+  test("stays on its workspace, its settings and /login", () => {
+    for (const page of ["/service-provider-workspace", "/service-provider-workspace/team", "/settings", "/login"]) {
       assert.equal(landingRedirectOf(PROVIDER, page), null, page)
     }
     assert.equal(landingRedirectOf(PROVIDER, "/service-provider-workspace-x"), "/service-provider-workspace", "a page merely named like it is not its own")
@@ -218,8 +211,8 @@ describe("a Service Provider's account on a page not its own (#704)", () => {
 })
 
 describe("the empty frame the gate stands in a page's place", () => {
-  test("on the office's and a provider's pages, never on the sign-in, a public page, the portal or a letter", () => {
+  test("on the office's and a provider's pages, never on the sign-in", () => {
     for (const pathname of ["/", "/operate", "/plan", "/settings", "/service-provider-workspace/routes"]) assert.equal(isFramed(pathname), true, pathname)
-    for (const pathname of ["/login", "/p/kystbyen/drop-off", "/portal", "/portal/sign-in", "/applications/application-1/letter"]) assert.equal(isFramed(pathname), false, pathname)
+    assert.equal(isFramed("/login"), false)
   })
 })

@@ -30,8 +30,6 @@ const CONTAINER = "container"
 const PROPERTY = "property"
 const MADS = "mads"
 const KAREN = "karen"
-const CUSTOMER = "customer"
-const AGREEMENT = "agreement"
 
 /** A pickup's event with everything the worker could read, but for what a test overrides: Mads ran the route Karen was planned for. */
 const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = {}): PickupEventFacts => ({
@@ -46,8 +44,6 @@ const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = 
   address: "Parkvej 18",
   actualDriverId: MADS,
   plannedDriverId: KAREN,
-  agreementId: AGREEMENT,
-  customerId: CUSTOMER,
   ...values,
 })
 
@@ -55,7 +51,7 @@ const routeProblem = (values: Partial<RouteProblemFacts> = {}): RouteProblemFact
 
 const rejection = (values: Partial<CommandRejectedFacts> = {}): CommandRejectedFacts => ({ kind: "command-rejected", command: "complete-pickup", routeId: ROUTE, pickupId: PICKUP, driverId: MADS, detail: "Pickup 12 is already completed", ...values })
 
-const stopLinks = (driverId: string | null) => ({ routeId: ROUTE, pickupId: PICKUP, containerId: CONTAINER, propertyId: PROPERTY, driverId, customerId: CUSTOMER, agreementId: AGREEMENT })
+const stopLinks = (driverId: string | null) => ({ routeId: ROUTE, pickupId: PICKUP, containerId: CONTAINER, propertyId: PROPERTY, driverId })
 
 describe("ticketFor", () => {
   test("a failed pickup is a high missed collection from the driver's device, naming the stop and the driver who ran the route", () => {
@@ -199,14 +195,14 @@ describe("ticketFor", () => {
         links: stopLinks(MADS),
       })
     }
-    // On the route: no stop, so no container and no place either — §3's "container and place then" — and no customer or agreement, and the subject names no place.
+    // On the route: no stop, so no container and no place either — §3's "container and place then" — and the subject names no place.
     assert.deepEqual(ticketFor(routeProblem({ reason: "safety", note: "Road closed" })), {
       kind: "reported-problem",
       priority: "medium",
       source: "driver-app",
       subject: "Problem reported: Safety",
       description: "The driver reported a problem. Reason: Safety. Note: Road closed",
-      links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null },
+      links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, driverId: MADS },
     })
     assert.equal(ticketFor(routeProblem({ actualDriverId: null }))?.links.driverId, null, "a route nobody started has nobody's problem")
     // Named a stop, the three travel with it.
@@ -220,11 +216,11 @@ describe("ticketFor", () => {
       source: "driver-app",
       subject: "Rejected command: Pickup 12 is already completed",
       description: "The driver's device sent a command the server refused. Note: Pickup 12 is already completed",
-      links: { routeId: ROUTE, pickupId: PICKUP, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null },
+      links: { routeId: ROUTE, pickupId: PICKUP, containerId: null, propertyId: null, driverId: MADS },
     })
     // A command refused because no such route is assigned to the driver names no route and no pickup, and is still the driver's case.
     const noRoute = ticketFor(rejection({ routeId: null, pickupId: null, detail: "No route x assigned to this driver" }))
-    assert.deepEqual(noRoute?.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null })
+    assert.deepEqual(noRoute?.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: MADS })
   })
 
   test("a refused record-positions is no case: the phone's batch that reached the door after the route ended opens nothing (#719)", () => {

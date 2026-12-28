@@ -5,4 +5,4 @@
 import { defineVocabularyTests } from "../../__tests__/vocabulary"
 import * as vocabulary from "../vocabulary"
 
-defineVocabularyTests("Registry", vocabulary, vocabulary.REGISTRY_VOCABULARIES, { ACTIVE_CUSTOMER_STATUSES: "CUSTOMER_STATUSES", ACTIVE_CONTACT_STATUSES: "CONTACT_STATUSES", OFFERED_PRODUCT_STATUSES: "PRODUCT_STATUSES", SERVED_PROPERTY_STATUSES: "PROPERTY_STATUSES", UNDECIDED_APPLICATION_STATUSES: "APPLICATION_STATUSES" })
+defineVocabularyTests("Registry", vocabulary, vocabulary.REGISTRY_VOCABULARIES, { SERVED_PROPERTY_STATUSES: "PROPERTY_STATUSES" })

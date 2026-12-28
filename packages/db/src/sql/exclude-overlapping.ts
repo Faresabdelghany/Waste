@@ -4,7 +4,7 @@
 // hand-written into the table's migration file, and this function is the one
 // place that spells it:
 //
-//   ALTER TABLE "wms"."agreement" ADD CONSTRAINT "agreement_no_overlap"
+//   ALTER TABLE "wms"."container_service_placement" ADD CONSTRAINT "container_service_placement_no_overlap"
 //     EXCLUDE USING gist ("company_id" WITH =, "container_id" WITH =,
 //                         daterange("valid_from", "valid_to", '[)') WITH &&);
 //

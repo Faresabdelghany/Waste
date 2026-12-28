@@ -17,7 +17,7 @@ export const STOCKING_WAREHOUSES: BusinessRelationTarget = { ...moduleAt("resour
 /** What a warehouse picker says when the project has none that takes stock. */
 export const NO_STOCKING_WAREHOUSE = "No active or restricted warehouse in this project: activate one in Assets & Inventory › Warehouses"
 
-/** A property a subscription, a stop or a booking is delivered at: an active one. */
+/** A property a container is placed at or a stop is made at: an active one. */
 export const SERVED_PROPERTIES: BusinessRelationTarget = { ...moduleAt("customers.properties"), allowedStatuses: SERVED_PROPERTY_STATUSES }
 
 /** What a property picker says when the project has no active property. */
@@ -31,6 +31,3 @@ export const ROUTE_DRIVERS: BusinessRelationTarget = { ...moduleAt("fleet.driver
 
 /** An unloading station a route empties at (#759): an active or a seasonal one; a draft is not open yet and a closed one takes no load. The places module holds it beside the depots. */
 export const RECEIVING_STATIONS: BusinessRelationTarget = { ...moduleAt("resources.depots"), allowedStatuses: RECEIVING_STATION_STATUSES }
-
-/** What Issue into service's subscription picker says when the project has none whose product takes the container's type and collects the fraction picked (#754, #792). */
-export const NO_FITTING_SUBSCRIPTION = "No subscription in this project whose product takes this container's type and collects this fraction"

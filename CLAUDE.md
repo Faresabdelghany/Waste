@@ -6,7 +6,7 @@ Waste is a waste and recycling operations platform: a pnpm + turbo monorepo unde
 
 - `apps/web` — the Next.js prototype. It runs on fixture records and browser storage, and is being switched onto the API one module at a time.
 - `apps/api` — the Hono API, the only way the web reaches domain data (ADR-0001).
-- `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing.
+- `apps/worker` — the pg-boss worker: route generation, the outbox relay and its consumers, the scheduled sweeps.
 - `apps/pilot` — the Pilot's container (ADR-0008): a supervisor that runs the API and the worker as two children of one image, and the phases `pilot-database.yml` runs for each of the Pilot's operations.
 - `apps/site` — the public marketing website (Next.js, static, plain CSS, :3003). It reads no domain data and imports no workspace package; its copy follows `CONTEXT.md`, and it publishes no address or phone number. The contact form is a Vercel function, `api/contact.ts`, and `deploy.sh` publishes both.
 - `apps/driver` — the native Driver App (ADR-0014): Expo, for Android and iOS, on the driver door. Its rules are in `apps/driver/CLAUDE.md`.
@@ -19,8 +19,8 @@ This file, and the `CLAUDE.md` in `apps/web`, `apps/site`, `apps/api`, `apps/wor
 ## How the apps meet
 
 - The web runs in two modes. Without `NEXT_PUBLIC_WASTE_API_URL` it is the fixture prototype with no sign-in, which is how local development and `pnpm test:e2e` run. With it, a person signs in through Supabase Auth and the modules in `SERVER_MODULES` (`apps/web/lib/api/records/modules.ts`) read the API, through the `/waste-api` proxy on the web's own origin.
-- The tenant is the Company. A token names it, the API's guard opens each request's transaction under it as `wms_api`, and every statement is fenced by company, with RLS behind it, and by the caller's Projects. Migrations run as the owner, `wms_worker` reads across companies for the worker's sweeps, and `wms_public` reads for the public door.
-- The API has five doors: the office's routes, each under a grant; the driver door (`/driver/*`), whose commands carry an id minted on the device and are idempotent (ADR-0004); the portal door (`/portal/*`, ADR-0013), for a Customer's Portal Account; the public door (`/public/:slug/…`, ADR-0010), which takes no token; and the operator's door (`/platform/companies`, ADR-0015), for an account the owner marked a Platform Operator, the one door that reaches another Company.
+- The tenant is the Company. A token names it, the API's guard opens each request's transaction under it as `wms_api`, and every statement is fenced by company, with RLS behind it, and by the caller's Projects. Migrations run as the owner, and `wms_worker` reads across companies for the worker's sweeps.
+- The API has three doors: the office's routes, each under a grant; the driver door (`/driver/*`), whose commands carry an id minted on the device and are idempotent (ADR-0004); and the operator's door (`/platform/companies`, ADR-0015), for an account the owner marked a Platform Operator, the one door that reaches another Company.
 - The API runs no pg-boss. It sends a job inside the request's transaction through `@waste/db/jobs`, and news for another context goes into the outbox, which the worker relays to each consumer's queue.
 
 ## Commands
@@ -59,14 +59,14 @@ Dependencies point inward: `domain` depends on nothing, `contracts` on zod and t
   - Occurrences come from one function, `generateOccurrences` (`planning/occurrences.ts`), which the web preview, the API's occurrence read and the worker's generation all call; extend it rather than write another.
   - A Route's identity is its scheme, collection group and service date (ADR-0002). A holiday shift moves only the operating date; the service date stays as generated.
   - Periods are half-open (ADR-0005): `validTo` is the first day out of force. The route-scheme code's `effectiveTo` is the last day in, one day earlier.
-  - Money is integer minor units, rounded only through `finance/money.ts`, whose half-away-from-zero rule matches Postgres's `round(numeric)`.
+  - A value is rounded only through `rounding.ts`, whose half-away-from-zero rule matches Postgres's `round(numeric)`.
 - `packages/contracts` — the zod 4 wire schemas the web and the API share, written `import * as z from "zod"`. Its purity test lists exactly which domain modules it may import.
-  - Write bodies are `z.strictObject`, so a member the server owns is refused by name. A patch is all-optional under `changesSomething`. Codes such as country, currency and timezone are checked by shape.
+  - Write bodies are `z.strictObject`, so a member the server owns is refused by name. A patch is all-optional under `changesSomething`. Codes such as country, language and timezone are checked by shape.
   - A whole number a body writes is `PositiveInt`, `NonNegativeInt` or `Int4` (`resource.ts`), bounded to Postgres's `integer`; `__tests__/int4.test.ts` walks every write body, and a new module joins its `MODULES`.
   - The web imports these schemas as types only, since a runtime zod import would add about 90 KB gzipped to every workspace route; zod itself runs only in the web's tests.
 - `packages/db` — Drizzle over postgres.js, server-only: schema, migrations, seed, and the write statements the API and the worker share. Its rules are in `packages/db/CLAUDE.md`.
 - `packages/routing` — the routing provider behind one interface (`provider.ts`), chosen by `ROUTING_PROVIDER`: the deterministic fake is the default and the only one CI runs, and OpenRouteService is the Pilot's. Every call spends through the quota engine (`quota.ts`), and none is made inside a database transaction.
-- `packages/documents` — the PDFs, an invoice's and a transfer note's, laid out with pdf-lib from the models `@waste/domain` makes. A render reads no clock, so the same rows give the same bytes, and pdf-lib is imported inside the render, never at boot.
+- `packages/documents` — the transfer note's PDF, laid out with pdf-lib from the model `@waste/domain` makes. A render reads no clock, so the same rows give the same bytes, and pdf-lib is imported inside the render, never at boot.
 - `packages/process` — what the API, the worker and the Pilot's supervisor share as processes: the ports, the readiness bound and the shutdown budget. `packages/server` — the pieces the API's and the worker's `env.ts` declare their variables with, and the Hono listener.
 - `packages/client` — what a surface calls the API and Auth with: the client, problems, the Auth calls, the project's clock. `packages/driver-app` — the Driver App's controller and rules (the Command Queue's drain, the display cache, the position recorder, what a screen offers), which `apps/driver` runs; the web reads its words alone. Both run in a browser and on Hermes: no DOM, no `crypto` or `indexedDB` global outside the two IndexedDB stores its tests run on, and a surface hands the controller its storage, randomness and position source. `apps/web/lib/api/*` keeps re-export shims at the old paths.
 - `packages/fixtures` — the demo tenant's data, development-only: the web and `packages/db`'s seed read it, and ESLint refuses it in every other package and in the API, the worker, the Pilot and `apps/driver`.
@@ -74,5 +74,5 @@ Dependencies point inward: `domain` depends on nothing, `contracts` on zod and t
 
 ## Language and docs
 
-- `CONTEXT.md` is the glossary. UI copy and identifiers use its exact terms, and each entry names the synonyms to avoid (Agreement vs Subscription, Route Scheme vs Route, Warehouse vs Depot, Ticket vs Alert). A Project is an operating scope — a municipality, a contract, a region — never a route.
+- `CONTEXT.md` is the glossary. UI copy and identifiers use its exact terms, and each entry names the synonyms to avoid (Route Scheme vs Route, Warehouse vs Depot, Ticket vs Alert). A Project is an operating scope — a municipality, a contract, a region — never a route.
 - `docs/` holds the ADRs and the architecture document, under the rules in `docs/README.md`. Feature design lives on the GitHub issue.

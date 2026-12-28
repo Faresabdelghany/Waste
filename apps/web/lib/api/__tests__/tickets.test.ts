@@ -8,19 +8,19 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { Project } from "@waste/contracts/organisation"
-import { StopEvidence, Ticket, TicketAssign, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEvidence, TicketHold, TicketPatch, TicketReject, TicketReopen, TicketReplyWithEvidence, TicketStart, TicketWait } from "@waste/contracts/tickets"
+import { StopEvidence, Ticket, TicketAssign, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEvidence, TicketHold, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "@waste/contracts/tickets"
 
 import { getModuleDefinition, type BusinessRecord } from "../../data/business-modules"
 import { defaultFactColumns } from "../../data/business-view-kinds"
-import { NO_ONE } from "../../data/properties"
+import { NO_ONE } from "../../data/form-values"
 import { A_POINT } from "../../data/ticket-location"
-import { DUE_BEFORE_OCCURRED, replyWithEvidenceForm, ticketStopOptions } from "../../data/tickets"
+import { DUE_BEFORE_OCCURRED, ticketStopOptions } from "../../data/tickets"
 import { problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
 import { actOnRecord, commandRecord, loaded, loadModule, resolverOver, writeRecord, type ServerRecordsState } from "../records/server-records"
-import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, REPLY_WITH_EVIDENCE, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
+import { ASSIGN_TICKET, COMMENT_ON_TICKET, commentOnTicket, editedLines, evidenceOutcome, evidencePlace, evidenceProofLine, offersTicketCommand, stopPhotos, ticketAdapter, ticketDetail, ticketEvidence, ticketOpened, ticketsModule } from "../records/tickets"
 import { ASSIGNEE_ACCOUNT_KEY, ticketKindLabel, ticketKindOptions, TICKET_FORM, TICKETS_MODULE, TICKET_NUMBER_FACT, TICKET_SLA_FACT } from "@/lib/data/tickets"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
@@ -29,14 +29,13 @@ import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
 const NOW = new Date("2026-10-01T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-01T08:00:00.000Z", updatedAt: "2026-10-01T08:00:00.000Z" }
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 
 const oliviaId = "01a0d2a4-a280-7004-8000-000000000001"
 const routeId = "01a0d2a4-a280-7030-8000-000000000001"
 const endedRouteId = "01a0d2a4-a280-7030-8000-000000000002"
 const containerId = "01a0d2a4-a280-7020-8000-000000000001"
-const customerId = "01a0d2a4-a280-7003-8000-000000000001"
 const pickupId = "01a0d2a4-a280-7033-8000-000000000001"
 const alertId = "01a0d2a4-a280-7041-8000-000000000001"
 const propertyId = "01a0d2a4-a280-7006-8000-000000000001"
@@ -48,13 +47,11 @@ const rc1042 = row(`route-${routeId}`, "RC-1042", "Route")
 const rc1040 = row(`route-${endedRouteId}`, "RC-1040", "Route")
 const bin = row(`asset-${containerId}`, "BIN-82014", "Container")
 // An organisation is `company-<uuid>`, as the registry's adapter makes it.
-const housing = row(`company-${customerId}`, "Østerbro Housing", "Customer")
 const strandboulevarden = row(`property-${propertyId}`, "Strandboulevarden 52", "Property")
 const serverIdsOf = (records: readonly BusinessRecord[], ids: readonly string[]) => new Map(records.map((record, index) => [record.id, ids[index]]))
 const state: ServerRecordsState = new Map([
   ["configure.organization", loaded({ records: [projectRecord], serverIds: serverIdsOf([projectRecord], [copenhagen.id]) }, 1)],
   ["configure.access", loaded({ records: [olivia], serverIds: serverIdsOf([olivia], [oliviaId]) }, 1)],
-  ["customers.contacts", loaded({ records: [housing], serverIds: serverIdsOf([housing], [customerId]) }, 1)],
   ["customers.properties", loaded({ records: [strandboulevarden], serverIds: serverIdsOf([strandboulevarden], [propertyId]) }, 1)],
   ["resources.containers", loaded({ records: [bin], serverIds: serverIdsOf([bin], [containerId]) }, 1)],
   ["route-studio.routes", loaded({ records: [rc1042, rc1040], serverIds: serverIdsOf([rc1042, rc1040], [routeId, endedRouteId]) }, 1)],
@@ -64,7 +61,7 @@ const context = (resolver: Resolver = resolve): MappingContext => ({ resolve: re
 const options = { state, now: NOW }
 const pageOf = (items: unknown[], nextCursor: string | null = null) => json({ items, nextCursor })
 
-const NO_LINKS = { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
+const NO_LINKS = { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }
 
 // A ticket the consumer opened from a failed stop: about the route, its pickup and the container.
 const missed: Ticket = {
@@ -91,7 +88,6 @@ const missed: Ticket = {
   resolution: null,
   recollectionRouteId: null,
   recollectionPickupId: null,
-  chargeProductId: null,
   closedAt: null,
   bookedRouteId: null,
   bookedPickupId: null, location: null, countedBy: null,
@@ -159,7 +155,7 @@ describe("a ticket", () => {
   test("is the record the list and the details read: its subject the name, its label the number fact, the wire's facts alone", () => {
     assert.equal(record.id, `ticket-${missed.id}`)
     assert.equal(record.name, "Missed collection at Adelgade 12")
-    assert.equal(record.context, "", "about a route, a stop and a container: no customer, no property")
+    assert.equal(record.context, "", "about a route, a stop and a container: no property")
     assert.equal(record.status, "Open")
     assert.equal(record.owner, "Unassigned")
     assert.equal(record.value, "Due 2026-10-01 14:00", "on the project's clock")
@@ -204,8 +200,6 @@ describe("a ticket", () => {
       pickupId: `pickup-${pickupId}`,
       containerId: bin.id,
       propertyId: "",
-      customerId: "",
-      agreementId: "",
       driverId: "",
       parentTicketId: "",
       resolution: "",
@@ -216,15 +210,15 @@ describe("a ticket", () => {
     })
   })
 
-  test("says under Customer · property whom and where it is about, each once: never its number, the route, the stop, the container or the driver (#253)", () => {
+  test("says under Property where it is about, once: never its number, the route, the stop, the container or the driver (#253)", () => {
     const reported = recordFrom(ticketAdapter, { ...missed, links: { ...missed.links, propertyId, driverId } }, context())
-    assert.equal(reported.context, "Strandboulevarden 52", "the consumer names the stop's property and no customer")
+    assert.equal(reported.context, "Strandboulevarden 52", "the consumer names the stop's property")
     assert.equal(reported.facts.Property, "Strandboulevarden 52")
     assert.equal(reported.facts.Container, "BIN-82014", "the container under its own fact, once")
-    const named = recordFrom(ticketAdapter, { ...missed, source: "office", links: { ...NO_LINKS, customerId, propertyId } }, context())
-    assert.equal(named.context, "Østerbro Housing · Strandboulevarden 52")
-    const unloaded = recordFrom(ticketAdapter, { ...missed, links: { ...NO_LINKS, customerId, propertyId } }, context(NOTHING_RESOLVED))
-    assert.equal(unloaded.context, `${NAME_UNKNOWN} · ${NAME_UNKNOWN}`, "unnamed, never by id chip, until their modules load (#720)")
+    const named = recordFrom(ticketAdapter, { ...missed, source: "office", links: { ...NO_LINKS, propertyId } }, context())
+    assert.equal(named.context, "Strandboulevarden 52")
+    const unloaded = recordFrom(ticketAdapter, { ...missed, links: { ...NO_LINKS, propertyId } }, context(NOTHING_RESOLVED))
+    assert.equal(unloaded.context, NAME_UNKNOWN, "unnamed, never by id chip, until its module loads (#720)")
   })
 
   test("carries no fact headed as the table's title column, so one column is headed Ticket (#253)", () => {
@@ -262,14 +256,6 @@ describe("a ticket", () => {
     assert.equal(completed.facts["Re-collection stop"], undefined)
   })
 
-  test("says the product its completion charged its work at, — until the products are read, never its id chip; none where the type's or kind's charge applies", () => {
-    const productId = "01a0d2a4-a280-700a-8000-000000000006"
-    const charged = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", chargeProductId: productId, closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
-    assert.equal(charged.facts["Charged at"], NAME_UNKNOWN)
-    const atItsKind = recordFrom(ticketAdapter, { ...missed, status: "completed", resolution: "serviced", closedAt: "2026-10-01T09:00:00.000Z" }, context(NOTHING_RESOLVED))
-    assert.equal(atItsKind.facts["Charged at"], undefined)
-  })
-
   test("is read back one ticket at a time, as its details read it: a stop booked from it names the stop on the row (O3c of #290)", async () => {
     const { fetch, calls } = scripted([() => json({ ...missed, kind: "overflow", bookedRouteId: routeId, bookedPickupId: pickupId, events: [] })])
     const read = await ticketAdapter.read?.(clientOver(fetch), missed.id)
@@ -292,7 +278,7 @@ describe("a ticket", () => {
 
 describe("the office's create", () => {
   const minted = (values: Record<string, string>): BusinessRecord => ({ ...record, id: "operate-ticket-1700000000000", name: values.subject ?? "", recordKind: "Ticket", projectIds: [projectRecord.id], submittedValues: { projectId: projectRecord.id, ...values } })
-  const typedValues = { subject: "Overflowing glass bank", description: "Glass above the rim", kind: "overflow", priority: "critical", source: "phone", occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T16:00", assigneeUserAccountId: olivia.id, routeId: rc1042.id, containerId: bin.id, customerId: housing.id }
+  const typedValues = { subject: "Overflowing glass bank", description: "Glass above the rim", kind: "overflow", priority: "critical", source: "phone", occurredAt: "2026-10-01T09:15", dueAt: "2026-10-01T16:00", assigneeUserAccountId: olivia.id, routeId: rc1042.id, containerId: bin.id, propertyId: strandboulevarden.id }
 
   test("is told by its number once the API has answered with it, as every other ticket toast names it; by its subject only while the row is not known (#283)", () => {
     assert.deepEqual(ticketOpened(record), { title: "Ticket opened", description: "T-1001 is open." })
@@ -312,7 +298,7 @@ describe("the office's create", () => {
       occurredAt: "2026-10-01T07:15:00.000Z",
       dueAt: "2026-10-01T14:00:00.000Z",
       assigneeUserAccountId: oliviaId,
-      links: { routeId, containerId, customerId },
+      links: { routeId, containerId, propertyId },
     })
     assert.ok(TicketCreate.safeParse(body).success)
   })
@@ -328,7 +314,7 @@ describe("the office's create", () => {
     const body = ticketAdapter.toCreateBody?.(minted({ subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", alertId: `alert-${alertId}` }), context())
     assert.deepEqual(body, { projectId: copenhagen.id, subject: "Stale position", description: "No GPS for 14 minutes", kind: "other", alertId })
     assert.ok(TicketCreate.safeParse(body).success)
-    const none = ticketAdapter.toCreateBody?.(minted({ ...typedValues, routeId: "none", customerId: "none", assigneeUserAccountId: "none" }), context()) as Record<string, unknown>
+    const none = ticketAdapter.toCreateBody?.(minted({ ...typedValues, routeId: "none", propertyId: "none", assigneeUserAccountId: "none" }), context()) as Record<string, unknown>
     assert.deepEqual(none.links, { containerId }, "a picker's None is no link")
     assert.equal(none.assigneeUserAccountId, undefined)
   })
@@ -360,7 +346,7 @@ describe("the office's create", () => {
     const create = ticketAdapter.toCreateBody
     assert.deepEqual(create?.(minted({ ...typedValues, subject: " " }), context()), { path: "subject", message: "A ticket needs a subject" })
     assert.deepEqual(create?.(minted({ ...typedValues, kind: "" }), context()), { path: "kind", message: "Pick the type or the kind of case" })
-    assert.deepEqual(create?.(minted({ ...typedValues, source: "driver-app" }), context()), { path: "source", message: "Pick where the case came from: office, phone, email, portal, import, integration" })
+    assert.deepEqual(create?.(minted({ ...typedValues, source: "driver-app" }), context()), { path: "source", message: "Pick where the case came from: office, phone, email, import, integration" })
     assert.deepEqual(create?.(minted({ ...typedValues, routeId: "route-1042" }), context()), { path: "routeId", message: "Pick a route" })
     assert.deepEqual(create?.(minted({ ...typedValues, routeId: bin.id }), context()), { path: "routeId", message: "Pick a route" }, "a container's row is no route")
     assert.deepEqual(create?.(minted({ ...typedValues, assigneeUserAccountId: "user-somebody" }), context()), { path: "assigneeUserAccountId", message: "Pick an account" })
@@ -418,12 +404,12 @@ describe("the patch of a case's own fields", () => {
   })
 
   test("sends the links an edit moved, by server id, a cleared one as null, and leaves the others unresolved (#767)", () => {
-    const moved = ticketAdapter.toPatchBody?.(record, edited({ containerId: NO_ONE, customerId: housing.id, propertyId: strandboulevarden.id }), context())
-    assert.deepEqual(moved, { links: { containerId: null, propertyId, customerId } })
+    const moved = ticketAdapter.toPatchBody?.(record, edited({ containerId: NO_ONE, propertyId: strandboulevarden.id }), context())
+    assert.deepEqual(moved, { links: { containerId: null, propertyId } })
     assert.ok(TicketPatch.safeParse(moved).success)
     // A link the store cannot name, left as it was, is not resolved: the patch never waits on a module the role reads none of.
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ priority: "low" }), context(NOTHING_RESOLVED)), { priority: "low" })
-    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ customerId: "company-somebody" }), context()), { path: "customerId", message: "Pick a customer" })
+    assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ propertyId: "property-somewhere" }), context()), { path: "propertyId", message: "Pick a property" })
     // The route cleared under the stop the ticket names: the stop goes with its route, as the API would refuse it.
     assert.deepEqual(ticketAdapter.toPatchBody?.(record, edited({ routeId: NO_ONE, pickupId: NO_ONE }), context()), { links: { routeId: null, pickupId: null } })
   })
@@ -459,7 +445,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(unassigned, { assigneeUserAccountId: null })
     assert.ok(TicketAssign.safeParse(unassigned).success)
     assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: "none" }), { assigneeUserAccountId: null }, "the picker's None is nobody")
-    assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: housing.id }), { path: "assigneeUserAccountId", message: "Pick an account" })
+    assert.deepEqual(body(ASSIGN_TICKET, { assigneeUserAccountId: bin.id }), { path: "assigneeUserAccountId", message: "Pick an account" })
   })
 
   test("start may say nothing; wait, hold, reject and reopen say why, or are refused here", () => {
@@ -468,7 +454,7 @@ describe("the ticket's commands", () => {
     assert.deepEqual(body("start", { note: "On it" }), { note: "On it" })
     assert.deepEqual(body("wait", { note: "The gate code" }), { note: "The gate code" })
     assert.ok(TicketWait.safeParse(body("wait", { note: "The gate code" })).success)
-    assert.deepEqual(body("wait", { note: " " }), { path: "note", message: "Say what the ticket waits for from the customer" })
+    assert.deepEqual(body("wait", { note: " " }), { path: "note", message: "Say what the ticket waits for" })
     assert.ok(TicketHold.safeParse(body("hold", { note: "A truck" })).success)
     assert.deepEqual(body("hold", {}), { path: "note", message: "Say what the ticket is held for" })
     assert.deepEqual(body("reject", { reason: "Not ours" }), { reason: "Not ours" })
@@ -499,21 +485,6 @@ describe("the ticket's commands", () => {
     assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: NO_ONE }), { resolution: "recollected", note: "x", recollectionRouteId: routeId })
     assert.deepEqual(body("complete", { resolution: "recollected", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: "Stop 4" }), { path: "recollectionPickupId", message: "Pick a stop" })
     assert.deepEqual(body("complete", { resolution: "serviced", note: "x", recollectionRouteId: rc1042.id, recollectionPickupId: `pickup-${pickupId}` }), { resolution: "serviced", note: "x" }, "a stop rides with recollected alone, as its route does")
-  })
-
-  test("complete may name the product a re-collection's or a service's work is charged at, by server id; None leaves the kind's charge to stand in (#291 C3)", () => {
-    const productId = "01a0d2a4-a280-700a-8000-000000000005"
-    const bulky = { ...row(`product-${productId}`, "Bulky pickup", "Product"), submittedValues: { priceUnit: "job" } }
-    const withProduct: ServerRecordsState = new Map([...state, ["commercial.products", loaded({ records: [bulky], serverIds: serverIdsOf([bulky], [productId]) }, 1)]])
-    const complete = (input: Record<string, unknown>) => commands.complete?.toBody?.({ note: "Emptied again", ...input }, record, context(resolverOver(withProduct)))
-    const serviced = complete({ resolution: "serviced", productId: bulky.id })
-    assert.deepEqual(serviced, { resolution: "serviced", note: "Emptied again", productId })
-    assert.ok(TicketComplete.safeParse(serviced).success)
-    const recollected = complete({ resolution: "recollected", recollectionRouteId: rc1042.id, productId: bulky.id })
-    assert.deepEqual(recollected, { resolution: "recollected", note: "Emptied again", recollectionRouteId: routeId, productId }, "beside the route the re-collection rides on")
-    assert.deepEqual(complete({ resolution: "serviced", productId: NO_ONE }), { resolution: "serviced", note: "Emptied again" }, "None: the kind's charge stands in")
-    assert.deepEqual(complete({ resolution: "answered", productId: bulky.id }), { resolution: "answered", note: "Emptied again" }, "a product rides with a resolution Finance charges for alone")
-    assert.deepEqual(complete({ resolution: "serviced", productId: "Bulky pickup" }), { path: "productId", message: "Pick a product" })
   })
 
   test("complete · recollected refuses a loaded stop of another route — picked before the route was changed — at the stop", () => {
@@ -578,9 +549,9 @@ describe("the comment and the detail read", () => {
     const internal = comment?.toBody?.({ body: "Called the caretaker" }, record, context())
     assert.deepEqual(internal, { body: "Called the caretaker", visibility: "internal" })
     assert.ok(TicketComment.safeParse(internal).success)
-    assert.deepEqual(comment?.toBody?.({ body: "We come back tomorrow", visibility: "customer" }, record, context()), { body: "We come back tomorrow", visibility: "customer" })
+    assert.deepEqual(comment?.toBody?.({ body: "We come back tomorrow", visibility: "service-provider" }, record, context()), { body: "We come back tomorrow", visibility: "service-provider" })
     assert.deepEqual(comment?.toBody?.({ body: " " }, record, context()), { path: "body", message: "Write the comment" })
-    assert.deepEqual(comment?.toBody?.({ body: "x", visibility: "sms" }, record, context()), { path: "visibility", message: "A comment is internal, customer or service-provider" })
+    assert.deepEqual(comment?.toBody?.({ body: "x", visibility: "sms" }, record, context()), { path: "visibility", message: "A comment is internal or service-provider" })
 
     const { fetch, calls } = scripted([() => json(event, 201)])
     const outcome = await actOnRecord<TicketEvent>(clientOver(fetch), ticketsModule, current, record, COMMENT_ON_TICKET, { body: "Called the caretaker" }, options)
@@ -622,7 +593,6 @@ describe("the stop's evidence (M6 of #293)", () => {
     at: "2026-10-05T05:12:00.000Z",
     location: { type: "Point", coordinates: [12.5683, 55.6761] },
     proofs: [{ id: "01a0d2a4-a280-7034-8000-000000000001", kind: "failure", source: "driver-app", occurredAt: "2026-10-05T05:12:00.000Z", reason: "not-presented", outcome: null, objectKey: null }],
-    reply: "Our driver was at the address at 07:12 on Monday 5 October and recorded that the bin was not put out for collection.",
     answeredByRecord: true,
   }
 
@@ -649,7 +619,7 @@ describe("the stop's evidence (M6 of #293)", () => {
   })
 
   test("a create the record answered comes back completed and is told so", () => {
-    assert.deepEqual(ticketOpened({ ...record, status: "Completed" }), { title: "Ticket answered", description: "T-1001 was answered with the stop's record; the reply is on the customer's thread." })
+    assert.deepEqual(ticketOpened({ ...record, status: "Completed" }), { title: "Ticket answered", description: "T-1001 was answered with the stop's record." })
   })
 
   test("is read whole from the ticket's evidence, and the details read its outcome and its place", async () => {
@@ -674,37 +644,16 @@ describe("the stop's evidence (M6 of #293)", () => {
     assert.deepEqual(stopPhotos(reported), [photo])
     assert.deepEqual(stopPhotos(evidence), [], "a failure recorded with no photo shows none")
   })
-
-  test("the reply is a command: its note where said and whether it completes, and the ticket the API answers replaces the row", async () => {
-    const reply = ticketAdapter.commands?.[REPLY_WITH_EVIDENCE]
-    assert.deepEqual(reply?.toBody?.({}, record, context()), { complete: false })
-    const said = reply?.toBody?.({ note: "Sorry for the trouble", complete: true }, record, context())
-    assert.deepEqual(said, { note: "Sorry for the trouble", complete: true })
-    assert.ok(TicketReplyWithEvidence.safeParse(said).success)
-    const answered: TicketDetail = { ...missed, names: {}, status: "completed", resolution: "answered", closedAt: "2026-10-05T10:00:00.000Z", events: [], alerts: [] }
-    const { fetch, calls } = scripted([() => json(answered, 201)])
-    const outcome = await commandRecord(clientOver(fetch), ticketsModule, current, record, REPLY_WITH_EVIDENCE, { complete: true }, options)
-    assert.equal(calls[0].url, `http://api.test/tickets/${missed.id}/reply-with-evidence`)
-    assert.deepEqual(bodyOf(calls[0]), { complete: true })
-    assert.equal(outcome.kind, "done")
-    if (outcome.kind === "done") assert.deepEqual([outcome.record.id, outcome.record.status], [record.id, "Completed"])
-  })
-
-  test("its dialog offers the completion on an open ticket alone; a closed one takes the reply", () => {
-    const fieldsOf = (open: boolean) => replyWithEvidenceForm(open).sections.flatMap((section) => section.fields.map((field) => field.id))
-    assert.deepEqual(fieldsOf(true), ["note", "complete"])
-    assert.deepEqual(fieldsOf(false), ["note"])
-  })
 })
 
 describe("an edit's line in the history (#767)", () => {
-  const reading = { nameOf: (id: string) => ({ [routeId]: "RC-1042", [customerId]: "Østerbro Housing" })[id], at: (iso: string) => `${iso.slice(0, 10)} on the project's clock`, fieldLabel: (key: string) => (key === "requestedOn" ? "Requested date" : undefined) }
+  const reading = { nameOf: (id: string) => ({ [routeId]: "RC-1042", [propertyId]: "Strandboulevarden 52" })[id], at: (iso: string) => `${iso.slice(0, 10)} on the project's clock`, fieldLabel: (key: string) => (key === "requestedOn" ? "Requested date" : undefined) }
 
   test("says each field it moved, from what to what, in words: a token, a row by name, the due on the project's clock, none as None", () => {
     const changes: Record<string, [unknown, unknown]> = {
       priority: ["none", "high"],
       dueAt: [null, "2026-10-02T07:00:00.000Z"],
-      customerId: [null, customerId],
+      propertyId: [null, propertyId],
       routeId: [routeId, null],
       containerId: [containerId, null],
       subject: ["Bin lids", "Bin lids left open"],
@@ -718,7 +667,7 @@ describe("an edit's line in the history (#767)", () => {
     assert.deepEqual(editedLines(edited.changes, reading), [
       "Priority: None → High",
       "Due: None → 2026-10-02 on the project's clock",
-      "Customer: None → Østerbro Housing",
+      "Property: None → Strandboulevarden 52",
       "Route: RC-1042 → None",
       "Container: — → None",
       "Subject: Bin lids → Bin lids left open",

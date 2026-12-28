@@ -1,10 +1,9 @@
 // Settings › Company & projects on the Pilot (#744): the Company read-only,
 // and its Projects made through `POST /projects` and changed through
 // `PATCH /projects/:id` as the wire spells them, a new one in the company's
-// language, which the dialog does not ask. A new project is offered at
-// once by the pickers that read the person's projects (`/me`, read again
-// after the save) and by those that read the organisation's rows, and it is
-// there after a reload, in a record form's project picker too. A name the
+// language, which the dialog does not ask. A new project is
+// there after a reload, in a record form's project picker too, and its weight
+// tolerance is edited with the rest of it. A name the
 // company already holds is the API's refusal, the dialog kept open. A project
 // cannot be deleted, so each run leaves its `E2E project …`, as the
 // organisation round trips do.
@@ -12,9 +11,9 @@ import { uniqueName } from "./env"
 import { chainLanded, expect, test } from "./fixtures"
 import { answerOf, pick, toasts } from "./routes-support"
 
-type ApiProject = { id: string; name: string; kind: string; timezone: string; currency: string; language: string; weekend: string[]; holidayList: string | null; status: string; paymentTermsDays: number; paymentReferenceScheme: string; weightTolerancePercent: number; holdForReview: boolean }
+type ApiProject = { id: string; name: string; kind: string; timezone: string; language: string; weekend: string[]; holidayList: string | null; status: string; weightTolerancePercent: number; }
 
-test("a project is made and changed in Settings › Company & projects, offered by the pickers at once and kept after a reload", async ({ api, page }) => {
+test("a project is made and changed in Settings › Company & projects, kept after a reload and offered by a record form", async ({ api, page }) => {
   test.setTimeout(120_000)
   const name = uniqueName("E2E project")
 
@@ -29,13 +28,12 @@ test("a project is made and changed in Settings › Company & projects, offered 
   await dialog.getByLabel("Name", { exact: true }).fill(name)
   // A field with nothing picked is told before the API is asked.
   await dialog.getByRole("button", { name: "Add project" }).click()
-  await expect(dialog.getByText("A project needs a currency")).toBeVisible()
+  await expect(dialog.getByText("A project needs a timezone")).toBeVisible()
   await pick(dialog, page, "Kind", "Contract")
   await pick(dialog, page, "Timezone", "Africa/Cairo")
-  await pick(dialog, page, "Currency", "EGP · Egyptian Pound")
-  // The dialog asks no language, and none of what Finance & invoicing sets.
+  // The dialog asks no language, and opens on the usual weight tolerance.
   await expect(dialog.getByRole("combobox", { name: "Language" })).toHaveCount(0)
-  await expect(dialog.getByText("Invoicing and weighing")).toHaveCount(0)
+  await expect(dialog.getByRole("textbox", { name: "Weight tolerance (%)" })).toHaveValue("5")
   await dialog.getByRole("checkbox", { name: "Sunday" }).uncheck()
   await dialog.getByRole("checkbox", { name: "Friday" }).check()
   const [created] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
@@ -45,28 +43,20 @@ test("a project is made and changed in Settings › Company & projects, offered 
     kind: "Contract",
     // The company's own.
     language: "da",
-    currency: "EGP",
     timezone: "Africa/Cairo",
     weekend: ["friday", "saturday"],
     holidayList: null,
     status: "onboarding",
+    weightTolerancePercent: 5,
   })
   const project = (await created.json()) as ApiProject
-  expect(project).toMatchObject({ language: "da", paymentTermsDays: 30, paymentReferenceScheme: "none", weightTolerancePercent: 5, holdForReview: false })
+  expect(project).toMatchObject({ language: "da", weightTolerancePercent: 5 })
   await expect(toasts(page)).toContainText(`${name} added`)
   await expect(dialog).toBeHidden()
   const row = page.getByRole("row").filter({ hasText: name })
   await expect(row).toContainText("Africa/Cairo")
   await expect(row).toContainText("Fri–Sat")
   await expect(row).toContainText("Onboarding")
-
-  // Without a reload: Finance & invoicing lists it from the organisation's rows, and Message templates' picker offers it from `/me`.
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Finance & invoicing" }).click()
-  await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible()
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Message templates" }).click()
-  await page.getByRole("combobox", { name: "Project", exact: true }).click()
-  await expect(page.getByRole("option", { name, exact: true })).toBeVisible()
-  await page.keyboard.press("Escape")
 
   // After a reload it is the API's: edited, and the patch is what moved.
   await page.goto("/settings?pane=company")
@@ -79,16 +69,18 @@ test("a project is made and changed in Settings › Company & projects, offered 
   await page.getByRole("option", { name: "Danish public holidays" }).click()
   await edit.getByRole("combobox", { name: "Status" }).click()
   await page.getByRole("option", { name: "Active" }).click()
+  await edit.getByRole("textbox", { name: "Weight tolerance (%)" }).fill("8")
   const [patched] = await Promise.all([answerOf(page, "PATCH", `/projects/${project.id}`), edit.getByRole("button", { name: "Save project" }).click()])
   expect(patched.status(), await patched.text()).toBe(200)
-  expect(patched.request().postDataJSON()).toEqual({ kind: "Region", timezone: "Europe/Copenhagen", status: "active", holidayList: "Danish public holidays" })
+  expect(patched.request().postDataJSON()).toEqual({ kind: "Region", timezone: "Europe/Copenhagen", status: "active", holidayList: "Danish public holidays", weightTolerancePercent: 8 })
   await expect(toasts(page)).toContainText(`${name} saved`)
-  expect((await (await api.get(`/projects/${project.id}`)).json()) as ApiProject).toMatchObject({ kind: "Region", timezone: "Europe/Copenhagen", status: "active", holidayList: "Danish public holidays" })
+  expect((await (await api.get(`/projects/${project.id}`)).json()) as ApiProject).toMatchObject({ kind: "Region", timezone: "Europe/Copenhagen", status: "active", holidayList: "Danish public holidays", weightTolerancePercent: 8 })
 
   await page.reload()
   const kept = page.getByRole("row").filter({ hasText: name })
   await expect(kept).toContainText("Europe/Copenhagen")
   await expect(kept).toContainText("Danish public holidays")
+  await expect(kept).toContainText("8%")
   await expect(kept).toContainText("Active")
 
   // A record form's project picker offers it.
@@ -109,7 +101,6 @@ test("a project named as another of the company is the API's refusal, said over 
   await dialog.getByLabel("Name", { exact: true }).fill("Copenhagen Central")
   await pick(dialog, page, "Kind", "Municipality")
   await pick(dialog, page, "Timezone", "Europe/Copenhagen")
-  await pick(dialog, page, "Currency", "DKK · Danish Krone")
   const [refused] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
   expect(refused.status()).toBe(409)
   await expect(toasts(page)).toContainText('This company already has a project called "Copenhagen Central"')

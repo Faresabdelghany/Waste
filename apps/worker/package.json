@@ -14,7 +14,6 @@
   "dependencies": {
     "@waste/contracts": "workspace:*",
     "@waste/db": "workspace:*",
-    "@waste/documents": "workspace:*",
     "@waste/domain": "workspace:*",
     "@waste/process": "workspace:*",
     "@waste/routing": "workspace:*",

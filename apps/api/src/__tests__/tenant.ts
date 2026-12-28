@@ -20,8 +20,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto"
 
 import type { Database, Tx } from "@waste/db/client"
 import { apiKey, projectAccess, role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
-import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
-import { containerType, product, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
 import { collectionCalendar } from "@waste/db/schema/collection-calendars"
 import { vehicleAllocation, vehicleAllocationEvent } from "@waste/db/schema/allocations"
 import { driverAbsence, vehicleUnavailability } from "@waste/db/schema/availability"
@@ -32,32 +31,8 @@ import { fieldInspection, fieldInspectionPhoto } from "@waste/db/schema/inspecti
 import { weighbridgeTicket } from "@waste/db/schema/weighbridge"
 import { scaleTicket, scaleTicketLine, vehicleTare } from "@waste/db/schema/scale-house"
 import { tankInspection, tankInstallation } from "@waste/db/schema/tanks"
-import {
-  billableEvent,
-  invoiceReminder,
-  billingRun,
-  billingRunExclusion,
-  invoice,
-  invoiceLine,
-  payment,
-  paymentAllocation,
-  refund,
-  refundBankLine,
-  priceList,
-  priceListRow,
-  serviceArea,
-  serviceAreaAssignment,
-  serviceAreaPlanningArea,
-  serviceAreaWasteFraction,
-  serviceProviderPrice,
-  settlement,
-  settlementEvent,
-  settlementLine,
-  settlementStatement,
-  ticketKindProduct,
-  weightReview,
-} from "@waste/db/schema/finance"
-import { dunningPolicy, dunningStep } from "@waste/db/schema/dunning"
+import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceAreaWasteFraction } from "@waste/db/schema/service-areas"
+import { weightReview } from "@waste/db/schema/weight-reviews"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "@waste/db/schema/fleet-types"
 import { generationMatch, generationRun } from "@waste/db/schema/generation"
@@ -67,32 +42,21 @@ import { dropOffPoint, dropOffPointException, dropOffPointFraction, dropOffPoint
 import { materialAdjustment, outboundLoad } from "@waste/db/schema/haul-out"
 import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "@waste/db/schema/places"
 import { decommissionReason, stockMinimum, stockMovement } from "@waste/db/schema/stock"
-import {
-  customer,
-  customerContact,
-  property,
-  propertyGroup,
-  propertyGroupMember,
-  propertyParty,
-} from "@waste/db/schema/customers"
-import { message, messageTemplate } from "@waste/db/schema/messaging"
-import { portalAccount } from "@waste/db/schema/portal"
+import { property } from "@waste/db/schema/properties"
+import { message } from "@waste/db/schema/messaging"
 import { routeMessage } from "@waste/db/schema/route-messages"
-import { notificationPreference, notificationRule, notificationRuleArea } from "@waste/db/schema/notifications"
+import { notificationPreference } from "@waste/db/schema/notifications"
 import { company, holidayList, holidayListHoliday, project, serviceProvider } from "@waste/db/schema/organisation"
-import { contaminantCode, contaminantCodeFraction, pickupExceptionRule, pickupExceptionRuleStep } from "@waste/db/schema/pickup-exceptions"
+import { contaminantCode, contaminantCodeFraction } from "@waste/db/schema/pickup-exceptions"
 import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-areas"
 import { defaultTicketTypeRows } from "@waste/db/commands/company-defaults"
 import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEvent, ticketSla, ticketTeamDefault, ticketType, ticketTypeAction, ticketTypeField, ticketTypePermission } from "@waste/db/schema/resolution"
-import { application, applicationDecision } from "@waste/db/schema/applications"
-import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
 import { serviceProviderActivity, serviceProviderActivityContainer, serviceProviderActivityFraction } from "@waste/db/schema/service-provider-activities"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
-import { invoiceDelivery } from "@waste/db/schema/invoice-delivery"
 import { withCompany } from "@waste/db/tenant"
 import { normaliseGrants, type Grant } from "@waste/domain/access/grants"
 import { SYSTEM_ROLES, type SystemRoleKey } from "@waste/domain/access/system-roles"
-import { and, eq, isNotNull } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 /**
  * A UUID version 7 for a test row: the clock in the first 48 bits, the version
@@ -118,8 +82,8 @@ export type Account = {
 export type Tenant = {
   companyId: string
   name: string
-  /** As `/me` names each: its clock and its currency beside its name. */
-  projects: Record<"copenhagen" | "harbor" | "cairo", { id: string; name: string; timezone: string; currency: string }>
+  /** As `/me` names each: its clock beside its name. */
+  projects: Record<"copenhagen" | "harbor" | "cairo", { id: string; name: string; timezone: string }>
   serviceProviders: { nordren: { id: string; legalName: string }; cityhaul: { id: string; legalName: string } }
   roles: {
     administrator: { id: string; key: SystemRoleKey; grants: Grant[] }
@@ -164,9 +128,9 @@ export async function seedTenant(pool: Database): Promise<Tenant> {
     companyId,
     name: `Test Company ${slug}`,
     projects: {
-      copenhagen: { id: testId(), name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK" },
-      harbor: { id: testId(), name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK" },
-      cairo: { id: testId(), name: "Cairo Operations", timezone: "Africa/Cairo", currency: "EGP" },
+      copenhagen: { id: testId(), name: "Copenhagen Central", timezone: "Europe/Copenhagen" },
+      harbor: { id: testId(), name: "Harbor Commercial", timezone: "Europe/Copenhagen" },
+      cairo: { id: testId(), name: "Cairo Operations", timezone: "Africa/Cairo" },
     },
     serviceProviders: {
       nordren: { id: testId(), legalName: "NordRen ApS" },
@@ -194,7 +158,6 @@ export async function seedTenant(pool: Database): Promise<Tenant> {
       legalName: `${tenant.name} A/S`,
       // Eight digits like a CVR number; the demo company's is 12345678.
       registrationNumber: String(randomInt(10_000_000, 100_000_000)),
-      // The seller's address an invoice prints, without which none is issued.
       postalAddress: "Havnegade 4\n2100 København Ø",
       country: "DK",
       status: "active",
@@ -281,8 +244,8 @@ export async function seedCompanyWithoutProjects(pool: Database): Promise<BareTe
 /**
  * Grants a seeded role rows beyond its charter, the way a company does when
  * it edits the permission matrix. A route test of a context the seeded
- * charters say nothing about — the Registry's master data, its products, its
- * customers — grants the role it calls as exactly the actions that test needs,
+ * charters say nothing about — the Registry's master data, its
+ * properties — grants the role it calls as exactly the actions that test needs,
  * so what a call may do is spelled in the file that makes the call and no
  * charter here has to grow for a test's sake. A grant the role already holds
  * is left as it is (`on conflict do nothing`): `edit` implies `view`
@@ -298,88 +261,26 @@ export async function grantRole(pool: Database, companyId: string, roleId: strin
 
 /**
  * Deletes everything of the company, as `wms_api` under the fence, children
- * first. Nothing there is fine. The Registry's fifteen tables go before
- * Organisation & Access's, since every one of them keys on the company and
- * most on a project (Issue #78). Planning's nine tables go before the
- * Registry's, children first, since a collection group names the Registry's
- * fractions, container types and containers (Issue #97), and Resources'
- * eleven go between them — a group names a vehicle and a driver, a scheme a
- * depot and a station, a movement a container and a placement (Issue #101).
- * The ledgers are swept first and as the owner (`owner`, a pool on
+ * first: a row goes before the rows it names, and the company last. Nothing
+ * there is fine. The ledgers go first and as the owner (`owner`, a pool on
  * `DATABASE_ADMIN_URL`), since `wms_api` may not delete from them and the keys
- * would stop the rows they name going otherwise (#101 §6.24): Resources' two,
- * `stock_movement` and `vehicle_allocation_event`, and Execution's three,
- * `proof_of_service`, `unload` and `driver_command` (Issue #104), which name
- * sessions, pickups and routes — and, before them all, Resolution's
- * `ticket_event` (Issue #109), the fourth server-keyed ledger, which names
- * tickets and accounts. A suite that writes no ledger row passes none, and one
- * that does and passes none fails loudly on the key. Resolution's other two go
- * next as `wms_api`, `alert` before `ticket` (an alert names a ticket) and both
- * before the outbox, since a ticket names routes, pickups, containers,
- * properties, points, agreements, drivers and tickets (its own parent key is
- * fine in one statement: Postgres checks a `NO ACTION` key at the statement's
- * end). Execution's other four go next, children first — the outbox, then
- * sessions, pickups and routes — and before Planning's and Resources', since a
- * route names a scheme, a group, vehicles, drivers, a depot and a station, and
- * a pickup names containers, properties, points and fractions. Finance's
- * sixteen (Issue #112) go first of all, in the order their keys demand: the
- * five ledgers as the owner — `invoice_line` (it names events, invoices and
- * lines), `invoice` (it names runs), `billing_run_exclusion`,
- * `settlement_event` and `weight_review` (before `unload`: a review names the
- * unload it judged and the one it wrote) — then, as `wms_api`,
- * `settlement_line` (it names events and provider prices), `settlement` (it
- * names assignments), `billing_run`, `billable_event` before `ticket`,
- * `pickup`, `route` and `agreement` (it names all four, and price rows),
- * `service_provider_price`, `service_area_assignment`, the area's two sets and
- * `service_area` before `planning_area` and `service_provider`, and
- * `price_list_row` before the planning areas, products, container types,
- * fractions and customers its conditions name; `price_list` alone goes later,
- * after `agreement` (which names the list) and before `product`. Generation's
- * two (Issue #97 part B) go with Execution's: `generation_match` before
- * `route` (both name a run) and `generation_run` after `route` (a route names
- * the run that wrote it) and before `route_scheme` (a run names its scheme).
- * The CSV import's two (#291 slice 12) go first: `import_run_row`, a ledger,
- * as the owner, then `import_run`, which names a project and an account.
- * A driver's absences and a vehicle's unavailability (O6 of #290) go before
- * the drivers and the vehicles they name. The payments' two ledgers (#291 C6)
- * go before `invoice`, as the owner: `payment_allocation` (it names
- * payments, invoices and the allocation it reverses), then `payment`. The
- * refunds' two (#429) go before them: `refund_bank_line` (it names a refund),
- * then `refund` (it names payments, credit notes and the refund it reverses);
- * and the documents' deliveries (C16 of #291), which name an invoice and a message.
+ * would stop the rows they name going otherwise (#101 §6.24). A suite that
+ * writes no ledger row passes none, and one that does and passes none fails
+ * loudly on the key.
  */
 export async function dropTenant(pool: Database, companyId: string, owner?: Database): Promise<void> {
   if (owner !== undefined) {
-    // A payment reminder (#291 C17), a ledger naming its invoice and its message, which its fee's event names: the fees, then the reminders, before the invoices.
-    await owner.db.delete(billableEvent).where(and(eq(billableEvent.companyId, companyId), isNotNull(billableEvent.reminderId)))
-    await owner.db.delete(invoiceReminder).where(eq(invoiceReminder.companyId, companyId))
     // A tank's inspections (M11 of #293), a ledger naming the tank and an account.
     await owner.db.delete(tankInspection).where(eq(tankInspection.companyId, companyId))
     await owner.db.delete(importRunRow).where(eq(importRunRow.companyId, companyId))
-    await owner.db.delete(refundBankLine).where(eq(refundBankLine.companyId, companyId))
-    await owner.db.delete(refund).where(eq(refund.companyId, companyId))
-    await owner.db.delete(paymentAllocation).where(eq(paymentAllocation.companyId, companyId))
-    await owner.db.delete(payment).where(eq(payment.companyId, companyId))
-    // A document's deliveries (C16 of #291), a ledger naming the invoice and its message.
-    await owner.db.delete(invoiceDelivery).where(eq(invoiceDelivery.companyId, companyId))
-    await owner.db.delete(invoiceLine).where(eq(invoiceLine.companyId, companyId))
-    await owner.db.delete(invoice).where(eq(invoice.companyId, companyId))
-    await owner.db.delete(billingRunExclusion).where(eq(billingRunExclusion.companyId, companyId))
-    // A closed settlement's statements (#291 C25), a ledger naming the settlement.
-    await owner.db.delete(settlementStatement).where(eq(settlementStatement.companyId, companyId))
-    await owner.db.delete(settlementEvent).where(eq(settlementEvent.companyId, companyId))
     await owner.db.delete(weightReview).where(eq(weightReview.companyId, companyId))
     await owner.db.delete(planLeg).where(eq(planLeg.companyId, companyId))
     await owner.db.delete(planStop).where(eq(planStop.companyId, companyId))
     await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
     await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
-    await owner.db.delete(applicationDecision).where(eq(applicationDecision.companyId, companyId))
     await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
     await owner.db.delete(routeMessage).where(eq(routeMessage.companyId, companyId))
     await owner.db.delete(sessionPosition).where(eq(sessionPosition.companyId, companyId))
-    // A weight charge names the Unload it charges a share of (O28 of #290), so the events, and the settlement lines that name them, go before the ledger.
-    await owner.db.delete(settlementLine).where(eq(settlementLine.companyId, companyId))
-    await owner.db.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
     // A weighbridge's ticket names the Unload it was written as (O27 of #290): it goes first.
     await owner.db.delete(weighbridgeTicket).where(eq(weighbridgeTicket.companyId, companyId))
     // A scale ticket's lines are a ledger, and the ticket names its Unload and its tare (M16a of #293): all three go before the Unload.
@@ -395,29 +296,16 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(stockMovement).where(eq(stockMovement.companyId, companyId))
   }
   await withCompany(pool.db, companyId, async (tx: Tx) => {
-    // A dunning policy's steps name its templates, and the policy its fee product (#291 C17): before both.
-    await tx.delete(dunningStep).where(eq(dunningStep.companyId, companyId))
-    await tx.delete(dunningPolicy).where(eq(dunningPolicy.companyId, companyId))
     await tx.delete(weighbridgeTicket).where(eq(weighbridgeTicket.companyId, companyId))
     await tx.delete(scaleTicket).where(eq(scaleTicket.companyId, companyId))
     await tx.delete(vehicleTare).where(eq(vehicleTare.companyId, companyId))
     await tx.delete(importRun).where(eq(importRun.companyId, companyId))
-    await tx.delete(settlementLine).where(eq(settlementLine.companyId, companyId))
-    await tx.delete(settlement).where(eq(settlement.companyId, companyId))
-    await tx.delete(billingRun).where(eq(billingRun.companyId, companyId))
-    await tx.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
     // Field inspections (M23 of #293) name a container or a property and an account: before all three.
     await tx.delete(fieldInspection).where(eq(fieldInspection.companyId, companyId))
-    await tx.delete(serviceProviderPrice).where(eq(serviceProviderPrice.companyId, companyId))
     await tx.delete(serviceAreaAssignment).where(eq(serviceAreaAssignment.companyId, companyId))
     await tx.delete(serviceAreaWasteFraction).where(eq(serviceAreaWasteFraction.companyId, companyId))
     await tx.delete(serviceAreaPlanningArea).where(eq(serviceAreaPlanningArea.companyId, companyId))
     await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
-    await tx.delete(priceListRow).where(eq(priceListRow.companyId, companyId))
-    await tx.delete(ticketKindProduct).where(eq(ticketKindProduct.companyId, companyId))
-    // The Pickup Exceptions' rules (M5 of #293): a step names a product, so the ladders go before the products.
-    await tx.delete(pickupExceptionRuleStep).where(eq(pickupExceptionRuleStep.companyId, companyId))
-    await tx.delete(pickupExceptionRule).where(eq(pickupExceptionRule.companyId, companyId))
     await tx.delete(alert).where(eq(alert.companyId, companyId))
     await tx.delete(ticket).where(eq(ticket.companyId, companyId))
     await tx.delete(outboxEvent).where(eq(outboxEvent.companyId, companyId))
@@ -447,10 +335,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(plan).where(eq(plan.companyId, companyId))
     await tx.delete(session).where(eq(session.companyId, companyId))
     await tx.delete(pickup).where(eq(pickup.companyId, companyId))
-    // The bulky bookings (O11 of #290) after the stops that name them, before the schedules, places, agreements and products they name.
-    await tx.delete(bulkyBookingItem).where(eq(bulkyBookingItem.companyId, companyId))
-    await tx.delete(bulkyBooking).where(eq(bulkyBooking.companyId, companyId))
-    await tx.delete(bulkySchedule).where(eq(bulkySchedule.companyId, companyId))
     // A stop and its proofs name the code they were tagged with, so the codes go after them, before the fractions they apply to.
     await tx.delete(contaminantCodeFraction).where(eq(contaminantCodeFraction.companyId, companyId))
     await tx.delete(contaminantCode).where(eq(contaminantCode.companyId, companyId))
@@ -484,35 +368,16 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(containerTypeVehicleType).where(eq(containerTypeVehicleType.companyId, companyId))
     await tx.delete(vehicleType).where(eq(vehicleType.companyId, companyId))
     await tx.delete(collectionCalendar).where(eq(collectionCalendar.companyId, companyId))
-    await tx.delete(notificationRuleArea).where(eq(notificationRuleArea.companyId, companyId))
     await tx.delete(planningAreaBoundary).where(eq(planningAreaBoundary.companyId, companyId))
     await tx.delete(planningArea).where(eq(planningArea.companyId, companyId))
     await tx.delete(containerServicePlacement).where(eq(containerServicePlacement.companyId, companyId))
     // A tank names its container and its property (M11 of #293): it goes before both.
     await tx.delete(tankInstallation).where(eq(tankInstallation.companyId, companyId))
-    // An Application names a customer, a place and a subscription (M7 of #293): it goes before all three.
-    await tx.delete(application).where(eq(application.companyId, companyId))
-    await tx.delete(subscriptionPause).where(eq(subscriptionPause.companyId, companyId))
-    await tx.delete(subscription).where(eq(subscription.companyId, companyId))
-    await tx.delete(agreement).where(eq(agreement.companyId, companyId))
-    // Finance's tariff: an agreement names its list, so the list goes after the agreements; its rows went above, before the planning areas they name.
-    await tx.delete(priceList).where(eq(priceList.companyId, companyId))
     await tx.delete(container).where(eq(container.companyId, companyId))
-    await tx.delete(product).where(eq(product.companyId, companyId))
     await tx.delete(serviceFrequency).where(eq(serviceFrequency.companyId, companyId))
-    await tx.delete(propertyGroupMember).where(eq(propertyGroupMember.companyId, companyId))
-    await tx.delete(propertyGroup).where(eq(propertyGroup.companyId, companyId))
-    await tx.delete(propertyParty).where(eq(propertyParty.companyId, companyId))
     await tx.delete(property).where(eq(property.companyId, companyId))
-    // Messaging (#291 C15): the delivery log names its template, its customer and its contact, so it goes first, then the templates.
+    // The messages sent to staff name an account.
     await tx.delete(message).where(eq(message.companyId, companyId))
-    await tx.delete(notificationRule).where(eq(notificationRule.companyId, companyId))
-    await tx.delete(messageTemplate).where(eq(messageTemplate.companyId, companyId))
-    // A customer's contact persons (#291 C14) go before it.
-    await tx.delete(customerContact).where(eq(customerContact.companyId, companyId))
-    // A Portal Account (#382) names its Customer.
-    await tx.delete(portalAccount).where(eq(portalAccount.companyId, companyId))
-    await tx.delete(customer).where(eq(customer.companyId, companyId))
     await tx.delete(containerType).where(eq(containerType.companyId, companyId))
     await tx.delete(wasteFraction).where(eq(wasteFraction.companyId, companyId))
     await tx.delete(serviceProviderAccess).where(eq(serviceProviderAccess.companyId, companyId))

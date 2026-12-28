@@ -92,6 +92,6 @@ export type AllocationAction = z.infer<typeof AllocationAction>
 export const DropOffPointKind = z.enum(DROP_OFF_POINT_KINDS)
 export type DropOffPointKind = z.infer<typeof DropOffPointKind>
 
-/** Whether a Drop-off Point is the office's draft, on the public map, or closed. */
+/** Whether a Drop-off Point is the office's draft, in use, or closed. */
 export const DropOffPointStatus = z.enum(DROP_OFF_POINT_STATUSES)
 export type DropOffPointStatus = z.infer<typeof DropOffPointStatus>

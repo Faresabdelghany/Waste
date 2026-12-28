@@ -4,8 +4,6 @@ import { after, before } from "node:test"
 import { Page } from "@waste/contracts/pagination"
 import { Ticket, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement } from "@waste/db/schema/agreements"
-import { customer, property, propertyParty } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { alert } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
@@ -16,7 +14,7 @@ import { createApp } from "../app"
 import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
-import { seedExecution, seedRoute, TOWN_HALL, type ExecutionFixtures, type SeededRoute } from "./execution-fixtures"
+import { seedExecution, seedRoute, type ExecutionFixtures, type SeededRoute } from "./execution-fixtures"
 import { readProblem } from "./read-problem"
 import { seedFleet, seedPlanning, type FleetFixtures } from "./scheme-fixtures"
 import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
@@ -59,10 +57,6 @@ export type TicketBase = {
   ungranted: Call
   /** A route of Harbor Commercial, a link a Copenhagen ticket may not name. */
   harborRoute: SeededRoute
-  /** The portal's ground: two customers, two Copenhagen properties, and who is a party to which. */
-  portal: { anna: string; bo: string; annas: string; bos: string }
-  /** An agreement of Copenhagen Central, for the links a body names. */
-  registry: { agreement: string }
 }
 
 export type TicketSuite = TicketBase & {
@@ -96,26 +90,7 @@ export function ticketSuite(): { readonly current: TicketSuite } {
     const ungranted = callingAs(app, keys, b.users.viewer, b.companyId)
     const harborRoute = await seedRoute(pool, a, fleet, ex, { project: "harbor", pickups: [{ containerId: ex.containers.harborBin.id, propertyId: ex.properties.harbor.id }] })
 
-    const portal = { anna: testId(), bo: testId(), annas: testId(), bos: testId() }
-    const registry = { agreement: testId() }
-    const copenhagen = a.projects.copenhagen.id
-    await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      await tx.insert(customer).values([
-        { id: portal.anna, companyId: a.companyId, kind: "person", name: "Anna Andersen", status: "active" },
-        { id: portal.bo, companyId: a.companyId, kind: "person", name: "Bo Berg", status: "active" },
-      ])
-      await tx.insert(property).values([
-        { id: portal.annas, companyId: a.companyId, projectId: copenhagen, name: "Rosenvej 4", address: "Rosenvej 4, 2100 København Ø", kind: "residential", location: TOWN_HALL, status: "active" },
-        { id: portal.bos, companyId: a.companyId, projectId: copenhagen, name: "Lindevej 9", address: "Lindevej 9, 2100 København Ø", kind: "residential", location: TOWN_HALL, status: "active" },
-      ])
-      await tx.insert(propertyParty).values([
-        { id: testId(), companyId: a.companyId, projectId: copenhagen, propertyId: portal.annas, customerId: portal.anna, role: "tenant", validFrom: "2026-01-01" },
-        { id: testId(), companyId: a.companyId, projectId: copenhagen, propertyId: portal.annas, customerId: portal.anna, role: "payer", validFrom: "2026-01-01" },
-        { id: testId(), companyId: a.companyId, projectId: copenhagen, propertyId: portal.bos, customerId: portal.bo, role: "owner", validFrom: "2026-01-01" },
-      ])
-      await tx.insert(agreement).values({ id: registry.agreement, companyId: a.companyId, projectId: copenhagen, number: "AGR-1", customerId: portal.anna, payerCustomerId: portal.anna, status: "active", billingCadence: "monthly", currency: "DKK", validFrom: "2026-01-01" })
-    })
-    held.base = { pool, ownerPool, keys, a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harborRoute, portal, registry }
+    held.base = { pool, ownerPool, keys, a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harborRoute }
     const harbors = await opened({ projectId: a.projects.harbor.id, subject: "Harbor complaint", links: { routeId: harborRoute.id } })
     const theirs = await opened({ projectId: b.projects.copenhagen.id, subject: "Theirs" }, other)
     held.current = { ...held.base, harbors, theirs }
@@ -188,11 +163,11 @@ export function ticketCalls(of: () => TicketBase) {
   /** The body each command takes, where the test has nothing to say. */
   const bodyFor: Record<TicketCommand, unknown> = {
     start: {},
-    wait: { note: "Waiting for the customer to say when the bin is out" },
+    wait: { note: "Waiting for the resident to say when the bin is out" },
     hold: { note: "Waiting on the yard" },
     complete: { resolution: "no-action", note: "Nothing to do" },
     reject: { reason: "Not this company's address" },
-    reopen: { note: "The customer called again" },
+    reopen: { note: "The resident called again" },
   }
   async function inStatus(status: TicketStatus, values: Record<string, unknown> = {}): Promise<Ticket> {
     const fresh = await opened(values)

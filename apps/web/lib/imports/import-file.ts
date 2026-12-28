@@ -19,10 +19,8 @@ import { type Grants, mayOn } from "@/lib/modules/grants"
 
 /** Each kind as the screen offers it: its label, the module its rows are written to, and whether a file of it is a project's. */
 export const IMPORT_KIND_OPTIONS = [
-  { kind: "customers", label: "Customers", moduleKey: "customers.contacts", projectScoped: false },
   { kind: "properties", label: "Properties", moduleKey: "customers.properties", projectScoped: true },
   { kind: "containers", label: "Containers", moduleKey: "resources.containers", projectScoped: true },
-  { kind: "agreements", label: "Agreements and subscriptions", moduleKey: "customers.agreements", projectScoped: true },
   // The company's catalogue (O30 of #290, row 1.18), kept in Settings › Master data.
   { kind: "waste-fractions", label: "Waste fractions", moduleKey: "configure.master", projectScoped: false },
   { kind: "container-types", label: "Container types", moduleKey: "configure.master", projectScoped: false },

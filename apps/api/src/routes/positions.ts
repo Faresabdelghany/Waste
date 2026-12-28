@@ -127,7 +127,7 @@ export async function routeEtaOf(tx: Tx, companyId: string, routeRow: RouteRow, 
       outcomeAt: stop.outcomeAt?.getTime() ?? null,
       arrivedAt: stop.arrivedAt?.getTime() ?? null,
       serviceSeconds: clock?.serviceSeconds ?? 0,
-      window: window === null || window === "disjoint" ? window : [onDay(window[0]), onDay(window[1])],
+      window: window === null ? null : [onDay(window[0]), onDay(window[1])],
     }
   })
   const reading = routeEta({

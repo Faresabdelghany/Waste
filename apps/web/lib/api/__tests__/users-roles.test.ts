@@ -45,8 +45,8 @@ const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T0
 const context = (resolve: Resolver = NOTHING_RESOLVED): MappingContext => ({ resolve, now: NOW })
 
 // The seeded demo company as the API answers it.
-const company: Company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", language: "da", status: "active", vatNumber: null, bankIban: null, bankBic: null, fikCreditorNumber: null, postalAddress: null }
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: null, publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const company: Company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", language: "da", status: "active", postalAddress: null }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: null, weightTolerancePercent: 5 }
 const harbor: Project = { ...copenhagen, id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", kind: "Business unit", status: "onboarding" }
 const nordren: ServiceProvider = { id: "01a0d2a4-a280-7003-8000-000000000001", ...STAMPS, legalName: "NordRen ApS", registrationNumber: "40291188", country: "DK", contactName: "Lars Mikkelsen", contactEmail: "contact@nordren.example", status: "active" }
 const administrator: Role = { id: "01a0d2a4-a280-7004-8000-000000000001", ...STAMPS, key: "company-administrator", name: "Company Administrator", scope: "Company", description: "Company, projects, users, and settings", system: true, grants: [] }
@@ -332,14 +332,14 @@ describe("a new role on the Pilot (#291)", () => {
 })
 
 describe("a role's permissions on the Pilot (#291)", () => {
-  const ticketDesk: Role = { ...nightShift, grants: [{ moduleKey: "operate.tickets", actions: ["view", "edit"] }, { moduleKey: "customers.contacts", actions: ["view"] }] }
+  const ticketDesk: Role = { ...nightShift, grants: [{ moduleKey: "operate.tickets", actions: ["view", "edit"] }, { moduleKey: "customers.properties", actions: ["view"] }] }
   const ticketDeskRecord = recordFrom(roleAdapter, ticketDesk, context())
   const current = loaded({ records: [ticketDeskRecord, dispatcherRecord], serverIds: new Map([[ticketDeskRecord.id, ticketDesk.id], [dispatcherRecord.id, dispatcher.id]]) }, 1)
 
   test("a custom role's matrix is its grants as the panel reads them, to change; a system role's is read-only in the sentence the API refuses with", () => {
     assert.deepEqual(roleMatrixOf(ticketDeskRecord), {
       name: "Night Dispatch",
-      access: { "operate.tickets": ["view", "edit"], "customers.contacts": ["view"] },
+      access: { "operate.tickets": ["view", "edit"], "customers.properties": ["view"] },
       readOnlyBecause: null,
     })
     const system = roleMatrixOf(recordFrom(roleAdapter, { ...dispatcher, name: "Disponent", grants: [{ moduleKey: "route-studio.live", actions: ["view"] }] }, context()))
@@ -348,16 +348,16 @@ describe("a role's permissions on the Pilot (#291)", () => {
   })
 
   test("a draft has changed only where it grants something else: an emptied module and the order of the actions are no change", () => {
-    const saved = { "operate.tickets": ["view", "edit"], "customers.contacts": ["view"] } as const
-    assert.equal(accessChanged(saved, { "customers.contacts": ["view"], "operate.tickets": ["edit", "view"], "fleet.vehicles": [] }), false)
-    assert.equal(accessChanged(saved, { "operate.tickets": ["view", "edit", "create"], "customers.contacts": ["view"] }), true)
+    const saved = { "operate.tickets": ["view", "edit"], "customers.properties": ["view"] } as const
+    assert.equal(accessChanged(saved, { "customers.properties": ["view"], "operate.tickets": ["edit", "view"], "fleet.vehicles": [] }), false)
+    assert.equal(accessChanged(saved, { "operate.tickets": ["view", "edit", "create"], "customers.properties": ["view"] }), true)
     assert.equal(accessChanged(saved, { "operate.tickets": ["view", "edit"] }), true)
   })
 
   test("are saved whole: one PUT of the matrix as the panel holds it, and the row is the role the API answers", async () => {
     const answered: Role = { ...ticketDesk, grants: [{ moduleKey: "operate.tickets", actions: ["view", "edit", "create"] }] }
     const { fetch, calls } = scripted([() => json(answered)])
-    const outcome = await commandRecord(clientOver(fetch), accessModule, current, ticketDeskRecord, REPLACE_ROLE_GRANTS, { access: { "operate.tickets": ["view", "edit", "create"], "customers.contacts": [] } }, options)
+    const outcome = await commandRecord(clientOver(fetch), accessModule, current, ticketDeskRecord, REPLACE_ROLE_GRANTS, { access: { "operate.tickets": ["view", "edit", "create"], "customers.properties": [] } }, options)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].init.method, "PUT")
     assert.equal(calls[0].url, `http://api.test/roles/${ticketDesk.id}/grants`)
@@ -399,7 +399,7 @@ describe("a role's permissions on the Pilot (#291)", () => {
 
     const copied = newRoleRecord({ name: "Copy", scope: "Assigned projects", description: "d", startFrom: holdingRecord }, "access-role-9")
     const startsWith = JSON.parse(String(copied.submittedValues?.grants)) as { moduleKey: string }[]
-    assert.deepEqual(startsWith.map((grant) => grant.moduleKey).sort(), ["customers.contacts", "operate.tickets"])
+    assert.deepEqual(startsWith.map((grant) => grant.moduleKey).sort(), ["customers.properties", "operate.tickets"])
   })
 
   test("Delete role sends one DELETE of the role, and the API's refusal comes back in its sentence", async () => {

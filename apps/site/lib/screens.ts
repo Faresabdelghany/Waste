@@ -29,19 +29,9 @@ export const screens = {
     "Ticket T-1000, a high-priority missed collection at Jagtvej 101, opened when the driver failed the stop, with the driver's reason and note, linked to Route RC-1002.",
     "Ticket T-1000, opened by itself when the driver failed stop 3 as inaccessible, with the driver's note.",
   ),
-  events: desktop(
-    "/screens/events.webp",
-    "Billable Events from the day's completed pickups: two ready with their amounts in Danish kroner, one blocked because its Agreement is still a draft.",
-    "Billable Events from the completed pickups. One is held back because its Agreement is still a draft.",
-  ),
   containers: desktop(
     "/screens/containers.webp",
     "The Containers register with 107 records: each container's ID, status, type, waste fraction, address and next collection.",
     "The Containers register: type, waste fraction, where each one stands and when it is next collected.",
-  ),
-  agreements: desktop(
-    "/screens/agreements.webp",
-    "Agreements and Subscriptions with 91 records: each Agreement's customer, payer, status and effective period.",
-    "Agreements with their customer, payer, status and effective period.",
   ),
 } satisfies Record<string, Screen>

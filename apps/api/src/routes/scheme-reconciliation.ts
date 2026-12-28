@@ -3,7 +3,7 @@
 // service frequency. A warning and never a refusal, so it is a reading on the
 // resource, `warnings`, which every read and every write answer carries
 // (routes/scheme-groups.ts `schemesOf`): a write that leaves the scheme
-// out of step with its agreements still succeeds and says so.
+// out of step with its containers' frequencies still succeeds and says so.
 //
 // The containers are the ones the scheme collects as the API knows them: a
 // manual group's picks, and a rule group's latest match stamp — the set the
@@ -13,9 +13,8 @@
 // days, a parked group's none, which is how a weekly scheme serving a
 // container Mon and Thu keeps a twice-a-week promise.
 //
-// The promise is the placement's: its `service_frequency` override, or its
-// subscription's product's, the coalesce routes/containers.ts answers as
-// `effectiveServiceFrequencyId`, read on the day the scheme is judged from —
+// The promise is the placement's `service_frequency`, none for a container
+// emptied on no schedule, read on the day the scheme is judged from —
 // the day its period starts or today on the project's clock, whichever is
 // later, and its last day in force for a scheme that has ended. Every cadence
 // the scheme runs at in a year is judged against that promise — its own, and
@@ -32,13 +31,12 @@ import type { Tx } from "@waste/db/client"
 import { lastDayIn } from "@waste/domain/periods"
 import { projectTodays } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
-import { subscription } from "@waste/db/schema/agreements"
-import { product, serviceFrequency } from "@waste/db/schema/catalogue"
+import { serviceFrequency } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
 import { intervalCollectionsPerWeek, schemeFrequencyReconciliationWarnings, servedFrequencyPromises } from "@waste/domain/planning/frequency-reconciliation"
 import type { RecurrenceFrequency, ServiceDay } from "@waste/domain/planning/vocabulary"
 import { schemeSeasonsOf } from "@waste/domain/planning/scheme-seasons"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 
 export type SchemeToReconcile = {
   id: string
@@ -52,7 +50,7 @@ export type SchemeToReconcile = {
   seasons?: readonly SchemeSeason[]
 }
 
-/** One container's promise on a day: its label, and its effective frequency's name and interval, null where it has none. */
+/** One container's promise on a day: its label, and its frequency's name and interval, null where it has none. */
 type PromiseRow = {
   containerId: string
   label: string
@@ -88,15 +86,7 @@ async function promisesOn(tx: Tx, companyId: string, day: string, containerIds: 
     })
     .from(containerServicePlacement)
     .innerJoin(container, and(eq(container.companyId, containerServicePlacement.companyId), eq(container.id, containerServicePlacement.containerId)))
-    .innerJoin(subscription, and(eq(subscription.companyId, containerServicePlacement.companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
-    .innerJoin(product, and(eq(product.companyId, subscription.companyId), eq(product.id, subscription.productId)))
-    .leftJoin(
-      serviceFrequency,
-      and(
-        eq(serviceFrequency.companyId, containerServicePlacement.companyId),
-        eq(serviceFrequency.id, sql`coalesce(${containerServicePlacement.serviceFrequencyId}, ${product.serviceFrequencyId})`),
-      ),
-    )
+    .leftJoin(serviceFrequency, and(eq(serviceFrequency.companyId, containerServicePlacement.companyId), eq(serviceFrequency.id, containerServicePlacement.serviceFrequencyId)))
     .where(and(eq(containerServicePlacement.companyId, companyId), inArray(containerServicePlacement.containerId, [...containerIds]), validOn(containerServicePlacement, day)))
 }
 

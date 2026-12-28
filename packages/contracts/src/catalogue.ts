@@ -1,11 +1,8 @@
 // The master data a service is described in, on the wire (Issue #78): the
-// waste fractions a company collects, the container types it owns, the
-// cadences a project offers, and the Products a Subscription names. Each of
-// them is a company's or a project's own vocabulary, not the code's — one
-// company's "Plast/MDK" is another's "Hard plastic" — where the kinds,
-// statuses and units beside them are closed lists from
-// @waste/domain/registry/vocabulary, the same in every company and read from
-// there so the enum at this boundary and the CHECK in the table cannot drift.
+// waste fractions a company collects, the container types it owns and the
+// service frequencies a project offers. Each of them is a company's or a
+// project's own vocabulary, not the code's — one company's "Plast/MDK" is
+// another's "Hard plastic".
 //
 // A waste fraction has two names: `key`, the stable slug the rest of the
 // system quotes, and `name`, what a person reads and may rename without
@@ -24,37 +21,15 @@
 // rule where the same body refused by the check constraint is a 500 naming
 // nothing; a patch carries only a part of the picture, so the route holds it
 // against the stored row in the same words.
-//
-// A Product's container type, waste fraction and frequency are all optional:
-// only a container collection has a container and a fraction, and the
-// frequency is a default a placement may override — the effective one is read
-// through a coalesce and never copied. Prices are not here: a Price List and
-// its rows are Finance & Contracting's (price-lists.ts). A product's invoice
-// name, invoice code and VAT rate did come here with them (Issue #112), each
-// nullable: what an invoice line calls the product, the code an external
-// ledger books it under, and the whole-percent rate a billable event is
-// priced at — zero being exempt, and a product without one blocking its
-// events with `no-vat-rate`, which is the actionable reason.
 import { DENSITY_KG_PER_CUBIC_METRE, SERVICE_SECONDS } from "@waste/domain/execution/workload"
-import { FREE_DAYS_ARE_A_HIRES, FREE_DAYS_MAX, HIRE_UNIT } from "@waste/domain/finance/hire"
-import { ONE_CADENCE, serviceFrequencyShape, VAT_PERCENT, type ServiceFrequencyShape } from "@waste/domain/registry/catalogue"
-import { PRODUCT_KINDS, PRODUCT_STATUSES, PRODUCT_UNITS, WASTE_TREATMENTS } from "@waste/domain/registry/vocabulary"
+import { ONE_CADENCE, serviceFrequencyShape, type ServiceFrequencyShape } from "@waste/domain/registry/catalogue"
+import { WASTE_TREATMENTS } from "@waste/domain/registry/vocabulary"
 import { HAZARDOUS_CODE, hazardousAgrees, WASTE_CODE_PATTERN, WASTE_CODE_SHAPE } from "@waste/domain/registry/waste-code"
 import * as z from "zod"
 
 import { Id } from "./ids"
 import { PositiveInt, resourceBodies, stamped } from "./resource"
 import { Label, Paragraph, Slug } from "./text"
-
-export const ProductKind = z.enum(PRODUCT_KINDS)
-export type ProductKind = z.infer<typeof ProductKind>
-
-export const ProductStatus = z.enum(PRODUCT_STATUSES)
-export type ProductStatus = z.infer<typeof ProductStatus>
-
-/** What one of a Product is: the unit its price is quoted per. */
-export const ProductUnit = z.enum(PRODUCT_UNITS)
-export type ProductUnit = z.infer<typeof ProductUnit>
 
 /** A lowercase slug: `residual`, `food`, `hard-plastic` — the one key shape of text.ts. */
 const FractionKey = Slug()
@@ -185,58 +160,3 @@ export type ServiceFrequencyCreate = z.infer<typeof ServiceFrequencyCreate>
 
 export const ServiceFrequencyPatch = serviceFrequencyBodies.patch.refine(serviceFrequencyShape, oneCadence)
 export type ServiceFrequencyPatch = z.infer<typeof ServiceFrequencyPatch>
-
-/** A VAT rate in whole percent (Issue #112, @waste/domain/registry/catalogue). */
-const VatPercent = z.int().min(VAT_PERCENT.min).max(VAT_PERCENT.max)
-
-/** A hire product's free days (M14 of #293): each placement's first days, charged nothing; none to a year. */
-const FreeDays = z.int().min(0).max(FREE_DAYS_MAX)
-
-export const Product = z.object({
-  ...stamped,
-  projectId: Id,
-  name: Label,
-  kind: ProductKind,
-  status: ProductStatus,
-  unit: ProductUnit,
-  /** A container collection's type; null for a service. */
-  containerTypeId: Id.nullable(),
-  /** A container collection's fraction; null for a service. */
-  wasteFractionId: Id.nullable(),
-  /** The default cadence a placement may override; null where the Product has none. */
-  serviceFrequencyId: Id.nullable(),
-  /** What an invoice line calls the product (Issue #112); the name when null. */
-  invoiceName: Label.nullable(),
-  /** The code an external ledger books the product under; unique per project where given. */
-  invoiceCode: Label.nullable(),
-  /** The rate a billable event is priced at; a product without one blocks its events with `no-vat-rate`. */
-  vatPercent: VatPercent.nullable(),
-  /** A hire product's free days (M14 of #293): each placement's first days on site, charged nothing; null for none, and for every product not sold by the day. */
-  freeDays: FreeDays.nullable(),
-})
-export type Product = z.infer<typeof Product>
-
-/** A patch's null clears the free days; a product with free days keeps the day, which the route judges against the stored unit. */
-const productBodies = resourceBodies(
-  {
-    projectId: Id,
-    name: Label,
-    kind: ProductKind,
-    status: ProductStatus.default("draft").describe("Defaults to draft when absent: a Product is written before it is offered, and only an active one can be subscribed to."),
-    unit: ProductUnit,
-    containerTypeId: Id.nullable().optional(),
-    wasteFractionId: Id.nullable().optional(),
-    serviceFrequencyId: Id.nullable().optional(),
-    invoiceName: Label.nullable().optional(),
-    invoiceCode: Label.nullable().optional(),
-    vatPercent: VatPercent.nullable().optional(),
-    freeDays: FreeDays.nullable().optional(),
-  },
-  { createOnly: { projectId: true } },
-)
-
-export const ProductCreate = productBodies.create.refine((body) => body.freeDays == null || body.unit === HIRE_UNIT, { message: FREE_DAYS_ARE_A_HIRES, path: ["freeDays"] })
-export type ProductCreate = z.infer<typeof ProductCreate>
-
-export const ProductPatch = productBodies.patch
-export type ProductPatch = z.infer<typeof ProductPatch>

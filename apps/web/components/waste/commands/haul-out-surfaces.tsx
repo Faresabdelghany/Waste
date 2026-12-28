@@ -212,10 +212,6 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
                 <Field id="send-tare" label="Tare (kg)" value={sending.tareKg ?? ""} onChange={(tareKg) => setSending({ ...sending, tareKg })} />
               </div>
               <Field id="send-ticket" label="Our ticket" value={sending.outboundTicket ?? ""} onChange={(outboundTicket) => setSending({ ...sending, outboundTicket })} />
-              <div className="grid grid-cols-2 gap-3">
-                <Field id="send-haul" label={`Haul cost (${project(sending.projectId)?.currency ?? ""})`} value={sending.haulCost ?? ""} onChange={(haulCost) => setSending({ ...sending, haulCost })} />
-                <Field id="send-disposal" label={`Disposal cost (${project(sending.projectId)?.currency ?? ""})`} value={sending.disposalCost ?? ""} onChange={(disposalCost) => setSending({ ...sending, disposalCost })} />
-              </div>
             </div>
           )}
           <DialogFooter>
@@ -227,7 +223,7 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
               onClick={() => {
                 if (sending === null) return
                 const chosen = project(sending.projectId)
-                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "", currency: chosen?.currency ?? "" }, () => setSending(null), "Load sent")
+                send(SEND_LOAD, { ...sending, timezone: chosen?.timezone ?? "" }, () => setSending(null), "Load sent")
               }}
             >
               Send load

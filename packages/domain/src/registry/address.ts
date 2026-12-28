@@ -56,3 +56,9 @@ export function addressDesignation(parts: AddressParts): string {
   const unit = [parts.floor === null ? null : floorPrinted(parts.floor), parts.door].filter((piece): piece is string => piece !== null && piece !== "").join(" ")
   return [street, ...(unit === "" ? [] : [unit]), `${parts.postcode} ${parts.postTown}`].join(", ")
 }
+
+/** What a property's body giving its address twice is told. */
+export const ONE_ADDRESS = "Give the address typed, or the address register's addressId, not both"
+
+/** What a new property's body giving no address is told. */
+export const AN_ADDRESS = "Give the address, typed or as the address register's addressId"

@@ -6,7 +6,7 @@
 // @waste/domain/audit/vocabulary), the grant its own routes are read under. A
 // table the audit trail does not keep is the contract's 400 on `table`. A row
 // of a project the caller does not work in is not there, as anywhere else; a
-// company-wide row (a customer, a role) is.
+// company-wide row (a role, a waste fraction) is.
 //
 // What the trigger wrote is what is answered: the table and the row, the
 // columns that moved as `[before, after]`, the actor — the account, with its
@@ -90,7 +90,7 @@ export function auditEventRoutes(deps: RouteDeps) {
       operationId: "listAuditEvents",
       summary: "The audit log",
       description:
-        "One page of the audit log, newest first: what the audit trail recorded of every insert, update and delete of an audited table — the columns that moved as `[before, after]`, the account that made the change (null for the worker, the seed and the access token hook), the reason its request gave in the `Waste-Change-Reason` header, and the transaction it happened in, which one request's changes share. It is one row's history, named by `table` and `rowId`, with the changes of the sets it is the parent of two levels down — a role's grants, a property's parties, a vehicle's compartments and their fractions — under `view` on the module the table belongs to. A row of a project this account does not work in is not there. Hand `nextCursor` back as `cursor` for the next page.",
+        "One page of the audit log, newest first: what the audit trail recorded of every insert, update and delete of an audited table — the columns that moved as `[before, after]`, the account that made the change (null for the worker, the seed and the access token hook), the reason its request gave in the `Waste-Change-Reason` header, and the transaction it happened in, which one request's changes share. It is one row's history, named by `table` and `rowId`, with the changes of the sets it is the parent of two levels down — a role's grants, a vehicle's compartments and their fractions — under `view` on the module the table belongs to. A row of a project this account does not work in is not there. Hand `nextCursor` back as `cursor` for the next page.",
       query: AuditEventListQuery,
       invalid: ["`table` or `rowId` is missing", "`table` is not an audited table"],
       responses: {

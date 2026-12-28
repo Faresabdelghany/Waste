@@ -1,14 +1,14 @@
 // The outbox's queues, spelled once for both sides (Issue #104 part C): the
 // relay (relay-outbox.ts) sends every published `outbox_event` to the
 // queue of each consumer of its kind, and a consumer — Resolution's (#109
-// part B), Finance's (#112 part B), the e-conomic export's one day — works its
+// part B), the staff notices' (O16 of #290), the counting rules' — works its
 // own queue of each kind it wants and never reads the table. Nothing here
 // dials anything: it is names, one schema, one function that turns a
 // consumer into registry entries and one that reads the routes off them.
 //
 // A kind fans out (#339): each consumer has a queue of its own per kind,
-// `outbox.<kind>.<consumer>` (`outbox.pickup-failed.resolution`,
-// `outbox.pickup-failed.finance`), so two contexts hear one event and a
+// `outbox.<kind>.<consumer>` (`outbox.pickup-completed.counting`,
+// `outbox.alert-raised.notifications`), so several contexts hear one event and a
 // failure of one never holds the other's job. The kind's own queue,
 // `outbox.<kind>`, holds an event no consumer takes yet, and it is where every
 // event went before the fan-out: a consumer's queue `inherits` it, so at
@@ -33,10 +33,9 @@
 // (`OUTBOX_QUEUES`, created before any worker starts), where an event no
 // consumer takes waits for one under the queue's retention: ninety days
 // (`UNCONSUMED_RETENTION_SECONDS`), since the consumer a
-// kind is waiting for — as the settlement statements on `settlement-closed`
-// did (#291 C25) — starts from the queue and not
-// from the table, and a fortnight would have it start blind to every invoice
-// issued more than two weeks before it shipped; fourteen days, pg-boss's own,
+// kind is waiting for starts from the queue and not from the table, and a
+// fortnight would have it start blind to everything older than two weeks when
+// it shipped; fourteen days, pg-boss's own,
 // on a queue a consumer works (`CONSUMED_RETENTION_SECONDS`), where a job
 // waits only for the next poll and a fortnight already says the worker was
 // down. Either way the stamped outbox row is the record once the job is gone,
@@ -142,7 +141,7 @@ export const OUTBOX_QUEUES: readonly PublishedQueue[] = OutboxKind.options.map((
 export const OUTBOX_DEAD: PublishedQueue = { queue: OUTBOX_DEAD_QUEUE, queueOptions: DEAD_LETTER_QUEUE_OPTIONS }
 
 export type OutboxConsumer<Kind extends OutboxKind, Context extends JobContext = JobContext> = {
-  /** Who it is, as its queues spell it (`CONSUMER_NAME`): `resolution`, `finance`. */
+  /** Who it is, as its queues spell it (`CONSUMER_NAME`): `resolution`, `counting`. */
   name: string
   kinds: readonly Kind[]
   /** What the consumer does with an event, one sentence; each queue's description is this and its kind. */

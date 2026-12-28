@@ -4,7 +4,6 @@ import { describe, test } from "node:test"
 import { MODULE_KEYS, WORKSPACE_KEYS } from "@waste/domain/access/modules"
 
 import type { BusinessRecord } from "@/lib/prototype/prototype-record"
-import { statusLabel } from "@/lib/records/fields"
 
 import { CONTROL_CENTER, MODULES, WORKSPACES, moduleAt, moduleSpecOf, moduleSpecOfKey, pageModuleIds } from "../manifest"
 import { PROVIDER_PAGES, PROVIDER_WORKSPACE_PATH } from "../provider-pages"
@@ -21,7 +20,6 @@ describe("the module manifest", () => {
     const twin = WORKSPACES[CONTROL_CENTER].modules[CONTROL_CENTER]
     assert.equal(twin.label, MODULES["configure.control-center"].label)
     assert.equal(twin.shown, "tab")
-    assert.equal(twin.form, undefined, "the registry keeps Control Center's form under the twin")
     assert.equal(MODULES["configure.control-center"].form, false)
   })
 
@@ -54,7 +52,6 @@ describe("the module manifest", () => {
   test("gives a module shown elsewhere the surface it opens", () => {
     const elsewhere = Object.entries(MODULES).filter(([, spec]) => spec.shown === "elsewhere")
     assert.deepEqual(elsewhere.map(([key, spec]) => [key, spec.deepLink]), [
-      ["customers.citizen-portal", "/portal"],
       ["service-providers.service-provider-workspace", "/service-provider-workspace"],
       ["configure.control-center", "/control-center"],
     ])
@@ -70,8 +67,8 @@ describe("the module manifest", () => {
 
 describe("a workspace's page", () => {
   test("shows its tabs and its More, in the manifest's order, and nothing shown elsewhere", () => {
-    assert.deepEqual(pageModuleIds("operate"), ["tickets", "bulky-bookings", "exceptions", "scale-house", "inspections"])
-    assert.deepEqual(pageModuleIds("customers"), ["properties", "groups", "contacts", "agreements", "applications"])
+    assert.deepEqual(pageModuleIds("operate"), ["tickets", "exceptions", "scale-house", "inspections"])
+    assert.deepEqual(pageModuleIds("customers"), ["properties"])
     assert.deepEqual(pageModuleIds("service-providers"), ["service-providers", "service-areas", "activities"])
     assert.deepEqual(pageModuleIds("route-studio"), ["schemes", "routes", "pickups", "weights", "weighbridge"], "no Live Operations: a route's live readings are its page's")
   })
@@ -94,7 +91,6 @@ describe("the provider's workspace", () => {
         [`${PROVIDER_WORKSPACE_PATH}/tickets`, "operate", ["tickets"]],
         [`${PROVIDER_WORKSPACE_PATH}/activities`, "service-providers", ["activities"]],
         [`${PROVIDER_WORKSPACE_PATH}/team`, "service-providers", ["service-provider-workspace"]],
-        [`${PROVIDER_WORKSPACE_PATH}/settlements`, "commercial", []],
       ],
     )
     for (const page of PROVIDER_PAGES) {
@@ -108,18 +104,8 @@ describe("a module's own rules", () => {
 
   test("name a form's module by the form's key, and none for a command's form", () => {
     assert.equal(moduleSpecOfKey("route-studio.schemes"), MODULES["route-studio.schemes"])
-    assert.equal(moduleSpecOfKey("customers.applications.decide"), undefined)
+    assert.equal(moduleSpecOfKey("operate.tickets.transition"), undefined)
     assert.equal(moduleSpecOfKey("operate.routes"), undefined)
-  })
-
-  test("offer a contact field the persons alone, and a customer field every party, each beside a status not active", () => {
-    const picked = MODULES["customers.contacts"].picked
-    const company = row("company-greenloop", { status: "Inactive" })
-    assert.equal(picked?.offers?.("recipientContactId", company), false)
-    assert.equal(picked?.offers?.("recipientContactId", row("contact-anna")), true)
-    assert.equal(picked?.offers?.("customerId", company), true)
-    assert.equal(picked?.label?.(company), "company-greenloop · Inactive")
-    assert.equal(picked?.label?.(row("contact-anna")), "contact-anna")
   })
 
   test("offer a trailer field the trailers alone and a vehicle field the rest, a picked vehicle named by its callsign", () => {
@@ -131,11 +117,9 @@ describe("a module's own rules", () => {
     assert.equal(picked?.named?.(truck), "WH-31")
   })
 
-  test("keep a party's own rows to its provider's scope", () => {
+  test("keep a provider's own rows to its scope", () => {
     const operated = Object.entries(MODULES).flatMap(([key, spec]) => (spec.providerOperated ? [key] : [])).sort()
     assert.deepEqual(operated, [
-      "commercial.service-provider-prices",
-      "commercial.settlements",
       "fleet.drivers",
       "fleet.vehicles",
       "route-studio.routes",
@@ -143,14 +127,5 @@ describe("a module's own rules", () => {
       "service-providers.service-provider-workspace",
       "service-providers.service-providers",
     ])
-  })
-})
-
-describe("a billing run's lifecycle", () => {
-  test("is the way a run is read, Requested then Completed, with Failed off it and so never shown after Completed", () => {
-    const lifecycle = moduleSpecOfKey("commercial.billing")?.lifecycle
-    assert.deepEqual(lifecycle, ["Requested", "Completed"])
-    assert.deepEqual(lifecycle, ["requested", "completed"].map(statusLabel), "the labels the adapter reads a run's status as")
-    assert.ok(!lifecycle?.includes(statusLabel("failed")))
   })
 })

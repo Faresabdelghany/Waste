@@ -3,7 +3,7 @@
 // stop closed, and ended. Each is the card's body; its foot is the route
 // screen's, which knows what can be pressed.
 import { StyleSheet, View } from "react-native"
-import { ArrowLineDown, ArrowLineUp, ArrowsDownUp, Broom, CalendarPlus, Check, CloudArrowUp, Couch, Drop, Info, MapPin, NavigationArrow, Plus, SkipForward, SprayBottle, Truck, TruckTrailer, Warning, Wrench, X, XCircle } from "phosphor-react-native"
+import { ArrowLineDown, ArrowLineUp, ArrowsDownUp, Broom, CalendarPlus, Check, CloudArrowUp, Drop, Info, MapPin, NavigationArrow, Plus, SkipForward, SprayBottle, Truck, TruckTrailer, Warning, Wrench, X, XCircle } from "phosphor-react-native"
 import type { ReactNode } from "react"
 
 import type { DriverPickup, DriverUnloadingStation } from "@waste/contracts/driver-commands"
@@ -19,7 +19,7 @@ import { radius, space, useTheme } from "../ui/theme"
 /** What a list of the route's stops says of each. */
 export type StopWords = { jobs: ReadonlyMap<string, StopJob>; lines: ReadonlyMap<string, string>; stationName: (id: string) => string; /** Whether a stop's outcome waits to be sent. */ sending: (pickupId: string) => boolean }
 
-export const JOB_ICONS: Readonly<Record<StopJobKind, Icon>> = { deliver: ArrowLineDown, remove: ArrowLineUp, swap: ArrowsDownUp, repair: Wrench, wash: SprayBottle, bulky: Couch, clear: Broom, extra: CalendarPlus }
+export const JOB_ICONS: Readonly<Record<StopJobKind, Icon>> = { deliver: ArrowLineDown, remove: ArrowLineUp, swap: ArrowsDownUp, repair: Wrench, wash: SprayBottle, clear: Broom, extra: CalendarPlus }
 
 function leadOf(step: StopStep, current: boolean, sending: boolean): ReactNode {
   if (step.stop.status === "planned") return <Marker number={step.number} fill={current ? "accent" : "well"} />
@@ -106,9 +106,6 @@ export function ReadyContent({ route, when, stops, ready, bring, vehicle, traile
   )
 }
 
-/** A job of more items than this stands under the actions, which it would push off the screen. */
-const ITEMS_ABOVE = 6
-
 export type StopContentProps = {
   step: StopStep
   total: number
@@ -127,7 +124,6 @@ export function StopContent({ step: { stop, number }, total, job, actions, rejec
   const { street, place } = splitAddress(stop.address)
   const maps = mapsHref(stop.location)
   const open = stop.status === "planned"
-  const jobCard = job === undefined || !open ? null : <JobCard job={job} />
   const chips = actions.sending ? [] : stopChips(stop, open ? job : undefined)
   const finished = finishedNote(stop)
   const finishedLine =
@@ -136,7 +132,6 @@ export function StopContent({ step: { stop, number }, total, job, actions, rejec
         {finished}
       </Note>
     )
-  const long = (job?.items.length ?? 0) > ITEMS_ABOVE
   const refused = rejections.length > 0
   // A refusal is what the driver came back for: what is known of the place waits until it is dismissed.
   const told = open && !refused
@@ -160,7 +155,7 @@ export function StopContent({ step: { stop, number }, total, job, actions, rejec
           <Txt>{SENDING_NOTE}</Txt>
         </>
       ) : null}
-      {long ? null : jobCard}
+      {job === undefined || !open ? null : <JobCard job={job} />}
       {actions.sending ? null : (
         <QuickActions>
           {maps === null ? null : <QuickAction label="Directions" icon={DirectionsIcon} strong onPress={() => leave(maps)} />}
@@ -189,7 +184,6 @@ export function StopContent({ step: { stop, number }, total, job, actions, rejec
           {tankNote(stop.tank)}
         </Note>
       ) : null}
-      {long ? jobCard : null}
     </View>
   )
 }
@@ -234,15 +228,6 @@ function JobCard({ job }: { job: StopJob }) {
         </View>
       )}
       {job.fault === null ? null : <Txt>{job.fault}</Txt>}
-      {job.items.length === 0 ? null : (
-        <View style={styles.items}>
-          {job.items.map((item, index) => (
-            <Txt key={index} style={styles.item}>
-              {item}
-            </Txt>
-          ))}
-        </View>
-      )}
     </View>
   )
 }
@@ -317,6 +302,4 @@ const styles = StyleSheet.create({
   jobRows: { gap: space.xs },
   jobRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md },
   jobValue: { flexShrink: 1, textAlign: "right" },
-  items: { flexDirection: "row", flexWrap: "wrap", columnGap: space.md, rowGap: space.xs },
-  item: { flexBasis: "45%", flexGrow: 1 },
 })

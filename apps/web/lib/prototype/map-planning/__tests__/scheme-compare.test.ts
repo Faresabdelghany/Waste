@@ -27,7 +27,7 @@ function record(id: string, extra: Partial<BusinessRecord> = {}): BusinessRecord
 const container = (id: string, lng: number, lat: number, status = "Available") =>
   record(id, {
     status,
-    facts: { "Container ID": id.toUpperCase(), "Waste fractions": "Residual", Agreement: "AGR-1 · Active" },
+    facts: { "Container ID": id.toUpperCase(), "Waste fractions": "Residual" },
     submittedValues: { latitude: String(lat), longitude: String(lng) },
   })
 

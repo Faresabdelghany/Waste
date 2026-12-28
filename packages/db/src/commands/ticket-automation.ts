@@ -9,9 +9,7 @@
 // ticket's history, recorded by nobody — the system's work: a move or an
 // assignment as the row its command writes, with the line as its note, and
 // anything else as an internal comment. An action that cannot run — a team
-// retired, a person who left, no active template of that name in the
-// ticket's project, no customer to write to, a move the machine refuses —
-// throws `Refused` inside its savepoint, which is rolled back, and leaves a
+// retired, a person who left, a move the machine refuses — throws `Refused` inside its savepoint, which is rolled back, and leaves a
 // line saying why; the actions after it still run, and the change that fired
 // them stands. Anything else is a bug and fails the change.
 //
@@ -38,23 +36,18 @@ import { automationNote, AUTOMATION_ACTIONS_MAX, AUTOMATION_DEPTH_MAX, AUTOMATIO
 import { addDays } from "@waste/domain/days"
 import { DEFAULT_TICKET_TYPE_NAMES } from "@waste/domain/resolution/ticket-types"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
-import type { PropertyPartyRole } from "@waste/domain/registry/vocabulary"
 import { Refused } from "@waste/domain/refusal"
-import { ACTIVE_TEAM_STATUSES, ACTIVE_TICKET_TYPE_STATUSES, isClosedTicketStatus, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketMessageRecipient, type TicketPriority, type TicketResolution, type TicketStatus } from "@waste/domain/resolution/vocabulary"
+import { ACTIVE_TEAM_STATUSES, ACTIVE_TICKET_TYPE_STATUSES, isClosedTicketStatus, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketPriority, type TicketResolution, type TicketStatus } from "@waste/domain/resolution/vocabulary"
 import { takesReference } from "@waste/domain/status-gates"
-import { and, asc, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm"
+import { and, asc, eq, gte, inArray } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import type { IdMinter } from "../ids"
-import { QueueMissing, type Send } from "../jobs"
 import { container } from "../schema/containers"
-import { propertyParty } from "../schema/customers"
 import { route } from "../schema/execution"
 import { vehicle } from "../schema/fleet"
-import { messageTemplate } from "../schema/messaging"
 import { team, ticket, ticketType, ticketTypeAction } from "../schema/resolution"
 import { LOCK_NOT_AVAILABLE, sqlstate } from "../sqlstate"
-import { queueMessage, type Queued } from "./messaging"
 import { placementInForce } from "../query/placement-in-force"
 import { vehicleLabel } from "../shapes/vehicles"
 import { addOfficeStop } from "./office-stops"
@@ -68,8 +61,8 @@ import { labelOf, linksOf, ticketColumns, ticketOf, type TicketRow } from "../sh
 /** How many more actions one change's chain may run: one count every level of it shares. */
 export type AutomationBudget = { left: number }
 
-/** What a change hands the automation it may set going: the job sender a message is queued through, the account whose command set it going or null for the system's own, and, inside a chain, how deep it is and what is left of its budget. */
-export type AutomationCause = { send: Send; by: string | null; depth?: number; budget?: AutomationBudget }
+/** What a change hands the automation it may set going: the account whose command set it going or null for the system's own, and, inside a chain, how deep it is and what is left of its budget. */
+export type AutomationCause = { by: string | null; depth?: number; budget?: AutomationBudget }
 
 /** A run: the company, the cause, and the clock and the id minter the change writes with; `dueBySla` where the ticket is opening with its SLA's due date, which a priority set then judges again. */
 export type AutomationRun = AutomationCause & { companyId: string; newId: IdMinter; now: () => Date; dueBySla?: boolean }
@@ -111,8 +104,6 @@ export async function runTicketAutomation(tx: Tx, run: AutomationRun, ticketId: 
       priority: ticketTypeAction.priority,
       command: ticketTypeAction.command,
       resolution: ticketTypeAction.resolution,
-      messageTemplateName: ticketTypeAction.messageTemplateName,
-      recipient: ticketTypeAction.recipient,
       followUpTypeId: ticketTypeAction.followUpTypeId,
       vehicleProjectId: ticketTypeAction.vehicleProjectId,
       vehicleId: ticketTypeAction.vehicleId,
@@ -163,8 +154,6 @@ export async function runTicketAutomation(tx: Tx, run: AutomationRun, ticketId: 
         return await setPriority(tx, run, row, action.priority as TicketPriority)
       case "set-status":
         return await setStatus(tx, run, depth, row, action.command as TicketActionCommand, action.resolution, line)
-      case "send-message":
-        return await sendMessage(tx, run, row, action.messageTemplateName as string, action.recipient as TicketMessageRecipient)
       case "open-follow-up":
         return await openFollowUp(tx, run, depth, row, action.followUpTypeId as string)
       case "plan-in-route":
@@ -178,7 +167,6 @@ export type TicketMoveColumns = {
   resolution?: TicketResolution
   recollectionRouteId?: string | null
   recollectionPickupId?: string | null
-  chargeProductId?: string | null
   parentTicketId?: string
   bookedRouteId?: string
   bookedPickupId?: string
@@ -188,7 +176,7 @@ export type TicketMoveColumns = {
 export type TicketMove = { to: TicketStatus; set?: TicketMoveColumns; note: string | null; recordedBy: string | null; at: Date }
 
 /** A reopened ticket is open: what a close set is cleared, the close standing in the history. */
-const REOPENED = { resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null }
+const REOPENED = { resolution: null, recollectionRouteId: null, recollectionPickupId: null, closedAt: null }
 
 const closingOf = (to: TicketStatus, at: Date) => (to === "completed" || to === "rejected" ? { closedAt: at } : to === "open" ? REOPENED : {})
 
@@ -299,44 +287,6 @@ async function setStatus(tx: Tx, run: AutomationRun, depth: number, row: TicketR
   return { said, recorded: true }
 }
 
-/** The customer a message goes to: the ticket's own, or the one in the role at its property on the project's day. */
-async function recipientOf(tx: Tx, run: AutomationRun, row: TicketRow, recipient: TicketMessageRecipient): Promise<string> {
-  if (recipient === "ticket-customer") {
-    if (row.customerId === null) throw Refused.conflict("not sent: the ticket names no customer.")
-    return row.customerId
-  }
-  const role: PropertyPartyRole = recipient
-  if (row.propertyId === null) throw Refused.conflict(`not sent: the ticket names no property to find its ${role.replaceAll("-", " ")} at.`)
-  const day = await projectToday(tx, { companyId: run.companyId, projectId: row.projectId }, run.now)()
-  const [party] = await tx
-    .select({ customerId: propertyParty.customerId })
-    .from(propertyParty)
-    .where(and(eq(propertyParty.companyId, run.companyId), eq(propertyParty.propertyId, row.propertyId), eq(propertyParty.role, role), lte(propertyParty.validFrom, day), or(isNull(propertyParty.validTo), gt(propertyParty.validTo, day))))
-    .orderBy(asc(propertyParty.id))
-    .limit(1)
-  if (party === undefined) throw Refused.conflict(`not sent: the property has no ${role.replaceAll("-", " ")} today.`)
-  return party.customerId
-}
-
-async function sendMessage(tx: Tx, run: AutomationRun, row: TicketRow, name: string, recipient: TicketMessageRecipient): Promise<Done> {
-  const [template] = await tx
-    .select({ id: messageTemplate.id })
-    .from(messageTemplate)
-    .where(and(eq(messageTemplate.companyId, run.companyId), eq(messageTemplate.projectId, row.projectId), eq(messageTemplate.name, name), eq(messageTemplate.status, "active")))
-    .limit(1)
-  if (template === undefined) throw Refused.conflict(`not sent: this ticket's project has no active message template ${JSON.stringify(name)}.`)
-  const customerId = await recipientOf(tx, run, row, recipient)
-  let queued: Queued
-  try {
-    queued = await queueMessage(tx, run.send, { id: run.newId(), companyId: run.companyId, templateId: template.id, customerId, contactId: null, values: { ticketNumber: labelOf(row) } })
-  } catch (error) {
-    if (error instanceof QueueMissing) throw Refused.conflict(`message ${JSON.stringify(name)} not sent: the worker has not made its queues yet.`)
-    throw error
-  }
-  if (queued.kind === "refused") throw Refused.conflict(`message ${JSON.stringify(name)} not sent: ${queued.refusal.sentence}`)
-  return { said: `message ${JSON.stringify(name)} queued to ${queued.message.recipient}.`, recorded: false }
-}
-
 /** The longest subject a follow-up's own words leave room for. */
 const SUBJECT_MAX = 200
 
@@ -375,7 +325,7 @@ async function openFollowUp(tx: Tx, run: AutomationRun, depth: number, row: Tick
     sourceEventId: run.by === null ? run.newId() : null,
     newId: run.newId,
     now: run.now,
-    automation: { send: run.send, by: run.by, depth: depth + 1, budget: run.budget },
+    automation: { by: run.by, depth: depth + 1, budget: run.budget },
   })
   return { said: `follow-up ${labelOf(opened)} (${type.name}) opened.`, recorded: false }
 }

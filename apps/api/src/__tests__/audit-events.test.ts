@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test"
 
 import { Role } from "@waste/contracts/access"
 import { AuditEvent } from "@waste/contracts/audit"
-import { Customer, Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import { Page } from "@waste/contracts/pagination"
 import { createDb, type Database } from "@waste/db/client"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
@@ -57,14 +57,14 @@ describe("the audit log through the API", { skip: database.skip }, () => {
   }
   const posted = async <T extends { id: string }>(call: Call, path: string, body: unknown, schema: { parse: (value: unknown) => T }): Promise<T> =>
     created(call, path, await call(path, { method: "POST", body }), schema)
-  const customerNamed = (call: Call, name: string) => posted(call, "/customers", { kind: "organisation", name }, Customer)
+  const propertyNamed = (call: Call, name: string, projectId = a.projects.copenhagen.id) => posted(call, "/properties", { projectId, name, address: `${name}, 1000 København`, kind: "residential" }, Property)
 
   test("a write is the principal's, with the reason its header gives; a row's history reads newest first", async () => {
-    const reason = "Flyttet til boligselskabet – ny betaler fra 1. november"
-    const customer = await customerNamed(olivia, "Østerbro Housing")
-    const patched = await olivia(`/customers/${customer.id}`, { method: "PATCH", body: { name: "Østerbro Boligselskab" }, headers: { [CHANGE_REASON_HEADER]: encodeURIComponent(reason) } })
+    const reason = "Omdøbt efter boligselskabet – gælder fra 1. november"
+    const property = await propertyNamed(olivia, "Østerbro Housing")
+    const patched = await olivia(`/properties/${property.id}`, { method: "PATCH", body: { name: "Østerbro Boligselskab" }, headers: { [CHANGE_REASON_HEADER]: encodeURIComponent(reason) } })
     assert.equal(patched.status, 200)
-    const page = await history(olivia, `table=customer&rowId=${customer.id}`)
+    const page = await history(olivia, `table=property&rowId=${property.id}`)
     assert.deepEqual(page.items.map((item) => item.action), ["update", "insert"], "newest first")
     const [renamed, made] = page.items
     assert.deepEqual(renamed.changed, { name: ["Østerbro Housing", "Østerbro Boligselskab"] })
@@ -72,28 +72,28 @@ describe("the audit log through the API", { skip: database.skip }, () => {
     assert.equal(made.reason, null, "a write without the header says no reason")
     for (const item of page.items) {
       assert.deepEqual(item.actor, { id: a.users.olivia.id, fullName: "Olivia Larsen" })
-      assert.deepEqual([item.table, item.rowId, item.parentTable, item.projectId], ["customer", customer.id, null, null])
+      assert.deepEqual([item.table, item.rowId, item.parentTable, item.projectId], ["property", property.id, null, a.projects.copenhagen.id])
     }
     assert.equal(page.nextCursor, null)
   })
 
   test("the reason is bounded and must decode: too long or malformed is a 400 naming the header, and nothing is written; a blank one is no reason", async () => {
-    const customer = await customerNamed(olivia, "Nørrebro Housing")
+    const property = await propertyNamed(olivia, "Nørrebro Housing")
     for (const value of [encodeURIComponent("x".repeat(2001)), "%E0%A4%A"]) {
-      const refused = await olivia(`/customers/${customer.id}`, { method: "PATCH", body: { name: "Never written" }, headers: { [CHANGE_REASON_HEADER]: value } })
+      const refused = await olivia(`/properties/${property.id}`, { method: "PATCH", body: { name: "Never written" }, headers: { [CHANGE_REASON_HEADER]: value } })
       assert.equal(refused.status, 400)
       assert.deepEqual((await readProblem(refused)).errors?.map((error) => error.path), [CHANGE_REASON_HEADER])
     }
-    assert.equal(((await (await olivia(`/customers/${customer.id}`)).json()) as Customer).name, "Nørrebro Housing")
-    const blank = await olivia(`/customers/${customer.id}`, { method: "PATCH", body: { name: "Nørrebro Boligselskab" }, headers: { [CHANGE_REASON_HEADER]: "%20%20" } })
+    assert.equal(((await (await olivia(`/properties/${property.id}`)).json()) as Property).name, "Nørrebro Housing")
+    const blank = await olivia(`/properties/${property.id}`, { method: "PATCH", body: { name: "Nørrebro Boligselskab" }, headers: { [CHANGE_REASON_HEADER]: "%20%20" } })
     assert.equal(blank.status, 200)
-    const [renamed] = (await history(olivia, `table=customer&rowId=${customer.id}`)).items
+    const [renamed] = (await history(olivia, `table=property&rowId=${property.id}`)).items
     assert.equal(renamed.reason, null)
   })
 
   test("a role's history holds its matrix's changes under it, one PUT one transaction", async () => {
     const role = await posted(olivia, "/roles", { name: "Night desk", scope: "Company", description: "Tickets after hours", grants: [{ moduleKey: "operate.tickets", actions: ["view"] }] }, Role)
-    const put = await olivia(`/roles/${role.id}/grants`, { method: "PUT", body: { grants: [{ moduleKey: "operate.tickets", actions: ["edit"] }, { moduleKey: "customers.contacts", actions: ["view"] }] } })
+    const put = await olivia(`/roles/${role.id}/grants`, { method: "PUT", body: { grants: [{ moduleKey: "operate.tickets", actions: ["edit"] }, { moduleKey: "resources.containers", actions: ["view"] }] } })
     assert.equal(put.status, 200)
     const page = await history(olivia, `table=role&rowId=${role.id}`)
     const grants = page.items.filter((item) => item.table === "role_grant")
@@ -103,9 +103,9 @@ describe("the audit log through the API", { skip: database.skip }, () => {
       replaced.map((item) => [item.action, item.changed.module_key?.[0] ?? item.changed.module_key?.[1], item.changed.action?.[0] ?? item.changed.action?.[1]]).sort(),
       [
         ["delete", "operate.tickets", "view"],
-        ["insert", "customers.contacts", "view"],
         ["insert", "operate.tickets", "edit"],
         ["insert", "operate.tickets", "view"],
+        ["insert", "resources.containers", "view"],
       ],
       "the PUT replaced the set: the old row gone, the new rows written, together",
     )
@@ -113,38 +113,37 @@ describe("the audit log through the API", { skip: database.skip }, () => {
   })
 
   test("a row's history asks view on the module its table belongs to; an unknown table, or a table without a row, is a 400", async () => {
-    const customer = await customerNamed(olivia, "Amager Housing")
-    const refused = await viewer(`/audit-events?table=customer&rowId=${customer.id}`)
+    const property = await propertyNamed(olivia, "Amager Housing")
+    const refused = await viewer(`/audit-events?table=property&rowId=${property.id}`)
     assert.equal(refused.status, 403)
-    assert.match((await readProblem(refused)).detail ?? "", /view on customers\.contacts/)
+    assert.match((await readProblem(refused)).detail ?? "", /view on customers\.properties/)
     assert.equal((await viewer(`/audit-events?table=role&rowId=${a.roles.viewer.id}`)).status, 200, "the viewer views configure.access")
     // A table the trail does not keep and a table that does not exist are one refusal, the table's declaration being the only list.
     for (const table of ["route", "no_such_table"]) {
-      const unknown = await olivia(`/audit-events?table=${table}&rowId=${customer.id}`)
+      const unknown = await olivia(`/audit-events?table=${table}&rowId=${property.id}`)
       assert.equal(unknown.status, 400, table)
       const problem = await readProblem(unknown)
       assert.deepEqual({ status: problem.status, detail: problem.detail, errors: problem.errors }, { status: 400, detail: "The request query is invalid", errors: [{ path: "table", message: "Not an audited table" }] }, table)
     }
-    const half = await olivia("/audit-events?table=customer")
+    const half = await olivia("/audit-events?table=property")
     assert.equal(half.status, 400)
     assert.deepEqual((await readProblem(half)).errors?.map((error) => error.path), ["rowId"])
   })
 
   test("the company's whole history is not read: no row is a 400; another company's rows are never there", async () => {
-    const customer = await customerNamed(olivia, "Valby Housing")
+    const property = await propertyNamed(olivia, "Valby Housing")
     const whole = await olivia("/audit-events")
     assert.equal(whole.status, 400)
     assert.deepEqual((await readProblem(whole)).errors?.map((error) => error.path).sort(), ["rowId", "table"])
-    assert.deepEqual((await history(other, `table=customer&rowId=${customer.id}`)).items, [])
+    assert.deepEqual((await history(other, `table=property&rowId=${property.id}`)).items, [])
   })
 
   test("a project-scoped row of a project the caller does not work in has no history for them", async () => {
     // The viewer works in Copenhagen Central alone; given view on the properties, it reads their history there and nowhere else.
     const granted = await olivia(`/roles/${a.roles.viewer.id}/grants`, { method: "PUT", body: { grants: [...a.roles.viewer.grants, { moduleKey: "customers.properties", actions: ["view"] }] } })
     assert.equal(granted.status, 200)
-    const property = (projectId: string, name: string) => posted(olivia, "/properties", { projectId, name, address: `${name}, 1000 København`, kind: "residential" }, Property)
-    const mine = await property(a.projects.copenhagen.id, "Parkvej 18")
-    const theirs = await property(a.projects.harbor.id, "Havnegade 2")
+    const mine = await propertyNamed(olivia, "Parkvej 18")
+    const theirs = await propertyNamed(olivia, "Havnegade 2", a.projects.harbor.id)
     assert.equal((await history(viewer, `table=property&rowId=${mine.id}`)).items.length, 1)
     assert.deepEqual((await history(viewer, `table=property&rowId=${theirs.id}`)).items, [])
     assert.equal((await history(olivia, `table=property&rowId=${theirs.id}`)).items.length, 1, "the administrator works in every project")

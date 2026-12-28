@@ -37,7 +37,7 @@ const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T0
 const at = (lng: number, lat: number) => ({ type: "Point" as const, coordinates: [lng, lat] as [number, number] })
 
 // The seeded rows the store has loaded before the routes, as the API answers them.
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7005-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const nordhavn: Depot = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, code: "DEPOT-NORDHAVN", name: "Nordhavn Depot", address: "Kaj 14, Nordhavn", location: at(12.5958, 55.7091), ownership: "company", serviceProviderId: null, opensAt: "05:00", closesAt: "22:00", vehicleCapacity: null, status: "active", notes: null }
 const arc: UnloadingStation = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, code: "STATION-ARC", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", serviceProviderId: null, opensAt: null, closesAt: null, weighbridge: true, transfer: false, status: "active", notes: null, wasteFractionIds: [residual.id], projectIds: [] }
@@ -377,15 +377,15 @@ describe("the route's commands", () => {
 
   test("each names the modules whose rows it changes too (`touches`): a cancel closes the route's open stops, and a reorder moves each stop's sequence (#219); an assign, a dispatch or a reschedule changes the route alone", () => {
     for (const name of [ASSIGN_ROUTE, DISPATCH_ROUTE, RESCHEDULE_ROUTE]) assert.equal(routeAdapter.commands?.[name]?.touches, undefined, name)
-    assert.deepEqual(cancel?.touches, ["route-studio.pickups", "operate.bulky-bookings"], "a cancel's skipped stops book their bulky bookings again")
+    assert.deepEqual(cancel?.touches, ["route-studio.pickups"])
     assert.deepEqual(routeAdapter.commands?.[REORDER_ROUTE]?.touches, ["route-studio.pickups"])
-    assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.touches, ["route-studio.pickups", "operate.bulky-bookings"], "an added stop is a new row of the stops, moves the route's progress, and routes a bulky booking")
+    assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.touches, ["route-studio.pickups"], "an added stop is a new row of the stops and moves the route's progress")
   })
 
-  test("a move, a split and a merge send the stops and the other route by server id, and read the routes, the stops, the board and the bookings again (O23 of #290)", () => {
+  test("a move, a split and a merge send the stops and the other route by server id, and read the routes and the stops again (O23 of #290)", () => {
     const stop = "01a0d2a4-a280-7033-8000-000000000001"
     const other = "01a0d2a4-a280-7030-8000-000000000002"
-    for (const name of [MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE]) assert.deepEqual(routeAdapter.commands?.[name]?.touches, ["route-studio.routes", "route-studio.pickups", "operate.bulky-bookings"], name)
+    for (const name of [MOVE_STOPS, SPLIT_ROUTE, MERGE_ROUTE]) assert.deepEqual(routeAdapter.commands?.[name]?.touches, ["route-studio.routes", "route-studio.pickups"], name)
     const move = routeAdapter.commands?.[MOVE_STOPS]?.toBody?.({ pickupIds: [`pickup-${stop}`], toRouteId: `route-${other}` }, record, context())
     assert.deepEqual(move, { pickupIds: [stop], toRouteId: other })
     assert.ok(RouteMoveStops.safeParse(move).success)
@@ -410,14 +410,6 @@ describe("the route's commands", () => {
     assert.ok(PickupAdd.safeParse(atAProperty).success)
     assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.toBody?.({ containerId: `asset-${bin}` }, record, context()), { containerId: bin }, "a container unless the form says otherwise")
     assert.deepEqual(addedStopBody({ stopAt: "property", wasteFractionId: `fraction-${residual.id}` }, context()), { path: "propertyId", message: "Pick a property" })
-  })
-
-  test("add a stop collects a bulky booking by its server id alone, the note where the form gives one (O11 of #290)", () => {
-    const booking = "01a0d2a4-a280-7050-8000-000000000001"
-    const bulky = addedStopBody({ stopAt: "bulky-booking", bulkyBookingId: `bulky-booking-${booking}`, service: "wash", note: "Gate code 4711" }, context())
-    assert.deepEqual(bulky, { service: "bulky", bulkyBookingId: booking, note: "Gate code 4711" }, "the booking says the place and the fraction; the service the form hides is not read")
-    assert.ok(PickupAdd.safeParse(bulky).success)
-    assert.deepEqual(addedStopBody({ stopAt: "bulky-booking" }, context()), { path: "bulkyBookingId", message: "Pick a bulky booking of the route's day" })
   })
 
   test("add a stop names the ticket it is booked to answer by server id, where the form carries one (O3c of #290)", () => {
@@ -808,7 +800,7 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
           ...plan,
           solver: "optimiser",
           stopWarnings: [
-            { pickupId: "01a0d2a4-a280-7031-8000-000000000001", position: 2, warning: "windows-disjoint" },
+            { pickupId: "01a0d2a4-a280-7031-8000-000000000001", position: 2, warning: "window-unreachable" },
             { pickupId: "01a0d2a4-a280-7031-8000-000000000002", position: 5, warning: "window-unreachable" },
           ],
         },
@@ -817,7 +809,7 @@ describe("the dispatch day's tooling (O5 of #290)", () => {
     )
     assert.equal(
       warned.facts["Window warnings"],
-      "Stop 2: its property's access hours and its agreement's service window never overlap, so it was planned without a window; Stop 5: no order reached it inside its service window, so it was planned outside it",
+      "Stop 2: no order reached it inside its service window, so it was planned outside it; Stop 5: no order reached it inside its service window, so it was planned outside it",
     )
     assert.equal(recordFrom(routeAdapter, detailOf(planned, { activePlan: plan }), context()).facts["Window warnings"], undefined)
   })

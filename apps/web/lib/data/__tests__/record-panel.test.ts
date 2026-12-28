@@ -19,20 +19,15 @@ test("a vehicle leads with its type, capacity and fractions, and the rest stands
 })
 
 test("every fact is shown once: one no group names stands under Record details", () => {
-  const facts = { Net: "DKK 10.00", Quantity: "1", "Service date": "2026-12-21", Kind: "Pickup", Unheard: "of" }
-  const panel = panelFactsOf("commercial.events", facts)
-  assert.deepEqual(labels(panel.key), ["Net", "Quantity", "Service date"])
+  const facts = { Route: "RC-1", Stop: "2", "Waste fraction": "Paper", Type: "Emptying", Unheard: "of" }
+  const panel = panelFactsOf("route-studio.pickups", facts)
+  assert.deepEqual(labels(panel.key), ["Route", "Stop", "Waste fraction"])
   assert.deepEqual(panel.groups.at(-1), { title: "Record details", facts: [{ label: "Unheard", value: "of" }] })
   assert.deepEqual([...labels(panel.key), ...panel.groups.flatMap((group) => labels(group.facts))].toSorted(), Object.keys(facts).toSorted())
 })
 
 test("a key fact the record lacks gives its place to the next", () => {
   assert.deepEqual(labels(panelFactsOf("route-studio.pickups", { Route: "RC-1", Stop: "2", "Waste fraction": "Paper" }).key), ["Route", "Stop", "Waste fraction"])
-})
-
-test("a subscription is laid out as itself, not as the agreement it is listed with", () => {
-  const panel = panelFactsOf("customers.agreements", { Kind: "Subscription", Agreement: "AGR-1", Product: "Residual 240L", Quantity: "2", "Valid from": "2026-01-01" })
-  assert.deepEqual(labels(panel.key), ["Product", "Quantity", "Valid from"])
 })
 
 test("a module with no layout leads with its first three facts", () => {

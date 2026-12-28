@@ -1,27 +1,17 @@
 // Who may put the app in a frame (#321). Nobody, on every page: a signed-in
-// office page in another site's iframe is a clickjacking target. The one
-// surface meant to be framed is the public Collection Days widget a
-// municipality embeds on its own site (#293 M2b), its search and an address's
-// days. `frame-ancestors` is the rule browsers read; `X-Frame-Options` says
-// the same to older ones. A later rule cannot take a header away, only
-// override it, so the refusal's source leaves the widget's two paths out and
-// the widget's own rule names them. lib/__tests__/frame-headers.test.ts runs
-// these through Next's own matcher, and e2e/frame-headers.spec.ts asks a
-// running server.
-const EMBED = "p/[^/]+/calendar/embed(?:/[^/]+)?/?"
-
+// office page in another site's iframe is a clickjacking target.
+// `frame-ancestors` is the rule browsers read; `X-Frame-Options` says the same
+// to older ones. lib/__tests__/frame-headers.test.ts runs these through Next's
+// own matcher, and e2e/frame-headers.spec.ts asks a running server.
 // MapLibre's tile worker, copied into public/maplibre/<version>/ by
 // scripts/maplibre-worker.mjs (#788). The version is in the path, so a copy is
 // cached for good and an upgrade is a new URL.
 export const MAPLIBRE_WORKER_HEADERS = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
 
-export const FRAME_HEADERS = {
-  refused: [
-    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-    { key: "X-Frame-Options", value: "DENY" },
-  ],
-  embeddable: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }],
-}
+export const FRAME_HEADERS = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Frame-Options", value: "DENY" },
+]
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -52,9 +42,7 @@ const nextConfig = {
   },
   async headers() {
     return [
-      { source: `/:path((?!${EMBED}$).*)`, headers: FRAME_HEADERS.refused },
-      { source: "/p/:slug/calendar/embed", headers: FRAME_HEADERS.embeddable },
-      { source: "/p/:slug/calendar/embed/:address", headers: FRAME_HEADERS.embeddable },
+      { source: "/:path*", headers: FRAME_HEADERS },
       { source: "/maplibre/:version/:asset", headers: MAPLIBRE_WORKER_HEADERS },
     ]
   },
@@ -65,7 +53,7 @@ const nextConfig = {
       { source: "/contractor-workspace", destination: "/service-provider-workspace", permanent: false },
       { source: "/contractor-workspace/:path*", destination: "/service-provider-workspace/:path*", permanent: false },
       // The prototype's portfolio dashboard, removed (#574): its "projects" were
-      // Routes, its clients Customers, and its tasks and inbox the Tickets.
+      // Routes, its clients the Properties page, and its tasks and inbox the Tickets.
       { source: "/projects/:path*", destination: "/route-studio?module=routes", permanent: false },
       { source: "/clients/:path*", destination: "/customers", permanent: false },
       { source: "/tasks", destination: "/tickets", permanent: false },
@@ -81,9 +69,7 @@ const nextConfig = {
     // here as it is. The token still travels in `Authorization`; nothing is
     // a cookie. When the API's CORS lands, the public URL becomes the API's
     // origin and this rewrite goes; until then a deployment sets both
-    // variables and gets the same one door. WASTE_API_ORIGIN stays when the
-    // rewrite goes: the public pages (lib/public/door.ts, ADR-0010) read the
-    // public door from the server at request time through it.
+    // variables and gets the same one door.
     const origin = process.env.WASTE_API_ORIGIN?.replace(/\/+$/, "")
     if (!origin) return []
     return [{ source: "/waste-api/:path*", destination: `${origin}/:path*` }]

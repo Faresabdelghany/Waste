@@ -2,12 +2,11 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
-import { KIND_OR_TYPE } from "@waste/domain/resolution/ticket-types"
 import { TICKET_EVENT_SHAPES, ticketEventShape, ticketEventShapeIssue, type TicketEventRow } from "@waste/domain/resolution/event-shapes"
-import { CHARGE_WITH_A_BILLABLE_RESOLUTION, KIND_CHARGED_ONCE, REPLY_NOTE_MAX, LABEL_IS_THE_NUMBER, PICKUP_WITH_ITS_ROUTE, pickupWithItsRoute, pickupWithItsRouteOnPatch, RECOLLECTION_ROUTE_WITH_RECOLLECTED, RECOLLECTION_STOP_WITH_ITS_ROUTE, recollectionRouteWithRecollected, recollectionStopWithItsRoute } from "@waste/domain/resolution/tickets"
+import { LABEL_IS_THE_NUMBER, PICKUP_WITH_ITS_ROUTE, pickupWithItsRoute, pickupWithItsRouteOnPatch, RECOLLECTION_ROUTE_WITH_RECOLLECTED, RECOLLECTION_STOP_WITH_ITS_ROUTE, recollectionRouteWithRecollected, recollectionStopWithItsRoute } from "@waste/domain/resolution/tickets"
 import { TICKET_EVENT_KINDS, TICKET_STATUSES, TICKET_VISIBILITIES, type TicketEventKind } from "@waste/domain/resolution/vocabulary"
 
-import { EvidenceProof, StopEvidence, TicketEvidence, TicketReplyWithEvidence, labelMatches, NamedTicket, Ticket, TicketAssign, TicketCharges, TicketChargesQuery, TicketChargesSet, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
+import { EvidenceProof, StopEvidence, TicketEvidence, labelMatches, NamedTicket, Ticket, TicketAssign, TicketComment, TicketComplete, TicketCreate, TicketDetail, TicketEvent, TicketEventListQuery, TicketHold, TicketListQuery, TicketPatch, TicketReject, TicketReopen, TicketStart, TicketWait } from "../tickets"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -17,7 +16,7 @@ const STAMPS = { createdAt: "2026-10-05T06:30:00.000Z", updatedAt: "2026-10-05T0
 const WHEN = "2026-10-05T06:25:00.000Z"
 const KEY = `${OTHER}/${ID}/${THIRD}.pdf`
 
-const links = { routeId: OTHER, pickupId: THIRD, containerId: ID, propertyId: OTHER, customerId: THIRD, agreementId: null, driverId: OTHER, parentTicketId: null }
+const links = { routeId: OTHER, pickupId: THIRD, containerId: ID, propertyId: OTHER, driverId: OTHER, parentTicketId: null }
 
 const ticket = {
   id: ID,
@@ -42,7 +41,6 @@ const ticket = {
   resolution: null,
   recollectionRouteId: null,
   recollectionPickupId: null,
-  chargeProductId: null,
   closedAt: null,
   bookedRouteId: null,
   bookedPickupId: null,
@@ -52,7 +50,7 @@ const ticket = {
 }
 
 /** The columns the shape decides over, as a full row would carry them, on a completed ticket. */
-const full = { body: "Re-collected on Friday", objectKey: KEY, changes: { priority: ["none", "high"] as [unknown, unknown] }, visibility: "customer", resolution: "recollected" } as const
+const full = { body: "Re-collected on Friday", objectKey: KEY, changes: { priority: ["none", "high"] as [unknown, unknown] }, visibility: "service-provider", resolution: "recollected" } as const
 
 /** The one row of each kind that carries exactly what the kind requires and nothing it forbids, on an open ticket. */
 const exemplar = (kind: TicketEventKind): TicketEventRow => {
@@ -99,10 +97,6 @@ describe("Ticket", () => {
     assert.deepEqual(Ticket.parse(onItsStop), onItsStop, "the stop the office added for it (#111)")
     const { recollectionPickupId: _stop, ...before } = completed
     assert.deepEqual(Ticket.parse(before), completed, "an event the outbox took before #111 names no stop, and reads as null")
-    const charged = { ...completed, chargeProductId: OTHER }
-    assert.deepEqual(Ticket.parse(charged), charged, "the product its completion charges (#291 C3)")
-    const { chargeProductId: _product, ...beforeCharges } = completed
-    assert.deepEqual(Ticket.parse(beforeCharges), completed, "an event the outbox took before #291 C3 names no product, and reads as null")
     const teamed = { ...ticket, teamId: OTHER }
     assert.deepEqual(Ticket.parse(teamed), teamed, "the team it waits with (O30 of #290, row 7.20)")
     const { teamId: _team, ...beforeTeams } = ticket
@@ -160,11 +154,11 @@ describe("Ticket", () => {
 })
 
 describe("TicketCreate", () => {
-  const body = { projectId: OTHER, subject: "Call the customer back", description: "About the container request", kind: "internal-task" }
+  const body = { projectId: OTHER, subject: "Call the caretaker back", description: "About the container request", kind: "internal-task" }
 
   test("takes the case's own words and kind, defaulting the priority to none, the source to office and answering from the record, and may name what it is about, the assignee and an alert", () => {
     assert.deepEqual(TicketCreate.parse(body), { ...body, fieldValues: {}, priority: "none", source: "office", answerFromRecord: true })
-    const whole = { ...body, ticketTypeId: ID, fieldValues: { bags: 2 }, priority: "high", source: "phone", occurredAt: WHEN, dueAt: "2026-10-07T12:00:00.000Z", assigneeUserAccountId: THIRD, links: { routeId: OTHER, pickupId: THIRD, customerId: ID }, alertId: OTHER, answerFromRecord: false }
+    const whole = { ...body, ticketTypeId: ID, fieldValues: { bags: 2 }, priority: "high", source: "phone", occurredAt: WHEN, dueAt: "2026-10-07T12:00:00.000Z", assigneeUserAccountId: THIRD, links: { routeId: OTHER, pickupId: THIRD, propertyId: ID }, alertId: OTHER, answerFromRecord: false }
     assert.deepEqual(TicketCreate.parse(whole), whole)
     assert.deepEqual(TicketCreate.parse({ ...body, dueAt: null, assigneeUserAccountId: null, links: {} }), { ...body, fieldValues: {}, priority: "none", source: "office", dueAt: null, assigneeUserAccountId: null, links: {}, answerFromRecord: true })
   })
@@ -194,7 +188,7 @@ describe("TicketCreate", () => {
 
   test("never comes from the driver's device or the dispatcher's cancellation: those are the consumer's", () => {
     for (const source of ["driver-app", "dispatch", "service-provider", "counting-rule"]) assert.deepEqual(refusal(TicketCreate.safeParse({ ...body, source })).map((issue) => issue.path), ["source"], source)
-    for (const source of ["office", "phone", "email", "portal", "import", "integration"]) assert.equal(TicketCreate.safeParse({ ...body, source }).success, true, source)
+    for (const source of ["office", "phone", "email", "import", "integration"]) assert.equal(TicketCreate.safeParse({ ...body, source }).success, true, source)
   })
 
   test("a pickup names its route", () => {
@@ -222,7 +216,7 @@ describe("TicketPatch", () => {
   test("moves the case's own fields, each optional, and refuses an empty patch", () => {
     refusesAnEmptyPatch(TicketPatch)
     assert.deepEqual(TicketPatch.parse({ priority: "critical" }), { priority: "critical" })
-    assert.deepEqual(TicketPatch.parse({ dueAt: null, links: { customerId: null, agreementId: OTHER } }), { dueAt: null, links: { customerId: null, agreementId: OTHER } })
+    assert.deepEqual(TicketPatch.parse({ dueAt: null, links: { containerId: null, propertyId: OTHER } }), { dueAt: null, links: { containerId: null, propertyId: OTHER } })
     assert.deepEqual(TicketPatch.parse({ subject: "New subject", description: "New words", kind: "complaint" }), { subject: "New subject", description: "New words", kind: "complaint" })
   })
 
@@ -276,12 +270,12 @@ describe("the seven commands and the comment", () => {
   test("start takes a note if any; wait and hold say what they wait for; reject gives a reason; reopen says why", () => {
     assert.deepEqual(TicketStart.parse({}), {})
     assert.deepEqual(TicketStart.parse({ note: "On it" }), { note: "On it" })
-    assert.deepEqual(TicketWait.parse({ note: "Asked the customer for a photo" }), { note: "Asked the customer for a photo" })
+    assert.deepEqual(TicketWait.parse({ note: "Asked the caretaker for a photo" }), { note: "Asked the caretaker for a photo" })
     assert.deepEqual(refusal(TicketWait.safeParse({})).map((issue) => issue.path), ["note"])
     assert.deepEqual(refusal(TicketHold.safeParse({ note: " " })).map((issue) => issue.path), ["note"])
     assert.deepEqual(TicketReject.parse({ reason: "Not our container" }), { reason: "Not our container" })
     assert.deepEqual(refusal(TicketReject.safeParse({ note: "Not our container" })).map((issue) => issue.path).sort(), ["", "reason"])
-    assert.deepEqual(TicketReopen.parse({ note: "The customer called again" }), { note: "The customer called again" })
+    assert.deepEqual(TicketReopen.parse({ note: "The caretaker called again" }), { note: "The caretaker called again" })
     assert.deepEqual(refusal(TicketReopen.safeParse({})).map((issue) => issue.path), ["note"])
   })
 
@@ -297,17 +291,6 @@ describe("the seven commands and the comment", () => {
     assert.equal(recollectionRouteWithRecollected({ resolution: "no-action" }), true)
   })
 
-  test("complete may name the product its work is charged at, with a re-collection or a service alone (#291 C3)", () => {
-    for (const resolution of ["recollected", "serviced"]) {
-      const body = { resolution, note: "Emptied again on Friday", productId: OTHER }
-      assert.deepEqual(TicketComplete.parse(body), body, resolution)
-    }
-    for (const resolution of ["answered", "no-action", "duplicate"]) {
-      assert.deepEqual(refusal(TicketComplete.safeParse({ resolution, note: "x", productId: OTHER })), [{ path: "productId", message: CHARGE_WITH_A_BILLABLE_RESOLUTION }], resolution)
-    }
-    assert.deepEqual(refusal(TicketComplete.safeParse({ resolution: "serviced", note: "x", productId: "bulky" })).map((issue) => issue.path), ["productId"])
-  })
-
   test("complete may name the stop the office added for the re-collection beside its route, and never without it (#111)", () => {
     const withStop = { resolution: "recollected", note: "On the extra stop", recollectionRouteId: OTHER, recollectionPickupId: THIRD }
     assert.deepEqual(TicketComplete.parse(withStop), withStop)
@@ -318,11 +301,11 @@ describe("the seven commands and the comment", () => {
   })
 
   test("a comment carries a body, is internal unless said, and may attach a pdf", () => {
-    assert.deepEqual(TicketComment.parse({ body: "Called the customer" }), { body: "Called the customer", visibility: "internal" })
-    assert.deepEqual(TicketComment.parse({ body: "We will re-collect on Friday", visibility: "customer", objectKey: KEY }), { body: "We will re-collect on Friday", visibility: "customer", objectKey: KEY })
+    assert.deepEqual(TicketComment.parse({ body: "Called the caretaker" }), { body: "Called the caretaker", visibility: "internal" })
+    assert.deepEqual(TicketComment.parse({ body: "We will re-collect on Friday", visibility: "service-provider", objectKey: KEY }), { body: "We will re-collect on Friday", visibility: "service-provider", objectKey: KEY })
     assert.deepEqual(refusal(TicketComment.safeParse({ body: "x", objectKey: `${OTHER}/${ID}/${THIRD}.gif` })).map((issue) => issue.path), ["objectKey"])
     assert.deepEqual(refusal(TicketComment.safeParse({ body: "x", visibility: "public" })).map((issue) => issue.path), ["visibility"])
-    assert.deepEqual(refusal(TicketComment.safeParse({ visibility: "customer" })).map((issue) => issue.path), ["body"])
+    assert.deepEqual(refusal(TicketComment.safeParse({ visibility: "service-provider" })).map((issue) => issue.path), ["body"])
     assert.deepEqual(refusal(TicketComment.safeParse({ body: "x", kind: "comment" })).map((issue) => issue.path), [""])
   })
 })
@@ -359,7 +342,7 @@ describe("TicketEvent", () => {
     assert.ok(disagreements > 20, `${disagreements} disagreements refused`)
     assert.deepEqual(refusal(TicketEvent.safeParse(event("created", { ...exemplar("created"), body: "x" }))), [{ path: "kind", message: "A created event carries no body" }])
     assert.deepEqual(refusal(TicketEvent.safeParse(event("status-changed", { ...exemplar("status-changed"), status: "completed" }))), [{ path: "kind", message: "A status-changed event carries a resolution exactly when its status is completed" }])
-    assert.deepEqual(refusal(TicketEvent.safeParse(event("assigned", { ...exemplar("assigned"), visibility: "customer" }))), [{ path: "kind", message: "A assigned event is internal" }])
+    assert.deepEqual(refusal(TicketEvent.safeParse(event("assigned", { ...exemplar("assigned"), visibility: "service-provider" }))), [{ path: "kind", message: "A assigned event is internal" }])
   })
 
   test("holds the attachment key to its shape and the enums to their vocabularies", () => {
@@ -370,31 +353,10 @@ describe("TicketEvent", () => {
   })
 })
 
-describe("a project's ticket charges (#291 C3)", () => {
-  const set = { projectId: OTHER, charges: [{ kind: "missed-collection", ticketTypeId: null, productId: THIRD }, { kind: "container-request", ticketTypeId: null, productId: ID }] }
-
-  test("are the product each ticket kind's work is charged at, a kind at most once, the set replaced whole", () => {
-    assert.deepEqual(TicketChargesSet.parse(set), set)
-    assert.deepEqual(TicketChargesSet.parse({ projectId: OTHER, charges: [] }), { projectId: OTHER, charges: [] }, "an empty set charges no kind")
-    assert.deepEqual(refusal(TicketChargesSet.safeParse({ ...set, charges: [...set.charges, { kind: "missed-collection", productId: ID }] })), [{ path: "charges", message: KIND_CHARGED_ONCE }])
-    assert.deepEqual(refusal(TicketChargesSet.safeParse({ ...set, charges: [{ kind: "rescheduling", productId: ID }] })).map((issue) => issue.path), ["charges.0.kind"])
-    refusesWhatTheServerOwns(TicketChargesSet, set)
-    assert.deepEqual(TicketCharges.parse(set), set)
-    assert.deepEqual(TicketChargesQuery.parse({ projectId: OTHER }), { projectId: OTHER })
-    // A ticket type's own charge (#548 of #544): exactly one of a kind and a type, each once; absent, a kind's.
-    assert.deepEqual(TicketChargesSet.parse({ projectId: OTHER, charges: [{ kind: "overflow", productId: ID }] }).charges[0].ticketTypeId, null)
-    const typed = { kind: null, ticketTypeId: THIRD, productId: ID }
-    assert.deepEqual(TicketChargesSet.parse({ ...set, charges: [...set.charges, typed] }).charges[2], typed)
-    assert.deepEqual(refusal(TicketChargesSet.safeParse({ ...set, charges: [{ ...typed, kind: "overflow" }] })), [{ path: "charges.0", message: KIND_OR_TYPE }])
-    assert.deepEqual(refusal(TicketChargesSet.safeParse({ ...set, charges: [typed, typed] })), [{ path: "charges", message: KIND_CHARGED_ONCE }])
-    assert.deepEqual(refusal(TicketChargesQuery.safeParse({})).map((issue) => issue.path), ["projectId"])
-  })
-})
-
 describe("the list queries", () => {
-  test("TicketListQuery pages by project, status or open, kind, priority, source, assignee, the six links, and a window over occurredAt", () => {
+  test("TicketListQuery pages by project, status or open, kind, priority, source, assignee, what it is about, and a window over occurredAt", () => {
     assert.deepEqual(TicketListQuery.parse({}), { limit: 50 })
-    assert.deepEqual(TicketListQuery.parse({ open: "true", status: "pending", customerId: ID, from: "2026-10-01", to: "2026-10-31" }), { limit: 50, open: true, status: "pending", customerId: ID, from: "2026-10-01", to: "2026-10-31" })
+    assert.deepEqual(TicketListQuery.parse({ open: "true", status: "pending", propertyId: ID, from: "2026-10-01", to: "2026-10-31" }), { limit: 50, open: true, status: "pending", propertyId: ID, from: "2026-10-01", to: "2026-10-31" })
     assert.deepEqual(TicketListQuery.parse({ open: "false" }).open, false)
     for (const wrong of ["yes", "TRUE", "1", ""]) assert.deepEqual(refusal(TicketListQuery.safeParse({ open: wrong })).map((issue) => issue.path), ["open"], wrong)
     assert.deepEqual(refusal(TicketListQuery.safeParse({ from: "2026-10-31", to: "2026-10-01" })), [{ path: "to", message: DAY_WINDOW_ORDERED }])
@@ -408,28 +370,20 @@ describe("the list queries", () => {
 
   test("TicketEventListQuery pages one ticket's history by kind and by who may read it", () => {
     assert.deepEqual(TicketEventListQuery.parse({}), { limit: 50 })
-    assert.deepEqual(TicketEventListQuery.parse({ kind: "comment", visibility: "customer", limit: "20" }), { limit: 20, kind: "comment", visibility: "customer" })
+    assert.deepEqual(TicketEventListQuery.parse({ kind: "comment", visibility: "service-provider", limit: "20" }), { limit: 20, kind: "comment", visibility: "service-provider" })
     assert.deepEqual(refusal(TicketEventListQuery.safeParse({ visibility: "public" })).map((issue) => issue.path), ["visibility"])
     assert.equal("projectId" in TicketEventListQuery.shape, false, "a ticket's history is the ticket's, not a project's")
   })
 })
 
-describe("the evidence and the reply (#293 M6)", () => {
+describe("the evidence (#293 M6)", () => {
   test("a ticket's evidence is the stop's, or null for a ticket about no stop", () => {
     assert.equal(TicketEvidence.parse({ stop: null }).stop, null)
     const failure = { id: ID, kind: "failure", source: "driver-app", occurredAt: WHEN, reason: "not-presented", outcome: null, objectKey: null }
-    const stop = { pickupId: ID, routeId: OTHER, outcome: "failed", reason: "not-presented", service: "empty", corrected: false, at: WHEN, location: { type: "Point", coordinates: [12.6, 55.7] }, proofs: [failure], reply: "Our driver was at the address…", answeredByRecord: true }
+    const stop = { pickupId: ID, routeId: OTHER, outcome: "failed", reason: "not-presented", service: "empty", corrected: false, at: WHEN, location: { type: "Point", coordinates: [12.6, 55.7] }, proofs: [failure], answeredByRecord: true }
     assert.deepEqual(StopEvidence.parse(stop), stop)
     assert.equal(StopEvidence.safeParse({ ...stop, outcome: "lost" }).success, false)
     // Narrower than the stop's own read: no device, account, session, note or weight rides on a ticket's evidence.
     assert.deepEqual(Object.keys(EvidenceProof.shape).sort(), ["id", "kind", "objectKey", "occurredAt", "outcome", "reason", "source"])
-  })
-
-  test("the one-step reply takes the office's note and whether to complete, and nothing else", () => {
-    assert.deepEqual(TicketReplyWithEvidence.parse({}), { complete: false })
-    assert.deepEqual(TicketReplyWithEvidence.parse({ note: "Please put the bin out by 06:00.", complete: true }), { note: "Please put the bin out by 06:00.", complete: true })
-    assert.equal(TicketReplyWithEvidence.safeParse({ body: "words" }).success, false, "the reply's words are the record's, never the client's")
-    assert.equal(TicketReplyWithEvidence.safeParse({ note: "x".repeat(REPLY_NOTE_MAX) }).success, true)
-    assert.equal(TicketReplyWithEvidence.safeParse({ note: "x".repeat(REPLY_NOTE_MAX + 1) }).success, false, "the note and the record's reply fit one comment")
   })
 })

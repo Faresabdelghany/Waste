@@ -20,7 +20,7 @@ import { RouteDetail } from "@waste/contracts/routes"
 import { Ticket, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
-import { serviceArea } from "@waste/db/schema/finance"
+import { serviceArea } from "@waste/db/schema/service-areas"
 import { depot } from "@waste/db/schema/places"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import { withCompany } from "@waste/db/tenant"
@@ -32,12 +32,12 @@ import { createApp } from "../app"
 import { notAHeldDepot, notAHeldProject, notOwnFleet, ownFleetKind, ownFleetProvider } from "../auth/provider"
 import { NOT_A_DEPOT, notAnAccountOf } from "../routes/references"
 import { noPlannedVehicle, notYourCrew, officeSetsIt, plansForItself } from "../routes/routes"
-import { fromItsWorkspace, namesARouteItRuns, notARouteItRuns, notTheRoutesProject, OFFICE_ASSIGNS, OFFICE_LINKS_ALERTS, OFFICE_SPEAKS_TO_CUSTOMERS } from "../routes/tickets"
+import { fromItsWorkspace, namesARouteItRuns, notARouteItRuns, notTheRoutesProject, OFFICE_ASSIGNS, OFFICE_LINKS_ALERTS } from "../routes/tickets"
 import { notATeamRole, TEAM_SELF_DEACTIVATE, TEAM_SELF_ROLE, teamReachesItsProvider, widerThanYours } from "../routes/users"
 import { callingAs, type Call } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { seedExecution, seedRoute, type ExecutionFixtures, type SeededRoute } from "./execution-fixtures"
-import { seedFinance, type FinanceFixtures } from "./finance-fixtures"
+import { seedNordrensArea, type SeededServiceArea } from "./service-area-fixtures"
 import { readProblem } from "./read-problem"
 import { seedFleet, seedPlanning, type FleetFixtures, type PlanningFixtures } from "./scheme-fixtures"
 import { dropTenant, seedTenant, testId, type Account, type Tenant } from "./tenant"
@@ -73,7 +73,7 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
   let planning: PlanningFixtures
   let fleet: FleetFixtures
   let ex: ExecutionFixtures
-  let finance: FinanceFixtures
+  let nordrens: SeededServiceArea
   let olivia: Call
   let lars: Call
   /** CityHaul's manager, on the manager's charter: CityHaul holds no award here. */
@@ -123,7 +123,7 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
     fleet = await seedFleet(pool, a, planning)
     ex = await seedExecution(pool, a, fleet)
     // NordRen holds Centrum from 2026-03-01 to the year's end, in Copenhagen Central; CityHaul holds nothing.
-    finance = await seedFinance(pool, a, planning)
+    nordrens = await seedNordrensArea(pool, a, planning)
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
       await tx.update(routeScheme).set({ planningAreaId: planning.areas.centrum.id }).where(and(eq(routeScheme.companyId, a.companyId), eq(routeScheme.id, ex.schemes.copenhagen.id)))
       roles.foreman = await roleRow(tx, "Foreman", charterOf("service-provider-foreman"))
@@ -310,14 +310,14 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       assert.deepEqual(await fieldErrors(await post(lars, "/drivers", driverBody({ homeDepotId: closed.id }))), [["homeDepotId", notAHeldDepot(NORDREN)]])
       // A project NordRen no longer holds: his own vehicle there keeps its depot, but names none afresh.
       await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-        await tx.update(serviceArea).set({ validTo: "2026-10-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, finance.nordren.id)))
+        await tx.update(serviceArea).set({ validTo: "2026-10-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, nordrens.id)))
       })
       try {
         assert.deepEqual(await fieldErrors(await patch(lars, `/vehicles/${made.id}`, { homeDepotId: fleet.depots.nordhavn.id })), [["homeDepotId", notAHeldDepot(NORDREN)]])
         assert.equal(Driver.parse(await ok(await patch(lars, `/drivers/${hired.id}`, { homeDepotId: fleet.depots.nordhavn.id, notes: "Restated" }))).notes, "Restated", "restating the depot it has names nothing new")
       } finally {
         await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-          await tx.update(serviceArea).set({ validTo: "2027-01-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, finance.nordren.id)))
+          await tx.update(serviceArea).set({ validTo: "2027-01-01" }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, nordrens.id)))
         })
       }
       // The office's rule is unchanged: a closed depot of its project it may still name.
@@ -329,7 +329,7 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
     test("an award is in force when its area is too, as servesRoute judges it: an area ended before today holds no project, whatever its assignment says", async () => {
       const setAreaEnd = (validTo: string) =>
         withCompany(pool.db, a.companyId, async (tx: Tx) => {
-          await tx.update(serviceArea).set({ validTo }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, finance.nordren.id)))
+          await tx.update(serviceArea).set({ validTo }).where(and(eq(serviceArea.companyId, a.companyId), eq(serviceArea.id, nordrens.id)))
         })
       await setAreaEnd("2026-10-01")
       try {
@@ -473,14 +473,12 @@ describe("a Service Provider's own doors", { skip: database.skip || owner.skip }
       assert.equal(TicketDetail.parse(await ok(await olivia(`/tickets/${raised.id}`))).names[a.users.lars.id], "Lars Mikkelsen", "the office reads the provider's people")
     })
 
-    test("Lars reads and writes the ticket's provider thread alone: never the office's internal notes, the customer's thread or the alerts", async () => {
+    test("Lars reads and writes the ticket's provider thread alone: never the office's internal notes or the alerts", async () => {
       TicketEvent.parse(await createdBy(olivia, `/tickets/${aboutReady.id}/comments`, { body: "NordRen keeps missing this street", visibility: "internal" }))
-      TicketEvent.parse(await createdBy(olivia, `/tickets/${aboutReady.id}/comments`, { body: "We will send someone", visibility: "customer" }))
       const toNordRen = TicketEvent.parse(await createdBy(olivia, `/tickets/${aboutReady.id}/comments`, { body: "Can you go back Thursday?", visibility: "service-provider" }))
       const reply = TicketEvent.parse(await createdBy(lars, `/tickets/${aboutReady.id}/comments`, { body: "Van gone, we can go back Thursday" }))
       assert.deepEqual({ kind: reply.kind, visibility: reply.visibility }, { kind: "comment", visibility: "service-provider" }, "the default is the provider's thread")
       assert.equal(TicketEvent.parse(await createdBy(lars, `/tickets/${aboutReady.id}/comments`, { body: "And Friday", visibility: "internal" })).visibility, "service-provider")
-      assert.deepEqual(await fieldErrors(await post(lars, `/tickets/${aboutReady.id}/comments`, { body: "Sorry about that", visibility: "customer" })), [["visibility", OFFICE_SPEAKS_TO_CUSTOMERS]])
       const his = TicketDetail.parse(await ok(await lars(`/tickets/${aboutReady.id}`)))
       assert.ok(his.events.length >= 3 && his.events.every((event) => event.kind === "comment" && event.visibility === "service-provider"), JSON.stringify(his.events.map((event) => [event.kind, event.visibility])))
       assert.ok(his.events.some((event) => event.id === toNordRen.id) && his.events.some((event) => event.id === reply.id))

@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { TICKET_EVENT_SHAPES, ticketEventShape, ticketEventShapeIssue, type TicketEventRow } from "../event-shapes"
 import { TICKET_EVENT_KINDS, TICKET_STATUSES, TICKET_VISIBILITIES, type TicketEventKind } from "../vocabulary"
 
-const full: TicketEventRow = { status: "completed", body: "Re-collected on Friday", objectKey: "c/t/e.jpg", changes: { priority: ["none", "high"] }, visibility: "customer", resolution: "recollected" }
+const full: TicketEventRow = { status: "completed", body: "Re-collected on Friday", objectKey: "c/t/e.jpg", changes: { priority: ["none", "high"] }, visibility: "service-provider", resolution: "recollected" }
 
 /** The one row of each kind that carries exactly what the kind requires and nothing it forbids, on an open ticket. */
 const exemplar = (kind: TicketEventKind): TicketEventRow => {
@@ -28,13 +28,13 @@ describe("TICKET_EVENT_SHAPES", () => {
     assert.deepEqual(TICKET_EVENT_SHAPES.assigned, { body: "any", objectKey: "none", changes: "none", visibility: "internal", resolution: "none" })
     // A status change may carry the note or the reason, and a resolution exactly when it completed the ticket.
     assert.deepEqual(TICKET_EVENT_SHAPES["status-changed"], { body: "any", objectKey: "none", changes: "none", visibility: "internal", resolution: "with-completed" })
-    // A comment says something, may attach something, may be the customer's to read, and changes nothing of the case.
+    // A comment says something, may attach something, may be the Service Provider's to read, and changes nothing of the case.
     assert.deepEqual(TICKET_EVENT_SHAPES.comment, { body: "required", objectKey: "any", changes: "none", visibility: "any", resolution: "none" })
     // An edit (#767) says what it moved and nothing else.
     assert.deepEqual(TICKET_EVENT_SHAPES.edited, { body: "none", objectKey: "none", changes: "required", visibility: "internal", resolution: "none" })
     for (const kind of TICKET_EVENT_KINDS) {
       assert.equal(TICKET_EVENT_SHAPES[kind].objectKey !== "none", kind === "comment", `only a comment carries an attachment: ${kind}`)
-      assert.equal(TICKET_EVENT_SHAPES[kind].visibility === "any", kind === "comment", `only a comment may be the customer's: ${kind}`)
+      assert.equal(TICKET_EVENT_SHAPES[kind].visibility === "any", kind === "comment", `only a comment may be the Service Provider's: ${kind}`)
       assert.equal(TICKET_EVENT_SHAPES[kind].resolution === "with-completed", kind === "status-changed", `only a status change carries a resolution: ${kind}`)
       assert.equal(TICKET_EVENT_SHAPES[kind].changes !== "none", kind === "edited", `only an edit carries what it moved: ${kind}`)
     }
@@ -89,10 +89,10 @@ describe("ticketEventShape", () => {
   })
 
   test("the sentences, in the order the columns are judged: the body, the attachment, who may read it, the resolution", () => {
-    assert.equal(ticketEventShapeIssue("comment", { ...exemplar("comment"), body: null, visibility: "customer" }), "A comment event carries body")
+    assert.equal(ticketEventShapeIssue("comment", { ...exemplar("comment"), body: null, visibility: "service-provider" }), "A comment event carries body")
     assert.equal(ticketEventShapeIssue("created", { ...exemplar("created"), body: "x", objectKey: "k" }), "A created event carries no body")
-    assert.equal(ticketEventShapeIssue("assigned", { ...exemplar("assigned"), objectKey: "k", visibility: "customer" }), "A assigned event carries no objectKey")
-    assert.equal(ticketEventShapeIssue("status-changed", { ...exemplar("status-changed"), visibility: "customer", resolution: "answered" }), "A status-changed event is internal")
+    assert.equal(ticketEventShapeIssue("assigned", { ...exemplar("assigned"), objectKey: "k", visibility: "service-provider" }), "A assigned event carries no objectKey")
+    assert.equal(ticketEventShapeIssue("status-changed", { ...exemplar("status-changed"), visibility: "service-provider", resolution: "answered" }), "A status-changed event is internal")
     assert.equal(ticketEventShapeIssue("status-changed", { ...exemplar("status-changed"), status: "completed" }), "A status-changed event carries a resolution exactly when its status is completed")
     assert.equal(ticketEventShapeIssue("status-changed", { ...exemplar("status-changed"), status: "completed", resolution: "answered" }), undefined)
     assert.equal(ticketEventShapeIssue("status-changed", { ...exemplar("status-changed"), status: "rejected" }), undefined, "a rejection has a reason and no resolution")

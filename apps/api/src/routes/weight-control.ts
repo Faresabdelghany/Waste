@@ -1,7 +1,6 @@
 // Weight control (Issue #112, §3 "Weight control", §5): the review of an
-// Unload's weight, the workflow over weighbridge evidence Execution deferred
-// here (#104: "a review workflow over weighbridge evidence whose outcome is
-// Billable Event readiness"). A review is a row appended to `weight_review`
+// Unload's weight, the workflow over weighbridge evidence Execution leaves
+// to it (#104). A review is a row appended to `weight_review`
 // — a ledger, `recorded` and `appendOnly`, one row per decision — and the
 // unload's status is the latest row's decision, or `captured` when nobody has
 // looked: the reading every `Unload` carries as `weightReview`
@@ -22,14 +21,12 @@
 // weights, ticket and note — through the statements the office's capture
 // runs (@waste/db/commands/unloads), and then a `corrected` review naming both;
 // the new row is `captured` and may be reviewed and corrected in its turn.
-// The correction emits no `unload-recorded` (#112 §7.26): the outbox carries
-// what another context acts on, and the reader of a weight is Finance itself.
+// The correction emits no `unload-recorded` (#112 §7.26): `weight-reviewed`,
+// which names it, is its news.
 // Every decision that writes its row emits `weight-reviewed` (O28 of #290,
 // C32 of #291) in the same transaction, carrying the review as answered —
-// for a correction the review of the corrected unload — which is how Finance
-// charges a stop sold by the tonne its share of an approved weight, and
-// cancels or reverses that charge when a later review takes the approval
-// back; a decision that stays emits nothing, since nothing moved.
+// for a correction the review of the corrected unload; a decision that
+// stays emits nothing, since nothing moved.
 // `GET /unloads/:id/reviews` is the unload's reviews, oldest first.
 //
 // The machine is the domain's (`weightReviewTransition`,
@@ -57,7 +54,7 @@ import { Page } from "@waste/contracts/pagination"
 import { WeightApprove, WeightCorrect, WeightReject, WeightReview, WeightReviewListQuery } from "@waste/contracts/weight-control"
 import type { Tx } from "@waste/db/client"
 import { route } from "@waste/db/schema/execution"
-import { weightReview } from "@waste/db/schema/finance"
+import { weightReview } from "@waste/db/schema/weight-reviews"
 import { weightReviewTransition } from "@waste/domain/finance/transitions"
 import type { WeightReviewDecision } from "@waste/domain/finance/vocabulary"
 import { and, eq } from "drizzle-orm"
@@ -135,7 +132,7 @@ async function decided(tx: Tx, principal: Principal, id: string, decision: Weigh
       reviewedBy: principal.user.id,
     })
     .returning(reviewColumns)
-  // Finance's news (O28 of #290): the review as answered, after the row it describes.
+  // The review as answered (O28 of #290), after the row it describes.
   await emit(tx, principal, { aggregateId: current.id, kind: "weight-reviewed", payload: reviewOf(review), projectId: current.projectId, occurredAt: review.recordedAt })
   return { review, wrote: true }
 }
@@ -147,7 +144,7 @@ const commandProblems = {
 
 const APPENDED = "Answers 201 with the review and no `Location`, like the ledger's commands: a review is read on `GET /unloads/{id}/reviews`, a list, and has no address of its own."
 const CORRECTED = "An unload that was corrected is refused (409, `This unload was corrected by unload <id>; review that one`): the correction is the row to review."
-const EMITS = "A decision that writes its review emits `weight-reviewed` with the review in the same transaction, which Finance reads to charge or uncharge a weight sold by the tonne; one that stays emits nothing."
+const EMITS = "A decision that writes its review emits `weight-reviewed` with the review in the same transaction; one that stays emits nothing."
 const LOCKED = "Runs under the unload's route's row lock — a ledger row cannot be locked by the API role, which may not update it — with the reading read again under it, so two reviews take turns and the fold never forks."
 
 /** An unload's reviews, read once the unload is the caller's. */
@@ -227,7 +224,7 @@ export function weightControlRoutes(deps: RouteDeps) {
         operationId: "correctUnloadWeight",
         summary: "Correct an unload's weight with a new unload",
         description:
-          "The `corrected` decision: the correction as a new row, never an update. Appends a new Unload on the same route, station, fraction and instant as the one corrected — `source` dispatch, the caller as its recorder, no session, the body's `netKg`, `grossKg` and `tareKg` (together or neither, 400 at `tareKg`; net is gross less tare where both are given, 400 at `netKg`), `weighbridgeTicket` and `note` — through the statements the office's capture runs, and then a `corrected` review naming both, whose `correctionUnloadId` is where the new weight is read; the corrected unload reads `corrected` from here on and takes no further decision, and the new unload is `captured` and may be reviewed and corrected in its turn. No `unload-recorded` event is written for the correction: the outbox carries what another context acts on, and the reader of a weight is Finance itself. " +
+          "The `corrected` decision: the correction as a new row, never an update. Appends a new Unload on the same route, station, fraction and instant as the one corrected — `source` dispatch, the caller as its recorder, no session, the body's `netKg`, `grossKg` and `tareKg` (together or neither, 400 at `tareKg`; net is gross less tare where both are given, 400 at `netKg`), `weighbridgeTicket` and `note` — through the statements the office's capture runs, and then a `corrected` review naming both, whose `correctionUnloadId` is where the new weight is read; the corrected unload reads `corrected` from here on and takes no further decision, and the new unload is `captured` and may be reviewed and corrected in its turn. No `unload-recorded` event is written for the correction: `weight-reviewed`, which names it, is its news. " +
           CORRECTED +
           " " +
           LOCKED +

@@ -69,13 +69,13 @@ describe("what a value of a field must be", () => {
 
   test("a set of values names only the type's fields, each with a value it takes: every key at fault, once", () => {
     const fields = [field("note"), field("bags", { input: "number" })]
-    assert.deepEqual(fieldValuesIssues(fields, { note: "Gate", bags: 2 }, "Bulky waste"), [])
-    assert.deepEqual(fieldValuesIssues(fields, { colour: "red", bags: "two", note: "Gate" }, "Bulky waste"), [
-      { key: "colour", message: "Bulky waste has no field colour" },
+    assert.deepEqual(fieldValuesIssues(fields, { note: "Gate", bags: 2 }, "Garden waste"), [])
+    assert.deepEqual(fieldValuesIssues(fields, { colour: "red", bags: "two", note: "Gate" }, "Garden waste"), [
+      { key: "colour", message: "Garden waste has no field colour" },
       { key: "bags", message: "bags takes a number" },
     ])
     const many = Object.fromEntries(Array.from({ length: 5000 }, (_, index) => [`key-${index}`, "x"]))
-    assert.equal(fieldValuesIssues(fields, many, "Bulky waste").length, 5000)
+    assert.equal(fieldValuesIssues(fields, many, "Garden waste").length, 5000)
   })
 })
 
@@ -101,8 +101,8 @@ describe("the fields a ticket still needs", () => {
   })
 
   test("an opening short of one is told at the field, and a type of another kind than the body's is told so", () => {
-    assert.equal(fieldRequiredToOpen("Requested date", "Bulky waste collection"), "Fill in Requested date: a ticket of type Bulky waste collection is opened with it")
-    assert.equal(typeOfAnotherKind("Bulky waste collection", "container-request"), "Bulky waste collection is a type of container request; name that kind or none")
+    assert.equal(fieldRequiredToOpen("Requested date", "Garden waste collection"), "Fill in Requested date: a ticket of type Garden waste collection is opened with it")
+    assert.equal(typeOfAnotherKind("Garden waste collection", "container-request"), "Garden waste collection is a type of container request; name that kind or none")
   })
 
   test("a completion short of them is told which, by label", () => {
@@ -134,26 +134,26 @@ describe("who may give a status command", () => {
 
   test("a person refused is told the roles that may, in the words of the command", () => {
     assert.deepEqual(Object.keys(TICKET_COMMAND_VERBS), [...TICKET_COMMANDS])
-    assert.equal(onlyRolesMay(["Case handler", "Administrator"], "complete", "Bulky waste collection"), "Only Case handler or Administrator may complete a ticket of type Bulky waste collection")
+    assert.equal(onlyRolesMay(["Case handler", "Administrator"], "complete", "Garden waste collection"), "Only Case handler or Administrator may complete a ticket of type Garden waste collection")
     assert.equal(onlyRolesMay(["Dispatcher"], "hold", "Overflow"), "Only Dispatcher may put on hold a ticket of type Overflow")
   })
 })
 
 describe("a setting a project keeps by kind or by type (#548 of #544)", () => {
-  const BULKY = "01a0d3a5-e5e0-7000-8000-000000000b01"
+  const GARDEN = "01a0d3a5-e5e0-7000-8000-000000000b01"
   const rows = [
     { kind: "container-request" as const, ticketTypeId: null, teamId: "desk" },
-    { kind: null, ticketTypeId: BULKY, teamId: "bulky" },
+    { kind: null, ticketTypeId: GARDEN, teamId: "garden" },
   ]
 
   test("a ticket takes its type's own, else its kind's, else none", () => {
-    assert.equal(settingFor(rows, { kind: "container-request", ticketTypeId: BULKY })?.teamId, "bulky")
+    assert.equal(settingFor(rows, { kind: "container-request", ticketTypeId: GARDEN })?.teamId, "garden")
     assert.equal(settingFor(rows, { kind: "container-request", ticketTypeId: "01a0d3a5-e5e0-7000-8000-000000000b02" })?.teamId, "desk")
     assert.equal(settingFor(rows, { kind: "container-request", ticketTypeId: null })?.teamId, "desk")
     assert.equal(settingFor(rows, { kind: "complaint", ticketTypeId: null }), undefined)
   })
 
   test("a row is named by its kind or by its type", () => {
-    assert.deepEqual(rows.map(kindOrTypeKey), ["kind:container-request", `type:${BULKY}`])
+    assert.deepEqual(rows.map(kindOrTypeKey), ["kind:container-request", `type:${GARDEN}`])
   })
 })

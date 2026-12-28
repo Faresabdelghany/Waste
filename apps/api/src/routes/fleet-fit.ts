@@ -9,7 +9,7 @@
 // unloads on the way (O15), and the route read says how far over it runs.
 //
 // The stops judged are the ones that load waste (`loadsWaste`: an emptying, a
-// swap, a bulky collection) and are still planned: a delivery's container is
+// swap) and are still planned: a delivery's container is
 // empty and a repair loads nothing, and a stop done or skipped is not the
 // vehicle's to serve. A vehicle's fit is three statements however many are
 // asked — the vehicles, their compartments with their fractions, and the
