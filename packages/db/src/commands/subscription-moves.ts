@@ -1,6 +1,6 @@
 // A container moved to another subscription where it stands (#771): the
 // placement it serves ends on `on` and the same container's placement under
-// the new subscription begins there, at the same property or shared point,
+// the new subscription begins there, at the same property,
 // with the same fraction and frequency override. Nothing moved, so no stock
 // movement is written: the ledger still reads the container in service, and
 // its next return ends whichever placement is in force then (`endPlacement`).
@@ -30,8 +30,8 @@ import type { Tx } from "../client"
 import { newId } from "../ids"
 import { subscription } from "../schema/agreements"
 import { container, containerServicePlacement } from "../schema/containers"
-import { property, sharedCollectionPoint } from "../schema/customers"
-import { lockRow, lockRows, refuseOverlap, type Actor } from "./shared"
+import { property } from "../schema/customers"
+import { lockRows, refuseOverlap, type Actor } from "./shared"
 import { ALREADY_PLACED, alreadyPlaced, OUTSIDE_SUBSCRIPTION, requireCollectsFraction, requireDeparture, requireFitsProduct, requireRoom, type ContainerRef } from "./stock-ledger"
 
 /** What a move names: the subscription the container serves from `on`, the first day under it. */
@@ -48,38 +48,33 @@ async function findTarget(tx: Tx, within: Within, id: string) {
     .select({
       id: subscription.id,
       propertyId: subscription.propertyId,
-      sharedCollectionPointId: subscription.sharedCollectionPointId,
       validFrom: subscription.validFrom,
       validTo: subscription.validTo,
       propertyStatus: property.status,
-      sharedCollectionPointStatus: sharedCollectionPoint.status,
     })
     .from(subscription)
-    .leftJoin(property, and(eq(property.companyId, within.companyId), eq(property.id, subscription.propertyId)))
-    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, within.companyId), eq(sharedCollectionPoint.id, subscription.sharedCollectionPointId)))
+    .innerJoin(property, and(eq(property.companyId, within.companyId), eq(property.id, subscription.propertyId)))
     .where(and(eq(subscription.companyId, within.companyId), eq(subscription.projectId, within.projectId), eq(subscription.id, id)))
     .limit(1)
   if (row === undefined) throw Refused.invalid("subscriptionId", NOT_A_SUBSCRIPTION)
   return row
 }
 
-/** The container's placement the move ends: its latest to begin before `on`, with the place it serves at — its subscription's, or its own point for a public placement — and that subscription's end. */
+/** The container's placement the move ends: its latest to begin before `on`, with the property it serves at, its subscription's, and that subscription's end. */
 async function placementBefore(tx: Tx, companyId: string, subject: ContainerRef, on: string) {
   const [row] = await tx
     .select({
       id: containerServicePlacement.id,
       subscriptionId: containerServicePlacement.subscriptionId,
-      ownPointId: containerServicePlacement.sharedCollectionPointId,
       wasteFractionId: containerServicePlacement.wasteFractionId,
       serviceFrequencyId: containerServicePlacement.serviceFrequencyId,
       validFrom: containerServicePlacement.validFrom,
       validTo: containerServicePlacement.validTo,
       propertyId: subscription.propertyId,
-      subscriptionPointId: subscription.sharedCollectionPointId,
       subscriptionValidTo: subscription.validTo,
     })
     .from(containerServicePlacement)
-    .leftJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
+    .innerJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
     .where(and(eq(containerServicePlacement.companyId, companyId), eq(containerServicePlacement.containerId, subject.id), lt(containerServicePlacement.validFrom, on)))
     .orderBy(desc(containerServicePlacement.validFrom))
     .limit(1)
@@ -107,7 +102,6 @@ export async function moveToSubscription(tx: Tx, actor: Actor, subject: Containe
 
   // The subscription it serves and the new one, in id order, and both read again underneath.
   await lockRows(tx, subscription, companyId, [...new Set([found?.subscriptionId ?? null, target.id].filter((id): id is string => id !== null))])
-  if (found?.ownPointId != null) await lockRow(tx, sharedCollectionPoint, { companyId, id: found.ownPointId })
   const current = await placementBefore(tx, companyId, subject, on)
   const into = await findTarget(tx, within, values.subscriptionId)
 
@@ -122,14 +116,14 @@ export async function moveToSubscription(tx: Tx, actor: Actor, subject: Containe
     throw Refused.invalid("on", first === undefined ? servesNowhereBefore(subject.label, on) : movesAfterItStarted(subject.label, first.validFrom))
   }
   if (current.subscriptionId === into.id) throw Refused.invalid("subscriptionId", ALREADY_SERVES)
-  const servedAt: ServedAt = { propertyId: current.propertyId ?? null, sharedCollectionPointId: current.subscriptionPointId ?? current.ownPointId ?? null }
+  const servedAt: ServedAt = { propertyId: current.propertyId }
   if (!samePlace(servedAt, into)) throw Refused.invalid("subscriptionId", notAtThePlace(subject.label))
   await requireFitsProduct(tx, within, subject, into.id)
   await requireCollectsFraction(tx, within, subject, into.id, current.wasteFractionId)
   if (!inForceOn(into, on)) throw Refused.invalid("on", OUTSIDE_SUBSCRIPTION)
   const ends = current.validTo === null || current.validTo > on
-  // The end held inside the period of the subscription it served; a public placement has none to stay inside.
-  if (ends && current.subscriptionValidTo != null && on > current.subscriptionValidTo) throw Refused.invalid("on", OUTSIDE_SUBSCRIPTION)
+  // The end held inside the period of the subscription it served.
+  if (ends && current.subscriptionValidTo !== null && on > current.subscriptionValidTo) throw Refused.invalid("on", OUTSIDE_SUBSCRIPTION)
 
   // Every conflict.
   const [later] = await tx
@@ -139,7 +133,7 @@ export async function moveToSubscription(tx: Tx, actor: Actor, subject: Containe
     .orderBy(asc(containerServicePlacement.validFrom))
     .limit(1)
   if (later !== undefined) throw Refused.conflict(placedAgainFrom(subject.label, later.validFrom))
-  refuseUnservedPlace(into, "placement")
+  refuseUnservedPlace(into.propertyStatus, "placement")
   await requireRoom(tx, companyId, into.id, on)
 
   // The old half ends before the new begins, so the exclusion constraint never sees the two at once.
@@ -158,7 +152,6 @@ export async function moveToSubscription(tx: Tx, actor: Actor, subject: Containe
         projectId: subject.projectId,
         containerId: subject.id,
         subscriptionId: into.id,
-        sharedCollectionPointId: null,
         wasteFractionId: current.wasteFractionId,
         serviceFrequencyId: current.serviceFrequencyId,
         validFrom: on,

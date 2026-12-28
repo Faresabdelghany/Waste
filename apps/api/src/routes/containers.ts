@@ -81,7 +81,7 @@
 //
 // A status gates a new reference and never an existing one (@waste/domain/status-gates,
 // Issue #79): a container is not put into service at a place that no longer
-// serves — a property not active, a point not open or restricted — which the
+// serves — a property not active — which the
 // statement proving the subscription is there reads through it and the route
 // judges after every 400 it has, while the placements already there are ended
 // by their period and not by the status.
@@ -107,7 +107,7 @@ import { validOn } from "@waste/db/query/valid-on"
 import { subscription } from "@waste/db/schema/agreements"
 import { product } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { and, eq, or, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { lockRow, refuseOverlap } from "@waste/db/commands/shared"
 import { ALREADY_PLACED, alreadyPlaced, issueContainer, OUTSIDE_SUBSCRIPTION } from "@waste/db/commands/stock-ledger"
 import { stampsOf } from "@waste/db/shapes/times"
@@ -141,7 +141,6 @@ const placementColumns = {
   projectId: containerServicePlacement.projectId,
   containerId: containerServicePlacement.containerId,
   subscriptionId: containerServicePlacement.subscriptionId,
-  sharedCollectionPointId: containerServicePlacement.sharedCollectionPointId,
   wasteFractionId: containerServicePlacement.wasteFractionId,
   serviceFrequencyId: containerServicePlacement.serviceFrequencyId,
   effectiveServiceFrequencyId: sql<string | null>`coalesce(${containerServicePlacement.serviceFrequencyId}, ${product.serviceFrequencyId})`,
@@ -162,7 +161,6 @@ export function placementOf(row: PlacementRow): ContainerServicePlacement {
     projectId: row.projectId,
     containerId: row.containerId,
     subscriptionId: row.subscriptionId,
-    sharedCollectionPointId: row.sharedCollectionPointId,
     wasteFractionId: row.wasteFractionId,
     serviceFrequencyId: row.serviceFrequencyId,
     effectiveServiceFrequencyId: row.effectiveServiceFrequencyId,
@@ -183,9 +181,7 @@ export const END_BY_COMMAND = "End this placement by returning or decommissionin
 /**
  * The one statement every placement is read through, and the three joins it
  * takes: the subscription because a place and a period hang off it, the
- * product because the cadence in force coalesces onto its — both left joins,
- * since a public placement (M12 of #293) has neither, its period unbounded by
- * any subscription and its cadence its own override — and the container
+ * product because the cadence in force coalesces onto its, and the container
  * because the sentence a refused overlap answers names its label. Each join
  * carries `company_id` beside the key, the way every statement of this API
  * does (ADR-0001).
@@ -204,17 +200,13 @@ function placementsFrom(tx: Tx, companyId: string) {
       subscriptionValidTo: subscription.validTo,
     })
     .from(containerServicePlacement)
-    .leftJoin(
-      subscription,
-      and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)),
-    )
-    .leftJoin(product, and(eq(product.companyId, companyId), eq(product.id, subscription.productId)))
+    .innerJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
+    .innerJoin(product, and(eq(product.companyId, companyId), eq(product.id, subscription.productId)))
     .innerJoin(container, and(eq(container.companyId, companyId), eq(container.id, containerServicePlacement.containerId)))
 }
 
-/** The period a placement of this row has to lie inside, as the row carries it: its subscription's, or none for a public placement. */
-const servedPeriod = (row: { subscriptionValidFrom: string | null; subscriptionValidTo: string | null }): Period | null =>
-  row.subscriptionValidFrom === null ? null : { validFrom: row.subscriptionValidFrom, validTo: row.subscriptionValidTo }
+/** The period a placement of this row has to lie inside, as the row carries it: its subscription's. */
+const servedPeriod = (row: { subscriptionValidFrom: string; subscriptionValidTo: string | null }): Period => ({ validFrom: row.subscriptionValidFrom, validTo: row.subscriptionValidTo })
 
 export const {
   scope: placementScope,
@@ -328,16 +320,16 @@ export function containerRoutes(deps: RouteDeps) {
         operationId: "createPlacement",
         summary: "Issue a container into service",
         description:
-          "Puts the container the path names into service under a subscription, which says the agreement, the product and the place it serves — or, a public placement (M12 of #293), at one of the project's Shared Collection Points with no subscription: a litter or dog bin the project's contract pays for, named by `sharedCollectionPointId` in place of `subscriptionId`, exactly one of the two (400 at `subscriptionId`), with no subscription's period to start inside and no payer, so its collections are charged to nobody. The container says the project, so the body names neither it nor the project, and the subscription must be that project's. The place, read through the subscription, must still serve: a property no longer active, or a point no longer open or restricted, is refused (409) naming the status it has, while the placements already there are ended by their period, since a status gates a new reference and never an existing one. The waste fraction is this company's; the service frequency, where given, is the project's and overrides the product's — leave it out and the cadence in force is the product's, answered as `effectiveServiceFrequencyId`. The placement starts inside the subscription's period (400 on `validFrom`) and carries no end: a placement ends only through `POST /containers/{id}/return` or `/decommission`, which end it on the day they say and append the movement together, so `validTo` on this body is refused by name. The container may not already be placed over part of the period: one container serves in one place at a time. Under a subscription it holds to the subscription (#754): where the product names a container type, a container of another type is refused (400 at `subscriptionId`, naming both types), and a product naming none takes any; and no day from `validFrom` on may hold more of the subscription's containers than its quantity (409), the placements already there counting though they are never ended by this rule. This is the `issue` command of the Stock Movement ledger and the only door into service: the container must be in a warehouse or in maintenance — one with no stock record (receive it first), one in service at another placement (return it first) or one retired is refused (409 naming the state), though a body that names nothing real is a 400 whatever the state — and the placement and the `issue` movement from the warehouse it stood in are written in one transaction, both or neither. `occurredAt` is when it was issued, the request's clock when absent and at most five minutes ahead of it (400), and `reference` the paper it quotes; both are the movement's, read through `GET /containers/{id}/movements`. Generation's planned routes from `validFrom` are run again where the caller may ask a run (`edit` on `route-studio.schemes`), best effort, so the stops follow the bin. The server mints the id.",
+          "Puts the container the path names into service under a subscription, which says the agreement, the product and the place it serves. The container says the project, so the body names neither it nor the project, and the subscription must be that project's. The place, read through the subscription, must still serve: a property no longer active is refused (409) naming the status it has, while the placements already there are ended by their period, since a status gates a new reference and never an existing one. The waste fraction is this company's; the service frequency, where given, is the project's and overrides the product's — leave it out and the cadence in force is the product's, answered as `effectiveServiceFrequencyId`. The placement starts inside the subscription's period (400 on `validFrom`) and carries no end: a placement ends only through `POST /containers/{id}/return` or `/decommission`, which end it on the day they say and append the movement together, so `validTo` on this body is refused by name. The container may not already be placed over part of the period: one container serves in one place at a time. It holds to the subscription (#754): where the product names a container type, a container of another type is refused (400 at `subscriptionId`, naming both types), and a product naming none takes any; and no day from `validFrom` on may hold more of the subscription's containers than its quantity (409), the placements already there counting though they are never ended by this rule. This is the `issue` command of the Stock Movement ledger and the only door into service: the container must be in a warehouse or in maintenance — one with no stock record (receive it first), one in service at another placement (return it first) or one retired is refused (409 naming the state), though a body that names nothing real is a 400 whatever the state — and the placement and the `issue` movement from the warehouse it stood in are written in one transaction, both or neither. `occurredAt` is when it was issued, the request's clock when absent and at most five minutes ahead of it (400), and `reference` the paper it quotes; both are the movement's, read through `GET /containers/{id}/movements`. Generation's planned routes from `validFrom` are run again where the caller may ask a run (`edit` on `route-studio.schemes`), best effort, so the stops follow the bin. The server mints the id.",
         module: MODULE,
         action: "create",
         params: IdParam,
         body: ContainerServicePlacementCreate,
-        invalid: ["the body is missing a field, names a member the server owns (`validTo` included: a placement ends through the ledger's commands), starts outside the subscription's period, names both or neither of a subscription and a point, names a subscription, shared collection point, waste fraction or service frequency outside the scope its key allows, names a subscription whose product collects another container type, or dates the issue more than five minutes after the request"],
+        invalid: ["the body is missing a field, names a member the server owns (`validTo` included: a placement ends through the ledger's commands), starts outside the subscription's period, names a subscription, waste fraction or service frequency outside the scope its key allows, names a subscription whose product collects another container type, or dates the issue more than five minutes after the request"],
         responses: {
           201: describeCreated("The placement as it was written, open, with the cadence in force; the issue movement is on the container's ledger.", ContainerServicePlacement),
           404: describeProblem("No container with that id in the projects this account works in."),
-          409: describeProblem("The container is not in stock — no record, in service at another placement, or retired — is already placed over part of that period, or the subscription's place, or the public placement's point, no longer serves: a property not active, or a point not open or restricted — or the subscription already holds its quantity of containers on a day from the first."),
+          409: describeProblem("The container is not in stock — no record, in service at another placement, or retired — is already placed over part of that period, or the subscription's place no longer serves: a property not active — or the subscription already holds its quantity of containers on a day from the first."),
         },
       },
       async (c) => {
@@ -362,7 +354,7 @@ export function containerRoutes(deps: RouteDeps) {
         operationId: "listPlacements",
         summary: "Where containers are in service",
         description:
-          "One page of container service placements, oldest first (ids are time-ordered), from the projects the caller works in. `containerId` answers one container's service history and `subscriptionId` one subscription's containers. `propertyId` and `sharedCollectionPointId` answer what stands at a place, which is reached through the subscription — or, for a public placement, is the placement's own point — and is only answerable for a day, so either takes `validOn` with it. `validOn` on its own answers the placements in force that day, `validFrom` inclusive and `validTo` exclusive — a container between two placements is in neither. Every item carries `effectiveServiceFrequencyId`, the placement's cadence where it overrides and the product's otherwise. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of container service placements, oldest first (ids are time-ordered), from the projects the caller works in. `containerId` answers one container's service history and `subscriptionId` one subscription's containers. `propertyId` answers what stands at a property, which is reached through the subscription and is only answerable for a day, so it takes `validOn` with it. `validOn` on its own answers the placements in force that day, `validFrom` inclusive and `validTo` exclusive — a container between two placements is in neither. Every item carries `effectiveServiceFrequencyId`, the placement's cadence where it overrides and the product's otherwise. Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         query: PlacementListQuery,
@@ -372,7 +364,7 @@ export function containerRoutes(deps: RouteDeps) {
         },
       },
       async (c) => {
-        const { limit, cursor, projectId, containerId, subscriptionId, propertyId, sharedCollectionPointId, validOn: day } = c.req.valid("query")
+        const { limit, cursor, projectId, containerId, subscriptionId, propertyId, validOn: day } = c.req.valid("query")
         const at = pageAt({ cursor, limit })
         const principal = c.get("principal")
         if (projectId !== undefined) requireProject(principal, projectId, "projectId", "query")
@@ -384,9 +376,6 @@ export function containerRoutes(deps: RouteDeps) {
           containerId === undefined ? undefined : eq(containerServicePlacement.containerId, containerId),
           subscriptionId === undefined ? undefined : eq(containerServicePlacement.subscriptionId, subscriptionId),
           propertyId === undefined ? undefined : eq(subscription.propertyId, propertyId),
-          sharedCollectionPointId === undefined
-            ? undefined
-            : or(eq(subscription.sharedCollectionPointId, sharedCollectionPointId), eq(containerServicePlacement.sharedCollectionPointId, sharedCollectionPointId)),
           day === undefined ? undefined : validOn(containerServicePlacement, day),
         )
         return c.json(mapPage(page, placementOf))
@@ -446,16 +435,14 @@ export function containerRoutes(deps: RouteDeps) {
           // The subscription this placement is held inside, locked and then
           // read again underneath the lock: the read above only said which
           // subscription to lock.
-          if (current.subscriptionId !== null) await lockRow(tx, subscription, { companyId: principal.companyId, id: current.subscriptionId })
+          await lockRow(tx, subscription, { companyId: principal.companyId, id: current.subscriptionId })
           current = await getPlacement(tx, principal, id)
           // The end is the ledger's to set and to keep: a form corrects a
           // day the container already left on, and nothing else (a null,
           // which would take the end off, never reaches here: the contracts
           // refuse it).
           if (current.validTo === null) throw problem(409, { detail: END_BY_COMMAND })
-          // A public placement has no subscription's period to stay inside (M12 of #293).
-          const served = servedPeriod(current)
-          if (served !== null) requireWithin(served, periodAfter(current, patch), OUTSIDE_SUBSCRIPTION)
+          requireWithin(servedPeriod(current), periodAfter(current, patch), OUTSIDE_SUBSCRIPTION)
         }
 
         const [written] = await refuseOverlap({ [ALREADY_PLACED]: alreadyPlaced(current.label) }, () =>

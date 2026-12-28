@@ -28,9 +28,6 @@ export function placeRowOffered(fieldId: string, record: Pick<BusinessRecord, "i
   return true
 }
 
-/** A bale's station field: a transfer station alone, since bales are pressed only where material is held. */
-export const BALE_STATION_FIELD = "transferStationId"
-
 /** Whether a depot or unloading row is a transfer station: an unloading station with Transfer station ticked. */
 export const isTransferStation = (record: Pick<BusinessRecord, "submittedValues">): boolean =>
   record.submittedValues?.locationType === "unloading" && record.submittedValues?.transferStation === true
@@ -47,7 +44,7 @@ export const RESOURCES = workspaceSpec("resources", {
       writes: "container",
       label: "Containers",
       title: "Containers",
-      description: "Office-facing registry for physical containers, their service configuration, sensor pairing, agreements, and lifecycle history.",
+      description: "Office-facing registry for physical containers, their service configuration, agreements, and lifecycle history.",
       entityLabel: "Container",
       contextLabel: "Location",
       valueLabel: "Fill level",
@@ -56,7 +53,7 @@ export const RESOURCES = workspaceSpec("resources", {
       rules: [
         "Available, Future, Ended, and On hold are synchronized from the linked agreement and are display-only.",
         "In storage requires a storage depot; a decommissioned Ended container is terminal.",
-        "Container identity, ordered waste fractions, location, routing inputs, sensor pairing, and audit history remain distinct.",
+        "Container identity, ordered waste fractions, location, routing inputs, and audit history remain distinct.",
       ],
     },
     inventory: {
@@ -96,8 +93,8 @@ export const RESOURCES = workspaceSpec("resources", {
     },
     depots: {
       shown: "tab",
-      // A Departure depot offers the depots, an Unloading station the stations, and a bale's station a transfer station alone, since the API refuses a depot or any other unloading station there.
-      picked: { offers: (fieldId, record) => placeRowOffered(fieldId, record) && (fieldId !== BALE_STATION_FIELD || isTransferStation(record)) },
+      // A Departure depot offers the depots and an Unloading station the stations.
+      picked: { offers: placeRowOffered },
       label: "Depots & Unloading",
       title: "Depots and Unloading Stations",
       description: "Route bases, operating windows, vehicle facilities, disposal destinations, and compatibility.",
@@ -130,40 +127,6 @@ export const RESOURCES = workspaceSpec("resources", {
       rules: [
         "Only an active point of a published project reaches the public map.",
         "A point is closed, never deleted.",
-      ],
-    },
-    sensors: {
-      shown: "more",
-      // The fill-level Sensors (O26 of #290, row 9.10): on the API only, so no fixture records (lib/api/records/sensors.ts); a sensor's pairing and readings are its details' (components/waste/commands/sensor-surfaces.tsx). The containers' fixture facts (Sensor, Fill level) are the prototype's.
-      label: "Sensors",
-      title: "Fill-level Sensors",
-      description: "The fill-level sensors on the company's containers: the container each measures over a period at its full threshold, and the readings a vendor's integration sends.",
-      entityLabel: "Sensor",
-      contextColumns: [{ label: "Network" }, { label: "Container", part: 1 }],
-      valueLabel: "Fill level",
-      primaryAction: "New sensor",
-      lifecycle: ["Active", "Retired"],
-      rules: [
-        "A sensor measures one container at a time, and a container is measured by one sensor at a time.",
-        "A container read at or past its pairing's threshold raises an alert.",
-        "A sensor is retired, never deleted.",
-      ],
-    },
-    bales: {
-      shown: "more",
-      // The Bales a sorting facility presses (M25 of #293): on the API only, so no fixture records (lib/api/records/bales.ts); a bale's void is its details' (components/waste/commands/commodity-surfaces.tsx), and a transfer station's commodity stock is read in its details beside the loose stock.
-      label: "Bales",
-      title: "Bales",
-      description: "The bales a transfer station presses from its sorted material: the grade, the net, where each stands in the yard, and what the station holds of each grade.",
-      entityLabel: "Bale",
-      contextColumns: [{ label: "Grade" }, { label: "Station" }],
-      valueLabel: "Net",
-      primaryAction: "Press bale",
-      lifecycle: ["In stock", "Voided"],
-      rules: [
-        "A bale is pressed only at a transfer station, of an active grade.",
-        "A bale's kilograms leave the station's loose stock of the fraction its grade is sorted from; a voided bale's come back.",
-        "A bale is voided saying why, never deleted.",
       ],
     },
   },

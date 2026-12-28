@@ -31,7 +31,7 @@ import { asc, eq, and, desc, inArray, isNotNull, lt, ne, sql } from "drizzle-orm
 
 import type { Tx } from "../client"
 import { jobHeld, sendInTransaction, type Send, type SendInTransactionOptions } from "../jobs"
-import { property, sharedCollectionPoint } from "../schema/customers"
+import { property } from "../schema/customers"
 import { pickup, route } from "../schema/execution"
 import { depot, unloadingStation } from "../schema/places"
 import { plan, planStop } from "../schema/routing"
@@ -207,13 +207,12 @@ async function fingerprintParts(tx: Tx, companyId: string, routeRow: { id: strin
     orderedPickupIds.length === 0
       ? []
       : await tx
-          .select({ id: pickup.id, property: property.location, point: sharedCollectionPoint.location })
+          .select({ id: pickup.id, property: property.location })
           .from(pickup)
           .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(pickup.propertyId, property.id)))
-          .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(pickup.sharedCollectionPointId, sharedCollectionPoint.id)))
           .where(and(eq(pickup.companyId, companyId), inArray(pickup.id, [...orderedPickupIds])))
   // An unlocated stop keys by its pickup id (#170): the request still fingerprints, and two orders over unlocated stops stay two.
-  const at = new Map(located.map((row) => [row.id, positionOf(row.property) ?? positionOf(row.point)] as const))
+  const at = new Map(located.map((row) => [row.id, positionOf(row.property)] as const))
   // A full trip measures both ends; the optimiser orders from the depot on any trip (#171).
   const depotId = trip === "full" || solver === "optimiser" ? routeRow.depotId : null
   const stationId = trip === "full" ? routeRow.unloadingStationId : null

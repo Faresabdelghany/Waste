@@ -2,20 +2,20 @@
 // the office's Decision on it, `application-<uuid>` from the start. The
 // record reads the latest Decision beside the Application — its outcome,
 // where its period stands on the project's day, its conditions and appeal
-// text — and names the customer, the place and the subscription through the
+// text — and names the customer, the property and the subscription through the
 // store's resolver. The status moves by command alone (review, decide,
 // withdraw, reopen), so the adapter lists no statuses; a patch corrects an
 // undecided Application's own fields, never its project or customer. The
 // words are lib/data/applications.ts'; the routes are
 // apps/api/src/routes/applications.ts.
 import type { Application, ApplicationCreate, ApplicationPatch, Decision, DecisionHistory } from "@waste/contracts/applications"
-import { applicationReading, ONE_PLACE } from "@waste/domain/registry/applications"
+import { applicationReading } from "@waste/domain/registry/applications"
 import { APPLICATION_CHANNELS, APPLICATION_KINDS } from "@waste/domain/registry/vocabulary"
 
 import { APPLICATION_SERVER_ID_KEY, APPLICATION_STATUS_KEY, APPLICATIONS_MODULE, channelLabel, dayOf, DECISION_KEY, decideBodyOf, kindLabel, outcomeLabel, periodText, type RecordedDecision } from "@/lib/data/applications"
-import { PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, isSubscriptionRecord } from "@/lib/data/agreements"
+import { PROPERTY_PREFIX, SUBSCRIPTION_PREFIX, isSubscriptionRecord } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
+import { isPropertyRecord } from "@/lib/data/properties"
 
 import { command, create, get, listAll, patch, type ApiClient } from "../client"
 import { type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -31,7 +31,7 @@ export const APPLICATION_RECORD_KIND = "Application"
 const CUSTOMER_PREFIX = "customer"
 
 /** The form's keys for the subject, each a web id. */
-const SUBJECT_KEYS = { customerId: CUSTOMER_PREFIX, propertyId: PROPERTY_PREFIX, sharedCollectionPointId: SHARED_POINT_PREFIX, subscriptionId: SUBSCRIPTION_PREFIX } as const
+const SUBJECT_KEYS = { customerId: CUSTOMER_PREFIX, propertyId: PROPERTY_PREFIX, subscriptionId: SUBSCRIPTION_PREFIX } as const
 
 const customerKept = "An application stays with its customer: record another application for another customer"
 const projectKept = "An application stays in its project: record another application in the other project"
@@ -47,8 +47,7 @@ export function toApplicationRecord(application: Application, context: MappingCo
   const projectWebId = project?.id ?? webIdVia(context, "project", application.projectId)
   const timezone = project === undefined ? undefined : typed(project, "timezone")
   const customer = nameVia(context, CUSTOMER_PREFIX, application.customerId)
-  const place =
-    application.propertyId !== null ? nameVia(context, PROPERTY_PREFIX, application.propertyId) : application.sharedCollectionPointId !== null ? nameVia(context, SHARED_POINT_PREFIX, application.sharedCollectionPointId) : undefined
+  const property = application.propertyId === null ? undefined : nameVia(context, PROPERTY_PREFIX, application.propertyId)
   const reading = readingOf(application, context, timezone)
   const decision = application.decision
   const facts: Record<string, string> = {
@@ -57,8 +56,7 @@ export function toApplicationRecord(application: Application, context: MappingCo
     Channel: channelLabel(application.channel),
     Received: application.receivedOn,
     Customer: customer,
-    ...(application.propertyId !== null ? { Property: place ?? "" } : {}),
-    ...(application.sharedCollectionPointId !== null ? { "Shared point": place ?? "" } : {}),
+    ...(property === undefined ? {} : { Property: property }),
     ...(application.subscriptionId !== null ? { Subscription: nameVia(context, SUBSCRIPTION_PREFIX, application.subscriptionId) } : {}),
     Decision: decision === null ? "Not decided" : reading,
     ...(project?.name === undefined ? {} : { Project: project.name }),
@@ -76,7 +74,7 @@ export function toApplicationRecord(application: Application, context: MappingCo
   const subject = (key: keyof typeof SUBJECT_KEYS) => (application[key] === null ? "" : webIdVia(context, SUBJECT_KEYS[key], application[key] as string))
   return {
     name: `Application ${application.number} · ${kindLabel(application.kind)}`,
-    context: [customer, place].filter((part) => part !== undefined).join(" · "),
+    context: [customer, property].filter((part) => part !== undefined).join(" · "),
     status: statusLabel(application.status),
     value: reading,
     description: application.statement,
@@ -91,7 +89,6 @@ export function toApplicationRecord(application: Application, context: MappingCo
       receivedOn: application.receivedOn,
       customerId: subject("customerId"),
       propertyId: subject("propertyId"),
-      sharedCollectionPointId: subject("sharedCollectionPointId"),
       subscriptionId: subject("subscriptionId"),
       statement: application.statement,
       [APPLICATION_STATUS_KEY]: application.status,
@@ -101,18 +98,15 @@ export function toApplicationRecord(application: Application, context: MappingCo
   }
 }
 
-/** The subject the form names, by server id: the customer required, the places and the subscription where given, one place at most. */
-function subjectOf(record: BusinessRecord, context: MappingContext): { customerId?: string; propertyId: string | null; sharedCollectionPointId: string | null; subscriptionId: string | null } | LocalRefusal {
+/** The subject the form names, by server id: the customer required, the property and the subscription where given. */
+function subjectOf(record: BusinessRecord, context: MappingContext): { customerId?: string; propertyId: string | null; subscriptionId: string | null } | LocalRefusal {
   const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
   if (isLocalRefusal(customerId)) return customerId
   const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
-  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point", { owns: isSharedPointRecord })
-  if (isLocalRefusal(sharedCollectionPointId)) return sharedCollectionPointId
-  if (propertyId !== undefined && sharedCollectionPointId !== undefined) return refusal("sharedCollectionPointId", ONE_PLACE)
   const subscriptionId = typedReference(record, "subscriptionId", SUBSCRIPTION_PREFIX, context, "Pick a subscription", { owns: isSubscriptionRecord })
   if (isLocalRefusal(subscriptionId)) return subscriptionId
-  return { customerId, propertyId: propertyId ?? null, sharedCollectionPointId: sharedCollectionPointId ?? null, subscriptionId: subscriptionId ?? null }
+  return { customerId, propertyId: propertyId ?? null, subscriptionId: subscriptionId ?? null }
 }
 
 const KIND_REFUSED = "Pick what the customer applies for"
@@ -139,7 +133,6 @@ export function toApplicationCreateBody(record: BusinessRecord, context: Mapping
     receivedOn,
     customerId: subject.customerId,
     ...(subject.propertyId === null ? {} : { propertyId: subject.propertyId }),
-    ...(subject.sharedCollectionPointId === null ? {} : { sharedCollectionPointId: subject.sharedCollectionPointId }),
     ...(subject.subscriptionId === null ? {} : { subscriptionId: subject.subscriptionId }),
     statement,
   }
@@ -158,7 +151,6 @@ export function toApplicationPatchBody(before: BusinessRecord, after: BusinessRe
   if (moved("receivedOn")) patch.receivedOn = read.receivedOn
   if (moved("statement")) patch.statement = read.statement
   if (moved("propertyId")) patch.propertyId = read.propertyId ?? null
-  if (moved("sharedCollectionPointId")) patch.sharedCollectionPointId = read.sharedCollectionPointId ?? null
   if (moved("subscriptionId")) patch.subscriptionId = read.subscriptionId ?? null
   return Object.keys(patch).length === 0 ? null : patch
 }

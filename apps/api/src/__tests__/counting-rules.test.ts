@@ -185,7 +185,7 @@ describe("counting rules", { skip: database.skip || owner.skip }, () => {
             dueAt: null,
             assigneeUserAccountId: null,
             teamId,
-            links: { routeId: null, pickupId: null, containerId: null, propertyId: ex.properties.parkvej.id, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+            links: { routeId: null, pickupId: null, containerId: null, propertyId: ex.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
             alertId: null,
             countedBy: { countingRuleId: used.id, periodFrom: "2026-03-01", periodTo: "2026-04-01", count: 3 },
           },

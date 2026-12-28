@@ -85,15 +85,14 @@ import { settingFor } from "@waste/domain/resolution/ticket-types"
 import type { TicketKind, TicketResolution, TicketStatus } from "@waste/domain/resolution/vocabulary"
 import type { Tx } from "@waste/db/client"
 import { agreementFacts, EXCEPTION_EVENT_KINDS, liveEventOf, liveWeightEventsOf, listInForce, rowsOn } from "@waste/db/commands/billable-writes"
-import { exceptionRulesOf, exceptionStopsAt, latestOutcomeProofs, placeOf } from "@waste/db/commands/pickup-exceptions"
+import { exceptionRulesOf, exceptionStopsAt, latestOutcomeProofs } from "@waste/db/commands/pickup-exceptions"
 import { projectTimezone } from "@waste/db/query/project-clock"
 import { lockRow } from "@waste/db/commands/shared"
 import { liveScaleTicketEventsOf, windowLinesOf } from "@waste/db/commands/window-prices"
 import { scaleTicket } from "@waste/db/schema/scale-house"
 import { subscribedPlacementOn, type SubscribedPlacement } from "@waste/db/query/placement-in-force"
-import { validOn } from "@waste/db/query/valid-on"
 import { product } from "@waste/db/schema/catalogue"
-import { container, containerServicePlacement } from "@waste/db/schema/containers"
+import { container } from "@waste/db/schema/containers"
 import { pickup, proofOfService, route, unload } from "@waste/db/schema/execution"
 import { weightReview } from "@waste/db/schema/finance"
 import { ticketKindProduct } from "@waste/db/schema/finance"
@@ -124,7 +123,6 @@ export type PickupRow = {
   reason: string | null
   contaminantCodeId: string | null
   propertyId: string | null
-  sharedCollectionPointId: string | null
 }
 
 /** Whether the read takes the pickup's row lock first: the consumer's own event does, so two Finance events of one pickup take turns; a ticket's read of its pickup does not. */
@@ -159,7 +157,6 @@ export async function pickupRow(tx: Tx, companyId: string, routeId: string, pick
       reason: pickup.reason,
       contaminantCodeId: pickup.contaminantCodeId,
       propertyId: pickup.propertyId,
-      sharedCollectionPointId: pickup.sharedCollectionPointId,
       movedFromPickupId: pickup.movedFromPickupId,
     })
     .from(pickup)
@@ -200,24 +197,6 @@ async function originStoodFor(tx: Tx, companyId: string, movedFromPickupId: stri
   throw new Error(`pickup ${movedFromPickupId} names no first stop to stand for`)
 }
 
-/** Whether the container stood under a public placement on the day (M12 of #293): a bin the project's contract pays for, with no subscription, whose stop is charged to nobody. */
-export async function publicPlacementOn(tx: Tx, companyId: string, projectId: string, containerId: string, day: string): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: containerServicePlacement.id })
-    .from(containerServicePlacement)
-    .where(
-      and(
-        eq(containerServicePlacement.companyId, companyId),
-        eq(containerServicePlacement.projectId, projectId),
-        eq(containerServicePlacement.containerId, containerId),
-        isNull(containerServicePlacement.subscriptionId),
-        validOn(containerServicePlacement, day),
-      ),
-    )
-    .limit(1)
-  return row !== undefined
-}
-
 /** The live event as the domain reads it: its parties, its quantity, its frozen price or null while blocked, its day, and whether a line names it. */
 export const liveFacts = (live: EventReading): PickupEventFacts["liveEvent"] => ({
   id: live.id,
@@ -240,8 +219,8 @@ export const liveFacts = (live: EventReading): PickupEventFacts["liveEvent"] => 
  * the step's product priced as any product is.
  */
 async function exceptionFacts(tx: Tx, companyId: string, found: PickupRow, pickupId: string, placement: SubscribedPlacement | undefined): Promise<ExceptionFacts | null> {
-  const place = placeOf(found)
-  if (place === undefined) return null
+  const propertyId = found.propertyId
+  if (propertyId === null) return null
   const stop: PickupExceptionStop = {
     id: pickupId,
     status: found.status as PickupStatus,
@@ -250,13 +229,13 @@ async function exceptionFacts(tx: Tx, companyId: string, found: PickupRow, picku
     origin: found.origin,
     service: found.service,
     serviceDate: found.serviceDate,
-    place: place.id,
+    place: propertyId,
   }
   if (!isChargeable(stop)) return null
   const scope = { companyId, projectId: found.projectId }
   const rules = await exceptionRulesOf(tx, companyId, found.projectId)
   const reach = Math.max(0, ...rules.map((rule) => rule.windowDays))
-  const history = await exceptionStopsAt(tx, companyId, found.projectId, place, addDays(found.serviceDate, -reach), found.serviceDate)
+  const history = await exceptionStopsAt(tx, companyId, found.projectId, propertyId, addDays(found.serviceDate, -reach), found.serviceDate)
   const judgement = judgeException(stop, rules, history)
   const evidenceProofId = (await latestOutcomeProofs(tx, companyId, [pickupId])).get(pickupId) ?? null
   if (judgement === null || judgement.free || judgement.productId === null || placement === undefined) return { judgement, evidenceProofId, charge: null }
@@ -302,7 +281,6 @@ export async function pickupFacts(tx: Tx, companyId: string, kind: PickupEventFa
   return {
     facts: {
       service: found.service,
-      publicService: found.containerId !== null && (await publicPlacementOn(tx, companyId, found.projectId, found.containerId, found.serviceDate)),
       job: found.service === "bulky" ? await bulkyFacts(tx, companyId, found) : null,
       kind,
       routeId: found.routeId,

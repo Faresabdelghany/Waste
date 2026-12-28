@@ -10,7 +10,7 @@ import { ApiClient, ApiKey, ApiKeyMinted } from "@waste/contracts/api-clients"
 import { AuditEvent } from "@waste/contracts/audit"
 import { Me } from "@waste/contracts/me"
 import { Page } from "@waste/contracts/pagination"
-import { Sensor } from "@waste/contracts/sensors"
+import { Depot } from "@waste/contracts/places"
 import { User } from "@waste/contracts/access"
 import { createDb, type Database } from "@waste/db/client"
 import { apiKey, role, userAccount } from "@waste/db/schema/access"
@@ -52,7 +52,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
   let olivia: Call
   let viewer: Call
   let otherOlivia: Call
-  /** A custom role of A's on the Integration Writer's grants: sensors viewed and registered. */
+  /** A custom role of A's on the Integration Writer's grants, and the depots viewed and registered. */
   const writerRole = testId()
 
   const read = async <T>(response: Response, schema: { parse: (value: unknown) => T }, status = 200): Promise<T> => {
@@ -67,7 +67,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
   const makeClient = async (call: Call, body: { name: string; roleId: string; projectId: string }): Promise<ApiClient> =>
     read(await call("/api-clients", { method: "POST", body }), ApiClient, 201)
   const mint = async (call: Call, clientId: string): Promise<ApiKeyMinted> => read(await call(`/api-clients/${clientId}/api-keys`, { method: "POST" }), ApiKeyMinted, 201)
-  const sensorIn = (projectId: string) => ({ projectId, identifier: `S-${testId().slice(-10)}`, network: "lorawan" })
+  const depotIn = (projectId: string) => ({ projectId, code: `D-${testId().slice(-10)}`, name: `Depot ${testId().slice(-10)}`, address: "Havnevej 2", location: { type: "Point", coordinates: [12.6, 55.7] } })
 
   before(async () => {
     pool = createDb(database.url, { max: 4 })
@@ -78,7 +78,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
     const writer = SYSTEM_ROLES.find((systemRole) => systemRole.key === "integration-writer")
     assert.ok(writer)
     await withCompany(pool.db, a.companyId, (tx) => tx.insert(role).values({ id: writerRole, companyId: a.companyId, name: "Gate writer", scope: "Explicit API scope", description: "A gate system", system: false }))
-    await grantRole(pool, a.companyId, writerRole, writer.grants)
+    await grantRole(pool, a.companyId, writerRole, [...writer.grants, { moduleKey: "resources.depots", actions: ["view", "create"] }])
     app = createApp({ probe: pool, pool, verifier: keys.verifier })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     viewer = callingAs(app, keys, a.users.viewer, a.companyId)
@@ -125,7 +125,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
       [a.projects.copenhagen.id],
     )
     assert.equal(me.role.grants.some((grant) => grant.moduleKey === "configure.access"), false)
-    assert.equal(me.role.grants.some((grant) => grant.moduleKey === "resources.sensors"), true)
+    assert.equal(me.role.grants.some((grant) => grant.moduleKey === "resources.depots"), true)
 
     // No key administers accounts, whatever its role: no users, no roles, no other clients, no keys.
     await refused(await call("/users"), 403)
@@ -135,24 +135,24 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
   })
 
   test("a key is held to its project: another project's rows are not there, and a write naming one is refused", async () => {
-    const client = await makeClient(olivia, { name: "Copenhagen sensors", roleId: writerRole, projectId: a.projects.copenhagen.id })
+    const client = await makeClient(olivia, { name: "Copenhagen depots", roleId: writerRole, projectId: a.projects.copenhagen.id })
     const call = callingWithKey(app, (await mint(olivia, client.id)).key)
-    const harbor = await read(await olivia("/sensors", { method: "POST", body: sensorIn(a.projects.harbor.id) }), Sensor, 201)
-    await refused(await call(`/sensors/${harbor.id}`), 404)
-    const page = await read(await call("/sensors?limit=100"), Page(Sensor))
-    assert.equal(page.items.some((sensor) => sensor.id === harbor.id), false)
-    const { errors } = await refused(await call("/sensors", { method: "POST", body: sensorIn(a.projects.harbor.id) }), 400)
+    const harbor = await read(await olivia("/depots", { method: "POST", body: depotIn(a.projects.harbor.id) }), Depot, 201)
+    await refused(await call(`/depots/${harbor.id}`), 404)
+    const page = await read(await call("/depots?limit=100"), Page(Depot))
+    assert.equal(page.items.some((depot) => depot.id === harbor.id), false)
+    const { errors } = await refused(await call("/depots", { method: "POST", body: depotIn(a.projects.harbor.id) }), 400)
     assert.deepEqual(
       errors.map((error) => error.path),
       ["projectId"],
     )
-    await read(await call("/sensors", { method: "POST", body: sensorIn(a.projects.copenhagen.id) }), Sensor, 201)
+    await read(await call("/depots", { method: "POST", body: depotIn(a.projects.copenhagen.id) }), Depot, 201)
   })
 
   test("a key is held to its grants: a module its role does not grant is refused", async () => {
     const client = await makeClient(olivia, { name: "Narrow", roleId: writerRole, projectId: a.projects.copenhagen.id })
     const call = callingWithKey(app, (await mint(olivia, client.id)).key)
-    await read(await call("/sensors"), Page(Sensor))
+    await read(await call("/depots"), Page(Depot))
     await refused(await call("/customers"), 403)
     await refused(await call("/vehicles"), 403)
   })
@@ -161,16 +161,16 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
     const client = await makeClient(olivia, { name: "A's gate", roleId: writerRole, projectId: a.projects.copenhagen.id })
     const { key } = await mint(olivia, client.id)
     const call = callingWithKey(app, key)
-    const theirs = await read(await otherOlivia("/sensors", { method: "POST", body: sensorIn(b.projects.copenhagen.id) }), Sensor, 201)
-    await refused(await call(`/sensors/${theirs.id}`), 404)
-    const page = await read(await call("/sensors?limit=100"), Page(Sensor))
-    assert.equal(page.items.some((sensor) => sensor.id === theirs.id), false)
+    const theirs = await read(await otherOlivia("/depots", { method: "POST", body: depotIn(b.projects.copenhagen.id) }), Depot, 201)
+    await refused(await call(`/depots/${theirs.id}`), 404)
+    const page = await read(await call("/depots?limit=100"), Page(Depot))
+    assert.equal(page.items.some((depot) => depot.id === theirs.id), false)
 
     // The company is the key's first field: naming B's there, with A's key id and secret, finds no key in B.
     const encode = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url")
     const readdressed = `${API_KEY_PREFIX}${encode(b.companyId)}${key.slice(API_KEY_PREFIX.length + 22)}`
     assert.equal(presentedKey(readdressed)?.companyId, b.companyId)
-    const response = await callingWithKey(app, readdressed)(`/sensors/${theirs.id}`)
+    const response = await callingWithKey(app, readdressed)(`/depots/${theirs.id}`)
     assert.equal((await refused(response, 401)).detail, API_KEY_REFUSED)
   })
 
@@ -212,8 +212,8 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
   test("a client's writes are its own in the audit trail", async () => {
     const client = await makeClient(olivia, { name: "Audited gate", roleId: writerRole, projectId: a.projects.copenhagen.id })
     const call = callingWithKey(app, (await mint(olivia, client.id)).key)
-    const sensor = await read(await call("/sensors", { method: "POST", body: sensorIn(a.projects.copenhagen.id) }), Sensor, 201)
-    const history = await read(await olivia(`/audit-events?table=sensor&rowId=${sensor.id}`), Page(AuditEvent))
+    const depot = await read(await call("/depots", { method: "POST", body: depotIn(a.projects.copenhagen.id) }), Depot, 201)
+    const history = await read(await olivia(`/audit-events?table=depot&rowId=${depot.id}`), Page(AuditEvent))
     assert.deepEqual(
       history.items.map((event) => [event.action, event.actor]),
       [["insert", { id: client.id, fullName: "Audited gate" }]],
@@ -226,7 +226,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
   })
 
   test("no one makes a client wider than themselves, or in a project they do not work in", async () => {
-    // The viewer administers accounts in Copenhagen alone, and holds no sensors grant.
+    // The viewer administers accounts in Copenhagen alone, and holds none of the writer's grants.
     await grantRole(pool, a.companyId, a.roles.viewer.id, [{ moduleKey: "configure.access", actions: ["view", "create", "edit"] }])
     const wider = await refused(await viewer("/api-clients", { method: "POST", body: { name: "Too wide", roleId: writerRole, projectId: a.projects.copenhagen.id } }), 400)
     assert.deepEqual(

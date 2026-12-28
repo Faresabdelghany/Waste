@@ -219,7 +219,7 @@ const LOAD_LISTS: Record<string, string> = {
   "/drivers": "fleet.drivers",
   "/products": "commercial.products",
   "/price-lists": "commercial.products",
-  ...Object.fromEntries(["/waste-fractions", "/container-types", "/service-frequencies", "/vehicle-types", "/contaminant-codes", "/decommission-reasons", "/commodity-grades"].map((path) => [path, "configure.master"])),
+  ...Object.fromEntries(["/waste-fractions", "/container-types", "/service-frequencies", "/vehicle-types", "/contaminant-codes", "/decommission-reasons"].map((path) => [path, "configure.master"])),
 }
 const company = { id: "01a0d2a4-a280-7001-8000-000000000001", ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", vatNumber: null, country: "DK", timezone: "Europe/Copenhagen", currency: "DKK", status: "active", postalAddress: null }
 
@@ -431,7 +431,7 @@ describe("the page's module reads its names as their modules land (#724)", () =>
   const customer: Customer = { ...osterbro, id: "01a26991-aef0-734b-bcd2-d069ed3ab842", name: "QA-TEST Customer 1", registrationNumber: null }
   const product: Product = { id: "01a0d2a4-a280-700a-8000-000000000001", ...STAMPS, projectId: PROJECT, name: "Residual waste · 240L bin", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: null, wasteFractionId: null, serviceFrequencyId: null, invoiceName: null, invoiceCode: null, vatPercent: 25, freeDays: null }
   const agreement: Agreement = { id: "01a26991-b000-7000-8000-000000000001", ...STAMPS, projectId: PROJECT, number: "QA-TEST-AGR-1", customerId: customer.id, payerCustomerId: customer.id, status: "draft", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2027-01-01", validTo: "2028-01-01" }
-  const subscription: Subscription = { id: "01a26991-b000-7000-8000-000000000002", ...STAMPS, projectId: PROJECT, agreementId: agreement.id, productId: product.id, propertyId: "01a0d2a4-a280-700c-8000-000000000001", sharedCollectionPointId: null, quantity: 1, validFrom: "2027-01-01", validTo: "2028-01-01" }
+  const subscription: Subscription = { id: "01a26991-b000-7000-8000-000000000002", ...STAMPS, projectId: PROJECT, agreementId: agreement.id, productId: product.id, propertyId: "01a0d2a4-a280-700c-8000-000000000001", quantity: 1, validFrom: "2027-01-01", validTo: "2028-01-01" }
   const ANSWERS: Record<string, () => Response> = {
     "/company": () => json(company),
     "/customers": () => json({ items: [customer], nextCursor: null }),

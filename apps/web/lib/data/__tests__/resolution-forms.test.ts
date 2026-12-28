@@ -35,7 +35,6 @@ const ids = {
   container: "01a0d2a4-a280-7020-8000-000000000001",
   customer: "01a0d2a4-a280-7003-8000-000000000001",
   property: "01a0d2a4-a280-7021-8000-000000000001",
-  point: "01a0d2a4-a280-7022-8000-000000000001",
   agreement: "01a0d2a4-a280-7023-8000-000000000001",
   driver: "01a0d2a4-a280-7014-8000-000000000001",
   vehicle: "01a0d2a4-a280-7013-8000-000000000001",
@@ -54,7 +53,6 @@ const rows: Array<[string, BusinessRecord, string]> = [
   // An organisation is `company-<uuid>` as the registry's adapter makes it, and no tenant company.
   ["customers.contacts", row(`company-${ids.customer}`, "Customer"), ids.customer],
   ["customers.properties", row(`property-${ids.property}`, "Property"), ids.property],
-  ["customers.shared", row(`shared-point-${ids.point}`, "Shared collection point"), ids.point],
   ["customers.agreements", row(`agreement-${ids.agreement}`, "Agreement"), ids.agreement],
   ["fleet.drivers", row(`driver-${ids.driver}`, "Driver"), ids.driver],
   ["fleet.vehicles", row(`vehicle-${ids.vehicle}`, "Vehicle"), ids.vehicle],
@@ -99,9 +97,9 @@ describe("New ticket", () => {
   })
 
   /** What the office is asked on neither form, and shown on no details: the API settles it, or the container and the property already say it. */
-  const NOT_THE_OFFICES = ["source", "teamId", "location", "customerId", "sharedCollectionPointId", "agreementId", "parentTicketId"]
+  const NOT_THE_OFFICES = ["source", "teamId", "location", "customerId", "agreementId", "parentTicketId"]
 
-  test("asks for nothing the API settles or another row already says: no source, team, point, customer, shared collection point, agreement or parent", () => {
+  test("asks for nothing the API settles or another row already says: no source, team, point, customer, agreement or parent", () => {
     const asked = fieldIdsOf(TICKET_FORM)
     for (const left of NOT_THE_OFFICES) assert.ok(!asked.includes(left), `${left} is no field of New ticket`)
     const body = ticketAdapter.toCreateBody?.(createTicketRecord(filled, { now: 1 }), context) as Record<string, unknown>
@@ -132,7 +130,7 @@ describe("New ticket", () => {
 })
 
 describe("the ticket's command dialogs", () => {
-  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null }
+  const ticket: Ticket = { id: ids.ticket, ...STAMPS, projectId: copenhagen.id, number: 1001, label: "T-1001", kind: "other", ticketTypeId: null, fieldValues: {}, status: "open", priority: "none", source: "office", subject: "A task", description: "Check the gate", occurredAt: STAMPS.createdAt, dueAt: null, assigneeUserAccountId: null, teamId: null, createdBy: null, sourceEventId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, resolution: null, recollectionRouteId: null, recollectionPickupId: null, chargeProductId: null, closedAt: null, bookedRouteId: null, bookedPickupId: null, location: null, countedBy: null }
   const record = recordFrom(ticketAdapter, ticket, context)
   const filled: Record<keyof typeof TICKET_COMMAND_FORMS, [BusinessFormValues, { safeParse: (body: unknown) => { success: boolean } }]> = {
     assign: [{ assigneeUserAccountId: web("configure.access"), note: "Taking it" }, TicketAssign],

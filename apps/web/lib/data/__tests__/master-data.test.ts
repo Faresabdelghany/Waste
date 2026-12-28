@@ -250,11 +250,8 @@ describe("a master-data form's relation fields", () => {
     wasteFractions: [{ id: "waste-fraction-1", name: "Cardboard" }, { id: "waste-fraction-2", name: "Plastic" }],
   }
 
-  test("a grade's Sorted from offers the waste fractions, as a contaminant code's fractions do", () => {
-    const sortedFrom = masterDataSchema("commodity-grade").sections.flatMap((section) => section.fields).find((field) => field.id === "wasteFractionId")
-    assert.ok(sortedFrom)
+  test("a contaminant code's fractions are offered the waste fractions", () => {
     const fractions = [{ value: "waste-fraction-1", label: "Cardboard" }, { value: "waste-fraction-2", label: "Plastic" }]
-    assert.deepEqual(masterDataRelationOptions(sortedFrom, relations), fractions)
     assert.deepEqual(masterDataRelationOptions({ id: "wasteFractionIds" }, relations), fractions)
   })
 

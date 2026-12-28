@@ -356,9 +356,8 @@ export type StopCandidate = {
   containerTypeId: string
   /** The placement's fraction that day. */
   wasteFractionId: string
-  /** The subscription's place that day: exactly one of the two. */
+  /** The subscription's property that day. */
   propertyId: string | null
-  sharedCollectionPointId: string | null
   /** Whether the place has a location at all; without one containment cannot be judged. */
   located: boolean
   /**
@@ -405,7 +404,6 @@ export type PlannedStop = {
   containerId: string
   position: number
   propertyId: string | null
-  sharedCollectionPointId: string | null
   wasteFractionId: string
 }
 
@@ -442,7 +440,6 @@ const stopOf = (candidate: StopCandidate, position: number): PlannedStop => ({
   containerId: candidate.containerId,
   position,
   propertyId: candidate.propertyId,
-  sharedCollectionPointId: candidate.sharedCollectionPointId,
   wasteFractionId: candidate.wasteFractionId,
 })
 
@@ -516,7 +513,6 @@ export type ExistingPickup = {
   status: PickupStatus
   reason: PickupReason | null
   propertyId: string | null
-  sharedCollectionPointId: string | null
   wasteFractionId: string
 }
 
@@ -532,7 +528,7 @@ export type PickupChanges = {
 }
 
 const samePlace = (existing: ExistingPickup, stop: PlannedStop): boolean =>
-  existing.position === stop.position && existing.propertyId === stop.propertyId && existing.sharedCollectionPointId === stop.sharedCollectionPointId && existing.wasteFractionId === stop.wasteFractionId
+  existing.position === stop.position && existing.propertyId === stop.propertyId && existing.wasteFractionId === stop.wasteFractionId
 
 /**
  * What a refresh writes among a route's pickups: the rows stand, and a

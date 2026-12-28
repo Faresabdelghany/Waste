@@ -11,8 +11,7 @@ import { Route } from "@waste/contracts/routes"
 import { Session } from "@waste/contracts/sessions"
 import { type Database } from "@waste/db/client"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { property as propertyTable, sharedCollectionPoint } from "@waste/db/schema/customers"
-import { pickup as pickupTable } from "@waste/db/schema/execution"
+import { property as propertyTable } from "@waste/db/schema/customers"
 import { driver as driverTable, vehicle as vehicleTable, vehicleCompartment, vehicleCompartmentFraction } from "@waste/db/schema/fleet"
 import { unloadingStation, unloadingStationFraction, unloadingStationProject } from "@waste/db/schema/places"
 import { tankInstallation } from "@waste/db/schema/tanks"
@@ -270,47 +269,27 @@ describe("the driver door", { skip: database.skip || owner.skip }, () => {
       assert.equal((await detail(planned.id)).status, "planned", "assigned is assigned, whatever the status")
     })
 
-    test("reads a geocoded property's point through the column's codec, and a shared collection point's address, point and instructions where the pickup names one — the place's words for the driver, never the office's notes", async () => {
+    test("reads a geocoded property's point through the column's codec, and its instructions — the place's words for the driver, never the office's notes", async () => {
       const route = await minted({ pickups: 2 })
-      const pointId = testId()
-      await withCompany(pool.db, a.companyId, async (tx) => {
-        await tx
+      await withCompany(pool.db, a.companyId, (tx) =>
+        tx
           .update(propertyTable)
           .set({ location: TOWN_HALL, notes: "Owner disputes the bill", driverInstructions: "Gate code 4711; the bins stand behind the garage" })
-          .where(and(eq(propertyTable.companyId, a.companyId), eq(propertyTable.id, fixtures.property.id)))
-        await tx.insert(sharedCollectionPoint).values({
-          id: pointId,
-          companyId: a.companyId,
-          projectId: a.projects.copenhagen.id,
-          name: "Havnegade island",
-          kind: "underground",
-          address: "Havnegade 3, 1058 København K",
-          location: { type: "Point", coordinates: [12.5951, 55.7089] },
-          operatingModel: "municipal",
-          accessMode: "open",
-          driverInstructions: "Code 2210 on the enclosure",
-          billingMode: "municipal",
-          status: "open",
-        })
-        // The second stop moves to the point: one place, the other way (`pickup_place_exactly_one`).
-        await tx
-          .update(pickupTable)
-          .set({ propertyId: null, sharedCollectionPointId: pointId })
-          .where(and(eq(pickupTable.companyId, a.companyId), eq(pickupTable.id, route.pickupIds[1])))
-      })
+          .where(and(eq(propertyTable.companyId, a.companyId), eq(propertyTable.id, fixtures.property.id))),
+      )
       try {
         const found = await detail(route.id)
         assert.deepEqual(
-          found.pickups.map((pickup) => [pickup.propertyId, pickup.sharedCollectionPointId, pickup.address, pickup.location]),
+          found.pickups.map((pickup) => [pickup.propertyId, pickup.address, pickup.location]),
           [
-            [fixtures.property.id, null, "Parkvej 18, 2100 København Ø", TOWN_HALL],
-            [null, pointId, "Havnegade 3, 1058 København K", { type: "Point", coordinates: [12.5951, 55.7089] }],
+            [fixtures.property.id, "Parkvej 18, 2100 København Ø", TOWN_HALL],
+            [fixtures.property.id, "Parkvej 18, 2100 København Ø", TOWN_HALL],
           ],
-          "the property's point once geocoded, the point's address and point where the stop is one",
+          "the property's point once geocoded",
         )
         assert.deepEqual(
           found.pickups.map((pickup) => pickup.driverInstructions),
-          ["Gate code 4711; the bins stand behind the garage", "Code 2210 on the enclosure"],
+          ["Gate code 4711; the bins stand behind the garage", "Gate code 4711; the bins stand behind the garage"],
         )
         assert.doesNotMatch(JSON.stringify(found), /Owner disputes/, "a property's notes are the office's and never reach a phone")
       } finally {

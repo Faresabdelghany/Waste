@@ -30,8 +30,8 @@
 // collection calendar by its name and a planning area by its code (O30 of
 // #290). Other
 // records are named by the keys the template's column guide gives
-// (@waste/domain/imports/columns): a container type, a product and a shared
-// collection point by name, a price list by its code in force on the
+// (@waste/domain/imports/columns): a container type and a product
+// by name, a price list by its code in force on the
 // agreement's first day, a customer by registration number or, with an @ in
 // it, by e-mail.
 //
@@ -60,7 +60,6 @@ import type { Tx } from "@waste/db/client"
 import { projectCurrency, projectToday } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
 import { containerType, product } from "@waste/db/schema/catalogue"
-import { sharedCollectionPoint } from "@waste/db/schema/customers"
 import { priceList } from "@waste/db/schema/finance"
 import { serviceProvider } from "@waste/db/schema/organisation"
 import { depot } from "@waste/db/schema/places"
@@ -186,7 +185,6 @@ const BOUNDARY_COLUMNS: Columns = { boundary: "boundary", validFrom: "valid from
 const SUBSCRIPTION_COLUMNS: Columns = {
   productId: "product",
   propertyId: "property",
-  sharedCollectionPointId: "shared collection point",
   quantity: "quantity",
   validFrom: "subscription from",
   validTo: "subscription to",
@@ -437,7 +435,7 @@ async function importContainer(context: ImportContext, cells: Cells): Promise<Wr
 }
 
 /** The columns that make a row's subscription; any of them without a product is a row that cannot say what it subscribes to. */
-const SUBSCRIPTION_CELLS = ["property", "shared collection point", "quantity", "subscription from", "subscription to"] as const
+const SUBSCRIPTION_CELLS = ["property", "quantity", "subscription from", "subscription to"] as const
 
 async function currencyOf(context: ImportContext, projectId: string): Promise<string> {
   context.memo.currency ??= await projectCurrency(context.tx, context.principal.companyId, projectId)
@@ -539,32 +537,15 @@ async function subscriptionLine(context: ImportContext, cells: Cells, projectId:
     `No product of this project is named ${productName}`,
   )
   const address = cells.property
-  const pointName = cells["shared collection point"]
-  if ((address === undefined) === (pointName === undefined)) throw refuse("property", "give the subscription's place: a property's address or a shared collection point's name, one of the two")
-  let propertyId: string | null = null
-  if (address !== undefined) {
-    const places = await propertiesAt(tx, principal, projectId, address)
-    if (places.length !== 1) throw refuse("property", places.length === 0 ? `No property of this project is at ${address}` : `${places.length} properties of this project are at ${address}`)
-    propertyId = places[0]!.id
-  }
-  const sharedCollectionPointId =
-    pointName === undefined
-      ? null
-      : await namedId(
-          tx
-            .select({ id: sharedCollectionPoint.id })
-            .from(sharedCollectionPoint)
-            .where(and(eq(sharedCollectionPoint.companyId, principal.companyId), eq(sharedCollectionPoint.projectId, projectId), eq(sharedCollectionPoint.name, pointName)))
-            .limit(1),
-          "shared collection point",
-          `No shared collection point of this project is named ${pointName}`,
-        )
+  if (address === undefined) throw refuse("property", "give the subscription's place: a property's address")
+  const places = await propertiesAt(tx, principal, projectId, address)
+  if (places.length !== 1) throw refuse("property", places.length === 0 ? `No property of this project is at ${address}` : `${places.length} properties of this project are at ${address}`)
+  const propertyId = places[0]!.id
   const body = parsed(
     SubscriptionCreate,
     {
       productId,
       propertyId,
-      sharedCollectionPointId,
       quantity: whole(cells, "quantity"),
       validFrom: day(cells, "subscription from") ?? agreementFrom,
       validTo: day(cells, "subscription to"),
@@ -580,8 +561,7 @@ async function writeSubscription(context: ImportContext, agreementId: string, { 
   const { tx, principal } = context
   const current = await subscriptionStarting(tx, principal, agreementId, {
     productId: body.productId,
-    propertyId: body.propertyId ?? null,
-    sharedCollectionPointId: body.sharedCollectionPointId ?? null,
+    propertyId: body.propertyId,
     validFrom: body.validFrom,
   })
   if (current === undefined) {
@@ -951,7 +931,7 @@ export function keyOf(kind: ImportKind, cells: Cells): string | null {
       if (cells.number === undefined || cells["valid from"] === undefined) return null
       const agreementKey = `number ${cells.number} from ${cells["valid from"]}`
       if (cells.product === undefined) return agreementKey
-      const place = cells.property ?? cells["shared collection point"]
+      const place = cells.property
       const from = cells["subscription from"]
       return `${agreementKey}, ${cells.product}${place === undefined ? "" : ` at ${place}`}${from === undefined || from === cells["valid from"] ? "" : ` from ${from}`}`
     }

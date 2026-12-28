@@ -42,8 +42,8 @@
 // attention, notification, or acknowledgement and may create or link to a
 // ticket": `ALERT_KINDS` the prototype's six condition types as tokens,
 // `ALERT_SOURCES` who raised it — `manual` the office, `rule` and `execution`
-// the worker's rules (O4 of #290), and the sensor's token kept so a later
-// source is a code change and not a migration — `ALERT_STATUSES` the
+// the worker's rules (O4 of #290), and `telemetry` what a device reports —
+// `ALERT_STATUSES` the
 // prototype's four less "Linked to ticket", which is a reading of
 // `ticket_id`, and `ALERT_RULES` the worker's rules an alert is raised by
 // (resolution/alert-rules.ts). `TEAM_STATUSES` is whether a Team takes
@@ -98,7 +98,7 @@ export const TICKET_VISIBILITIES = ["internal", "customer", "service-provider"] 
 /** What an Alert is about: the prototype's six condition types, verbatim as tokens. */
 export const ALERT_KINDS = ["route-exception", "resource", "service-risk", "asset", "weight", "other"] as const
 export const ALERT_SEVERITIES = ["critical", "high", "medium", "low"] as const
-/** Who raised an Alert: the office (`manual`), the worker's rules (`rule`, `execution` for a condition of the work itself, and `telemetry` for what a device reports: a driver's position, a container's fill level). */
+/** Who raised an Alert: the office (`manual`), the worker's rules (`rule`, `execution` for a condition of the work itself, and `telemetry` for what a device reports: a driver's position). */
 export const ALERT_SOURCES = ["manual", "execution", "telemetry", "rule"] as const
 /** Where an Alert stands; "linked to a ticket" is a reading of `ticket_id`, not a status. */
 export const ALERT_STATUSES = ["new", "acknowledged", "resolved"] as const
@@ -124,8 +124,8 @@ export const TICKET_MESSAGE_RECIPIENTS = ["ticket-customer", ...PROPERTY_PARTY_R
 export const COUNTING_PERIODS = ["month", "quarter", "year"] as const
 /** Whether a Counting Rule counts (#547 of #544): an inactive rule counts nothing and opens no ticket, and may be simulated before it is switched on. */
 export const COUNTING_RULE_STATUSES = ["active", "inactive"] as const
-/** The worker's rules an Alert is raised by (O4 of #290, O8's stale position, O26's filling container, O20's maintenance due, and M17 of #293's disposal-site reconciliation); null on an alert a person raised. */
-export const ALERT_RULES = ["route-not-started", "session-silent", "licence-expiring", "ticket-overdue", "position-stale", "fill-threshold", "maintenance-due", "load-not-received", "load-weight-mismatch", "load-overweight", "route-not-tipped"] as const
+/** The worker's rules an Alert is raised by (O4 of #290, O8's stale position, O20's maintenance due, and M17 of #293's disposal-site reconciliation); null on an alert a person raised. */
+export const ALERT_RULES = ["route-not-started", "session-silent", "licence-expiring", "ticket-overdue", "position-stale", "maintenance-due", "load-not-received", "load-weight-mismatch", "load-overweight", "route-not-tipped"] as const
 
 export type TicketStatus = (typeof TICKET_STATUSES)[number]
 export type TicketKind = (typeof TICKET_KINDS)[number]

@@ -12,8 +12,8 @@
 // status gate of @waste/domain/status-gates); a code names one of the company's
 // (400), and an active one (409).
 //
-// The history reads a Property's or a Shared Collection Point's exceptions
-// under two grants, the place's module and the stops': each stop missed for a
+// The history reads a Property's exceptions
+// under two grants, the properties' module and the stops': each stop missed for a
 // reason the customer caused, or collected but tagged, newest service date
 // first from `from` on (the 365 days before the project's today when absent),
 // at most `PICKUP_EXCEPTION_HISTORY_MAX`, with the latest proof recording its outcome
@@ -29,7 +29,7 @@ import { exceptionRulesOf, laddersOf, latestOutcomeProofs, pickupExceptionRows }
 import { projectToday } from "@waste/db/query/project-clock"
 import { validOn } from "@waste/db/query/valid-on"
 import { product } from "@waste/db/schema/catalogue"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { contaminantCode, contaminantCodeFraction, pickupExceptionRule, pickupExceptionRuleStep } from "@waste/db/schema/pickup-exceptions"
 import { judgeException, PICKUP_EXCEPTION_HISTORY_MAX, retiredCode, type PickupExceptionStop } from "@waste/domain/execution/pickup-exceptions"
@@ -51,7 +51,6 @@ import { scoped } from "../scoped"
 import { periodAfter, requireOrdered } from "./periods"
 import { noSuchProperty, propertyScope } from "./property-writes"
 import { stamp } from "./shared"
-import { noSuchPoint, pointScope } from "./shared-collection-points"
 
 const MODULE = "commercial.price-rows"
 const STOPS = "route-studio.pickups"
@@ -148,17 +147,13 @@ async function writeLadder(tx: Tx, rule: { companyId: string; projectId: string;
   )
 }
 
-/** The place a history is read at: a Property or a Shared Collection Point, by its column on the stop. */
-type Place = { kind: "property" | "point"; id: string }
-
 /** The most exception rows one history reads, its window's reach included; a place past it is answered from its newest rows and told `truncated`. */
 const HISTORY_READ_MAX = 5000
 
-/** One place's history: its exceptions from `from` on, newest first, judged by its project's rules over the stops at the place in each rule's window. */
-async function historyAt(tx: Tx, companyId: string, projectId: string, place: Place, from: string): Promise<PickupExceptionHistory> {
+/** One property's history: its exceptions from `from` on, newest first, judged by its project's rules over the stops at the property in each rule's window. */
+async function historyAt(tx: Tx, companyId: string, projectId: string, propertyId: string, from: string): Promise<PickupExceptionHistory> {
   const rules = await exceptionRulesOf(tx, companyId, projectId)
   const reach = Math.max(0, ...rules.map((rule) => rule.windowDays))
-  const placeColumn = place.kind === "property" ? pickup.propertyId : pickup.sharedCollectionPointId
   const read = await tx
     .select({
       id: pickup.id,
@@ -171,11 +166,10 @@ async function historyAt(tx: Tx, companyId: string, projectId: string, place: Pl
       origin: pickup.origin,
       service: pickup.service,
       propertyId: pickup.propertyId,
-      sharedCollectionPointId: pickup.sharedCollectionPointId,
     })
     .from(pickup)
     .innerJoin(route, and(eq(route.companyId, pickup.companyId), eq(route.id, pickup.routeId)))
-    .where(and(eq(pickup.companyId, companyId), eq(pickup.projectId, projectId), eq(placeColumn, place.id), gte(route.serviceDate, addDays(from, -reach)), pickupExceptionRows()))
+    .where(and(eq(pickup.companyId, companyId), eq(pickup.projectId, projectId), eq(pickup.propertyId, propertyId), gte(route.serviceDate, addDays(from, -reach)), pickupExceptionRows()))
     .orderBy(desc(route.serviceDate), desc(pickup.id))
     .limit(HISTORY_READ_MAX + 1)
   // The statement's filter is the domain's `isPickupException` in SQL, so every row read is an exception: the history the rules count over.
@@ -188,7 +182,7 @@ async function historyAt(tx: Tx, companyId: string, projectId: string, place: Pl
     origin: row.origin,
     service: row.service,
     serviceDate: row.serviceDate,
-    place: place.id,
+    place: propertyId,
   }))
   const shown = rows.flatMap((row, index) => (row.serviceDate >= from ? [{ row, stop: history[index] }] : []))
   const page = shown.slice(0, PICKUP_EXCEPTION_HISTORY_MAX)
@@ -210,7 +204,6 @@ async function historyAt(tx: Tx, companyId: string, projectId: string, place: Pl
         origin: stop.origin,
         service: stop.service,
         propertyId: row.propertyId,
-        sharedCollectionPointId: row.sharedCollectionPointId,
         evidenceProofId: evidence.get(row.id) ?? null,
         judgement: judgeException(stop, rules, history),
       }),
@@ -395,39 +388,7 @@ export function pickupExceptionRoutes(deps: RouteDeps) {
           .limit(1)
         if (found === undefined) throw noSuchProperty(id)
         const day = from ?? (await defaultFrom(tx, principal.companyId, found.projectId, now))
-        return c.json(await historyAt(tx, principal.companyId, found.projectId, { kind: "property", id }, day))
-      },
-    )
-    .get(
-      "/shared-collection-points/:id/pickup-exceptions",
-      {
-        operationId: "listSharedCollectionPointPickupExceptions",
-        summary: "A shared collection point's Pickup Exceptions",
-        description: historyDescription("shared collection point"),
-        module: "customers.shared",
-        action: "view",
-        also: [STOPS, "view"],
-        params: IdParam,
-        query: PickupExceptionHistoryQuery,
-        invalid: ["`from` is not a calendar day"],
-        responses: {
-          200: describeJson("The shared collection point's exception history.", PickupExceptionHistory),
-          404: describeProblem("No shared collection point with that id in the projects this account works in."),
-        },
-      },
-      async (c) => {
-        const { id } = c.req.valid("param")
-        const { from } = c.req.valid("query")
-        const tx = c.get("tx")
-        const principal = c.get("principal")
-        const [found] = await tx
-          .select({ projectId: sharedCollectionPoint.projectId })
-          .from(sharedCollectionPoint)
-          .where(and(pointScope(principal), eq(sharedCollectionPoint.id, id)))
-          .limit(1)
-        if (found === undefined) throw noSuchPoint(id)
-        const day = from ?? (await defaultFrom(tx, principal.companyId, found.projectId, now))
-        return c.json(await historyAt(tx, principal.companyId, found.projectId, { kind: "point", id }, day))
+        return c.json(await historyAt(tx, principal.companyId, found.projectId, id, day))
       },
     )
 }

@@ -1,5 +1,5 @@
 // The two statements every set of this API runs, once (Issue #101, review
-// round A). A set — a Property's parties, a Group's or a Point's members, a
+// round A). A set — a Property's parties, a Group's members, a
 // Vehicle Type's container types, an Unloading Station's fractions, a
 // Collection Group's picked containers — is read for a whole page in one query
 // grouped by parent (or, where a statement answers each parent with its set,

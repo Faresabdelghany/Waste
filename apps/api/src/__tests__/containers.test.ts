@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test"
 import { Agreement, Subscription } from "@waste/contracts/agreements"
 import { ContainerType, Product, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
 import { Container, ContainerServicePlacement } from "@waste/contracts/containers"
-import { Customer, Property, SharedCollectionPoint } from "@waste/contracts/customers"
+import { Customer, Property } from "@waste/contracts/customers"
 import { Id } from "@waste/contracts/ids"
 import { Page } from "@waste/contracts/pagination"
 import { StockMovement } from "@waste/contracts/stock"
@@ -18,7 +18,7 @@ import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { readProblem } from "./read-problem"
-import { pointBody, setStatus } from "./registry"
+import { setStatus } from "./registry"
 import { stocked as stockedIn, warehouseIn } from "./stock-fixtures"
 import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
 import { signingKeys, type SigningKeys } from "./tokens"
@@ -159,9 +159,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     create(olivia, "/service-frequencies", { projectId, name, collectionsPerWeek, ...(weeksBetween === undefined ? {} : { weeksBetween }) }, ServiceFrequency)
   const property = (projectId: string, name: string, address: string) =>
     create(olivia, "/properties", { projectId, name, address, kind: "residential" }, Property)
-  /** A point in the status a test names, since a subscription needs one that is open or restricted (Issue #79). */
-  const point = (projectId: string, name: string, status: string) =>
-    create(olivia, "/shared-collection-points", pointBody(projectId, name, status), SharedCollectionPoint)
   /** An active product: a draft one cannot be subscribed to (Issue #79). */
   const product = (projectId: string, name: string, serviceFrequencyId: string) =>
     create(olivia, "/products", { projectId, name, kind: "container-collection", unit: "pickup", serviceFrequencyId, status: "active" }, Product)
@@ -175,8 +172,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   /** A subscription for many containers, since the suite places one container after another under it; the quantity's own rule names its own (#754). */
   const subscribeTo = (held: Agreement, productId: string, propertyId: string, quantity = 100) =>
     create(olivia, `/agreements/${held.id}/subscriptions`, { productId, propertyId, validFrom: JANUARY, quantity }, Subscription)
-  const subscribeAtPoint = (held: Agreement, productId: string, sharedCollectionPointId: string) =>
-    create(olivia, `/agreements/${held.id}/subscriptions`, { productId, sharedCollectionPointId, validFrom: JANUARY }, Subscription)
   /** Gives a subscription an end, so a placement of it has a bound to fall outside of. */
   const endSubscription = async (held: Subscription, validTo: string): Promise<Subscription> => {
     const response = await olivia(`/subscriptions/${held.id}`, { method: "PATCH", body: { validTo } })
@@ -589,37 +584,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       assert.deepEqual(wrong.errors, [{ path: "wasteFractionId", message: "Not a waste fraction of this company" }], "a body that is wrong is told so before a place that does not serve: 400 before any 409")
     })
 
-    test("refuses a new placement at a point that has closed or been drafted again, and lets the placement already there be ended", async () => {
-      const held = await agreement("AGR-3448", a.projects.copenhagen.id, (await create(olivia, "/customers", { kind: "organisation", name: "Bank Housing" }, Customer)).id)
-      const bank = await point(a.projects.copenhagen.id, "Closing bank", "open")
-      const served = await subscribeAtPoint(held, (await product(a.projects.copenhagen.id, "Bank collection", weekly.id)).id, bank.id)
-      const into = await stocked("BIN-3472")
-      const standing = await place(into, { subscriptionId: served.id })
-      await setStatus(olivia, `/shared-collection-points/${bank.id}`, "closed")
-
-      const later = await stocked("BIN-3473")
-      const closed = await refused(
-        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { subscriptionId: served.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
-        409,
-      )
-      assert.equal(closed.detail, "The subscription's shared collection point is closed; a placement needs an open or restricted point")
-      // Ended through the container's return, the ledger's door out of service (Issue #101): the status never reaches back to it.
-      assert.equal((await returned(into, APRIL)).placementId, standing.id, "the placement already there is ended by its period, through the return")
-      assert.equal((await onePlacement(olivia, standing.id)).validTo, APRIL)
-
-      await setStatus(olivia, `/shared-collection-points/${bank.id}`, "draft")
-      const drafted = await refused(
-        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { subscriptionId: served.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
-        409,
-      )
-      assert.equal(drafted.detail, "The subscription's shared collection point is draft; a placement needs an open or restricted point", "a place a subscription may not be made at is a place a container may not be placed at: one definition of served")
-      assert.equal((await patchPlacement(standing.id, { validTo: JULY })).validTo, JULY, "and the end of the placement already there is still corrected freely")
-
-      await setStatus(olivia, `/shared-collection-points/${bank.id}`, "restricted")
-      const again = await place(later, { subscriptionId: served.id, validFrom: JULY })
-      assert.equal(again.subscriptionId, served.id, "a point that takes waste from its members again takes containers again")
-    })
-
     test("holds the container to its subscription's product type and quantity, refusing at the subscription (#754)", async () => {
       const big = await create(olivia, "/container-types", { name: "1,100 L bin", volumeLitres: 1100 }, ContainerType)
       const typed = await create(
@@ -687,49 +651,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     })
   })
 
-  describe("a public placement (M12 of #293)", () => {
-    /** A container issued at a point the project serves itself: no subscription, the point named in its place. */
-    const placePublicly = (into: Container, sharedCollectionPointId: string, values: Record<string, unknown> = {}) =>
-      create(olivia, `/containers/${into.id}/placements`, { sharedCollectionPointId, wasteFractionId: residual.id, validFrom: JANUARY, ...values }, ContainerServicePlacement)
-
-    test("issues a litter bin into service at one of the project's points with no subscription: read, listed at its point, in service, its cadence its own override", async () => {
-      const square = await point(a.projects.copenhagen.id, "Torvet litter bins", "open")
-      const into = await stocked("BIN-PUB-1")
-      const placed = await placePublicly(into, square.id, { serviceFrequencyId: weekly.id })
-      assert.deepEqual([placed.subscriptionId, placed.sharedCollectionPointId, placed.serviceFrequencyId, placed.effectiveServiceFrequencyId, placed.validTo], [null, square.id, weekly.id, weekly.id, null])
-      assert.deepEqual(await onePlacement(olivia, placed.id), placed)
-      const atThePoint = (await placements(olivia, `?limit=200&sharedCollectionPointId=${square.id}&validOn=${FEBRUARY}`)).items
-      assert.deepEqual(atThePoint.map((row) => row.id), [placed.id], "the point's own placement, reached without a subscription")
-      assert.equal((await one(olivia, into.id)).assetState?.status, "in-service", "the issue movement was appended with it")
-      const inherited = await placePublicly(await stocked("BIN-PUB-2"), square.id)
-      assert.deepEqual([inherited.serviceFrequencyId, inherited.effectiveServiceFrequencyId], [null, null], "no product to inherit a cadence from")
-    })
-
-    test("names exactly one of a subscription and a point (400 at subscriptionId), a point of the container's project (400), and one that still serves (409)", async () => {
-      const square = await point(a.projects.copenhagen.id, "Torvet south", "open")
-      const into = await stocked("BIN-PUB-3")
-      const both = await refused(await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, sharedCollectionPointId: square.id, wasteFractionId: residual.id, validFrom: JANUARY } }), 400)
-      assert.deepEqual(both.errors?.map((error) => error.path), ["subscriptionId"])
-      const harborPoint = await point(a.projects.harbor.id, "Havnen litter bins", "open")
-      const elsewhere = await refused(await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { sharedCollectionPointId: harborPoint.id, wasteFractionId: residual.id, validFrom: JANUARY } }), 400)
-      assert.deepEqual(elsewhere.errors?.map((error) => [error.path, error.message]), [["sharedCollectionPointId", "Not a shared collection point of this container's project"]])
-      const closed = await point(a.projects.copenhagen.id, "Torvet closed", "closed")
-      const notServing = await refused(await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { sharedCollectionPointId: closed.id, wasteFractionId: residual.id, validFrom: JANUARY } }), 409)
-      assert.equal(notServing.detail, "The shared collection point is closed; a public placement needs an open or restricted point")
-      assert.equal((await one(olivia, into.id)).assetState?.status, "in-warehouse", "nothing was issued")
-    })
-
-    test("ends through the container's return, with no subscription's period to stay inside, and its end is corrected as any other's", async () => {
-      const square = await point(a.projects.copenhagen.id, "Torvet north", "open")
-      const into = await stocked("BIN-PUB-4")
-      const placed = await placePublicly(into, square.id)
-      await returned(into, JULY)
-      assert.equal((await onePlacement(olivia, placed.id)).validTo, JULY)
-      assert.equal((await patchPlacement(placed.id, { validTo: OCTOBER })).validTo, OCTOBER, "a corrected end, bounded by no subscription")
-      assert.equal((await one(olivia, into.id)).assetState?.status, "in-warehouse")
-    })
-  })
-
   describe("GET /placements", () => {
     test("filters by container, by subscription and by the day, and answers none between two placements", async () => {
       const into = await stocked("BIN-3450")
@@ -760,7 +681,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       const atTheProperty = (await placements(olivia, `?limit=200&propertyId=${parkvej.id}&validOn=${FEBRUARY}`)).items
       assert.ok(atTheProperty.some((row) => row.id === placed.id))
       assert.deepEqual((await placements(olivia, `?limit=200&propertyId=${havnegade.id}&validOn=${FEBRUARY}`)).items, [])
-      assert.deepEqual((await placements(olivia, `?limit=200&sharedCollectionPointId=${testId()}&validOn=${FEBRUARY}`)).items, [])
 
       const dayless = await refused(await olivia(`/placements?propertyId=${parkvej.id}`), 400)
       assert.deepEqual(dayless.errors?.map((error) => error.path), ["validOn"])

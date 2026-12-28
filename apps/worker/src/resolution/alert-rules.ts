@@ -47,26 +47,12 @@
 // `session_position_session_id_idx`, the last resume one into the session's
 // receipts, read only for the sessions running.
 //
-// O26 of #290 added the sixth, `fill-threshold`: a Sensor Pairing in force
-// today on the project's clock whose newest Fill Reading, within the
-// lookback, is at or past the pairing's full threshold. Its key is
-// `fill-threshold:<pairing>:<newest reading below the threshold>` (`:none`
-// before the first), so one filling is one alert however many full readings
-// follow, and the bin read low again and filling once more is a new
-// occurrence. It clears when the newest reading is below the threshold — the
-// container emptied, or the threshold raised — or the pairing is no longer in
-// force. Both readings are probes into `fill_reading_pairing_id_idx`.
-// Where the pairing books an emptying (`books_emptying`), the raise also
-// books the office's emptying of the container in the same
-// transaction (@waste/db/commands/fill-emptying), and the alert ends with
-// what that came to; a tick that overlaps finds the stop booked already.
-//
 // Each alert raised writes `alert-raised` to the outbox in the raise's
 // transaction (O16 of #290), the `Alert` as the API would answer it, so the
 // staff notices' consumer tells the people who asked to hear of an alert that
 // severe; an alert the key already held writes neither row nor event.
 //
-// O20 of #290 added the seventh, `maintenance-due`: an active maintenance plan
+// O20 of #290 added the sixth, `maintenance-due`: an active maintenance plan
 // of a vehicle not retired that is within its margins of a limit — fourteen
 // days, a thousand kilometres, fifty engine hours — or past one, judged as
 // @waste/domain/resources/maintenance judges it: on its project's today, and
@@ -101,7 +87,6 @@
 // are any (@waste/domain/resolution/alert-rules).
 import { routeLabel, ticketLabel } from "@waste/domain/numbering"
 import type { Database } from "@waste/db/client"
-import { bookFillEmptying, fillEmptyingNote } from "@waste/db/commands/fill-emptying"
 import { raiseAlerts } from "@waste/db/commands/alerts"
 import { maintenanceDueState, nextDue } from "@waste/db/query/maintenance-due"
 import { dayOnClock, instantAt, instantOnClock, shownOnClock, timeOnClock, utcInstantText } from "@waste/db/query/project-clock"
@@ -121,8 +106,8 @@ export type AlertRulesData = {
   source: "schedule" | "manual"
 }
 
-/** One occurrence to raise, with the company and project its alert is of, and, for a filling whose pairing books one, the emptying to book on the project's today. */
-export type RaisedOccurrence = { companyId: string; projectId: string; ruleKey: string; occurrence: RuleOccurrence; books?: { containerId: string; today: string; note: string } }
+/** One occurrence to raise, with the company and project its alert is of. */
+export type RaisedOccurrence = { companyId: string; projectId: string; ruleKey: string; occurrence: RuleOccurrence }
 export type ClearedAlert = { companyId: string; alertId: string; rule: AlertRule }
 
 const OPEN_TICKETS = sql.join(
@@ -140,12 +125,6 @@ const NEWEST_FIX = sql`(select max(sp.fixed_at) from wms.session_position sp whe
 /** When the session last resumed, from its receipts; null where it never paused. */
 const LAST_RESUME = sql`(select max(dc.occurred_at) from wms.driver_command dc where dc.company_id = s.company_id and dc.session_id = s.id and dc.kind = 'resume' and dc.outcome = 'applied')`
 
-/** A pairing's newest reading's fill, one backward probe into its index. */
-const NEWEST_FILL = sql`(select fr.fill_percent from wms.fill_reading fr where fr.company_id = sp.company_id and fr.pairing_id = sp.id order by fr.measured_at desc limit 1)`
-const NEWEST_MEASURED = sql`(select max(fr.measured_at) from wms.fill_reading fr where fr.company_id = sp.company_id and fr.pairing_id = sp.id)`
-/** The pairing's newest reading below its threshold: the last time the bin read low, which keys a filling. */
-const LAST_LOW = sql`(select fr.id::text from wms.fill_reading fr where fr.company_id = sp.company_id and fr.pairing_id = sp.id and fr.fill_percent < sp.full_threshold_percent order by fr.measured_at desc limit 1)`
-const pairingInForce = (now: SQL) => sql`sp.valid_from <= ${todayOn(now)} and (sp.valid_to is null or sp.valid_to > ${todayOn(now)})`
 /** A maintenance plan as `duePlans` names it, and its vehicle. */
 const PLAN = {
   intervalDays: sql`m.interval_days`,
@@ -210,12 +189,11 @@ type RuleSql<R extends AlertRule, Row> = {
     when?: (now: SQL, lookback: SQL) => SQL
     columns: (now: SQL) => SQL
     told: (row: Row) => Told<R>
-    books?: (row: Row) => RaisedOccurrence["books"]
   }
 }
 
 type RuleSweep<R extends AlertRule> = {
-  raises: (worker: Database, now: SQL, lookback: SQL) => Promise<{ companyId: string; projectId: string; ruleKey: string; told: Told<R>; books?: RaisedOccurrence["books"] }[]>
+  raises: (worker: Database, now: SQL, lookback: SQL) => Promise<{ companyId: string; projectId: string; ruleKey: string; told: Told<R> }[]>
   clears: (now: SQL) => SQL
 }
 
@@ -238,8 +216,7 @@ function sweep<R extends AlertRule, Row extends Record<string, unknown>>(rule: R
       // The statement's columns are the rule's: `execute` cannot see through a row type the rule names.
       return rows.map((found) => {
         const row = found as Keyed & Row
-        const books = raise.books?.(row)
-        return { companyId: row.company_id, projectId: row.project_id, ruleKey: row.rule_key, told: raise.told(row), ...(books === undefined ? {} : { books }) }
+        return { companyId: row.company_id, projectId: row.project_id, ruleKey: row.rule_key, told: raise.told(row) }
       })
     },
     clears: (now) => sql`not exists (select 1 from ${from(now)} where ${company} = a.company_id and ${subjectOf} and a.rule_key = ${key(now)} and ${holds(now)})`,
@@ -262,7 +239,6 @@ const LOAD = {
   subjectOf: sql`ol.id = a.outbound_load_id`,
 }
 
-type FillRow = { container_id: string; label: string; identifier: string; fill_percent: number; threshold: number; measured_at: string; books_emptying: boolean; today: string }
 
 const RULES: { [R in AlertRule]: RuleSweep<R> } = {
   "route-not-started": sweep({
@@ -353,34 +329,6 @@ const RULES: { [R in AlertRule]: RuleSweep<R> } = {
       joins: sql`join wms.project p on p.company_id = t.company_id and p.id = t.project_id`,
       columns: () => sql`t.id as ticket_id, t.number, t.subject, ${shownOnClock(sql`t.due_at`, PROJECT_ZONE)} as due`,
       told: (row: { ticket_id: string; number: number; subject: string; due: string }) => ({ ticketId: row.ticket_id, ticketLabel: ticketLabel(Number(row.number)), subject: row.subject, due: row.due }),
-    },
-  }),
-  "fill-threshold": sweep({
-    from: () => sql`wms.sensor_pairing sp join wms.project p on p.company_id = sp.company_id and p.id = sp.project_id`,
-    company: sql`sp.company_id`,
-    project: sql`sp.project_id`,
-    subjectOf: sql`sp.container_id = a.container_id`,
-    /** The pairing and the last reading below its threshold: the bin read low and filling again is a new occurrence. */
-    key: () => sql`'fill-threshold:' || sp.id || ':' || coalesce(${LAST_LOW}, 'none')`,
-    holds: (now) => sql`${pairingInForce(now)} and ${NEWEST_FILL} >= sp.full_threshold_percent`,
-    raise: {
-      joins: sql`join wms.sensor se on se.company_id = sp.company_id and se.id = sp.sensor_id
-          join wms.container c on c.company_id = sp.company_id and c.id = sp.container_id`,
-      when: (_now, lookback) => sql`${NEWEST_MEASURED} > ${lookback}`,
-      columns: (now) => sql`sp.container_id, c.label, se.identifier,
-           ${NEWEST_FILL} as fill_percent, sp.full_threshold_percent as threshold,
-           ${shownOnClock(NEWEST_MEASURED, PROJECT_ZONE)} as measured_at,
-           sp.books_emptying, to_char(${todayOn(now)}, 'YYYY-MM-DD') as today`,
-      told: (row: FillRow) => ({
-        containerId: row.container_id,
-        containerLabel: row.label,
-        sensorIdentifier: row.identifier,
-        fillPercent: Number(row.fill_percent),
-        thresholdPercent: Number(row.threshold),
-        measuredAt: row.measured_at,
-      }),
-      books: (row: FillRow) =>
-        row.books_emptying ? { containerId: row.container_id, today: row.today, note: fillEmptyingNote(row.identifier, Number(row.fill_percent), row.measured_at) } : undefined,
     },
   }),
   "maintenance-due": sweep({
@@ -555,16 +503,12 @@ export async function runAlertRules({ api, worker, now, log }: JobContext): Prom
   let raised = 0
   for (const [companyId, occurrences] of byCompany(toRaise)) {
     const rows = await withCompany(api.db, companyId, async (tx) => {
-      const told: RuleOccurrence[] = []
-      for (const { projectId, occurrence, books } of occurrences) {
-        told.push(books === undefined || occurrence.rule !== "fill-threshold" ? occurrence : { ...occurrence, emptying: await bookFillEmptying(tx, { companyId, projectId }, books.containerId, books.today, books.note) })
-      }
       // A tick that overlapped this one raised the occurrence already: the key is its word.
       return await raiseAlerts(
         tx,
         companyId,
-        occurrences.map(({ projectId, ruleKey }, index) => {
-          const { rule, kind, severity, source, title, details, routeId, vehicleId, driverId, containerId, ticketId, outboundLoadId } = alertOfRule(told[index]!)
+        occurrences.map(({ projectId, ruleKey, occurrence }) => {
+          const { rule, kind, severity, source, title, details, routeId, vehicleId, driverId, containerId, ticketId, outboundLoadId } = alertOfRule(occurrence)
           return { projectId, rule, ruleKey, kind, severity, source, title, details, detectedAt: at, routeId, vehicleId, driverId, containerId, ticketId, outboundLoadId, raisedBy: null }
         }),
       )

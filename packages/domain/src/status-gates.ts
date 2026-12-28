@@ -1,8 +1,8 @@
 // A status gates a new reference and never an existing one (Issue #79).
 //
 // A record that is not effective-dated carries a status — a Customer active or
-// inactive, a Product draft, active or inactive, a Shared Collection Point
-// draft, open, restricted or closed, a vehicle in service or retired — and a
+// inactive, a Product draft, active or inactive, a vehicle in service or
+// retired — and a
 // body that names one afresh is making a new reference, which the row has to
 // be in a state to take: a Customer active to hold or be billed for an
 // agreement, a Product offered to be subscribed to, a place served to be
@@ -13,7 +13,7 @@
 // and a subscription to say whom and what a request is about, not to hold,
 // bill or serve anything, so no status gates it: an inactive customer's fee
 // correction is exactly what one is for. Each vocabulary names the statuses that
-// take a new reference (`OFFERED_PRODUCT_STATUSES`, `SERVING_POINT_STATUSES`,
+// take a new reference (`OFFERED_PRODUCT_STATUSES`, `SERVED_PROPERTY_STATUSES`,
 // `LIVE_ALLOCATION_STATUSES`, …) beside its tuple, so the API's gate, a
 // statement both processes run and the web's picker read one list.
 //

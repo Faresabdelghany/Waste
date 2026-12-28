@@ -39,7 +39,6 @@ const placement = {
   projectId: OTHER,
   containerId: THIRD,
   subscriptionId: THIRD,
-  sharedCollectionPointId: null,
   wasteFractionId: THIRD,
   serviceFrequencyId: null,
   effectiveServiceFrequencyId: THIRD,
@@ -113,9 +112,8 @@ describe("ContainerServicePlacement", () => {
     assert.deepEqual(ContainerServicePlacement.parse(overridden), overridden)
   })
 
-  test("is a public placement at a Shared Collection Point with no subscription, its cadence its own override or none (M12 of #293)", () => {
-    const publicBin = { ...placement, subscriptionId: null, sharedCollectionPointId: OTHER, serviceFrequencyId: OTHER, effectiveServiceFrequencyId: OTHER }
-    assert.deepEqual(ContainerServicePlacement.parse(publicBin), publicBin)
+  test("serves a subscription, always: a placement without one is refused", () => {
+    assert.equal(ContainerServicePlacement.safeParse({ ...placement, subscriptionId: null }).success, false)
   })
 
   test("answers the effective frequency it read through the coalesce, which may be null when neither has one", () => {
@@ -163,23 +161,6 @@ describe("ContainerServicePlacementCreate", () => {
   })
 })
 
-describe("ContainerServicePlacementCreate of a public placement (M12 of #293)", () => {
-  const body = { sharedCollectionPointId: THIRD, wasteFractionId: THIRD, validFrom: "2026-01-01" }
-
-  test("names the Shared Collection Point the bin stands at in place of a subscription", () => {
-    assert.deepEqual(ContainerServicePlacementCreate.parse(body), body)
-    assert.deepEqual(ContainerServicePlacementCreate.parse({ ...body, subscriptionId: null }), { ...body, subscriptionId: null }, "the other given as null, as a form sends it")
-  })
-
-  test("names exactly one of the two: both, or neither, is refused at subscriptionId", () => {
-    for (const both of [{ ...body, subscriptionId: OTHER }, { wasteFractionId: THIRD, validFrom: "2026-01-01", subscriptionId: null, sharedCollectionPointId: null }]) {
-      const issues = refusal(ContainerServicePlacementCreate.safeParse(both))
-      assert.deepEqual(issues.map((issue) => issue.path), ["subscriptionId"])
-      assert.match(issues[0].message, /exactly one of subscriptionId and sharedCollectionPointId/)
-    }
-  })
-})
-
 describe("ContainerServicePlacementPatch", () => {
   test("corrects the end, the fraction and the override, and moves nothing else", () => {
     assert.deepEqual(ContainerServicePlacementPatch.parse({ validTo: "2026-07-01" }), { validTo: "2026-07-01" })
@@ -223,11 +204,7 @@ describe("PlacementListQuery", () => {
   })
 
   test("refuses a place without a day, because the containers at a property are the containers there on a day", () => {
-    for (const place of ["propertyId", "sharedCollectionPointId"]) {
-      assert.deepEqual(refusal(PlacementListQuery.safeParse({ [place]: THIRD })), [
-        { path: "validOn", message: "Give validOn with propertyId or sharedCollectionPointId: what stands at a place is what stands there on a day" },
-      ])
-      assert.equal(PlacementListQuery.safeParse({ [place]: THIRD, validOn: "2026-06-01" }).success, true, place)
-    }
+    assert.deepEqual(refusal(PlacementListQuery.safeParse({ propertyId: THIRD })), [{ path: "validOn", message: "Give validOn with propertyId: what stands at a place is what stands there on a day" }])
+    assert.equal(PlacementListQuery.safeParse({ propertyId: THIRD, validOn: "2026-06-01" }).success, true)
   })
 })

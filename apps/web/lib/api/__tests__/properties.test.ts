@@ -1,9 +1,8 @@
-// Properties, property groups and shared collection points on the adapter
-// (#184, slice 9b of #81): the Registry's three places-and-sets become the
-// records of `customers.properties`, `customers.groups` and `customers.shared`
-// — a property naming its parties through the switched contacts module, a
-// group and a point naming their member properties through the properties
-// loaded just before them; the records the workspace writes become the bodies
+// Properties and property groups on the adapter (#184, slice 9b of #81): the
+// Registry's places and their sets become the records of
+// `customers.properties` and `customers.groups` — a property naming its
+// parties through the switched contacts module, a group naming its member
+// properties through the properties loaded just before it; the records the workspace writes become the bodies
 // the API's contracts accept, held here against the contracts' own zod
 // schemas, each set replaced whole through its one `PUT`; and the writes go
 // out through the store's seam over a scripted `fetch`, the API's refusals
@@ -19,26 +18,22 @@ import {
   PropertyGroupPatch,
   PropertyPartiesSet,
   PropertyPatch,
-  SharedCollectionPointCreate,
-  SharedCollectionPointMembersSet,
-  SharedCollectionPointPatch,
   type Customer,
   type Property,
   type PropertyGroup,
-  type SharedCollectionPoint,
 } from "@waste/contracts/customers"
 import type { Project } from "@waste/contracts/organisation"
 import { SET_MAX } from "@waste/domain/requests"
 
 import type { BusinessRecord } from "../../data/business-modules"
-import { createPropertyGroupRecord, createPropertyRecord, createSharedPointRecord, NO_ONE, PROPERTIES_MODULE, PROPERTY_GROUPS_MODULE, SHARED_POINTS_MODULE } from "../../data/properties"
+import { createPropertyGroupRecord, createPropertyRecord, NO_ONE, PROPERTIES_MODULE, PROPERTY_GROUPS_MODULE } from "../../data/properties"
 import { BODY_INVALID, labelled, problemSentence } from "../problem"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resolver } from "../records/adapter"
 import { webIdOf } from "@/lib/records/fields"
 import { subscriptionAdapter } from "../records/agreements"
 import { isServerBacked } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
-import { propertiesModule, propertyAdapter, propertyGroupAdapter, propertyGroupsModule, sharedPointAdapter, sharedPointsModule } from "../records/properties"
+import { propertiesModule, propertyAdapter, propertyGroupAdapter, propertyGroupsModule } from "../records/properties"
 import { customerAdapter } from "../records/registry"
 import { loaded, loadModule, resolverOver, spellsStatus, writeRecord, type ServerRecordsState } from "../records/server-records"
 import { bodyOf, clientOver, json, problem, scripted } from "./scripted-fetch"
@@ -112,25 +107,6 @@ const osterbroEast: PropertyGroup = {
     { propertyId: ryesgade.id, role: "administrator" },
   ],
 }
-const kongens: SharedCollectionPoint = {
-  id: "01a0d2a4-a280-7010-8000-000000000001",
-  ...STAMPS,
-  projectId: copenhagen.id,
-  name: "Kongens Nytorv Shared Point",
-  kind: "underground",
-  address: "Kongens Nytorv, 1050 København K",
-  location: { type: "Point", coordinates: [12.5855, 55.6805] },
-  eligibilityDistanceM: 350,
-  operatingModel: "municipal",
-  accessMode: "open",
-  accessConditions: null,
-  availability: "24/7",
-  driverInstructions: null,
-  billingMode: "municipal",
-  responsibleCustomerId: null,
-  status: "open",
-  members: [],
-}
 
 // The organisation and the customers as the store has them when the properties load.
 const copenhagenRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
@@ -142,7 +118,7 @@ const state: ServerRecordsState = new Map([
 ])
 const context = (resolver: Resolver = resolverOver(state)): MappingContext => ({ resolve: resolver, now: NOW })
 
-/** The properties module as the store holds it once loaded, for the groups, the points and the subscriptions that name its rows. */
+/** The properties module as the store holds it once loaded, for the groups and the subscriptions that name its rows. */
 function withProperties(properties: readonly Property[], base: ServerRecordsState = state): ServerRecordsState {
   const records = properties.map((property) => recordFrom(propertyAdapter, property, context(resolverOver(base))))
   return new Map([...base, ["customers.properties", loaded({ records, serverIds: new Map(records.map((record, index) => [record.id, properties[index].id])) }, 1)]])
@@ -169,16 +145,15 @@ const PROPERTY_VALUES: Record<string, string> = {
   serviceContactIds: MIKKEL,
 }
 
-describe("the three modules", () => {
+describe("the two modules", () => {
   test("are switched", () => {
-    for (const { workspaceId, moduleId } of [PROPERTIES_MODULE, PROPERTY_GROUPS_MODULE, SHARED_POINTS_MODULE]) assert.ok(isServerBacked(workspaceId, moduleId), `${workspaceId}.${moduleId}`)
+    for (const { workspaceId, moduleId } of [PROPERTIES_MODULE, PROPERTY_GROUPS_MODULE]) assert.ok(isServerBacked(workspaceId, moduleId), `${workspaceId}.${moduleId}`)
     assert.deepEqual(propertiesModule.resources, [propertyAdapter])
     assert.deepEqual(propertyGroupsModule.resources, [propertyGroupAdapter])
-    assert.deepEqual(sharedPointsModule.resources, [sharedPointAdapter])
   })
 
   test("a subscription loaded after them names its property by the row the store holds", () => {
-    const sub: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: "01a0d2a4-a280-7012-8000-000000000001", productId: "01a0d2a4-a280-700a-8000-000000000001", propertyId: parkvej.id, sharedCollectionPointId: null, quantity: 1, validFrom: "2026-01-01", validTo: null }
+    const sub: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: "01a0d2a4-a280-7012-8000-000000000001", productId: "01a0d2a4-a280-700a-8000-000000000001", propertyId: parkvej.id, quantity: 1, validFrom: "2026-01-01", validTo: null }
     const record = recordFrom(subscriptionAdapter, sub, contextAll())
     assert.equal(record.facts.Property, "Parkvej 18")
     assert.equal(record.submittedValues?.propertyId, `property-${parkvej.id}`)
@@ -291,9 +266,6 @@ describe("a property", () => {
     assert.equal(said("kind", propertyAdapter.labels), "Property type: Is wrong")
     assert.equal(said("members", propertyGroupAdapter.labels), "Member properties: Is wrong")
     assert.equal(said("status", propertyGroupAdapter.labels), "Status: Is wrong")
-    assert.equal(said("eligibilityDistanceM", sharedPointAdapter.labels), "Default eligibility distance: Is wrong")
-    assert.equal(said("kind", sharedPointAdapter.labels), "Collection-point type: Is wrong")
-    assert.equal(said("latitude", sharedPointAdapter.labels), "Latitude: Is wrong")
   })
 
   test("the form's record becomes a PropertyCreate the contract accepts: the project and the parties by server id, the point from the two numbers", () => {
@@ -564,144 +536,5 @@ describe("a property group", () => {
     assert.deepEqual(calls.map((call) => `${call.init.method} ${call.url}`), [`PATCH http://api.test/property-groups/${osterbroEast.id}`, `PUT http://api.test/property-groups/${osterbroEast.id}/members`])
     assert.deepEqual(bodyOf(calls[1]), { members: [] })
     assert.deepEqual(answer.members, [])
-  })
-})
-
-describe("a shared collection point", () => {
-  test("loads from one list as `shared-point-<uuid>`, located always, its access, billing and eligibility as facts", async () => {
-    const { fetch, calls } = scripted([() => pageOf([kongens])])
-    const result = await loadModule(clientOver(fetch), sharedPointsModule, { state: withAll, now: NOW })
-    assert.deepEqual(calls.map((call) => call.url), ["http://api.test/shared-collection-points?limit=200"])
-    assert.deepEqual(result.records.map((record) => record.id), [`shared-point-${kongens.id}`])
-    const record = result.records[0]
-    assert.equal(record.name, "Kongens Nytorv Shared Point")
-    assert.equal(record.context, "Municipal shared service · Open access")
-    assert.equal(record.status, "Open")
-    assert.equal(record.value, "No members")
-    assert.equal(record.recordKind, "Shared Collection Point")
-    assert.deepEqual(record.facts, {
-      Type: "Underground system",
-      Address: "Kongens Nytorv, 1050 København K",
-      Coordinates: "55.6805, 12.5855",
-      "Operating model": "Municipal shared service",
-      Access: "Open access",
-      Availability: "24/7",
-      Billing: "Project or municipality",
-      Eligibility: "Within 350 m",
-      Project: "Copenhagen Central",
-    })
-    assert.deepEqual(record.allowedTransitions, ["Draft", "Restricted", "Closed"])
-    assert.deepEqual(record.submittedValues, {
-      projectId: COPENHAGEN,
-      name: "Kongens Nytorv Shared Point",
-      pointType: "underground",
-      address: "Kongens Nytorv, 1050 København K",
-      latitude: "55.6805",
-      longitude: "12.5855",
-      eligibilityDistance: "350",
-      operatingModel: "municipal",
-      availability: "24/7",
-      accessMode: "open",
-      accessConditions: "",
-      driverInstructions: "",
-      billingMode: "municipal",
-      responsibleCustomerId: "",
-      memberPropertyIds: "",
-      memberRole: "service-member",
-      memberRoles: "{}",
-    })
-    assert.ok(sharedPointAdapter.owns(record))
-  })
-
-  test("says exactly the wire's four statuses, so a point is closed and drafted again by the lifecycle", () => {
-    assert.deepEqual(sharedPointAdapter.statuses, ["draft", "open", "restricted", "closed"])
-    const record = recordFrom(sharedPointAdapter, kongens, contextAll())
-    assert.ok(spellsStatus(sharedPointsModule, record, "Closed"))
-    assert.ok(spellsStatus(sharedPointsModule, record, "Draft"))
-    assert.ok(!spellsStatus(sharedPointsModule, record, "Billing issue"))
-  })
-
-  test("the form's record becomes a SharedCollectionPointCreate the contract accepts", () => {
-    const values = {
-      projectId: COPENHAGEN,
-      name: "Nordhavn Dock Shared Cardboard",
-      pointType: "surface",
-      address: "Sandkaj, 2150 Nordhavn",
-      latitude: "55.7085",
-      longitude: "12.5965",
-      eligibilityDistance: "",
-      operatingModel: "member-funded",
-      availability: "Business hours",
-      accessMode: "member",
-      accessConditions: "Invited members",
-      driverInstructions: "Ring the caretaker at the gate",
-      billingMode: "member-share",
-      responsibleCustomerId: OSTERBRO,
-      status: "draft",
-      memberPropertyIds: `property-${parkvej.id}`,
-      memberRole: "service-member",
-    }
-    const made = createSharedPointRecord(values, { now: MINTED })
-    assert.ok(sharedPointAdapter.owns(made))
-    const body = sharedPointAdapter.toCreateBody?.(made, contextAll())
-    assert.deepEqual(body, {
-      projectId: copenhagen.id,
-      name: "Nordhavn Dock Shared Cardboard",
-      kind: "surface",
-      address: "Sandkaj, 2150 Nordhavn",
-      location: { type: "Point", coordinates: [12.5965, 55.7085] },
-      operatingModel: "member-funded",
-      accessMode: "member",
-      accessConditions: "Invited members",
-      availability: "Business hours",
-      driverInstructions: "Ring the caretaker at the gate",
-      billingMode: "member-share",
-      responsibleCustomerId: osterbro.id,
-      status: "draft",
-      members: [{ propertyId: parkvej.id, role: "service-member" }],
-    })
-    assert.ok(SharedCollectionPointCreate.safeParse(body).success)
-    const far = sharedPointAdapter.toCreateBody?.(createSharedPointRecord({ ...values, eligibilityDistance: "350", accessConditions: "", availability: "", responsibleCustomerId: NO_ONE, memberPropertyIds: "" }, { now: MINTED }), contextAll()) as Record<string, unknown>
-    assert.equal(far.eligibilityDistanceM, 350)
-    assert.equal(far.accessConditions, undefined)
-    assert.equal(far.availability, undefined)
-    assert.equal(far.responsibleCustomerId, undefined)
-    assert.ok(SharedCollectionPointCreate.safeParse(far).success)
-  })
-
-  test("is refused here, naming the field, without its location, a model, an access mode or a billing mode, or with a distance that is no count of metres", () => {
-    const values = { projectId: COPENHAGEN, name: "Point", pointType: "surface", address: "Sandkaj, 2150 Nordhavn", latitude: "55.7085", longitude: "12.5965", eligibilityDistance: "", operatingModel: "municipal", availability: "", accessMode: "open", accessConditions: "", billingMode: "municipal", responsibleCustomerId: "", status: "draft", memberPropertyIds: "", memberRole: "service-member" }
-    const made = (over: Record<string, string>) => sharedPointAdapter.toCreateBody?.(createSharedPointRecord({ ...values, ...over }, { now: MINTED }), contextAll())
-    assert.deepEqual(made({ latitude: "", longitude: "" }), { path: "latitude", message: "A shared collection point has a location: give the latitude and longitude" })
-    assert.deepEqual(made({ address: "" }), { path: "address", message: "A shared collection point needs an address" })
-    assert.deepEqual(made({ pointType: "" }), { path: "pointType", message: "A shared collection point needs a collection-point type" })
-    assert.deepEqual(made({ operatingModel: "" }), { path: "operatingModel", message: "A shared collection point needs an operating model" })
-    assert.deepEqual(made({ accessMode: "" }), { path: "accessMode", message: "A shared collection point needs an access mode" })
-    assert.deepEqual(made({ billingMode: "" }), { path: "billingMode", message: "A shared collection point needs a billing mode" })
-    assert.deepEqual(made({ eligibilityDistance: "0" }), { path: "eligibilityDistance", message: "An eligibility distance is a whole number of metres, 1 or more" })
-    assert.deepEqual(made({ eligibilityDistance: "12.5" }), { path: "eligibilityDistance", message: "An eligibility distance is a whole number of metres, 1 or more" })
-  })
-
-  test("a patch says what moved of the point and the members as one whole set; the point keeps a location", () => {
-    const record = recordFrom(sharedPointAdapter, kongens, contextAll())
-    const edit = (values: Record<string, string>, status = record.status): BusinessRecord => ({ ...record, status, submittedValues: { ...record.submittedValues, ...values } })
-    assert.deepEqual(sharedPointAdapter.toPatchBody?.(record, edit({}, "Closed"), contextAll()), { point: { status: "closed" } })
-    const moved = sharedPointAdapter.toPatchBody?.(record, edit({ eligibilityDistance: "", availability: "", accessConditions: "Key from the caretaker", latitude: "55.681" }), contextAll())
-    assert.deepEqual(moved, { point: { location: { type: "Point", coordinates: [12.5855, 55.681] }, eligibilityDistanceM: null, accessConditions: "Key from the caretaker", availability: null } })
-    assert.ok(SharedCollectionPointPatch.safeParse((moved as { point: unknown }).point).success)
-    assert.deepEqual(sharedPointAdapter.toPatchBody?.(record, edit({ driverInstructions: "Code 2210 on the enclosure" }), contextAll()), { point: { driverInstructions: "Code 2210 on the enclosure" } })
-    const joined = sharedPointAdapter.toPatchBody?.(record, edit({ memberPropertyIds: `property-${parkvej.id}`, memberRole: "notification-contact" }), contextAll())
-    assert.deepEqual(joined, { members: [{ propertyId: parkvej.id, role: "notification-contact" }] })
-    assert.ok(SharedCollectionPointMembersSet.safeParse(joined).success)
-    assert.deepEqual(sharedPointAdapter.toPatchBody?.(record, edit({ latitude: "", longitude: "" }), contextAll()), { path: "latitude", message: "A shared collection point keeps a location: give the latitude and longitude" })
-    assert.deepEqual(sharedPointAdapter.toPatchBody?.(record, edit({ projectId: "project-harbor" }), contextAll()), { path: "projectId", message: "A shared collection point stays in its project" })
-    assert.equal(sharedPointAdapter.toPatchBody?.(record, edit({}), contextAll()), null)
-  })
-
-  test("the update patches the point, then replaces its members through their own route", async () => {
-    const { fetch, calls } = scripted([() => json({ ...kongens, status: "closed" }), () => json({ ...kongens, status: "closed", members: [{ propertyId: parkvej.id, role: "service-member" }] })])
-    await sharedPointAdapter.update!(clientOver(fetch), kongens.id, { point: { status: "closed" }, members: [{ propertyId: parkvej.id, role: "service-member" }] })
-    assert.deepEqual(calls.map((call) => `${call.init.method} ${call.url}`), [`PATCH http://api.test/shared-collection-points/${kongens.id}`, `PUT http://api.test/shared-collection-points/${kongens.id}/members`])
-    assert.deepEqual(bodyOf(calls[1]), { members: [{ propertyId: parkvej.id, role: "service-member" }] })
   })
 })

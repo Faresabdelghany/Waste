@@ -32,7 +32,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
   let theirs: Ticket
   let harborRoute: SeededRoute
   let portal: { anna: string; bo: string; annas: string; bos: string }
-  let registry: { agreement: string; point: string }
+  let registry: { agreement: string }
 
   before(() => {
     ;({ a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harbors, theirs, harborRoute, portal, registry } = suite.current)
@@ -124,7 +124,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         ["open", "missed-collection", "none", "office", NOON.toISOString(), null, null, a.users.olivia.id, null, null, null, null],
         "open, the defaults, the request's clock, the caller as its opener",
       )
-      assert.deepEqual(first.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, "an internal task is about nothing but itself")
+      assert.deepEqual(first.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, "an internal task is about nothing but itself")
       assert.deepEqual([second.priority, second.source, second.occurredAt, second.dueAt, second.assigneeUserAccountId], ["critical", "email", "2026-10-01T08:00:00.000Z", "2026-10-08T12:00:00.000Z", a.users.viewer.id], "yesterday's complaint is recorded as it happened: no lower bound")
 
       const detail = await read(second.id)
@@ -149,7 +149,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
           pickupId: ex.routes.completed.pickupIds[0],
           containerId: ex.containers.bin1.id,
           propertyId: ex.properties.parkvej.id,
-          sharedCollectionPointId: registry.point,
           customerId: portal.anna,
           agreementId: registry.agreement,
           driverId: fleet.drivers.mads.id,
@@ -161,7 +160,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         pickupId: ex.routes.completed.pickupIds[0],
         containerId: ex.containers.bin1.id,
         propertyId: ex.properties.parkvej.id,
-        sharedCollectionPointId: registry.point,
         customerId: portal.anna,
         agreementId: registry.agreement,
         driverId: fleet.drivers.mads.id,
@@ -193,7 +191,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(await link({ routeId: ex.routes.planned.id, pickupId: ex.routes.completed.pickupIds[0] }), [{ path: "links.pickupId", message: "Not a pickup of this route" }])
       assert.deepEqual(await link({ containerId: ex.containers.harborBin.id }), [{ path: "links.containerId", message: "Not a container of this project" }])
       assert.deepEqual(await link({ propertyId: ex.properties.harbor.id }), [{ path: "links.propertyId", message: "Not a property of this project" }])
-      assert.deepEqual(await link({ sharedCollectionPointId: testId() }), [{ path: "links.sharedCollectionPointId", message: "Not a shared collection point of this project" }])
       assert.deepEqual(await link({ customerId: testId() }), [{ path: "links.customerId", message: "Not a customer of this company" }])
       assert.deepEqual(await link({ agreementId: testId() }), [{ path: "links.agreementId", message: "Not an agreement of this project" }])
       assert.deepEqual(await link({ driverId: fleet.drivers.henrik.id }), [{ path: "links.driverId", message: "Not a driver of this project" }])
@@ -261,7 +258,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const fresh = await opened({
         assigneeUserAccountId: a.users.viewer.id,
         answerFromRecord: false,
-        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, customerId: portal.anna, propertyId: portal.annas, sharedCollectionPointId: registry.point, agreementId: registry.agreement, driverId: fleet.drivers.mads.id },
+        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, customerId: portal.anna, propertyId: portal.annas, agreementId: registry.agreement, driverId: fleet.drivers.mads.id },
       })
       await commanded(fresh.id, "assign", { assigneeUserAccountId: a.users.olivia.id, note: "Over to Olivia" })
       const response = await viewer(`/tickets/${fresh.id}`)
@@ -275,7 +272,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         [ex.containers.bin2.id]: "BIN-2",
         [portal.anna]: "Anna Andersen",
         [portal.annas]: "Rosenvej 4",
-        [registry.point]: "Rosenvej point",
         [registry.agreement]: "AGR-1",
         [fleet.drivers.mads.id]: "Mads Jensen",
       })

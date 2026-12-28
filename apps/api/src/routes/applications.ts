@@ -29,7 +29,7 @@ import type { Tx } from "@waste/db/client"
 import { application, applicationDecision } from "@waste/db/schema/applications"
 import { agreement, subscription } from "@waste/db/schema/agreements"
 import { propertyParty } from "@waste/db/schema/customers"
-import { moveOf, moveRefusal, ONE_PLACE, type ApplicationCommand } from "@waste/domain/registry/applications"
+import { moveOf, moveRefusal, type ApplicationCommand } from "@waste/domain/registry/applications"
 import { isOneOf } from "@waste/domain/lists"
 import { UNDECIDED_APPLICATION_STATUSES } from "@waste/domain/registry/vocabulary"
 import { and, asc, eq, sql } from "drizzle-orm"
@@ -47,7 +47,7 @@ import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
 import { partyInForce } from "./property-writes"
-import { requireCustomer, requireProperty, requireSharedCollectionPoint, requireSubscription } from "./references"
+import { requireCustomer, requireProperty, requireSubscription } from "./references"
 
 const MODULE = "customers.applications"
 const ApplicationPage = Page(Application)
@@ -58,14 +58,13 @@ async function answer(tx: Tx, companyId: string, row: ApplicationRow): Promise<A
   return applicationOf(row, (await latestDecisions(tx, companyId, [row.id])).get(row.id))
 }
 
-async function requireSubject(tx: Tx, principal: Principal, projectId: string, body: { propertyId?: string | null; sharedCollectionPointId?: string | null; subscriptionId?: string | null }): Promise<void> {
+async function requireSubject(tx: Tx, principal: Principal, projectId: string, body: { propertyId?: string | null; subscriptionId?: string | null }): Promise<void> {
   const subject = { companyId: principal.companyId, projectId }
   await requireProperty(tx, subject, body.propertyId)
-  await requireSharedCollectionPoint(tx, subject, body.sharedCollectionPointId)
   await requireSubscription(tx, subject, body.subscriptionId)
 }
 
-type Subject = Pick<ApplicationRow, "customerId" | "propertyId" | "sharedCollectionPointId" | "subscriptionId">
+type Subject = Pick<ApplicationRow, "customerId" | "propertyId" | "subscriptionId">
 
 export const NOT_A_PARTY = "The customer is not a party of this property"
 export const NOT_THE_CUSTOMERS = "Not a subscription of this customer's agreements"
@@ -76,8 +75,8 @@ export const RECEIVED_AHEAD = "An application is received on or before today on 
  * Whether what an Application names hangs together, each already proved the
  * project's: the customer is a party of the property today, in any role; the
  * subscription is under one of the customer's agreements, as its customer or
- * its payer, and serves the place named, where one is. A shared point has no
- * parties, so any customer may name one. Answers which rule fails.
+ * its payer, and serves the property named, where one is. Answers which rule
+ * fails.
  */
 async function subjectRefusal(tx: Tx, companyId: string, subject: Subject, checks: { party: boolean; subscription: boolean }, now: Date): Promise<"party" | "customer" | "place" | undefined> {
   if (checks.party && subject.propertyId !== null) {
@@ -90,14 +89,13 @@ async function subjectRefusal(tx: Tx, companyId: string, subject: Subject, check
   }
   if (checks.subscription && subject.subscriptionId !== null) {
     const [held] = await tx
-      .select({ propertyId: subscription.propertyId, sharedCollectionPointId: subscription.sharedCollectionPointId, customerId: agreement.customerId, payerCustomerId: agreement.payerCustomerId })
+      .select({ propertyId: subscription.propertyId, customerId: agreement.customerId, payerCustomerId: agreement.payerCustomerId })
       .from(subscription)
       .innerJoin(agreement, and(eq(agreement.companyId, subscription.companyId), eq(agreement.id, subscription.agreementId)))
       .where(and(eq(subscription.companyId, companyId), eq(subscription.id, subject.subscriptionId)))
       .limit(1)
     if (held.customerId !== subject.customerId && held.payerCustomerId !== subject.customerId) return "customer"
     if (subject.propertyId !== null && held.propertyId !== subject.propertyId) return "place"
-    if (subject.sharedCollectionPointId !== null && held.sharedCollectionPointId !== subject.sharedCollectionPointId) return "place"
   }
   return undefined
 }
@@ -174,11 +172,11 @@ export function applicationRoutes(deps: RouteDeps) {
         operationId: "createApplication",
         summary: "Record an application",
         description:
-          "Records an Application as it reached the office, `received`: its kind, how it came (`channel`) and the day it did (`receivedOn`), the customer — one of the company's (400 at `customerId`) — and, where it names them, one place, a property or a shared collection point of the project, and a subscription of the project (400 at the field otherwise), and the customer's statement. What it names hangs together (400 at the field): the customer is a party of the property, in any role, and the subscription is under one of the customer's agreements, as its customer or its payer, serving the place named where one is; a shared point has no parties, so any customer may name one. `receivedOn` is no later than today on the project's clock. The server numbers it, the company's next, and mints the id. No status gates it: an Application about a closed place or from an inactive customer is still theirs to make.",
+          "Records an Application as it reached the office, `received`: its kind, how it came (`channel`) and the day it did (`receivedOn`), the customer — one of the company's (400 at `customerId`) — and, where it names them, a property of the project and a subscription of the project (400 at the field otherwise), and the customer's statement. What it names hangs together (400 at the field): the customer is a party of the property, in any role, and the subscription is under one of the customer's agreements, as its customer or its payer, serving the property named where one is. `receivedOn` is no later than today on the project's clock. The server numbers it, the company's next, and mints the id. No status gates it: an Application about a closed place or from an inactive customer is still theirs to make.",
         module: MODULE,
         action: "create",
         body: ApplicationCreate,
-        invalid: ["the body is missing a field, names a member the server owns (the number, the status, a decision), names both a property and a shared collection point, a value outside the vocabulary, a project this account does not work in, a customer, place or subscription that is not the project's, a property the customer is not a party of, a subscription not the customer's or serving another place, or a day received after today"],
+        invalid: ["the body is missing a field, names a member the server owns (the number, the status, a decision), a value outside the vocabulary, a project this account does not work in, a customer, place or subscription that is not the project's, a property the customer is not a party of, a subscription not the customer's or serving another place, or a day received after today"],
         responses: {
           201: describeCreated("The application as it was recorded.", Application),
         },
@@ -191,7 +189,7 @@ export function applicationRoutes(deps: RouteDeps) {
         if (body.receivedOn > (await projectToday(tx, { companyId: principal.companyId, projectId: body.projectId }, now)())) throw invalidRequest("body", [{ path: "receivedOn", message: RECEIVED_AHEAD }])
         await requireCustomer(tx, principal.companyId, body.customerId)
         await requireSubject(tx, principal, body.projectId, body)
-        const subject = { customerId: body.customerId, propertyId: body.propertyId ?? null, sharedCollectionPointId: body.sharedCollectionPointId ?? null, subscriptionId: body.subscriptionId ?? null }
+        const subject = { customerId: body.customerId, propertyId: body.propertyId ?? null, subscriptionId: body.subscriptionId ?? null }
         const refused = await subjectRefusal(tx, principal.companyId, subject, { party: true, subscription: true }, now())
         if (refused !== undefined) throw invalidRequest("body", [{ path: refused === "party" ? "propertyId" : "subscriptionId", message: SUBJECT_SENTENCES[refused] }])
         const number = await nextNumberOf(tx, application, principal.companyId)
@@ -200,7 +198,6 @@ export function applicationRoutes(deps: RouteDeps) {
           .values({
             ...body,
             propertyId: body.propertyId ?? null,
-            sharedCollectionPointId: body.sharedCollectionPointId ?? null,
             subscriptionId: body.subscriptionId ?? null,
             id: newId(),
             companyId: principal.companyId,
@@ -243,7 +240,7 @@ export function applicationRoutes(deps: RouteDeps) {
         action: "edit",
         params: IdParam,
         body: ApplicationPatch,
-        invalid: ["the patch is empty, names a member the caller does not own, names both a property and a shared collection point, a place or subscription that is not the project's, a property the customer is not a party of, a subscription not the customer's or serving another place than the Application ends with, or a day received after today"],
+        invalid: ["the patch is empty, names a member the caller does not own, a place or subscription that is not the project's, a property the customer is not a party of, a subscription not the customer's or serving another place than the Application ends with, or a day received after today"],
         responses: {
           200: describeJson("The application as it now stands.", Application),
           404: describeProblem("No application with that id in the projects this account works in."),
@@ -257,18 +254,15 @@ export function applicationRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const current = await lockedApplication(tx, principal, id)
         if (!isOneOf(current.status, UNDECIDED_APPLICATION_STATUSES)) throw problem(409, { detail: `${labelOf(current)} is ${current.status}; a correction takes one received or in review` })
-        // The place the row ends with is one place at most, whichever field the patch moves.
         const propertyId = patch.propertyId === undefined ? current.propertyId : patch.propertyId
-        const sharedCollectionPointId = patch.sharedCollectionPointId === undefined ? current.sharedCollectionPointId : patch.sharedCollectionPointId
-        if (propertyId !== null && sharedCollectionPointId !== null) throw invalidRequest("body", [{ path: patch.sharedCollectionPointId === undefined ? "propertyId" : "sharedCollectionPointId", message: ONE_PLACE }])
         await requireSubject(tx, principal, current.projectId, patch)
         if (patch.receivedOn !== undefined && patch.receivedOn > (await projectToday(tx, { companyId: principal.companyId, projectId: current.projectId }, now)())) throw invalidRequest("body", [{ path: "receivedOn", message: RECEIVED_AHEAD }])
         // The row as it would end, judged where the patch moves the property or the subscription: a place moved under a kept subscription is told at the place.
-        const placeMoved = patch.propertyId !== undefined || patch.sharedCollectionPointId !== undefined
-        const subject = { customerId: current.customerId, propertyId, sharedCollectionPointId, subscriptionId: patch.subscriptionId === undefined ? current.subscriptionId : patch.subscriptionId }
+        const placeMoved = patch.propertyId !== undefined
+        const subject = { customerId: current.customerId, propertyId, subscriptionId: patch.subscriptionId === undefined ? current.subscriptionId : patch.subscriptionId }
         const refused = await subjectRefusal(tx, principal.companyId, subject, { party: patch.propertyId !== undefined, subscription: placeMoved || patch.subscriptionId !== undefined }, now())
         if (refused !== undefined) {
-          const path = refused === "party" ? "propertyId" : refused === "customer" || patch.subscriptionId !== undefined ? "subscriptionId" : patch.propertyId !== undefined ? "propertyId" : "sharedCollectionPointId"
+          const path = refused === "party" || (refused === "place" && patch.subscriptionId === undefined) ? "propertyId" : "subscriptionId"
           throw invalidRequest("body", [{ path, message: SUBJECT_SENTENCES[refused] }])
         }
         const [row] = await tx

@@ -60,7 +60,7 @@ describe("the inspection on the wire", () => {
 
 describe("a stop's fill estimate", () => {
   test("is one of the levels, and absent on an event from before it, read as none", () => {
-    const stop = { id: ID, projectId: OTHER, routeId: OTHER, containerId: ID, position: 1, status: "completed", reason: null, note: null, propertyId: OTHER, sharedCollectionPointId: null, wasteFractionId: OTHER, arrivedAt: null, outcomeAt: WHEN, createdAt: WHEN, updatedAt: WHEN }
+    const stop = { id: ID, projectId: OTHER, routeId: OTHER, containerId: ID, position: 1, status: "completed", reason: null, note: null, propertyId: OTHER, wasteFractionId: OTHER, arrivedAt: null, outcomeAt: WHEN, createdAt: WHEN, updatedAt: WHEN }
     assert.equal(Pickup.parse(stop).fill, null)
     assert.equal(Pickup.parse({ ...stop, fill: "overflowing" }).fill, "overflowing")
     assert.equal(Pickup.safeParse({ ...stop, fill: "brimming" }).success, false)

@@ -11,8 +11,7 @@
 // each with its period and the pauses of the subscription it serves (#291),
 // so the domain counts a bin only while it is placed and not paused, as
 // generation's matcher does;
-// through the subscriptions the property holds (a shared collection point's
-// members are not followed yet). The groups that collect them are a manual group's
+// through the subscriptions the property holds. The groups that collect them are a manual group's
 // listed stops and a rule group's latest match (`generation_match`, the set
 // the last run wrote for it), each counted only for the source the group now
 // takes its stops from. Of those groups' schemes, the validated ones are

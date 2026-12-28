@@ -10,8 +10,8 @@
 // components/waste/business-workspace.tsx, header for header and cell for
 // cell: the containers' asset view, the routes', the provider users', the
 // calendars', the schemes' and the generic rich view, each with the view
-// options that switch a column on. A cell that draws a badge, a progress ring
-// or a sensor reading exports the text beside it; the row's star, its
+// options that switch a column on. A cell that draws a badge or a progress ring
+// exports the text beside it; the row's star, its
 // actions menu and its scheme attention badge are controls and not data, and
 // are left out. The table does not render from this module, so the two are
 // held together by hand: a column added to the table is added here, and
@@ -36,7 +36,6 @@ export type ShownOptions = {
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
-  showFillLevel: boolean
   showNextCollection: boolean
   showProject: boolean
   /** The context columns switched off, by label. */
@@ -73,13 +72,6 @@ export function factOf(record: BusinessRecord, label: string, fallback = "—"):
  */
 export const teamMemberRole = (record: BusinessRecord): string => factOf(record, "Role", factOf(record, "Service provider role", factOf(record, "Roles")))
 
-/** A container's sensor cell, as its two lines read: the fill level and the sensor, or that it has none. */
-function sensorCell(record: BusinessRecord): string {
-  const sensor = factOf(record, "Sensor", "Not fitted")
-  if (/^(none|not fitted|no sensor|—)$/i.test(sensor)) return "No sensor"
-  return `${factOf(record, "Fill level", record.value)} · ${sensor}`
-}
-
 const fact = (header: string, label = header): ExportColumn => ({ header, cell: (record) => factOf(record, label) })
 
 export function shownColumns(table: ShownTable): ExportColumn[] {
@@ -103,7 +95,6 @@ export function shownColumns(table: ShownTable): ExportColumn[] {
             },
           ]
         : []),
-      ...(options.showFillLevel ? [{ header: "Fill level / sensor", cell: sensorCell }] : []),
       ...(options.showNextCollection ? [fact("Next collection")] : []),
       ...(options.showProject ? [fact("Project")] : []),
     ]

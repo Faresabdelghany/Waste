@@ -133,7 +133,7 @@ test("the office books a bulky collection through its dialog on a day a route ru
   const dialog = page.getByRole("dialog", { name: "Book bulky collection" })
   await pick(dialog, page, "Customer", customer.name)
   await pick(dialog, page, "Agreement", `${agreement.number} · ${customer.name}`)
-  const [availability] = await Promise.all([answerOf(page, "GET", "/bulky-bookings/availability"), pick(dialog, page, "Place", property.name)])
+  const [availability] = await Promise.all([answerOf(page, "GET", "/bulky-bookings/availability"), pick(dialog, page, "Property", property.name)])
   expect(availability.status()).toBe(200)
   await pick(dialog, page, "Waste fraction", fraction.name)
   await dialog.getByRole("combobox", { name: /^Day/ }).click()

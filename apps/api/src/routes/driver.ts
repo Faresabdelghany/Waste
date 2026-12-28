@@ -134,8 +134,7 @@
 // where the office's is `inProjects`, and the route read's pickups
 // (`driverPickupsOfRoute`): `GET /driver/routes/:id` answers the contracts'
 // `DriverRouteDetail`, the route with what hangs off it and each pickup's
-// place joined — the address and the point of the property or the shared
-// collection point it names, the container's label, the fraction's name —
+// place joined — the address and the point of the property it names, the container's label, the fraction's name —
 // the one read that denormalises for the wire what the synced device joins
 // from its own buckets (#104 §5).
 import {
@@ -169,7 +168,7 @@ import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { driverCommand, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
 import { ticket, ticketBooking } from "@waste/db/schema/resolution"
 import { tankInstallation } from "@waste/db/schema/tanks"
@@ -367,14 +366,13 @@ async function openSessionOf(tx: Tx, companyId: string, profile: DriverProfile):
 /**
  * One route's pickups with their places joined, by position: the
  * `DriverPickup`s of `GET /driver/routes/:id` (#104 §5). One statement over
- * the pickup's own place columns — `property_id` or
- * `shared_collection_point_id`, the place on the service date (§7.11), never
- * the placement valid today, which may have moved since — and its container
- * and fraction, the address and the point read through the property's or
- * the point's column, the point's codec decoding it (@waste/db/schema/geometry)
+ * the pickup's own place column — `property_id`, the place on the service
+ * date (§7.11), never the placement valid today, which may have moved since —
+ * and its container and fraction, the address and the point read through the
+ * property's column, the point's codec decoding it (@waste/db/schema/geometry)
  * exactly as the Registry's own reads do, and the place's instructions to the
  * driver, never the property's notes. `pickup_place_exactly_one` and the
- * two project keys hold every pickup to one place that is there, so a row
+ * project key hold every pickup to one place that is there, so a row
  * with neither address is a broken invariant and thrown, not a client's. The
  * container is a left join: an address-only stop the office added (#111)
  * names none, and is on the list with its address and a null label; a bulky
@@ -395,9 +393,6 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
       propertyAddress: property.address,
       propertyLocation: property.location,
       propertyInstructions: property.driverInstructions,
-      pointAddress: sharedCollectionPoint.address,
-      pointLocation: sharedCollectionPoint.location,
-      pointInstructions: sharedCollectionPoint.driverInstructions,
       containerLabel: container.label,
       containerTypeName: containerType.name,
       containerVolume: containerType.volumeLitres,
@@ -413,7 +408,6 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
     .leftJoin(replacementType, and(eq(replacementType.companyId, replacement.companyId), eq(replacementType.id, replacement.containerTypeId)))
     .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
-    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
     .where(and(eq(pickup.companyId, companyId), eq(pickup.routeId, routeId)))
     .orderBy(asc(pickup.position), asc(pickup.id))
   const items = await bulkyItemsOf(
@@ -425,13 +419,13 @@ async function driverPickupsOfRoute(tx: Tx, companyId: string, routeId: string):
   const tanks = await tanksOfRoute(tx, companyId, routeId)
   const faults = await faultsOfRoute(tx, companyId, routeId)
   const added = await recordedOfRoute(tx, companyId, routeId)
-  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, pointAddress, pointLocation, pointInstructions, containerLabel, containerTypeName, containerVolume, replacementContainerLabel, replacementTypeName, replacementVolume, wasteFractionName, ...stop }) => {
+  return rows.map(({ propertyAddress, propertyLocation, propertyInstructions, containerLabel, containerTypeName, containerVolume, replacementContainerLabel, replacementTypeName, replacementVolume, wasteFractionName, ...stop }) => {
     // The columns are `geometry(Point, 4326)`, flat: what they hold is the contracts' `FlatPoint`, however the column's type spells the altitude as optional.
-    const location = (stop.location ?? propertyLocation ?? pointLocation) as FlatPoint | null
-    const address = propertyAddress ?? pointAddress ?? (stop.location === null ? null : pointAddressOf(stop.location as FlatPoint))
+    const location = (stop.location ?? propertyLocation) as FlatPoint | null
+    const address = propertyAddress ?? (stop.location === null ? null : pointAddressOf(stop.location as FlatPoint))
     if (address === null) throw new Error(`pickup ${stop.id} names no place that is there`)
     // The place's own words for the driver; a property's `notes` are the office's and never reach a phone.
-    const driverInstructions = propertyInstructions ?? pointInstructions
+    const driverInstructions = propertyInstructions
     const bulkyItems = stop.bulkyBookingId === null ? [] : (items.get(stop.bulkyBookingId) ?? [])
     const containerConfirmedAt = confirmed.get(stop.id)?.toISOString() ?? null
     const tank = stop.containerId === null ? null : (tanks.get(stop.containerId) ?? null)
@@ -1221,7 +1215,7 @@ export function driverDoorRoutes(deps: RouteDeps) {
         operationId: "getDriverRoute",
         summary: "One of the driver's routes, with its stops and their places",
         description:
-          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property or the shared collection point the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name`, with the size of its container and of a swap's replacement (`containerSize`, `replacementContainerSize`: the Container Type's `name` and `volumeLitres`), the `fault` of a repair booked for a ticket (the ticket's description, else null), and what was `recorded` at it beside its outcome, oldest first (each weight, volume, photo, note and problem by its proof's `id`, a weight and a volume with their figure) — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
+          "The route with what hangs off it: its pickups by position, each with its place joined — the `address` and `location` (a point, or null for a property not yet geocoded) of the property the pickup names on the service date, the container's `label` (null on an address-only stop the office added, which names no container) and the waste fraction's `name`, with the size of its container and of a swap's replacement (`containerSize`, `replacementContainerSize`: the Container Type's `name` and `volumeLitres`), the `fault` of a repair booked for a ticket (the ticket's description, else null), and what was `recorded` at it beside its outcome, oldest first (each weight, volume, photo, note and problem by its proof's `id`, a weight and a volume with their figure) — the open session or null, every session oldest first, its unloads oldest first, and `timezone`, its project's clock, which the route's screen tells a time on: what a device without sync reads to run the route, and the one read that denormalises for the wire what the synced device joins from its own buckets. A route not assigned to the caller's driver profile, of another company, or not there at all is answered the same way (404, `No route <id> assigned to this driver`), so the device learns nothing about routes it was not given.",
         module: MODULE,
         action: "view",
         params: IdParam,

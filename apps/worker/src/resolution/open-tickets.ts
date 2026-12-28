@@ -111,7 +111,7 @@ import { newId } from "@waste/db/ids"
 import type { Send } from "@waste/db/jobs"
 import { tableObjectName } from "@waste/db/names"
 import { container } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { route } from "@waste/db/schema/execution"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
@@ -162,20 +162,10 @@ async function containerLabel(tx: Tx, companyId: string, containerId: string | n
   return found?.label ?? null
 }
 
-async function addressOf(tx: Tx, companyId: string, place: { propertyId: string | null; sharedCollectionPointId: string | null }): Promise<string | null> {
-  if (place.propertyId !== null) {
-    const [found] = await tx.select({ address: property.address }).from(property).where(and(eq(property.companyId, companyId), eq(property.id, place.propertyId))).limit(1)
-    return found?.address ?? null
-  }
-  if (place.sharedCollectionPointId !== null) {
-    const [found] = await tx
-      .select({ address: sharedCollectionPoint.address })
-      .from(sharedCollectionPoint)
-      .where(and(eq(sharedCollectionPoint.companyId, companyId), eq(sharedCollectionPoint.id, place.sharedCollectionPointId)))
-      .limit(1)
-    return found?.address ?? null
-  }
-  return null
+async function addressOf(tx: Tx, companyId: string, place: { propertyId: string | null }): Promise<string | null> {
+  if (place.propertyId === null) return null
+  const [found] = await tx.select({ address: property.address }).from(property).where(and(eq(property.companyId, companyId), eq(property.id, place.propertyId))).limit(1)
+  return found?.address ?? null
 }
 
 /**
@@ -211,7 +201,7 @@ const NOBODY = { agreementId: null, customerId: null }
  * date and its customer, through the container's placement in force that
  * day (`subscribedPlacementOn`), the one generation named the stop's place from.
  */
-async function stopReads(tx: Tx, event: RelayedEvent<ResolutionEventKind>, pickup: { routeId: string; containerId: string | null; propertyId: string | null; sharedCollectionPointId: string | null }, opensCase: boolean) {
+async function stopReads(tx: Tx, event: RelayedEvent<ResolutionEventKind>, pickup: { routeId: string; containerId: string | null; propertyId: string | null }, opensCase: boolean) {
   const { companyId, projectId } = event
   const [label, address, onRoute] = [await containerLabel(tx, companyId, pickup.containerId), await addressOf(tx, companyId, pickup), await routeOf(tx, companyId, pickup.routeId)]
   const placement = opensCase && onRoute.serviceDate !== null && pickup.containerId !== null ? await subscribedPlacementOn(tx, { companyId, projectId }, pickup.containerId, onRoute.serviceDate) : undefined
@@ -249,7 +239,6 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
         pickupId: pickup.id,
         containerId: pickup.containerId,
         propertyId: pickup.propertyId,
-        sharedCollectionPointId: pickup.sharedCollectionPointId,
         service: pickup.service,
         reason,
         note: pickup.note ?? proof?.note ?? null,
@@ -272,7 +261,6 @@ async function factsOf(tx: Tx, event: RelayedEvent<ResolutionEventKind>): Promis
         pickupId: pickup.id,
         containerId: pickup.containerId,
         propertyId: pickup.propertyId,
-        sharedCollectionPointId: pickup.sharedCollectionPointId,
         reason: problem?.reason ?? null,
         note: problem?.note ?? null,
         ...(await stopReads(tx, event, pickup, true)),

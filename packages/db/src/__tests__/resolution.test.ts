@@ -32,7 +32,7 @@ import { role, userAccount } from "../schema/access"
 import { agreement } from "../schema/agreements"
 import { containerType, wasteFraction } from "../schema/catalogue"
 import { container } from "../schema/containers"
-import { customer, property, sharedCollectionPoint } from "../schema/customers"
+import { customer, property } from "../schema/customers"
 import { outboxEvent, pickup, route } from "../schema/execution"
 import { driver, vehicle } from "../schema/fleet"
 import { vehicleType } from "../schema/fleet-types"
@@ -63,7 +63,6 @@ const ids = (n: "a" | "b") => ({
   container: `018f7c33-${n}000-7000-8000-000000000008`,
   customer: `018f7c33-${n}000-7000-8000-000000000009`,
   property: `018f7c33-${n}000-7000-8000-00000000000a`,
-  point: `018f7c33-${n}000-7000-8000-00000000000b`,
   agreement: `018f7c33-${n}000-7000-8000-00000000000c`,
   vehicleType: `018f7c33-${n}000-7000-8000-00000000000d`,
   depot: `018f7c33-${n}000-7000-8000-00000000000e`,
@@ -136,7 +135,6 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   await tx.insert(container).values({ id: own.container, ...scoped, label: "BIN-82014", containerTypeId: own.containerType, ownership: "company" })
   await tx.insert(customer).values({ id: own.customer, ...tenant, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: `3000000${n}`, email: `post@${n}.example`, status: "active" })
   await tx.insert(property).values({ id: own.property, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active", location: NORDHAVN })
-  await tx.insert(sharedCollectionPoint).values({ id: own.point, ...scoped, name: "Miljøstation Nord", kind: "surface", address: "Parkvej 20", location: NORDHAVN, operatingModel: "municipal", accessMode: "open", billingMode: "municipal", status: "open" })
   await tx.insert(agreement).values({ id: own.agreement, ...scoped, validFrom: OPENED, number: "AGR-2408", customerId: own.customer, payerCustomerId: own.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
   await tx.insert(vehicleType).values({ id: own.vehicleType, ...tenant, key: "rear-loader", name: "Rear loader" })
   await tx.insert(depot).values({ id: own.depot, ...scoped, code: "DEP-NORD", name: "Nordhavn", address: "Sundkrogsgade 1", location: NORDHAVN, ownership: "company", status: "active" })
@@ -388,7 +386,7 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(alert).values(raised({ containerId: a.harborContainer }))), refusedWith("23503", /alert_container_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(alert).values(raised({ ticketId: a.harborTicket }))), refusedWith("23503", /alert_ticket_id_fk/))
       // The same rows land when every id they name is their own project's: a sub-case of the seeded ticket, about the same stop.
-      await tx.insert(ticket).values(opened({ routeId: a.route, pickupId: a.pickup, propertyId: a.property, containerId: a.container, driverId: a.driver, parentTicketId: a.ticket, sharedCollectionPointId: a.point }))
+      await tx.insert(ticket).values(opened({ routeId: a.route, pickupId: a.pickup, propertyId: a.property, containerId: a.container, driverId: a.driver, parentTicketId: a.ticket }))
       await tx.insert(alert).values(raised({ id: a.other, routeId: a.route, driverId: a.driver, containerId: a.container, ticketId: a.ticket }))
     }))
 

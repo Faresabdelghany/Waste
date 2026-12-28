@@ -1,21 +1,21 @@
 // Operate › Bulky Bookings on the API (O11 of #290): a customer's bulky items
 // booked for a day a route runs on, `bulky-booking-<uuid>`
-// from the start. The record names the customer, the place, the agreement and
+// from the start. The record names the customer, the property, the agreement and
 // the fraction through the store's resolver, its items as one line, its day,
 // and the stop that routes it; its status — booked, routed, collected,
 // cancelled — is the API's reading and moves by command alone: `route` puts
 // it on a route of its day as a stop (`POST /routes/:id/pickups`, which the
 // routes and the stops are read again after), `cancel` stamps it with why.
-// A patch moves a booked one's day, items or note; the customer, the place,
+// A patch moves a booked one's day, items or note; the customer, the property,
 // the agreement and the fraction stay — cancel it and book again. The words
 // are lib/data/bulky.ts'; the routes apps/api/src/routes/bulky-bookings.ts.
 import type { BulkyAvailability, BulkyAvailableDay, BulkyBooking, BulkyBookingCreate, BulkyBookingPatch, BulkyItem } from "@waste/contracts/bulky"
 import { formatShortDay } from "@waste/domain/days"
 
 import { BULKY_BOOKINGS_MODULE, BULKY_DAY_KEY, BULKY_ITEMS_KEY, BULKY_SERVER_ID_KEY, BULKY_STATUS_KEY, BULKY_STATUS_LABELS, itemsSentence } from "@/lib/data/bulky"
-import { AGREEMENT_PREFIX, isAgreementRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX } from "@/lib/data/agreements"
+import { AGREEMENT_PREFIX, isAgreementRecord, PROPERTY_PREFIX } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
+import { isPropertyRecord } from "@/lib/data/properties"
 
 import { command, create, get, listAll, patch, post, type ApiClient } from "../client"
 import { commandOf, type CommandInput, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -31,7 +31,7 @@ const CUSTOMER_PREFIX = "customer"
 const FRACTION_PREFIX = "fraction"
 const ROUTE_PREFIX = "route"
 
-const kept = "A booking stays with its customer, place, agreement and fraction: cancel it and book again"
+const kept = "A booking stays with its customer, property, agreement and fraction: cancel it and book again"
 
 /** The items a record holds as JSON, as the wire spells them; none where the value is not a list of them. */
 export function itemsOfRecord(record: BusinessRecord): BulkyItem[] {
@@ -49,12 +49,12 @@ export function toBulkyBookingRecord(booking: BulkyBooking, context: MappingCont
   const project = context.resolve.byServerId(booking.projectId)
   const projectWebId = project?.id ?? webIdVia(context, "project", booking.projectId)
   const customer = nameVia(context, CUSTOMER_PREFIX, booking.customerId)
-  const place = booking.propertyId !== null ? nameVia(context, PROPERTY_PREFIX, booking.propertyId) : nameVia(context, SHARED_POINT_PREFIX, booking.sharedCollectionPointId ?? "")
+  const property = nameVia(context, PROPERTY_PREFIX, booking.propertyId)
   const route = booking.stop === null ? undefined : nameVia(context, ROUTE_PREFIX, booking.stop.routeId)
   const items = itemsSentence(booking.items)
   const facts: Record<string, string> = {
     Customer: customer,
-    Place: place,
+    Property: property,
     Day: booking.day,
     Items: items,
     Agreement: nameVia(context, AGREEMENT_PREFIX, booking.agreementId),
@@ -64,10 +64,10 @@ export function toBulkyBookingRecord(booking: BulkyBooking, context: MappingCont
     ...(booking.cancelReason === null ? {} : { "Cancelled because": booking.cancelReason }),
     ...(project?.name === undefined ? {} : { Project: project.name }),
   }
-  const reference = (prefix: string, serverId: string | null) => (serverId === null ? "" : webIdVia(context, prefix, serverId))
+  const reference = (prefix: string, serverId: string) => webIdVia(context, prefix, serverId)
   return {
-    name: `Bulky collection · ${place} · ${formatShortDay(booking.day)}`,
-    context: `${customer} · ${place}`,
+    name: `Bulky collection · ${property} · ${formatShortDay(booking.day)}`,
+    context: `${customer} · ${property}`,
     status: BULKY_STATUS_LABELS[booking.status],
     value: booking.day,
     description: items,
@@ -79,7 +79,6 @@ export function toBulkyBookingRecord(booking: BulkyBooking, context: MappingCont
       customerId: reference(CUSTOMER_PREFIX, booking.customerId),
       agreementId: reference(AGREEMENT_PREFIX, booking.agreementId),
       propertyId: reference(PROPERTY_PREFIX, booking.propertyId),
-      sharedCollectionPointId: reference(SHARED_POINT_PREFIX, booking.sharedCollectionPointId),
       wasteFractionId: reference(FRACTION_PREFIX, booking.wasteFractionId),
       [BULKY_DAY_KEY]: booking.day,
       [BULKY_ITEMS_KEY]: JSON.stringify(booking.items),
@@ -101,9 +100,7 @@ export function toBulkyBookingCreateBody(record: BusinessRecord, context: Mappin
   if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the booking is made under")
   const propertyId = typedReference(record, "propertyId", PROPERTY_PREFIX, context, "Pick a property", { owns: isPropertyRecord })
   if (isLocalRefusal(propertyId)) return propertyId
-  const sharedCollectionPointId = typedReference(record, "sharedCollectionPointId", SHARED_POINT_PREFIX, context, "Pick a shared point", { owns: isSharedPointRecord })
-  if (isLocalRefusal(sharedCollectionPointId)) return sharedCollectionPointId
-  if ((propertyId === undefined) === (sharedCollectionPointId === undefined)) return refusal("propertyId", "Pick the property or the shared point, one of the two")
+  if (propertyId === undefined) return refusal("propertyId", "Pick the property the items are collected at")
   const wasteFractionId = typedReference(record, "wasteFractionId", FRACTION_PREFIX, context, "Pick a waste fraction")
   if (isLocalRefusal(wasteFractionId)) return wasteFractionId
   if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick the waste fraction collected")
@@ -115,8 +112,7 @@ export function toBulkyBookingCreateBody(record: BusinessRecord, context: Mappin
   return {
     customerId,
     agreementId,
-    ...(propertyId === undefined ? {} : { propertyId }),
-    ...(sharedCollectionPointId === undefined ? {} : { sharedCollectionPointId }),
+    propertyId,
     wasteFractionId,
     day,
     items,
@@ -127,7 +123,7 @@ export function toBulkyBookingCreateBody(record: BusinessRecord, context: Mappin
 /** `PATCH /bulky-bookings/:id`: the day, the items and the note that moved; the rest is the booking's own. */
 export function toBulkyBookingPatchBody(before: BusinessRecord, after: BusinessRecord): BulkyBookingPatch | null | LocalRefusal {
   if (projectMoved(before, after)) return refusal("projectId", kept)
-  for (const key of ["customerId", "agreementId", "propertyId", "sharedCollectionPointId", "wasteFractionId"] as const) {
+  for (const key of ["customerId", "agreementId", "propertyId", "wasteFractionId"] as const) {
     if ((typed(after, key) ?? "") !== (typed(before, key) ?? "")) return refusal(key, kept)
   }
   const body: BulkyBookingPatch = {}
@@ -170,9 +166,9 @@ export const BULKY_BOOKING_COMMANDS: Readonly<Record<string, RecordCommand<Bulky
   },
 }
 
-/** The days a place may be booked on over a window, as the API reads them. */
-export function bulkyAvailability(client: ApiClient, place: { propertyId?: string; sharedCollectionPointId?: string }, window: { from: string; to: string }): Promise<BulkyAvailableDay[]> {
-  const query = new URLSearchParams({ ...place, ...window })
+/** The days a property may be booked on over a window, as the API reads them. */
+export function bulkyAvailability(client: ApiClient, propertyId: string, window: { from: string; to: string }): Promise<BulkyAvailableDay[]> {
+  const query = new URLSearchParams({ propertyId, ...window })
   return get<BulkyAvailability>(client, `/bulky-bookings/availability?${query.toString()}`).then((answer) => answer.days)
 }
 

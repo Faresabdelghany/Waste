@@ -25,7 +25,6 @@ const item = (values: Partial<PickupException> = {}): PickupException => ({
   origin: "generation",
   service: "empty",
   propertyId: ID,
-  sharedCollectionPointId: null,
   evidenceProofId: null,
   judgement: { ruleId: RULE, index: 1, free: false, productId: FEE },
   ...values,
@@ -35,13 +34,11 @@ const names: Record<string, string> = { [CODE]: "Glass in residual", [FEE]: "Con
 const name = (id: string) => names[id] ?? id
 
 describe("the grants", () => {
-  test("is the role's where it views the place's module and the stops, the API's two grants", () => {
+  test("is the role's where it views the properties and the stops, the API's two grants", () => {
     const stops: Grant = { moduleKey: "route-studio.pickups", actions: ["view"] }
-    assert.equal(historyReadable([{ moduleKey: "customers.properties", actions: ["view"] }, stops], "property"), true)
-    assert.equal(historyReadable([{ moduleKey: "customers.properties", actions: ["view"] }], "property"), false)
-    assert.equal(historyReadable([{ moduleKey: "customers.properties", actions: ["view"] }, stops], "shared-point"), false)
-    assert.equal(historyReadable([{ moduleKey: "customers.shared", actions: ["view"] }, stops], "shared-point"), true)
-    assert.equal(historyReadable([], "property"), false)
+    assert.equal(historyReadable([{ moduleKey: "customers.properties", actions: ["view"] }, stops]), true)
+    assert.equal(historyReadable([{ moduleKey: "customers.properties", actions: ["view"] }]), false)
+    assert.equal(historyReadable([]), false)
   })
 })
 

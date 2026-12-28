@@ -37,7 +37,8 @@ const BUCKET = "01a0d2a4-a280-7"
  * their days 0x030 and 0x031, Copenhagen Central's drop-off points with
  * their fractions and hours 0x032 to 0x034 and the billing message templates
  * 0x035 (#701, the demo's seed gaps); 0x02c and 0x02d were the fleet's emission
- * factors and its vehicle types' consumption (M10 of #293), since removed.
+ * factors and its vehicle types' consumption (M10 of #293), and 0x010 and
+ * 0x011 the Shared Collection Points and their members, since removed.
  */
 export const DEMO_KINDS = {
   company: 0x001,
@@ -55,8 +56,6 @@ export const DEMO_KINDS = {
   propertyParty: 0x00d,
   propertyGroup: 0x00e,
   propertyGroupMember: 0x00f,
-  sharedCollectionPoint: 0x010,
-  sharedCollectionPointMember: 0x011,
   agreement: 0x012,
   subscription: 0x013,
   container: 0x014,

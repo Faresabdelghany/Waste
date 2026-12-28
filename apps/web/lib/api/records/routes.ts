@@ -69,11 +69,11 @@ import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
-import { isSubscriptionRecord, PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
+import { isSubscriptionRecord, PROPERTY_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 import { masterDataKindOf } from "@/lib/data/master-data"
-import { isPropertyRecord, isSharedPointRecord } from "@/lib/data/properties"
+import { isPropertyRecord } from "@/lib/data/properties"
 import { formatDistance, formatDuration, kilograms } from "@/lib/format/measures"
-import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_POINT, STOP_AT_PROPERTY } from "@/lib/data/routes"
+import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "@/lib/data/routes"
 
 import { command, create, get, listAll, put } from "../client"
 import { said, type Client, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -592,12 +592,6 @@ const isOfficeStopService = (value: string): value is OfficeStopService => (OFFI
 
 const FRACTION_RULE: ReferenceRule = { owns: (record) => masterDataKindOf(record) === "waste-fraction" }
 
-/** The places an address-only stop names, by what the form says it collects at: the field, the web id's prefix, the kind, the sentence a miss is told in. */
-const STOP_PLACES: Readonly<Record<string, readonly [string, string, ReferenceRule, string]>> = {
-  [STOP_AT_PROPERTY]: ["propertyId", PROPERTY_PREFIX, { owns: isPropertyRecord }, "Pick a property"],
-  [STOP_AT_POINT]: ["sharedCollectionPointId", SHARED_POINT_PREFIX, { owns: isSharedPointRecord }, "Pick a shared collection point"],
-}
-
 /** What a ledger work order books beside its container (O3b of #290), by the field the form names it in: the web id's prefix, the kind, the sentence for none and for one the API does not hold. */
 const BOOKINGS: Readonly<Record<BookedField, readonly [string, ReferenceRule, string, string]>> = {
   subscriptionId: [SUBSCRIPTION_PREFIX, { owns: isSubscriptionRecord }, "Pick the subscription it will serve under", "Pick a subscription"],
@@ -623,8 +617,8 @@ function bookedWith(service: OfficeStopService, input: Record<string, unknown>, 
 
 /**
  * The body of an added stop (`PickupAdd`): the container alone — with what a
- * delivery, a removal or a swap books beside it — or the one place the form
- * collects at with its fraction, each by server id, and the note where there
+ * delivery, a removal or a swap books beside it — or the property the
+ * form collects at with its fraction, each by server id, and the note where there
  * is one. A field the form hides for another choice is not read, whatever it
  * still holds.
  */
@@ -657,18 +651,15 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
     const booked = bookedWith(service, input, context)
     return isLocalRefusal(booked) ? booked : withNote({ containerId, ...booked })
   }
-  const place = STOP_PLACES[at]
-  if (place === undefined) return refusal("stopAt", "Collect at a container, a property or a shared collection point")
-  const [field, prefix, rule, sentence] = place
-  const picked = said(input, field)
-  if (picked === undefined) return refusal(field, sentence)
-  const placeId = referencedServerId(picked, prefix, context, rule)
-  if (placeId === undefined) return refusal(field, sentence)
+  if (at !== STOP_AT_PROPERTY) return refusal("stopAt", "Collect at a container, a property or a bulky booking")
+  const picked = said(input, "propertyId")
+  const propertyId = picked === undefined ? undefined : referencedServerId(picked, PROPERTY_PREFIX, context, { owns: isPropertyRecord })
+  if (propertyId === undefined) return refusal("propertyId", "Pick a property")
   const fraction = said(input, "wasteFractionId")
   if (fraction === undefined) return refusal("wasteFractionId", "Name the waste fraction collected there")
   const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
   if (wasteFractionId === undefined) return refusal("wasteFractionId", "Pick a waste fraction")
-  return withNote({ [field]: placeId, wasteFractionId })
+  return withNote({ propertyId, wasteFractionId })
 }
 
 /** A clearance's body (M12 of #293): its ticket and the fraction it collects, each by server id, and the note; no place, which the ticket's point gives. */

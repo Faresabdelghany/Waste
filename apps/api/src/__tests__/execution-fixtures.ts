@@ -302,7 +302,6 @@ export async function seedRoute(pool: Database, tenant: Tenant, fleet: FleetFixt
           service: stop.service ?? "empty",
           note: stop.note ?? null,
           propertyId: stop.propertyId,
-          sharedCollectionPointId: null,
           wasteFractionId: stop.wasteFractionId ?? fixtures.fractions.residual.id,
           arrivedAt: stop.arrivedAt ?? null,
           outcomeAt: stop.outcomeAt ?? null,

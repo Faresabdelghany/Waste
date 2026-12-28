@@ -86,7 +86,7 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
     await expect(commands.getByRole("button", { name: "Dispatch" })).toBeVisible({ timeout: 30_000 })
     await expect(commands.getByTestId("route-dispatch-held-back")).toHaveText(`${route.label} has no planned driver: assign one, then dispatch it.`)
     // Its stops are named by the route's read — a provider reads no containers, master data or places — never by an id chip (#700).
-    await expect(details.getByText(/\b(asset|property|shared-point)-[0-9a-f]{8}-/)).toHaveCount(0)
+    await expect(details.getByText(/\b(asset|property)-[0-9a-f]{8}-/)).toHaveCount(0)
     // Dispatch and Assign alone: the Actions menu offers the provider none of the office's commands.
     await routeMenu(details).click()
     await expect(page.getByRole("menuitem", { name: "Assign" })).toBeVisible()

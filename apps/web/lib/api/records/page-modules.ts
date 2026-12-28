@@ -14,8 +14,8 @@ import { CONTAINER_PLACE_MODULES } from "./container-places"
 /**
  * What Map Planning draws, in the order the session's load reads it (#707):
  * the containers first, behind the modules a container is placed through
- * (`CONTAINER_PLACE_MODULES`: its subscription, its property or shared point,
- * the planning areas, the master data), since a container mapped before them
+ * (`CONTAINER_PLACE_MODULES`: its subscription, its property, the planning
+ * areas, the master data), since a container mapped before them
  * stands nowhere until the whole load ahead of it in SERVER_MODULES has
  * landed; then the schemes, the routes, the pickups and the service areas.
  */

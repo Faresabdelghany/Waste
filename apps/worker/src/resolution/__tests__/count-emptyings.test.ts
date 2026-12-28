@@ -113,7 +113,7 @@ describe("the counting rules' consumer", { skip: api.skip || owner.skip }, () =>
       [opened.kind, opened.ticketTypeId, opened.teamId, opened.source, opened.status, opened.priority, opened.createdBy, opened.assigneeUserAccountId, opened.dueAt],
       ["other", typeId, teamId, "counting-rule", "open", "none", null, null, null],
     )
-    assert.deepEqual(opened.links, { routeId: null, pickupId: null, containerId: null, propertyId: tenant.properties.parkvej.id, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null })
+    assert.deepEqual(opened.links, { routeId: null, pickupId: null, containerId: null, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null })
     assert.deepEqual(opened.countedBy, { countingRuleId: rules.often, periodFrom: "2026-10-01", periodTo: "2026-11-01", count: 3 })
     assert.equal(opened.subject, "Emptied often")
     assert.equal(opened.description, '3 completed emptyings at this property in October 2026 reached the counting rule "Emptied often", whose limit is 3 a month.')

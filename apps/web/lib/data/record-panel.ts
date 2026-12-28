@@ -46,7 +46,7 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
   "resources.containers": {
     key: ["Container type", "Asset state", "Ownership"],
     groups: [
-      ["Service", ["Placement", "Subscription", "Waste fractions", "Service frequency", "Public placement", "Warehouse", "State since"]],
+      ["Service", ["Placement", "Subscription", "Waste fractions", "Service frequency", "Warehouse", "State since"]],
       ["Identification", ["Container ID", "Barcode", "RFID", "Serial number", "Notes", "Project"]],
     ],
   },
@@ -66,14 +66,6 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
       ["Location", ["Address", "Coordinates", "Code"]],
     ],
   },
-  "resources.sensors": {
-    key: ["Fill level", "Battery", "Last measurement"],
-    groups: [["Connection", ["Network", "RSSI", "Container", "Project"]]],
-  },
-  "resources.bales": {
-    key: ["Net", "Grade", "Location"],
-    groups: [["Bale", ["Sorted from", "Pressed", "Station", "Voided", "Project"]]],
-  },
   "customers.contacts": {
     key: ["Phone", "Consent", "Kind"],
     groups: [["Contact details", ["Email", "Billing address"]]],
@@ -83,41 +75,19 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
     groups: [["Location", ["Address", "Coordinates", "Address register", "Access hours", "Driver instructions"]]],
   },
   "customers.groups": { key: ["Purpose", "Responsible customer", "Project"] },
-  "customers.shared": {
-    key: ["Access", "Availability", "Eligibility"],
-    groups: [
-      ["Location", ["Address", "Coordinates", "Access conditions", "Driver instructions"]],
-      ["Service", ["Type", "Operating model", "Billing", "Responsible customer", "Project"]],
-    ],
-  },
   "customers.agreements": {
     key: ["Customer", "Valid from", "Valid to"],
     groups: [["Billing", ["Payer", "Billing", "Currency", "Price list"]]],
   },
   "customers.agreements#Subscription": {
     key: ["Product", "Quantity", "Valid from"],
-    groups: [["Service", ["Property", "Shared collection point", "Agreement", "Valid to"]]],
+    groups: [["Service", ["Property", "Agreement", "Valid to"]]],
   },
   "customers.applications": {
     key: ["Decision", "In force", "Received"],
     groups: [
       ["Decision", ["Outcome", "Decided", "Conditions", "How to appeal"]],
-      ["Application", ["Customer", "Property", "Shared point", "Subscription", "Kind", "Channel", "Number", "Project"]],
-    ],
-  },
-  "customers.right-sizing": {
-    key: ["Proposed", "Suggested product", "Estimates"],
-    groups: [["Proposal", ["Subscription", "Product", "Newest estimate", "Changed from", "Decided", "Dismissed", "Project"]]],
-  },
-  "customers.sales": {
-    key: ["Source", "Phone", "Email"],
-    groups: [["Prospect", ["Prospect", "Registration number", "Billing address", "Customer", "Lost because"]]],
-  },
-  "customers.sales#Quotation": {
-    key: ["Gross", "Offer stands until", "Reading"],
-    groups: [
-      ["Offer", ["Lead", "Lines", "Net", "VAT", "Price list", "Billing cadence", "Service starts on"]],
-      ["Answer", ["Sent on", "Sent to", "Accepted by", "Accepted on", "Accepted by way of", "Customer", "Agreement", "Reason"]],
+      ["Application", ["Customer", "Property", "Subscription", "Kind", "Channel", "Number", "Project"]],
     ],
   },
   "commercial.products": {
@@ -165,11 +135,6 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
     key: ["Fee", "Bid", "Valid from"],
     groups: [["Applies to", ["Product", "Service provider", "Service area", "Currency", "Index", "Valid to"]]],
   },
-  "commercial.sales-contracts": {
-    key: ["Quantity", "Buyer", "Period"],
-    groups: [["Contract", ["Grade", "Reference", "Currency", "Project"]]],
-    listed: ["Prices"],
-  },
   "service-providers.service-areas": {
     key: ["Service provider", "Waste fractions", "Valid from"],
     groups: [["Area", ["Service area", "Planning areas", "Boundary", "Valid to"]]],
@@ -215,7 +180,7 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
     groups: [["Inspection", ["Findings", "Note", "Inspector", "Photos", "Closed", "Project"]]],
   },
   "operate.bulky-bookings": {
-    key: ["Day", "Place", "Waste fraction"],
+    key: ["Day", "Property", "Waste fraction"],
     groups: [
       ["Collection", ["Items", "Note", "Route", "Cancelled because"]],
       ["Booking", ["Customer", "Agreement", "Project"]],

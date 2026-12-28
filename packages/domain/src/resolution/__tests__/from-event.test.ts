@@ -40,7 +40,6 @@ const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = 
   pickupId: PICKUP,
   containerId: CONTAINER,
   propertyId: PROPERTY,
-  sharedCollectionPointId: null,
   reason: null,
   note: null,
   containerLabel: "BIN-82014",
@@ -56,7 +55,7 @@ const routeProblem = (values: Partial<RouteProblemFacts> = {}): RouteProblemFact
 
 const rejection = (values: Partial<CommandRejectedFacts> = {}): CommandRejectedFacts => ({ kind: "command-rejected", command: "complete-pickup", routeId: ROUTE, pickupId: PICKUP, driverId: MADS, detail: "Pickup 12 is already completed", ...values })
 
-const stopLinks = (driverId: string | null) => ({ routeId: ROUTE, pickupId: PICKUP, containerId: CONTAINER, propertyId: PROPERTY, sharedCollectionPointId: null, driverId, customerId: CUSTOMER, agreementId: AGREEMENT })
+const stopLinks = (driverId: string | null) => ({ routeId: ROUTE, pickupId: PICKUP, containerId: CONTAINER, propertyId: PROPERTY, driverId, customerId: CUSTOMER, agreementId: AGREEMENT })
 
 describe("ticketFor", () => {
   test("a failed pickup is a high missed collection from the driver's device, naming the stop and the driver who ran the route", () => {
@@ -207,11 +206,11 @@ describe("ticketFor", () => {
       source: "driver-app",
       subject: "Problem reported: Safety",
       description: "The driver reported a problem. Reason: Safety. Note: Road closed",
-      links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, driverId: MADS, customerId: null, agreementId: null },
+      links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null },
     })
     assert.equal(ticketFor(routeProblem({ actualDriverId: null }))?.links.driverId, null, "a route nobody started has nobody's problem")
     // Named a stop, the three travel with it.
-    assert.deepEqual(ticketFor(pickupEvent("pickup-problem-reported", { sharedCollectionPointId: "point" }))?.links, { ...stopLinks(MADS), sharedCollectionPointId: "point" })
+    assert.deepEqual(ticketFor(pickupEvent("pickup-problem-reported"))?.links, stopLinks(MADS))
   })
 
   test("a rejected command is a low rejected-command of the driver's, naming the route and the pickup where the receipt has them", () => {
@@ -221,11 +220,11 @@ describe("ticketFor", () => {
       source: "driver-app",
       subject: "Rejected command: Pickup 12 is already completed",
       description: "The driver's device sent a command the server refused. Note: Pickup 12 is already completed",
-      links: { routeId: ROUTE, pickupId: PICKUP, containerId: null, propertyId: null, sharedCollectionPointId: null, driverId: MADS, customerId: null, agreementId: null },
+      links: { routeId: ROUTE, pickupId: PICKUP, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null },
     })
     // A command refused because no such route is assigned to the driver names no route and no pickup, and is still the driver's case.
     const noRoute = ticketFor(rejection({ routeId: null, pickupId: null, detail: "No route x assigned to this driver" }))
-    assert.deepEqual(noRoute?.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, driverId: MADS, customerId: null, agreementId: null })
+    assert.deepEqual(noRoute?.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: MADS, customerId: null, agreementId: null })
   })
 
   test("a refused record-positions is no case: the phone's batch that reached the door after the route ended opens nothing (#719)", () => {

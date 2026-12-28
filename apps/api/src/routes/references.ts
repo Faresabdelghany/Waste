@@ -13,8 +13,8 @@
 //
 // Two scopes and no others, because the keys allow no others: master data
 // (a container type, a waste fraction) and a Customer are the company's, and
-// everything a Project owns (a service frequency, a Product, a Property, a
-// Shared Collection Point) is the project's as well — their keys carry
+// everything a Project owns (a service frequency, a Product, a Property)
+// is the project's as well — their keys carry
 // `project_id`, so a row of another project is a row this one may not name.
 //
 // A null or an absent id points at nothing, which is nothing to check: every
@@ -26,14 +26,14 @@
 // so the singular and the plural refusal say the same thing.
 //
 // Some answer the row's status with the proof that it is there —
-// a Customer, a Product, a Property, a Shared Collection Point, a Vehicle, a
+// a Customer, a Product, a Property, a Vehicle, a
 // Driver — because a new
 // reference is gated on it (@waste/domain/status-gates, Issue #79) and one statement
 // that says both is better than two that say one each. The refusal for a row
 // that is not there is unchanged, and comes first: the state of a row is only
 // a question once the row is.
 import type { ProductStatus } from "@waste/contracts/catalogue"
-import type { CustomerStatus, PropertyStatus, SharedCollectionPointStatus } from "@waste/contracts/customers"
+import type { CustomerStatus, PropertyStatus } from "@waste/contracts/customers"
 import type { ProblemFieldError } from "@waste/contracts/problem"
 import type { Tx } from "@waste/db/client"
 import { assigneeOf } from "@waste/db/commands/ticket-assignment"
@@ -41,7 +41,7 @@ import { userAccount } from "@waste/db/schema/access"
 import { agreement, subscription } from "@waste/db/schema/agreements"
 import { containerType, product, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, property } from "@waste/db/schema/customers"
 import { pickup, route, session } from "@waste/db/schema/execution"
 import { priceList, serviceAreaAssignment } from "@waste/db/schema/finance"
 import { driver, vehicle } from "@waste/db/schema/fleet"
@@ -87,7 +87,7 @@ const inProject = (table: ProjectTable, scope: Scope, id: string): NamedRow => (
 
 /**
  * A Customer a body names: the party to an Agreement, the customer it is
- * billed to, the one a Property Group or a Shared Collection Point answers
+ * billed to, the one a Property Group answers
  * to. A Customer is company-wide — the same housing administrator is a
  * customer of every project — so the project does not come into it, and
  * since the fence hides another company's row, "it is not yours" and "it
@@ -152,20 +152,6 @@ export async function requireProperty(
 ): Promise<PropertyStatus | undefined> {
   if (id == null) return undefined
   return await requireStatus<PropertyStatus>(tx, property, inProject(property, scope, id), { path, message: NOT_A_PROPERTY })
-}
-
-/** A Shared Collection Point a body names: the project's, like the properties it serves. Answers the status. */
-export async function requireSharedCollectionPoint(
-  tx: Tx,
-  scope: Scope,
-  id: string | null | undefined,
-  path = "sharedCollectionPointId",
-): Promise<SharedCollectionPointStatus | undefined> {
-  if (id == null) return undefined
-  return await requireStatus<SharedCollectionPointStatus>(tx, sharedCollectionPoint, inProject(sharedCollectionPoint, scope, id), {
-    path,
-    message: "Not a shared collection point of this project",
-  })
 }
 
 // The Planning context (Issue #97) keys everything on a Project too, so its

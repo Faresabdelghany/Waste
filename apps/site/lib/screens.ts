@@ -36,8 +36,8 @@ export const screens = {
   ),
   containers: desktop(
     "/screens/containers.webp",
-    "The Containers register with 107 records: each container's ID, status, type, waste fraction, address and sensor.",
-    "The Containers register: type, waste fraction, where each one stands and whether it has a sensor.",
+    "The Containers register with 107 records: each container's ID, status, type, waste fraction, address and next collection.",
+    "The Containers register: type, waste fraction, where each one stands and when it is next collected.",
   ),
   agreements: desktop(
     "/screens/agreements.webp",

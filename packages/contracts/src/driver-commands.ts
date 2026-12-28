@@ -32,8 +32,7 @@
 // has no bucket for.
 // `DriverRouteDetail` is the driver's read of one route (#104 §5): a
 // `RouteDetail` whose pickups are `DriverPickup`s, each with its place
-// joined — the address and the point of the property or the shared
-// collection point it names, the container's label, the waste fraction's
+// joined — the address and the point of the property it names, the container's label, the waste fraction's
 // name — the one read that denormalises for the wire what the device
 // otherwise gets by sync.
 //
@@ -309,19 +308,19 @@ export type DriverRecorded = z.infer<typeof DriverRecorded>
 
 /**
  * A pickup as the driver's route read answers it (#104 §5): the `Pickup`
- * with its place joined — the `address` and `location` of the property or
- * the shared collection point the pickup names on the service date, the
+ * with its place joined — the `address` and `location` of the property
+ * the pickup names on the service date, the
  * container's `label` and the waste fraction's `name` — the four things a
  * device shows at a stop, which the synced client joins from its own buckets
  * and the connected client reads here. `location` is null for a property not
- * yet geocoded; a shared collection point always has one. `containerLabel`
+ * yet geocoded. `containerLabel`
  * is null on an address-only stop the office added (#111), which names no
  * container and is driven to by its address alone.
  */
 export const DriverPickup = Pickup.extend({
-  /** The service address as one text, the property's or the point's. */
+  /** The service address as one text: the property's, or a clearance's own point as coordinates. */
   address: Paragraph,
-  /** What the driver is told at the place, the property's or the point's; never the office's own notes. */
+  /** What the driver is told at the property; never the office's own notes. */
   driverInstructions: Paragraph.nullable(),
   location: FlatPoint.nullable(),
   containerLabel: Label.nullable(),

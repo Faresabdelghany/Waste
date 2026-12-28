@@ -23,10 +23,9 @@
 // constraint. The key itself is resolved by sql/key.ts, shared with the
 // window sibling (exclude-overlapping-window.ts).
 //
-// A table with two business keys over one period — a Sensor Pairing (O26 of
-// #290), whose sensor measures one container at a time and whose container
-// is measured by one sensor at a time — carries this constraint once under
-// the table's name and the second under a label, `<table>_<label>_no_overlap`.
+// A table with two business keys over one period carries this constraint
+// once under the table's name and the second under a label,
+// `<table>_<label>_no_overlap`.
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core"
 
 import { VALIDITY_CHECK } from "../schema/columns"

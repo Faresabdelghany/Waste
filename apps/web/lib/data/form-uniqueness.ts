@@ -23,8 +23,8 @@ export function uniqueFieldsOf(schema: BusinessFormSchema) {
  * unique inside its project, `country` for a provider's registration number.
  * On the API the server is the authority: a field it does not hold unique —
  * a customer's name, a ticket's subject — or holds unique only among the
- * records in force at one time — a route scheme's name, an agreement's or a
- * sales contract's number, a service area's code (ADR-0005) — is not listed,
+ * records in force at one time — a route scheme's name, an agreement's
+ * number, a service area's code (ADR-0005) — is not listed,
  * and a clash the form cannot be sure of is the API's 409 to answer in its
  * own sentence.
  */
@@ -34,12 +34,10 @@ const SERVER_KEYS: Readonly<Record<string, Readonly<Record<string, readonly stri
   "fleet.drivers": { workforceReference: [] },
   "customers.properties": { displayName: ["projectId"] },
   "customers.groups": { name: ["projectId"] },
-  "customers.shared": { name: ["projectId"] },
   "resources.containers": { containerId: [] },
   "resources.depots": { name: ["projectId"], code: ["projectId"] },
   "resources.warehouses": { name: ["projectId"], code: ["projectId"] },
   "resources.drop-off-points": { name: ["projectId"], code: ["projectId"] },
-  "resources.sensors": { identifier: [] },
   "commercial.products": { productName: ["projectId"] },
   "service-providers.service-providers": { registrationNumber: ["country"] },
 }

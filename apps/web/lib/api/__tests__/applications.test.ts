@@ -12,7 +12,7 @@ import { describe, test } from "node:test"
 import { Application as ApplicationSchema, ApplicationCreate, ApplicationDecide, ApplicationPatch, type Application, type Decision } from "@waste/contracts/applications"
 import type { Customer } from "@waste/contracts/customers"
 import type { Project } from "@waste/contracts/organisation"
-import { APPEAL_TEXT_NEEDED, GRANT_STARTS, ONE_PLACE } from "@waste/domain/registry/applications"
+import { APPEAL_TEXT_NEEDED, GRANT_STARTS } from "@waste/domain/registry/applications"
 
 import { COMMAND_SURFACES, genericEditOffered } from "@/components/waste/commands/command-surfaces"
 
@@ -45,7 +45,6 @@ const received: Application = {
   receivedOn: "2026-11-02",
   customerId: anna.id,
   propertyId: null,
-  sharedCollectionPointId: null,
   subscriptionId: null,
   statement: "We compost our food waste in the garden.",
   decision: null,
@@ -138,9 +137,7 @@ describe("the bodies", () => {
     assert.deepEqual(ApplicationCreate.parse(body), { projectId: copenhagen.id, kind: "home-composting", channel: "email", receivedOn: "2026-11-02", customerId: anna.id, statement: received.statement })
   })
 
-  test("a create names one place at most and a customer", () => {
-    const twoPlaces = toApplicationCreateBody(withValues(record, { propertyId: "property-01a0d2a4-a280-700c-8000-000000000001", sharedCollectionPointId: "shared-point-01a0d2a4-a280-7010-8000-000000000001" }), context)
-    assert.deepEqual(twoPlaces, { path: "sharedCollectionPointId", message: ONE_PLACE })
+  test("a create names a customer", () => {
     assert.deepEqual(toApplicationCreateBody(withValues(record, { customerId: "" }), context), { path: "customerId", message: "Pick the customer who applies" })
   })
 

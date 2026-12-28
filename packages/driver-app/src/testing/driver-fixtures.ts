@@ -66,7 +66,6 @@ export function pickup(n: number, overrides: Partial<DriverPickup> = {}): Driver
     contaminantCodeId: null,
     note: null,
     propertyId: "01950000-0000-7000-8000-000000000301",
-    sharedCollectionPointId: null,
     wasteFractionId: FRACTION_ID,
     subscriptionId: null,
     warehouseId: null,

@@ -27,9 +27,9 @@ import { tableObjectName } from "../names"
 import { userAccount } from "./access"
 import { agreement } from "./agreements"
 import { product, wasteFraction } from "./catalogue"
-import { exactlyOne, nonEmpty, oneOf, positive, subsetOf } from "./checks"
+import { nonEmpty, oneOf, positive, subsetOf } from "./checks"
 import { id, projectScoped, timestamps, validity, validPeriod } from "./columns"
-import { customer, property, sharedCollectionPoint } from "./customers"
+import { customer, property } from "./customers"
 import { company, project } from "./organisation"
 import { planningArea } from "./planning-areas"
 import { policies } from "./policies"
@@ -87,8 +87,7 @@ export const bulkyBooking = wms.table(
     customerId: uuid().notNull(),
     /** The agreement it is made under: the customer's. */
     agreementId: uuid().notNull(),
-    propertyId: uuid(),
-    sharedCollectionPointId: uuid(),
+    propertyId: uuid().notNull(),
     wasteFractionId: uuid().notNull(),
     /** The day the truck comes: one a route ran on when it was booked. */
     day: date().notNull(),
@@ -111,7 +110,6 @@ export const bulkyBooking = wms.table(
     tenantReference(t, [t.customerId], customer),
     projectReference(t, [t.agreementId], agreement),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
     tenantReference(t, [t.wasteFractionId], wasteFraction),
     projectReference(t, [t.planningAreaId], planningArea),
     projectReference(t, [t.scheduleId], bulkySchedule),
@@ -119,7 +117,6 @@ export const bulkyBooking = wms.table(
     tenantReference(t, [t.bookedBy], userAccount),
     tenantReference(t, [t.cancelledBy], userAccount),
     projectKey(t),
-    exactlyOne(t, "place", [t.propertyId, t.sharedCollectionPointId]),
     check(tableObjectName(t.id.table, "schedule_shape", "bulkyBooking"), sql`(${t.scheduleId} is null) = (${t.productId} is null)`),
     check(tableObjectName(t.id.table, "cancel_shape", "bulkyBooking"), sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null) and (${t.cancelledBy} is null or ${t.cancelledAt} is not null)`),
     // The bookings of a schedule, by day.
@@ -128,7 +125,6 @@ export const bulkyBooking = wms.table(
     tenantIndex(t, t.customerId),
     tenantIndex(t, t.agreementId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.sharedCollectionPointId),
     tenantIndex(t, t.wasteFractionId),
     tenantIndex(t, t.planningAreaId),
     tenantIndex(t, t.productId),

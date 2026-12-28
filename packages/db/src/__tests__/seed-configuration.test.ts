@@ -133,7 +133,7 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       ],
     )
 
-    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours. Prøvestenen is the demo's one transfer station, where bales are pressed.
+    // The company's, where every Copenhagen project unloads; "Closes 17:00" alone is half a pair, so no hours. Prøvestenen is the demo's one transfer station.
     const stations = await owner.db.select().from(unloadingStation).orderBy(unloadingStation.id)
     assert.deepEqual(stations.map(stamped), [
       {
@@ -896,7 +896,7 @@ const SEEDED_TABLES: readonly string[] = [
   ...KEPT_TABLES.map(getTableName),
   ...CONFIGURATION_TABLES,
   ...["waste_fraction", "container_type", "service_frequency", "customer", "property", "property_party", "property_group", "property_group_member"],
-  ...["shared_collection_point", "shared_collection_point_member", "agreement", "subscription", "container", "container_service_placement"],
+  ...["agreement", "subscription", "container", "container_service_placement"],
   ...["contaminant_code", "contaminant_code_fraction", "decommission_reason", "ticket_type", "message_template"],
   "audit_event",
 ]

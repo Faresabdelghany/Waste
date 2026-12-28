@@ -88,7 +88,7 @@ const draft = (alertId: string | null = null): TicketDraft => ({
   occurredAt: STAMP,
   dueAt: null,
   assigneeUserAccountId: OLIVIA,
-  links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+  links: { routeId: ROUTE, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
   alertId,
 })
 

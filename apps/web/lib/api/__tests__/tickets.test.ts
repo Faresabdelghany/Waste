@@ -64,7 +64,7 @@ const context = (resolver: Resolver = resolve): MappingContext => ({ resolve: re
 const options = { state, now: NOW }
 const pageOf = (items: unknown[], nextCursor: string | null = null) => json({ items, nextCursor })
 
-const NO_LINKS = { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
+const NO_LINKS = { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
 
 // A ticket the consumer opened from a failed stop: about the route, its pickup and the container.
 const missed: Ticket = {
@@ -204,7 +204,6 @@ describe("a ticket", () => {
       pickupId: `pickup-${pickupId}`,
       containerId: bin.id,
       propertyId: "",
-      sharedCollectionPointId: "",
       customerId: "",
       agreementId: "",
       driverId: "",

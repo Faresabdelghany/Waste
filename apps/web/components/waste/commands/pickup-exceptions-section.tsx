@@ -1,11 +1,10 @@
 "use client"
-// A place's Pickup Exceptions in its details (M5 of #293): the stops at a
-// property or a shared point missed for the customer, or collected and tagged
-// with a contaminant code, over the year before the project's today, newest
-// first, each with what the charge rules in force say of it now. A stop the
-// store holds opens in Route Studio, where its proofs are; one older than the
-// stops' window is named by its date alone. The sentences are
-// lib/data/pickup-exception-history.ts'.
+// A property's Pickup Exceptions in its details (M5 of #293): the stops at it
+// missed for the customer, or collected and tagged with a contaminant code,
+// over the year before the project's today, newest first, each with what the
+// charge rules in force say of it now. A stop the store holds opens in Route
+// Studio, where its proofs are; one older than the stops' window is named by
+// its date alone. The sentences are lib/data/pickup-exception-history.ts'.
 import Link from "next/link"
 
 import { Parts } from "@/components/ui/parts"
@@ -16,21 +15,16 @@ import { workspaceHref } from "@/lib/data/workspace-href"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
-import { chargeSentence, exceptionSentence, historyReadable, historySummary, type ExceptionPlace } from "@/lib/data/pickup-exception-history"
-import { placePickupExceptions } from "@/lib/api/property-details"
+import { chargeSentence, exceptionSentence, historyReadable, historySummary } from "@/lib/data/pickup-exception-history"
+import { propertyPickupExceptions } from "@/lib/api/property-details"
 import { readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
 import { PanelList } from "@/components/platform/record-panel"
 
-const READS: Readonly<Record<ExceptionPlace, ReturnType<typeof placePickupExceptions>>> = {
-  property: placePickupExceptions("property"),
-  "shared-point": placePickupExceptions("shared-point"),
-}
-
-export function PickupExceptionsSection({ record, module, place }: { record: BusinessRecord; module: ModuleLocation; place: ExceptionPlace }) {
+export function PickupExceptionsSection({ record, module }: { record: BusinessRecord; module: ModuleLocation }) {
   const grants = useGrants()
-  const readable = historyReadable(grants, place)
-  const history = useRowHistory(module.workspaceId, module.moduleId, record, readable ? "read" : "not-granted", readable ? READS[place] : NO_HISTORY)
+  const readable = historyReadable(grants)
+  const history = useRowHistory(module.workspaceId, module.moduleId, record, readable ? "read" : "not-granted", readable ? propertyPickupExceptions : NO_HISTORY)
   const productName = useServerNames(PRODUCTS_MODULE)
   const codeName = useServerNames(MASTER_DATA_MODULE)
   const stops = useServerModuleState(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId)

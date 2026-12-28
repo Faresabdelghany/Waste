@@ -62,7 +62,6 @@ const WAITING: readonly (readonly [string, string, string, boolean])[] = [
   ["The provider prices are still loading; Preview follows.", "provider prices", "Preview follows", false],
   ["The agreements are still loading; their commands follow.", "agreements", "their commands follow", false],
   ["The subscriptions are still loading; their commands follow.", "subscriptions", "their commands follow", false],
-  ["The sensors are still loading; their pairings follow.", "sensors", "their pairings follow", false],
   ["The containers are still loading; their commands follow.", "containers", "their commands follow", false],
   ["The price rows are still loading; the edit follows.", "price rows", "the edit follows", false],
   ["The events are still loading; their commands follow.", "events", "their commands follow", false],

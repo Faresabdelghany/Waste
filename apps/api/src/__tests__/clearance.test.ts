@@ -137,8 +137,8 @@ describe("a clearance of fly-tipping", { skip: database.skip || owner.skip }, ()
       const route = await running()
       const stop = await added(route.id, clearing(ticket.id))
       assert.deepEqual(
-        [stop.service, stop.origin, stop.status, stop.containerId, stop.propertyId, stop.sharedCollectionPointId, stop.location, stop.wasteFractionId, stop.note],
-        ["clear", "office", "planned", null, null, null, POINT, ex.fractions.residual.id, "A mattress and two bags"],
+        [stop.service, stop.origin, stop.status, stop.containerId, stop.propertyId, stop.location, stop.wasteFractionId, stop.note],
+        ["clear", "office", "planned", null, null, POINT, ex.fractions.residual.id, "A mattress and two bags"],
       )
       const booked = await ticketOf(ticket.id)
       assert.deepEqual([booked.bookedRouteId, booked.bookedPickupId, booked.status], [route.id, stop.id, "open"])

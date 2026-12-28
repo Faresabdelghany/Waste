@@ -17,7 +17,7 @@ const fieldOf = (schema: BusinessFormSchema, id: string) => fieldsOf(schema).fin
 const ROUTES = [{ value: "route-1", label: "RC-1042 · 2026-10-05" }]
 const context: MappingContext = { resolve: NOTHING_RESOLVED, now: new Date("2026-10-05T10:00:00Z") }
 
-const ticket = (kind: string, links: Record<string, string> = {}): Pick<BusinessRecord, "submittedValues"> => ({ submittedValues: { kind, status: "open", containerId: "", propertyId: "", sharedCollectionPointId: "", ...links } })
+const ticket = (kind: string, links: Record<string, string> = {}): Pick<BusinessRecord, "submittedValues"> => ({ submittedValues: { kind, status: "open", containerId: "", propertyId: "", ...links } })
 
 describe("Book a stop", () => {
   test("is offered on an open container request, overflow or container defect, and on no other ticket", () => {
@@ -35,7 +35,7 @@ describe("Book a stop", () => {
     assert.deepEqual(fieldOf(bookStopForm("container-request", ROUTES), "service")?.options?.map((option) => option.value), ["deliver"])
     const overflow = bookStopForm("overflow", ROUTES)
     assert.deepEqual(fieldOf(overflow, "service")?.options?.map((option) => option.value), ["empty"])
-    assert.deepEqual(fieldOf(overflow, "stopAt")?.options?.map((option) => option.value), ["container", "property", "shared-point"], "an emptying may be at an address, never a bulky booking's")
+    assert.deepEqual(fieldOf(overflow, "stopAt")?.options?.map((option) => option.value), ["container", "property"], "an emptying may be at an address, never a bulky booking's")
     assert.equal(fieldOf(overflow, "bulkyBookingId"), undefined)
     assert.equal(defect.title, "Book a stop")
     assert.equal(fieldOf(bookStopForm("overflow", []), "routeId")?.description, NO_ROUTE_TO_BOOK_ON, "no route to book on says so")
@@ -48,11 +48,10 @@ describe("Book a stop", () => {
     assert.equal(bookAStopWaits(null), "Your role does not see the routes a stop is booked on.")
   })
 
-  test("opens on what the ticket is about: a defect's container, an overflow's container or else its place; a request's container is the one delivered, picked", () => {
+  test("opens on what the ticket is about: a defect's container, an overflow's container or else its property; a request's container is the one delivered, picked", () => {
     assert.deepEqual(bookStopValues(ticket("container-defect", { containerId: "asset-1", propertyId: "property-1" })), { service: "repair", stopAt: "container", containerId: "asset-1" })
     assert.deepEqual(bookStopValues(ticket("overflow", { containerId: "asset-1" })), { service: "empty", stopAt: "container", containerId: "asset-1" })
     assert.deepEqual(bookStopValues(ticket("overflow", { propertyId: "property-1" })), { service: "empty", stopAt: "property", propertyId: "property-1" })
-    assert.deepEqual(bookStopValues(ticket("overflow", { sharedCollectionPointId: "shared-point-1" })), { service: "empty", stopAt: "shared-point", sharedCollectionPointId: "shared-point-1" })
     assert.deepEqual(bookStopValues(ticket("container-request", { containerId: "asset-1", propertyId: "property-1" })), { service: "deliver", stopAt: "container" })
   })
 

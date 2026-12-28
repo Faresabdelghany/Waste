@@ -13,7 +13,6 @@ import type { BusinessRecord } from "@/lib/data/business-modules"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema } from "@/lib/data/business-form-types"
 import { masterDataKindOf, type MasterDataKind } from "@/lib/data/master-data-kinds"
 import { INSPECTION_FORM } from "@/lib/data/inspections"
-import { RIGHT_SIZING_SCHEMA } from "@/lib/data/right-sizing"
 import { FUEL_TYPE_OPTIONS, VEHICLE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
 import { WEIGH_IN_FORM } from "@/lib/data/scale-house"
 
@@ -296,7 +295,7 @@ export const operationsBusinessFormSchemas = [
             id: "evidenceReference",
             label: "Evidence reference",
             type: "text",
-            description: "Photo, sensor event, GPS event, Route event, or external reference.",
+            description: "Photo, GPS event, Route event, or external reference.",
           },
           {
             id: "freshness",
@@ -878,8 +877,7 @@ export const operationsBusinessFormSchemas = [
           { id: "projectId", label: "Project", type: "select", required: true, relation: moduleAt("configure.organization") },
           { id: "customerId", label: "Customer", type: "select", required: true, relation: moduleAt("customers.contacts") },
           { id: "agreementId", label: "Agreement", type: "select", required: true, relation: moduleAt("customers.agreements") },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties") },
-          { id: "sharedCollectionPointId", label: "Shared point", type: "select", relation: moduleAt("customers.shared") },
+          { id: "propertyId", label: "Property", type: "select", required: true, relation: moduleAt("customers.properties") },
           { id: "day", label: "Day", type: "date", required: true },
           { id: "note", label: "Note for the driver", type: "textarea" },
         ],
@@ -891,7 +889,6 @@ export const operationsBusinessFormSchemas = [
   WEIGH_IN_FORM,
   // Field inspections (M23 of #293): the form is the module's own, beside its words.
   INSPECTION_FORM,
-  RIGHT_SIZING_SCHEMA,
   {
     key: "operate.driver-app",
     mode: "action",

@@ -52,8 +52,5 @@ export const ROUTE_STATION_RULE = "a route empties at a station that serves its 
 /** The rule's second half where an unload, the driver's or the office's, names where it was tipped. */
 export const UNLOAD_STATION_RULE = "an unload is recorded at a station that serves the route's project"
 
-/** The rule's second half where a bale names the transfer station it was pressed at. */
-export const BALE_STATION_RULE = "a bale is pressed at a station that serves its project"
-
 /** The rule's second half where an outbound load names the station it leaves or the one it goes to. */
 export const OUTBOUND_STATION_RULE = "a load leaves from and goes to stations that serve its project"

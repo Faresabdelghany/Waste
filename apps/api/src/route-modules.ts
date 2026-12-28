@@ -21,8 +21,6 @@ import { collectionCalendarRoutes } from "./routes/collection-calendars"
 import { collectionGroupRoutes } from "./routes/collection-groups"
 import { companyRoutes } from "./routes/company"
 import { containerRoutes } from "./routes/containers"
-import { baleRoutes } from "./routes/bales"
-import { commodityGradeRoutes } from "./routes/commodity-grades"
 import { contaminantCodeRoutes } from "./routes/contaminant-codes"
 import { countingRuleRoutes } from "./routes/counting-rules"
 import { customerContactRoutes } from "./routes/customer-contacts"
@@ -38,7 +36,6 @@ import { holidayListRoutes } from "./routes/holiday-lists"
 import { importRoutes } from "./routes/imports"
 import { integrationRoutes } from "./routes/integrations"
 import { invoiceRoutes } from "./routes/invoices"
-import { leadRoutes } from "./routes/leads"
 import { lifecycleRoutes } from "./routes/lifecycle"
 import { liveRoutes } from "./routes/live"
 import { maintenanceRoutes } from "./routes/maintenance"
@@ -66,10 +63,8 @@ import { portalAccountRoutes } from "./routes/portal-accounts"
 import { propertyRoutes } from "./routes/properties"
 import { propertyGroupRoutes } from "./routes/property-groups"
 import { publicRoutes } from "./routes/public"
-import { quotationRoutes } from "./routes/quotations"
 import { refundRoutes } from "./routes/refunds"
 import { reportRoutes } from "./routes/reports"
-import { rightSizingRoutes } from "./routes/right-sizing"
 import { roleRoutes } from "./routes/roles"
 import { routeBalanceRoutes } from "./routes/route-balance"
 import { routeMessageRoutes } from "./routes/route-messages"
@@ -77,16 +72,13 @@ import { routeSchemeRoutes } from "./routes/route-schemes"
 import { routeRoutes } from "./routes/routes"
 import { routingPreviewRoutes } from "./routes/routing-preview"
 import { routingQuotaRoutes } from "./routes/routing-quota"
-import { salesContractRoutes } from "./routes/sales-contracts"
 import { scaleHouseRoutes } from "./routes/scale-house"
 import { schemeLifecycleRoutes } from "./routes/scheme-lifecycle"
-import { sensorRoutes } from "./routes/sensors"
 import { serviceAreaRoutes } from "./routes/service-areas"
 import { serviceProviderActivityRoutes } from "./routes/service-provider-activities"
 import { serviceProviderPriceRoutes } from "./routes/service-provider-prices"
 import { serviceProviderRoutes } from "./routes/service-providers"
 import { settlementRoutes } from "./routes/settlements"
-import { sharedCollectionPointRoutes } from "./routes/shared-collection-points"
 import { stockBalanceRoutes } from "./routes/stock-balances"
 import { stopMoveRoutes } from "./routes/stop-moves"
 import { subscriptionMoveRoutes } from "./routes/subscription-moves"
@@ -132,12 +124,9 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   portalAccountRoutes,
   propertyRoutes,
   propertyGroupRoutes,
-  sharedCollectionPointRoutes,
   agreementRoutes,
   moveRoutes,
   applicationRoutes,
-  leadRoutes,
-  quotationRoutes,
   subscriptionPauseRoutes,
   containerRoutes,
   lifecycleRoutes,
@@ -185,21 +174,16 @@ export const ROUTE_MODULES: readonly ((deps: RouteDeps) => Routes)[] = [
   countingRuleRoutes,
   contaminantCodeRoutes,
   decommissionReasonRoutes,
-  sensorRoutes,
   scaleHouseRoutes,
   outboundLoadRoutes,
-  commodityGradeRoutes,
-  baleRoutes,
   pickupExceptionRoutes,
   bulkyBookingRoutes,
   fieldInspectionRoutes,
-  rightSizingRoutes,
   publicRoutes,
   alertRoutes,
   priceListRoutes,
   serviceAreaRoutes,
   serviceProviderPriceRoutes,
-  salesContractRoutes,
   billableEventRoutes,
   ticketChargeRoutes,
   billingRunRoutes,

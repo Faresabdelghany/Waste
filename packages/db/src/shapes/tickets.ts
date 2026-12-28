@@ -41,7 +41,6 @@ export const ticketColumns = {
   pickupId: ticket.pickupId,
   containerId: ticket.containerId,
   propertyId: ticket.propertyId,
-  sharedCollectionPointId: ticket.sharedCollectionPointId,
   customerId: ticket.customerId,
   location: ticket.location,
   agreementId: ticket.agreementId,
@@ -72,7 +71,6 @@ export const linksOf = (row: Pick<TicketRow, keyof TicketLinks>): TicketLinks =>
   pickupId: row.pickupId,
   containerId: row.containerId,
   propertyId: row.propertyId,
-  sharedCollectionPointId: row.sharedCollectionPointId,
   customerId: row.customerId,
   agreementId: row.agreementId,
   driverId: row.driverId,
@@ -80,7 +78,7 @@ export const linksOf = (row: Pick<TicketRow, keyof TicketLinks>): TicketLinks =>
 })
 
 /** The nine links, none named: what a writer spreads its own links over. */
-export const NO_TICKET_LINKS: TicketLinks = { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
+export const NO_TICKET_LINKS: TicketLinks = { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
 
 export function ticketOf(row: TicketRow): Ticket {
   return {

@@ -1,22 +1,17 @@
-// A place's Pickup Exceptions (M5 of #293) as its details read them: each
-// stop at a property or a shared point that was missed for the customer, or
-// collected and tagged with a contaminant code, newest service date first,
-// and what the charge rules in force say of it now — free, charged a
-// product, or charged nothing — read from `GET /properties/:id/pickup-
-// exceptions` and `GET /shared-collection-points/:id/pickup-exceptions`.
-// The judgement is the rules' reading today, not a charge: M5b's consumer
-// mints the charge.
+// A property's Pickup Exceptions (M5 of #293) as its details read them: each
+// stop at the property that was missed for the customer, or collected and
+// tagged with a contaminant code, newest service date first, and what the
+// charge rules in force say of it now — free, charged a product, or charged
+// nothing — read from `GET /properties/:id/pickup-exceptions`. The judgement is
+// the rules' reading today, not a charge: M5b's consumer mints the charge.
 import type { PickupException, PickupExceptionHistory } from "@waste/contracts/pickup-exceptions"
 
 import { type Grants, mayOn } from "@/lib/modules/grants"
 import { statusLabel } from "@/lib/records/fields"
 
-/** The place kinds a history is read for (`placePickupExceptions`, lib/api/property-details.ts). */
-export type ExceptionPlace = "property" | "shared-point"
-
-/** Whether the role reads a place's history: the place's module and the stops', the API's two grants for it. */
-export const historyReadable = (grants: Grants | null, place: ExceptionPlace): boolean =>
-  mayOn(grants, place === "property" ? "customers.properties" : "customers.shared", "view") && mayOn(grants, "route-studio.pickups", "view")
+/** Whether the role reads a property's history: the properties and the stops, the API's two grants for it. */
+export const historyReadable = (grants: Grants | null): boolean =>
+  mayOn(grants, "customers.properties", "view") && mayOn(grants, "route-studio.pickups", "view")
 
 const ORDINALS = ["1st", "2nd", "3rd"]
 const ordinal = (n: number) => ORDINALS[n - 1] ?? `${n}th`

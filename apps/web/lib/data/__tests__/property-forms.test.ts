@@ -1,34 +1,29 @@
-// The Pilot's forms for properties, property groups and shared collection
-// points (#184): each offers what the wire carries and nothing it would drop,
+// The Pilot's forms for properties and property groups (#184): each offers what the wire carries and nothing it would drop,
 // its field ids are the keys the adapters read, and what a person fills in is
 // the body the contract accepts — held here through the adapters themselves,
 // so a renamed field cannot quietly send nothing.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { PropertyCreate, PropertyGroupCreate, SharedCollectionPointCreate, type Customer, type Property } from "@waste/contracts/customers"
+import { PropertyCreate, PropertyGroupCreate, type Customer, type Property } from "@waste/contracts/customers"
 import type { Project } from "@waste/contracts/organisation"
 
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../../api/records/adapter"
 import { projectAdapter } from "../../api/records/organisation"
-import { propertyAdapter, propertyGroupAdapter, sharedPointAdapter } from "../../api/records/properties"
+import { propertyAdapter, propertyGroupAdapter } from "../../api/records/properties"
 import { customerAdapter } from "../../api/records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../../api/records/server-records"
 import type { BusinessFormSchema } from "../business-form-types"
 import {
   createPropertyGroupRecord,
   createPropertyRecord,
-  createSharedPointRecord,
   formValuesOf,
   PARTY_FIELDS,
   PROPERTY_EDIT_FORM,
   PROPERTY_FORM,
   PROPERTY_GROUP_EDIT_FORM,
   PROPERTY_GROUP_FORM,
-  SHARED_POINT_EDIT_FORM,
-  SHARED_POINT_FORM,
   updatedRecord,
-  pointTakesNewPlacements,
 } from "../properties"
 
 const NOW = new Date("2026-09-30T12:00:00Z")
@@ -53,10 +48,9 @@ const requiredOf = (schema: BusinessFormSchema) => schema.sections.flatMap((sect
 const fieldOf = (schema: BusinessFormSchema, id: string) => schema.sections.flatMap((section) => section.fields).find((field) => field.id === id)
 
 describe("the property form on the Pilot", () => {
-  test("tells the driver's instructions apart from the office's own conditions, on a property and a point alike", () => {
+  test("tells the driver's instructions apart from the office's own conditions", () => {
     assert.equal(fieldOf(PROPERTY_FORM, "driverInstructions")?.description, "Shown to the driver at the stop.")
     assert.equal(fieldOf(PROPERTY_FORM, "specialConditions")?.description, "The office's own; never shown to a driver.")
-    assert.equal(fieldOf(SHARED_POINT_FORM, "driverInstructions")?.type, "textarea")
   })
 
   test("offers what the wire carries — the point as two numbers, a multiselect per party role — and nothing it would drop", () => {
@@ -105,31 +99,5 @@ describe("the property group form on the Pilot", () => {
     const body = propertyGroupAdapter.toCreateBody?.(made, context)
     assert.ok(PropertyGroupCreate.safeParse(body).success, JSON.stringify(body))
     assert.deepEqual((body as { members: unknown }).members, [{ propertyId: parkvej.id, role: "member" }])
-  })
-})
-
-describe("the shared collection point form on the Pilot", () => {
-  test("offers the place always located, its access and billing, its initial state and its members", () => {
-    assert.deepEqual(fieldIdsOf(SHARED_POINT_FORM), ["projectId", "name", "pointType", "status", "address", "latitude", "longitude", "eligibilityDistance", "operatingModel", "availability", "accessMode", "accessConditions", "driverInstructions", "billingMode", "responsibleCustomerId", "memberPropertyIds", "memberRole"])
-    assert.deepEqual(requiredOf(SHARED_POINT_FORM), ["projectId", "name", "pointType", "status", "address", "latitude", "longitude", "operatingModel", "accessMode", "billingMode"])
-    assert.equal(fieldOf(SHARED_POINT_FORM, "memberRole")?.defaultValue, "service-member")
-    assert.ok(!fieldIdsOf(SHARED_POINT_EDIT_FORM).includes("status"))
-    assert.equal(fieldOf(SHARED_POINT_EDIT_FORM, "projectId")?.readOnly, true)
-  })
-
-  test("what it makes is a create body the contract accepts", () => {
-    const made = createSharedPointRecord(
-      { projectId: projectRecord.id, name: "Kongens Nytorv", pointType: "underground", status: "draft", address: "Kongens Nytorv, 1050 København K", latitude: "55.6805", longitude: "12.5855", eligibilityDistance: "350", operatingModel: "municipal", availability: "24/7", accessMode: "open", accessConditions: "", billingMode: "municipal", responsibleCustomerId: "", memberPropertyIds: parkvejRecord.id, memberRole: "service-member" },
-      { now: 1 },
-    )
-    assert.equal(made.status, "Draft")
-    const body = sharedPointAdapter.toCreateBody?.(made, context)
-    assert.ok(SharedCollectionPointCreate.safeParse(body).success, JSON.stringify(body))
-  })
-})
-
-describe("a point offered to a new placement", () => {
-  test("is open or restricted: a draft or a closed point refuses a new reference", () => {
-    assert.deepEqual(["Draft", "Open", "Restricted", "Closed"].map((status) => pointTakesNewPlacements({ status })), [false, true, true, false])
   })
 })

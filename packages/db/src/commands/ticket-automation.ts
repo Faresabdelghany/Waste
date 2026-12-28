@@ -446,7 +446,7 @@ async function planInRoute(tx: Tx, run: AutomationRun, row: TicketRow, planned: 
     .limit(1)
   const place = await placementInForce(tx, scope, containerId, chosen.serviceDate)
   if (place === undefined) throw Refused.conflict(`not planned: container ${bin?.label ?? containerId} is placed nowhere on ${chosen.serviceDate}, route ${label}'s service date.`)
-  if (stopMismatch({ containerId, propertyId: row.propertyId, sharedCollectionPointId: row.sharedCollectionPointId }, { service, containerId, ...place }) !== undefined) {
+  if (stopMismatch({ containerId, propertyId: row.propertyId }, { service, containerId, ...place }) !== undefined) {
     throw Refused.conflict(`not planned: on ${chosen.serviceDate} container ${bin?.label ?? containerId} stands at another place than the ticket's.`)
   }
   const stop = await addOfficeStop(tx, run.companyId, { id: next.id, projectId: row.projectId, plannedVehicleId: chosen.plannedVehicleId }, { id: run.newId(), service, containerId, ...place, note: null })

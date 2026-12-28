@@ -79,7 +79,7 @@ describe("a field inspection as a record", () => {
     assert.equal(someRowsEditable(surface, true, true), true)
     assert.equal(someRowsEditable(surface, true, false), false, "not without the edit grant")
     assert.equal(someRowsEditable(surface, false, true), false, "not without a form that writes")
-    assert.equal(someRowsEditable(COMMAND_SURFACES["resources.sensors"], true, true), false, "a surface whose every row edits is the table's own Edit")
+    assert.equal(someRowsEditable(COMMAND_SURFACES["resources.warehouses"], true, true), false, "a surface whose every row edits is the table's own Edit")
   })
 })
 

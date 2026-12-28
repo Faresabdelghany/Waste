@@ -67,25 +67,18 @@ export const pickupExceptionRows = (): SQL | undefined =>
     and(eq(pickup.status, "completed"), isNotNull(pickup.contaminantCodeId)),
   )
 
-/** The place a stop is counted at: its Property, or its Shared Collection Point. */
-export type ExceptionPlace = { kind: "property" | "point"; id: string }
-
-/** A stop's place as the ladder counts it, from its two columns; undefined for a stop at neither (an address-only stop). */
-export const placeOf = (stop: { propertyId: string | null; sharedCollectionPointId: string | null }): ExceptionPlace | undefined =>
-  stop.sharedCollectionPointId !== null ? { kind: "point", id: stop.sharedCollectionPointId } : stop.propertyId !== null ? { kind: "property", id: stop.propertyId } : undefined
-
 /**
- * The exceptions at a place in one project with service dates from `from` to
- * `to`, both inclusive, as the domain counts them: what a stop's ladder is
- * judged over. Every row read is an exception by its row.
+ * The exceptions at a property in one project with service dates from `from`
+ * to `to`, both inclusive, as the domain counts them: what a stop's ladder is
+ * judged over. Every row read is an exception by its row. A stop at no
+ * property (a clearance at its point) is counted nowhere.
  */
-export async function exceptionStopsAt(tx: Tx, companyId: string, projectId: string, place: ExceptionPlace, from: string, to: string): Promise<PickupExceptionStop[]> {
-  const placeColumn = place.kind === "property" ? pickup.propertyId : pickup.sharedCollectionPointId
+export async function exceptionStopsAt(tx: Tx, companyId: string, projectId: string, propertyId: string, from: string, to: string): Promise<PickupExceptionStop[]> {
   const rows = await tx
     .select({ id: pickup.id, status: pickup.status, reason: pickup.reason, contaminantCodeId: pickup.contaminantCodeId, origin: pickup.origin, service: pickup.service, serviceDate: route.serviceDate })
     .from(pickup)
     .innerJoin(route, and(eq(route.companyId, pickup.companyId), eq(route.id, pickup.routeId)))
-    .where(and(eq(pickup.companyId, companyId), eq(pickup.projectId, projectId), eq(placeColumn, place.id), gte(route.serviceDate, from), lte(route.serviceDate, to), pickupExceptionRows()))
+    .where(and(eq(pickup.companyId, companyId), eq(pickup.projectId, projectId), eq(pickup.propertyId, propertyId), gte(route.serviceDate, from), lte(route.serviceDate, to), pickupExceptionRows()))
     .orderBy(asc(route.serviceDate), asc(pickup.id))
   return rows.map((row) => ({
     id: row.id,
@@ -95,7 +88,7 @@ export async function exceptionStopsAt(tx: Tx, companyId: string, projectId: str
     origin: row.origin,
     service: row.service,
     serviceDate: row.serviceDate,
-    place: place.id,
+    place: propertyId,
   }))
 }
 

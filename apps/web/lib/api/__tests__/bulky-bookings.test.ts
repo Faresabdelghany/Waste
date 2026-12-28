@@ -33,7 +33,6 @@ const booked: BulkyBooking = {
   customerId: id(3),
   agreementId: id(4),
   propertyId: id(5),
-  sharedCollectionPointId: null,
   wasteFractionId: id(6),
   day: "2027-03-09",
   items: [
@@ -89,7 +88,6 @@ describe("the row the booking dialog makes", () => {
       customerId: `customer-${id(3)}`,
       agreementId: `agreement-${id(4)}`,
       propertyId: `property-${id(5)}`,
-      sharedCollectionPointId: "",
       wasteFractionId: `fraction-${id(6)}`,
       day: "2027-03-09",
       items: booked.items,
@@ -106,9 +104,9 @@ describe("the row the booking dialog makes", () => {
     assert.equal(made.name, "Bulky collection · Parkvej 18 · Tue 9 Mar")
   })
 
-  test("is refused locally without a place or with no item, before the API sees it", () => {
+  test("is refused locally without a property or with no item, before the API sees it", () => {
     const placeless: BusinessRecord = { ...made, submittedValues: { ...made.submittedValues, propertyId: "" } }
-    assert.deepEqual(toBulkyBookingCreateBody(placeless, context), { path: "propertyId", message: "Pick the property or the shared point, one of the two" })
+    assert.deepEqual(toBulkyBookingCreateBody(placeless, context), { path: "propertyId", message: "Pick the property the items are collected at" })
     const itemless: BusinessRecord = { ...made, submittedValues: { ...made.submittedValues, [BULKY_ITEMS_KEY]: "[]" } }
     assert.deepEqual(toBulkyBookingCreateBody(itemless, context), { path: "items", message: "List an item at least" })
   })

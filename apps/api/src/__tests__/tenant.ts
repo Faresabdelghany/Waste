@@ -28,7 +28,7 @@ import { driverAbsence, vehicleUnavailability } from "@waste/db/schema/availabil
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
 import { driverCommand, outboxEvent, pickup, proofOfService, route, session, sessionPosition, unload } from "@waste/db/schema/execution"
 import { maintenanceOrder, vehicleMaintenancePlan } from "@waste/db/schema/maintenance"
-import { fieldInspection, fieldInspectionPhoto, rightSizingProposal } from "@waste/db/schema/inspections"
+import { fieldInspection, fieldInspectionPhoto } from "@waste/db/schema/inspections"
 import { weighbridgeTicket } from "@waste/db/schema/weighbridge"
 import { scaleTicket, scaleTicketLine, vehicleTare } from "@waste/db/schema/scale-house"
 import { tankInspection, tankInstallation } from "@waste/db/schema/tanks"
@@ -64,9 +64,7 @@ import { generationMatch, generationRun } from "@waste/db/schema/generation"
 import { importRun, importRunRow } from "@waste/db/schema/imports"
 import { plan, planLeg, planStop, routingQuota } from "@waste/db/schema/routing"
 import { dropOffPoint, dropOffPointException, dropOffPointFraction, dropOffPointHours } from "@waste/db/schema/drop-off-points"
-import { bale, commodityGrade, salesContract, salesContractPrice } from "@waste/db/schema/commodities"
 import { materialAdjustment, outboundLoad } from "@waste/db/schema/haul-out"
-import { fillReading, sensor, sensorPairing } from "@waste/db/schema/sensors"
 import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "@waste/db/schema/places"
 import { decommissionReason, stockMinimum, stockMovement } from "@waste/db/schema/stock"
 import {
@@ -76,8 +74,6 @@ import {
   propertyGroup,
   propertyGroupMember,
   propertyParty,
-  sharedCollectionPoint,
-  sharedCollectionPointMember,
 } from "@waste/db/schema/customers"
 import { message, messageTemplate } from "@waste/db/schema/messaging"
 import { portalAccount } from "@waste/db/schema/portal"
@@ -89,7 +85,6 @@ import { planningArea, planningAreaBoundary } from "@waste/db/schema/planning-ar
 import { defaultTicketTypeRows } from "@waste/db/commands/company-defaults"
 import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEvent, ticketSla, ticketTeamDefault, ticketType, ticketTypeAction, ticketTypeField, ticketTypePermission } from "@waste/db/schema/resolution"
 import { application, applicationDecision } from "@waste/db/schema/applications"
-import { lead, leadActivity, quotation, quotationLine } from "@waste/db/schema/sales"
 import { bulkyBooking, bulkyBookingItem, bulkySchedule } from "@waste/db/schema/bulky"
 import { serviceProviderActivity, serviceProviderActivityContainer, serviceProviderActivityFraction } from "@waste/db/schema/service-provider-activities"
 import { collectionGroup, collectionGroupContainer, collectionGroupContainerType, collectionGroupFraction, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
@@ -379,8 +374,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(ticketBooking).where(eq(ticketBooking.companyId, companyId))
     await owner.db.delete(ticketEvent).where(eq(ticketEvent.companyId, companyId))
     await owner.db.delete(applicationDecision).where(eq(applicationDecision.companyId, companyId))
-    // A lead's activities (M9 of #293), a ledger naming the lead and an account.
-    await owner.db.delete(leadActivity).where(eq(leadActivity.companyId, companyId))
     await owner.db.delete(proofOfService).where(eq(proofOfService.companyId, companyId))
     await owner.db.delete(routeMessage).where(eq(routeMessage.companyId, companyId))
     await owner.db.delete(sessionPosition).where(eq(sessionPosition.companyId, companyId))
@@ -389,7 +382,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await owner.db.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
     // A weighbridge's ticket names the Unload it was written as (O27 of #290): it goes first.
     await owner.db.delete(weighbridgeTicket).where(eq(weighbridgeTicket.companyId, companyId))
-    await owner.db.delete(fillReading).where(eq(fillReading.companyId, companyId))
     // A scale ticket's lines are a ledger, and the ticket names its Unload and its tare (M16a of #293): all three go before the Unload.
     await owner.db.delete(scaleTicketLine).where(eq(scaleTicketLine.companyId, companyId))
     await owner.db.delete(scaleTicket).where(eq(scaleTicket.companyId, companyId))
@@ -416,17 +408,11 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(billableEvent).where(eq(billableEvent.companyId, companyId))
     // Field inspections (M23 of #293) name a container or a property and an account: before all three.
     await tx.delete(fieldInspection).where(eq(fieldInspection.companyId, companyId))
-    // Right-sizing proposals (M23b of #293) name subscriptions and products: before both.
-    await tx.delete(rightSizingProposal).where(eq(rightSizingProposal.companyId, companyId))
     await tx.delete(serviceProviderPrice).where(eq(serviceProviderPrice.companyId, companyId))
     await tx.delete(serviceAreaAssignment).where(eq(serviceAreaAssignment.companyId, companyId))
     await tx.delete(serviceAreaWasteFraction).where(eq(serviceAreaWasteFraction.companyId, companyId))
     await tx.delete(serviceAreaPlanningArea).where(eq(serviceAreaPlanningArea.companyId, companyId))
     await tx.delete(serviceArea).where(eq(serviceArea.companyId, companyId))
-    // The sales pipeline (M9 of #293): a line names a price row, a product and a place, a quotation a lead, an agreement and a customer, a lead a customer — before all of them.
-    await tx.delete(quotationLine).where(eq(quotationLine.companyId, companyId))
-    await tx.delete(quotation).where(eq(quotation.companyId, companyId))
-    await tx.delete(lead).where(eq(lead.companyId, companyId))
     await tx.delete(priceListRow).where(eq(priceListRow.companyId, companyId))
     await tx.delete(ticketKindProduct).where(eq(ticketKindProduct.companyId, companyId))
     // The Pickup Exceptions' rules (M5 of #293): a step names a product, so the ladders go before the products.
@@ -487,11 +473,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(vehicleCompartment).where(eq(vehicleCompartment.companyId, companyId))
     // A transfer station's outbound loads (M17 of #293) name a vehicle and two stations; the adjustments went above, as the owner.
     await tx.delete(outboundLoad).where(eq(outboundLoad.companyId, companyId))
-    // Commodity sales (M25 of #293): a contract's prices before it, the contract before its customer, the bales before their station, and the grades they name before the fractions.
-    await tx.delete(salesContractPrice).where(eq(salesContractPrice.companyId, companyId))
-    await tx.delete(salesContract).where(eq(salesContract.companyId, companyId))
-    await tx.delete(bale).where(eq(bale.companyId, companyId))
-    await tx.delete(commodityGrade).where(eq(commodityGrade.companyId, companyId))
     await tx.delete(vehicle).where(eq(vehicle.companyId, companyId))
     await tx.delete(driver).where(eq(driver.companyId, companyId))
     await tx.delete(unloadingStationFraction).where(eq(unloadingStationFraction.companyId, companyId))
@@ -507,9 +488,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(planningAreaBoundary).where(eq(planningAreaBoundary.companyId, companyId))
     await tx.delete(planningArea).where(eq(planningArea.companyId, companyId))
     await tx.delete(containerServicePlacement).where(eq(containerServicePlacement.companyId, companyId))
-    // The fill-level sensors (O26 of #290): a pairing names its sensor and its container, so both go before the containers; the readings went above, as the owner.
-    await tx.delete(sensorPairing).where(eq(sensorPairing.companyId, companyId))
-    await tx.delete(sensor).where(eq(sensor.companyId, companyId))
     // A tank names its container and its property (M11 of #293): it goes before both.
     await tx.delete(tankInstallation).where(eq(tankInstallation.companyId, companyId))
     // An Application names a customer, a place and a subscription (M7 of #293): it goes before all three.
@@ -522,8 +500,6 @@ export async function dropTenant(pool: Database, companyId: string, owner?: Data
     await tx.delete(container).where(eq(container.companyId, companyId))
     await tx.delete(product).where(eq(product.companyId, companyId))
     await tx.delete(serviceFrequency).where(eq(serviceFrequency.companyId, companyId))
-    await tx.delete(sharedCollectionPointMember).where(eq(sharedCollectionPointMember.companyId, companyId))
-    await tx.delete(sharedCollectionPoint).where(eq(sharedCollectionPoint.companyId, companyId))
     await tx.delete(propertyGroupMember).where(eq(propertyGroupMember.companyId, companyId))
     await tx.delete(propertyGroup).where(eq(propertyGroup.companyId, companyId))
     await tx.delete(propertyParty).where(eq(propertyParty.companyId, companyId))

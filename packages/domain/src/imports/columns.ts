@@ -9,8 +9,7 @@
 // A row names another record by the key a person knows it by, never by an
 // id: a customer by its registration number (a CVR number) or its e-mail, a
 // property by its address in the import's project, a container type by its
-// name, a product by its name, a price list by its code (case aside), a
-// shared collection point by its name. The catalogue (O30 of #290, row 1.18)
+// name, a product by its name, a price list by its code (case aside). The catalogue (O30 of #290, row 1.18)
 // is matched the same way: a waste fraction and a vehicle type by their key,
 // the slug the rest of the system quotes, and a container type by its name;
 // and the fleet: a vehicle by its registration, the company's, and a driver
@@ -85,7 +84,6 @@ export const IMPORT_COLUMNS: Readonly<Record<ImportKind, readonly ImportColumn[]
     column("notes", false, "Notes for the office", ""),
     column("product", false, "A subscription's product, by name; a row without one writes the agreement alone", "Residual collection 240 L"),
     column("property", false, "The subscription's place, a property's address in the project", "Parkvej 18, 2100 København Ø"),
-    column("shared collection point", false, "Or its place, a shared collection point's name", ""),
     column("quantity", false, "How many of the product; 1 when empty", "1"),
     column("subscription from", false, "The subscription's first day; the agreement's when empty. A subscription is matched on its product, its place and this day", "2026-01-01"),
     column("subscription to", false, "The first day it is no longer in force; open when empty", ""),

@@ -95,7 +95,6 @@ export const TicketLinks = z.object({
   pickupId: Id.nullable(),
   containerId: Id.nullable(),
   propertyId: Id.nullable(),
-  sharedCollectionPointId: Id.nullable(),
   customerId: Id.nullable(),
   agreementId: Id.nullable(),
   driverId: Id.nullable(),
@@ -191,7 +190,7 @@ export type Ticket = z.infer<typeof Ticket>
  * The names of the rows a ticket and its history name, by id (QA of the
  * Pilot's demo): each person's full name, its team's, its routes' and stops'
  * labels (`RC-1042`, `Stop 3 · BIN-82014`), its container's label, its
- * property's, shared point's, customer's and driver's names, its agreement's
+ * property's, customer's and driver's names, its agreement's
  * number, its product's name and its parent's label. Whoever reads the
  * ticket reads what it names in words, though the role may read none of those
  * rows themselves; ids absent here are ids the API found no row for. A
@@ -268,7 +267,6 @@ export const TicketLinksSet = z.strictObject({
   pickupId: Id.nullable().optional(),
   containerId: Id.nullable().optional(),
   propertyId: Id.nullable().optional(),
-  sharedCollectionPointId: Id.nullable().optional(),
   customerId: Id.nullable().optional(),
   agreementId: Id.nullable().optional(),
   driverId: Id.nullable().optional(),

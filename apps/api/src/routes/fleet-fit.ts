@@ -16,8 +16,7 @@
 // container types their types lift — and the stops' one; names are read only
 // once a sentence needs them.
 //
-// The statements are `@waste/db/commands/fleet-fit`'s since O26 of #290,
-// which the worker's fill-driven emptying reads too; this module answers a
+// The statements are `@waste/db/commands/fleet-fit`'s; this module answers a
 // misfit as the 409.
 import type { Tx } from "@waste/db/client"
 import { misfitOf } from "@waste/db/commands/fleet-fit"
