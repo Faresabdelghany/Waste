@@ -32,7 +32,7 @@ import { appliesFromTomorrow, KIND_CARRIES_NOT, NOT_A_CONTAINER, NOT_A_GROUP_OF_
 import { callingAs, type Call } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { seedExecution, seedRoute, type ExecutionFixtures } from "./execution-fixtures"
-import { seedFinance } from "./finance-fixtures"
+import { seedNordrensArea } from "./service-area-fixtures"
 import { readProblem } from "./read-problem"
 import { seedFleet, seedPlanning, type FleetFixtures, type PlanningFixtures } from "./scheme-fixtures"
 import { dropTenant, seedTenant, testId, type Account, type Tenant } from "./tenant"
@@ -79,7 +79,7 @@ describe("service provider activities (#474)", { skip: database.skip || owner.sk
     fleet = await seedFleet(pool, a, planning)
     ex = await seedExecution(pool, a, fleet)
     // NordRen's award, CA-Ø-2, over Centrum for 2026, assigned from 2026-03-01.
-    await seedFinance(pool, a, planning)
+    await seedNordrensArea(pool, a, planning)
     const domain = a.users.olivia.email.split("@")[1]
     const mikkelAccount: Account = { id: testId(), authUserId: randomUUID(), email: `mikkel.andersen@${domain}`, fullName: "Mikkel Andersen" }
     deskAccount = { id: testId(), authUserId: randomUUID(), email: `contract.desk@${domain}`, fullName: "Contract Desk" }

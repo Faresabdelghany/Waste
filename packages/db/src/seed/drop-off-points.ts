@@ -1,13 +1,11 @@
-// Copenhagen Central's Drop-off Points (Issue #293 M3, seeded for #701): the
-// places residents bring waste to themselves, which the published project's
-// public map draws (demo.ts publishes it). Two recycling centres with weekly
+// Copenhagen Central's Drop-off Points (Issue #293 M3): the
+// places residents bring waste to themselves. Two recycling centres with weekly
 // hours, closed on the project's holidays, and two bring banks on streets the
-// Registry's properties stand on, open at all hours. Demo content written
-// for the public pages, not copied from a fixture: the prototype has none.
+// Registry's properties stand on, open at all hours. Demo content, not
+// copied from a fixture: the prototype has none.
 //
 // A point's code is set once, so it is written on insert alone; everything
-// else is restored on every run, its status among it, since a point the
-// office closes is off the public map the demo shows. Its fractions and its
+// else is restored on every run, its status among it. Its fractions and its
 // hours are sets the API replaces whole (`PUT /drop-off-points/{id}/fractions`
 // and `/hours`), so they go through `replaceSets`, keyed by their content; a
 // time is spelled as Postgres answers it (`10:00:00`), which is what the
@@ -40,7 +38,7 @@ type PointSpec = {
   kind: DropOffPointKind
   address: string
   location: Point
-  publicNote: string | null
+  notes: string | null
   /** The fractions it takes, by the Registry's keys. */
   fractions: readonly string[]
   /** Empty for a point open at all hours. */
@@ -55,7 +53,7 @@ const POINTS: readonly PointSpec[] = [
     kind: "recycling-centre",
     address: "Vermlandsgade 61, 2300 København S",
     location: at(12.6031, 55.6662),
-    publicNote: "Bring ID. Vans need a permit.",
+    notes: "Bring ID. Vans need a permit.",
     fractions: ["paper", "cardboard", "glass", "plastic", "metal", "mixed"],
     hours: [
       { days: WEEKDAYS, opensAt: "10:00:00", closesAt: "18:00:00" },
@@ -69,7 +67,7 @@ const POINTS: readonly PointSpec[] = [
     kind: "recycling-centre",
     address: "Vasbygade 10, 2450 København SV",
     location: at(12.5469, 55.6553),
-    publicNote: "Bring ID.",
+    notes: "Bring ID.",
     fractions: ["paper", "cardboard", "glass", "plastic", "metal", "mixed", "organic"],
     hours: [
       { days: WEEKDAYS, opensAt: "07:00:00", closesAt: "19:00:00" },
@@ -83,7 +81,7 @@ const POINTS: readonly PointSpec[] = [
     kind: "bring-bank",
     address: "Strandboulevarden 52, 2100 København Ø",
     location: at(12.5867, 55.7068),
-    publicNote: "Glass bottles and jars, metal cans. Please keep the noise down after 22:00.",
+    notes: "Glass bottles and jars, metal cans. Please keep the noise down after 22:00.",
     fractions: ["glass", "metal"],
     hours: [],
   },
@@ -94,7 +92,7 @@ const POINTS: readonly PointSpec[] = [
     kind: "bring-bank",
     address: "Jagtvej 101, 2200 København N",
     location: at(12.5454, 55.6952),
-    publicNote: "Glass, paper and cardboard.",
+    notes: "Glass, paper and cardboard.",
     fractions: ["glass", "paper", "cardboard"],
     hours: [],
   },
@@ -138,9 +136,8 @@ function build(): { ids: DropOffPointsIds; rows: DropOffPointsRows } {
         location: spec.location,
         openAlways: spec.hours.length === 0,
         closedOnHolidays: spec.kind === "recycling-centre",
-        publicNote: spec.publicNote,
         status: "active",
-        notes: null,
+        notes: spec.notes,
       })),
       dropOffPointFractions: fractions.map((entry) => ({
         id: required(fractionIds, fractionKey(entry), "drop-off point fraction"),
@@ -186,7 +183,6 @@ export async function applyDropOffPoints(tx: Tx): Promise<number> {
     dropOffPoint.location,
     dropOffPoint.openAlways,
     dropOffPoint.closedOnHolidays,
-    dropOffPoint.publicNote,
     dropOffPoint.status,
     dropOffPoint.notes,
   ])

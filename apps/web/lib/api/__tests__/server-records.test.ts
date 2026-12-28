@@ -144,20 +144,20 @@ describe("a module's state", () => {
     assert.equal(withheld.status, "not-granted")
     assert.deepEqual(withheld.problem, { type: "about:blank", title: "Forbidden", status: 403, detail: "Your role is not allowed to view Configure › Operational Master Data." })
     assert.deepEqual([withheld.records, withheld.serverIds.size, withheld.loadedAt], [[], 0, null])
-    assert.doesNotMatch(notGranted("commercial.price-rows").problem?.detail ?? "", /commercial\.price-rows/, "never the module's key")
+    assert.doesNotMatch(notGranted("resources.inventory").problem?.detail ?? "", /resources\.inventory/, "never the module's key")
     assert.equal(notGranted("nowhere.at-all").problem?.detail, "Your role is not allowed to view these records.")
   })
 
   test("withNotGranted marks exactly the modules it is handed, leaves every other module as it stands, and hands back the same state when there are none", () => {
     const ready = loaded({ records: [record("t-1", "One")], serverIds: new Map([["t-1", "1"]]) }, 5)
-    const state: ServerRecordsState = new Map([["customers.contacts", ready]])
+    const state: ServerRecordsState = new Map([["customers.properties", ready]])
     const withheld: ServerModule[] = [
       { workspaceId: "configure", moduleId: "organization", resources: [] },
       { workspaceId: "configure", moduleId: "master", resources: [] },
     ]
     const marked = withNotGranted(state, withheld)
-    assert.deepEqual([...marked.keys()], ["customers.contacts", "configure.organization", "configure.master"])
-    assert.equal(marked.get("customers.contacts"), ready)
+    assert.deepEqual([...marked.keys()], ["customers.properties", "configure.organization", "configure.master"])
+    assert.equal(marked.get("customers.properties"), ready)
     assert.deepEqual(marked.get("configure.organization"), notGranted("configure.organization"))
     assert.deepEqual(marked.get("configure.master"), notGranted("configure.master"))
     assert.equal(state.size, 1, "the state it was handed is left alone")

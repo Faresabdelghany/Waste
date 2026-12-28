@@ -1,41 +1,26 @@
-// What a property is served with (#753): the
-// subscriptions delivered there, read from the agreements module, and the
-// containers whose placement serves there today, read from the containers
-// module. A subscription names its place by the place's web id
-// (`propertyId`); a container carries the place its
-// placement serves today under `SERVES_AT_KEY` (lib/api/records/
-// container-places.ts). The Properties list's Services column and a place's
-// details both read from here.
+// What a property is served with (#753): the containers whose placement stands
+// there today, read from the containers module. A container carries the
+// property its placement serves today under `SERVES_AT_KEY`
+// (lib/api/records/container-places.ts). The Properties list's Containers
+// column and a property's details both read from here.
 import { typed } from "@/lib/records/fields"
 
-import { isSubscriptionRecord } from "./agreements"
 import type { BusinessRecord } from "./business-modules"
 
-/** The typed value a container's record names the place its placement serves today by, as that place's web id; absent while it serves nowhere today. */
+/** The typed value a container's record names the property its placement serves today by, as that property's web id; absent while it serves nowhere today. */
 export const SERVES_AT_KEY = "servesAtPlaceId"
 
-/** The place a subscription is delivered at, as the web id its record names: a property's. */
-export const subscriptionPlaceOf = (record: BusinessRecord): string | undefined => typed(record, "propertyId")
-
-/** The subscriptions of a module's rows delivered at the place, in their order. */
-export function subscriptionsAt(records: readonly BusinessRecord[], placeId: string): BusinessRecord[] {
-  return records.filter((record) => isSubscriptionRecord(record) && subscriptionPlaceOf(record) === placeId)
+/** The containers of a module's rows whose placement serves at the property today, in their order. */
+export function containersAt(records: readonly BusinessRecord[], propertyId: string): BusinessRecord[] {
+  return records.filter((record) => typed(record, SERVES_AT_KEY) === propertyId)
 }
 
-/** The containers of a module's rows whose placement serves at the place today, in their order. */
-export function containersAt(records: readonly BusinessRecord[], placeId: string): BusinessRecord[] {
-  return records.filter((record) => typed(record, SERVES_AT_KEY) === placeId)
-}
-
-/** Whether a subscription is in force on the project's day, as its record's status reads its period. */
-export const inForce = (subscription: BusinessRecord): boolean => subscription.status === "Active"
-
-/** One subscription as the Services column reads it: its product and its quantity. */
-export function serviceLine(subscription: BusinessRecord): string {
-  return `${subscription.facts.Product ?? subscription.name} ×${subscription.facts.Quantity ?? "1"}`
-}
-
-/** What a place is served with today, for the Services column: each subscription in force, joined; empty where none is. */
-export function servicesSummary(subscriptions: readonly BusinessRecord[]): string {
-  return subscriptions.filter(inForce).map(serviceLine).join(" · ")
+/** What a property is served with today, for the Containers column: each waste fraction with how many containers take it, joined; empty where none stands there. */
+export function servicesSummary(containers: readonly BusinessRecord[]): string {
+  const counts = new Map<string, number>()
+  for (const container of containers) {
+    const fraction = container.facts["Waste fractions"] ?? container.name
+    counts.set(fraction, (counts.get(fraction) ?? 0) + 1)
+  }
+  return [...counts].map(([fraction, count]) => `${fraction} ×${count}`).join(" · ")
 }

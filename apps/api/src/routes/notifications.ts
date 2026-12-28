@@ -5,7 +5,7 @@
 // assigned to them, one `notification_preference` row each while asked for
 // and none otherwise. The worker's notifications consumer reads the rows when
 // an event comes (apps/worker/src/notifications/staff-notifications.ts) and queues each
-// notice as a `staff` message, which `GET /me/notices` reads back newest
+// notice as a message, which `GET /me/notices` reads back newest
 // first: the delivery log's rows to the caller, in the projects they work in.
 //
 // A person's own settings need no grant beyond being signed in: the guard's
@@ -22,15 +22,52 @@ import type { NotificationEvent } from "@waste/domain/notifications/vocabulary"
 import type { AlertSeverity } from "@waste/domain/resolution/vocabulary"
 import { and, eq } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
+import { instantOf, stampsOf } from "@waste/db/shapes/times"
 
 import type { Principal } from "../auth/principal"
 import type { RouteDeps } from "../deps"
 import { describeJson, routes } from "../operation"
 import { mapPage, pageAt } from "../pagination"
 import { scoped } from "../scoped"
-import { messageColumns, messageOf } from "./messages"
 
 const NoticePage = Page(Message)
+
+const messageColumns = {
+  id: message.id,
+  projectId: message.projectId,
+  userAccountId: message.userAccountId,
+  channel: message.channel,
+  recipient: message.recipient,
+  subject: message.subject,
+  body: message.body,
+  status: message.status,
+  attempts: message.attempts,
+  provider: message.provider,
+  providerMessageId: message.providerMessageId,
+  reason: message.reason,
+  sentAt: message.sentAt,
+  createdAt: message.createdAt,
+  updatedAt: message.updatedAt,
+}
+
+type MessageRow = Pick<typeof message.$inferSelect, keyof typeof messageColumns>
+
+const messageOf = (row: MessageRow): Message => ({
+  id: row.id,
+  projectId: row.projectId,
+  userAccountId: row.userAccountId,
+  channel: row.channel,
+  recipient: row.recipient,
+  subject: row.subject,
+  body: row.body,
+  status: row.status,
+  attempts: row.attempts,
+  provider: row.provider,
+  providerMessageId: row.providerMessageId,
+  reason: row.reason,
+  sentAt: instantOf(row.sentAt),
+  ...stampsOf(row),
+})
 
 async function preferencesOf(tx: Tx, principal: Principal): Promise<NotificationPreferences> {
   const rows = await tx
@@ -100,7 +137,7 @@ export function notificationRoutes(deps: RouteDeps) {
         operationId: "listMyNotices",
         summary: "The e-mails I was sent",
         description:
-          "One page of the staff notices sent to the caller, newest first, in the projects they work in: each the `staff` message the worker queued for an alert raised or a ticket assigned, with what was rendered, the address it went to and how its sending stands. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of the staff notices sent to the caller, newest first, in the projects they work in: each the message the worker queued for an alert raised or a ticket assigned, with what was rendered, the address it went to and how its sending stands. Hand `nextCursor` back as `cursor` for the next page.",
         query: PageRequest,
         responses: {
           200: describeJson("One page of the caller's notices.", NoticePage),

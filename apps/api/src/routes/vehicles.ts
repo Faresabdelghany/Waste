@@ -34,9 +34,8 @@
 // routes/references.ts spells once.
 //
 // `PUT …/compartments` is a sibling of routes/scheme-groups.ts's
-// `replaceGroupSet` rather than a fourth descriptor for routes/members.ts:
-// a compartment is a row with child rows of its own, where a membership entry
-// is one row. It keeps the mechanism's steps — the vehicle's own row stamped
+// `replaceGroupSet`: a compartment is a row with child rows of its own. It
+// keeps the mechanism's steps — the vehicle's own row stamped
 // first under the caller's scope (`stamp()`, which also takes its row lock
 // and answers "no such vehicle"), the kind read off that row to hold "a
 // powered vehicle has at least one compartment" (the contracts hold it on the

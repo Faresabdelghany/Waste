@@ -1,11 +1,11 @@
-// The ticket endpoints (Issue #109): the stop's evidence and the reply with it
-// (M6 of #293), and the comments, over the setup ticket-suite.ts shares with
+// The ticket endpoints (Issue #109): the stop's evidence
+// (M6 of #293) and the comments, over the setup ticket-suite.ts shares with
 // tickets.test.ts and ticket-commands.test.ts.
 import assert from "node:assert/strict"
 import { before, describe, test } from "node:test"
 
 import { TicketType } from "@waste/contracts/ticket-types"
-import { Ticket, TicketDetail, TicketEvent, TicketEvidence } from "@waste/contracts/tickets"
+import { Ticket, TicketEvent, TicketEvidence } from "@waste/contracts/tickets"
 import { type Database, type Tx } from "@waste/db/client"
 import { ticket, ticketEvent } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
@@ -27,13 +27,12 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
   let ex: ExecutionFixtures
   let olivia: Call
   let viewer: Call
-  let lars: Call
   let ungranted: Call
   let harbors: Ticket
   let theirs: Ticket
 
   before(() => {
-    ;({ pool, a, fleet, ex, olivia, viewer, lars, ungranted, harbors, theirs } = suite.current)
+    ;({ pool, a, fleet, ex, olivia, viewer, ungranted, harbors, theirs } = suite.current)
   })
 
   const { refused, opened, read, history, eventsAbout, inStatus } = ticketCalls(() => suite.current)
@@ -41,16 +40,13 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
   describe("the stop's evidence (M6 of #293)", () => {
     /** The completed route's three stops: collected at 06:45, failed `not-presented` at 07:12, skipped `route-ended` at 13:00. */
     const stop = (index: number) => ({ routeId: ex.routes.completed.id, pickupId: ex.routes.completed.pickupIds[index] })
-    const NOT_PRESENTED = "Our driver was at the address at 07:12 on Monday 5 October and recorded that the bin was not put out for collection."
-    const COLLECTED = "Our driver collected the bin at 06:45 on Monday 5 October."
     const evidenceOf = async (id: string, call = olivia): Promise<TicketEvidence> => {
       const response = await call(`/tickets/${id}/evidence`)
       assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
       return TicketEvidence.parse(await response.json())
     }
-    const reply = (id: string, values: unknown, call = olivia) => call(`/tickets/${id}/reply-with-evidence`, { method: "POST", body: values })
 
-    test("reads what the stop recorded: the outcome, when on the project's clock, where the failure stood, its proofs, the reply, and whether the record answers the case", async () => {
+    test("reads what the stop recorded: the outcome, when on the project's clock, where the failure stood, its proofs, and whether the record answers the case", async () => {
       const missed = await opened({ answerFromRecord: false, links: stop(1) })
       const evidence = await evidenceOf(missed.id)
       assert.ok(evidence.stop !== null)
@@ -64,7 +60,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         corrected: false,
         at: "2026-10-05T05:12:00.000Z",
         location: TOWN_HALL,
-        reply: NOT_PRESENTED,
         answeredByRecord: true,
       })
       assert.deepEqual(
@@ -77,11 +72,9 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       )
       assert.deepEqual(Object.keys(proofs[0]).sort(), ["id", "kind", "objectKey", "occurredAt", "outcome", "reason", "source"], "narrowed under the ticket's grant: no device, account, session, driver's note or weight")
 
-      const ended = (await evidenceOf((await opened({ answerFromRecord: false, links: stop(2) })).id)).stop
-      assert.equal(ended?.reply, "The bin was not collected: the route ended at 13:00 on Monday 5 October before our driver reached it.", "never puts the driver at an address the route never reached")
 
       const collected = (await evidenceOf((await opened({ links: stop(0) })).id)).stop
-      assert.deepEqual([collected?.outcome, collected?.reply, collected?.answeredByRecord], ["completed", COLLECTED, false], "a collected stop answers nothing by itself")
+      assert.deepEqual([collected?.outcome, collected?.answeredByRecord], ["completed", false], "a collected stop answers nothing by itself")
       const overflow = (await evidenceOf((await opened({ kind: "overflow", links: stop(1) })).id)).stop
       assert.equal(overflow?.answeredByRecord, false, "only a missed collection is answered by the bin not being out")
       assert.deepEqual(await evidenceOf((await opened()).id), { stop: null }, "a ticket about no stop has no evidence")
@@ -91,7 +84,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.match((await refused(await ungranted(`/tickets/${missed.id}/evidence`), 403)).detail ?? "", /view on operate\.tickets/)
     })
 
-    test("answers a missed collection the record answers as it opens: the reply on the customer's thread, the case completed `answered`, ticket-completed after ticket-opened", async () => {
+    test("answers a missed collection the record answers as it opens: the case completed `answered`, ticket-completed after ticket-opened", async () => {
       const answered = await opened({ links: stop(1) })
       assert.deepEqual([answered.status, answered.resolution, answered.closedAt], ["completed", "answered", NOON.toISOString()], "the 201 answers it completed")
       const detail = await read(answered.id)
@@ -99,12 +92,11 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         detail.events.map((event) => [event.kind, event.status, event.visibility, event.resolution, event.body]),
         [
           ["created", "open", "internal", null, null],
-          ["comment", "open", "customer", null, NOT_PRESENTED],
           ["status-changed", "completed", "internal", "answered", "Answered with the stop's record."],
         ],
       )
-      assert.deepEqual((await eventsAbout(answered.id)).map((event) => event.kind), ["ticket-opened", "ticket-replied", "ticket-completed"], "the reply is the customer's news (C18 of #291)")
-      assert.deepEqual(Ticket.parse((await eventsAbout(answered.id))[2].payload), answered, "the completion carries the ticket as answered")
+      assert.deepEqual((await eventsAbout(answered.id)).map((event) => event.kind), ["ticket-opened", "ticket-completed"])
+      assert.deepEqual(Ticket.parse((await eventsAbout(answered.id))[1].payload), answered, "the completion carries the ticket as answered")
 
       for (const [values, why] of [
         [{ links: stop(0) }, "a collected stop"],
@@ -114,7 +106,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       ] as const) {
         const left = await opened(values)
         assert.equal(left.status, "open", `${why} opens the case`)
-        assert.deepEqual((await read(left.id)).events.map((event) => event.kind), ["created"], `${why}: no reply is written`)
+        assert.deepEqual((await read(left.id)).events.map((event) => event.kind), ["created"], why)
       }
 
       // The office corrected a collected stop to not-presented: its word, not the driver's record, so the office judges the case.
@@ -129,7 +121,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const judged = await opened({ links: { routeId: corrected.id, pickupId: corrected.pickupIds[0] } })
       assert.equal(judged.status, "open", "an outcome the office corrected answers no case by itself")
       const review = (await (await olivia(`/tickets/${judged.id}/evidence`)).json()) as TicketEvidence
-      assert.deepEqual([review.stop?.corrected, review.stop?.answeredByRecord, review.stop?.reply], [true, false, "Our office reviewed the collection at 11:00 on Monday 5 October and recorded that the bin was not put out for collection."])
+      assert.deepEqual([review.stop?.corrected, review.stop?.answeredByRecord], [true, false])
     })
 
     test("the record answers a missed collection whatever its type asks of a person: the type's roles and fields bind the office's completion, not the system's answer (#545 of #544)", async () => {
@@ -145,7 +137,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.equal(byHand.detail, "Only Viewer may complete a ticket of type Missed collection, claimed", "the office's own completion is held to the type")
     })
 
-    test("a missed collection its type's opening actions closed is not answered closed again: the record's reply is recorded on it all the same (#546 of #544)", async () => {
+    test("a missed collection its type's opening actions closed is not answered by the record on top (#546 of #544)", async () => {
       const made = await olivia("/ticket-types", { method: "POST", body: { name: "Missed collection, refused at once", kind: "missed-collection" } })
       assert.equal(made.status, 201, JSON.stringify(await made.clone().json()))
       const type = TicketType.parse(await made.json())
@@ -158,48 +150,11 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         [
           ["created", "open", "internal"],
           ["status-changed", "rejected", "internal"],
-          ["comment", "rejected", "customer"],
         ],
       )
-      assert.deepEqual((await eventsAbout(rejected.id)).map((event) => event.kind), ["ticket-opened", "ticket-rejected", "ticket-replied"])
+      assert.deepEqual((await eventsAbout(rejected.id)).map((event) => event.kind), ["ticket-opened", "ticket-rejected"])
     })
 
-    test("replies with the record and the office's note in one step, completing the case only when asked, and answers 201 with the history and no Location", async () => {
-      const fresh = await opened({ links: stop(0) })
-      await nextMillisecond()
-      const response = await reply(fresh.id, { note: "The bin was emptied on time." })
-      assert.equal(response.status, 201, JSON.stringify(await response.clone().json()))
-      assert.equal(response.headers.get("location"), null, "a reply is a history row, with no address of its own")
-      const detail = TicketDetail.parse(await response.json())
-      assert.equal(detail.status, "open", "the reply alone moves nothing")
-      assert.deepEqual([detail.events.at(-1)?.kind, detail.events.at(-1)?.visibility, detail.events.at(-1)?.body], ["comment", "customer", `${COLLECTED}\n\nThe bin was emptied on time.`])
-      assert.equal(detail.updatedAt, fresh.updatedAt, "nothing of the row moves")
-      const replied = await eventsAbout(fresh.id)
-      assert.deepEqual(replied.map((event) => event.kind), ["ticket-opened", "ticket-replied"], "a reply is the customer's news, the notices' (C18 of #291)")
-      assert.deepEqual(TicketEvent.parse(replied[1].payload), detail.events.at(-1), "carrying the history row as the route answers it")
-
-      const done = TicketDetail.parse(await (await reply(fresh.id, { complete: true })).json())
-      assert.deepEqual([done.status, done.resolution, done.closedAt], ["completed", "answered", NOON.toISOString()])
-      assert.deepEqual(done.events.slice(-2).map((event) => [event.kind, event.status, event.body]), [["comment", "open", COLLECTED], ["status-changed", "completed", "Answered with the stop's record."]], "the reply is written before the completion, stamped with the status it met")
-      assert.deepEqual((await eventsAbout(fresh.id)).map((event) => event.kind), ["ticket-opened", "ticket-replied", "ticket-replied", "ticket-completed"])
-
-      const before = (await history(fresh.id)).length
-      assert.equal((await refused(await reply(fresh.id, { complete: true }), 409)).detail, `Ticket ${fresh.label} is completed; reopen it first`)
-      assert.equal((await history(fresh.id)).length, before, "a refused completion leaves no reply behind")
-      assert.equal((await reply(fresh.id, {})).status, 201, "the reply alone is taken on a closed ticket, as a comment is")
-    })
-
-    test("refuses a ticket about no stop, a member the body does not take, and answers 404 and 403 like every route here", async () => {
-      const nowhere = await opened()
-      assert.equal((await refused(await reply(nowhere.id, {}), 409)).detail, "This ticket names no stop, so no record answers it")
-      const fresh = await opened({ links: stop(0) })
-      assert.deepEqual((await refused(await reply(fresh.id, { complete: true, body: "x" }), 400)).errors?.map((error) => error.path), ["body"], "the reply's words are the record's")
-      assert.equal((await history(fresh.id)).length, 1, "no refused reply was appended")
-      await refused(await reply(theirs.id, {}), 404)
-      await refused(await reply(harbors.id, {}, viewer), 404)
-      assert.match((await refused(await reply(fresh.id, {}, ungranted), 403)).detail ?? "", /edit on operate\.tickets/)
-      assert.match((await refused(await reply(fresh.id, {}, lars), 403)).detail ?? "", /edit on operate\.tickets/, "the provider's manager may comment, not answer the case")
-    })
   })
 
   describe("POST /tickets/:id/comments", () => {
@@ -208,18 +163,18 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
     test("appends a comment, internal unless said, on an open or a closed ticket, touching the row not at all, and answers 201 without Location", async () => {
       const done = await inStatus("completed")
       await nextMillisecond()
-      const response = await comment(done.id, { body: "The customer thanked us" })
+      const response = await comment(done.id, { body: "The resident thanked us" })
       assert.equal(response.status, 201, JSON.stringify(await response.clone().json()))
       assert.equal(response.headers.get("location"), null, "a history row has no address of its own")
       const row = TicketEvent.parse(await response.json())
-      assert.deepEqual([row.ticketId, row.kind, row.status, row.assigneeUserAccountId, row.body, row.visibility, row.objectKey, row.resolution, row.recordedBy, row.sourceEventId], [done.id, "comment", "completed", null, "The customer thanked us", "internal", null, null, a.users.olivia.id, null], "the snapshot is the closed ticket's")
+      assert.deepEqual([row.ticketId, row.kind, row.status, row.assigneeUserAccountId, row.body, row.visibility, row.objectKey, row.resolution, row.recordedBy, row.sourceEventId], [done.id, "comment", "completed", null, "The resident thanked us", "internal", null, null, a.users.olivia.id, null], "the snapshot is the closed ticket's")
       const after = await read(done.id)
       assert.equal(after.updatedAt, done.updatedAt, "nothing of the row moves")
       assert.deepEqual([after.status, after.closedAt], ["completed", done.closedAt])
       assert.equal(after.events.at(-1)?.id, row.id)
-      const customers = TicketEvent.parse(await (await comment(done.id, { body: "We are sorry", visibility: "customer" })).json())
-      assert.equal(customers.visibility, "customer")
-      assert.deepEqual((await eventsAbout(done.id)).map((event) => event.kind).slice(2), ["ticket-replied"], "an internal comment is nobody else's news; the customer's is theirs")
+      const providers = TicketEvent.parse(await (await comment(done.id, { body: "Can you go back?", visibility: "service-provider" })).json())
+      assert.equal(providers.visibility, "service-provider")
+      assert.deepEqual((await eventsAbout(done.id)).map((event) => event.kind).slice(2), [], "a comment is no news of the ticket's")
       const viewers = await comment((await opened()).id, { body: "From Vera" }, viewer)
       assert.equal(viewers.status, 201, "create is the grant, as it is for opening a ticket")
     })
@@ -264,7 +219,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       /** Rejects if the start ends before it is released — a write refused, say — so a broken start fails the test instead of hanging it on the pid. */
       const endedEarly = start.then(() => Promise.reject(new Error("the start's transaction ended before it was released")))
       void endedEarly.catch(() => undefined)
-      const commenting = comment(fresh.id, { body: "Called the customer back" })
+      const commenting = comment(fresh.id, { body: "Called the resident back" })
       try {
         const pid = await Promise.race([started.promise, endedEarly])
         const blocked = async (): Promise<boolean> => (await pool.sql`select pid from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`).length > 0

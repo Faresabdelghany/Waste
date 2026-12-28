@@ -14,7 +14,7 @@ import { wasteCodePrinted } from "@waste/domain/registry/waste-code"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 import { STATION_PROJECTS_KEY } from "@/lib/data/place-pickers"
-import { WEIGHTS_MODULE } from "@/lib/data/provider-money"
+import { WEIGHTS_MODULE } from "@/lib/data/provider-records"
 import { TICKET_STATUS_LABELS, UNMATCHED_LABELS, WEIGHBRIDGE_MODULE, WEIGHBRIDGE_PREFIX, WEIGHBRIDGE_RECORD_KIND } from "@/lib/data/weighbridge"
 
 import { command, get, listAll, type ApiFile } from "../client"

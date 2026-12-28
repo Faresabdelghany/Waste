@@ -27,14 +27,11 @@
 //
 // The request rides the route's clock (O14 of #290, `routeTiming` from
 // @waste/db/commands/stop-timing, which the fingerprint reads too): each
-// stop's window — where its property's hours and its agreement's promise
-// overlap — the route's departure, and its planned driver's break. A Plan
-// never loses a stop, and one bad record never stops a route being optimised:
-// a stop whose two windows never overlap is sent with none, and a stop no
-// order reaches inside its window is asked for again without it, one more
-// call, each such stop kept on the Plan with its warning
-// (`plan_stop.window_warning`) for the office to mend the record or the
-// route. The waiting the windows make is written on the ready Plan, for the
+// stop's window — its property's access hours — the route's departure, and
+// its planned driver's break. A Plan never loses a stop: one no order reaches
+// inside its window is asked for again without it, one more call, and kept on
+// the Plan with its warning (`plan_stop.window_warning`) for the office to
+// mend the record or the route. The waiting the windows make is written on the ready Plan, for the
 // over-shift verdict.
 //
 // A route whose stops outweigh its planned vehicle on a full trip (O15 of
@@ -52,9 +49,9 @@ import { activateSolved, ROUTING_OPTIMISE_QUEUE } from "@waste/db/commands/plans
 import { quotaRows } from "@waste/db/commands/routing-quota"
 import { reloadOver, routeLoad } from "@waste/db/commands/route-load"
 import { routeTiming } from "@waste/db/commands/stop-timing"
-import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { depot, unloadingStation } from "@waste/db/schema/places"
+import { property } from "@waste/db/schema/properties"
 import { plan, planLeg, planStop } from "@waste/db/schema/routing"
 import { orderIsOpen } from "@waste/domain/execution/transitions"
 import { OPTIMISER_MAX_PARTS, sweepParts } from "@waste/domain/routing/parts"
@@ -121,13 +118,7 @@ async function gather(tx: Tx, keys: { planId: string; companyId: string; provide
   const pickupIds = stops.map((stop) => stop.id)
   const [timing, load] = await Promise.all([routeTiming(tx, keys.companyId, ends, pickupIds), routeLoad(tx, keys.companyId, ends, pickupIds)])
   const reload = reloadOver(load, { trip: found.trip, pickupIds })
-  const warnings = new Map<number, PlanStopWarning>()
-  const timeWindows = stops.map((stop, index) => {
-    const window = timing.stops.get(stop.id)?.window ?? null
-    if (window !== "disjoint") return window
-    warnings.set(index, "windows-disjoint")
-    return null
-  })
+  const timeWindows = stops.map((stop) => timing.stops.get(stop.id)?.window ?? null)
   const request: OptimiseRequest = {
     profile: DEFAULT_PROFILE,
     depot: home,
@@ -140,7 +131,7 @@ async function gather(tx: Tx, keys: { planId: string; companyId: string; provide
     ...(reload === null ? {} : { reload }),
   }
   const quota = await quotaRows(tx, { companyId: keys.companyId, provider: keys.provider })
-  return { kind: "asks", ask: { request, routeId: found.routeId, pickupIds, trip: found.trip, warnings, unloadingStationId: ends.unloadingStationId }, operatingDate: ends.operatingDate, quota }
+  return { kind: "asks", ask: { request, routeId: found.routeId, pickupIds, trip: found.trip, warnings: new Map(), unloadingStationId: ends.unloadingStationId }, operatingDate: ends.operatingDate, quota }
 }
 
 /**

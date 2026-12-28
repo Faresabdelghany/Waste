@@ -3,18 +3,15 @@ import { after, before, describe, test } from "node:test"
 
 import { Page } from "@waste/contracts/pagination"
 import { PickupDetail } from "@waste/contracts/pickups"
-import { ContaminantCode, PickupExceptionHistory, PickupExceptionRule } from "@waste/contracts/pickup-exceptions"
+import { ContaminantCode, PickupExceptionHistory } from "@waste/contracts/pickup-exceptions"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { product } from "@waste/db/schema/catalogue"
 import { proofOfService } from "@waste/db/schema/execution"
 import { withCompany } from "@waste/db/tenant"
 import { CODE_WITH_CONTAMINATION } from "@waste/domain/execution/office-stops"
 import { retiredCode } from "@waste/domain/execution/pickup-exceptions"
-import { unofferedStep } from "@waste/domain/registry/catalogue"
-import { eq } from "drizzle-orm"
 
 import { createApp } from "../app"
-import { CODE_NOT_FOR_FRACTION, NOT_A_CODE, NOT_A_STEP } from "../routes/pickup-exceptions"
+import { CODE_NOT_FOR_FRACTION, NOT_A_CODE } from "../routes/pickup-exceptions"
 import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
@@ -28,7 +25,6 @@ const database = databaseUnderTest()
 /** The owner sweeps the proofs the corrections append, which `wms_api` may not delete. */
 const owner = ownerUnderTest()
 const CodePage = Page(ContaminantCode)
-const RulePage = Page(PickupExceptionRule)
 
 /** The request's clock, pinned: noon on the fixtures' Monday. */
 const NOON = new Date("2026-10-05T12:00:00Z")
@@ -45,8 +41,6 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
   let other: Call
   /** A role with `configure.access` and nothing else: the 403s. */
   let ungranted: Call
-  /** Copenhagen Central's products: two sold per job as additional services, one monthly, one still a draft. */
-  let products: { warning: string; fee: string; monthly: string; draft: string }
 
   before(async () => {
     pool = createDb(database.url, { max: 4 })
@@ -60,16 +54,6 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     other = callingAs(app, keys, b.users.olivia, b.companyId)
     ungranted = callingAs(app, keys, b.users.viewer, b.companyId)
-    products = { warning: testId(), fee: testId(), monthly: testId(), draft: testId() }
-    const copenhagen = a.projects.copenhagen.id
-    await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      await tx.insert(product).values([
-        { id: products.warning, companyId: a.companyId, projectId: copenhagen, name: "Contamination warning fee", kind: "additional-service", unit: "job", status: "active" },
-        { id: products.fee, companyId: a.companyId, projectId: copenhagen, name: "Contamination fee", kind: "additional-service", unit: "job", status: "active" },
-        { id: products.monthly, companyId: a.companyId, projectId: copenhagen, name: "Bin rental", kind: "recurring-service", unit: "month", status: "active" },
-        { id: products.draft, companyId: a.companyId, projectId: copenhagen, name: "Contamination fee (draft)", kind: "additional-service", unit: "job", status: "draft" },
-      ])
-    })
   })
   after(async () => {
     if (a) await dropTenant(pool, a.companyId, ownerPool)
@@ -116,51 +100,6 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
     })
   })
 
-  describe("charge rules", () => {
-    const rule = (values: Record<string, unknown> = {}) => ({ projectId: a.projects.copenhagen.id, outcome: "failed", reason: "contamination", freeCount: 1, windowDays: 365, ladder: [products.warning, products.fee], validFrom: "2027-01-01", ...values })
-
-    test("are a project's, holding each step to an additional service of the project sold per job and offered, and each code to the company's and active", async () => {
-      const made = await created(olivia, "/pickup-exception-rules", await post(olivia, "/pickup-exception-rules", rule()), PickupExceptionRule)
-      assert.deepEqual([made.ladder, made.contaminantCodeId, made.validTo], [[products.warning, products.fee], null, null])
-
-      assert.deepEqual((await refused(await post(olivia, "/pickup-exception-rules", rule({ ladder: [products.warning, products.monthly] })), 400)).errors, [{ path: "ladder.1", message: NOT_A_STEP }])
-      assert.deepEqual((await refused(await post(olivia, "/pickup-exception-rules", rule({ ladder: [testId()] })), 400)).errors, [{ path: "ladder.0", message: NOT_A_STEP }], "a product of no project here")
-      assert.equal((await refused(await post(olivia, "/pickup-exception-rules", rule({ reason: "other", ladder: [products.draft] })), 409)).detail, unofferedStep(1, "draft"))
-      assert.deepEqual((await refused(await post(olivia, "/pickup-exception-rules", rule({ contaminantCodeId: testId() })), 400)).errors, [{ path: "contaminantCodeId", message: NOT_A_CODE }])
-      const retired = await newCode({ status: "inactive" })
-      assert.equal((await refused(await post(olivia, "/pickup-exception-rules", rule({ contaminantCodeId: retired.id })), 409)).detail, retiredCode(retired.code, "a rule"))
-      assert.deepEqual((await refused(await post(olivia, "/pickup-exception-rules", rule({ projectId: b.projects.copenhagen.id })), 400)).errors?.map((error) => error.path), ["projectId"])
-    })
-
-    test("two alike are never in force at once; a patch moves the free count, the ladder and the end, never the key", async () => {
-      const first = await created(olivia, "/pickup-exception-rules", await post(olivia, "/pickup-exception-rules", rule({ reason: "inaccessible", validFrom: "2027-01-01", validTo: "2027-07-01" })), PickupExceptionRule)
-      assert.match((await refused(await post(olivia, "/pickup-exception-rules", rule({ reason: "inaccessible", validFrom: "2027-06-01" })), 409)).detail ?? "", /already in force over part of that period/)
-      const next = await created(olivia, "/pickup-exception-rules", await post(olivia, "/pickup-exception-rules", rule({ reason: "inaccessible", validFrom: "2027-07-01" })), PickupExceptionRule)
-      assert.equal(next.validFrom, "2027-07-01", "a rule ending on the day the next starts does not overlap it")
-
-      const amended = PickupExceptionRule.parse(await (await patch(olivia, `/pickup-exception-rules/${first.id}`, { freeCount: 0, ladder: [products.fee] })).json())
-      assert.deepEqual([amended.freeCount, amended.ladder], [0, [products.fee]])
-      // The fee is withdrawn: the step that already charged it keeps it, a new step naming it is refused.
-      await withCompany(pool.db, a.companyId, async (tx: Tx) => tx.update(product).set({ status: "inactive" }).where(eq(product.id, products.fee)))
-      try {
-        assert.equal((await patch(olivia, `/pickup-exception-rules/${first.id}`, { ladder: [products.fee], windowDays: 180 })).status, 200, "a kept step keeps its product")
-        assert.equal((await refused(await patch(olivia, `/pickup-exception-rules/${first.id}`, { ladder: [products.fee, products.fee] }), 409)).detail, unofferedStep(2, "inactive"), "repeated, it is a new step")
-        assert.equal((await refused(await patch(olivia, `/pickup-exception-rules/${first.id}`, { ladder: [products.warning, products.fee] }), 409)).detail, unofferedStep(2, "inactive"), "moved, it is a new step")
-      } finally {
-        await withCompany(pool.db, a.companyId, async (tx: Tx) => tx.update(product).set({ status: "active" }).where(eq(product.id, products.fee)))
-      }
-      assert.deepEqual(PickupExceptionRule.parse(await (await olivia(`/pickup-exception-rules/${first.id}`)).json()).ladder, [products.fee])
-      assert.match((await refused(await patch(olivia, `/pickup-exception-rules/${first.id}`, { validTo: null }), 409)).detail ?? "", /already in force/, "reopened, it meets the next one")
-      assert.deepEqual((await refused(await patch(olivia, `/pickup-exception-rules/${first.id}`, { validTo: "2026-12-01" }), 400)).errors?.map((error) => error.path), ["validTo"])
-      assert.ok((await refused(await patch(olivia, `/pickup-exception-rules/${first.id}`, { reason: "other" }), 400)).errors?.some((error) => error.path === "reason"), "the key does not move")
-
-      const inForce = RulePage.parse(await (await olivia(`/pickup-exception-rules?projectId=${a.projects.copenhagen.id}&validOn=2027-08-01&limit=200`)).json()).items.map((item) => item.id)
-      assert.ok(inForce.includes(next.id) && !inForce.includes(first.id))
-      await refused(await other(`/pickup-exception-rules/${first.id}`), 404)
-      assert.match((await refused(await ungranted("/pickup-exception-rules"), 403)).detail ?? "", /view on commercial\.price-rows/)
-    })
-  })
-
   describe("the correction's tag and a place's history", () => {
     const correct = (pickupId: string, body: Record<string, unknown>) => post(olivia, `/pickups/${pickupId}/correct-outcome`, body)
     const missedAtParkvej = async (day: string): Promise<SeededRoute> =>
@@ -172,7 +111,7 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
       })
 
     test("tags a stop missed for contamination, or collected all the same, with a code of the company for its fraction, active where it is new, and untags with null", async () => {
-      // A year before the history below, outside its rules' window, so the two tests count apart.
+      // A year before the history below, so the two tests read apart.
       const route = await missedAtParkvej("2025-06-02")
       const [stop] = route.pickupIds
       const plastic = await newCode()
@@ -189,7 +128,7 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
       await patch(olivia, `/contaminant-codes/${plastic.id}`, { status: "inactive" })
       assert.equal((await correct(stop, { outcome: "completed", note: "Emptied after all, plastic in it", contaminantCodeId: plastic.id })).status, 200, "a stop keeps the code it was tagged with")
       const another = (await missedAtParkvej("2025-06-03")).pickupIds[0]
-      assert.equal((await refused(await correct(another, { outcome: "failed", reason: "contamination", note: "x", contaminantCodeId: plastic.id }), 409)).detail, retiredCode(plastic.code, "a tag"))
+      assert.equal((await refused(await correct(another, { outcome: "failed", reason: "contamination", note: "x", contaminantCodeId: plastic.id }), 409)).detail, retiredCode(plastic.code))
       // Narrowed since to glass: the stop keeps its own code all the same.
       await put(olivia, `/contaminant-codes/${plastic.id}/fractions`, { wasteFractionIds: [ex.fractions.glass.id] })
       assert.equal((await correct(stop, { outcome: "completed", note: "Still plastic in it", contaminantCodeId: plastic.id })).status, 200, "a stop keeps its code, narrowed since or not")
@@ -202,14 +141,8 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
       assert.equal(untagged.contaminantCodeId, null, "null untags")
     })
 
-    test("lists a property's exceptions newest first with their evidence, judged by the rule in force: the first free, then the ladder, the last step repeating; `from` cuts the list and never the count", async () => {
+    test("lists a property's exceptions newest first with their evidence, from the day asked for", async () => {
       const plastic = await newCode()
-      await created(
-        olivia,
-        "/pickup-exception-rules",
-        await post(olivia, "/pickup-exception-rules", { projectId: a.projects.copenhagen.id, outcome: "failed", reason: "contamination", freeCount: 1, windowDays: 365, ladder: [products.warning, products.fee], validFrom: "2026-01-01", validTo: "2026-12-31" }),
-        PickupExceptionRule,
-      )
       const days = ["2026-09-01", "2026-09-15", "2026-09-29", "2026-10-05"]
       const routes: SeededRoute[] = []
       for (const day of days) routes.push(await missedAtParkvej(day))
@@ -241,14 +174,9 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
       const read = await history()
       const ours = read.items.filter((item) => routes.some((route) => route.pickupIds[0] === item.pickupId))
       assert.deepEqual(
-        ours.map((item) => [item.serviceDate, item.judgement?.index, item.judgement?.free, item.judgement?.productId]),
-        [
-          ["2026-10-05", 3, false, products.fee],
-          ["2026-09-29", 2, false, products.fee],
-          ["2026-09-15", 1, false, products.warning],
-          ["2026-09-01", 0, true, null],
-        ],
-        "newest first; the first free, then the ladder, its last step repeating",
+        ours.map((item) => item.serviceDate),
+        ["2026-10-05", "2026-09-29", "2026-09-15", "2026-09-01"],
+        "newest first",
       )
       const correction = corrected.proofs.find((proof) => proof.kind === "correction")
       assert.ok(correction !== undefined && corrected.proofs.at(-1)?.id !== correction.id, "the device's proof sorts last by id")
@@ -258,17 +186,13 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
 
       const later = (await history("?from=2026-09-20")).items.filter((item) => routes.some((route) => route.pickupIds[0] === item.pickupId))
       assert.deepEqual(
-        later.map((item) => [item.serviceDate, item.judgement?.index]),
-        [
-          ["2026-10-05", 3],
-          ["2026-09-29", 2],
-        ],
-        "an earlier exception is counted though it is not listed",
+        later.map((item) => item.serviceDate),
+        ["2026-10-05", "2026-09-29"],
       )
       assert.ok(!read.items.some((item) => item.pickupId === ex.routes.completed.pickupIds[0]), "a plain collection is no exception")
     })
 
-    test("the read is the family's 404 elsewhere and a 403 without both grants", async () => {
+    test("the read is the family's 404 elsewhere and a 403 without the grant", async () => {
       await refused(await other(`/properties/${ex.properties.parkvej.id}/pickup-exceptions`), 404)
       assert.match((await refused(await ungranted(`/properties/${ex.properties.parkvej.id}/pickup-exceptions`), 403)).detail ?? "", /customers\.properties/)
     })

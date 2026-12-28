@@ -33,8 +33,8 @@ import { WEIGHT_REVIEW_STATUSES, type WeightReviewDecision } from "@waste/domain
 
 import { formLabels } from "@/lib/data/business-form-records"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
-import { UNLOAD_FORM, WEIGHT_REVIEW_FORMS } from "@/lib/data/provider-money-forms"
-import { isUnloadRecord, REVIEW_LABELS, UNLOAD_PREFIX, UNLOAD_RECORD_KIND, WEIGHT_REVIEW_COMMANDS, type WeightReviewCommand, WEIGHTS_MODULE } from "@/lib/data/provider-money"
+import { UNLOAD_FORM, WEIGHT_REVIEW_FORMS } from "@/lib/data/weight-forms"
+import { isUnloadRecord, REVIEW_LABELS, UNLOAD_PREFIX, UNLOAD_RECORD_KIND, WEIGHT_REVIEW_COMMANDS, type WeightReviewCommand, WEIGHTS_MODULE } from "@/lib/data/provider-records"
 import { REFUSAL_LABELS } from "@/lib/data/unload-refusals"
 
 import { command, create, get, getFile, listAll, type ApiFile } from "../client"

@@ -11,15 +11,9 @@
 // project), its type, its barcode, RFID and serial number, who owns it, and a
 // note.
 //
-// `container_service_placement` is the container in service: which
-// subscription it serves, which fraction it takes and, where it differs from
-// the product's, at which frequency. ADR-0003 has a placement name the
-// property, the agreement, the product and the fraction; naming the
-// subscription instead reaches the first three through one reference that
-// cannot disagree with itself where four could. The frequency is an override:
-// the effective one is `coalesce(placement.service_frequency_id,
-// product.service_frequency_id)`, computed on read and never written —
-// inherited by query, never copied.
+// `container_service_placement` is the container in service: the Property it
+// stands at, the fraction it takes, and the cadence it is emptied at — none
+// for a container that is not emptied on a schedule.
 //
 // Its exclusion constraint is over `container_id` alone: a container serves in
 // one place at a time. It carries a project key since migration 0007 (Issue
@@ -34,12 +28,12 @@
 import { CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import { text, uuid } from "drizzle-orm/pg-core"
 
-import { subscription } from "./agreements"
 import { containerType, serviceFrequency, wasteFraction } from "./catalogue"
 import { oneOf } from "./checks"
 import { id, projectScoped, timestamps, validity, validPeriod } from "./columns"
 import { company, project } from "./organisation"
-import { inPublishedProject, policies } from "./policies"
+import { policies } from "./policies"
+import { property } from "./properties"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique } from "./references"
 import { wms } from "./wms"
 
@@ -79,40 +73,26 @@ export const containerServicePlacement = wms.table(
     ...timestamps,
     ...validity,
     containerId: uuid().notNull(),
-    /** The subscription the container serves, whose place is the placement's. */
-    subscriptionId: uuid().notNull(),
+    /** The property the container stands at. */
+    propertyId: uuid().notNull(),
     wasteFractionId: uuid().notNull(),
-    /** An override of the product's cadence; null means the product's, read through a coalesce. */
+    /** The cadence it is emptied at; null for a container not emptied on a schedule. */
     serviceFrequencyId: uuid(),
   },
   (t) => [
     companyReference(t, company),
     tenantReference(t, [t.projectId], project),
     projectReference(t, [t.containerId], container),
-    projectReference(t, [t.subscriptionId], subscription),
+    projectReference(t, [t.propertyId], property),
     projectReference(t, [t.serviceFrequencyId], serviceFrequency),
     tenantReference(t, [t.wasteFractionId], wasteFraction),
     // What the ledger points at: the placement of this container, by both columns.
     projectKey(t, t.containerId),
     validPeriod(t),
-    tenantIndex(t, t.subscriptionId),
+    tenantIndex(t, t.propertyId),
     tenantIndex(t, t.wasteFractionId),
     tenantIndex(t, t.serviceFrequencyId),
   ],
 )
 
-export const containerServicePlacementPolicies = policies(containerServicePlacement, {
-  audited: { parent: containerServicePlacement.containerId },
-  door: {
-    columns: [
-      containerServicePlacement.companyId,
-      containerServicePlacement.projectId,
-      containerServicePlacement.containerId,
-      containerServicePlacement.subscriptionId,
-      containerServicePlacement.wasteFractionId,
-      containerServicePlacement.validFrom,
-      containerServicePlacement.validTo,
-    ],
-    rows: inPublishedProject("container_service_placement"),
-  },
-})
+export const containerServicePlacementPolicies = policies(containerServicePlacement, { audited: { parent: containerServicePlacement.containerId } })

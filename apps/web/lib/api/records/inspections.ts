@@ -10,9 +10,8 @@ import type { FieldInspection, FieldInspectionCreate, FieldInspectionPatch, Insp
 import { FIELD_INSPECTION_OUTCOMES, INSPECTION_FINDINGS, type FieldInspectionOutcome, type InspectionFinding } from "@waste/domain/inspections/vocabulary"
 import type { ImageExtension } from "@waste/domain/storage-objects"
 
-import { PROPERTY_PREFIX } from "@/lib/data/agreements"
 import { FINDING_LABELS, INSPECTION_PREFIX, INSPECTION_RECORD_KIND, INSPECTIONS_MODULE, OUTCOME_LABELS, STATUS_LABELS } from "@/lib/data/inspections"
-import { isPropertyRecord } from "@/lib/data/properties"
+import { isPropertyRecord, PROPERTY_PREFIX } from "@/lib/data/properties"
 
 import { command, create, get, listAll, patch, post, type ApiClient } from "../client"
 import { putObject } from "../storage"

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { subscriptionFormSchema } from "../agreements"
 import { withFormRules } from "../business-form-schemas"
 import type { BusinessFormSchema } from "../business-form-types"
+import { SERVICE_AREA_FORM } from "../service-area-forms"
 
 // A form a surface builds outside the registry — the workspace's
 // `schemaOverride` — is held to the rules every registry form has, and a
 // pair it already rules keeps its own words.
 const dated: BusinessFormSchema = {
-  ...subscriptionFormSchema,
+  ...SERVICE_AREA_FORM,
   validationRules: undefined,
-  execution: { kind: "create-record", completionMessage: "Subscription added." },
+  execution: { kind: "create-record", completionMessage: "Service area created." },
 }
 
 describe("an override form's rules", () => {
@@ -27,8 +27,8 @@ describe("an override form's rules", () => {
   })
 
   test("a pair the form orders itself is not ruled twice", () => {
-    const own = subscriptionFormSchema.validationRules ?? []
-    const pairs = (withFormRules(subscriptionFormSchema).validationRules ?? []).filter((rule) => rule.type === "date-order" && rule.startField === "validFrom" && rule.endField === "validTo")
+    const own = SERVICE_AREA_FORM.validationRules ?? []
+    const pairs = (withFormRules(SERVICE_AREA_FORM).validationRules ?? []).filter((rule) => rule.type === "date-order" && rule.startField === "validFrom" && rule.endField === "validTo")
     assert.deepEqual(pairs, own.filter((rule) => rule.type === "date-order" && rule.startField === "validFrom"))
   })
 })

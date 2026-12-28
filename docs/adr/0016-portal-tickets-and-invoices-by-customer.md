@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: deprecated
 date: 2026-12-25
 ---
 
 # A portal customer's Tickets and Invoices are fenced by the Customer
+
+*Deprecated 2026-12-28: the portal door this fences (ADR-0013) was removed, with the Customers and the Invoices it speaks of.*
 
 ADR-0013 fences everything the citizen portal reads by the Property's parties: a customer sees a Property they are a party to today, and every later read was to stand behind the same condition. Building those reads (#383) showed that this is wrong for two of them. A Property often has several parties at once, an owner and a tenant for example. A Ticket or an Invoice belongs to one of them.
 

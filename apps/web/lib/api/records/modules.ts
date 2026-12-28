@@ -17,27 +17,19 @@ import type { LocationOf } from "@/lib/modules/keys"
 import { viewedModules, type Grants } from "@/lib/modules/grants"
 import { type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { agreementsModule } from "./agreements"
-import { applicationsModule } from "./applications"
-import { bulkyBookingsModule } from "./bulky-bookings"
 import { inspectionsModule } from "./inspections"
 import { alertsModule } from "./alerts"
 import { vehiclePlanningModule } from "./allocations"
-import { billingModule, eventsModule, invoicesModule } from "./billing"
 import { containersModule, inventoryModule } from "./containers"
 import { fleetDriversModule, fleetVehiclesModule } from "./fleet"
 import { masterDataModule } from "./master-data"
 import { accessModule, organisationModule, serviceProvidersModule, teamModule } from "./organisation"
-import { paymentsModule } from "./payments"
 import { pickupsModule } from "./pickups"
 import { placesModule, warehousesModule } from "./places"
 import { holidayListsModule, planningAreasModule } from "./planning"
-import { priceRowsModule, productsModule } from "./pricing"
-import { propertiesModule, propertyGroupsModule } from "./properties"
-import { customersModule } from "./registry"
+import { propertiesModule } from "./properties"
 import { dropOffPointsModule } from "./drop-off-points"
 import { providerActivitiesModule } from "./provider-activities"
-import { providerPricesModule, settlementsModule } from "./provider-money"
 import { routeSchemesModule } from "./route-schemes"
 import { serviceAreasModule } from "./service-areas"
 import { routesModule } from "./routes"
@@ -63,7 +55,6 @@ const ADAPTERS = {
   "configure.access": accessModule,
   "service-providers.service-provider-workspace": teamModule,
   "configure.templates": ticketTeamsModule,
-  "customers.contacts": customersModule,
   "configure.areas": planningAreasModule,
   "configure.calendars": holidayListsModule,
   "configure.master": masterDataModule,
@@ -73,29 +64,17 @@ const ADAPTERS = {
   "fleet.vehicles": fleetVehiclesModule,
   "fleet.drivers": fleetDriversModule,
   "customers.properties": propertiesModule,
-  "customers.groups": propertyGroupsModule,
-  "commercial.products": productsModule,
-  "commercial.price-rows": priceRowsModule,
-  "customers.agreements": agreementsModule,
-  "customers.applications": applicationsModule,
   "resources.containers": containersModule,
   "operate.inspections": inspectionsModule,
   "resources.inventory": inventoryModule,
   "fleet.vehicle-planning": vehiclePlanningModule,
   "service-providers.service-areas": serviceAreasModule,
-  "commercial.service-provider-prices": providerPricesModule,
   "route-studio.schemes": routeSchemesModule,
   "route-studio.routes": routesModule,
   "service-providers.activities": providerActivitiesModule,
   "route-studio.pickups": pickupsModule,
-  "operate.bulky-bookings": bulkyBookingsModule,
   "operate.tickets": ticketsModule,
   "operate.exceptions": alertsModule,
-  "commercial.events": eventsModule,
-  "commercial.billing": billingModule,
-  "commercial.invoices": invoicesModule,
-  "commercial.payments": paymentsModule,
-  "commercial.settlements": settlementsModule,
   "route-studio.weights": weightsModule,
   "route-studio.weighbridge": weighbridgeModule,
   "operate.scale-house": scaleHouseModule,

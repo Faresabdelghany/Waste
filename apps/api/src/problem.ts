@@ -359,7 +359,7 @@ const dotted = (path: ReadonlyArray<PathSegment>): string => path.map((segment) 
 
 /**
  * The errors of one unrecognized-keys issue: one per key the object did not
- * know, each at the key's own path (`colour`, `parties.0.colour`), each naming
+ * know, each at the key's own path (`colour`, `lines.0.colour`), each naming
  * the key and the members that object does accept, in schema order — read
  * off the schema at the issue's path, since every write body is a strict
  * object and a client fixing a typo is helped most by the list. Whose members

@@ -46,7 +46,6 @@ type ContainerProfile = {
   routeScheme: string
   ownership: string
   rfid: string
-  group: string
 }
 
 const detailTabs = [
@@ -56,9 +55,6 @@ const detailTabs = [
   ["history", "History"],
   ["tickets", "Tickets"],
   ["property", "Property"],
-  ["property-groups", "Property Groups"],
-  ["invoices", "Invoices"],
-  ["agreements", "Agreements"],
   ["temporary-changes", "Temporary changes"],
   ["stock-activity", "Stock activity"],
 ] as const
@@ -119,7 +115,6 @@ function profileFor(record: BusinessRecord): ContainerProfile {
     routeScheme: fact(record, "Route scheme", text("routeScheme")),
     ownership: fact(record, "Ownership", text("ownership")),
     rfid: fact(record, "RFID", text("rfid")),
-    group: fact(record, "Group"),
   }
 }
 
@@ -193,7 +188,6 @@ export function ContainerDetailsSheet({
   const actorName = useActorName()
   const profile = record ? profileFor(record) : null
   const temporaryLocation = record ? fact(record, "Temporary location") : "None"
-  const hasGroup = Boolean(profile && profile.group !== "—")
 
   return (
     <Sheet open={Boolean(record)} onOpenChange={(open) => !open && onClose()}>
@@ -219,7 +213,7 @@ export function ContainerDetailsSheet({
               <div className="overflow-x-auto border-b border-border px-4 py-2">
                 <TabsList className="inline-flex h-9 min-w-max bg-muted/70">
                   {detailTabs.map(([value, label]) => (
-                    <TabsTrigger key={value} value={value} disabled={value === "property-groups" && !hasGroup} className="text-xs">
+                    <TabsTrigger key={value} value={value} className="text-xs">
                       {label}
                     </TabsTrigger>
                   ))}
@@ -232,7 +226,7 @@ export function ContainerDetailsSheet({
                     <FactGrid record={record} labels={["Container ID", "Barcode", "RFID", "Serial number", "Project", "Container type", "Waste fractions", "Ownership", "Warranty end", "Condition"]} />
                   </DetailSection>
                   <DetailSection title="Location">
-                    <FactGrid record={record} labels={["Address", "Curb location", "Property", "Property number", "Property type", "Group", "Storage depot"]} />
+                    <FactGrid record={record} labels={["Address", "Curb location", "Property", "Property number", "Property type", "Storage depot"]} />
                   </DetailSection>
                   <DetailSection title="Pickup">
                     <FactGrid record={record} labels={["Pickup method", "Service frequency", "Collection calendar", "Last collection", "Next collection"]} />
@@ -272,7 +266,7 @@ export function ContainerDetailsSheet({
                     <RecordHistory workspaceId={CONTAINERS_MODULE.workspaceId} moduleId={CONTAINERS_MODULE.moduleId} record={record} />
                   ) : (
                     <DetailSection title="Audited event history">
-                      {["Status synchronized from agreement", "Collection configuration updated", "Location confirmed", "Container created"].map((event, index) => (
+                      {["Collection configuration updated", "Location confirmed", "Container created"].map((event, index) => (
                         <div key={event} className="grid grid-cols-[18px_1fr] gap-3 pb-5 last:pb-0">
                           <span className={cn("mt-1 h-2.5 w-2.5 rounded-full", index === 0 ? "bg-primary" : "bg-muted-foreground/35")} />
                           <div><p className="text-sm font-medium">{event}</p><p className="mt-1 text-xs text-muted-foreground"><Parts items={[index === 0 ? record.updated : `${index * 3 + 2} months ago`, actorName, "before/after retained"]} /></p></div>
@@ -292,21 +286,7 @@ export function ContainerDetailsSheet({
 
                 <TabsContent value="property" className="mt-0">
                   <DetailSection title="Linked property">
-                    <FactGrid record={record} labels={["Property", "Property number", "Property type", "Address", "Agreement"]} />
-                  </DetailSection>
-                </TabsContent>
-
-                <TabsContent value="property-groups" className="mt-0">
-                  <DetailSection title="Property groups"><p className="text-sm font-medium">{profile.group}</p></DetailSection>
-                </TabsContent>
-
-                <TabsContent value="invoices" className="mt-0">
-                  <DetailSection title="Invoices"><p className="text-sm text-muted-foreground">Invoices are resolved through the container agreement and linked property payer.</p></DetailSection>
-                </TabsContent>
-
-                <TabsContent value="agreements" className="mt-0">
-                  <DetailSection title="Agreements">
-                    <FactGrid record={record} labels={["Agreement", "Property", "Waste fractions", "Container type"]} />
+                    <FactGrid record={record} labels={["Property", "Property number", "Property type", "Address"]} />
                   </DetailSection>
                 </TabsContent>
 

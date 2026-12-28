@@ -80,7 +80,6 @@ describe("Route Studio › Weighbridge", () => {
     const coded = recordFrom(weighbridgeTicketAdapter, { ...ticket, fractionKey: null, wasteCode: "200301" }, context)
     assert.equal(coded.facts["Waste fraction"], "Residual")
     assert.equal(coded.facts["Waste code"], "20 03 01")
-    assert.equal(coded.facts.Product, undefined)
     assert.equal(recordFrom(weighbridgeTicketAdapter, { ...ticket, fractionKey: "batteries" }, context).facts["Waste fraction"], "batteries", "a key no fraction has, as the weighbridge sent it")
   })
 

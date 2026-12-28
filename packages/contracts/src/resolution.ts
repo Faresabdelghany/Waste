@@ -14,7 +14,7 @@
 // shape here, where a wrong shape is a 400 naming the field, while the API
 // holds the first two segments to the row's own company and ticket, since
 // only it knows which the key must name. It is a proof's path over one format
-// more, `pdf`, since a customer's letter is a document and not a photo
+// more, `pdf`, since a letter about the case is a document and not a photo
 // (@waste/domain/storage-objects), and a schema of its own because a ticket's
 // object is not a proof's: the two buckets have two policies, and a key of
 // the one must not parse as a key of the other.

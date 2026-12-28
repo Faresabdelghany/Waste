@@ -14,8 +14,8 @@ import { CONTAINER_PLACE_MODULES } from "./container-places"
 /**
  * What Map Planning draws, in the order the session's load reads it (#707):
  * the containers first, behind the modules a container is placed through
- * (`CONTAINER_PLACE_MODULES`: its subscription, its property, the planning
- * areas, the master data), since a container mapped before them
+ * (`CONTAINER_PLACE_MODULES`: its property, the planning areas, the master
+ * data), since a container mapped before them
  * stands nowhere until the whole load ahead of it in SERVER_MODULES has
  * landed; then the schemes, the routes, the pickups and the service areas.
  */
@@ -30,13 +30,12 @@ export const MAP_PLANNING_LOAD_FIRST: readonly ModuleLocation[] = [
 
 /**
  * What a list's columns read of other modules, read ahead of the list: a
- * property's customers, and its services, which are its subscriptions under
- * their products' names. Read after it, or left to their own turns, they land
- * under a person already reading the rows, which grow and move; and a
- * subscription read before the products stands under their bare ids.
+ * property's containers, under their fractions' names. Read after it, or left
+ * to their own turns, they land under a person already reading the rows,
+ * which grow and move.
  */
 const COLUMNS_READ: Readonly<Record<string, readonly ModuleLocation[]>> = {
-  "customers.properties": [moduleAt("commercial.products"), moduleAt("customers.contacts"), moduleAt("customers.agreements")],
+  "customers.properties": [moduleAt("configure.master"), moduleAt("resources.containers")],
 }
 
 /** The modules a list is drawn from, in the order the session's load reads them: what its columns read, then its own. */

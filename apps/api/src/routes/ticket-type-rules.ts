@@ -124,7 +124,7 @@ export const rulesOfTicket = (tx: Tx, companyId: string, ticket: { ticketTypeId:
 
 /**
  * The ticket types a project's set of a setting names (#548 of #544) — its
- * SLA's targets, its default teams, its ticket charges — each the company's,
+ * SLA's targets, its default teams — each the company's,
  * or a 400 at `<field>.N.ticketTypeId`. Answers the gate the route asks after
  * its other 400s: a type the set did not name before, `kept`, is offered
  * (409), and one it names already stands whatever its status.

@@ -3,8 +3,7 @@
 // each a project in Copenhagen with a planning area whose boundary is a
 // square over the city, a validated weekly scheme on Mondays and Thursdays
 // with a rule group for residual waste and a manual glass group on
-// Thursdays, an agreement, a subscription per property, and containers
-// placed under them — and then the job run as the process runs it: the
+// Thursdays, and containers placed at its properties — and then the job run as the process runs it: the
 // writes as `wms_api` under `withCompany` on a pool logged in as the API
 // role, the sweep as `wms_worker` on a pool logged in as the worker role,
 // both logins the local stack's (bootstrap gave them cluster-wide, and every
@@ -43,14 +42,12 @@ import type { Point, Polygon } from "@waste/contracts/geojson"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { GENERATE_ROUTES_QUEUE } from "@waste/db/commands/generation"
 import { migrateDatabase } from "@waste/db/migrate"
-import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import { driverAbsence, vehicleUnavailability } from "@waste/db/schema/availability"
-import { bulkyBooking, bulkySchedule } from "@waste/db/schema/bulky"
-import { containerType, product, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { collectionCalendar } from "@waste/db/schema/collection-calendars"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { vehicleType } from "@waste/db/schema/fleet-types"
@@ -84,9 +81,6 @@ const ids = (n: "a" | "b") => ({
   wasteFraction: `018f7c36-${n}000-7000-8000-000000000003`,
   glassFraction: `018f7c36-${n}000-7000-8000-000000000004`,
   containerType: `018f7c36-${n}000-7000-8000-000000000005`,
-  customer: `018f7c36-${n}000-7000-8000-000000000006`,
-  product: `018f7c36-${n}000-7000-8000-000000000007`,
-  agreement: `018f7c36-${n}000-7000-8000-000000000008`,
   /** Inside the square. */
   parkvej: `018f7c36-${n}000-7000-8000-000000000009`,
   /** Inside the square too, further east. */
@@ -95,10 +89,6 @@ const ids = (n: "a" | "b") => ({
   amager: `018f7c36-${n}000-7000-8000-00000000000b`,
   /** No location at all. */
   unlocated: `018f7c36-${n}000-7000-8000-00000000000c`,
-  parkvejSubscription: `018f7c36-${n}000-7000-8000-00000000000d`,
-  havnegadeSubscription: `018f7c36-${n}000-7000-8000-00000000000e`,
-  amagerSubscription: `018f7c36-${n}000-7000-8000-00000000000f`,
-  unlocatedSubscription: `018f7c36-${n}000-7000-8000-000000000010`,
   bin1: `018f7c36-${n}000-7000-8000-000000000011`,
   bin2: `018f7c36-${n}000-7000-8000-000000000012`,
   bin3: `018f7c36-${n}000-7000-8000-000000000013`,
@@ -169,26 +159,17 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   await tx.insert(company).values({ id: own.company, ...tenant, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
   // The company's Holiday List the project rests on (2026-11-05), named by the project.
   await tx.insert(holidayList).values({ id: own.holidayList, ...tenant, country: "DK", name: "Danish public holidays" })
-  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays" })
+  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays" })
   await tx.insert(wasteFraction).values([
     { id: own.wasteFraction, ...tenant, key: "residual", name: "Residual waste" },
     { id: own.glassFraction, ...tenant, key: "glass", name: "Glass" },
   ])
   await tx.insert(containerType).values({ id: own.containerType, ...tenant, name: "240 L bin", volumeLitres: 240 })
-  await tx.insert(customer).values({ id: own.customer, ...tenant, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: `3000000${n}`, status: "active" })
-  await tx.insert(product).values({ id: own.product, ...scoped, name: "Residual 240 L weekly", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: own.containerType, wasteFractionId: own.wasteFraction })
   await tx.insert(property).values([
     { id: own.parkvej, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active", location: PARKVEJ },
     { id: own.havnegade, ...scoped, name: "Havnegade 2", address: "Havnegade 2", kind: "commercial", status: "active", location: HAVNEGADE },
     { id: own.amager, ...scoped, name: "Amagerbrogade 1", address: "Amagerbrogade 1", kind: "residential", status: "active", location: AMAGER },
     { id: own.unlocated, ...scoped, name: "Nowhere 1", address: "Nowhere 1", kind: "residential", status: "active" },
-  ])
-  await tx.insert(agreement).values({ id: own.agreement, ...scoped, validFrom: OPENED, number: "AGR-2408", customerId: own.customer, payerCustomerId: own.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
-  await tx.insert(subscription).values([
-    { id: own.parkvejSubscription, ...scoped, validFrom: OPENED, agreementId: own.agreement, productId: own.product, propertyId: own.parkvej },
-    { id: own.havnegadeSubscription, ...scoped, validFrom: OPENED, agreementId: own.agreement, productId: own.product, propertyId: own.havnegade },
-    { id: own.amagerSubscription, ...scoped, validFrom: OPENED, agreementId: own.agreement, productId: own.product, propertyId: own.amager },
-    { id: own.unlocatedSubscription, ...scoped, validFrom: OPENED, agreementId: own.agreement, productId: own.product, propertyId: own.unlocated },
   ])
   await tx.insert(container).values([
     { id: own.bin1, ...scoped, label: "BIN-1001", containerTypeId: own.containerType, ownership: "company" },
@@ -200,16 +181,16 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   ])
   await tx.insert(containerServicePlacement).values([
     // Parkvej: bin 1 for good, bin 2 until the Thursday of the week (valid_to is the first day out).
-    { id: own.placement1, ...scoped, validFrom: OPENED, containerId: own.bin1, subscriptionId: own.parkvejSubscription, wasteFractionId: own.wasteFraction },
-    { id: own.placement2, ...scoped, validFrom: OPENED, validTo: "2026-10-08", containerId: own.bin2, subscriptionId: own.parkvejSubscription, wasteFractionId: own.wasteFraction },
+    { id: own.placement1, ...scoped, validFrom: OPENED, containerId: own.bin1, propertyId: own.parkvej, wasteFractionId: own.wasteFraction },
+    { id: own.placement2, ...scoped, validFrom: OPENED, validTo: "2026-10-08", containerId: own.bin2, propertyId: own.parkvej, wasteFractionId: own.wasteFraction },
     // Havnegade: bin 3, inside the square and outside its western half.
-    { id: own.placement3, ...scoped, validFrom: OPENED, containerId: own.bin3, subscriptionId: own.havnegadeSubscription, wasteFractionId: own.wasteFraction },
+    { id: own.placement3, ...scoped, validFrom: OPENED, containerId: own.bin3, propertyId: own.havnegade, wasteFractionId: own.wasteFraction },
     // Amager: bin 4, outside the square altogether.
-    { id: own.placement4, ...scoped, validFrom: OPENED, containerId: own.bin4, subscriptionId: own.amagerSubscription, wasteFractionId: own.wasteFraction },
+    { id: own.placement4, ...scoped, validFrom: OPENED, containerId: own.bin4, propertyId: own.amager, wasteFractionId: own.wasteFraction },
     // The glass bin at Parkvej, picked by hand.
-    { id: own.glassPlacement, ...scoped, validFrom: OPENED, containerId: own.glassBin, subscriptionId: own.parkvejSubscription, wasteFractionId: own.glassFraction },
+    { id: own.glassPlacement, ...scoped, validFrom: OPENED, containerId: own.glassBin, propertyId: own.parkvej, wasteFractionId: own.glassFraction },
     // A residual bin at the property nobody has located: the rule wants it, and it is counted as unlocated.
-    { id: own.nowherePlacement, ...scoped, validFrom: OPENED, containerId: own.nowhereBin, subscriptionId: own.unlocatedSubscription, wasteFractionId: own.wasteFraction },
+    { id: own.nowherePlacement, ...scoped, validFrom: OPENED, containerId: own.nowhereBin, propertyId: own.unlocated, wasteFractionId: own.wasteFraction },
   ])
   await tx.insert(planningArea).values({ id: own.planningArea, ...scoped, code: "OP-CEN-01", name: "Central", purpose: "route-planning" })
   await tx.insert(planningAreaBoundary).values({ id: own.boundary, ...scoped, validFrom: OPENED, planningAreaId: own.planningArea, boundary: SQUARE })
@@ -530,39 +511,6 @@ describe("generation against a migrated database", { skip }, () => {
     }
   })
 
-  test("a route carrying a planned bulky collection keeps the booking's day, held or not; the stop gone, the next run brings the scheme's day back (O11 of #347)", async () => {
-    const scoped = { companyId: a.company, projectId: a.project }
-    const rowOf = async (id: string) => (await ownerPool.db.select().from(route).where(eq(route.id, id)))[0]
-    const thursday = (await routesOfA()).find((row) => row.serviceDate === "2026-10-08")
-    assert.ok(thursday, "the holiday Thursday's route, shifted by the scheme's policy")
-    const shifted = thursday.operatingDate
-    const [job] = await ownerPool.db.insert(product).values({ ...scoped, name: "Bulky collection", kind: "additional-service", unit: "job", status: "active" }).returning({ id: product.id })
-    const [schedule] = await ownerPool.db
-      .insert(bulkySchedule)
-      .values({ ...scoped, planningAreaId: a.planningArea, frequency: "weekly", serviceDays: ["wednesday"], holidayPolicy: "skip", slotsPerDay: 5, productId: job.id, validFrom: OPENED })
-      .returning({ id: bulkySchedule.id })
-    const [booking] = await ownerPool.db
-      .insert(bulkyBooking)
-      .values({ ...scoped, customerId: a.customer, agreementId: a.agreement, propertyId: a.parkvej, wasteFractionId: a.wasteFraction, day: "2026-10-07", planningAreaId: a.planningArea, scheduleId: schedule.id, productId: job.id })
-      .returning({ id: bulkyBooking.id })
-    // The office moved the route onto the booking's day without a hold, then routed the booking on it.
-    await ownerPool.db.update(route).set({ operatingDate: "2026-10-07" }).where(eq(route.id, thursday.id))
-    const [stop] = await ownerPool.db
-      .insert(pickup)
-      .values({ ...scoped, routeId: thursday.id, containerId: null, position: 9, origin: "office", service: "bulky", bulkyBookingId: booking.id, propertyId: a.parkvej, wasteFractionId: a.wasteFraction })
-      .returning({ id: pickup.id })
-    try {
-      await generateA()
-      assert.equal((await rowOf(thursday.id)).operatingDate, "2026-10-07", "the booking's day stands")
-    } finally {
-      await ownerPool.db.delete(pickup).where(eq(pickup.id, stop.id))
-      await ownerPool.db.delete(bulkyBooking).where(eq(bulkyBooking.id, booking.id))
-      await ownerPool.db.delete(bulkySchedule).where(eq(bulkySchedule.id, schedule.id))
-      await generateA()
-    }
-    assert.equal((await rowOf(thursday.id)).operatingDate, shifted, "the scheme's day again")
-  })
-
   test("a group's driver absent or its vehicle out of use on a route's day (O6 of #290): the run writes the route without them and warns; a held route keeps the office's crew and only warns; the period gone, the next run writes the group's crew back", async () => {
     const scoped = { companyId: a.company, projectId: a.project }
     const rowOf = async (id: string) => (await ownerPool.db.select().from(route).where(eq(route.id, id)))[0]
@@ -881,37 +829,9 @@ describe("generation against a migrated database", { skip }, () => {
     running = undefined
     await new PgBoss({ connectionString: withDatabaseName(owner.url, name), schema: PGBOSS_SCHEMA, migrate: false }).stop({ graceful: false, close: true, timeout: 1_000 }).catch(() => undefined)
   })
-  test("a paused subscription's containers (#291) get no stop on the paused days, from the rule group or the manual group, are not counted unlocated, and are stopped at again once the pause ends", async () => {
-    // Company b, which nothing has generated for: Parkvej's subscription — bins 1 and 2 by the rule, the glass bin by hand — paused for Thursday the 8th alone.
-    await ownerPool.db.insert(subscriptionPause).values({ companyId: b.company, projectId: b.project, subscriptionId: b.parkvejSubscription, validFrom: "2026-10-08", validTo: "2026-10-09" })
-    const generateB = async (window: { from: string; to: string }) => {
-      const runId = await runFor(b.scheme, b.company, b.project, window)
-      const outcome = await runGeneration({ generationRunId: runId, companyId: b.company }, null, context())
-      assert.equal(outcome.kind, "succeeded")
-      const [run] = await ownerPool.db.select().from(generationRun).where(eq(generationRun.id, runId))
-      return run
-    }
-    const stopsOn = async (groupId: string, day: string): Promise<string[]> => {
-      const [row] = await ownerPool.db.select().from(route).where(and(eq(route.collectionGroupId, groupId), eq(route.serviceDate, day)))
-      return row === undefined ? [] : (await pickupsOf(row.id)).map((stop) => stop.containerId ?? "")
-    }
-
-    const paused = await generateB(WEEK)
-    assert.equal(paused.unlocated, 1, "the bin nobody located, and not the paused pick")
-    assert.deepEqual(await stopsOn(b.residualGroup, "2026-10-05"), [b.bin1, b.bin2, b.bin3], "Monday, before the pause")
-    assert.deepEqual(await stopsOn(b.residualGroup, "2026-10-08"), [b.bin3], "Thursday, paused: bin 1 is passed over, and bin 2's placement ended that day")
-    assert.deepEqual(await stopsOn(b.glassGroup, "2026-10-08"), [], "the paused pick has no stop")
-    const [stamp] = await ownerPool.db.select().from(generationMatch).where(eq(generationMatch.collectionGroupId, b.residualGroup))
-    assert.deepEqual([...stamp.containerIds].sort(), [b.bin1, b.bin2, b.bin3].sort(), "the drift stamp reads what the rule matched: a pause is not drift")
-
-    const resumed = await generateB({ from: "2026-10-12", to: "2026-10-18" })
-    assert.equal(resumed.unlocated, 1)
-    assert.deepEqual(await stopsOn(b.residualGroup, "2026-10-15"), [b.bin1, b.bin3], "the Thursday after: bin 1 is back")
-    assert.deepEqual(await stopsOn(b.glassGroup, "2026-10-15"), [b.glassBin], "and so is the pick")
-  })
 
   test("a tank (M11 of #293) is a stop on the first service day on or after its emptying falls due, and on no other; an emptying completed moves the next a year on, and the later routes drop it", async () => {
-    // Company b again, far from its other windows: bin 3 at Havnegade stands for a tank last emptied on 3 March 2026, due on Wednesday 3 March 2027.
+    // Company b, over two weeks of its own: bin 3 at Havnegade stands for a tank last emptied on 3 March 2026, due on Wednesday 3 March 2027.
     const march = { from: "2027-03-01", to: "2027-03-14" }
     const [tank] = await ownerPool.db
       .insert(tankInstallation)

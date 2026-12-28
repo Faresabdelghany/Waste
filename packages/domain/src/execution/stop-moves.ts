@@ -11,14 +11,13 @@
 // nothing new to hold: a refresh never brings back a stop the dispatcher took
 // off (only its own `regeneration` skips), and never skips, moves or doubles
 // the office's (`pickupChanges`, ../planning/generation.ts). The stop put on
-// names the one it was moved from, which Finance reads it as: a scheduled
-// collection moved is billed as the scheduled collection still.
+// names the one it was moved from.
 //
 // Only open stops move, of a route that has not started, onto one that has
 // not either — the rule Add stop and remove hold (`orderIsOpen`). An emptying
 // does not move onto a route that empties the container already: the two
 // would be one collection told twice, and the office's would read as an extra
-// emptying (`extraEmptyings`, ./services.ts), which is charged.
+// emptying (`extraEmptyings`, ./services.ts).
 import { eachOnceSentence } from "../requests"
 import { count } from "../text"
 import { empties } from "./services"

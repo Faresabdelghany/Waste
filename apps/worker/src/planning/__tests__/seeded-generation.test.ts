@@ -8,7 +8,7 @@
 // run plans the week's routes with WH-24, Mads Jensen and the Nordhavn depot
 // and matches Residual containers inside the Indre By boundary; and
 // RS-Østerbro · Organic B's run counts BIN-91007 — picked, and under no
-// placement, since no product collects Metal — as unlocated, the run's
+// placement, since the seed places no Metal bin — as unlocated, the run's
 // warning for a pick it cannot place (its `warnings` hold the day-level
 // sentences and stay empty), and writes no pickup for it, while the other
 // three picks generate in their order.

@@ -66,7 +66,7 @@ export const ALLOCATION_STATUSES = ["planned", "confirmed", "released"] as const
 export const ALLOCATION_ACTIONS = ["allocate", "change", "confirm", "release"] as const
 /** A Drop-off Point's two kinds: a staffed recycling centre, and a bring bank of bins on a street. */
 export const DROP_OFF_POINT_KINDS = ["recycling-centre", "bring-bank"] as const
-/** Where a Drop-off Point stands: a draft is the office's alone, an active one is on the public map, a closed one is no longer used. */
+/** Where a Drop-off Point stands: a draft is not in use yet, an active one is, a closed one no longer is. */
 export const DROP_OFF_POINT_STATUSES = ["draft", "active", "closed"] as const
 /** Why a driver is away over a dated period (O6 of #290). */
 export const DRIVER_ABSENCE_REASONS = ["holiday", "sick", "training", "leave", "other"] as const

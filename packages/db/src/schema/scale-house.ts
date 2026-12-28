@@ -8,11 +8,10 @@
 // container; a re-weighing changes the row, which the audit trail keeps, and
 // a retired one stays for the tickets completed on it.
 //
-// `scale_ticket` is the window's ticket: weighed in at its gross, for an
-// account customer under one of its agreements or a walk-in (`party_shape`),
-// and completed at its tare — a second pass or the register's — with its net
+// `scale_ticket` is the window's ticket: weighed in at its gross, with
+// the visitor who brought the load where the window names one, and completed at its tare — a second pass or the register's — with its net
 // the difference (`weighing_shape`), or voided with its reason, never
-// deleted, since it is what the customer was handed (`void_shape`). Numbered
+// deleted, since it is what the visitor was handed (`void_shape`). Numbered
 // in the company's series. One of our own vehicles' ticket, matched to the
 // route it ran, is also that route's Unload, whose id it keeps; one that found
 // no route keeps why (`match_shape`).
@@ -20,21 +19,19 @@
 // `scale_ticket_line` is the ledger of a completed ticket's split: a fraction,
 // the municipality it came from, and its net, the lines summing to the
 // ticket's (which the API holds, as it writes both in one transaction).
-// Material in from outside customers is the lines of completed tickets with
+// Material in from outside visitors is the lines of completed tickets with
 // no Unload (#405).
 import { WEIGHBRIDGE_UNMATCHED_REASONS } from "@waste/domain/execution/vocabulary"
 import { FOUR_DIGITS_PATTERN } from "@waste/domain/registry/address"
-import { SCALE_TICKET_PARTIES, SCALE_TICKET_STATUSES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, VEHICLE_TARE_STATUSES } from "@waste/domain/scale-house/vocabulary"
+import { SCALE_TICKET_STATUSES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, VEHICLE_TARE_STATUSES } from "@waste/domain/scale-house/vocabulary"
 import { sql } from "drizzle-orm"
 import { check, date, index, integer, text, timestamp, uniqueIndex, uuid, type PgColumn } from "drizzle-orm/pg-core"
 
 import { tableObjectName } from "../names"
 import { userAccount } from "./access"
-import { agreement } from "./agreements"
-import { product, wasteFraction } from "./catalogue"
+import { wasteFraction } from "./catalogue"
 import { oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps } from "./columns"
-import { customer } from "./customers"
 import { route, unload } from "./execution"
 import { vehicle } from "./fleet"
 import { company, project } from "./organisation"
@@ -60,15 +57,12 @@ export const vehicleTare = wms.table(
     tareKg: integer().notNull(),
     /** The day it was weighed empty. */
     weighedOn: date().notNull(),
-    /** The haulier it belongs to, where the office names one. */
-    customerId: uuid(),
     label: text(),
     status: text({ enum: VEHICLE_TARE_STATUSES }).notNull(),
   },
   (t) => [
     companyReference(t, company),
     tenantReference(t, [t.projectId], project),
-    tenantReference(t, [t.customerId], customer),
     projectKey(t),
     oneOf(t.status),
     positive(t.tareKg),
@@ -80,7 +74,6 @@ export const vehicleTare = wms.table(
     uniqueIndex(tableObjectName(t.companyId.table, "active_key", "vehicleTare"))
       .on(t.companyId, t.projectId, t.plate, sql`coalesce(${t.trailerPlate}, '')`, sql`coalesce(${t.containerRef}, '')`)
       .where(sql`${t.status} = 'active'`),
-    tenantIndex(t, t.customerId),
   ],
 )
 
@@ -92,7 +85,7 @@ export const scaleTicket = wms.table(
     ...id,
     ...projectScoped,
     ...timestamps,
-    /** The company's series, what the customer is handed. */
+    /** The company's series, what the visitor is handed. */
     number: integer().notNull(),
     /** One of our own stations with a weighbridge, which the API holds. */
     unloadingStationId: uuid().notNull(),
@@ -101,9 +94,7 @@ export const scaleTicket = wms.table(
     containerRef: text(),
     /** One of our own vehicles, where the plate is one. */
     vehicleId: uuid(),
-    party: text({ enum: SCALE_TICKET_PARTIES }).notNull(),
-    customerId: uuid(),
-    agreementId: uuid(),
+    /** Who brought the load, where the window names them. */
     visitorName: text(),
     grossKg: integer().notNull(),
     weighedInAt: instant().notNull(),
@@ -128,8 +119,6 @@ export const scaleTicket = wms.table(
     tenantReference(t, [t.projectId], project),
     tenantReference(t, [t.unloadingStationId], unloadingStation),
     projectReference(t, [t.vehicleId], vehicle),
-    tenantReference(t, [t.customerId], customer),
-    projectReference(t, [t.agreementId], agreement),
     projectReference(t, [t.vehicleTareId], vehicleTare),
     projectReference(t, [t.routeId], route),
     projectReference(t, [t.unloadId], unload),
@@ -137,7 +126,6 @@ export const scaleTicket = wms.table(
     tenantReference(t, [t.voidedBy], userAccount),
     projectKey(t),
     tenantUnique(t, t.number),
-    oneOf(t.party),
     oneOf(t.status),
     oneOf(t.tareSource),
     oneOf(t.voidReason),
@@ -145,10 +133,6 @@ export const scaleTicket = wms.table(
     positive(t.grossKg),
     positive(t.tareKg),
     positive(t.netKg),
-    check(
-      tableObjectName(t.id.table, "party_shape", "scaleTicket"),
-      sql`case when ${t.party} = 'account' then ${t.customerId} is not null and ${t.agreementId} is not null else ${t.customerId} is null and ${t.agreementId} is null end`,
-    ),
     check(
       tableObjectName(t.id.table, "weighing_shape", "scaleTicket"),
       sql`(${t.tareKg} is null) = (${t.tareSource} is null) and (${t.tareKg} is null) = (${t.weighedOutAt} is null) and (${t.tareKg} is null) = (${t.netKg} is null) and (${t.netKg} is null or ${t.netKg} = ${t.grossKg} - ${t.tareKg}) and (${t.tareSource} is not distinct from 'registered') = (${t.vehicleTareId} is not null) and (${t.status} <> 'open' or ${t.tareKg} is null) and (${t.status} <> 'completed' or ${t.tareKg} is not null)`,
@@ -159,8 +143,6 @@ export const scaleTicket = wms.table(
       sql`(${t.routeId} is null) = (${t.unloadId} is null) and (${t.unloadId} is null or (${t.vehicleId} is not null and ${t.tareKg} is not null)) and (${t.unmatchedReason} is null or (${t.vehicleId} is not null and ${t.tareKg} is not null and ${t.unloadId} is null))`,
     ),
     tenantIndex(t, t.vehicleId),
-    tenantIndex(t, t.customerId),
-    tenantIndex(t, t.agreementId),
     tenantIndex(t, t.vehicleTareId),
     tenantIndex(t, t.routeId),
     tenantIndex(t, t.unloadId),
@@ -185,28 +167,19 @@ export const scaleTicketLine = wms.table(
     /** The kommunekode it came from, four digits as a Property spells it. */
     originMunicipality: text(),
     netKg: integer().notNull(),
-    /** The window's product the line is sold by (M16b of #293), per tonne or per cubic metre; null where the window named none, which a walk-in's ticket may leave. */
-    productId: uuid(),
-    /** The declared volume of a line sold by the cubic metre, whole litres. */
-    volumeLitres: integer(),
   },
   (t) => [
     companyReference(t, company),
     tenantReference(t, [t.projectId], project),
     projectReference(t, [t.ticketId], scaleTicket),
-    projectReference(t, [t.productId], product),
-    // The project key a billable event's charge of the line references (M16b of #293).
-    projectKey(t),
     tenantReference(t, [t.wasteFractionId], wasteFraction),
     // Leads with the ticket, so it is the reference's index and a ticket's lines in order.
     tenantUnique(t, t.ticketId, t.position),
     positive(t.position),
     positive(t.netKg),
-    positive(t.volumeLitres),
     check(tableObjectName(t.id.table, "origin_shape", "scaleTicketLine"), sql`${t.originMunicipality} ~ ${sql.raw(`'${FOUR_DIGITS_PATTERN}'`)}`),
     tenantIndex(t, t.wasteFractionId),
     tenantIndex(t, t.projectId),
-    tenantIndex(t, t.productId),
   ],
 )
 

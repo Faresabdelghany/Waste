@@ -1,16 +1,16 @@
 // `0138_shared_collection_points_removed` through the migrator: a database
 // migrated to the file before it is given, in SQL over the columns the tables
-// had then (never through today's schema, which no longer has them), a
-// company served at a property and at a shared point — a subscription at
-// each, a bin under each and a public one at the point, a route with a stop
-// at each and the Plan that orders them, a ticket at the point with its
-// follow-up and one at the property booked into the point's stop, an
-// application, a charge of each subscription, outbox events with their jobs,
-// and a grant on the module — and migrated to the head. What stood at the
-// point is deleted with what hangs off it, the two tables and the columns
-// are gone, every other row is as it was, and a second run applies nothing.
-// A charge of the point's subscription that an invoice line names is
-// invoiced history: the migration refuses and changes nothing.
+// had then (never through today's schema, which no longer has them), a company
+// served at a property and at a shared point — a subscription at each, a bin
+// under each and a public one at the point, a route with a stop at each and the
+// Plan that orders them, a ticket at the point with its follow-up and one at
+// the property booked into the point's stop, an application, a charge of each
+// subscription, outbox events with their jobs, and a grant on the module — and
+// migrated through it. What stood at the point is deleted with what hangs off
+// it, the two tables and the columns are gone, every other row is as it was,
+// and a second run applies nothing. A charge of the point's subscription that
+// an invoice line names is invoiced history: the migration refuses and changes
+// nothing.
 import assert from "node:assert/strict"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -23,6 +23,7 @@ import { createDb, type Database } from "../client"
 import { MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../journal-check"
 import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER, migrateDatabase } from "../migrate"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
+import { migrateThrough } from "./migrate-through"
 
 const database = databaseUnderTest()
 
@@ -225,8 +226,8 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
       auditBefore = audited?.rows ?? 0
       untouchedBefore = await untouched()
       await owner.close()
-      ;({ applied } = await migrateDatabase(fresh.url))
-      ;({ applied: again } = await migrateDatabase(fresh.url))
+      ;({ applied } = await migrateThrough(fresh.url, REMOVAL))
+      ;({ applied: again } = await migrateThrough(fresh.url, REMOVAL))
       owner = createDb(fresh.url, { max: 1 })
     })
     after(async () => {
@@ -238,7 +239,7 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
       assert.ok(auditBefore >= 3, `the point, its member and its subscription each wrote an audit row (${auditBefore})`)
     })
 
-    test("the migrator applies it first, ahead of any later migration", () => {
+    test("the migrator applies it first", () => {
       assert.equal(applied[0], REMOVAL)
     })
 

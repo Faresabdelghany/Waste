@@ -31,11 +31,9 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
   let harbors: Ticket
   let theirs: Ticket
   let harborRoute: SeededRoute
-  let portal: { anna: string; bo: string; annas: string; bos: string }
-  let registry: { agreement: string }
 
   before(() => {
-    ;({ a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harbors, theirs, harborRoute, portal, registry } = suite.current)
+    ;({ a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harbors, theirs, harborRoute } = suite.current)
   })
 
   const { refused, open, opened, read, page, commanded, patch, patched, history, eventsAbout, inStatus, seedAlert } = ticketCalls(() => suite.current)
@@ -87,21 +85,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(await page(lars), { items: [], nextCursor: null }, "a provider's manager works in no project and lists nothing")
     })
 
-    test("is the portal's read with customerId: the tickets naming the customer or a property they are a party to, one row each, and nothing of another customer's", async () => {
-      const named = await opened({ links: { customerId: portal.anna } })
-      const atAnnas = await opened({ links: { propertyId: portal.annas } })
-      const atBos = await opened({ links: { propertyId: portal.bos } })
-      await opened({ subject: "About nothing" })
-      const visible = async (customerId: string) => (await page(olivia, `?limit=200&customerId=${customerId}`)).items.map((row) => row.id)
-      assert.deepEqual(await visible(portal.anna), [named.id, atAnnas.id], "Anna holds two roles at Rosenvej 4 and sees its ticket once")
-      assert.deepEqual(await visible(portal.bo), [atBos.id])
-      assert.deepEqual((await page(olivia, `?limit=200&customerId=${portal.anna}&projectId=${a.projects.harbor.id}`)).items, [], "the two filters combine")
-      const stranger = await refused(await olivia(`/tickets?customerId=${testId()}`), 400)
-      assert.deepEqual(stranger.errors, [{ path: "customerId", message: "Not a customer of this company" }])
-      const readable = await history(atAnnas.id, "?visibility=customer")
-      assert.deepEqual(readable, [], "the created row is the office's")
-    })
-
     test("refuses a project out of reach, a backwards window, a bad cursor, and a role without view", async () => {
       const project = await refused(await viewer(`/tickets?projectId=${a.projects.harbor.id}`), 400)
       assert.deepEqual(project.errors, [{ path: "projectId", message: "Not a project this account works in" }])
@@ -124,7 +107,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         ["open", "missed-collection", "none", "office", NOON.toISOString(), null, null, a.users.olivia.id, null, null, null, null],
         "open, the defaults, the request's clock, the caller as its opener",
       )
-      assert.deepEqual(first.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, "an internal task is about nothing but itself")
+      assert.deepEqual(first.links, { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }, "an internal task is about nothing but itself")
       assert.deepEqual([second.priority, second.source, second.occurredAt, second.dueAt, second.assigneeUserAccountId], ["critical", "email", "2026-10-01T08:00:00.000Z", "2026-10-08T12:00:00.000Z", a.users.viewer.id], "yesterday's complaint is recorded as it happened: no lower bound")
 
       const detail = await read(second.id)
@@ -149,8 +132,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
           pickupId: ex.routes.completed.pickupIds[0],
           containerId: ex.containers.bin1.id,
           propertyId: ex.properties.parkvej.id,
-          customerId: portal.anna,
-          agreementId: registry.agreement,
           driverId: fleet.drivers.mads.id,
           parentTicketId: parent.id,
         },
@@ -160,12 +141,10 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         pickupId: ex.routes.completed.pickupIds[0],
         containerId: ex.containers.bin1.id,
         propertyId: ex.properties.parkvej.id,
-        customerId: portal.anna,
-        agreementId: registry.agreement,
         driverId: fleet.drivers.mads.id,
         parentTicketId: parent.id,
       })
-      const retired = await opened({ links: { containerId: ex.containers.bin1.id, driverId: fleet.drivers.karen.id, customerId: portal.anna } })
+      const retired = await opened({ links: { containerId: ex.containers.bin1.id, driverId: fleet.drivers.karen.id } })
       assert.equal(retired.links.driverId, fleet.drivers.karen.id, "no status gates a link: a ticket about an inactive driver's collection is exactly what tickets are for")
     })
 
@@ -191,8 +170,6 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       assert.deepEqual(await link({ routeId: ex.routes.planned.id, pickupId: ex.routes.completed.pickupIds[0] }), [{ path: "links.pickupId", message: "Not a pickup of this route" }])
       assert.deepEqual(await link({ containerId: ex.containers.harborBin.id }), [{ path: "links.containerId", message: "Not a container of this project" }])
       assert.deepEqual(await link({ propertyId: ex.properties.harbor.id }), [{ path: "links.propertyId", message: "Not a property of this project" }])
-      assert.deepEqual(await link({ customerId: testId() }), [{ path: "links.customerId", message: "Not a customer of this company" }])
-      assert.deepEqual(await link({ agreementId: testId() }), [{ path: "links.agreementId", message: "Not an agreement of this project" }])
       assert.deepEqual(await link({ driverId: fleet.drivers.henrik.id }), [{ path: "links.driverId", message: "Not a driver of this project" }])
       assert.deepEqual(await link({ parentTicketId: harbors.id }), [{ path: "links.parentTicketId", message: "Not a ticket of this project" }])
       assert.deepEqual(await link({ parentTicketId: theirs.id }), [{ path: "links.parentTicketId", message: "Not a ticket of this project" }])
@@ -258,7 +235,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
       const fresh = await opened({
         assigneeUserAccountId: a.users.viewer.id,
         answerFromRecord: false,
-        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, customerId: portal.anna, propertyId: portal.annas, agreementId: registry.agreement, driverId: fleet.drivers.mads.id },
+        links: { routeId: route.id, pickupId: route.pickupIds[1], containerId: ex.containers.bin2.id, propertyId: ex.properties.havnegade.id, driverId: fleet.drivers.mads.id },
       })
       await commanded(fresh.id, "assign", { assigneeUserAccountId: a.users.olivia.id, note: "Over to Olivia" })
       const response = await viewer(`/tickets/${fresh.id}`)
@@ -270,9 +247,7 @@ describe("the ticket endpoints", { skip: database.skip || owner.skip }, () => {
         [route.id]: route.label,
         [route.pickupIds[1]]: "Stop 2 · BIN-2",
         [ex.containers.bin2.id]: "BIN-2",
-        [portal.anna]: "Anna Andersen",
-        [portal.annas]: "Rosenvej 4",
-        [registry.agreement]: "AGR-1",
+        [ex.properties.havnegade.id]: "Havnegade 3",
         [fleet.drivers.mads.id]: "Mads Jensen",
       })
       // The list and every command answer each row with its own names, so a row the office moved reads as it did before.

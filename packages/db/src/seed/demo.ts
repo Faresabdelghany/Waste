@@ -5,15 +5,13 @@
 // accounts the Pilot signs in with (Issue #140): Fares Abdelghany, the primary
 // administrator; Lars Mikkelsen, NordRen's Service Provider Manager; and Mads
 // Jensen, on the Driver role, with Project Access to Copenhagen Central alone
-// — and, since 2026-09-25, its Registry: the catalogue, the customers with
-// their properties and groups, the agreements with their
-// subscriptions, and the containers with their placements, derived from the
+// — and, since 2026-09-25, its Registry: the catalogue, the properties, and
+// the containers with their placements, derived from the
 // web prototype's fixtures in registry.ts and written in the same transaction
 // — and, since #156, the pilot's configuration on top of it: Resources' fleet
-// and places (resources.ts), Planning's areas, calendars and two route
-// schemes (planning.ts) and Finance's default price lists (finance.ts). The
-// seed writes configuration and identity only, never an operational row — no
-// route, run, session, ticket or invoice (#143) — so a tenant it resets is
+// and places (resources.ts) and Planning's areas, calendars and two route
+// schemes (planning.ts). The seed writes configuration and identity only, never an operational row — no
+// route, run, session or ticket (#143) — so a tenant it resets is
 // "configured, never run", and it never needs a running worker.
 //
 // Three properties make this a seed and not a fixture script:
@@ -40,8 +38,8 @@
 //   not name, and a seeded set that no longer says what the seed says, which
 //   is replaced whole as the API would replace it. One edit is beyond putting
 //   back: a seeded row of a period the product has versioned — ended, with a
-//   successor in force after it (a boundary, a scheme, a price row, the
-//   Registry's agreements alike) — since restoring its end would overlap the
+//   successor in force after it (a boundary, a scheme, a placement alike) —
+//   since restoring its end would overlap the
 //   successor, and the exclusion constraint stops the run (23P01) with
 //   nothing written. #142's sweep has to remove such successors before it
 //   seeds, and a `release` with `run_seed` over a tenant the office has
@@ -88,7 +86,6 @@ import { createDb, type Tx } from "../client"
 import { systemGrantRows, systemRoleRows } from "../commands/company-defaults"
 import { projectAccess, role, roleGrant, serviceProviderAccess, userAccount } from "../schema/access"
 import { company, project, serviceProvider } from "../schema/organisation"
-import { applyFinance, FINANCE_COUNTS, FINANCE_IDS, type FinanceCounts } from "./finance"
 import { DEMO_COMPANY_ID, DEMO_PROJECT_IDS, DEMO_SERVICE_PROVIDER_IDS, DEMO_USER_IDS } from "./ids"
 import { applyPlanning, PLANNING_COUNTS, PLANNING_IDS, type PlanningCounts } from "./planning"
 import { applyRegistry, REGISTRY_COUNTS, REGISTRY_IDS, type RegistryCounts } from "./registry"
@@ -98,7 +95,6 @@ import { applyResources, RESOURCES_COUNTS, RESOURCES_IDS, type ResourcesCounts }
 import { applyHolidayLists, HOLIDAY_LIST_IDS, HOLIDAY_LISTS_COUNTS, type HolidayListsCounts } from "./holiday-lists"
 import { applyTicketTypes, TICKET_TYPE_IDS, TICKET_TYPES_COUNTS, type TicketTypesCounts } from "./ticket-types"
 import { applyDropOffPoints, DROP_OFF_POINTS_COUNTS, DROP_OFF_POINTS_IDS, type DropOffPointsCounts } from "./drop-off-points"
-import { applyMessageTemplates, MESSAGE_TEMPLATE_IDS, MESSAGE_TEMPLATES_COUNTS, type MessageTemplatesCounts } from "./message-templates"
 import { fillWhereMissing, upsertOwned } from "./upsert"
 
 /**
@@ -139,9 +135,7 @@ export const DEMO_IDS = {
   holidayLists: HOLIDAY_LIST_IDS,
   ticketTypes: TICKET_TYPE_IDS,
   planning: PLANNING_IDS,
-  finance: FINANCE_IDS,
   dropOffPoints: DROP_OFF_POINTS_IDS,
-  messageTemplates: MESSAGE_TEMPLATE_IDS,
 } as const
 
 const COMPANY_ID = DEMO_IDS.company
@@ -152,7 +146,7 @@ const COMPANY: typeof company.$inferInsert = {
   name: "Kystbyen Renovation",
   legalName: "Kystbyen Renovation A/S",
   registrationNumber: "12345678",
-  // The seller's address an invoice prints, without which none is issued (@waste/domain/finance/invoice-addresses): the seed's where the company has none, so the demo tenant bills from its first run; Settings › Finance & invoicing edits it, and a seed run leaves that edit alone (`fillWhereMissing`, not an owned column).
+  // The address a transfer note prints, where the company has none: a person edits it, and a seed run leaves that edit alone (`fillWhereMissing`, not an owned column).
   postalAddress: "Kystvej 1\n2300 København S",
   country: "DK",
   // Its language, where it has none: the operator edits it, and a seed run leaves that edit alone (`fillWhereMissing`).
@@ -164,11 +158,7 @@ const COMPANY: typeof company.$inferInsert = {
 // spelled even where they are the column's default, so that what the seed
 // proposes is the whole row and a changed default cannot move a demo project;
 // and the name of the holiday list its holidays are looked up under, null for
-// a project that rests on its weekend only. Copenhagen Central is published on
-// the public door (ADR-0010, #701) under the address Portals & branding would
-// suggest for its name, so its collection days and drop-off points have a
-// public page from the first run; the other two are not, and the column is
-// the seed's, so an address set or cleared by hand is put back.
+// a project that rests on its weekend only.
 const PROJECTS: (typeof project.$inferInsert)[] = [
   {
     id: DEMO_IDS.projects.copenhagen,
@@ -176,12 +166,10 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     name: "Copenhagen Central",
     kind: "Municipality",
     language: "da",
-    currency: "DKK",
     timezone: "Europe/Copenhagen",
     status: "active",
     weekend: ["saturday", "sunday"],
     holidayList: "Danish public holidays",
-    publicSlug: "copenhagen-central",
   },
   {
     id: DEMO_IDS.projects.harbor,
@@ -189,12 +177,10 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     name: "Harbor Commercial",
     kind: "Business unit",
     language: "da",
-    currency: "DKK",
     timezone: "Europe/Copenhagen",
     status: "onboarding",
     weekend: ["saturday", "sunday"],
     holidayList: null,
-    publicSlug: null,
   },
   {
     // The Friday–Saturday weekend the working-week model is proven against.
@@ -203,12 +189,10 @@ const PROJECTS: (typeof project.$inferInsert)[] = [
     name: "Cairo Operations",
     kind: "Municipality",
     language: "ar",
-    currency: "EGP",
     timezone: "Africa/Cairo",
     status: "active",
     weekend: ["friday", "saturday"],
     holidayList: "Egyptian public holidays",
-    publicSlug: null,
   },
 ]
 
@@ -314,13 +298,11 @@ export type DemoSeedCounts = {
 } & RegistryCounts &
   ResourcesCounts &
   PlanningCounts &
-  FinanceCounts &
   PickupExceptionsCounts &
   DecommissionReasonsCounts &
   HolidayListsCounts &
   TicketTypesCounts &
-  DropOffPointsCounts &
-  MessageTemplatesCounts
+  DropOffPointsCounts
 
 export type DemoSeedReport = {
   companyId: string
@@ -340,17 +322,15 @@ const COUNTS: DemoSeedCounts = {
   ...REGISTRY_COUNTS,
   ...RESOURCES_COUNTS,
   ...PLANNING_COUNTS,
-  ...FINANCE_COUNTS,
   ...PICKUP_EXCEPTIONS_COUNTS,
   ...DECOMMISSION_REASONS_COUNTS,
   ...HOLIDAY_LISTS_COUNTS,
   ...TICKET_TYPES_COUNTS,
   ...DROP_OFF_POINTS_COUNTS,
-  ...MESSAGE_TEMPLATES_COUNTS,
 }
 
 const COMPANY_COLUMNS = [company.name, company.legalName, company.registrationNumber, company.country, company.status]
-const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.currency, project.timezone, project.status, project.weekend, project.holidayList, project.publicSlug]
+const PROJECT_COLUMNS = [project.name, project.kind, project.language, project.timezone, project.status, project.weekend, project.holidayList]
 // Not `status` (#739): a provider is written active and the API's deactivate
 // and reactivate move it after, so a seed run never takes back a relationship
 // the office ended, as it never wakes a deactivated account (below).
@@ -386,7 +366,7 @@ export async function applyDemo(tx: Tx): Promise<number> {
   }
 
   changed += await upsertOwned(tx, company, [COMPANY], COMPANY_COLUMNS)
-  // The postal address only where the company has none: a person maintains it, and the seed's rule is never to restore a column another actor writes (upsert.ts); the demo still needs one to bill.
+  // The postal address only where the company has none: a person maintains it, and the seed's rule is never to restore a column another actor writes (upsert.ts).
   changed += await fillWhereMissing(tx, company, [COMPANY], company.postalAddress)
   changed += await fillWhereMissing(tx, company, [COMPANY], company.language)
   // The Holiday Lists before the projects, whose list name is a key into them.
@@ -477,20 +457,17 @@ export async function applyDemo(tx: Tx): Promise<number> {
   changed += await applyRegistry(tx)
   // Then the configuration, which names the Registry's rows: Resources first,
   // since Planning's schemes and groups name its depot, fleet and vehicle
-  // types, and Finance's rows the Registry's products and customers.
+  // types.
   changed += await applyResources(tx)
   changed += await applyPlanning(tx)
-  changed += await applyFinance(tx)
   // The contaminant codes (M5 of #293) name the Registry's fractions and nothing after it.
   changed += await applyPickupExceptions(tx)
   // The decommission reasons (O30 of #290) name the company alone.
   changed += await applyDecommissionReasons(tx)
   // The default ticket types (#545 of #544) name the company alone.
   changed += await applyTicketTypes(tx)
-  // Copenhagen Central's drop-off points (#701) name the Registry's fractions; the published project's public map draws them.
+  // Copenhagen Central's drop-off points (#701) name the Registry's fractions.
   changed += await applyDropOffPoints(tx)
-  // The billing templates a project's payment reminders send name the projects alone.
-  changed += await applyMessageTemplates(tx)
 
   return changed
 }
@@ -523,14 +500,7 @@ export function spellSeed({ companyId, changed, counts }: DemoSeedReport, adminU
     count(counts.wasteFractions, "waste fraction"),
     count(counts.containerTypes, "container type"),
     count(counts.serviceFrequencies, "service frequency", "service frequencies"),
-    count(counts.products, "product"),
-    count(counts.customers, "customer"),
     count(counts.properties, "property", "properties"),
-    count(counts.propertyParties, "party", "parties"),
-    count(counts.propertyGroups, "property group"),
-    count(counts.propertyGroupMembers, "group member"),
-    count(counts.agreements, "agreement"),
-    count(counts.subscriptions, "subscription"),
     count(counts.containers, "container"),
     count(counts.containerServicePlacements, "placement"),
   ].join(", ")
@@ -543,15 +513,12 @@ export function spellSeed({ companyId, changed, counts }: DemoSeedReport, adminU
     count(counts.planningAreaBoundaries, "boundary", "boundaries"),
     count(counts.collectionCalendars, "calendar"),
     count(counts.routeSchemes, "route scheme"),
-    count(counts.priceLists, "price list"),
-    count(counts.priceListRows, "price row"),
     count(counts.contaminantCodes, "contaminant code"),
     count(counts.decommissionReasons, "decommission reason"),
     count(counts.holidayLists, "holiday list"),
     count(counts.holidayListHolidays, "listed holiday"),
     count(counts.ticketTypes, "ticket type"),
     count(counts.dropOffPoints, "drop-off point"),
-    count(counts.messageTemplates, "message template"),
   ].join(", ")
   return (
     `@waste/db: demo company ${companyId} on ${new URL(adminUrl).hostname} holds ${held}; ` +

@@ -30,7 +30,6 @@ test("the right password lands by /me: the administrator on operations", async (
   await expect(sidebar.getByText("Star a route in Route Studio to pin it here.")).toBeVisible()
   await expect(sidebar.getByText("Central · Residual")).toHaveCount(0)
   await expect(sidebar.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Assets & Inventory" }) })).toHaveText("Assets & Inventory")
-  await expect(sidebar.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Price Engine" }) })).toHaveText("Price Engine")
 })
 
 // #659: text that reached the fields before the page hydrated is in the DOM

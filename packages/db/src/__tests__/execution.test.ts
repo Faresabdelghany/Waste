@@ -28,17 +28,19 @@ import type { PgTable } from "drizzle-orm/pg-core"
 import { createDb, type Database, type Tx } from "../client"
 import { nextNumbers } from "../commands/shared"
 import { migrateDatabase } from "../migrate"
+import { reviewStatus, weightReviewOf } from "../query/weight-review"
 import { API_ROLE } from "../roles"
 import { role, userAccount } from "../schema/access"
 import { containerType, wasteFraction } from "../schema/catalogue"
 import { container } from "../schema/containers"
-import { property } from "../schema/customers"
+import { property } from "../schema/properties"
 import { driverCommand, outboxEvent, pickup, proofOfService, route, session, unload } from "../schema/execution"
 import { driver, vehicle } from "../schema/fleet"
 import { vehicleType } from "../schema/fleet-types"
 import { company, project, serviceProvider } from "../schema/organisation"
 import { depot, unloadingStation } from "../schema/places"
 import { collectionGroup, routeScheme } from "../schema/route-schemes"
+import { weightReview } from "../schema/weight-reviews"
 import { withCompany } from "../tenant"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
 import { outside, refusedWith, rolledBack, rolledBackIn } from "./specimen"
@@ -113,7 +115,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   const tenant = { companyId: own.company }
   const scoped = { ...tenant, projectId: own.project }
   await tx.insert(company).values({ id: own.company, ...tenant, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
-  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(role).values({ id: own.role, ...tenant, name: "Driver", scope: "Company", description: "Drives", system: false })
   await tx.insert(userAccount).values({ id: own.account, ...tenant, email: `mads@${n}.example`, fullName: "Mads Jensen", roleId: own.role })
   await tx.insert(wasteFraction).values({ id: own.wasteFraction, ...tenant, key: "residual", name: "Residual waste" })
@@ -173,7 +175,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
 /** A second project of company a, with a depot, a driver, a vehicle, a scheme with a group, a property and a container of its own. */
 async function seedHarbor(tx: Tx): Promise<void> {
   const scoped = { companyId: a.company, projectId: a.harbor }
-  await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(depot).values({ id: a.harborDepot, ...scoped, code: "DEP-HAV", name: "Havnen", address: "Havnegade 1", location: AMAGER, ownership: "company", status: "active" })
   await tx.insert(driver).values({ id: a.harborDriver, ...scoped, name: "Jonas Lind", employment: "employee", licenceClass: "ce", status: "active" })
   await tx.insert(vehicle).values({ id: a.harborVehicle, ...scoped, registration: "CN 99 001", kind: "powered-vehicle", vehicleTypeId: a.vehicleType, ownership: "company", status: "active", requiredLicenceClass: "c" })
@@ -297,7 +299,6 @@ describe("the Execution tables against a fresh database", { skip: database.skip 
     })
 
   test("0008 created the seven tables in wms, each fenced, four with the updated_at trigger and the three ledgers with none, and gave company its counter at 1000", async () => {
-    // The API role's policies alone: the public door's own (0017) are public-door.test.ts's question.
     const names = Object.values(tables).map(getTableName).sort()
     const rows = await owner.sql<{ table: string; enabled: boolean; forced: boolean; policies: string[]; triggers: string[] | null }[]>`
       select c.relname as table, c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
@@ -608,6 +609,31 @@ describe("the Execution tables against a fresh database", { skip: database.skip 
         }
       }
       assert.equal(rows, 221, "thirteen kinds, seventeen rows each")
+    }))
+
+  test("an unload's weight review reads its latest decision: captured with none, the decision with one, the later one with two; a decision disagreeing with its note or its correction is refused (23514)", () =>
+    seeded(async (tx) => {
+      const reviewed = (values: Partial<typeof weightReview.$inferInsert>): typeof weightReview.$inferInsert => ({ id: a.spare, companyId: a.company, projectId: a.project, unloadId: a.unload, decision: "approved", reviewedBy: a.account, ...values })
+      await tx.insert(unload).values(tipped({ id: a.other }))
+      const read = async () => {
+        const review = weightReviewOf(tx, a.company, unload.id)
+        const rows = await tx.select({ id: unload.id, status: reviewStatus(review.decision), correction: review.correctionUnloadId }).from(unload).leftJoinLateral(review, sql`true`).where(eq(unload.companyId, a.company)).orderBy(unload.id)
+        return new Map(rows.map((row) => [row.id, [row.status, row.correction]]))
+      }
+      assert.deepEqual((await read()).get(a.unload), ["captured", null])
+      for (const [values, constraint] of [
+        [{ decision: "rejected" }, /weight_review_note_shape/],
+        [{ decision: "corrected" }, /weight_review_correction_shape/],
+        [{ correctionUnloadId: a.other }, /weight_review_correction_shape/],
+        [{ decision: "corrected", correctionUnloadId: a.unload }, /weight_review_correction_shape/],
+      ] as const) {
+        await assert.rejects(tx.transaction((savepoint) => savepoint.insert(weightReview).values(reviewed(values))), refusedWith("23514", constraint))
+      }
+      await tx.insert(weightReview).values(reviewed({}))
+      assert.deepEqual((await read()).get(a.unload), ["approved", null])
+      await tx.insert(weightReview).values(reviewed({ id: a.third, decision: "corrected", correctionUnloadId: a.other }))
+      const latest = await read()
+      assert.deepEqual([latest.get(a.unload), latest.get(a.other)], [["corrected", a.other], ["captured", null]])
     }))
 
   test("an unload's weights come together and add up, and the office's row names no session (23514 unload_weights_shape, unload_session_shape)", () =>

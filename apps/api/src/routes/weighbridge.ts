@@ -21,8 +21,7 @@
 // The ingest is no open door: the principal guard and `create` on
 // `route-studio.weighbridge`, which the Integration Writer holds and nothing
 // more of here; the body bounded before the token is read (413); a company's
-// batches a minute bounded after it (429, `Retry-After`), per instance as the
-// public door's allowance is; at most `WEIGHBRIDGE_BATCH_MAX` tickets, each
+// batches a minute bounded after it (429, `Retry-After`), per instance; at most `WEIGHBRIDGE_BATCH_MAX` tickets, each
 // field bounded by the contracts.
 //
 // A ticket's project is its vehicle's, or the route's it was matched to; one
@@ -59,7 +58,7 @@ import { stampsOf } from "@waste/db/shapes/times"
 import { aheadOfClock } from "@waste/domain/execution/commands"
 import { RAN_ROUTE_STATUSES } from "@waste/domain/execution/vocabulary"
 
-import { Allowance } from "../auth/public-door"
+import { Allowance } from "../allowance"
 import type { AuthEnv, Principal } from "../auth/principal"
 import { inProjects, projectIdsOf, requireProject } from "../auth/projects"
 import type { RouteDeps } from "../deps"

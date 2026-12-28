@@ -1,11 +1,9 @@
 // The demo company's contaminant codes (Issue #293, M5a): six names for the
 // wrong waste in a bin, company-wide, two of them narrowed to the fractions
-// they are found in and the rest for every fraction. No charge rule is
-// seeded — a project's rules are its own policy, written in Settings — so
-// the codes tag stops and charge nothing until the office says how much.
+// they are found in and the rest for every fraction.
 //
-// A code's `code` is the slug reports quote and is written on insert alone,
-// as a price list's code is; its name is restored on every run, as a waste
+// A code's `code` is the slug reports quote and is written on insert alone;
+// its name is restored on every run, as a waste
 // fraction's is, and its status is the tenant's once seeded, since the office
 // retires a code it no longer uses. Its fractions are a set the API replaces
 // whole (`PUT /contaminant-codes/{id}/fractions`), so they go through

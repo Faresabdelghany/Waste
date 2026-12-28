@@ -77,7 +77,7 @@ describe("ActivePlan: the reading a route carries (#132 §5)", () => {
     const warned = { id: IDS.id, solver: "optimiser", status: "ready", trip: "full", distanceMetres: 900, durationSeconds: 90, stale: false, deferredUntil: null, stopWarnings: [{ pickupId: IDS.id, position: 3, warning: "window-unreachable" }], unloads: [] }
     assert.deepEqual(ActivePlan.parse(warned), warned)
     assert.equal(ActivePlan.safeParse({ ...warned, stopWarnings: [{ pickupId: IDS.id, position: 3, warning: "late" }] }).success, false)
-    assert.equal(ActivePlan.safeParse({ ...warned, stopWarnings: [{ pickupId: IDS.id, position: 0, warning: "windows-disjoint" }] }).success, false)
+    assert.equal(ActivePlan.safeParse({ ...warned, stopWarnings: [{ pickupId: IDS.id, position: 0, warning: "window-unreachable" }] }).success, false)
   })
 
   test("carries the unload visits it makes on the way, each after the stop it follows at a station, both by id (O15 of #290)", () => {

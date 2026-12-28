@@ -105,7 +105,7 @@ export function onBoardByUnload(unloads: readonly UnloadAt[], weights: readonly 
 export function loadReading(unload: { netKg: number; onBoardKg: number | undefined }, tolerancePercent: number): { onBoardKg: number; deviationPercent: number; withinTolerance: boolean } | null {
   if (unload.onBoardKg === undefined || unload.onBoardKg <= 0) return null
   const difference = unload.netKg - unload.onBoardKg
-  // To one decimal, half away from zero as money rounds; the bound is judged on the whole kilograms, exactly, never on the rounded figure.
+  // To one decimal, half away from zero; the bound is judged on the whole kilograms, exactly, never on the rounded figure.
   const deviationPercent = roundHalfAwayFromZero((difference * 1000) / unload.onBoardKg) / 10
   return { onBoardKg: unload.onBoardKg, deviationPercent, withinTolerance: Math.abs(difference) * 100 <= tolerancePercent * unload.onBoardKg }
 }

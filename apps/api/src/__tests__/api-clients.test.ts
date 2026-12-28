@@ -21,7 +21,7 @@ import { eq } from "drizzle-orm"
 
 import { createApp } from "../app"
 import { presentedKey } from "../auth/api-key"
-import { Allowance } from "../auth/public-door"
+import { Allowance } from "../allowance"
 import { DEACTIVATED_GETS_NO_KEY } from "../routes/api-clients"
 import { callingAs, type Call, type Callable } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
@@ -153,7 +153,7 @@ describe("API clients and their keys", { skip: database.skip || ownerDatabase.sk
     const client = await makeClient(olivia, { name: "Narrow", roleId: writerRole, projectId: a.projects.copenhagen.id })
     const call = callingWithKey(app, (await mint(olivia, client.id)).key)
     await read(await call("/depots"), Page(Depot))
-    await refused(await call("/customers"), 403)
+    await refused(await call("/properties"), 403)
     await refused(await call("/vehicles"), 403)
   })
 

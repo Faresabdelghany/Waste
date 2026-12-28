@@ -4,7 +4,7 @@
 // to its routes is @waste/domain/planning/lifecycle's.
 //
 // Archive erases nothing. A scheme that ever generated a route has run
-// collections whose stops, proofs, tickets and billable events name it, so it
+// collections whose stops, proofs and tickets name it, so it
 // is never deleted: the archive stamps `archived_at`, turns Plan Ahead off
 // (`route_scheme_archived_shape` holds the pair) and cuts the period at the
 // effective day, `effectiveFrom`, the first day the scheme no longer runs —
@@ -12,8 +12,7 @@
 // sooner, since today's routes are operating. A scheme that would not have
 // started by then is cut nowhere, as a period cannot end on or before the day
 // it starts; it goes back to `draft` instead, which plans nothing, so neither
-// the nightly sweep, the office's Generate nor the public collection days
-// read it again. Its groups and seasons stay with it, as the history of what
+// the nightly sweep nor the office's Generate reads it again. Its groups and seasons stay with it, as the history of what
 // it planned. From then on the scheme refuses every write — its patch, its
 // groups' routes, a Generate, a successor — in one sentence (409,
 // `requireNotArchived`), and reads as it stands, `archivedAt` saying when.
@@ -54,8 +53,7 @@
 // and its open stops skipped `regeneration`; a planned route carrying an open
 // stop the office added (#111, a stop moved onto it by O23 among them) is
 // trimmed: the scheme's own open stops skipped, the office's left standing,
-// the route left planned. A moved stop keeps `moved_from_pickup_id`, so
-// Finance still bills it once as its chain's first stop. No outbox event is
+// the route left planned. A moved stop keeps `moved_from_pickup_id`. No outbox event is
 // written, as a run writes none for its cleanup. A `ready` or `active` route
 // is left as it stands and counted in the answer, for the office to cancel by
 // hand; a completed or cancelled one is history already.

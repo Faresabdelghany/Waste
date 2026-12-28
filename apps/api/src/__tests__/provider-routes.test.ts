@@ -6,7 +6,7 @@
 // log and proof objects, each as the office reads it, and nothing else; and
 // he commands none of them but the two he crews them with, `assign` and
 // `dispatch` (#291 slice 23b, provider-doors.test.ts) — a route command finds
-// no row for him (the family's 404, the settlements' precedent) and the
+// no row for him (the family's 404) and the
 // pickups' and weights' are refused at the grant his charter does not give.
 // The office's reads and commands keep `inProjects`, which their own suites
 // hold.
@@ -17,7 +17,7 @@ import { DriverCommandReceipt } from "@waste/contracts/driver-commands"
 import { Page } from "@waste/contracts/pagination"
 import { WasteFraction } from "@waste/contracts/catalogue"
 import { Container } from "@waste/contracts/containers"
-import { Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import { PickupDetail, PickupListItem } from "@waste/contracts/pickups"
 import { Plan, PlanDetail } from "@waste/contracts/plans"
 import { ProofObjectLinks } from "@waste/contracts/proof-objects"
@@ -25,7 +25,7 @@ import { LiveRoute, RouteDetail, RouteListItem } from "@waste/contracts/routes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { role, roleGrant, serviceProviderAccess, userAccount } from "@waste/db/schema/access"
 import { route } from "@waste/db/schema/execution"
-import { serviceAreaAssignment } from "@waste/db/schema/finance"
+import { serviceAreaAssignment } from "@waste/db/schema/service-areas"
 import { plan, planStop } from "@waste/db/schema/routing"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import type { ProofStorage } from "@waste/db/storage"
@@ -39,7 +39,7 @@ import { NOT_A_ROUTE } from "../routes/references"
 import { callingAs, type Call } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { seedExecution, seedRoute, type ExecutionFixtures, type SeededRoute } from "./execution-fixtures"
-import { seedFinance, type FinanceFixtures } from "./finance-fixtures"
+import { seedNordrensArea, type SeededServiceArea } from "./service-area-fixtures"
 import { readProblem } from "./read-problem"
 import { seedFleet, seedPlanning, type FleetFixtures, type PlanningFixtures } from "./scheme-fixtures"
 import { dropTenant, seedTenant, testId, type Account, type Tenant } from "./tenant"
@@ -80,7 +80,7 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
   let planning: PlanningFixtures
   let fleet: FleetFixtures
   let ex: ExecutionFixtures
-  let finance: FinanceFixtures
+  let nordrens: SeededServiceArea
   let olivia: Call
   /** Lars, NordRen's Service Provider Manager: `route-studio` view by charter, no project. */
   let lars: Call
@@ -117,7 +117,7 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
     fleet = await seedFleet(pool, a, planning)
     ex = await seedExecution(pool, a, fleet)
     // NordRen holds Centrum from 2026-03-01 to the year's end.
-    finance = await seedFinance(pool, a, planning)
+    nordrens = await seedNordrensArea(pool, a, planning)
     const day = (operatingDate: string, seed: Parameters<typeof seedRoute>[4] = {}) => seedRoute(pool, a, fleet, ex, { operatingDate, ...seed })
     let accounts: { mikkel: Account; nora: Account } | undefined
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
@@ -188,18 +188,18 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
   const pickupPage = async (call: Call, query = "?limit=200") => PickupPage.parse(await ok(await call(`/pickups${query}`)))
   const routeIds = async (call: Call, query = "?limit=200") => (await routePage(call, query)).items.map((item) => item.id).sort()
   const pickupIds = async (call: Call, query = "?limit=200") => (await pickupPage(call, query)).items.map((item) => item.id).sort()
-  const nordrens = () => [ex.routes.ready.id, ex.routes.planned.id, ex.routes.completed.id, routes.later.id].sort()
+  const nordrensRoutes = () => [ex.routes.ready.id, ex.routes.planned.id, ex.routes.completed.id, routes.later.id].sort()
   const notNordrens = () => [routes.beforeAssignment.id, routes.harbor.id, routes.cairo.id, routes.adHoc.id]
 
   describe("the routes", () => {
     test("Lars lists exactly the routes NordRen runs, each as the office lists it", async () => {
-      assert.deepEqual(await routeIds(lars), nordrens())
+      assert.deepEqual(await routeIds(lars), nordrensRoutes())
       const office = await routePage(olivia)
       for (const id of notNordrens()) assert.ok(office.items.some((item) => item.id === id), "the office lists the rest")
       const his = await routePage(lars)
       assert.deepEqual(
         his.items,
-        office.items.filter((item) => nordrens().includes(item.id)),
+        office.items.filter((item) => nordrensRoutes().includes(item.id)),
         "the same rows, progress and active Plan included, in the same order",
       )
     })
@@ -228,7 +228,7 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
         walked.push(...page.items.map((item) => item.id))
         cursor = page.nextCursor
       } while (cursor !== null)
-      assert.deepEqual([...walked].sort(), nordrens(), "one at a time, the same four")
+      assert.deepEqual([...walked].sort(), nordrensRoutes(), "one at a time, the same four")
       assert.deepEqual(await routeIds(lars, "?status=completed"), [ex.routes.completed.id])
       assert.deepEqual(await routeIds(lars, "?from=2026-11-01"), [routes.later.id])
       assert.deepEqual(await routeIds(lars, "?serviceDate=2026-10-05"), [ex.routes.ready.id, ex.routes.planned.id, ex.routes.completed.id].sort(), "the Harbor and Cairo routes of the day are not NordRen's")
@@ -364,7 +364,7 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
           await tx
             .update(serviceAreaAssignment)
             .set({ validTo })
-            .where(and(eq(serviceAreaAssignment.companyId, a.companyId), eq(serviceAreaAssignment.id, finance.nordren.assignmentId ?? "")))
+            .where(and(eq(serviceAreaAssignment.companyId, a.companyId), eq(serviceAreaAssignment.id, nordrens.assignmentId ?? "")))
         })
       await setEnd("2026-11-01")
       try {

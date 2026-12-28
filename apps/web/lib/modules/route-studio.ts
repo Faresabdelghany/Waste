@@ -126,7 +126,7 @@ export const ROUTE_STUDIO = workspaceSpec("route-studio", {
       lifecycle: ["Captured", "Needs review", "Approved", "Rejected", "Corrected"],
       rules: [
         "Manual corrections create a new adjustment; they do not overwrite the original.",
-        "Approval connects weight evidence to collection and billable-event readiness.",
+        "Approval connects weight evidence to the collection it came from.",
         "Discrepancy thresholds remain explainable and project-configured.",
       ],
     },

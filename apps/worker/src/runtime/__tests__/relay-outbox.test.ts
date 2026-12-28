@@ -33,9 +33,9 @@ import { asc } from "drizzle-orm"
 import type { PgBoss } from "pg-boss"
 
 import { createBoss, startBoss, type Boss } from "../boss"
-import { CONSUMERS, relay, type WorkerContext } from "../../jobs"
+import { CONSUMERS, type WorkerContext } from "../../jobs"
 import { defineJob } from "../definition"
-import { BATCH_SIZE, RELAY_INTERVAL_SECONDS, RELAY_QUEUE, relayOnce, staleOutboxCount } from "../relay-outbox"
+import { BATCH_SIZE, RELAY_INTERVAL_SECONDS, RELAY_QUEUE, relayOnce, relayOutbox, staleOutboxCount } from "../relay-outbox"
 import { DEAD_LETTER_RETENTION_SECONDS, defineOutboxConsumer, OUTBOX_QUEUE_OPTIONS, OUTBOX_QUEUES, outboxQueue, RelayedJob, routesOf, type RelayedEvent } from "../outbox"
 import { createTestDatabase, rolesUnderTest, testDatabaseName, withDatabaseName } from "../../__tests__/database"
 import { jobContext } from "../../__tests__/context"
@@ -43,7 +43,11 @@ import { until } from "../../__tests__/until"
 
 const roles = rolesUnderTest()
 
-const ROUTES = routesOf(CONSUMERS)
+/** A second consumer of `pickup-failed` beside the registry's, so the relay is seen sending one event to two queues. */
+const SECOND = defineOutboxConsumer({ name: "second", kinds: ["pickup-failed"], description: "Hears the failed pickups too.", handler: async () => undefined })
+
+const HEARD = [...CONSUMERS, ...SECOND]
+const ROUTES = routesOf(HEARD)
 
 /** A uuidv7-shaped id of this file's own: a nibble for the company, a counter for the row, so id order is the order they are spelled in. */
 const id = (n: number, tenant = 0) => `01a0d3a5-e5e0-7000-8000-00000000${tenant.toString(16)}${n.toString(16).padStart(3, "0")}`
@@ -88,7 +92,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
   const seedTenant = async (tenant: Tenant, label: string) =>
     withCompany(api.db, tenant.companyId, async (tx) => {
       await tx.insert(company).values({ id: tenant.companyId, companyId: tenant.companyId, name: `Relay ${label}`, legalName: `Relay ${label} A/S`, registrationNumber: `7000000${label === "A" ? 1 : 2}`, country: "DK", status: "active" })
-      await tx.insert(project).values({ id: tenant.projectId, companyId: tenant.companyId, name: `Project ${label}`, kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ id: tenant.projectId, companyId: tenant.companyId, name: `Project ${label}`, kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
     })
 
   /** Writes one event as `emit` would: as `wms_api`, in the tenant's transaction, id minted here so the order is this file's. */
@@ -138,8 +142,8 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
     worker = createDb(withDatabaseName(roles.workerUrl, name), { max: 2 })
     boss = createBoss({ url: withDatabaseName(roles.workerUrl, name), log: (line) => void errors.push(line), monitorIntervalSeconds: 1 })
     // The relay without its schedule, so a tick runs only when this file sends one, and the consumer beside it: the wiring creates the outbox queues before either worker starts.
-    running = await startBoss(boss, [defineJob({ ...relay, schedule: undefined }), ...testConsumer], context)
-    // The relay sends by the registry's routes (#339): the other consumers' queues of their kinds, which nothing of this file works, brought up as the registry's start would.
+    running = await startBoss(boss, [defineJob({ ...relayOutbox(HEARD), schedule: undefined }), ...testConsumer], context)
+    // The relay sends by the consumers' routes (#339): the other consumers' queues of their kinds, which nothing of this file works, brought up as the registry's start would.
     for (const queues of ROUTES.values()) for (const queue of queues) if (!running.queues.includes(queue)) await boss.createQueue(queue, OUTBOX_QUEUE_OPTIONS)
     await seedTenant(a, "A")
     await seedTenant(b, "B")
@@ -185,12 +189,9 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
       sent,
       [
         { queue: "outbox.pickup-failed.resolution", id: a1 },
-        { queue: "outbox.pickup-failed.finance", id: a1 },
-        { queue: "outbox.pickup-failed.customer-notices", id: a1 },
-        { queue: "outbox.route-cancelled.customer-notices", id: a2 },
+        { queue: "outbox.pickup-failed.second", id: a1 },
+        { queue: "outbox.route-cancelled", id: a2 },
         { queue: "outbox.command-rejected.resolution", id: a3 },
-        { queue: "outbox.pickup-completed.finance", id: b1 },
-        { queue: "outbox.pickup-completed.customer-notices", id: b1 },
         { queue: "outbox.pickup-completed.counting", id: b1 },
         { queue: "outbox.unload-recorded", id: b2 },
       ],
@@ -207,7 +208,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
     assert.equal(stampsA.size, 1, "one company's batch is one transaction, one instant")
 
     const jobs = await outboxJobs()
-    assert.equal(jobs.length, 9, "a1 on Resolution's, Finance's (#293 M5b) and the customer notices' queues (O16 of #290), b1 on Finance's, the customer notices' and the counting rules' (#547 of #544), the other three on one each")
+    assert.equal(jobs.length, 6, "a1 on Resolution's queue and the second consumer's, the other four on one each")
     for (const job of jobs) {
       const event = RelayedJob.parse(job.data)
       const row = rows.find((candidate) => candidate.id === event.id)!
@@ -226,7 +227,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
     sent.length = 0
     assert.deepEqual(await relayOnce(context, ROUTES), { swept: 0, published: 0 })
     assert.deepEqual(sent, [])
-    assert.equal((await outboxJobs()).length, 9)
+    assert.equal((await outboxJobs()).length, 6)
   })
 
   test("a send that fails leaves the company's rows unstamped and its other sends unwritten — one transaction — while the other company's rows are published, and the next tick takes them", async () => {
@@ -253,18 +254,18 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
     assert.equal(byId.get(b3)!.publishedAt, null, "B's first row is not stamped, though its send came before the failing one")
     assert.equal(byId.get(b4)!.publishedAt, null)
     const jobs = await outboxJobs()
-    assert.equal(jobs.length, 11, "the nine before, and A's skip on Resolution's queue and Finance's; none of B's two, the send of b3 rolled back with the stamp")
+    assert.equal(jobs.length, 7, "the six before, and A's skip on Resolution's queue; none of B's two, the send of b3 rolled back with the stamp")
     assert.ok(!jobs.some((job) => RelayedJob.parse(job.data).id === b3), "b3's send did not survive its transaction")
 
-    // The queue back, the way a consumer's next start would bring it: the next tick takes exactly B's two rows, in order, b3 to Finance's queue and the counting rules'.
+    // The queue back, the way a consumer's next start would bring it: the next tick takes exactly B's two rows, in order, b3 to the counting rules' queue.
     await boss.createQueue(outboxQueue("route-dispatched"), { retryLimit: 3, retryDelay: 10, retryBackoff: true })
     sent.length = 0
     assert.deepEqual(await relayOnce(context, ROUTES), { swept: 2, published: 2 })
     assert.deepEqual(
       sent.map((entry) => entry.id),
-      [b3, b3, b4],
+      [b3, b4],
     )
-    assert.equal((await outboxJobs()).length, 14)
+    assert.equal((await outboxJobs()).length, 9)
     assert.ok((await outbox()).every((row) => row.publishedAt !== null))
   })
 
@@ -318,7 +319,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
     await owner.sql.begin(async (holding) => {
       await holding`select id from wms.outbox_event where id = ${a6} for update`
       assert.deepEqual(await relayOnce(context, ROUTES), { swept: 3, published: 2 }, "the held row is left, the other two go")
-      assert.deepEqual(sent.map((entry) => entry.id), [a5, a5, a5, b5, b5], "a5 to Resolution, Finance and the customer notices, b5 to Finance and the customer notices")
+      assert.deepEqual(sent.map((entry) => entry.id), [a5, a5, b5], "a5 to Resolution and the second consumer, b5 to its kind's own queue")
     })
     const rows = new Map((await outbox()).map((row) => [row.id, row]))
     assert.equal(rows.get(a6)!.publishedAt, null)
@@ -382,7 +383,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
 
   test("a tick sent to the queue is worked by the job: the events published, the consumer given its kind's events and no other, a successor queued five seconds on, a second tick refused by the short policy", async () => {
     const a7 = await emit(a, "pickup-failed", { id: id(0x230), status: "failed", reason: "safety" })
-    await emit(b, "invoice-issued", { id: id(0x231), number: 1000 })
+    await emit(b, "unload-recorded", { id: id(0x231), netKg: 1000 })
     lines.length = 0
     const tick = await context.send(RELAY_QUEUE, { source: "manual" })
     assert.ok(tick, "the queue had room for a tick")
@@ -422,7 +423,7 @@ describe("execution.relay-outbox", { skip: roles.skip }, () => {
 
   test("a consumer refuses a job of another kind on its queue, and one whose data is not a relayed event: the job fails, for the readiness count, and the handler is not reached", async () => {
     const handled = received.length
-    const stray = RelayedJob.parse((await outboxJobs()).find((job) => job.name === "outbox.pickup-completed.finance")!.data)
+    const stray = RelayedJob.parse((await outboxJobs()).find((job) => job.name === "outbox.pickup-completed.counting")!.data)
     const wrong = await boss.send("outbox.pickup-failed.resolution", stray)
     const garbage = await boss.send("outbox.pickup-failed.resolution", { not: "an event" })
     assert.ok(wrong && garbage)

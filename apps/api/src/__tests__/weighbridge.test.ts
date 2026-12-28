@@ -13,7 +13,7 @@ import { WeighbridgeIngest, WeighbridgeTicket, type WeighbridgeTicketIn } from "
 import { createDb, type Database } from "@waste/db/client"
 
 import { createApp } from "../app"
-import { Allowance } from "../auth/public-door"
+import { Allowance } from "../allowance"
 import { callingAs, type Call } from "./calls"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { at, seedExecution, seedRoute, type ExecutionFixtures } from "./execution-fixtures"

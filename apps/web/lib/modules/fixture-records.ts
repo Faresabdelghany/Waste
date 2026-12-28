@@ -21,8 +21,6 @@ const copenhagenFixtureRecordIds = [
   "driver-session-1042",
   "driver-session-1039",
   "driver-session-1048",
-  "portal-activity-parkvej",
-  "portal-request-8826",
   "insight-441",
   "flow-14",
   "flow-09",
@@ -30,35 +28,18 @@ const copenhagenFixtureRecordIds = [
   "import-771",
   "import-779",
   "scorecard-central",
-  "finance-defaults",
-  "billing-schedule-cph-monthly",
-  "routing-organic",
   "integration-gps",
-  "integration-digitalpost",
-  "portal-copenhagen",
-  "subscription-route-studio",
-] as const
-
-const harborFixtureRecordIds = [
-  "portal-request-container",
-  "portal-harbor",
-  "offer-2044",
-  "subscription-harbor",
-  "marketplace-order-2908",
 ] as const
 
 const companyWideFixtureRecordIds = [
   "report-ads-july",
   "metric-route-cost",
   "compliance-gps",
-  "integration-navision",
-  "sales-lead-greenloop",
 ] as const
 
 const fixtureProjectsById: Readonly<Record<string, readonly FixtureProjectId[]>> = Object.freeze(
   Object.fromEntries([
     ...copenhagenFixtureRecordIds.map((id) => [id, [FIXTURE_PROJECT_IDS.copenhagen]] as const),
-    ...harborFixtureRecordIds.map((id) => [id, [FIXTURE_PROJECT_IDS.harbor]] as const),
     ...companyWideFixtureRecordIds.map((id) => [id, [FIXTURE_PROJECT_IDS.copenhagen, FIXTURE_PROJECT_IDS.harbor]] as const),
   ]),
 )

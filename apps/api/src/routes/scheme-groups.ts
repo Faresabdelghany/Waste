@@ -22,9 +22,8 @@
 // reading is stored. The latest stamp is the one with the highest id, the
 // order the worker reads its own latest by (apps/worker/src/planning/generate-routes.ts).
 //
-// A body's references are held in one statement per set, the way
-// routes/members.ts holds a membership list — routes/sets.ts is the two
-// statements once, `eachPresent` for the check and `groupedBy` for the read,
+// A body's references are held in one statement per set, through
+// routes/sets.ts, the two statements every set runs, `eachPresent` for the check and `groupedBy` for the read,
 // since the closing round of the #101 review: a create body may name two
 // hundred containers across its groups and that is one `in (...)`, not two
 // hundred round trips inside the request's transaction. The refusal is the
@@ -697,9 +696,8 @@ export async function clearGroupSets(tx: Tx, companyId: string, ids: readonly st
 export type GroupSet = { rule: StopMatchingRule } | { containerIds: readonly string[] }
 
 /**
- * `PUT …/stop-matching-rule` and `PUT …/containers`, once — the way
- * routes/members.ts replaces a membership, through a sibling because a rule
- * is three things over two tables and a column, and a list is positioned.
+ * `PUT …/stop-matching-rule` and `PUT …/containers`, once, and not through
+ * routes/id-sets.ts's `replaceIdSet` because a rule is three things over two tables and a column, and a list is positioned.
  * The group's own row goes first: the stamp, and for a rule the vehicle type,
  * under the caller's scope, so a group of another company or of a project
  * the account does not work in comes back as nothing and the route raises

@@ -1,12 +1,10 @@
 "use client"
 
 // Settings › Tickets (#548 of #544): one page, a tab each for the ticket
-// types, the default teams, the deadlines, the charges and the counting
-// rules (the tabs are its Settings table entry's). Each tab is the pane it
+// types, the default teams, the deadlines and the counting rules (the tabs are its Settings table entry's). Each tab is the pane it
 // was, drawing the page's tab strip in its own header; a type's own
-// deadline, default team and charge are rows of the Deadlines, Default teams
-// and Charges tabs beside its kind's, and the three
-// tabs share one project, which a type's form sets its default team in too
+// deadline and default team are rows of the Deadlines and Default teams tabs
+// beside its kind's, and the two tabs share one project, which a type's form sets its default team in too
 // (#606). The tab and a ticket type's own page are the
 // address's, so a reload or a shared link lands on them. The teams
 // themselves are Settings › Users & roles' Teams tab. Offered on the Pilot
@@ -16,7 +14,6 @@ import { useState } from "react"
 
 import { CountingRulesSettings } from "@/components/settings/counting-rules-settings"
 import type { SettingsPaneProps } from "@/lib/modules/settings-panes"
-import { TicketChargesSettings } from "@/components/settings/ticket-charges-settings"
 import { TicketSlaSettings } from "@/components/settings/ticket-sla-settings"
 import { TicketDefaultTeamsSettings } from "@/components/settings/ticket-teams-settings"
 import { TicketTypesSettings } from "@/components/settings/ticket-types-settings"
@@ -57,8 +54,6 @@ export function TicketsSettings({ params, onParamsChange, onOpenPane }: Settings
       return <TicketDefaultTeamsSettings tabs={tabs} pick={pick} onOpenTeams={openTeams} />
     case "deadlines":
       return <TicketSlaSettings tabs={tabs} pick={pick} />
-    case "charges":
-      return <TicketChargesSettings tabs={tabs} pick={pick} />
     case "counting-rules":
       return <CountingRulesSettings tabs={tabs} onOpenTeams={openTeams} />
   }

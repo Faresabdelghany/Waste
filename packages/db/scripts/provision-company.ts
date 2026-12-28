@@ -14,7 +14,7 @@
 //
 //   pnpm db:provision-company -- --name "Fjordby Affald" --legal-name "Fjordby Affald A/S" \
 //     --registration-number 87654321 --country DK \
-//     --project "Fjordby Kommune" --project-kind Municipality --language da --currency DKK --timezone Europe/Copenhagen \
+//     --project "Fjordby Kommune" --project-kind Municipality --language da --timezone Europe/Copenhagen \
 //     --admin-email ida.holm@fjordby.example --admin-name "Ida Holm"
 import { parseArgs } from "node:util"
 
@@ -25,7 +25,7 @@ import { provisionCompany } from "../src/commands/provision-company"
 import { newId } from "../src/ids"
 import { isLocalHost } from "../src/local-host"
 
-const REQUIRED = ["name", "legal-name", "registration-number", "country", "project", "language", "currency", "timezone", "admin-email", "admin-name"] as const
+const REQUIRED = ["name", "legal-name", "registration-number", "country", "project", "language", "timezone", "admin-email", "admin-name"] as const
 
 // pnpm hands the `--` its caller typed on to the script: it ends no options here.
 const args = process.argv.slice(2)
@@ -41,7 +41,6 @@ const { values } = parseArgs({
     project: { type: "string" },
     "project-kind": { type: "string", default: "Municipality" },
     language: { type: "string" },
-    currency: { type: "string" },
     timezone: { type: "string" },
     "admin-email": { type: "string" },
     "admin-name": { type: "string" },
@@ -71,7 +70,7 @@ try {
     owner.db,
     {
       company: { name: text("name"), legalName: text("legal-name"), registrationNumber: text("registration-number"), country: text("country").toUpperCase(), language: text("language") },
-      project: { name: text("project"), kind: text("project-kind"), language: text("language"), currency: text("currency").toUpperCase(), timezone: text("timezone") },
+      project: { name: text("project"), kind: text("project-kind"), language: text("language"), timezone: text("timezone") },
       administrator: { email: text("admin-email"), fullName: text("admin-name") },
     },
     newId,

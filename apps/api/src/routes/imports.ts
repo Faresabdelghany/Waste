@@ -1,14 +1,14 @@
-// The CSV import (#291 slice 12, row 20.1): the company's Customers, a
-// project's Properties with their parties, its containers and its
-// Agreements with their Subscriptions, and the company's catalogue — waste
-// fractions, container types and vehicle types (O30 of #290, row 1.18) —
-// from a file the browser has read into rows (@waste/domain/imports/csv). The wire is @waste/contracts/imports.
+// The CSV import (#291 slice 12, row 20.1): a project's Properties and
+// its containers, each placed at a property where its row names one, the
+// company's catalogue — waste fractions, container types and vehicle types —
+// and a project's vehicles, drivers, collection calendars and planning areas
+// (O30 of #290, row 1.18), from a file the browser has read into rows (@waste/domain/imports/csv). The wire is @waste/contracts/imports.
 //
 // `GET /imports/templates/:kind` is a kind's header row as a CSV file.
 // `POST /imports/preview` is the dry run of one batch: every row written as
 // the commit would write it, each in its own savepoint and all of them
 // inside one more that is rolled back, so the batch's rows see each other —
-// a second row naming the agreement the first made matches it — and nothing
+// a second row naming the container the first made matches it — and nothing
 // is stored. `POST /imports` makes the run a commit's batches belong to, and
 // `POST /imports/:id/rows` writes one batch in the request's one
 // transaction, each row in its own savepoint, appending each row's outcome
@@ -36,10 +36,10 @@
 // makes or changes one.
 //
 // A run is read by a role that views both the import and the module its kind
-// writes, since its ledger names the records it matched — a customer's CVR
-// number, an e-mail — and a role that cannot read those cannot read them
+// writes, since its ledger names the records it matched — an address, a
+// driver's workforce reference — and a role that cannot read those cannot read them
 // here; a run of another kind is a run that does not exist. A run of the
-// company's kinds — the Customers and the catalogue — names no project; a project's run is fenced by its
+// company's kinds, the catalogue, names no project; a project's run is fenced by its
 // project like every project-scoped row.
 //
 // Every row a batch writes is in the audit log (#291 slice 9a) under the
@@ -88,6 +88,7 @@ import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
 import { IMPORT_MODULES, importRow, type ImportContext } from "./import-rows"
+import { rerunFrom } from "./service-ends"
 
 const MODULE = "improve.imports"
 const ImportRunPage = Page(ImportRun)
@@ -188,14 +189,14 @@ function requireColumns(kind: ImportKind, rows: readonly ImportRowValues[], path
 /** The context the rows of one request are written in, once the project and the target module's `view` are the caller's. */
 function contextFor(tx: Tx, principal: Principal, kind: ImportKind, projectId: string | null, now: () => Date): ImportContext {
   requireAllowed(principal.grants, IMPORT_MODULES[kind], "view")
-  return { tx, principal, projectId, now, memo: {} }
+  return { tx, principal, projectId, now, placed: [] }
 }
 
 /** The reason an import's writes are recorded under when its request gives none, bounded as a reason is. */
 export const importReason = (fileName: string): string => `CSV import ${fileName}`.slice(0, PARAGRAPH_MAX)
 
 export function importRoutes(deps: RouteDeps) {
-  const { now } = deps
+  const { now, jobs } = deps
   return routes(deps)
     .get(
       "/imports/templates/:kind",
@@ -228,7 +229,7 @@ export function importRoutes(deps: RouteDeps) {
         operationId: "previewImport",
         summary: "What an import would do",
         description:
-          "A dry run of one batch of rows of one kind, at most 50: each row matched on its key and written exactly as the commit would write it — the family's own schema, references and rules — each in its own savepoint, and the whole rolled back, so nothing is stored. A row sees the batch's rows before it, as it would in the commit; a file is previewed a batch at a time, as it is committed. Each row answers `created`, `updated`, `unchanged` or `refused`, a refusal with the sentence the commit would record, the column it names first. Customers and the catalogue — waste fractions, container types and vehicle types — are the company's and name no project; every other kind names the project the file is imported into. The grants are `create` on `improve.imports` and `view` on the module the kind writes; a row the commit would refuse for the caller's `create` or `edit` there is refused here too.",
+          "A dry run of one batch of rows of one kind, at most 50: each row matched on its key and written exactly as the commit would write it — the family's own schema, references and rules — each in its own savepoint, and the whole rolled back, so nothing is stored. A row sees the batch's rows before it, as it would in the commit; a file is previewed a batch at a time, as it is committed. Each row answers `created`, `updated`, `unchanged` or `refused`, a refusal with the sentence the commit would record, the column it names first. The catalogue — waste fractions, container types and vehicle types — is the company's and names no project; every other kind names the project the file is imported into. The grants are `create` on `improve.imports` and `view` on the module the kind writes; a row the commit would refuse for the caller's `create` or `edit` there is refused here too.",
         module: MODULE,
         action: "create",
         body: ImportPreviewRequest,
@@ -263,7 +264,7 @@ export function importRoutes(deps: RouteDeps) {
         operationId: "createImportRun",
         summary: "Start an import",
         description:
-          "Makes the run a commit's batches belong to: the kind, the project for a project's kind (none for the company's: Customers and the catalogue), the file's name and how many rows it holds. It writes no row; `POST /imports/{id}/rows` does, a batch at a time. The run is complete when it has recorded as many rows as it was said to hold. The grants are `create` on `improve.imports` and `view` on the module the kind writes.",
+          "Makes the run a commit's batches belong to: the kind, the project for a project's kind (none for the company's catalogue), the file's name and how many rows it holds. It writes no row; `POST /imports/{id}/rows` does, a batch at a time. The run is complete when it has recorded as many rows as it was said to hold. The grants are `create` on `improve.imports` and `view` on the module the kind writes.",
         module: MODULE,
         action: "create",
         body: ImportRunCreate,
@@ -342,7 +343,7 @@ export function importRoutes(deps: RouteDeps) {
         operationId: "importRows",
         summary: "Write one batch of an import",
         description:
-          "Writes up to 50 rows of the run in one transaction, each in its own savepoint, as the preview did: each matched on its key and made, changed, left as it stands or refused, and its outcome appended to the run's ledger, `GET /imports/{id}/rows`, with the run's counts moved in the same transaction. A row the run has already recorded is answered as recorded and not written again, so a batch whose answer was lost is sent again whole. The grants are `create` on `improve.imports`, `view` on the module the run's kind writes, and there `create` for a row that makes a record and `edit` for one that changes it, asked per row: a row the caller may not write is refused and the rest are written. Each row is recorded in the audit log under the request's `Waste-Change-Reason`, or, without one, `CSV import <file name>`. The answer is 201 without a Location: the rows are appended to the run's ledger and read there.",
+          "Writes up to 50 rows of the run in one transaction, each in its own savepoint, as the preview did: each matched on its key and made, changed, left as it stands or refused, and its outcome appended to the run's ledger, `GET /imports/{id}/rows`, with the run's counts moved in the same transaction. A row the run has already recorded is answered as recorded and not written again, so a batch whose answer was lost is sent again whole. A containers row that names a `property` gives the `waste fraction` it takes there and the day it is `placed from` too, and places the container as `POST /containers/{id}/placements` does; a container with no stock record is received into the project's first warehouse that takes stock first, and one the row finds placed there from that day has its fraction and its `service frequency` corrected. The grants are `create` on `improve.imports`, `view` on the module the run's kind writes, and there `create` for a row that makes a record and `edit` for one that changes it, asked per row: a row the caller may not write is refused and the rest are written. Each row is recorded in the audit log under the request's `Waste-Change-Reason`, or, without one, `CSV import <file name>`. The answer is 201 without a Location: the rows are appended to the run's ledger and read there.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -382,6 +383,12 @@ export function importRoutes(deps: RouteDeps) {
 
         const written = new Map<number, ImportRowResult>()
         for (const row of fresh) written.set(row.row, await importRow(context, kind, row))
+        // In service at their places from their first days: the planned routes from the earliest are run again, as after `POST /containers/{id}/placements`.
+        const { placed } = context
+        if (placed.length > 0 && run.projectId !== null) {
+          const earliest = placed.map(({ validFrom }) => validFrom).sort()[0]!
+          await rerunFrom(tx, principal, jobs, { companyId: principal.companyId, projectId: run.projectId }, placed.map(({ containerId }) => containerId), earliest, now)
+        }
         const results = [...written.values()]
         if (results.length > 0) {
           await tx.insert(importRunRow).values(
@@ -418,7 +425,7 @@ export function importRoutes(deps: RouteDeps) {
         operationId: "listImportRunRows",
         summary: "What an import did, row by row",
         description:
-          "One page of the rows a run recorded, in the order they were written: each row's outcome, what it was matched on, the record it made or matched — for an agreements run, the agreement — and a refusal's sentence. `outcome` narrows it to one outcome, such as the refusals: a refused row is fixed in the file and the file imported again as a new run, the rows this one wrote coming back unchanged. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of the rows a run recorded, in the order they were written: each row's outcome, what it was matched on, the record it made or matched and a refusal's sentence. `outcome` narrows it to one outcome, such as the refusals: a refused row is fixed in the file and the file imported again as a new run, the rows this one wrote coming back unchanged. Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         params: IdParam,

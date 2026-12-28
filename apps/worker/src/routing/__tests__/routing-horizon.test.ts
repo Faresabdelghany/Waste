@@ -22,10 +22,9 @@ import { createDb, type Database, type Tx } from "@waste/db/client"
 import { ensurePlan, ROUTING_MEASURE_QUEUE, ROUTING_OPTIMISE_QUEUE, type RoutingJobData } from "@waste/db/commands/plans"
 import { createIdMinter } from "@waste/db/ids"
 import { migrateDatabase } from "@waste/db/migrate"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { containerType, product, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { vehicleType } from "@waste/db/schema/fleet-types"
@@ -106,9 +105,6 @@ const ids = (n: "a" | "b") => {
     glass: id(0x05),
     paper: id(0x0a),
     containerType: id(0x06),
-    customer: id(0x07),
-    product: id(0x08),
-    agreement: id(0x09),
     parkvej: id(0x11),
     havnegade: id(0x12),
     noerrebro: id(0x13),
@@ -116,11 +112,6 @@ const ids = (n: "a" | "b") => {
     hospital: id(0x15),
     unreachable: id(0x16),
     onboardingHouse: id(0x17),
-    parkvejSubscription: id(0x21),
-    havnegadeSubscription: id(0x22),
-    noerrebroSubscription: id(0x23),
-    amagerSubscription: id(0x24),
-    hospitalSubscription: id(0x25),
     bin1: id(0x31),
     bin2: id(0x32),
     bin3: id(0x33),
@@ -159,8 +150,8 @@ const b = ids("b")
 const HOSPITAL_BINS = 51
 
 /**
- * Company A as the owner: a project in Copenhagen, its catalogue and customer,
- * six located properties under one agreement, placed bins, the square, two
+ * Company A as the owner: a project in Copenhagen, its catalogue, six
+ * located properties, placed bins, the square, two
  * depots and a station, a driver with a vehicle, and four validated schemes —
  * residual on Mondays and Thursdays by rule from the depot to the station,
  * a Tuesday round of two picked bins naming neither end, Wednesday's
@@ -172,15 +163,13 @@ async function seedA(tx: Tx): Promise<void> {
   const tenant = { companyId: a.company }
   const scoped = { ...tenant, projectId: a.project }
   await tx.insert(company).values({ id: a.company, ...tenant, name: "Company A", legalName: "Company A A/S", registrationNumber: "20000001", country: "DK", status: "active" })
-  await tx.insert(project).values({ id: a.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"] })
+  await tx.insert(project).values({ id: a.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"] })
   await tx.insert(wasteFraction).values([
     { id: a.residual, ...tenant, key: "residual", name: "Residual waste" },
     { id: a.glass, ...tenant, key: "glass", name: "Glass" },
     { id: a.paper, ...tenant, key: "paper", name: "Paper" },
   ])
   await tx.insert(containerType).values({ id: a.containerType, ...tenant, name: "240 L bin", volumeLitres: 240 })
-  await tx.insert(customer).values({ id: a.customer, ...tenant, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: "30000001", status: "active" })
-  await tx.insert(product).values({ id: a.product, ...scoped, name: "Residual 240 L weekly", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: a.containerType, wasteFractionId: a.residual })
   await tx.insert(property).values([
     { id: a.parkvej, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active", location: point(PARKVEJ) },
     { id: a.havnegade, ...scoped, name: "Havnegade 2", address: "Havnegade 2", kind: "commercial", status: "active", location: point(HAVNEGADE) },
@@ -188,14 +177,6 @@ async function seedA(tx: Tx): Promise<void> {
     { id: a.amager, ...scoped, name: "Amagerbrogade 1", address: "Amagerbrogade 1", kind: "residential", status: "active", location: point(AMAGER) },
     { id: a.hospital, ...scoped, name: "Bispebjerg Hospital", address: "Bispebjerg Bakke 23", kind: "commercial", status: "active", location: point(HOSPITAL) },
     { id: a.unreachable, ...scoped, name: "Prøvestenen 1", address: "Prøvestenen 1", kind: "commercial", status: "active", location: point(UNREACHABLE) },
-  ])
-  await tx.insert(agreement).values({ id: a.agreement, ...scoped, validFrom: OPENED, number: "AGR-2408", customerId: a.customer, payerCustomerId: a.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
-  await tx.insert(subscription).values([
-    { id: a.parkvejSubscription, ...scoped, validFrom: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.parkvej },
-    { id: a.havnegadeSubscription, ...scoped, validFrom: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.havnegade },
-    { id: a.noerrebroSubscription, ...scoped, validFrom: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.noerrebro },
-    { id: a.amagerSubscription, ...scoped, validFrom: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.amager },
-    { id: a.hospitalSubscription, ...scoped, validFrom: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.hospital },
   ])
   const hospitalIndices = Array.from({ length: HOSPITAL_BINS }, (_, index) => index + 1)
   await tx.insert(container).values([
@@ -208,10 +189,10 @@ async function seedA(tx: Tx): Promise<void> {
   ])
   // BIN-1003 at Nørrebro waits unplaced until a test places it.
   await tx.insert(containerServicePlacement).values([
-    { id: a.placement1, ...scoped, validFrom: OPENED, containerId: a.bin1, subscriptionId: a.parkvejSubscription, wasteFractionId: a.residual },
-    { id: a.placement2, ...scoped, validFrom: OPENED, containerId: a.bin2, subscriptionId: a.havnegadeSubscription, wasteFractionId: a.residual },
-    { id: a.placement4, ...scoped, validFrom: OPENED, containerId: a.bin4, subscriptionId: a.amagerSubscription, wasteFractionId: a.residual },
-    ...hospitalIndices.map((index) => ({ id: a.hospitalPlacement(index), ...scoped, validFrom: OPENED, containerId: a.hospitalBin(index), subscriptionId: a.hospitalSubscription, wasteFractionId: a.glass })),
+    { id: a.placement1, ...scoped, validFrom: OPENED, containerId: a.bin1, propertyId: a.parkvej, wasteFractionId: a.residual },
+    { id: a.placement2, ...scoped, validFrom: OPENED, containerId: a.bin2, propertyId: a.havnegade, wasteFractionId: a.residual },
+    { id: a.placement4, ...scoped, validFrom: OPENED, containerId: a.bin4, propertyId: a.amager, wasteFractionId: a.residual },
+    ...hospitalIndices.map((index) => ({ id: a.hospitalPlacement(index), ...scoped, validFrom: OPENED, containerId: a.hospitalBin(index), propertyId: a.hospital, wasteFractionId: a.glass })),
   ])
   await tx.insert(planningArea).values({ id: a.planningArea, ...scoped, code: "OP-CEN-01", name: "Central", purpose: "route-planning" })
   await tx.insert(planningAreaBoundary).values({ id: a.boundary, ...scoped, validFrom: OPENED, planningAreaId: a.planningArea, boundary: SQUARE })
@@ -253,8 +234,8 @@ async function seedB(tx: Tx): Promise<void> {
   const tenant = { companyId: b.company }
   await tx.insert(company).values({ id: b.company, ...tenant, name: "Company B", legalName: "Company B A/S", registrationNumber: "20000002", country: "DK", status: "active" })
   await tx.insert(project).values([
-    { id: b.project, ...tenant, name: "Aarhus Nord", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" },
-    { id: b.onboarding, ...tenant, name: "Aarhus Syd", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "onboarding" },
+    { id: b.project, ...tenant, name: "Aarhus Nord", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" },
+    { id: b.onboarding, ...tenant, name: "Aarhus Syd", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "onboarding" },
   ])
   await tx.insert(wasteFraction).values({ id: b.residual, ...tenant, key: "residual", name: "Residual waste" })
   await tx.insert(containerType).values({ id: b.containerType, ...tenant, name: "240 L bin", volumeLitres: 240 })
@@ -510,7 +491,7 @@ describe("the horizon: generation's routing jobs and routing.sweep-horizon", { s
     assert.deepEqual([solved.status, await activeOf(monday.id)], ["ready", solved.id], "the optimiser answered and its Plan is active")
     const jobs = await jobCount()
     // BIN-1003 is placed at Nørrebro, inside the square: the residual rule matches it from here on.
-    await owner.db.insert(containerServicePlacement).values({ id: a.placement3, companyId: a.company, projectId: a.project, validFrom: OPENED, containerId: a.bin3, subscriptionId: a.noerrebroSubscription, wasteFractionId: a.residual })
+    await owner.db.insert(containerServicePlacement).values({ id: a.placement3, companyId: a.company, projectId: a.project, validFrom: OPENED, containerId: a.bin3, propertyId: a.noerrebro, wasteFractionId: a.residual })
     await generate(a.residualScheme)
     const joined = await pickupOf(monday.id, a.bin3)
     assert.equal(joined.status, "planned")
@@ -553,7 +534,7 @@ describe("the horizon: generation's routing jobs and routing.sweep-horizon", { s
     assert.equal(await activeOf(monday.id), reordered.planId)
     const optimisations = await jobCount(ROUTING_OPTIMISE_QUEUE)
     // BIN-1003 is placed again from Monday on: regeneration brings its pickups back.
-    await owner.db.insert(containerServicePlacement).values({ companyId: a.company, projectId: a.project, validFrom: "2026-10-05", containerId: a.bin3, subscriptionId: a.noerrebroSubscription, wasteFractionId: a.residual })
+    await owner.db.insert(containerServicePlacement).values({ companyId: a.company, projectId: a.project, validFrom: "2026-10-05", containerId: a.bin3, propertyId: a.noerrebro, wasteFractionId: a.residual })
     await generate(a.residualScheme)
     const third = await pickupOf(monday.id, a.bin3)
     assert.equal(third.status, "planned")

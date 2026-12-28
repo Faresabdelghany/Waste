@@ -1,14 +1,16 @@
 // A waste transfer note's PDF (O18 of #290, row 8.6): the model
 // @waste/domain/execution/transfer-note makes of an unload's rows, laid out on
-// one A4 page in the PDF standard fonts, as the invoice is (./invoice.ts) —
+// one A4 page in the PDF standard fonts, which every reader carries, so
+// nothing is embedded and every string is the WinAnsi the model spelled —
 // the holder and the note's name and number at the head, a banner under them
 // where the waste is hazardous, then each section's heading over its rows,
-// label and value, the declaration, and a line for each party to sign on.
+// label and value, the declaration, and a line for each signature.
 //
-// Deterministic for the same reasons as the invoice: nothing here reads a
-// clock, the file's one date is the day of the transfer, and pdf-lib is
-// created with `updateMetadata: false` and saved without object streams.
-// pdf-lib is imported inside the render, never at boot (#134's 256 MiB).
+// Deterministic: nothing here reads a clock. The file's one date is the day
+// of the transfer, and pdf-lib is created with `updateMetadata: false` and
+// saved without object streams, so it adds no producer, no modification stamp
+// and no file id. pdf-lib itself is imported inside the render, never at
+// boot: the Pilot runs the API and the worker in one 256 MiB cgroup (#134).
 import type { TransferNoteDocument } from "@waste/domain/execution/transfer-note"
 
 /** A4, in points. */

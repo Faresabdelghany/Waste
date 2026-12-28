@@ -18,7 +18,7 @@ import { type CommandInput, type ServerModule } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { moduleSpecOf } from "@/lib/modules/manifest"
 import { withMeProjects, type MeProject } from "./me-projects"
-import { MODULES_WITHOUT_ME, SERVER_MODULES, serverModuleByKey, serverModuleOf, viewableModules } from "./modules"
+import { MODULES_WITHOUT_ME, SERVER_MODULES, serverModuleOf, viewableModules } from "./modules"
 import { organisationModule } from "./organisation"
 import {
   actOnRecord,
@@ -462,7 +462,7 @@ export function startSession(context: RecordStoreContext, signedIn: boolean, loa
       if (isAccountRefusal(problem)) return
       reportRead(context, module, problem)
     }
-    // A module that names rows of one read after it (a customer's properties)
+    // A module that names rows of one read after it (a property's containers)
     // was mapped before they landed. It is mapped again here from the lists it
     // came with, not left for the watcher to read the whole module again. A
     // mapping moves the rows of the modules that read it in turn, so a few
@@ -594,14 +594,6 @@ function write(context: RecordStoreContext, workspaceId: WorkspaceId, moduleId: 
       // Once the writes now out have answered — this one's among them — so the read never lands between a create's POST and its answer.
       const inFlight = [...context.pendingWrites.values()]
       void Promise.allSettled(inFlight).then(() => rereadModule(context, module, outlived, turn))
-    }
-    // What a write the API took changed elsewhere on the server (`alsoRereads`): read again after every such write, a plain
-    // save first of all, since its own answer says nothing of the other module. One this session has not read is skipped by the read itself.
-    if (outcome.kind !== "refused" || outcome.partial === true) {
-      for (const other of module.alsoRereads ?? []) {
-        const changed = serverModuleByKey(other)
-        if (changed !== undefined) void rereadModule(context, changed, outlived, turn)
-      }
     }
     return outcome
   }

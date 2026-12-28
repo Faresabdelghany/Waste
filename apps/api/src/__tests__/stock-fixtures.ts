@@ -2,9 +2,7 @@
 // review round A): a warehouse of a project, written directly through `tx` as
 // `wms_api` the way tenant.ts seeds its company, and a container received into
 // one through the ledger's own command — in stock, the state most commands
-// start from and the one the issue command wants. lifecycle.test.ts,
-// containers.test.ts and agreements.test.ts each spelled both; they are here
-// once. `dropTenant` drops the warehouse with the rest of the company, and the
+// start from and the one the issue command wants. `dropTenant` drops the warehouse with the rest of the company, and the
 // receipt is the owner's to sweep (#101 §6.24), so a suite that stocks a
 // container hands `dropTenant` an owner pool.
 import assert from "node:assert/strict"

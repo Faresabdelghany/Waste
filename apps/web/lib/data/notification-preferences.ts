@@ -42,7 +42,7 @@ export const alertsWithheldBecause = (grants: Grants | null): string | null =>
 
 export type NoticeRow = { id: string; subject: string; to: string; status: string; sentAt: string | null; reason: string | null }
 
-const STATUS_WORDS: Readonly<Record<Message["status"], string>> = { queued: "Queued", sent: "Sent", failed: "Failed", withheld: "Withheld" }
+const STATUS_WORDS: Readonly<Record<Message["status"], string>> = { queued: "Queued", sent: "Sent", failed: "Failed" }
 
 export const noticeRowOf = (notice: Message): NoticeRow => ({
   id: notice.id,

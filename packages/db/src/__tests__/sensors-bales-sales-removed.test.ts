@@ -1,8 +1,8 @@
 // `0135_sensors_bales_sales_removed` through the migrator: a database migrated
 // to the file before it is given rows in SQL over the columns the tables had
 // then (never through today's schema, which no longer has them) and migrated
-// to the head. It drops the eight tables and deletes what other tables held
-// of the features — the grants on the three modules, the alerts the
+// through it. It drops the eight tables and deletes what other tables held of
+// the features — the grants on the three modules, the alerts the
 // `fill-threshold` rule raised with their outbox rows and jobs, the eight
 // tables' audit trail — leaves every other row as it was, and a second run
 // applies nothing.
@@ -16,8 +16,9 @@ import { migrate } from "drizzle-orm/postgres-js/migrator"
 
 import { createDb, type Database } from "../client"
 import { MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../journal-check"
-import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER, migrateDatabase } from "../migrate"
+import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER } from "../migrate"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
+import { migrateThrough } from "./migrate-through"
 
 const database = databaseUnderTest()
 
@@ -123,8 +124,8 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
     auditBefore = audited?.rows ?? 0
     untouchedBefore = await untouched()
     await owner.close()
-    ;({ applied } = await migrateDatabase(fresh.url))
-    ;({ applied: again } = await migrateDatabase(fresh.url))
+    ;({ applied } = await migrateThrough(fresh.url, REMOVAL))
+    ;({ applied: again } = await migrateThrough(fresh.url, REMOVAL))
     owner = createDb(fresh.url, { max: 1 })
   })
   after(async () => {
@@ -138,7 +139,7 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
     assert.ok(auditBefore >= 4, `the sensor, the lead, the quotation and its line wrote their audit rows (${auditBefore})`)
   })
 
-  test("the migrator applies it first, ahead of any later migration", () => {
+  test("the migrator applies it first", () => {
     assert.equal(applied[0], REMOVAL)
   })
 

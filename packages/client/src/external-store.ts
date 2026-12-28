@@ -1,15 +1,14 @@
 // Minimal external store consumed via useSyncExternalStore.
 //
 // The localStorage-backed providers (business records, organization, asset
-// management, commercial registries, app theme) previously held their state
-// in provider useState and fanned it out through context values. Under
-// streaming SSR that is unsound: the layout providers hydrate and run their
-// effects while route segments are still waiting for their chunks, so the
-// hydration setState invalidated every dehydrated segment that consumed the
-// context — React discarded the segment's server HTML and re-rendered it,
-// shifting every useId after the divergence (the intermittent radix
-// aria-controls hydration-mismatch console errors, easiest to reproduce with
-// a cold browser cache).
+// management, app theme) previously held their state in provider useState and
+// fanned it out through context values. Under streaming SSR that is unsound:
+// the layout providers hydrate and run their effects while route segments are
+// still waiting for their chunks, so the hydration setState invalidated every
+// dehydrated segment that consumed the context — React discarded the
+// segment's server HTML and re-rendered it, shifting every useId after the
+// divergence (the intermittent radix aria-controls hydration-mismatch console
+// errors, easiest to reproduce with a cold browser cache).
 //
 // With an external store the context carries only this stable handle, so the
 // provider never re-renders on writes. Consumers subscribe through

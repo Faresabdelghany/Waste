@@ -3,8 +3,7 @@
 //
 // A ticket is read under `operate.tickets` and names rows of a dozen other
 // modules — the person it is assigned to, the people its history recorded,
-// its team, its route and stop, its container, its place, its customer and
-// agreement, its driver, its product, its parent. A role that works tickets
+// its team, its route and stop, its container, its place, its driver, its parent. A role that works tickets
 // need not read any of those modules: Customer Service reads no users and no
 // containers, so its list said `user-…` and `asset-…` where an administrator
 // read names, and its Assign picker offered nobody. Widening the role would
@@ -13,19 +12,17 @@
 // actor's `fullName` and a route message its sender's.
 //
 // One statement per kind of row, each over the ids the answer holds and held
-// to the caller's company — a page of two hundred tickets is ten statements,
+// to the caller's company — a page of two hundred tickets is a handful of statements,
 // never two thousand — and only what the answer itself names. A Service
 // Provider's account is told the names of its own provider's people alone:
 // the office's staff are not its to read.
 import type { Ticket, TicketEvent, TicketNames } from "@waste/contracts/tickets"
 import type { Tx } from "@waste/db/client"
 import { userAccount } from "@waste/db/schema/access"
-import { agreement } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver } from "@waste/db/schema/fleet"
+import { property } from "@waste/db/schema/properties"
 import { team, ticket, ticketType } from "@waste/db/schema/resolution"
 import { routeLabel, ticketLabel } from "@waste/domain/numbering"
 import { and, eq, inArray } from "drizzle-orm"
@@ -54,10 +51,7 @@ export function idsNamedBy(tickets: readonly Ticket[], events: readonly TicketEv
     pickups: named([...tickets.flatMap((row) => [row.links.pickupId, row.recollectionPickupId, row.bookedPickupId]), ...edited("pickupId")]),
     containers: named([...tickets.map((row) => row.links.containerId), ...edited("containerId")]),
     properties: named([...tickets.map((row) => row.links.propertyId), ...edited("propertyId")]),
-    customers: named([...tickets.map((row) => row.links.customerId), ...edited("customerId")]),
-    agreements: named([...tickets.map((row) => row.links.agreementId), ...edited("agreementId")]),
     drivers: named([...tickets.map((row) => row.links.driverId), ...edited("driverId")]),
-    products: named(tickets.map((row) => row.chargeProductId)),
     parents: named([...tickets.map((row) => row.links.parentTicketId), ...edited("parentTicketId")]),
   }
 }
@@ -95,10 +89,7 @@ export async function ticketNames(tx: Tx, principal: Principal, tickets: readonl
   }
   if (ids.containers.length > 0) put(await tx.select({ id: container.id, name: container.label }).from(container).where(and(eq(container.companyId, companyId), inArray(container.id, ids.containers))))
   if (ids.properties.length > 0) put(await tx.select({ id: property.id, name: property.name }).from(property).where(and(eq(property.companyId, companyId), inArray(property.id, ids.properties))))
-  if (ids.customers.length > 0) put(await tx.select({ id: customer.id, name: customer.name }).from(customer).where(and(eq(customer.companyId, companyId), inArray(customer.id, ids.customers))))
-  if (ids.agreements.length > 0) put(await tx.select({ id: agreement.id, name: agreement.number }).from(agreement).where(and(eq(agreement.companyId, companyId), inArray(agreement.id, ids.agreements))))
   if (ids.drivers.length > 0) put(await tx.select({ id: driver.id, name: driver.name }).from(driver).where(and(eq(driver.companyId, companyId), inArray(driver.id, ids.drivers))))
-  if (ids.products.length > 0) put(await tx.select({ id: product.id, name: product.name }).from(product).where(and(eq(product.companyId, companyId), inArray(product.id, ids.products))))
   if (ids.parents.length > 0) {
     const rows = await tx.select({ id: ticket.id, number: ticket.number }).from(ticket).where(and(eq(ticket.companyId, companyId), inArray(ticket.id, ids.parents)))
     put(rows.map((row) => ({ id: row.id, name: ticketLabel(row.number) })))

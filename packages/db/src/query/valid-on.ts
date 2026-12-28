@@ -1,7 +1,6 @@
 // The query side of effective dating (ADR-0005): which rows were valid on a
 // day. Generation asks which Service Placement was valid on the service date,
-// billing which Price List on the day of the pickup, authorisation which
-// Service Area Assignment on the day of the request; each passes its own date,
+// authorisation which Service Area Assignment on the day of the request; each passes its own date,
 // and none of them asks "which is current" without saying when. `validOver`
 // asks the same of a span of days rather than one: which rows were valid on
 // any day of a half-open period — the absences and the unavailability a

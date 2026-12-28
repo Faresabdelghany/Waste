@@ -9,7 +9,7 @@
 // bootstrap and grant-logins alike.
 import { SESSION_POOLER_PORT } from "@waste/process/ports"
 
-import type { LoginRole } from "./roles"
+import type { DatabaseRole } from "./roles"
 
 /** A Supabase project ref: twenty lowercase letters and digits, spelled once for the ref alone and for the direct host that carries one. */
 const REF_SHAPE = "[a-z0-9]{20}"
@@ -38,7 +38,7 @@ export type PilotTarget = { ref: string; host: string }
  * project and the `postgres` database. Every refusal names the variable and
  * never the URL, so a secret pasted into the wrong place is never printed.
  */
-export function passwordOf(role: LoginRole, url: string | undefined, pilot?: PilotTarget): string {
+export function passwordOf(role: DatabaseRole, url: string | undefined, pilot?: PilotTarget): string {
   const variable = pilot === undefined ? role.urls.local : role.urls.pilot
   const refuse = (why: string): never => {
     throw new Error(`${variable}: ${why}`)

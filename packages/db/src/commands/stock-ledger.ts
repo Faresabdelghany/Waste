@@ -17,10 +17,7 @@
 //   lock        — `lockRow(container)` before anything is read, so two
 //                 commands on one container take turns and the chain never
 //                 forks: the second sees what the first wrote and is refused
-//                 by it. The container's lock comes before the subscription's
-//                 (return, decommission and the issue all take both), top
-//                 down, so no two transactions hold half of each other's pair.
-//                 A ledger row is never locked: `wms_api` may not, so the
+//                 by it. A ledger row is never locked: `wms_api` may not, so the
 //                 container stands for its chain;
 //   read        — the container's reading, its latest movement in recording
 //                 order (`../query/asset-state` says why not `occurred_at`),
@@ -55,7 +52,7 @@
 //                 (handed in as `open`), and a return's or a decommission's
 //                 placement is ended by `endPlacement` — the Registry's
 //                 placement in force for the container, not the issue's
-//                 (#291) — under the subscription's lock and inside its period;
+//                 (#291);
 //   append      — the row, `id: newId()`, `recordedBy` the actor's account,
 //                 `occurredAt` the instant `hold` settled. Nothing is read
 //                 back from the projection: the row just written is, by
@@ -72,33 +69,28 @@
 // second reads the first's service.
 import type { AdjustmentTarget, StockMovement, StockPlace } from "@waste/contracts/stock"
 import { aheadOfClock, NOT_A_FRACTION, RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
-import { ENDS_AFTER_IT_STARTS, type Period } from "@waste/domain/periods"
+import { ENDS_AFTER_IT_STARTS } from "@waste/domain/periods"
 import { Refused } from "@waste/domain/refusal"
 import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
 import type { PropertyStatus } from "@waste/domain/registry/vocabulary"
-import { peakInForce, productCollects, productTakes, subscriptionFull, wrongContainerType, wrongFraction } from "@waste/domain/registry/subscription-fit"
 import { assetStateOf as stateAfter, movementShape } from "@waste/domain/resources/asset-state"
 import { ACTIVE_DECOMMISSION_REASON_STATUSES, STOCKING_WAREHOUSE_STATUSES, type AssetStatus, type StockMovementKind, type StockPlaceKind, type WarehouseStatus } from "@waste/domain/resources/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
-import { and, asc, desc, eq, gt, gte, isNull, lt, or, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gte, lt, type SQL } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { newId } from "../ids"
 import { ASSET_STATE_COLUMNS } from "../query/asset-state"
-import { subscription } from "../schema/agreements"
-import { containerType, product, serviceFrequency, wasteFraction } from "../schema/catalogue"
+import { serviceFrequency, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import { property } from "../schema/customers"
 import { warehouse } from "../schema/places"
+import { property } from "../schema/properties"
 import { decommissionReason, stockMovement } from "../schema/stock"
 import { stockMovementColumns, stockMovementOf } from "../shapes/stock-movements"
 import { lockRow, refuseOverlap, type Actor, type TenantTable } from "./shared"
 
 /** The container a command moves: what the caller found under its scope, and what every sentence below names it by. */
 export type ContainerRef = { id: string; projectId: string; label: string }
-
-/** What a bound outside the subscription's period is told: a return's or a decommission's end here, an issue's start, and the placement patch's end. */
-export const OUTSIDE_SUBSCRIPTION = "Outside the subscription's period"
 
 /** `EXCLUDE USING gist (company_id, container_id, daterange)`: a container serves in one place at a time. */
 export const ALREADY_PLACED = "container_service_placement_no_overlap"
@@ -145,8 +137,8 @@ export const NOT_A_WAREHOUSE = "Not a warehouse of this project"
 export const NOT_A_DECOMMISSION_REASON = "Not a decommission reason of this company"
 /** What a decommission naming a retired reason is told (O30 of #290). */
 export const retiredReason = (name: string): string => `The decommission reason ${JSON.stringify(name)} is retired; a decommission names an active one`
-/** What an issue naming a subscription of another project is told; the composite key holds it to the same thing. */
-const NOT_A_SUBSCRIPTION = "Not a subscription of this container's project"
+/** What an issue naming a property of another project is told; the composite key holds it to the same thing. */
+const NOT_A_PROPERTY = "Not a property of this container's project"
 /** What an issue naming another project's cadence is told; the API's lookup of a service frequency a body names says the same. */
 export const NOT_A_SERVICE_FREQUENCY = "Not a service frequency of this project"
 
@@ -293,64 +285,30 @@ export async function requireDeparture(tx: Tx, companyId: string, subject: Conta
 
 /**
  * Ends the container's placement in force on `validTo`: the Registry half of
- * a return and of a decommission in service. The placement is the
- * Registry's — the container's latest to begin before `validTo` — and never
- * the one the ledger's issue named (#291, slice 10): a change of service
- * hands a container on to the subscription replacing its own without a
- * movement, since nothing moved, and a termination ends the placement while
- * the bin stays where it is until someone removes it. Under its
- * subscription's lock, taken after the container's (top down), and read again
- * underneath it — once more should a change have handed the container on
- * meanwhile, whose replacement's lock is then taken too. One that already
- * ended on or before `validTo` — a terminated agreement's, an import's — ends
- * nothing more, and the movement records it. Otherwise the new end is held
- * inside the subscription's period (invalid at `validTo`; its start was held
- * inside when it was written, and the subscription's own patch strands no
- * placement). A placement of the container beginning on or after `validTo` —
- * a change planned for a later day — would stand after the container had left
- * it, and is a conflict naming its day, after the invalid inputs. An end on
- * or before every placement's start is the ordering refusal at `validTo`; a
- * container the ledger has in service with no placement at all is a broken
- * invariant, not a client's doing, and is thrown. Answers the placement the
- * movement records.
+ * a return and of a decommission in service, under the container's lock. The
+ * placement is the Registry's — the container's latest to begin before
+ * `validTo` — and never the one the ledger's issue named (#291, slice 10): the
+ * office may end one placement and write the next without a movement, since
+ * nothing moved. One that already ended on or before `validTo` ends nothing
+ * more, and the movement records it. A placement of the container beginning on
+ * or after `validTo` would stand after the container had left it, and is a
+ * conflict naming its day. An end on or before every placement's start is the
+ * ordering refusal at `validTo`; a container the ledger has in service with no
+ * placement at all is a broken invariant, not a client's doing, and is thrown.
+ * Answers the placement the movement records.
  */
 async function endPlacement(tx: Tx, companyId: string, subject: ContainerRef, validTo: string): Promise<string> {
   const ofContainer = and(eq(containerServicePlacement.companyId, companyId), eq(containerServicePlacement.containerId, subject.id))
-  const inForce = async () => {
-    const [row] = await tx
-      .select({
-        id: containerServicePlacement.id,
-        subscriptionId: containerServicePlacement.subscriptionId,
-        validFrom: containerServicePlacement.validFrom,
-        validTo: containerServicePlacement.validTo,
-        subscriptionValidTo: subscription.validTo,
-      })
-      .from(containerServicePlacement)
-      .innerJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
-      .where(and(ofContainer, lt(containerServicePlacement.validFrom, validTo)))
-      .orderBy(desc(containerServicePlacement.validFrom))
-      .limit(1)
-    return row
-  }
-
-  let current = await inForce()
-  const locked = new Set<string>()
-  while (current !== undefined) {
-    const id = current.subscriptionId
-    if (locked.has(id)) break
-    await lockRow(tx, subscription, { companyId, id })
-    locked.add(id)
-    current = await inForce()
-  }
+  const [current] = await tx
+    .select({ id: containerServicePlacement.id, validTo: containerServicePlacement.validTo })
+    .from(containerServicePlacement)
+    .where(and(ofContainer, lt(containerServicePlacement.validFrom, validTo)))
+    .orderBy(desc(containerServicePlacement.validFrom))
+    .limit(1)
   if (current === undefined) {
-    const [any] = await tx.select({ id: containerServicePlacement.id }).from(containerServicePlacement).where(ofContainer).limit(1)
-    if (any === undefined) throw new Error(`container ${subject.id} is in service at no placement`)
+    if (!(await present(tx, containerServicePlacement, ofContainer))) throw new Error(`container ${subject.id} is in service at no placement`)
     throw Refused.invalid("validTo", ENDS_AFTER_IT_STARTS)
   }
-
-  const ends = current.validTo === null || current.validTo > validTo
-  // The invalid end first — inside the subscription's period — then the conflict, the order every door keeps.
-  if (ends && current.subscriptionValidTo !== null && validTo > current.subscriptionValidTo) throw Refused.invalid("validTo", OUTSIDE_SUBSCRIPTION)
   const [later] = await tx
     .select({ validFrom: containerServicePlacement.validFrom })
     .from(containerServicePlacement)
@@ -358,7 +316,7 @@ async function endPlacement(tx: Tx, companyId: string, subject: ContainerRef, va
     .orderBy(asc(containerServicePlacement.validFrom))
     .limit(1)
   if (later !== undefined) throw Refused.conflict(placedAgainFrom(subject.label, later.validFrom))
-  if (ends) {
+  if (current.validTo === null || current.validTo > validTo) {
     await tx
       .update(containerServicePlacement)
       .set({ validTo })
@@ -519,136 +477,29 @@ export async function move(tx: Tx, actor: Actor, subject: ContainerRef, intent: 
   )
 }
 
-/**
- * The subscription an issue names, held to the container's project and
- * answered with its period and the state of its place: the containment check
- * needs the period and the status gate needs the place, so the lookup that
- * proves the subscription is there is the one that fetches both. The place is
- * reached through the subscription, as ADR-0003 has it; the join carries
- * `company_id`. The status is text the column's check holds to the
- * vocabulary, read as the status it is.
- */
-async function findServedSubscription(tx: Tx, within: { companyId: string; projectId: string }, id: string): Promise<Period & { propertyStatus: PropertyStatus }> {
+/** The status of the property an issue names, held to the container's project. */
+async function servedProperty(tx: Tx, within: { companyId: string; projectId: string }, id: string): Promise<PropertyStatus> {
   const [row] = await tx
-    .select({
-      validFrom: subscription.validFrom,
-      validTo: subscription.validTo,
-      propertyStatus: property.status,
-    })
-    .from(subscription)
-    .innerJoin(property, and(eq(property.companyId, within.companyId), eq(property.id, subscription.propertyId)))
-    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.projectId, within.projectId), eq(subscription.id, id)))
+    .select({ status: property.status })
+    .from(property)
+    .where(and(eq(property.companyId, within.companyId), eq(property.projectId, within.projectId), eq(property.id, id)))
     .limit(1)
-  if (row === undefined) throw Refused.invalid("subscriptionId", NOT_A_SUBSCRIPTION)
-  return row
+  if (row === undefined) throw Refused.invalid("propertyId", NOT_A_PROPERTY)
+  return row.status
 }
 
-/**
- * A placement starts inside the subscription's period: on or after its first
- * day and before its first day out, refused at `validFrom`. The end is not
- * judged here, since an issue gives none — the ledger sets it, and holds it
- * inside the period then (`endPlacement`).
- */
-function requireStartsWithin(served: Period, validFrom: string): void {
-  if (validFrom < served.validFrom || (served.validTo !== null && validFrom >= served.validTo)) throw Refused.invalid("validFrom", OUTSIDE_SUBSCRIPTION)
-}
+/** What an issue opens a placement with: the property it stands at, the fraction it takes, how often it is emptied (none for a container emptied on no schedule), and the first day. */
+export type IssueValues = { propertyId: string; wasteFractionId: string; serviceFrequencyId?: string | null; validFrom: string }
 
 /**
- * The office's issue holds the container to its subscription (#754): a
- * product naming a container type takes a container of that type alone,
- * refused at `subscriptionId`; a product naming none takes any. Read
- * unlocked, beside the other values' checks, since a type is not what two
- * issues race over. A move to another subscription (#771) is held to it too.
- */
-export async function requireFitsProduct(tx: Tx, within: { companyId: string; projectId: string }, into: ContainerRef, subscriptionId: string): Promise<void> {
-  const [sold] = await tx
-    .select({ product: product.name, productTypeId: product.containerTypeId, productType: containerType.name })
-    .from(subscription)
-    .innerJoin(product, and(eq(product.companyId, within.companyId), eq(product.id, subscription.productId)))
-    .leftJoin(containerType, and(eq(containerType.companyId, within.companyId), eq(containerType.id, product.containerTypeId)))
-    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.id, subscriptionId)))
-    .limit(1)
-  if (sold === undefined || sold.productTypeId === null) return
-  const [held] = await tx
-    .select({ typeId: container.containerTypeId, type: containerType.name })
-    .from(container)
-    .innerJoin(containerType, and(eq(containerType.companyId, within.companyId), eq(containerType.id, container.containerTypeId)))
-    .where(and(eq(container.companyId, within.companyId), eq(container.id, into.id)))
-    .limit(1)
-  if (held === undefined || productTakes(sold.productTypeId, held.typeId)) return
-  throw Refused.invalid("subscriptionId", wrongContainerType({ product: sold.product, productType: sold.productType ?? "", container: into.label, containerType: held.type }))
-}
-
-/**
- * The subscription's product collects the fraction the placement serves
- * (#779, #792): a product naming another — a Paper collection for a Residual
- * bin — is refused at `subscriptionId`, in the domain's sentence; a product
- * naming none collects any. The office's issue holds the fraction its body
- * names to it, and a move to another subscription the fraction its placement
- * keeps. Read unlocked, as the type is.
- */
-export async function requireCollectsFraction(tx: Tx, within: { companyId: string; projectId: string }, subject: ContainerRef, subscriptionId: string, wasteFractionId: string): Promise<void> {
-  const [sold] = await tx
-    .select({ product: product.name, productFractionId: product.wasteFractionId, productFraction: wasteFraction.name })
-    .from(subscription)
-    .innerJoin(product, and(eq(product.companyId, within.companyId), eq(product.id, subscription.productId)))
-    .leftJoin(wasteFraction, and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, product.wasteFractionId)))
-    .where(and(eq(subscription.companyId, within.companyId), eq(subscription.id, subscriptionId)))
-    .limit(1)
-  if (sold === undefined || productCollects(sold.productFractionId, wasteFractionId)) return
-  const [held] = await tx
-    .select({ name: wasteFraction.name })
-    .from(wasteFraction)
-    .where(and(eq(wasteFraction.companyId, within.companyId), eq(wasteFraction.id, wasteFractionId)))
-    .limit(1)
-  throw Refused.invalid("subscriptionId", wrongFraction({ product: sold.product, productFraction: sold.productFraction ?? "", container: subject.label, containerFraction: held?.name ?? wasteFractionId }))
-}
-
-/**
- * The office's issue fits inside its subscription's quantity (#754): with
- * the placement it opens, no day from its first holds more of the
- * subscription's containers than the quantity. Read under the subscription's
- * lock, so two issues into the last place are judged one after the other.
- * The placements already over the quantity stand, and count. A move to
- * another subscription (#771) is held to it too, under the same lock.
- */
-export async function requireRoom(tx: Tx, companyId: string, subscriptionId: string, validFrom: string): Promise<void> {
-  const [held] = await tx
-    .select({ quantity: subscription.quantity })
-    .from(subscription)
-    .where(and(eq(subscription.companyId, companyId), eq(subscription.id, subscriptionId)))
-    .limit(1)
-  if (held === undefined) return
-  const placements = await tx
-    .select({ validFrom: containerServicePlacement.validFrom, validTo: containerServicePlacement.validTo })
-    .from(containerServicePlacement)
-    .where(
-      and(
-        eq(containerServicePlacement.companyId, companyId),
-        eq(containerServicePlacement.subscriptionId, subscriptionId),
-        or(isNull(containerServicePlacement.validTo), gt(containerServicePlacement.validTo, validFrom)),
-      ),
-    )
-  const inService = peakInForce(placements, validFrom)
-  if (inService >= held.quantity) throw Refused.conflict(subscriptionFull(held.quantity, inService))
-}
-
-/** What an issue opens a placement with: the subscription it serves, the fraction, a cadence overriding the product's, and the first day. */
-export type IssueValues = { subscriptionId: string; wasteFractionId: string; serviceFrequencyId?: string | null; validFrom: string }
-
-/**
- * The `issue` command (Issue #101): the placement under its subscription and
- * the movement from the warehouse the container stood in, in the caller's
+ * The `issue` command (Issue #101): the placement at its property and the
+ * movement from the warehouse the container stood in, in the caller's
  * transaction, both or neither. The office's `POST /containers/:id/placements`
  * runs it, and so does a delivery's or a swap's completion (O3b of #290).
- * What the values name is held before the ledger is consulted — values that
- * name nothing real, or start outside the subscription's period, are refused
- * whatever the container's state; the period is read again and held again
- * under the subscription's lock inside `open`, and this unlocked check is the
- * cheap one that answers first. `heldToSubscription`, the office's door's
- * alone, holds the container to its subscription's product type, fraction (#792)
- * and quantity (#754); a work order's completion records what the field did, judged when
- * the office booked it. Answers the movement, which names the placement.
+ * What the values name is held before the ledger is consulted, so values that
+ * name nothing real are refused whatever the container's state; the property's
+ * status is read again inside `open`, under the container's lock. Answers the
+ * movement, which names the placement.
  */
 export async function issueContainer(
   tx: Tx,
@@ -656,12 +507,10 @@ export async function issueContainer(
   into: ContainerRef,
   values: IssueValues,
   says: { occurredAt?: string; reference?: string; at: Date },
-  { heldToSubscription = false }: { heldToSubscription?: boolean } = {},
 ): Promise<StockMovement & { placementId: string }> {
   const { companyId } = actor
   const within = { companyId, projectId: into.projectId }
-  const { subscriptionId } = values
-  const served = await findServedSubscription(tx, within, subscriptionId)
+  await servedProperty(tx, within, values.propertyId)
   if (!(await present(tx, wasteFraction, and(eq(wasteFraction.companyId, companyId), eq(wasteFraction.id, values.wasteFractionId))))) {
     throw Refused.invalid("wasteFractionId", NOT_A_FRACTION)
   }
@@ -669,34 +518,22 @@ export async function issueContainer(
   if (frequencyId != null && !(await present(tx, serviceFrequency, and(eq(serviceFrequency.companyId, companyId), eq(serviceFrequency.id, frequencyId), eq(serviceFrequency.projectId, into.projectId))))) {
     throw Refused.invalid("serviceFrequencyId", NOT_A_SERVICE_FREQUENCY)
   }
-  requireStartsWithin(served, values.validFrom)
-  if (heldToSubscription) {
-    await requireFitsProduct(tx, within, into, subscriptionId)
-    await requireCollectsFraction(tx, within, into, subscriptionId, values.wasteFractionId)
-  }
 
   const movement = await move(tx, actor, into, {
     kind: "issue",
     // The Registry half, run once the container is locked and its state
-    // allows: the subscription locked (after the container's, top down), its
-    // period and its place's state read again underneath, the start held
-    // inside the period and the place held to still serve, then the
-    // placement written, open.
+    // allows: the property held to still serve, then the placement written,
+    // open. Every invalid input is above, every conflict below (#79).
     open: async () => {
-      await lockRow(tx, subscription, { companyId, id: subscriptionId })
-      const served = await findServedSubscription(tx, within, subscriptionId)
-      requireStartsWithin(served, values.validFrom)
-      // Every invalid input above, every conflict below (#79).
-      refuseUnservedPlace(served.propertyStatus, "placement")
-      if (heldToSubscription) await requireRoom(tx, companyId, subscriptionId, values.validFrom)
+      refuseUnservedPlace(await servedProperty(tx, within, values.propertyId), "placement")
       const [written] = await refuseOverlap({ [ALREADY_PLACED]: alreadyPlaced(into.label) }, () =>
         tx
           .insert(containerServicePlacement)
           .values({
+            propertyId: values.propertyId,
             wasteFractionId: values.wasteFractionId,
             serviceFrequencyId: values.serviceFrequencyId,
             validFrom: values.validFrom,
-            subscriptionId,
             id: newId(),
             companyId,
             projectId: into.projectId,

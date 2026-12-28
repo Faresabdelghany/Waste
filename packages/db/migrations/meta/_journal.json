@@ -974,6 +974,41 @@
       "when": 1798453077778,
       "tag": "0138_shared_collection_points_removed",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1798487994302,
+      "tag": "0139_money_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798488024121,
+      "tag": "0140_customer_facing_extras_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798488029359,
+      "tag": "0141_agreements_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798488032829,
+      "tag": "0142_customers_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798488036177,
+      "tag": "0143_removal_follow_ups",
+      "breakpoints": true
     }
   ]
 }

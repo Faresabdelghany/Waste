@@ -25,7 +25,7 @@ import type { Tx } from "@waste/db/client"
 import { routeTiming } from "@waste/db/commands/stop-timing"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { pickup, route } from "@waste/db/schema/execution"
 import { plan, planStop } from "@waste/db/schema/routing"
 import { stopLoadKg } from "@waste/domain/execution/workload"
@@ -151,7 +151,6 @@ async function weighDay(tx: Tx, principal: Principal, routes: readonly RouteRow[
       stopSeconds: workload?.stopSeconds ?? 0,
       stops: own.map((stop): BalanceStop => {
         const timed = timing.stops.get(stop.id)
-        const window = timed?.window ?? null
         return {
           id: stop.id,
           position: stop.position,
@@ -163,8 +162,7 @@ async function weighDay(tx: Tx, principal: Principal, routes: readonly RouteRow[
           serviceSeconds: timed?.serviceSeconds ?? 0,
           wasteFractionId: stop.wasteFractionId,
           containerTypeId: stop.containerTypeId,
-          // A stop whose two windows never meet is served at no time of the day: it is not moved.
-          window: window === "disjoint" ? [0, 0] : window,
+          window: timed?.window ?? null,
         }
       }),
     })

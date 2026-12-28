@@ -10,7 +10,7 @@ import { describe, test } from "node:test"
 import { defineVocabularyTests } from "../../__tests__/vocabulary"
 import * as vocabulary from "../vocabulary"
 
-defineVocabularyTests("Execution", vocabulary, vocabulary.EXECUTION_VOCABULARIES, { DRIVER_PICKUP_REASONS: "PICKUP_REASONS", CLOSING_REASONS: "PICKUP_REASONS", OFFICE_STOP_SERVICES: "PICKUP_SERVICES", WORK_ORDER_SERVICES: "PICKUP_SERVICES", OFFICE_CANCEL_REASON_CODES: "ROUTE_CANCEL_REASON_CODES", PICKUP_EXCEPTION_REASONS: "PICKUP_REASONS", CODED_PROOF_KINDS: "PROOF_KINDS", ADDED_PROOF_KINDS: "PROOF_KINDS", RECEIVED_LOAD_STATUSES: "OUTBOUND_LOAD_STATUSES", ACTIVE_CONTAMINANT_CODE_STATUSES: "CONTAMINANT_CODE_STATUSES", NOT_STARTED_ROUTE_STATUSES: "ROUTE_STATUSES", DISPATCHED_ROUTE_STATUSES: "ROUTE_STATUSES", OPEN_ROUTE_STATUSES: "ROUTE_STATUSES", RAN_ROUTE_STATUSES: "ROUTE_STATUSES", MISSED_PICKUP_STATUSES: "PICKUP_STATUSES", LIVE_STOP_STATUSES: "PICKUP_STATUSES" })
+defineVocabularyTests("Execution", vocabulary, vocabulary.EXECUTION_VOCABULARIES, { DRIVER_PICKUP_REASONS: "PICKUP_REASONS", CLOSING_REASONS: "PICKUP_REASONS", OFFICE_STOP_SERVICES: "PICKUP_SERVICES", WORK_ORDER_SERVICES: "PICKUP_SERVICES", OFFICE_CANCEL_REASON_CODES: "ROUTE_CANCEL_REASON_CODES", PICKUP_EXCEPTION_REASONS: "PICKUP_REASONS", CODED_PROOF_KINDS: "PROOF_KINDS", ADDED_PROOF_KINDS: "PROOF_KINDS", RECEIVED_LOAD_STATUSES: "OUTBOUND_LOAD_STATUSES", ACTIVE_CONTAMINANT_CODE_STATUSES: "CONTAMINANT_CODE_STATUSES", NOT_STARTED_ROUTE_STATUSES: "ROUTE_STATUSES", DISPATCHED_ROUTE_STATUSES: "ROUTE_STATUSES", OPEN_ROUTE_STATUSES: "ROUTE_STATUSES", RAN_ROUTE_STATUSES: "ROUTE_STATUSES", MISSED_PICKUP_STATUSES: "PICKUP_STATUSES" })
 
 describe("the Execution vocabulary's own rules", () => {
   test("the driver's six reasons and the system's four make the reason list; the closing reasons are two of the system's", () => {
@@ -19,10 +19,6 @@ describe("the Execution vocabulary's own rules", () => {
     assert.deepEqual(system, ["route-ended", "route-cancelled", "removed-by-dispatcher", "regeneration"])
     for (const reason of vocabulary.CLOSING_REASONS) assert.ok(system.includes(reason), reason)
     assert.deepEqual([...vocabulary.CLOSING_REASONS], ["route-ended", "route-cancelled"])
-  })
-
-  test("a bulky booking is booked, routed, collected or cancelled (O11 of #290), and a bulky collection is no work order", () => {
-    assert.ok(!(vocabulary.WORK_ORDER_SERVICES as readonly string[]).includes("bulky"))
   })
 
   test("a route is cancelled for one of the office's eight reasons, or by a run that no longer plans it (O5 of #290): the office's codes are the list less the run's", () => {
@@ -45,9 +41,5 @@ describe("a missed stop", () => {
   test("is one skipped or failed: planned and completed are not, and neither is a word outside the list", () => {
     assert.deepEqual(vocabulary.PICKUP_STATUSES.filter(vocabulary.pickupMissed), ["skipped", "failed"])
     assert.equal(vocabulary.pickupMissed("Skipped"), false)
-  })
-
-  test("leaves the stop live: planned or completed, every status but a miss", () => {
-    assert.deepEqual([...vocabulary.LIVE_STOP_STATUSES], ["planned", "completed"])
   })
 })

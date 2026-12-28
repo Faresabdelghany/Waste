@@ -1,21 +1,21 @@
 // A record's details offer the generic Edit where its form executes and the
 // role may edit: on a rich module's row that no surface changes instead, and
-// on any row a surface keeps it for, whatever the list's layout — a customer
-// on Contacts & Companies' standard list among them.
+// on any row a surface keeps it for, whatever the list's layout, a
+// standard list among them.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { CUSTOMERS } from "@/lib/modules/customers"
+import { RESOURCES } from "@/lib/modules/resources"
 
 import { detailsEditOffered } from "../business-view-kinds"
 
-const standard = CUSTOMERS.modules.contacts
+const standard = RESOURCES.modules.inventory
 const rich = { view: { seededFactColumns: [] } } as const
 const noRowActions = { view: { seededFactColumns: [], rowActions: false } } as const
 const allowed = { formExecutes: true, editGranted: true }
 
 describe("detailsEditOffered", () => {
-  test("a customer, whose surface keeps the Edit, is edited from its details on the standard list", () => {
+  test("a row whose surface keeps the Edit is edited from its details on the standard list", () => {
     assert.equal(standard.view, undefined)
     assert.equal(detailsEditOffered(standard, { ...allowed, rowSurface: true, keptBySurface: true }), true)
   })

@@ -6,15 +6,17 @@ import { expect, test } from "./fixtures"
 import { uniqueName } from "./env"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
-// Improve › Imports on the API (#291 slice 12, row 20.1). A customers file
+// Improve › Imports on the API (#291 slice 12, row 20.1). A properties file
 // is read in the browser, previewed — nothing written — and committed: its
-// new customers are the API's, its refused row is recorded with the API's
-// sentence and read back from the run beside it. A properties file into a
-// project writes a property with its parties, and the same file imported
-// again finds it unchanged. The template downloads as the kind's header row.
+// new properties are the API's, its refused row is recorded with the API's
+// sentence and read back from the run beside it. The same file
+// imported again finds them unchanged, and a containers file places its
+// container at a property. The template downloads as the kind's header row.
 
-type Customer = { id: string; name: string; registrationNumber: string | null; email: string | null }
-type Property = { id: string; address: string; parties: { customerId: string; role: string }[] }
+type Property = { id: string; address: string }
+type Container = { id: string; label: string }
+type Placement = { propertyId: string; wasteFractionId: string; serviceFrequencyId: string | null; validFrom: string; validTo: string | null }
+type Named = { id: string; name: string }
 type AuditEvent = { action: string; reason: string | null }
 type ImportRun = { id: string; kind: string; fileName: string; counts: { created: number; updated: number; unchanged: number; refused: number }; status: string }
 
@@ -24,9 +26,6 @@ async function historyOf(api: APIRequestContext, table: string, rowId: string): 
   expect(response.status(), await response.text()).toBe(200)
   return ((await response.json()) as { items: AuditEvent[] }).items
 }
-
-/** A CVR-shaped number no other run has used: eight digits, from the clock and a random tail. */
-const freshCvr = () => `9${String(Date.now() % 1_000_000).padStart(6, "0")}${Math.floor(Math.random() * 10)}`
 
 async function chooseFile(page: Page, name: string, lines: string[]) {
   await page.getByTestId("import-file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(`${lines.join("\r\n")}\r\n`, "utf8") })
@@ -40,36 +39,38 @@ async function choose(page: Page, label: string, option: string) {
 
 const outcomesOf = (page: Page, table: string) => page.getByTestId(table).getByTestId("import-result-row").locator("td:nth-child(2)")
 
-test("a customers file is previewed without a write, committed, and its refused row read back from the run", async ({ page, api }) => {
-  const stem = uniqueName("e2e customers").replace(/\s+/g, "-")
-  const fileName = `${stem}.csv`
-  const organisation = uniqueName("E2E Import Org")
-  const person = uniqueName("E2E Import Person")
-  const cvr = freshCvr()
-  const email = `${stem.toLowerCase()}@import-e2e.example`
+test("a properties file is previewed without a write, committed into its project, its refused row read back from the run, and the same file again finds it unchanged", async ({ page, api }) => {
+  const project = await projectNamed(api, TESTER_PROJECT)
+  const fileName = `${uniqueName("e2e properties").replace(/\s+/g, "-")}.csv`
+  const [first, second] = [uniqueName("Importvej"), uniqueName("Importgade")].map((street) => ({ name: street, address: `${street} 7, 2100 København Ø` }))
 
   await page.goto("/improve/imports")
   await expect(page.getByTestId("imports-on-api")).toBeVisible()
+  await choose(page, "What the file holds", "Properties")
+  await choose(page, "Project", project.name)
 
   const download = page.waitForEvent("download")
   await page.getByTestId("import-template").click()
   const template = await readFile(await (await download).path(), "utf8")
-  expect(template.startsWith("﻿"), "the byte-order mark a spreadsheet reads UTF-8 by").toBe(true)
-  expect(template.slice(1).split(/\r\n/)[0]).toBe("kind,name,registration number,email,phone,billing address,service messages,status")
+  expect(template.startsWith("\ufeff"), "the byte-order mark a spreadsheet reads UTF-8 by").toBe(true)
+  expect(template.slice(1).split(/\r\n/)[0]).toBe("address,name,kind,registry id,notes,status")
 
-  await chooseFile(page, fileName, [
-    "Kind,Name,Registration number,Email,Shoe size",
-    `organisation,${organisation},${cvr},,44`,
-    `person,${person},,${email},42`,
-    "organisation,No key at all,,,",
-  ])
+  // The semicolon a Danish spreadsheet writes, since an address holds a comma.
+  const lines = [
+    "Address;Name;Kind;Shoe size",
+    `${first.address};${first.name};residential;44`,
+    `${second.address};${second.name};commercial;42`,
+    `${uniqueName("No kind at all")};No kind at all;;`,
+  ]
+  await chooseFile(page, fileName, lines)
   await expect(page.getByTestId("import-file-reading")).toContainText("Not read: Shoe size")
 
   await page.getByTestId("import-preview").click()
   await expect(page.getByTestId("import-preview-card")).toContainText("2 new, 0 changed, 0 unchanged, 1 refused. Nothing has been written.")
   await expect(outcomesOf(page, "import-preview-rows")).toHaveText(["New", "New", "Refused"])
-  await expect(page.getByTestId("import-preview-rows")).toContainText("registration number: give it or the e-mail: a customer is matched on one")
-  expect((await listAll<Customer>(api, "/customers")).some((customer) => customer.name === organisation), "a preview writes nothing").toBe(false)
+  await expect(page.getByTestId("import-preview-rows")).toContainText("kind: give it on every row")
+  const held = async () => (await listAll<Property>(api, "/properties", { projectId: project.id })).filter((property) => [first.address, second.address].includes(property.address))
+  expect(await held(), "a preview writes nothing").toEqual([])
 
   // The office's own reason, which every record the import writes keeps in its history.
   await page.getByTestId("import-reason").fill("Moving from the old register")
@@ -77,15 +78,12 @@ test("a customers file is previewed without a write, committed, and its refused 
   await expect(page.getByTestId("import-result-card")).toContainText("Imported")
   await expect(page.getByTestId("import-result-card")).toContainText("3 of 3 rows: 2 new, 0 changed, 0 unchanged, 1 refused")
 
-  const customers = await listAll<Customer>(api, "/customers")
-  expect(customers.find((customer) => customer.name === organisation)?.registrationNumber).toBe(cvr)
-  expect(customers.find((customer) => customer.name === person)?.email).toBe(email)
-  const madeOrganisation = customers.find((customer) => customer.name === organisation)
-  if (madeOrganisation === undefined) throw new Error(`no customer ${organisation}`)
-  expect((await historyOf(api, "customer", madeOrganisation.id)).map((event) => [event.action, event.reason])).toEqual([["insert", "Moving from the old register"]])
+  const written = await held()
+  expect(written).toHaveLength(2)
+  for (const property of written) expect((await historyOf(api, "property", property.id)).map((event) => [event.action, event.reason])).toEqual([["insert", "Moving from the old register"]])
 
   // The run is the API's record of the commit, newest first.
-  const runs = await api.get("/imports", { params: { kind: "customers", limit: 5 } })
+  const runs = await api.get("/imports", { params: { kind: "properties", limit: 5 } })
   expect(runs.status()).toBe(200)
   const [run] = ((await runs.json()) as { items: ImportRun[] }).items
   expect([run?.fileName, run?.status, run?.counts]).toEqual([fileName, "completed", { created: 2, updated: 0, unchanged: 0, refused: 1 }])
@@ -94,19 +92,35 @@ test("a customers file is previewed without a write, committed, and its refused 
   await expect(listed).toContainText("2 new 0 changed 0 unchanged 1 refused")
   await listed.getByRole("button", { name: "Refusals" }).click()
   await expect(page.getByTestId("import-refusal")).toHaveCount(1)
-  await expect(page.getByTestId("import-refusal")).toContainText("registration number: give it or the e-mail: a customer is matched on one")
+  await expect(page.getByTestId("import-refusal")).toContainText("kind: give it on every row")
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("import-refusal")).toHaveCount(0)
+
+  // The first row again, its address spelled as a person might: matched, and nothing to change.
+  await chooseFile(page, fileName, [lines[0], lines[1].replace(first.address, `  ${first.address.toUpperCase()} `)])
+  await page.getByTestId("import-preview").click()
+  await expect(outcomesOf(page, "import-preview-rows")).toHaveText(["Unchanged"])
 })
 
-test("a properties file writes a property and its parties into its project, and the same file again finds it unchanged", async ({ page, api }) => {
+test("a containers file places its container at a property with its waste fraction and service frequency, and the same file again finds it unchanged", async ({ page, api }) => {
   const project = await projectNamed(api, TESTER_PROJECT)
-  const owner = (await listAll<Customer>(api, "/customers")).find((customer) => customer.registrationNumber !== null)
-  if (owner === undefined) throw new Error("the tenant holds no customer with a registration number")
-  const address = `${uniqueName("Importvej")} 7, 2100 København Ø`
-  const fileName = `${uniqueName("e2e properties").replace(/\s+/g, "-")}.csv`
-  const lines = ["address;name;kind;parties", `${address};${address.split(",")[0]};residential;owner: ${owner.registrationNumber}`]
+  const [types, fractions, frequencies] = await Promise.all([
+    listAll<Named>(api, "/container-types"),
+    listAll<Named & { key: string }>(api, "/waste-fractions"),
+    listAll<Named>(api, "/service-frequencies", { projectId: project.id }),
+  ])
+  const residual = fractions.find((fraction) => fraction.key === "residual")
+  const [type, frequency] = [types[0], frequencies[0]]
+  if (type === undefined || residual === undefined || frequency === undefined) throw new Error("the seed holds a container type, the residual fraction and a service frequency of the project")
+  const placed = await api.post("/properties", { data: { projectId: project.id, name: uniqueName("E2E Import house"), address: `${uniqueName("Beholdervej")} 3, 2100 København Ø`, kind: "residential" } })
+  expect(placed.status(), await placed.text()).toBe(201)
+  const property = (await placed.json()) as Property
+  const label = uniqueName("E2E-IMP").replace(/\s+/g, "-")
+  const fileName = `${uniqueName("e2e containers").replace(/\s+/g, "-")}.csv`
+  const lines = ["label;container type;property;waste fraction;service frequency;placed from", `${label};${type.name};${property.address};${residual.key};${frequency.name};2026-10-01`]
 
   await page.goto("/improve/imports")
-  await choose(page, "What the file holds", "Properties")
+  await choose(page, "What the file holds", "Containers")
   await choose(page, "Project", project.name)
   await chooseFile(page, fileName, lines)
   await page.getByTestId("import-preview").click()
@@ -114,15 +128,16 @@ test("a properties file writes a property and its parties into its project, and 
   await page.getByTestId("import-commit").click()
   await expect(page.getByTestId("import-result-card")).toContainText("1 of 1 rows: 1 new")
 
-  const written = (await listAll<Property>(api, "/properties", { projectId: project.id })).find((property) => property.address === address)
-  // A party holds its role from the day it was written (#374): who, and as what, is the file's.
-  expect(written?.parties.map(({ customerId, role }) => ({ customerId, role }))).toEqual([{ customerId: owner.id, role: "owner" }])
+  const container = (await listAll<Container>(api, "/containers", { projectId: project.id })).find((candidate) => candidate.label === label)
+  if (container === undefined) throw new Error(`no container ${label}`)
+  const placements = await listAll<Placement>(api, "/placements", { containerId: container.id })
+  expect(placements.map(({ propertyId, wasteFractionId, serviceFrequencyId, validFrom, validTo }) => ({ propertyId, wasteFractionId, serviceFrequencyId, validFrom, validTo }))).toEqual([
+    { propertyId: property.id, wasteFractionId: residual.id, serviceFrequencyId: frequency.id, validFrom: "2026-10-01", validTo: null },
+  ])
   // No reason typed: the history says which file wrote it.
-  if (written === undefined) throw new Error(`no property at ${address}`)
-  expect((await historyOf(api, "property", written.id))[0]?.reason).toBe(`CSV import ${fileName}`)
+  expect((await historyOf(api, "container", container.id)).at(-1)?.reason).toBe(`CSV import ${fileName}`)
 
-  // The same file again, its address spelled as a person might: matched, and nothing to change.
-  await chooseFile(page, fileName, [lines[0], lines[1].replace(address, `  ${address.toUpperCase()} `)])
+  await chooseFile(page, fileName, lines)
   await page.getByTestId("import-preview").click()
   await expect(outcomesOf(page, "import-preview-rows")).toHaveText(["Unchanged"])
 })

@@ -1,7 +1,7 @@
 // A transfer station's haul-out on the adapter (M17 of #293): a station is a
 // transfer station by the form's switch and says so among its facts; its
 // actions send the bodies the API's contracts accept — a count's adjustment,
-// a load sent on with its weights, plate and costs, the receipt and the three
+// a load sent on with its weights and plate, the receipt and the three
 // reasons — held here against the contracts' own zod schemas; and the lines
 // the details read the stock and the loads by.
 import assert from "node:assert/strict"
@@ -49,7 +49,7 @@ const omlast: UnloadingStation = {
 const station = (): BusinessRecord => recordFrom(unloadingStationAdapter, omlast, context)
 
 const send = (input: CommandInput) => sendLoadBody(input, station(), context)
-const load = { projectId: WEB.project, toStationId: WEB.plant, wasteFractionId: WEB.fraction, vehicleRegistration: "AB 12 345", departedAt: "2026-10-29T08:30", timezone: "Europe/Copenhagen", netKg: "18400", currency: "DKK" }
+const load = { projectId: WEB.project, toStationId: WEB.plant, wasteFractionId: WEB.fraction, vehicleRegistration: "AB 12 345", departedAt: "2026-10-29T08:30", timezone: "Europe/Copenhagen", netKg: "18400" }
 
 describe("a transfer station on the adapter", () => {
   test("says so among its facts and in its form, and writes the switch the form holds", () => {
@@ -69,8 +69,8 @@ describe("the station's actions", () => {
     assert.deepEqual(adjustStockBody({ projectId: WEB.project, wasteFractionId: WEB.fraction, deltaKg: "0", note: "x" }, station(), context), { path: "deltaKg", message: GIVE_A_DELTA })
   })
 
-  test("a load sent on goes out with its stations, plate, instant on the project's clock, weights and costs in minor units, the station it leaves the row's", async () => {
-    const body = send({ ...load, grossKg: "32400", tareKg: "14000", haulCost: "1850", disposalCost: "9200.50", outboundTicket: "WB-4410" })
+  test("a load sent on goes out with its stations, plate, instant on the project's clock, and weights, the station it leaves the row's", async () => {
+    const body = send({ ...load, grossKg: "32400", tareKg: "14000", outboundTicket: "WB-4410" })
     assert.deepEqual(body, {
       projectId: SERVER.project,
       toStationId: SERVER.plant,
@@ -81,8 +81,6 @@ describe("the station's actions", () => {
       grossKg: 32400,
       tareKg: 14000,
       outboundTicket: "WB-4410",
-      haulCostMinor: 185000,
-      disposalCostMinor: 920050,
     })
     let posted: unknown
     const client = { fetch: async (_url: string, init?: RequestInit) => ((posted = JSON.parse(String(init?.body))), new Response(JSON.stringify({}), { status: 201 })) }
@@ -100,9 +98,6 @@ describe("the station's actions", () => {
     assert.deepEqual(send({ ...load, grossKg: "32400" }), { path: "tareKg", message: "Give the gross and the tare together, or neither" })
     assert.deepEqual(send({ ...load, grossKg: "32400", tareKg: "10000" }), { path: "netKg", message: "The net is the gross less the tare" })
     assert.deepEqual(send({ ...load, toStationId: station().id }), { path: "toStationId", message: "Pick the station the load goes to" })
-    // A cost is in the project's currency, never a DKK the web presumes (#747): with none read, a cost is refused and a load without one still goes.
-    assert.deepEqual(send({ ...load, currency: "", haulCost: "1850" }), { path: "haulCost", message: "The project's currency is not read yet: leave the cost blank, or try again once the projects have loaded" })
-    assert.equal((send({ ...load, currency: "" }) as Record<string, unknown>).haulCostMinor, undefined)
   })
 
   test("the receipt, the reconciliation and the two reasons send what the API takes, the load in the input", () => {

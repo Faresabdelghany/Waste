@@ -4,9 +4,8 @@
 // one place, as every context's vocabulary is.
 //
 // A kind names the records a file holds, one import of one kind at a time:
-// the company's Customers, a project's Properties with their parties, a
-// project's containers, a project's Agreements with their Subscriptions, and
-// the company's catalogue — its waste fractions, container types and vehicle
+// a project's Properties, a project's containers with the Property each is
+// placed at, and the company's catalogue — its waste fractions, container types and vehicle
 // types with the container types each services (O30 of #290, row 1.18) — and
 // a project's fleet, its vehicles with their compartments and its drivers.
 // `COMPANY_IMPORT_KINDS` are the company's and name no project; every other
@@ -27,7 +26,7 @@
 import { INT4_MAX } from "../requests"
 import { PARAGRAPH_MAX } from "../text"
 
-export const IMPORT_KINDS = ["customers", "properties", "containers", "agreements", "waste-fractions", "container-types", "vehicle-types", "vehicles", "drivers", "collection-calendars", "planning-areas"] as const
+export const IMPORT_KINDS = ["properties", "containers", "waste-fractions", "container-types", "vehicle-types", "vehicles", "drivers", "collection-calendars", "planning-areas"] as const
 
 export const IMPORT_ROW_OUTCOMES = ["created", "updated", "unchanged", "refused"] as const
 
@@ -58,7 +57,7 @@ export const IMPORT_CELL_MAX = PARAGRAPH_MAX
 export type ImportKind = (typeof IMPORT_KINDS)[number]
 
 /** The kinds whose records are the company's, so whose import names no project. A value of `IMPORT_KINDS`, not a vocabulary. */
-export const COMPANY_IMPORT_KINDS = ["customers", "waste-fractions", "container-types", "vehicle-types"] as const satisfies readonly ImportKind[]
+export const COMPANY_IMPORT_KINDS = ["waste-fractions", "container-types", "vehicle-types"] as const satisfies readonly ImportKind[]
 
 /** Whether a kind's records are the company's and its import names no project. */
 export const isCompanyImportKind = (kind: ImportKind): boolean => (COMPANY_IMPORT_KINDS as readonly ImportKind[]).includes(kind)

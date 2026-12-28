@@ -128,8 +128,8 @@ test("NordRen's manager works his own workspace on the API: the routes NordRen r
 
     // Its details are the provider's: a comment to the office on the provider's thread, and none of the office's commands.
     const ticket = page.getByRole("dialog", { name: subject })
-    await expect(ticket.getByRole("radio", { name: "Comment to the office" })).toBeVisible()
-    await expect(ticket.getByRole("radio", { name: "Internal note" })).toHaveCount(0)
+    await expect(ticket.getByRole("textbox", { name: "Comment to the office" })).toBeVisible()
+    await expect(ticket.getByRole("textbox", { name: "Internal note" })).toHaveCount(0)
     await expect(ticket.getByTestId("ticket-commands").getByRole("button")).toHaveCount(0)
     await ticket.getByRole("textbox", { name: "Comment to the office" }).fill("We wait at the gate until 07:00.")
     const [commented] = await Promise.all([answerOf(page, "POST", `/tickets/${(await opened.json() as { id: string }).id}/comments`), ticket.getByRole("button", { name: "Add comment" }).click()])

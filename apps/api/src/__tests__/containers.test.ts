@@ -1,10 +1,9 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
-import { Agreement, Subscription } from "@waste/contracts/agreements"
-import { ContainerType, Product, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
+import { ContainerType, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
 import { Container, ContainerServicePlacement } from "@waste/contracts/containers"
-import { Customer, Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import { Id } from "@waste/contracts/ids"
 import { Page } from "@waste/contracts/pagination"
 import { StockMovement } from "@waste/contracts/stock"
@@ -30,7 +29,6 @@ const ContainerPage = Page(Container)
 const PlacementPage = Page(ContainerServicePlacement)
 
 const MODULE = "resources.containers"
-const AGREEMENTS = "customers.agreements"
 
 const JANUARY = "2026-01-01"
 const FEBRUARY = "2026-02-01"
@@ -62,13 +60,8 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   let fortnightly: ServiceFrequency
   /** A cadence of Harbor Commercial: this company's, but not a Copenhagen placement's to name. */
   let harborWeekly: ServiceFrequency
-  let subscribed: Subscription
-  /** The same in Harbor Commercial, which a Copenhagen container may not serve. */
-  let harborSubscription: Subscription
-  /** A subscription of its own, so the product behind it can be changed without touching another test's. */
-  let inherited: Subscription
-  let inheritedProduct: Product
   let parkvej: Property
+  /** A property of Harbor Commercial, where a Copenhagen container may not be placed. */
   let havnegade: Property
   /** A warehouse of Copenhagen Central and one of Harbor Commercial: where a container is received before it can be issued (Issue #101). */
   let west: string
@@ -82,10 +75,7 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     keys = await signingKeys()
     a = await seedTenant(pool)
     b = await seedTenant(pool)
-    await grantRole(pool, a.companyId, a.roles.viewer.id, [
-      { moduleKey: MODULE, actions: ["view", "create", "edit"] },
-      { moduleKey: AGREEMENTS, actions: ["view"] },
-    ])
+    await grantRole(pool, a.companyId, a.roles.viewer.id, [{ moduleKey: MODULE, actions: ["view", "create", "edit"] }])
     await grantRole(pool, a.companyId, a.roles.providerManager.id, [{ moduleKey: MODULE, actions: ["view"] }])
     app = createApp({ probe: pool, pool, verifier: keys.verifier })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
@@ -100,26 +90,8 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     fortnightly = await frequency(a.projects.copenhagen.id, "Fortnightly", 1, 2)
     harborWeekly = await frequency(a.projects.harbor.id, "Weekly", 1)
 
-    const customer = await create(olivia, "/customers", { kind: "organisation", name: "Acme Housing" }, Customer)
     parkvej = await property(a.projects.copenhagen.id, "Parkvej 18", "Parkvej 18, 2100 København Ø")
     havnegade = await property(a.projects.harbor.id, "Havnegade 4", "Havnegade 4, 1058 København K")
-
-    subscribed = await subscribeTo(
-      await agreement("AGR-3401", a.projects.copenhagen.id, customer.id),
-      (await product(a.projects.copenhagen.id, "Residual collection", weekly.id)).id,
-      parkvej.id,
-    )
-    harborSubscription = await subscribeTo(
-      await agreement("AGR-3402", a.projects.harbor.id, customer.id),
-      (await product(a.projects.harbor.id, "Residual collection", harborWeekly.id)).id,
-      havnegade.id,
-    )
-    inheritedProduct = await product(a.projects.copenhagen.id, "Inherited cadence collection", weekly.id)
-    inherited = await subscribeTo(
-      await agreement("AGR-3403", a.projects.copenhagen.id, customer.id),
-      inheritedProduct.id,
-      (await property(a.projects.copenhagen.id, "Strandvej 7", "Strandvej 7, 2100 København Ø")).id,
-    )
 
     west = await warehouseIn(pool, a.companyId, a.projects.copenhagen.id, "WH-WEST")
     havnen = await warehouseIn(pool, a.companyId, a.projects.harbor.id, "WH-HAVNEN")
@@ -159,26 +131,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     create(olivia, "/service-frequencies", { projectId, name, collectionsPerWeek, ...(weeksBetween === undefined ? {} : { weeksBetween }) }, ServiceFrequency)
   const property = (projectId: string, name: string, address: string) =>
     create(olivia, "/properties", { projectId, name, address, kind: "residential" }, Property)
-  /** An active product: a draft one cannot be subscribed to (Issue #79). */
-  const product = (projectId: string, name: string, serviceFrequencyId: string) =>
-    create(olivia, "/products", { projectId, name, kind: "container-collection", unit: "pickup", serviceFrequencyId, status: "active" }, Product)
-  const agreement = (number: string, projectId: string, customerId: string) =>
-    create(
-      olivia,
-      "/agreements",
-      { projectId, number, customerId, payerCustomerId: customerId, billingCadence: "monthly", currency: "DKK", validFrom: JANUARY },
-      Agreement,
-    )
-  /** A subscription for many containers, since the suite places one container after another under it; the quantity's own rule names its own (#754). */
-  const subscribeTo = (held: Agreement, productId: string, propertyId: string, quantity = 100) =>
-    create(olivia, `/agreements/${held.id}/subscriptions`, { productId, propertyId, validFrom: JANUARY, quantity }, Subscription)
-  /** Gives a subscription an end, so a placement of it has a bound to fall outside of. */
-  const endSubscription = async (held: Subscription, validTo: string): Promise<Subscription> => {
-    const response = await olivia(`/subscriptions/${held.id}`, { method: "PATCH", body: { validTo } })
-    assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
-    return Subscription.parse(await response.json())
-  }
-
   const body = (label: string, values: Record<string, unknown> = {}) => ({
     projectId: a.projects.copenhagen.id,
     label,
@@ -198,12 +150,12 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   }
   const page = async (call: Call, query = "") => ContainerPage.parse(await (await call(`/containers${query}`)).json())
 
-  /** Puts a container into service under a subscription; the fraction is residual unless a test says otherwise. The container has to be in stock: `stocked` makes one. */
+  /** Puts a container into service at Parkvej for residual waste, unless a test says otherwise. The container has to be in stock: `stocked` makes one. */
   const place = (into: Container, values: Record<string, unknown> = {}) =>
     create(
       olivia,
       `/containers/${into.id}/placements`,
-      { subscriptionId: subscribed.id, wasteFractionId: residual.id, validFrom: JANUARY, ...values },
+      { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: JANUARY, ...values },
       ContainerServicePlacement,
     )
   /** A container received into a warehouse through the ledger's own command (Issue #101): the state the issue command wants (stock-fixtures.ts). */
@@ -426,28 +378,26 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   })
 
   describe("POST /containers/:id/placements", () => {
-    test("puts the container into service, taking the project from it, and answers the cadence in force", async () => {
+    test("puts the container into service, taking the project from it, and keeps the cadence it names", async () => {
       const into = await stocked("BIN-3440")
       const placed = await place(into)
       assert.equal(Id.parse(placed.id), placed.id)
       assert.equal(placed.containerId, into.id)
       assert.equal(placed.projectId, into.projectId, "the project is the container's; a body cannot name a second one")
-      assert.equal(placed.serviceFrequencyId, null, "no override was asked for")
-      assert.equal(placed.effectiveServiceFrequencyId, weekly.id, "so the product's cadence is the one in force")
+      assert.equal(placed.propertyId, parkvej.id)
+      assert.equal(placed.serviceFrequencyId, null, "none was named")
       assert.deepEqual([placed.validFrom, placed.validTo], [JANUARY, null], "open: the end is the ledger's to set")
       assert.deepEqual(await onePlacement(olivia, placed.id), placed, "the create answers what the next read says")
       assert.equal((await one(olivia, into.id)).assetState?.placementId, placed.id, "the issue movement names the placement it opened")
 
       await returned(into, APRIL)
-      const overridden = await place(into, { validFrom: APRIL, serviceFrequencyId: fortnightly.id })
-      assert.equal(overridden.serviceFrequencyId, fortnightly.id)
-      assert.equal(overridden.effectiveServiceFrequencyId, fortnightly.id, "the placement's cadence beats the product's")
+      assert.equal((await place(into, { validFrom: APRIL, serviceFrequencyId: fortnightly.id })).serviceFrequencyId, fortnightly.id)
     })
 
     test("is the issue command: a container with no stock record is refused, and the body's instant and paper go on the movement, not the placement", async () => {
       const unrecorded = await container("BIN-3446")
       const problem = await refused(
-        await olivia(`/containers/${unrecorded.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        await olivia(`/containers/${unrecorded.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         409,
       )
       assert.equal(problem.detail, "Container BIN-3446 has no stock record; receive it first")
@@ -463,27 +413,27 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     test("answers 404 for a container outside the caller's projects", async () => {
       const elsewhere = await container("BIN-3441", { projectId: a.projects.harbor.id })
       const problem = await refused(
-        await viewer(`/containers/${elsewhere.id}/placements`, { method: "POST", body: { subscriptionId: harborSubscription.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        await viewer(`/containers/${elsewhere.id}/placements`, { method: "POST", body: { propertyId: havnegade.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         404,
       )
       assert.match(problem.detail ?? "", /container/i)
       await refused(
-        await olivia(`/containers/${theirContainer.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        await olivia(`/containers/${theirContainer.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         404,
       )
     })
 
-    test("holds the subscription to the container's project and the fraction and the cadence to their own scope", async () => {
+    test("holds the property to the container's project and the fraction and the cadence to their own scope", async () => {
       const into = await container("BIN-3442")
-      const foreignSubscription = await refused(
-        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: harborSubscription.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+      const foreignProperty = await refused(
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: havnegade.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         400,
       )
-      assert.deepEqual(foreignSubscription.errors, [{ path: "subscriptionId", message: "Not a subscription of this container's project" }])
+      assert.deepEqual(foreignProperty.errors, [{ path: "propertyId", message: "Not a property of this container's project" }])
 
       const theirFraction = await create(other, "/waste-fractions", { key: "residual", name: "Residual waste" }, WasteFraction)
       const fraction = await refused(
-        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, wasteFractionId: theirFraction.id, validFrom: JANUARY } }),
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: theirFraction.id, validFrom: JANUARY } }),
         400,
       )
       assert.deepEqual(fraction.errors, [{ path: "wasteFractionId", message: "Not a waste fraction of this company" }])
@@ -491,45 +441,26 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       const cadence = await refused(
         await olivia(`/containers/${into.id}/placements`, {
           method: "POST",
-          body: { subscriptionId: subscribed.id, wasteFractionId: residual.id, serviceFrequencyId: harborWeekly.id, validFrom: JANUARY },
+          body: { propertyId: parkvej.id, wasteFractionId: residual.id, serviceFrequencyId: harborWeekly.id, validFrom: JANUARY },
         }),
         400,
       )
       assert.deepEqual(cadence.errors, [{ path: "serviceFrequencyId", message: "Not a service frequency of this project" }])
     })
 
-    test("starts inside the subscription's period, naming validFrom, carries no end, and is held to that before the container's state is read", async () => {
-      const bounded = await subscribeTo(
-        await agreement("AGR-3443", a.projects.copenhagen.id, (await create(olivia, "/customers", { kind: "organisation", name: "Bounded Housing" }, Customer)).id),
-        (await product(a.projects.copenhagen.id, "Bounded collection", weekly.id)).id,
-        (await property(a.projects.copenhagen.id, "Bounded 1", "Bounded 1, 2100 København Ø")).id,
-      )
-      assert.equal((await endSubscription(bounded, OCTOBER)).validTo, OCTOBER)
+    test("carries no end, and is held to its references before the container's state is read", async () => {
       const into = await stocked("BIN-3443")
-      const issue = (values: Record<string, unknown>) =>
-        olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: bounded.id, wasteFractionId: residual.id, ...values } })
-
-      const early = await refused(await issue({ validFrom: "2025-06-01" }), 400)
-      assert.deepEqual(early.errors, [{ path: "validFrom", message: "Outside the subscription's period" }])
-      const onTheEnd = await refused(await issue({ validFrom: OCTOBER }), 400)
-      assert.deepEqual(onTheEnd.errors, [{ path: "validFrom", message: "Outside the subscription's period" }], "validTo is the first day out of force")
-      const withAnEnd = await refused(await issue({ validFrom: APRIL, validTo: JULY }), 400)
-      assert.ok(withAnEnd.errors?.some((error) => /validTo/.test(error.message)), `${JSON.stringify(withAnEnd.errors)}: a placement ends through the container's return or decommission`)
-
-      // The start is held before the ledger is consulted: an unrecorded
-      // container is refused for its start, not for its state.
-      const unrecorded = await container("BIN-3448")
-      const first = await refused(
-        await olivia(`/containers/${unrecorded.id}/placements`, { method: "POST", body: { subscriptionId: bounded.id, wasteFractionId: residual.id, validFrom: NEXT_YEAR } }),
+      const withAnEnd = await refused(
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: APRIL, validTo: JULY } }),
         400,
       )
-      assert.deepEqual(first.errors, [{ path: "validFrom", message: "Outside the subscription's period" }], "a 400 whatever the state")
-
-      const inside = await place(into, { subscriptionId: bounded.id, validFrom: APRIL })
-      assert.deepEqual([inside.validFrom, inside.validTo], [APRIL, null], "open under a bounded subscription: the return's validTo is what is held inside it")
-      const beyond = await refused(await olivia(`/containers/${into.id}/return`, { method: "POST", body: { warehouseId: west, validTo: NEXT_YEAR } }), 400)
-      assert.deepEqual(beyond.errors, [{ path: "validTo", message: "Outside the subscription's period" }])
-      assert.equal((await returned(into, OCTOBER)).placementId, inside.id, "and the subscription's own end is inside itself")
+      assert.ok(withAnEnd.errors?.some((error) => /validTo/.test(error.message)), `${JSON.stringify(withAnEnd.errors)}: a placement ends through the container's return or decommission`)
+      const unrecorded = await container("BIN-3448")
+      const first = await refused(
+        await olivia(`/containers/${unrecorded.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: testId(), validFrom: JANUARY } }),
+        400,
+      )
+      assert.deepEqual(first.errors, [{ path: "wasteFractionId", message: "Not a waste fraction of this company" }], "a 400 whatever the state")
     })
 
     test("refuses a second placement of the container over part of the period, and takes one back to back", async () => {
@@ -543,7 +474,7 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       // Back in stock, so the state lets the issue through and the exclusion
       // constraint is what refuses the period over the two it left.
       const problem = await refused(
-        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, wasteFractionId: residual.id, validFrom: FEBRUARY } }),
+        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: FEBRUARY } }),
         409,
       )
       assert.equal(problem.detail, "Container BIN-3444 is already placed over part of that period; end that placement first")
@@ -552,107 +483,40 @@ describe("the container and placement endpoints", { skip: database.skip || owner
     test("refuses a role that may view but not create", async () => {
       const into = await container("BIN-3445")
       const problem = await refused(
-        await lars(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: subscribed.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        await lars(`/containers/${into.id}/placements`, { method: "POST", body: { propertyId: parkvej.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         403,
       )
       assert.match(problem.detail ?? "", /create on resources\.containers/)
     })
 
     test("refuses a new placement at a property that has gone inactive, and lets the placement already there be ended", async () => {
-      const held = await agreement("AGR-3446", a.projects.copenhagen.id, (await create(olivia, "/customers", { kind: "organisation", name: "Leaving Housing" }, Customer)).id)
       const demolished = await property(a.projects.copenhagen.id, "Demolished 1", "Demolished 1, 2100 København Ø")
-      const served = await subscribeTo(held, (await product(a.projects.copenhagen.id, "Demolished collection", weekly.id)).id, demolished.id)
       // Stocked first, since a container is issued out of a warehouse (Issue #101), and labelled apart from the ledger tests' bins.
       const into = await stocked("BIN-3470")
-      const standing = await place(into, { subscriptionId: served.id })
+      const standing = await place(into, { propertyId: demolished.id })
       await setStatus(olivia, `/properties/${demolished.id}`, "inactive")
 
       const later = await stocked("BIN-3471")
       const problem = await refused(
-        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { subscriptionId: served.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
+        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { propertyId: demolished.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
         409,
       )
-      assert.equal(problem.detail, "The subscription's property is inactive; a placement needs an active property")
+      assert.equal(problem.detail, "The property is inactive; a placement needs an active property")
       // Ended through the container's return, the ledger's door out of service (Issue #101): the status never reaches back to it.
       assert.equal((await returned(into, APRIL)).placementId, standing.id, "the placement already there is ended by its period, through the return")
       assert.equal((await onePlacement(olivia, standing.id)).validTo, APRIL)
 
       const wrong = await refused(
-        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { subscriptionId: served.id, wasteFractionId: testId(), validFrom: JANUARY } }),
+        await olivia(`/containers/${later.id}/placements`, { method: "POST", body: { propertyId: demolished.id, wasteFractionId: testId(), validFrom: JANUARY } }),
         400,
       )
       assert.deepEqual(wrong.errors, [{ path: "wasteFractionId", message: "Not a waste fraction of this company" }], "a body that is wrong is told so before a place that does not serve: 400 before any 409")
     })
 
-    test("holds the container to its subscription's product type and quantity, refusing at the subscription (#754)", async () => {
-      const big = await create(olivia, "/container-types", { name: "1,100 L bin", volumeLitres: 1100 }, ContainerType)
-      const typed = await create(
-        olivia,
-        "/products",
-        { projectId: a.projects.copenhagen.id, name: "Residual 1100L collection", kind: "container-collection", unit: "pickup", serviceFrequencyId: weekly.id, containerTypeId: big.id, status: "active" },
-        Product,
-      )
-      const customer = await create(olivia, "/customers", { kind: "organisation", name: "Mall Management" }, Customer)
-      const mall = await property(a.projects.copenhagen.id, "City Mall", "Østerbrogade 1, 2100 København Ø")
-      const twoOf = await subscribeTo(await agreement("AGR-3409", a.projects.copenhagen.id, customer.id), typed.id, mall.id, 2)
-
-      const small = await stocked("BIN-3480")
-      const wrong = await refused(
-        await olivia(`/containers/${small.id}/placements`, { method: "POST", body: { subscriptionId: twoOf.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
-        400,
-      )
-      assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: "Residual 1100L collection collects 1,100 L bin; BIN-3480 is a 240 L bin" }])
-      assert.deepEqual((await placements(olivia, `?containerId=${small.id}`)).items, [], "nothing was written")
-
-      const first = await stocked("BIN-3481", { containerTypeId: big.id })
-      const second = await stocked("BIN-3482", { containerTypeId: big.id })
-      const third = await stocked("BIN-3483", { containerTypeId: big.id })
-      await place(first, { subscriptionId: twoOf.id })
-      await place(second, { subscriptionId: twoOf.id, validFrom: FEBRUARY })
-      const full = await refused(
-        await olivia(`/containers/${third.id}/placements`, { method: "POST", body: { subscriptionId: twoOf.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
-        409,
-      )
-      assert.equal(full.detail, "The subscription is for 2 containers and 2 are already in service from that day; end a placement or raise the quantity first", "a later placement counts on the days it stands beside the new one")
-
-      await returned(first, APRIL)
-      const backToBack = await place(third, { subscriptionId: twoOf.id, validFrom: APRIL })
-      assert.equal(backToBack.subscriptionId, twoOf.id, "the place a returned container left is free from its first day out")
-
-      // A product naming no container type takes any: the suite's own subscriptions place 240 L bins under products that name none.
-      assert.equal((await place(await stocked("BIN-3484"))).subscriptionId, subscribed.id)
-    })
-
-    test("holds the fraction it names to its subscription's product, refusing at the subscription in the move's sentence (#792)", async () => {
-      const paper = await create(olivia, "/waste-fractions", { key: "paper", name: "Paper" }, WasteFraction)
-      const paperCollection = await create(
-        olivia,
-        "/products",
-        { projectId: a.projects.copenhagen.id, name: "Paper collection", kind: "container-collection", unit: "pickup", serviceFrequencyId: weekly.id, wasteFractionId: paper.id, status: "active" },
-        Product,
-      )
-      const customer = await create(olivia, "/customers", { kind: "organisation", name: "Paper Office" }, Customer)
-      const office = await property(a.projects.copenhagen.id, "Paper Office", "Østerbrogade 9, 2100 København Ø")
-      const forPaper = await subscribeTo(await agreement("AGR-3410", a.projects.copenhagen.id, customer.id), paperCollection.id, office.id, 2)
-
-      const into = await stocked("BIN-3485")
-      const wrong = await refused(
-        await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: forPaper.id, wasteFractionId: residual.id, validFrom: JANUARY } }),
-        400,
-      )
-      assert.deepEqual(wrong.errors, [{ path: "subscriptionId", message: "Paper collection collects Paper; BIN-3485 is placed for Residual waste" }])
-      assert.deepEqual((await placements(olivia, `?containerId=${into.id}`)).items, [], "nothing was written")
-      assert.equal((await one(olivia, into.id)).assetState?.status, "in-warehouse", "nor issued")
-
-      const placed = await place(into, { subscriptionId: forPaper.id, wasteFractionId: paper.id })
-      assert.deepEqual([placed.subscriptionId, placed.wasteFractionId], [forPaper.id, paper.id], "a placement of the fraction the product collects is taken")
-      // A product naming no fraction collects any: the suite's own subscriptions take residual under products that name none.
-      assert.equal((await place(await stocked("BIN-3486"), { wasteFractionId: paper.id })).wasteFractionId, paper.id)
-    })
   })
 
   describe("GET /placements", () => {
-    test("filters by container, by subscription and by the day, and answers none between two placements", async () => {
+    test("filters by container and by the day, and answers none between two placements", async () => {
       const into = await stocked("BIN-3450")
       const first = await place(into, { validFrom: JANUARY })
       await returned(into, APRIL)
@@ -666,15 +530,9 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       assert.deepEqual((await placements(olivia, `?containerId=${into.id}&validOn=${OCTOBER}`)).items.map((row) => row.id), [second.id])
       assert.deepEqual((await placements(olivia, `?containerId=${into.id}&validOn=${APRIL}`)).items, [], "the day one ended and before the next began")
 
-      const bySubscription = (await placements(olivia, `?limit=200&subscriptionId=${subscribed.id}`)).items
-      assert.ok(bySubscription.some((row) => row.id === first.id))
-      for (const row of bySubscription) assert.equal(row.subscriptionId, subscribed.id)
-      for (const row of bySubscription) {
-        assert.equal(row.effectiveServiceFrequencyId, row.serviceFrequencyId ?? weekly.id, "a page item carries the cadence in force too")
-      }
     })
 
-    test("answers the containers standing at a place on a day, through the subscription, and asks for the day", async () => {
+    test("answers the containers standing at a place on a day, and asks for the day", async () => {
       const into = await stocked("BIN-3451")
       const placed = await place(into, { validFrom: JANUARY })
 
@@ -693,7 +551,7 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       const elsewhere = await create(
         olivia,
         `/containers/${harborContainer.id}/placements`,
-        { subscriptionId: harborSubscription.id, wasteFractionId: residual.id, validFrom: JANUARY },
+        { propertyId: havnegade.id, wasteFractionId: residual.id, validFrom: JANUARY },
         ContainerServicePlacement,
       )
       const seen = (await placements(viewer, "?limit=200")).items
@@ -714,20 +572,11 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   })
 
   describe("GET and PATCH /placements/:id", () => {
-    test("reads the cadence in force off the product, and follows it when the product's changes", async () => {
-      const placed = await place(await stocked("BIN-3460"), { subscriptionId: inherited.id, validFrom: JANUARY })
-      assert.equal(placed.effectiveServiceFrequencyId, weekly.id)
-
-      const changed = await olivia(`/products/${inheritedProduct.id}`, { method: "PATCH", body: { serviceFrequencyId: fortnightly.id } })
-      assert.equal(changed.status, 200, JSON.stringify(await changed.clone().json()))
-      const read = await onePlacement(olivia, placed.id)
-      assert.equal(read.serviceFrequencyId, null, "nothing was written on the placement")
-      assert.equal(read.effectiveServiceFrequencyId, fortnightly.id, "the cadence is inherited by query, never copied")
-
-      const overridden = await patchPlacement(placed.id, { serviceFrequencyId: weekly.id })
-      assert.equal(overridden.effectiveServiceFrequencyId, weekly.id)
-      const cleared = await patchPlacement(placed.id, { serviceFrequencyId: null })
-      assert.equal(cleared.effectiveServiceFrequencyId, fortnightly.id, "a null override is the product's cadence again")
+    test("changes the cadence, or takes it off", async () => {
+      const placed = await place(await stocked("BIN-3460"), { serviceFrequencyId: weekly.id })
+      assert.equal((await patchPlacement(placed.id, { serviceFrequencyId: fortnightly.id })).serviceFrequencyId, fortnightly.id)
+      assert.equal((await patchPlacement(placed.id, { serviceFrequencyId: null })).serviceFrequencyId, null)
+      assert.equal((await onePlacement(olivia, placed.id)).serviceFrequencyId, null)
     })
 
     test("answers 404 for another company's placement and for an id nobody minted", async () => {
@@ -738,15 +587,9 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       assert.deepEqual((await refused(await olivia("/placements/not-a-uuid"), 400)).errors?.map((error) => error.path), ["id"])
     })
 
-    test("corrects the end of an ended placement and the fraction, and refuses an end outside the subscription's period", async () => {
-      const bounded = await subscribeTo(
-        await agreement("AGR-3462", a.projects.copenhagen.id, (await create(olivia, "/customers", { kind: "organisation", name: "Ending Housing" }, Customer)).id),
-        (await product(a.projects.copenhagen.id, "Ending collection", weekly.id)).id,
-        (await property(a.projects.copenhagen.id, "Ending 1", "Ending 1, 2100 København Ø")).id,
-      )
-      assert.equal((await endSubscription(bounded, OCTOBER)).validTo, OCTOBER)
+    test("corrects the end of an ended placement and the fraction, and refuses an end on or before the start", async () => {
       const into = await stocked("BIN-3462")
-      const placed = await place(into, { subscriptionId: bounded.id, validFrom: APRIL })
+      const placed = await place(into, { validFrom: APRIL })
       await returned(into, JULY)
 
       const glass = await create(olivia, "/waste-fractions", { key: "glass", name: "Glass" }, WasteFraction)
@@ -754,8 +597,6 @@ describe("the container and placement endpoints", { skip: database.skip || owner
       assert.deepEqual([ended.validTo, ended.wasteFractionId], [OCTOBER, glass.id])
       assert.ok(ended.updatedAt > placed.updatedAt)
 
-      const beyond = await refused(await olivia(`/placements/${placed.id}`, { method: "PATCH", body: { validTo: NEXT_YEAR } }), 400)
-      assert.deepEqual(beyond.errors, [{ path: "validTo", message: "Outside the subscription's period" }])
       const backwards = await refused(await olivia(`/placements/${placed.id}`, { method: "PATCH", body: { validTo: JANUARY } }), 400)
       assert.deepEqual(backwards.errors?.map((error) => error.path), ["validTo"])
       assert.equal((await onePlacement(olivia, placed.id)).validTo, OCTOBER)
@@ -802,44 +643,17 @@ describe("the container and placement endpoints", { skip: database.skip || owner
   })
 
   const theirPlacement = async (): Promise<ContainerServicePlacement> => {
-    const customer = await create(other, "/customers", { kind: "organisation", name: "Their Housing" }, Customer)
-    const held = await create(
-      other,
-      "/agreements",
-      {
-        projectId: b.projects.copenhagen.id,
-        number: "THEIRS-2",
-        customerId: customer.id,
-        payerCustomerId: customer.id,
-        billingCadence: "monthly",
-        currency: "DKK",
-        validFrom: JANUARY,
-      },
-      Agreement,
-    )
     const theirProperty = await create(
       other,
       "/properties",
       { projectId: b.projects.copenhagen.id, name: "Their Parkvej", address: "Parkvej 1", kind: "residential" },
       Property,
     )
-    const theirProduct = await create(
-      other,
-      "/products",
-      { projectId: b.projects.copenhagen.id, name: "Residual collection", kind: "container-collection", unit: "pickup", status: "active" },
-      Product,
-    )
-    const theirSubscription = await create(
-      other,
-      `/agreements/${held.id}/subscriptions`,
-      { productId: theirProduct.id, propertyId: theirProperty.id, validFrom: JANUARY },
-      Subscription,
-    )
     const theirFraction = await create(other, "/waste-fractions", { key: "paper", name: "Paper" }, WasteFraction)
     return await create(
       other,
       `/containers/${theirContainer.id}/placements`,
-      { subscriptionId: theirSubscription.id, wasteFractionId: theirFraction.id, validFrom: JANUARY },
+      { propertyId: theirProperty.id, wasteFractionId: theirFraction.id, validFrom: JANUARY },
       ContainerServicePlacement,
     )
   }

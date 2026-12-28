@@ -2,8 +2,7 @@
 // hours and its dated exceptions, each one text in the generic form, read
 // into the wire's sets and written back the same, so a point edited and saved
 // unchanged writes nothing. The rules the sets must keep are the domain's
-// (`hoursIssues`, `exceptionIssues`), the ones the API and the public map hold
-// them to, so the form refuses in the same words before the API sees them.
+// (`hoursIssues`, `exceptionIssues`), the ones the API holds them to, so the form refuses in the same words before the API sees them.
 // A line is read whole or refused: nothing on it is skipped or carried over
 // to the next day.
 //
@@ -119,7 +118,7 @@ export function exceptionsOf(text: string): OpeningException[] | TextRefusal {
     const window = closed === null ? ONE_WINDOW.exec(rest) : null
     if (closed === null && window === null) return { message: `Line ${index + 1}: after the date, write closed or the hours, such as 09:00–12:00` }
     const note = rest.slice((closed ?? window)![0].length).trim()
-    // An exception has one window; a second time on the line is a window it cannot hold, never a note residents read.
+    // An exception has one window; a second time on the line is a window it cannot hold, never a note.
     if (note.startsWith(",") || FIRST_TIME.test(note)) return { message: `Line ${index + 1}: an exception is closed or one window, such as 09:00–12:00, then its note` }
     exceptions.push(
       window === null

@@ -3,8 +3,7 @@
 // the office's stop with no container that stands at the ticket's point, and
 // the driver's completion of it — or the office's correction to completed —
 // services the ticket in the same request. The Driver App reads the point as
-// the stop's place. Finance records nothing for it; that is the worker's
-// consumer, tested there and in the domain.
+// the stop's place.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 

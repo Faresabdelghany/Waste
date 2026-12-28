@@ -6,5 +6,5 @@ import { RestrictedWorkspaceShell } from "@/components/waste/restricted-workspac
 export const instant = false;
 
 export default function ServiceProviderTicketsPage() {
-  return <RestrictedWorkspaceShell persona="service-provider" pageId="tickets" />
+  return <RestrictedWorkspaceShell pageId="tickets" />
 }

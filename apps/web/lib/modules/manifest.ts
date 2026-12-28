@@ -6,7 +6,6 @@
 // manifest spells each exactly once (__tests__/manifest.test.ts).
 import { WORKSPACE_KEYS, type ModuleKey } from "@waste/domain/access/modules"
 
-import { COMMERCIAL } from "./commercial"
 import { CONFIGURE } from "./configure"
 import { CUSTOMERS } from "./customers"
 import { FLEET } from "./fleet"
@@ -34,7 +33,7 @@ export type Workspace<W extends WorkspaceId = WorkspaceId> = {
 
 const controlCenterModule = CONFIGURE.modules[CONTROL_CENTER]
 
-/** Every workspace, in the domain's order, and Control Center's twin last: one module, Configure's, whose form the registry keeps under the twin's key. */
+/** Every workspace, in the domain's order, and Control Center's twin last: one module, Configure's, under the twin's key. */
 export const WORKSPACES: { readonly [W in WorkspaceId]: Workspace<W> } = {
   operate: OPERATE,
   plan: PLAN,
@@ -43,15 +42,14 @@ export const WORKSPACES: { readonly [W in WorkspaceId]: Workspace<W> } = {
   customers: CUSTOMERS,
   resources: RESOURCES,
   "service-providers": SERVICE_PROVIDERS,
-  commercial: COMMERCIAL,
   improve: IMPROVE,
   configure: CONFIGURE,
   [CONTROL_CENTER]: {
     id: CONTROL_CENTER,
     label: "Control Center",
-    description: "Manage role-gated sales, onboarding, subscriptions, entitlements, and marketplace fulfillment.",
+    description: "The operator's own area.",
     path: "/control-center",
-    modules: { [CONTROL_CENTER]: { ...controlCenterModule, shown: "tab", form: undefined, deepLink: undefined } },
+    modules: { [CONTROL_CENTER]: { ...controlCenterModule, shown: "tab", deepLink: undefined } },
   },
 }
 
@@ -63,7 +61,7 @@ export function moduleSpecOf({ workspaceId, moduleId }: ModuleLocation): ModuleS
   return Object.hasOwn(WORKSPACES, workspaceId) && Object.hasOwn(WORKSPACES[workspaceId].modules, moduleId) ? WORKSPACES[workspaceId].modules[moduleId] : undefined
 }
 
-/** The spec of the module a `workspace.module` key names, a form's own; undefined for any other key (a command's form, `customers.applications.decide`). */
+/** The spec of the module a `workspace.module` key names, a form's own; undefined for any other key (a command's form). */
 export function moduleSpecOfKey(key: string): ModuleSpec | undefined {
   const dot = key.indexOf(".")
   return dot < 0 ? undefined : moduleSpecOf({ workspaceId: key.slice(0, dot) as WorkspaceId, moduleId: key.slice(dot + 1) })

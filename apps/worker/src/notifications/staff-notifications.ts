@@ -1,4 +1,4 @@
-// The staff notices (O16 of #290): the outbox's third consumer, on the two
+// The staff notices (O16 of #290): the outbox consumer on the two
 // kinds a staff member may ask to hear of by e-mail — `alert-raised`, an alert
 // raised by the office or by a rule, and `ticket-assigned`, a ticket given to
 // someone. Each person's choice is their `notification_preference` rows
@@ -13,10 +13,9 @@
 // active and asking. The text is the domain's (`alertNotice`,
 // `ticketAssignedNotice`), from the payload as the write answered it and the
 // project's and the company's names, and each is queued through
-// `queueStaffMessage` (@waste/db/commands/messaging): a `staff` message on the
+// `queueStaffMessage` (@waste/db/commands/messaging): a message on the
 // delivery log, sent by `messaging.send` through the provider door like every
-// other message. A staff notice is the company's word to its own people, so
-// no consent governs it.
+// other message.
 //
 // pg-boss delivers at least once; the event's id and the recipient key each
 // notice once (`message_source_event_id_user_account_id_idx`), so a

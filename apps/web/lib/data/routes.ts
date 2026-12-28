@@ -46,14 +46,12 @@ import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { DEPOTS_MODULE } from "./allocations"
 import type { BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
-import { AGREEMENTS_MODULE } from "./agreements"
-import { BULKY_BOOKINGS_MODULE } from "./bulky"
 import { mintedRecord, ORGANISATION_MODULE } from "./containers"
 import { MASTER_DATA_MODULE } from "./master-data"
 import { OFFICE_STOP_SERVICE_OPTIONS } from "./pickup-services"
 import { pickupReasonLabel } from "./route-labels"
-import { NO_ONE } from "./properties"
-import { SERVICE_PROVIDERS_MODULE } from "./provider-money"
+import { NO_ONE } from "./form-values"
+import { SERVICE_PROVIDERS_MODULE } from "./provider-records"
 import { NO_SERVED_PROPERTY, NO_STOCKING_WAREHOUSE, RECEIVING_STATIONS, ROUTE_DRIVERS, ROUTE_VEHICLES, SERVED_PROPERTIES, STOCKING_WAREHOUSES } from "./referable"
 
 export const ROUTES_MODULE = moduleAt("route-studio.routes")
@@ -88,19 +86,13 @@ const routeForm = (title: string, description: string, submitLabel: string, fiel
 /** What an added stop collects at (#111): a container, or an address — a property — with its fraction. */
 export const STOP_AT_CONTAINER = "container"
 export const STOP_AT_PROPERTY = "property"
-/** A Bulky Booking's collection (O11 of #290): at the booking's place, of its fraction, on a route of its day. */
-export const STOP_AT_BULKY_BOOKING = "bulky-booking"
 const STOP_AT_OPTIONS = [
   { value: STOP_AT_CONTAINER, label: "A container" },
   { value: STOP_AT_PROPERTY, label: "A property" },
-  { value: STOP_AT_BULKY_BOOKING, label: "A bulky booking" },
 ]
 const AT_A_CONTAINER = { fieldId: "stopAt", equals: STOP_AT_CONTAINER } as const
 const AT_A_PROPERTY = { fieldId: "stopAt", equals: STOP_AT_PROPERTY } as const
-const AT_A_BOOKING = { fieldId: "stopAt", equals: STOP_AT_BULKY_BOOKING } as const
-/** A bulky booking's stop is its booking's collection: no service to pick. */
-const NOT_A_BOOKING = { fieldId: "stopAt", notIn: [STOP_AT_BULKY_BOOKING] } as const
-/** What a ledger work order books beside its container (O3b of #290): a delivery its subscription, a swap its replacement, a removal and a swap the warehouse. */
+/** What a ledger work order books beside its container (O3b of #290): a delivery the property it goes to, its fraction there and how often it is emptied, a swap its replacement, a removal and a swap the warehouse. */
 const A_DELIVERY = { fieldId: "service", equals: "deliver" } as const
 const A_SWAP = { fieldId: "service", equals: "swap" } as const
 const BACK_TO_STOCK = { fieldId: "service", oneOf: ["remove", "swap"] } as const
@@ -150,15 +142,15 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
   ], "The route will not run: its open stops are skipped, and an active route's session ends. Cancelled on or after its day, each open stop opens a missed-collection ticket, unless the route is a duplicate or merged."),
   "add-stop": routeForm(
     "Add stop",
-    "A stop the office adds after the route's last one, on a route that has not started. A container is collected where it is placed on the route's service date, and may be one the route stops at already — an extra emptying, or a repair or a wash beside its collection; a property is collected with the fraction you name, and a bulky booking at its place on the day it was booked for. A delivery, a removal or a swap moves the container in its ledger when the driver completes the stop. Generation never moves or skips it.",
+    "A stop the office adds after the route's last one, on a route that has not started. A container is collected where it is placed on the route's service date, and may be one the route stops at already — an extra emptying, or a repair or a wash beside its collection; a property is collected with the fraction you name. A delivery, a removal or a swap moves the container in its ledger when the driver completes the stop. Generation never moves or skips it.",
     "Add stop",
     [
-      { id: "service", label: "Service", type: "select", defaultValue: "empty", options: OFFICE_STOP_SERVICE_OPTIONS, visibleWhen: NOT_A_BOOKING, requiredWhen: NOT_A_BOOKING, description: "Every work order is of a container." },
+      { id: "service", label: "Service", type: "select", defaultValue: "empty", options: OFFICE_STOP_SERVICE_OPTIONS, required: true, description: "Every work order is of a container." },
       { id: "stopAt", label: "Collect", type: "select", required: true, defaultValue: STOP_AT_CONTAINER, options: STOP_AT_OPTIONS },
-      { id: "bulkyBookingId", label: "Bulky booking", type: "select", relation: BULKY_BOOKINGS_MODULE, visibleWhen: AT_A_BOOKING, requiredWhen: AT_A_BOOKING, description: "A booked booking of the route's project for the day it runs: its place, fraction, items and note are the stop's." },
-      { id: "containerId", label: "Container", type: "select", relation: CONTAINERS_MODULE, visibleWhen: AT_A_CONTAINER, requiredWhen: AT_A_CONTAINER, description: "Its place and fraction are its placement's on the route's service date; a delivery's, its subscription's." },
-      { id: "subscriptionId", label: "Subscription", type: "select", relation: AGREEMENTS_MODULE, visibleWhen: A_DELIVERY, requiredWhen: A_DELIVERY, description: "The subscription the container serves under once delivered, at the place it is delivered at." },
-      { id: "deliveryFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: A_DELIVERY, description: "Blank takes the subscription's product's." },
+      { id: "containerId", label: "Container", type: "select", relation: CONTAINERS_MODULE, visibleWhen: AT_A_CONTAINER, requiredWhen: AT_A_CONTAINER, description: "Its place and fraction are its placement's on the route's service date; a delivery's, the ones you name here." },
+      { id: "deliveryPropertyId", label: "Deliver to", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: A_DELIVERY, requiredWhen: A_DELIVERY, description: "The property the container stands at once delivered." },
+      { id: "deliveryFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: A_DELIVERY, requiredWhen: A_DELIVERY, description: "What the container takes there." },
+      { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: A_DELIVERY, description: "How often it is emptied there. Leave it out for a container not emptied on a schedule." },
       { id: "replacementContainerId", label: "Replacement", type: "select", relation: CONTAINERS_MODULE, visibleWhen: A_SWAP, requiredWhen: A_SWAP, description: "The container from stock the driver brings in its place." },
       { id: "warehouseId", label: "Back to warehouse", type: "select", relation: STOCKING_WAREHOUSES, emptyLabel: NO_STOCKING_WAREHOUSE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
       { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },

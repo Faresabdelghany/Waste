@@ -8,7 +8,7 @@ import { OPTIMISER_MAX_LOCATIONS } from "../plans"
 import { RELOAD_MAX_STOPS, reloadOf, shipsReload, unloadsAlong, withUnloads } from "../reloads"
 
 describe("what a stop puts on the truck", () => {
-  test("an emptying, a swap or a bulky collection its expected weight; a delivery, a repair or a wash nothing; an unknown weight null", () => {
+  test("an emptying or a swap its expected weight; a delivery, a repair or a wash nothing; an unknown weight null", () => {
     const bin = { volumeLitres: 660, densityKgPerCubicMetre: 100 }
     assert.equal(stopLoadKg({ service: "empty", ...bin }), 66)
     assert.equal(stopLoadKg({ service: "swap", ...bin }), 66)

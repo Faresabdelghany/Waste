@@ -22,9 +22,9 @@ export function uniqueFieldsOf(schema: BusinessFormSchema) {
  * complete its key: none for a key unique in the company, `projectId` for one
  * unique inside its project, `country` for a provider's registration number.
  * On the API the server is the authority: a field it does not hold unique —
- * a customer's name, a ticket's subject — or holds unique only among the
- * records in force at one time — a route scheme's name, an agreement's
- * number, a service area's code (ADR-0005) — is not listed,
+ * a ticket's subject — or holds unique only among the records in force at
+ * one time — a route scheme's name, a service area's code (ADR-0005) — is
+ * not listed,
  * and a clash the form cannot be sure of is the API's 409 to answer in its
  * own sentence.
  */
@@ -33,12 +33,10 @@ const SERVER_KEYS: Readonly<Record<string, Readonly<Record<string, readonly stri
   "fleet.vehicles": { registrationNumber: [], assetReference: [] },
   "fleet.drivers": { workforceReference: [] },
   "customers.properties": { displayName: ["projectId"] },
-  "customers.groups": { name: ["projectId"] },
   "resources.containers": { containerId: [] },
   "resources.depots": { name: ["projectId"], code: ["projectId"] },
   "resources.warehouses": { name: ["projectId"], code: ["projectId"] },
   "resources.drop-off-points": { name: ["projectId"], code: ["projectId"] },
-  "commercial.products": { productName: ["projectId"] },
   "service-providers.service-providers": { registrationNumber: ["country"] },
 }
 
@@ -67,13 +65,12 @@ export function duplicateFieldErrors(
   schema: BusinessFormSchema,
   values: BusinessFormValues,
   records: readonly BusinessRecord[],
-  options: { except: readonly (string | null | undefined)[]; skip?: (fieldId: string) => boolean; onApi?: boolean },
+  options: { except: readonly (string | null | undefined)[]; onApi?: boolean },
 ): Record<string, string> {
   const except = new Set(options.except.filter((id): id is string => Boolean(id)))
   const serverKeys = options.onApi ? (SERVER_KEYS[schema.key] ?? {}) : undefined
   const errors: Record<string, string> = {}
   for (const field of uniqueFieldsOf(schema)) {
-    if (options.skip?.(field.id)) continue
     const alongside = serverKeys ? serverKeys[field.id] : []
     if (alongside === undefined) continue
     const keyValues = alongside.map((id) => values[id])

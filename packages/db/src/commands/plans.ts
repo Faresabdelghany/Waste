@@ -31,9 +31,9 @@ import { asc, eq, and, desc, inArray, isNotNull, lt, ne, sql } from "drizzle-orm
 
 import type { Tx } from "../client"
 import { jobHeld, sendInTransaction, type Send, type SendInTransactionOptions } from "../jobs"
-import { property } from "../schema/customers"
 import { pickup, route } from "../schema/execution"
 import { depot, unloadingStation } from "../schema/places"
+import { property } from "../schema/properties"
 import { plan, planStop } from "../schema/routing"
 import { reloadOver, routeLoad } from "./route-load"
 import { routeTiming } from "./stop-timing"

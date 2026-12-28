@@ -8,7 +8,7 @@ import type { Call } from "./calls"
 /** Copenhagen town hall, the point every located fixture sits on. */
 export const TOWN_HALL = { type: "Point", coordinates: [12.5683, 55.6761] }
 
-/** Moves a record to a status the way its own PATCH does: how a customer goes inactive, a property stops being served. */
+/** Moves a record to a status the way its own PATCH does: how a property stops being served. */
 export async function setStatus(call: Call, path: string, status: string): Promise<void> {
   const response = await call(path, { method: "PATCH", body: { status } })
   assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))

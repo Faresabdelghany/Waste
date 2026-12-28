@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { E2E, uniqueName } from "./env"
+import { uniqueName } from "./env"
 import { chainLanded, expect, test } from "./fixtures"
 import { pick } from "./routes-support"
 import { TESTER_PROJECT } from "./tester"
@@ -10,9 +10,8 @@ import { TESTER_PROJECT } from "./tester"
 // the master module, its weekly hours and an exception typed as text — and it
 // lands on the wire as the point and its three sets. A line the domain refuses
 // is told in the domain's words, the dialog kept open. An edit of the hours alone is
-// that set's own PUT and nothing else. Published, the project's map answers
-// the point by its fraction's key. The shared tenant
-// keeps the point, closed, and the project as it found it.
+// that set's own PUT and nothing else. The shared tenant keeps
+// the point, closed.
 
 type WasteFraction = { id: string; key: string; name: string }
 type DropOffPoint = { id: string; projectId: string; code: string; name: string; status: string; closedOnHolidays: boolean; wasteFractionIds: string[]; hours: { weekday: string; opensAt: string; closesAt: string }[]; exceptions: { date: string; note: string | null }[] }
@@ -22,7 +21,7 @@ const answerOf = (page: Page, method: string, path: string) =>
 
 const uniqueCode = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296).toString(36).toUpperCase()}`
 
-test("the office registers a drop-off point with what it takes, its hours and an exception, edits its hours alone, and the published map finds it by fraction", async ({ page, api }) => {
+test("the office registers a drop-off point with what it takes, its hours and an exception, and edits its hours alone", async ({ page, api }) => {
   const { items } = (await (await api.get("/waste-fractions?limit=200")).json()) as { items: WasteFraction[] }
   const glass = items.find((fraction) => fraction.key === "glass")
   const metal = items.find((fraction) => fraction.key === "metal")
@@ -42,7 +41,7 @@ test("the office registers a drop-off point with what it takes, its hours and an
   await dialog.getByRole("textbox", { name: /^Name\*?$/ }).fill(name)
   await dialog.getByRole("textbox", { name: /^Code\*?$/ }).fill(code)
   await dialog.getByRole("combobox", { name: /^Status/ }).click()
-  await page.getByRole("option", { name: "Active — on the public map" }).click()
+  await page.getByRole("option", { name: "Active", exact: true }).click()
   await dialog.getByLabel("Address").fill("Kraftværksvej 31, 2300 København S")
   await dialog.getByLabel("Latitude").fill("55.6521")
   await dialog.getByLabel("Longitude").fill("12.6105")
@@ -51,7 +50,6 @@ test("the office registers a drop-off point with what it takes, its hours and an
   await page.getByRole("option", { name: metal!.name }).click()
   await page.keyboard.press("Escape")
   await dialog.getByLabel("Closed on the project's holidays").check()
-  await dialog.getByLabel("Note on the public map").fill("Husk ID.")
 
   await dialog.getByLabel("Weekly hours").fill("Mon 18:00–10:00")
   await dialog.getByRole("button", { name: "Create drop-off point" }).click()
@@ -84,16 +82,6 @@ test("the office registers a drop-off point with what it takes, its hours and an
     expect(rehoured.status()).toBe(200)
     expect(((await rehoured.json()) as DropOffPoint).hours).toHaveLength(5)
     expect(requests).toEqual([`PUT /drop-off-points/${point.id}/hours`])
-
-    const before = ((await (await api.get(`/projects/${point.projectId}`)).json()) as { publicSlug: string | null }).publicSlug
-    const slug = before ?? `e2e-drop-off-office-${Date.now().toString(36)}`
-    try {
-      if (before === null) expect((await api.patch(`/projects/${point.projectId}`, { data: { publicSlug: slug } })).status()).toBe(200)
-      const map = (await (await api.get(`${E2E.apiUrl}/public/${slug}/drop-off-points?fraction=metal`)).json()) as { points: { id: string; publicNote: string | null }[] }
-      expect(map.points.find((entry) => entry.id === point.id)?.publicNote).toBe("Husk ID.")
-    } finally {
-      if (before === null) await api.patch(`/projects/${point.projectId}`, { data: { publicSlug: null } })
-    }
   } finally {
     await api.patch(`/drop-off-points/${point.id}`, { data: { status: "closed" } })
   }

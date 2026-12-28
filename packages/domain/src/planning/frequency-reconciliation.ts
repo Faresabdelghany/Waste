@@ -122,7 +122,7 @@ export function servedFrequencyPromises<C extends { id: string }>(
  * promises order without a scheme-cadence counterpart. Under-service — the
  * scheme's cadence falls short of a linked container's promise — is the
  * promise-breaking direction and leads; over-service also warns (decided
- * here: it is visible scheme-vs-agreement drift and usually a configuration
+ * here: it is visible drift between the scheme and what is promised and usually a configuration
  * or cost error, not a promise kept extra well), phrased as such. A container
  * whose served days are known is collected at the cadence's rate on each of
  * them (`occurrencesPerWeek`), and its days are named where it is collected

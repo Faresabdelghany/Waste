@@ -51,17 +51,16 @@ function bin(
     "Curb location": "Curbside",
     "Service frequency": "Every 2 weeks",
     "Next collection": "18 Sep 2026",
-    Agreement: "AGR-2600 · Active",
     ...extraFacts,
   })
 }
 
 const containers = [
   bin("a", "Ryesgade 45", "Residual", "Two-wheel bin · 240 L"),
-  bin("b", "Ryesgade 45", "Organic", "Two-wheel bin · 240 L", { "Curb location": "Courtyard", Agreement: "AGR-2601 · Active" }),
-  bin("c", "Jagtvej 10", "Residual", "Four-wheel bin · 660 L", { "Service frequency": "Weekly", Agreement: "AGR-2600 · Active" }),
+  bin("b", "Ryesgade 45", "Organic", "Two-wheel bin · 240 L", { "Curb location": "Courtyard" }),
+  bin("c", "Jagtvej 10", "Residual", "Four-wheel bin · 660 L", { "Service frequency": "Weekly" }),
   // Glass has no per-type weight — falls back to volume × ratio (240 × 0.3 = 72 kg).
-  bin("d", "Jagtvej 10", "Glass", "Two-wheel bin · 240 L", { Agreement: "AGR-2700 · Future", "Next collection": "Not scheduled" }),
+  bin("d", "Jagtvej 10", "Glass", "Two-wheel bin · 240 L", { "Next collection": "Not scheduled" }),
 ]
 
 const base = (range: StatisticsInputs["range"]): StatisticsInputs => ({
@@ -80,7 +79,6 @@ describe("selectionStatistics — overview", () => {
     assert.equal(stats.properties, 2)
     assert.equal(stats.collectionPoints, 3, "Ryesgade has a kerb and a courtyard spot")
     assert.deepEqual(stats.byFraction, [["Residual", 2], ["Organic", 1], ["Glass", 1]])
-    assert.equal(stats.activeAgreements, 2, "AGR-2600 twice, AGR-2601 once, the Future one not counted")
   })
 })
 

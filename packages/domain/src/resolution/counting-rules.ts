@@ -4,12 +4,11 @@
 // chosen type, waiting with a chosen team, when a property's count reaches
 // the rule's limit. A property gets at most one ticket per rule and period,
 // and the ticket records the rule, the period and the count that raised it.
-// A rule never charges: its ticket names the property alone, no agreement
-// and no stop, so Finance finds nothing to bill on its completion.
+// Its ticket names the property alone and no stop.
 //
 // An emptying is a completed stop whose service is `empty`, at a property, counted in the period its
-// route's service date lies in — the day billing counts it on, so a
-// holiday-shifted collection counts where its invoice line does.
+// route's service date lies in, so a holiday-shifted collection counts in the
+// period it was planned for.
 //
 // Periods are half-open (ADR-0005): `from` is the first day in, `to` the
 // first day out. The rule that says which period a day is in is spelled

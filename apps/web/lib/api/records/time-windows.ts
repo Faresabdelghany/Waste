@@ -1,6 +1,6 @@
 // Time windows and shifts between the forms and the wire (O14 of #290). A
-// window is two time fields on a form — a property's access hours, an
-// agreement's promised window — and one member on the wire, both ends or
+// window is two time fields on a form — a property's access hours
+// — and one member on the wire, both ends or
 // neither; a driver's shift is five fields and one member, its break with it.
 // Each goes out whole whenever any of its fields moved, so the server never
 // holds half of one. The rules and their sentences are the domain's

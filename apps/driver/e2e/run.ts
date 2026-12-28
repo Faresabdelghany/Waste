@@ -18,7 +18,7 @@ const DRIVER = process.env.E2E_DRIVER_EMAIL ?? "mads.jensen@kystbyen.example"
 const PASSWORD = process.env.E2E_LOGIN_PASSWORD ?? "local-waste-password"
 /** What the account flow changes the driver's password to, and back from. */
 const OTHER_PASSWORD = `${PASSWORD}-changed`
-const OFFICE_MESSAGE = "Customer at stop 5 asks you to ring the bell"
+const OFFICE_MESSAGE = "The resident at stop 5 asks you to ring the bell"
 const APP_ID = process.env.DRIVER_APP_ID ?? "app.waste.driver"
 const MAESTRO = process.env.MAESTRO_BIN ?? "maestro"
 const ADB = process.env.ANDROID_HOME === undefined ? "adb" : join(process.env.ANDROID_HOME, "platform-tools", "adb")

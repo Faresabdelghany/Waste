@@ -10,7 +10,7 @@ type Project = { id: string; name: string; kind: string; status: string }
 
 test("Company & Projects: a project round-trips with Location, and a second of the same name is refused by name", async ({ api }) => {
   const name = uniqueName("E2E project")
-  const created = await api.post("/projects", { data: { name, kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" } })
+  const created = await api.post("/projects", { data: { name, kind: "Contract", language: "da", timezone: "Europe/Copenhagen" } })
   expect(created.status()).toBe(201)
   const location = created.headers().location
   expect(location).toMatch(/^\/projects\/[0-9a-f-]{36}$/)
@@ -27,7 +27,7 @@ test("Company & Projects: a project round-trips with Location, and a second of t
   expect(await edited.json()).toMatchObject({ id: body.id, name, kind: "Region", status: "active" })
   expect((await (await api.get(location)).json()) as Project).toMatchObject({ kind: "Region", status: "active" })
 
-  const duplicate = await api.post("/projects", { data: { name, kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" } })
+  const duplicate = await api.post("/projects", { data: { name, kind: "Contract", language: "da", timezone: "Europe/Copenhagen" } })
   expect(duplicate.status()).toBe(409)
   expect(await problemOf(duplicate)).toMatchObject({ status: 409, detail: `This company already has a project called ${JSON.stringify(name)}` })
 })

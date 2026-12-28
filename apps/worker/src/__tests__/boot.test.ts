@@ -29,8 +29,8 @@ import { JOBS, relay } from "../jobs"
 import { defineJob } from "../runtime/definition"
 import { heartbeat } from "../runtime/heartbeat"
 import { OPEN_TICKETS_QUEUE_OPTIONS, openTickets } from "../resolution/open-tickets"
-import { RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS, recordBillableEvents } from "../finance/record-billable-events"
-import { CONSUMED_RETENTION_SECONDS, consumerQueue, DEAD_LETTER_RETENTION_SECONDS, defineOutboxConsumer, OUTBOX_QUEUES, outboxQueue, UNCONSUMED_RETENTION_SECONDS, type RelayedEvent } from "../runtime/outbox"
+import { countEmptyings } from "../resolution/count-emptyings"
+import { CONSUMED_RETENTION_SECONDS, consumerQueue, DEAD_LETTER_RETENTION_SECONDS, defineOutboxConsumer, OUTBOX_QUEUE_OPTIONS, OUTBOX_QUEUES, outboxQueue, UNCONSUMED_RETENTION_SECONDS, type RelayedEvent } from "../runtime/outbox"
 import { checkBoss } from "../readiness"
 import { createTestDatabase, ownerUnderTest, testDatabaseName, withDatabaseName } from "./database"
 import { jobContext } from "./context"
@@ -114,8 +114,8 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.deepEqual([resolutions?.policy, resolutions?.retryLimit, resolutions?.retryDelay, resolutions?.retryBackoff, resolutions?.retentionSeconds, resolutions?.deadLetter], ["standard", OPEN_TICKETS_QUEUE_OPTIONS.retryLimit, OPEN_TICKETS_QUEUE_OPTIONS.retryDelay, true, CONSUMED_RETENTION_SECONDS, OUTBOX_DEAD_QUEUE], "Resolution's own queue of the kind: its options over the relay's retry, the seam's dead letter and fortnight with them")
     const held = queues.find((queue) => queue.name === outboxQueue("pickup-failed"))
     assert.deepEqual([held?.retryLimit, held?.retentionSeconds, held?.deadLetter], [3, UNCONSUMED_RETENTION_SECONDS, null], "a consumed kind's own queue is the relay's holding queue: nobody's options written over it")
-    const finances = queues.find((queue) => queue.name === consumerQueue("pickup-completed", "finance"))
-    assert.deepEqual([finances?.retryLimit, finances?.retryDelay, finances?.retryDelayMax, finances?.deleteAfterSeconds, finances?.deadLetter], [RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS.retryLimit, RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS.retryDelay, RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS.retryDelayMax, RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS.deleteAfterSeconds, OUTBOX_DEAD_QUEUE], "Finance's the same, its backoff cap among them")
+    const countings = queues.find((queue) => queue.name === consumerQueue("pickup-completed", "counting"))
+    assert.deepEqual([countings?.retryLimit, countings?.retryDelay, countings?.retentionSeconds, countings?.deadLetter], [OUTBOX_QUEUE_OPTIONS.retryLimit, OUTBOX_QUEUE_OPTIONS.retryDelay, CONSUMED_RETENTION_SECONDS, OUTBOX_DEAD_QUEUE], "the counting rules', which name no options of their own: the relay's retry, the seam's dead letter and fortnight")
     const schedules = await boss.getSchedules()
     // pg-boss answers the schedules in its own order, not the registry's.
     const byName = (a: [string, ...unknown[]], b: [string, ...unknown[]]) => a[0].localeCompare(b[0])
@@ -238,7 +238,7 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
 
   test("a consumer's job that fails past its retries is copied to outbox.dead with its RelayedEvent intact and the queue it came from named, where the probe counts it as a dead letter and boss.redrive puts it back on its queue", async () => {
     const boss = running!.boss
-    // A Finance event naming a pickup that is not there: the handler throws on every attempt (the row is not there, and never will be), which is the poison message — sent with no retry so the test sees the dead letter within its bound; the queue's own policy is five retries.
+    // An emptying on a route that is not there: the counting rules' handler throws on every attempt (the row is not there, and never will be), which is the poison message — sent with no retry so the test sees the dead letter within its bound; the queue's own policy is three retries.
     const pickupId = "01a0d3a5-e5e0-7000-8000-000000000203"
     const event: RelayedEvent = {
       id: "01a0d3a5-e5e0-7000-8000-000000000201",
@@ -269,8 +269,8 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
       createdAt: "2026-10-05T06:12:00.000Z",
       updatedAt: "2026-10-05T06:12:05.000Z",
     }
-    const queue = consumerQueue("pickup-completed", "finance")
-    assert.ok(recordBillableEvents.some((job) => job.queue === queue), "Finance's consumer works its own queue of the kind")
+    const queue = consumerQueue("pickup-completed", "counting")
+    assert.ok(countEmptyings.some((job) => job.queue === queue), "the counting rules' consumer works its own queue of the kind")
     const [before] = await boss.getQueues([queue])
     assert.equal(before.deadLetter, OUTBOX_DEAD_QUEUE, "the queue names the dead-letter queue")
     // The test above sent Resolution's queue a job that is not an outbox row, with no retry: it failed, and it is a dead letter already — data intact, however unparseable.
@@ -281,7 +281,7 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.ok(id)
     await until(async () => (await boss.findJobs(queue, { id: id! }))[0]?.state === "failed", 10_000, "the poison job failing")
     const [failed] = await boss.findJobs(queue, { id: id! })
-    assert.match(JSON.stringify(failed.output), /names pickup .* which is not in company/)
+    assert.match(JSON.stringify(failed.output), /names route .* which is not in company/)
 
     // The copy on the dead-letter queue: the same data, the failure's output, and where it came from.
     const dead = await boss.findJobs<RelayedEvent>(OUTBOX_DEAD_QUEUE, { data: { id: event.id } })
@@ -290,7 +290,7 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.deepEqual(letter.data, event, "the RelayedEvent travels intact")
     assert.equal(letter.state, "created", "waiting: nobody works the dead-letter queue")
     assert.deepEqual([letter.sourceName, letter.sourceId], [queue, id], "the queue it failed on and the job it was, for the redrive")
-    assert.match(JSON.stringify(letter.output), /names pickup .* which is not in company/, "the failure's reason rides along")
+    assert.match(JSON.stringify(letter.output), /names route .* which is not in company/, "the failure's reason rides along")
     assert.ok(letter.keepUntil.getTime() - Date.now() > 89 * 86_400_000, "kept ninety days for an operator")
 
     // The probe: the failed count on the consumer's queue, and the dead letters beside it (this one and the drifted job's) — a number, never a 503.
@@ -310,11 +310,11 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.equal(await boss.redrive(OUTBOX_DEAD_QUEUE, { ids: [letter.id] }), 1)
     assert.deepEqual(await boss.findJobs(OUTBOX_DEAD_QUEUE, { data: { id: event.id } }), [], "moved off the dead-letter queue")
     assert.equal((await boss.findJobs(OUTBOX_DEAD_QUEUE, {})).length, 1, "the one not named stays")
-    // Back on its queue — and, the cause not fixed, it fails again under the queue's own policy (five retries), dead-lettered again once they run out; here the retries are what the queue says, so the redriven job is seen queued or retrying, never lost.
+    // Back on its queue — and, the cause not fixed, it fails again under the queue's own policy (three retries), dead-lettered again once they run out; here the retries are what the queue says, so the redriven job is seen queued or retrying, never lost.
     await until(async () => (await boss.findJobs<RelayedEvent>(queue, { data: { id: event.id } })).some((job) => job.id !== id), 10_000, "the redriven job on its source queue")
     const redriven = (await boss.findJobs<RelayedEvent>(queue, { data: { id: event.id } })).find((job) => job.id !== id)!
     assert.deepEqual(redriven.data, event)
-    assert.equal(redriven.retryLimit, RECORD_BILLABLE_EVENTS_QUEUE_OPTIONS.retryLimit, "a redriven job takes the queue's policy as it stands, not the send's `retryLimit: 0`")
+    assert.equal(redriven.retryLimit, OUTBOX_QUEUE_OPTIONS.retryLimit, "a redriven job takes the queue's policy as it stands, not the send's `retryLimit: 0`")
   })
 
   test("a job the old relay sent to outbox.<kind> before the deploy is moved, at the next start and before any worker runs, to every consumer of the kind, and worked once by each — on the Pilot's one process, stopped and started again (#339)", async () => {
@@ -352,13 +352,13 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.ok(sent)
     await running!.stop(2_000)
 
-    // The deploy: the process started again, with a second consumer of the kind beside Resolution's, so the event fans out to both. Finance's entry of the kind (#293 M5b) is left out: its handler reads the pickup the event names, which this file never wrote, where Resolution's answers a skip with nothing.
+    // The deploy: the process started again, with a second consumer of the kind beside Resolution's, so the event fans out to both. Resolution's handler answers a driver's own skip with nothing.
     const heard: string[] = []
     const second = defineOutboxConsumer({ name: "test", kinds: ["pickup-skipped"], description: "Counts.", workOptions: { pollingIntervalSeconds: 0.5 }, handler: async (relayed) => void heard.push(relayed.id) })
     // And a third that starts fresh (M11 of #293): it hears what is relayed once it runs, never what waited before it existed.
     const heardFresh: string[] = []
     const fresh_ = defineOutboxConsumer({ name: "fresh", kinds: ["pickup-skipped"], description: "Counts from now on.", startsFresh: true, workOptions: { pollingIntervalSeconds: 0.5 }, handler: async (relayed) => void heardFresh.push(relayed.id) })
-    const registry = [...JOBS.filter((job) => job.queue !== consumerQueue("pickup-skipped", "finance")), ...second, ...fresh_]
+    const registry = [...JOBS, ...second, ...fresh_]
     const boss = createBoss({ url, log: (line) => void errors.push(line) })
     running = await startBoss(boss, registry, context(fresh))
     const [drained] = await boss.findJobs(legacy, { id: sent! })
@@ -390,7 +390,7 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     const changed = defineJob({ ...heartbeat, queueOptions: { retryLimit: 2, deleteAfterSeconds: 3_600 }, schedule: undefined })
     const republished = defineJob({ ...relay, publishes: [{ queue: "outbox.pickup-failed", queueOptions: { retryLimit: 5 } }] })
     const boss: PgBoss = createBoss({ url, log: (line) => void errors.push(line) })
-    running = await startBoss(boss, [changed, republished, ...recordBillableEvents], context(fresh))
+    running = await startBoss(boss, [changed, republished, ...countEmptyings], context(fresh))
     const [queue] = await boss.getQueues([heartbeat.queue])
     assert.equal(queue.retryLimit, 2)
     assert.equal(queue.deleteAfterSeconds, 3_600)
@@ -398,7 +398,7 @@ describe("the worker booted against a migrated database", { skip: owner.skip }, 
     assert.deepEqual(running.published, ["outbox.pickup-failed"])
     const [pickupFailed] = await boss.getQueues(["outbox.pickup-failed"])
     assert.deepEqual([pickupFailed.policy, pickupFailed.retryLimit], ["standard", 5], "the published queue's retry policy rewritten; Resolution's consumer, dropped from this registry, no longer writes its own over it")
-    assert.deepEqual(running.queues, [heartbeat.queue, relay.queue, ...recordBillableEvents.map((job) => job.queue)])
+    assert.deepEqual(running.queues, [heartbeat.queue, relay.queue, ...countEmptyings.map((job) => job.queue)])
     const [skipped] = await boss.getQueues([consumerQueue("pickup-skipped", "resolution")])
     assert.equal(skipped?.retryDelay, OPEN_TICKETS_QUEUE_OPTIONS.retryDelay, "a queue the dropped consumer worked is left as it was")
     await running.stop(2_000)

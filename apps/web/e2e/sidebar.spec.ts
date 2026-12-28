@@ -4,24 +4,24 @@ import { expect, test } from "@playwright/test"
 test("the sidebar collapses to named icons and stays collapsed", async ({ page }) => {
   await page.goto("/fleet")
   const sidebar = page.locator('[data-slot="sidebar-container"]:visible')
-  const customers = page.getByRole("link", { name: "Customers", exact: true })
-  await expect(customers).toHaveText("Customers")
+  const properties = page.getByRole("link", { name: "Properties", exact: true })
+  await expect(properties).toHaveText("Properties")
 
   // The toggle answers once the page is hydrated.
   await expect(async () => {
     await page.getByRole("button", { name: "Toggle Sidebar" }).click()
     await expect(sidebar).toHaveCSS("width", "48px", { timeout: 1_000 })
   }).toPass()
-  await expect(customers.getByText("Customers")).toBeHidden()
+  await expect(properties.getByText("Properties")).toBeHidden()
 
-  await customers.hover()
-  await expect(page.getByRole("tooltip", { name: "Customers" })).toBeAttached()
+  await properties.hover()
+  await expect(page.getByRole("tooltip", { name: "Properties" })).toBeAttached()
   await page.mouse.move(600, 400)
   await page.getByRole("button", { name: "Search", exact: true }).focus()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("tooltip", { name: "Dashboard" })).toBeAttached()
 
-  await customers.click()
+  await properties.click()
   await expect(page).toHaveURL(/\/customers/)
   await expect(sidebar).toHaveCSS("width", "48px")
   await page.reload()

@@ -61,9 +61,9 @@ describe("the client", () => {
   test("a client carrying a reason gives it in the change-reason header, percent-encoded; one without gives no header (#291)", async () => {
     const reason = "Flyttet til boligselskabet – ny betaler"
     const { fetch, calls } = scripted([() => json({ id: "x" }), () => json({ id: "x" })])
-    await patch({ ...clientOver(fetch), reason }, "/customers/x", { name: "Østerbro" })
+    await patch({ ...clientOver(fetch), reason }, "/depots/x", { name: "Østerbro" })
     assert.equal((calls[0].init.headers as Record<string, string>)[CHANGE_REASON_HEADER], encodeURIComponent(reason))
-    await patch(clientOver(fetch), "/customers/x", { name: "Østerbro" })
+    await patch(clientOver(fetch), "/depots/x", { name: "Østerbro" })
     assert.equal((calls[1].init.headers as Record<string, string>)[CHANGE_REASON_HEADER], undefined)
   })
 
@@ -203,11 +203,11 @@ describe("the client", () => {
 
 describe("the problem reader", () => {
   test("a body refused for its fields is told by them alone, each by the form's label where the problem carries one and in words otherwise", () => {
-    const refused = { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: "on", message: "After the agreement's first day" }, { path: "parties.2.customerId", message: "Not a customer of this company" }] }
-    assert.equal(problemSentence(refused), "On: After the agreement's first day; Parties 3 customer: Not a customer of this company")
-    assert.equal(problemSentence(labelled(refused, { on: "Last day of service" })), "Last day of service: After the agreement's first day; Parties 3 customer: Not a customer of this company")
+    const refused = { type: "about:blank", title: "Bad Request", status: 400, detail: BODY_INVALID, errors: [{ path: "on", message: "After the period's first day" }, { path: "lines.2.wasteFractionId", message: "Not a waste fraction of this company" }] }
+    assert.equal(problemSentence(refused), "On: After the period's first day; Lines 3 waste fraction: Not a waste fraction of this company")
+    assert.equal(problemSentence(labelled(refused, { on: "Last day of service" })), "Last day of service: After the period's first day; Lines 3 waste fraction: Not a waste fraction of this company")
     assert.equal(labelled(genericProblem(409, "Taken"), { on: "Last day of service" }).labels, undefined, "a problem naming no field carries no labels")
-    assert.equal(problemSentence({ ...refused, status: 409, detail: "Conflict over the period" }), "Conflict over the period — On: After the agreement's first day; Parties 3 customer: Not a customer of this company", "another detail still leads")
+    assert.equal(problemSentence({ ...refused, status: 409, detail: "Conflict over the period" }), "Conflict over the period — On: After the period's first day; Lines 3 waste fraction: Not a waste fraction of this company", "another detail still leads")
     const atEntry = "Planning area OP-CEN-01 is already in service area CA-Ø-2 over part of that period"
     assert.equal(problemSentence({ type: "about:blank", title: "Conflict", status: 409, detail: atEntry, errors: [{ path: "planningAreaIds.0", message: atEntry }] }), atEntry, "a field error repeating the detail is said once")
     assert.equal(problemSentence({ type: "about:blank", title: "Conflict", status: 409, detail: atEntry, errors: [{ path: "planningAreaIds.0", message: atEntry }, { path: "code", message: "Taken" }] }), `${atEntry} — Code: Taken`, "the other fields are still told")
@@ -244,14 +244,14 @@ describe("a file the API answers", () => {
     assert.equal(fileNameOf("attachment"), null)
     assert.equal(fileNameOf(null), null)
     assert.equal(fileNameOf('attachment; filename=""'), null)
-    assert.equal(fileNameOf("attachment; filename*=UTF-8''faktura-%C3%B8.pdf"), "faktura-ø.pdf", "the extended form, RFC 6266")
+    assert.equal(fileNameOf("attachment; filename*=UTF-8''f%C3%B8lgeseddel.pdf"), "følgeseddel.pdf", "the extended form, RFC 6266")
     assert.equal(fileNameOf("attachment; filename=\"plain.csv\"; filename*=UTF-8''extended.csv"), "extended.csv", "the extended form wins where both are given")
     assert.equal(fileNameOf("attachment; filename=\"plain.csv\"; filename*=UTF-8''%E0%A4%A"), "plain.csv", "a malformed escape leaves the plain name")
   })
 
   test("is asked for in the type wanted, and a refusal is the problem as for any read", async () => {
     const { fetch, calls } = scripted([() => problem(403, "Your role does not allow this")])
-    await assert.rejects(getFile(clientOver(fetch), "/invoices/i-1/document", "application/pdf"), (error: unknown) => isApiProblem(error) && error.problem.status === 403)
+    await assert.rejects(getFile(clientOver(fetch), "/unloads/u-1/transfer-note", "application/pdf"), (error: unknown) => isApiProblem(error) && error.problem.status === 403)
     const headers = calls[0].init.headers as Record<string, string>
     assert.equal(headers.accept, "application/pdf")
     assert.equal(headers.authorization, "Bearer t0k3n")

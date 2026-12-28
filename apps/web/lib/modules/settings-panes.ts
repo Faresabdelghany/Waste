@@ -6,12 +6,7 @@
 //
 // Every pane reads the API but Account & appearance (`withoutApi`), whose
 // theme is the browser's own: where no API is configured a pane says its
-// subject is kept on the API, and draws nothing of it. The browser's twins of
-// the API's panes — Asset management, Operations setup, Tickets &
-// communication, Commercial defaults, and the fixtures' Notifications,
-// Finance, Integrations and Portals forms — are gone, each id absorbed by the
-// pane that holds its subject. Company & projects read only the browser's
-// organisation store until #744 rebuilt it on the API under its old id.
+// subject is kept on the API, and draws nothing of it.
 //
 // A pane that took the place of others lists their ids under `absorbs`, each
 // with the tab it opens at, or null for none (#548 and #570 of #544), so a
@@ -20,25 +15,20 @@
 // declared beside it and changing with it, and the one resolution below reads
 // both.
 import type { ModuleKey } from "@waste/domain/access/modules"
-import { MESSAGE_VARIABLES } from "@waste/domain/messaging/template"
 
 import { viewedModules, type Grants } from "./grants"
-
-/** The placeholders a message template may name, as a person types them. */
-const PLACEHOLDERS = MESSAGE_VARIABLES.map((name) => `{{${name}}}`)
 
 export const SETTINGS_SECTIONS = [
   { id: "personal", label: "Personal" },
   { id: "organization", label: "Organization" },
   { id: "operations", label: "Operations" },
   { id: "administration", label: "Administration" },
-  { id: "commercial", label: "Commercial" },
 ] as const
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"]
 
 /** The icons the nav draws a pane with, by name: components/settings maps each to its glyph. */
-export type SettingsPaneIcon = "bell" | "buildings" | "calendar-check" | "credit-card" | "database" | "envelope-simple" | "gear" | "link-simple" | "map-trifold" | "package" | "paint-brush" | "receipt" | "sliders-horizontal" | "squares-four" | "tag" | "ticket" | "user-circle" | "users-three" | "warning"
+export type SettingsPaneIcon = "bell" | "buildings" | "calendar-check" | "database" | "link-simple" | "map-trifold" | "ticket" | "user-circle" | "users-three"
 
 /** The params of a pane's own address, besides `tab`, which a pane with tabs reads. */
 export type SettingsParam = "type" | "record" | "kind"
@@ -93,8 +83,9 @@ const PANES = [
     label: "Company & projects",
     icon: "buildings",
     title: "Company & projects",
-    description: "The company, as the operator set it up, and its projects: the operating scopes — a municipality, a contract, a region — each with its timezone, currency, language, weekend and holiday list.",
-    terms: ["Project", "Timezone", "Currency", "Language", "Weekend", "Operating scope"],
+    description: "The company, as the operator set it up, and its projects: the operating scopes — a municipality, a contract, a region — each with its timezone, language, weekend, holiday list and weight tolerance.",
+    terms: ["Project", "Timezone", "Language", "Weekend", "Weight tolerance", "Postal address", "Operating scope"],
+    absorbs: { finance: null, "finance-invoicing": null },
   },
   {
     id: "access",
@@ -139,49 +130,29 @@ const PANES = [
     label: "Master data",
     icon: "database",
     title: "Master data",
-    description: "The company's own vocabulary: the waste fractions it collects, the container types it owns, the service frequencies each project offers, and the vehicle types with the container types they service. Products, containers, the fleet and route schemes name these rows.",
+    description: "The company's own vocabulary: the waste fractions it collects, the container types it owns, the service frequencies each project offers, and the vehicle types with the container types they service. Containers, the fleet and route schemes name these rows.",
     params: ["kind", "record"],
     absorbs: { "asset-management": null, "operations-setup": null },
   },
   {
     id: "tickets",
-    reads: ["configure.templates", "commercial.products"],
+    reads: ["configure.templates"],
     section: "operations",
     label: "Tickets",
     icon: "ticket",
     title: "Tickets",
-    description: "Everything about the company's tickets in one place: its types, their teams, deadlines and charges, and the counting rules that open tickets.",
+    description: "Everything about the company's tickets in one place: its types, their teams and deadlines, and the counting rules that open tickets.",
     headedBy: "label",
-    // In the order a person sets tickets up: what a ticket is, which team works it, by when, at what price, and what opens one.
+    // In the order a person sets tickets up: what a ticket is, which team works it, by when, and what opens one.
     tabs: [
       { value: "types", label: "Types" },
       { value: "default-teams", label: "Default teams" },
       { value: "deadlines", label: "Deadlines" },
-      { value: "charges", label: "Charges" },
       { value: "counting-rules", label: "Counting rules" },
     ],
-    absorbs: { "ticket-types": "types", "ticket-sla": "deadlines", "commercial-ticket-charges": "charges", "counting-rules": "counting-rules", "ticket-comms": "deadlines" },
+    absorbs: { "ticket-types": "types", "ticket-sla": "deadlines", "counting-rules": "counting-rules", "ticket-comms": "deadlines" },
     // A ticket type's own page, by the API's id, on the Types tab.
     params: ["type"],
-  },
-  {
-    id: "message-templates",
-    reads: ["configure.templates"],
-    section: "operations",
-    label: "Message templates",
-    icon: "envelope-simple",
-    title: "Message templates",
-    description: `The e-mails and text messages the office sends a customer or one of its contact persons, each for service or for billing. A service message reaches only a customer who allows them; a billing message is sent whatever the customer chose. A text names its values as ${PLACEHOLDERS.join(", ")}.`,
-  },
-  {
-    id: "finance-invoicing",
-    reads: ["configure.finance"],
-    section: "administration",
-    label: "Finance & invoicing",
-    icon: "credit-card",
-    title: "Finance & invoicing",
-    description: "What the company's invoices print, and when each project's invoices are due, the payment reference they carry and whether its hires and jobs wait for review.",
-    absorbs: { finance: null },
   },
   {
     id: "integrations-on-api",
@@ -192,44 +163,6 @@ const PANES = [
     title: "Integrations",
     description: "The services this deployment calls, which way data goes, and their state.",
     absorbs: { integrations: null },
-  },
-  {
-    id: "portals-on-api",
-    reads: ["configure.portals"],
-    section: "administration",
-    label: "Portals & branding",
-    icon: "paint-brush",
-    title: "Portals & branding",
-    description: "What each project's residents find on its public pages, and which of its drivers use the Driver App.",
-    absorbs: { portals: null },
-  },
-  {
-    id: "commercial-products",
-    reads: ["commercial.products"],
-    section: "commercial",
-    label: "Products",
-    icon: "package",
-    title: "Products",
-    description: "The sellable catalogue of each project: what an invoice line calls a product, the code a ledger books it under, and its VAT rate. Prices are rows of a price list, added in Price Engine with Add price.",
-    absorbs: { pricing: null },
-  },
-  {
-    id: "commercial-price-lists",
-    reads: ["commercial.price-rows"],
-    section: "commercial",
-    label: "Price lists",
-    icon: "receipt",
-    title: "Price lists",
-    description: "Each project's tariff and the named lists an agreement is priced under. A list's code and currency are set once, since its rows are quoted in them; a list ends on its last day in force. Price Engine's Add price puts a row in one.",
-  },
-  {
-    id: "pickup-exception-charges",
-    reads: ["commercial.price-rows"],
-    section: "commercial",
-    label: "Exception charges",
-    icon: "warning",
-    title: "Exception charges",
-    description: "What a collection missed for the customer, or collected tagged with a contaminant code, costs them: how many are free over a window, then the products charged by occurrence.",
   },
 ] as const satisfies readonly PaneSpec[]
 

@@ -1,6 +1,6 @@
 // Where work happens (Issue #97): the Planning Area and its boundary
 // versions. The glossary's "versioned geographic area" is two tables, because
-// a Route Scheme (and, in Finance & Contracting, a Service Area) names the
+// a Route Scheme (and a Service Area) names the
 // area and not one drawing of it: a scheme that named a boundary row would
 // break the day a new version started.
 //

@@ -1,15 +1,13 @@
-// A period inside a period (Issue #78, ADR-0005). The Registry's three
-// effective-dated families nest: a Subscription runs inside its Agreement,
-// and a Container Service Placement inside its Subscription. Postgres cannot
-// say that across rows without a trigger, so the API says it, and it says it
-// here once rather than twice in two route modules.
+// A period inside a period (Issue #78, ADR-0005). A Service Area's assignments
+// run inside its own period. Postgres cannot say that across rows without a
+// trigger, so the API says it, and it says it here once.
 //
 // The rule has two sides, because a period can be broken from either end:
 //
 //   the child moves — a create or a patch that puts a bound outside the
 //                     parent's is a 400 naming the bound, since the caller
 //                     chose it and can choose another;
-//   the parent moves — a patch that shortens an Agreement so a Subscription
+//   the parent moves — a patch that shortens a Service Area so an assignment
 //                     of it would fall outside is a 409, since the rows in
 //                     the way are not in the body and the caller has to end
 //                     them first. That side is `@waste/db/commands/periods`
@@ -37,14 +35,10 @@
 //
 // The rule is held per transaction, under the parent's row lock. Both sides
 // read the parent and then write, so without a lock a request shortening an
-// Agreement and a request adding a Subscription to it each read a state the
-// other has not committed yet and both pass. Every route that holds this
-// rule therefore takes the parent's lock before it reads it (`lockRow`,
-// `@waste/db/commands/shared`) — the Agreement for a subscription's create or patch and
-// for the agreement's own patch, the Subscription for a placement's create
-// or patch and for the subscription's own — and where a route locks two, it
-// takes them from the top down, the Agreement before the Subscription, so no
-// two requests hold half of each other's pair.
+// area and a request adding an assignment to it each read a state the other
+// has not committed yet and both pass. Every route that holds this rule
+// therefore takes the parent's lock before it reads it (`lockRow`,
+// `@waste/db/commands/shared`).
 import { ENDS_AFTER_IT_STARTS, validityOrdered } from "@waste/domain/periods"
 import { count } from "@waste/domain/text"
 
@@ -86,7 +80,7 @@ export function requireOrdered(period: Period, at = ""): void {
 /**
  * Holds the period a write leaves behind to itself and to its parent's: a
  * 400 naming each bound that is outside, with the sentence the route wrote
- * ("Outside the agreement's period"), since only the route knows what the
+ * ("Outside the service area's period"), since only the route knows what the
  * parent is called. `at` prefixes the bound's path where the body carried the
  * period inside a member (`assignment.validTo`).
  */
@@ -97,13 +91,11 @@ export function requireWithin(parent: Period, child: Period, message: string, at
 }
 
 /**
- * The sentence most parents refuse with, spelled once: "1 price row falls
+ * The sentence a parent refuses with, spelled once: "1 assignment falls
  * outside the new period; end it first", "2 holidays fall outside the new
  * period; remove them first" — the count through the domain's `count`, the
  * verb and the pronoun following it, `remedy` what the caller does with the
- * rows in the way (`end` a dated child, `remove` a day). A parent whose
- * children are ended another way — a placement through the ledger's commands
- * (@waste/db/commands/agreement-periods) — spells its own.
+ * rows in the way (`end` a dated child, `remove` a day).
  */
 export const strandedSentence =
   (noun: string, remedy: "end" | "remove", plural?: string) =>

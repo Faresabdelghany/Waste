@@ -16,9 +16,9 @@
 //                 operations, which says it may view nothing, where it views
 //                 nothing at all. `/service-provider-workspace` is the
 //                 provider's restricted shell;
-//   the gate    — with the adapter on, every page but /login and the public
-//                 pages under /p/ (ADR-0010: a published project's, for
-//                 anyone, no account) needs a session:
+//   the gate    — with the adapter on, every page but /login and the pages of a
+//                 person not signed in yet (`isSignedOutPage`) needs a
+//                 session:
 //                 nothing but the empty frame (`isFramed`) renders until the
 //                 browser's session is read, and a
 //                 visitor without one is sent to /login, carrying where they
@@ -38,14 +38,10 @@ import { pageModuleIds } from "../modules/manifest"
 import { PROVIDER_WORKSPACE_PATH } from "../modules/provider-pages"
 import { viewedModules, type Grants } from "@/lib/modules/grants"
 import { moduleKeyOf } from "@/lib/modules/keys"
-import { isPortalPath, PORTAL_SIGN_IN_PATH } from "./portal-session"
 import type { SessionEnding } from "./session"
 
 /** The one page the gate never stands in front of. */
 export const SIGN_IN_PATH = "/login"
-
-/** Where a published project's public pages live, `/p/<slug>/…` (ADR-0010): read by anyone, so the gate never stands in front of them. */
-export const PUBLIC_PATH_PREFIX = "/p/"
 
 /** Where an invitation's link opens (ADR-0017): the page a new Company's administrator chooses their password on, the link's one-time token in its fragment. */
 export const INVITATION_PATH = "/invitation"
@@ -65,12 +61,11 @@ export function linkTokenOf(hash: string): string | null {
   return token === null || token === "" ? null : token
 }
 
-/** The pages a person without a session, or without a password they know, has to reach: the portal's sign-in (#382), an invitation's page (ADR-0017) and the two a forgotten password goes through (ADR-0018). */
-const SIGNED_OUT_PAGES: readonly string[] = [PORTAL_SIGN_IN_PATH, INVITATION_PATH, FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH]
+/** The pages a person without a session, or without a password they know, has to reach: an invitation's page (ADR-0017) and the two a forgotten password goes through (ADR-0018). */
+const SIGNED_OUT_PAGES: readonly string[] = [INVITATION_PATH, FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH]
 
-/** Whether a path is one of the public pages, which need no session: a published project's, and the pages of a person not signed in yet. */
-export const isPublicPath = (pathname: string): boolean => pathname.startsWith(PUBLIC_PATH_PREFIX) || SIGNED_OUT_PAGES.includes(pathname)
-
+/** Whether a path is a page of a person not signed in yet, which needs no session. */
+export const isSignedOutPage = (pathname: string): boolean => SIGNED_OUT_PAGES.includes(pathname)
 
 export const OFFICE_LANDING = "/operate"
 
@@ -158,12 +153,12 @@ const under = (pathname: string, path: string): boolean => pathname === path || 
  * Where a Service Provider's account is sent from a page that is not its own,
  * which would otherwise draw the office's sidebar around a refusal and ask
  * the office's endpoints what the account may not read (#704). Null where it
- * may stay — its workspace, its settings, /login, the public pages — and for
+ * may stay — its workspace, its settings, /login, the pages of a person not signed in yet — and for
  * everyone else: the office, and anyone before /me has answered.
  */
 export function landingRedirectOf(me: LandingFacts | null, pathname: string): string | null {
   if (me === null || me.serviceProvider?.id === undefined) return null
-  if (pathname === SIGN_IN_PATH || isPublicPath(pathname)) return null
+  if (pathname === SIGN_IN_PATH || isSignedOutPage(pathname)) return null
   if (under(pathname, PROVIDER_WORKSPACE_PATH)) return null
   if (PROVIDER_REACHES.some((path) => under(pathname, path))) return null
   return PROVIDER_WORKSPACE_PATH
@@ -179,7 +174,7 @@ export type GateState = {
 
 /** What the gate does on a page: render it, render nothing until the stored session is read, or send the visitor to sign in. */
 export function gateOf({ configured, hydrated, signedIn }: GateState, pathname: string): "show" | "wait" | "sign-in" {
-  if (!configured || pathname === SIGN_IN_PATH || isPublicPath(pathname)) return "show"
+  if (!configured || pathname === SIGN_IN_PATH || isSignedOutPage(pathname)) return "show"
   if (!hydrated) return "wait"
   return signedIn ? "show" : "sign-in"
 }
@@ -187,11 +182,10 @@ export function gateOf({ configured, hydrated, signedIn }: GateState, pathname: 
 /**
  * Whether a page is drawn inside the office's frame — the sidebar and the
  * page beside it —, which the gate shows empty until the page can be drawn:
- * every page but the sign-in, the public pages, the citizen's portal and an
- * Application's letter, which is a sheet of paper.
+ * every page but the sign-in and the pages of a person not signed in yet.
  */
 export function isFramed(pathname: string): boolean {
-  return pathname !== SIGN_IN_PATH && !isPublicPath(pathname) && !isPortalPath(pathname) && !pathname.startsWith("/applications/")
+  return pathname !== SIGN_IN_PATH && !isSignedOutPage(pathname)
 }
 
 /**
@@ -207,11 +201,9 @@ export function carriesNext(ended: SessionEnding | null): boolean {
 
 /**
  * The sign-in page for a visitor at `here` (a path and query): `/login?next=`
- * while they carry it, else bare `/login`; the portal's own sign-in for a
- * visitor on one of the portal's pages (#382), which lands on the portal.
+ * while they carry it, else bare `/login`.
  */
 export function signInTarget(ended: SessionEnding | null, here: string): string {
-  if (isPortalPath(here.split(/[?#]/)[0] ?? "")) return PORTAL_SIGN_IN_PATH
   const next = carriesNext(ended) ? returnPath(here) : null
   return next === null ? SIGN_IN_PATH : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`
 }

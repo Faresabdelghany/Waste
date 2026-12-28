@@ -98,8 +98,7 @@ export function scopeOfServerId(serverId: string | null | undefined, projects: r
 }
 
 /**
- * Whether a row that names its project or projects by id — the API's (a
- * portal's project) or the web's (the projects resting on a holiday list) —
+ * Whether a row that names its project or projects by id — the API's or the web's (the projects resting on a holiday list) —
  * is shown under the switcher: every row on every project; a row of no
  * project (company-wide) always; otherwise a row one of whose projects is the
  * chosen one, compared in the same kind of id.

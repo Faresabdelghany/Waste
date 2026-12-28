@@ -44,14 +44,13 @@ export const RESOURCES = workspaceSpec("resources", {
       writes: "container",
       label: "Containers",
       title: "Containers",
-      description: "Office-facing registry for physical containers, their service configuration, agreements, and lifecycle history.",
+      description: "Office-facing registry for physical containers, their the property each stands at, and lifecycle history.",
       entityLabel: "Container",
       contextLabel: "Location",
       valueLabel: "Fill level",
       primaryAction: "Add container",
       lifecycle: ["Available", "On hold", "Future", "Ended", "Defect", "In storage", "In transit"],
       rules: [
-        "Available, Future, Ended, and On hold are synchronized from the linked agreement and are display-only.",
         "In storage requires a storage depot; a decommissioned Ended container is terminal.",
         "Container identity, ordered waste fractions, location, routing inputs, and audit history remain distinct.",
       ],
@@ -105,7 +104,7 @@ export const RESOURCES = workspaceSpec("resources", {
       lifecycle: ["Draft", "Active", "Seasonal", "Closed"],
       rules: [
         "Depots and warehouses are distinct even when colocated.",
-        "Unloading compatibility includes accepted fraction, hours, capacity, and commercial rules.",
+        "Unloading compatibility includes accepted fraction, hours, and capacity.",
         "Historic route destinations remain unchanged when a location is edited.",
       ],
     },
@@ -115,17 +114,16 @@ export const RESOURCES = workspaceSpec("resources", {
       // exceptions current, so they join the rich view for its row Edit; a point
       // is closed, never deleted, which the API holds.
       view: { seededFactColumns: ["Opening", "Takes"] },
-      // The Drop-off Points (Issue #293, M3): on the API only, so no fixture records; the office's pane and the public map are M3b's.
+      // The Drop-off Points (Issue #293, M3): on the API only, so no fixture records.
       label: "Drop-off Points",
       title: "Drop-off Points",
-      description: "The recycling centres and bring banks residents bring waste to themselves: the fractions each takes, its weekly hours and exceptions, on the project's public map.",
+      description: "The recycling centres and bring banks residents bring waste to themselves: the fractions each takes, its weekly hours and exceptions.",
       entityLabel: "Drop-off point",
       contextColumns: [{ label: "Kind" }, { label: "Project" }],
       valueLabel: "Opening",
       primaryAction: "New drop-off point",
       lifecycle: ["Draft", "Active", "Closed"],
       rules: [
-        "Only an active point of a published project reaches the public map.",
         "A point is closed, never deleted.",
       ],
     },

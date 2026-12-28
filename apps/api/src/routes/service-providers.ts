@@ -1,7 +1,7 @@
 // The Service Providers a company works with: the external organisation
 // itself — legal name, registration, country, and the person to call — not
-// what it is assigned to. Which Service Areas a provider serves, on what
-// terms and for what price, is Finance & Contracting's (Issue 11); the record
+// what it is assigned to. Which Service Areas a provider serves is
+// service-areas.ts's; the record
 // lives here because a Service Provider Access grants for it (Issue #70).
 //
 // `GET /service-providers`, `POST`, `GET /:id`, `PATCH /:id`, the same shape
@@ -12,8 +12,8 @@
 // edit) but cannot add one, while Settings' own role cannot see the surface
 // at all.
 //
-// No delete, as with projects: a provider that has hauled is behind routes,
-// pickups and settlements. A provider the company no longer works with is
+// No delete, as with projects: a provider that has hauled is behind routes
+// and pickups. A provider the company no longer works with is
 // deactivated instead (#739): `POST /service-providers/:id/deactivate` and
 // `/reactivate` move its `status`, which no write body carries. A
 // deactivation is refused while the provider holds live work — an open route
@@ -33,7 +33,7 @@ import { Page } from "@waste/contracts/pagination"
 import type { Tx } from "@waste/db/client"
 import { vehicleAllocation } from "@waste/db/schema/allocations"
 import { route } from "@waste/db/schema/execution"
-import { serviceAreaAssignment } from "@waste/db/schema/finance"
+import { serviceAreaAssignment } from "@waste/db/schema/service-areas"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { project, serviceProvider } from "@waste/db/schema/organisation"
 import { collectionGroup } from "@waste/db/schema/route-schemes"
@@ -275,7 +275,7 @@ export function serviceProviderRoutes(deps: RouteDeps) {
         operationId: "deactivateServiceProvider",
         summary: "End the company's relationship with a service provider",
         description:
-          "Sets the provider's `status` to `inactive`: from then on no route, collection group, vehicle, driver or Service Area award names it afresh (409 at each such door), while every reference already made — its routes, groups, fleet, awards, prices and settlements — stands. Refused (409) while the provider still holds live work: an open route (planned, ready or active) planned for it, a running collection group of a route scheme in force today that names it, a live allocation — planned or confirmed and not yet over — of one of its vehicles, as the vehicle or the trailer, or of one of its drivers, or a Service Area awarded to it that runs past today on its project's clock; the detail counts each, and they are ended or handed over first. The counts run under the provider's row lock. A provider already inactive answers 200 unchanged. The office's command: a Service Provider's account is refused (403).",
+          "Sets the provider's `status` to `inactive`: from then on no route, collection group, vehicle, driver or Service Area award names it afresh (409 at each such door), while every reference already made — its routes, groups, fleet and awards — stands. Refused (409) while the provider still holds live work: an open route (planned, ready or active) planned for it, a running collection group of a route scheme in force today that names it, a live allocation — planned or confirmed and not yet over — of one of its vehicles, as the vehicle or the trailer, or of one of its drivers, or a Service Area awarded to it that runs past today on its project's clock; the detail counts each, and they are ended or handed over first. The counts run under the provider's row lock. A provider already inactive answers 200 unchanged. The office's command: a Service Provider's account is refused (403).",
         module: MODULE,
         action: "edit",
         params: IdParam,

@@ -1,20 +1,15 @@
 // A status gates a new reference and never an existing one (Issue #79).
 //
-// A record that is not effective-dated carries a status — a Customer active or
-// inactive, a Product draft, active or inactive, a vehicle in service or
-// retired — and a
+// A record that is not effective-dated carries a status — a property active or
+// inactive, a vehicle in service or retired, a team active or not — and a
 // body that names one afresh is making a new reference, which the row has to
-// be in a state to take: a Customer active to hold or be billed for an
-// agreement, a Product offered to be subscribed to, a place served to be
-// delivered at, a vehicle in service to be planned with. A reference already
-// made stands whatever the row does afterwards, and a row's own status never
-// blocks a write to the row itself; a patch that re-states the id a record
-// already carries names nothing new. An Application names a customer, a place
-// and a subscription to say whom and what a request is about, not to hold,
-// bill or serve anything, so no status gates it: an inactive customer's fee
-// correction is exactly what one is for. Each vocabulary names the statuses that
-// take a new reference (`OFFERED_PRODUCT_STATUSES`, `SERVED_PROPERTY_STATUSES`,
-// `LIVE_ALLOCATION_STATUSES`, …) beside its tuple, so the API's gate, a
+// be in a state to take: a place served to be delivered at, a vehicle in
+// service to be planned with. A reference already made stands whatever the row
+// does afterwards, and a row's own status never blocks a write to the row
+// itself; a patch that re-states the id a record already carries names nothing
+// new. Each vocabulary names the statuses that
+// take a new reference (`SERVED_PROPERTY_STATUSES`, `LIVE_ALLOCATION_STATUSES`,
+// …) beside its tuple, so the API's gate, a
 // statement both processes run and the web's picker read one list.
 //
 // The refusal is a conflict, not an invalid value: the id is right and the row

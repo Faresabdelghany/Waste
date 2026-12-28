@@ -3,8 +3,7 @@ import { describe, test } from "node:test"
 
 import { BREAK_FITS, BREAK_WINDOW_NEEDS_MINUTES, BREAK_WITHIN_SHIFT, SHIFT_ENDS_AFTER_IT_STARTS, WINDOW_CLOSES_AFTER_IT_OPENS } from "@waste/domain/execution/shift"
 
-import { AgreementPatch } from "../agreements"
-import { PropertyPatch } from "../customers"
+import { PropertyPatch } from "../properties"
 import { DriverPatch } from "../fleet"
 import { DriverShift, TimeWindow } from "../shifts"
 
@@ -21,9 +20,9 @@ describe("TimeWindow (O14 of #290)", () => {
     assert.equal(TimeWindow.safeParse({ from: "07:00", to: "10:00", days: [] }).success, false, "strict")
   })
 
-  test("is a property's and an agreement's service window, written whole or cleared with null", () => {
+  test("is a property's access hours, written whole or cleared with null", () => {
     assert.deepEqual(PropertyPatch.parse({ serviceWindow: null }), { serviceWindow: null })
-    assert.deepEqual(AgreementPatch.parse({ serviceWindow: { from: "08:00", to: "14:00" } }), { serviceWindow: { from: "08:00", to: "14:00" } })
+    assert.deepEqual(PropertyPatch.parse({ serviceWindow: { from: "08:00", to: "14:00" } }), { serviceWindow: { from: "08:00", to: "14:00" } })
     assert.deepEqual(refusal(PropertyPatch.safeParse({ serviceWindow: { from: "14:00", to: "08:00" } })), [{ path: "serviceWindow.to", message: WINDOW_CLOSES_AFTER_IT_OPENS }])
   })
 })

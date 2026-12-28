@@ -63,7 +63,7 @@ export default async function FeaturePage({ params }: PageProps) {
         <div className="wrap terms">
           <div>
             <h2 id="terms-title">The words on this page</h2>
-            <p>Waste uses one name for each thing, in the office, in the Driver App and on the Invoice.</p>
+            <p>Waste uses one name for each thing, in the office and in the Driver App.</p>
           </div>
           <dl>
             {feature.terms.map((entry) => (

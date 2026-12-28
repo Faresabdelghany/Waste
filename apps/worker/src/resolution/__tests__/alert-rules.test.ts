@@ -73,14 +73,14 @@ describe("resolution.alert-rules", { skip: roles.skip }, () => {
           occurredAt: at("05:00"),
           dueAt,
           assigneeUserAccountId: null,
-          links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,
         sourceEventId: null,
         newId: testId,
         now: () => at("05:00"),
-        automation: { send: async () => null, by: null },
+        automation: { by: null },
       }),
     )
     return row.id

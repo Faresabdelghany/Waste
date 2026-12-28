@@ -69,11 +69,11 @@ import { count } from "@waste/domain/text"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import type { BusinessFormOption, BusinessFormValues } from "@/lib/data/business-form-types"
-import { isSubscriptionRecord, PROPERTY_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
+import { NO_ONE } from "@/lib/data/form-values"
 import { masterDataKindOf } from "@/lib/data/master-data"
-import { isPropertyRecord } from "@/lib/data/properties"
+import { isPropertyRecord, PROPERTY_PREFIX } from "@/lib/data/properties"
 import { formatDistance, formatDuration, kilograms } from "@/lib/format/measures"
-import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "@/lib/data/routes"
+import { ROUTE_ACTIVE_PLAN_KEY, ROUTES_MODULE, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "@/lib/data/routes"
 
 import { command, create, get, listAll, put } from "../client"
 import { said, type Client, type MappingContext, type RecordCommand, type RecordFields, type ResourceAdapter, type ServerModule } from "./adapter"
@@ -107,8 +107,6 @@ export function routesWindowFrom(now = new Date()): string {
 /** The routes themselves: a move, a split or a merge changes another route than the one it is sent on, or makes one. */
 const ROUTES_KEY = moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)
 const PICKUPS_KEY = moduleKeyOf(ROUTES_MODULE.workspaceId, "pickups")
-/** The bulky bookings (O11 of #290): a stop added for one routes it, and a stop of one skipped books it again. */
-const BULKY_KEY = moduleKeyOf("operate", "bulky-bookings")
 
 export const ASSIGN_ROUTE = "assign"
 export const DISPATCH_ROUTE = "dispatch"
@@ -443,8 +441,8 @@ const onRoute = (path: string, verb: string, toBody?: RecordCommand<Route>["toBo
   ...(touches === undefined ? {} : { touches }),
 })
 
-/** What a move, a split or a merge changes beside the route it is sent on: the other route, or the new one, the stops on both, and a bulky booking whose stop moved. */
-const STOPS_MOVED = [ROUTES_KEY, PICKUPS_KEY, BULKY_KEY]
+/** What a move, a split or a merge changes beside the route it is sent on: the other route, or the new one, and the stops on both. */
+const STOPS_MOVED = [ROUTES_KEY, PICKUPS_KEY]
 
 export const ROUTE_COMMANDS = {
   [ASSIGN_ROUTE]: onRoute("assign", "assigned", (input, record, context) => {
@@ -498,8 +496,8 @@ export const ROUTE_COMMANDS = {
       const reason = said(input, "reason")
       return reason === undefined ? refusal("reason", "Say why the route is cancelled") : { reasonCode, reason }
     },
-    // A cancel skips the open stops, a bulky booking's among them, which books it again.
-    [PICKUPS_KEY, BULKY_KEY],
+    // A cancel skips the open stops.
+    [PICKUPS_KEY],
   ),
   // A stop of the office's own (#111): a container, or an address with the fraction collected there. The API answers the stop; the route is read back for the row, its stops and its progress.
   [ADD_STOP]: {
@@ -509,7 +507,7 @@ export const ROUTE_COMMANDS = {
       return routeDetail(client, serverId)
     },
     refused: (record) => `No stop was added to ${record.name}`,
-    touches: [PICKUPS_KEY, BULKY_KEY],
+    touches: [PICKUPS_KEY],
   },
   // A Plan over the route's open stops (O5 of #290): the API answers the Plan, calculating or re-activated, so the route is read back for its active Plan, with why the Plan is a baseline where the answer says.
   [OPTIMISE_ROUTE]: {
@@ -592,27 +590,35 @@ const isOfficeStopService = (value: string): value is OfficeStopService => (OFFI
 
 const FRACTION_RULE: ReferenceRule = { owns: (record) => masterDataKindOf(record) === "waste-fraction" }
 
-/** What a ledger work order books beside its container (O3b of #290), by the field the form names it in: the web id's prefix, the kind, the sentence for none and for one the API does not hold. */
-const BOOKINGS: Readonly<Record<BookedField, readonly [string, ReferenceRule, string, string]>> = {
-  subscriptionId: [SUBSCRIPTION_PREFIX, { owns: isSubscriptionRecord }, "Pick the subscription it will serve under", "Pick a subscription"],
-  replacementContainerId: ["asset", { owns: containerAdapter.owns }, "Pick the container that replaces it", "Pick a container"],
-  warehouseId: ["warehouse", { owns: warehouseAdapter.owns }, "Pick the warehouse it goes back to", "Pick a warehouse"],
+/** What a work order books beside its container (O3b of #290): the body's field, the form's field where the dialog names it apart, the web id's prefix, the kind, and the sentence for none — absent where it may be left out — and for one the API does not hold. */
+type Booking = { field: string; asked?: string; prefix: string; rule: ReferenceRule; none?: string; unheld: string }
+
+const SERVICE_FREQUENCY: Booking = { field: "serviceFrequencyId", prefix: "frequency", rule: { owns: (record) => masterDataKindOf(record) === "service-frequency" }, unheld: "Pick a service frequency" }
+const BOOKINGS: Readonly<Record<BookedField, Booking>> = {
+  serviceFrequencyId: SERVICE_FREQUENCY,
+  replacementContainerId: { field: "replacementContainerId", prefix: "asset", rule: { owns: containerAdapter.owns }, none: "Pick the container that replaces it", unheld: "Pick a container" },
+  warehouseId: { field: "warehouseId", prefix: "warehouse", rule: { owns: warehouseAdapter.owns }, none: "Pick the warehouse it goes back to", unheld: "Pick a warehouse" },
 }
+
+/** What a delivery names besides: the property the container goes to and the fraction it takes there, which any other service takes from the container's placement. */
+const DELIVERED_TO: readonly Booking[] = [
+  { field: "propertyId", asked: "deliveryPropertyId", prefix: PROPERTY_PREFIX, rule: { owns: isPropertyRecord }, none: "Pick the property it goes to", unheld: "Pick a property" },
+  { field: "wasteFractionId", asked: "deliveryFractionId", prefix: "fraction", rule: FRACTION_RULE, none: "Name the waste fraction it takes there", unheld: "Pick a waste fraction" },
+]
 
 function bookedWith(service: OfficeStopService, input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
   const body: Record<string, string> = {}
-  for (const field of BOOKED_WITH[service]) {
-    const [prefix, rule, none, unheld] = BOOKINGS[field]
-    const picked = said(input, field)
-    if (picked === undefined) return refusal(field, none)
+  for (const { field, asked = field, prefix, rule, none, unheld } of [...(service === "deliver" ? DELIVERED_TO : []), ...BOOKED_WITH[service].map((booked) => BOOKINGS[booked])]) {
+    const picked = said(input, asked)
+    if (picked === undefined || picked === NO_ONE) {
+      if (none === undefined) continue
+      return refusal(asked, none)
+    }
     const serverId = referencedServerId(picked, prefix, context, rule)
-    if (serverId === undefined) return refusal(field, unheld)
+    if (serverId === undefined) return refusal(asked, unheld)
     body[field] = serverId
   }
-  const fraction = service === "deliver" ? said(input, "deliveryFractionId") : undefined
-  if (fraction === undefined) return body
-  const wasteFractionId = referencedServerId(fraction, "fraction", context, FRACTION_RULE)
-  return wasteFractionId === undefined ? refusal("deliveryFractionId", "Pick a waste fraction") : { ...body, wasteFractionId }
+  return body
 }
 
 /**
@@ -625,13 +631,6 @@ function bookedWith(service: OfficeStopService, input: Record<string, unknown>, 
 export function addedStopBody(input: Record<string, unknown>, context: MappingContext): Record<string, string> | ReturnType<typeof refusal> {
   const at = said(input, "stopAt") ?? STOP_AT_CONTAINER
   const note = said(input, "note")
-  // A bulky booking's collection (O11 of #290): the booking says the place, the fraction and, unless the form gives one, the note.
-  if (at === STOP_AT_BULKY_BOOKING) {
-    const picked = said(input, "bulkyBookingId")
-    const bulkyBookingId = picked === undefined ? undefined : referencedServerId(picked, "bulky-booking", context, { owns: ofKind("bulky-booking", ["Bulky booking"]) })
-    if (bulkyBookingId === undefined) return refusal("bulkyBookingId", "Pick a bulky booking of the route's day")
-    return { service: "bulky", bulkyBookingId, ...(note === undefined ? {} : { note }) }
-  }
   // An emptying is the API's default, so a body says a service only where it is a work order (O3 of #290).
   const service = said(input, "service") ?? "empty"
   if (!isOfficeStopService(service)) return refusal("service", "Book an emptying or one of the work orders offered")
@@ -651,7 +650,7 @@ export function addedStopBody(input: Record<string, unknown>, context: MappingCo
     const booked = bookedWith(service, input, context)
     return isLocalRefusal(booked) ? booked : withNote({ containerId, ...booked })
   }
-  if (at !== STOP_AT_PROPERTY) return refusal("stopAt", "Collect at a container, a property or a bulky booking")
+  if (at !== STOP_AT_PROPERTY) return refusal("stopAt", "Collect at a container or a property")
   const picked = said(input, "propertyId")
   const propertyId = picked === undefined ? undefined : referencedServerId(picked, PROPERTY_PREFIX, context, { owns: isPropertyRecord })
   if (propertyId === undefined) return refusal("propertyId", "Pick a property")
@@ -719,7 +718,6 @@ export const unloadsFact = (visits: number): string => `${count(visits, "visit")
 
 /** What the office is told of a stop its Plan holds outside its Service Window (O14 of #290): planned all the same, and the record or the route to look at. */
 export const STOP_WARNING_SENTENCES: Readonly<Record<PlanStopWarning, string>> = {
-  "windows-disjoint": "its property's access hours and its agreement's service window never overlap, so it was planned without a window",
   "window-unreachable": "no order reached it inside its service window, so it was planned outside it",
 }
 

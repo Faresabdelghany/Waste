@@ -15,7 +15,7 @@ const OBJECT = "01a0d3a5-e5e0-7000-8000-000000000003"
 describe("the Resolution enums", () => {
   test("refuse the prototype's display strings and the readings that are never stored", () => {
     assert.equal(TicketStatus.safeParse("created").success, false, "Created folds into open")
-    assert.equal(TicketStatus.safeParse("Waiting for customer").success, false, "the portal's words for pending")
+    assert.equal(TicketStatus.safeParse("Waiting").success, false, "a screen's word for pending")
     assert.equal(TicketSource.safeParse("driver").success, false, "Execution spells it driver-app")
     assert.equal(TicketSource.safeParse("driver-app").success, true)
     assert.equal(TicketEventKind.safeParse("edited").success, true, "an edit is a line in a ticket's history (#767)")

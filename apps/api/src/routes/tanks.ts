@@ -9,8 +9,8 @@
 //
 // The rules: the Property is one of a project the caller works in, and the
 // Container one of that project; on the tank's first day the container's
-// placement serves the Property — its subscription is the Property's — so
-// the tank is planned, stopped at and billed where it is (a 409 naming the
+// placement is at the Property, so the tank is planned and stopped at where
+// it is (a 409 naming the
 // day); and a container stands for one tank at a time (a 409 from the
 // exclusion constraint). The Property's lock comes first, parent before
 // child, for a create, a patch and an inspection alike.
@@ -34,9 +34,8 @@ import {
 import type { Tx } from "@waste/db/client"
 import { lastEmptyings, type TankEmptying } from "@waste/db/query/tank-emptyings"
 import { validOn } from "@waste/db/query/valid-on"
-import { subscription } from "@waste/db/schema/agreements"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { tankInspection, tankInstallation } from "@waste/db/schema/tanks"
 import { tankDueOn } from "@waste/domain/planning/due-from-last"
 import { and, eq } from "drizzle-orm"
@@ -205,9 +204,8 @@ export function tankRoutes(deps: RouteDeps) {
           .limit(1)
         if (bin === undefined) throw invalidRequest("body", [{ path: "containerId", message: "Not a container of the property's project" }])
         const [serving] = await tx
-          .select({ propertyId: subscription.propertyId })
+          .select({ propertyId: containerServicePlacement.propertyId })
           .from(containerServicePlacement)
-          .innerJoin(subscription, and(eq(subscription.companyId, containerServicePlacement.companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
           .where(and(eq(containerServicePlacement.companyId, principal.companyId), eq(containerServicePlacement.containerId, bin.id), validOn(containerServicePlacement, body.validFrom)))
           .limit(1)
         if (serving?.propertyId !== place.id) throw problem(409, { detail: notPlacedAt(bin.label, place.name, body.validFrom) })

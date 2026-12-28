@@ -12,7 +12,7 @@ import { after, before, describe, test } from "node:test"
 
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { pickup, route } from "@waste/db/schema/execution"
-import { serviceAreaAssignment } from "@waste/db/schema/finance"
+import { serviceAreaAssignment } from "@waste/db/schema/service-areas"
 import { routeScheme } from "@waste/db/schema/route-schemes"
 import { withCompany } from "@waste/db/tenant"
 import { and, asc, eq } from "drizzle-orm"
@@ -21,7 +21,7 @@ import type { Principal } from "../auth/principal"
 import { reachesAssignments, reachesRoute, reachesThroughRoute, servesRoute } from "../auth/provider"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { seedExecution, seedRoute, type ExecutionFixtures } from "./execution-fixtures"
-import { FINANCE_YEAR, NORDREN_ASSIGNED_FROM, seedFinance, seedServiceArea, type FinanceFixtures } from "./finance-fixtures"
+import { AWARD_YEAR, NORDREN_ASSIGNED_FROM, seedNordrensArea, seedServiceArea, type SeededServiceArea } from "./service-area-fixtures"
 import { seedFleet, seedPlanning, type FleetFixtures, type PlanningFixtures } from "./scheme-fixtures"
 import { dropTenant, seedTenant, testId, type Tenant } from "./tenant"
 
@@ -36,7 +36,7 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
   let planning: PlanningFixtures
   let fleet: FleetFixtures
   let execution: ExecutionFixtures
-  let finance: FinanceFixtures
+  let nordrens: SeededServiceArea
   /** Routes by what they prove: the day inside the assignment, the day before it starts, the first day of it, the last day of the area, the first day after, a scheme with no planning area, and a route of a planning area nobody holds. */
   let routes: Record<"inside" | "beforeAssignment" | "firstDay" | "lastDay" | "afterArea" | "noArea" | "unheld", string>
 
@@ -61,7 +61,7 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
     planning = await seedPlanning(pool, tenant)
     fleet = await seedFleet(pool, tenant, planning)
     execution = await seedExecution(pool, tenant, fleet)
-    finance = await seedFinance(pool, tenant, planning)
+    nordrens = await seedNordrensArea(pool, tenant, planning)
     // The Copenhagen scheme plans inside Centrum, which NordRen's award covers; the Harbor scheme names no planning area.
     await withCompany(pool.db, tenant.companyId, async (tx: Tx) => {
       await tx
@@ -76,7 +76,7 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
       await tx
         .update(serviceAreaAssignment)
         .set({ validTo: null })
-        .where(and(eq(serviceAreaAssignment.companyId, tenant.companyId), eq(serviceAreaAssignment.id, finance.nordren.assignmentId ?? "")))
+        .where(and(eq(serviceAreaAssignment.companyId, tenant.companyId), eq(serviceAreaAssignment.id, nordrens.assignmentId ?? "")))
     })
     const day = (operatingDate: string, seed: Parameters<typeof seedRoute>[4] = {}) => seedRoute(pool, tenant, fleet, execution, { operatingDate, ...seed })
     const dayBefore = (iso: string) => new Date(new Date(`${iso}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10)
@@ -84,8 +84,8 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
       inside: execution.routes.ready.id,
       beforeAssignment: (await day(dayBefore(NORDREN_ASSIGNED_FROM))).id,
       firstDay: (await day(NORDREN_ASSIGNED_FROM)).id,
-      lastDay: (await day(dayBefore(FINANCE_YEAR.to))).id,
-      afterArea: (await day(FINANCE_YEAR.to)).id,
+      lastDay: (await day(dayBefore(AWARD_YEAR.to))).id,
+      afterArea: (await day(AWARD_YEAR.to)).id,
       noArea: (await day("2026-10-05", { project: "harbor" })).id,
       unheld: (await day("2026-10-05", { project: "cairo" })).id,
     }
@@ -180,17 +180,17 @@ describe("the provider predicate", { skip: database.skip || owner.skip }, () => 
   })
 
   test("reachesAssignments is the provider's own for an account with a provider, the projects' for an office account, and false for an account with neither", async () => {
-    const nordrens = await reached(principalOf(tenant.serviceProviders.nordren, []))
-    assert.deepEqual(nordrens, [finance.nordren.assignmentId])
+    const held = await reached(principalOf(tenant.serviceProviders.nordren, []))
+    assert.deepEqual(held, [nordrens.assignmentId])
     const cityhauls = await reached(principalOf(tenant.serviceProviders.cityhaul, []))
     assert.equal(cityhauls.length, 1)
-    assert.equal(cityhauls.includes(finance.nordren.assignmentId ?? ""), false)
+    assert.equal(cityhauls.includes(nordrens.assignmentId ?? ""), false)
     const copenhagen = await reached(principalOf(null, [tenant.projects.copenhagen]))
-    assert.deepEqual(copenhagen, [finance.nordren.assignmentId], "the office reads its project's assignments, whoever holds them")
+    assert.deepEqual(copenhagen, [nordrens.assignmentId], "the office reads its project's assignments, whoever holds them")
     const everywhere = await reached(principalOf(null, [tenant.projects.copenhagen, tenant.projects.cairo]))
-    assert.deepEqual([...everywhere].sort(), [...nordrens, ...cityhauls].sort())
+    assert.deepEqual([...everywhere].sort(), [...held, ...cityhauls].sort())
     assert.deepEqual(await reached(principalOf(null, [])), [], "an account with neither a provider nor a project reaches nothing")
     // An account with a provider is bounded to it whatever projects it holds: never both widened.
-    assert.deepEqual(await reached(principalOf(tenant.serviceProviders.nordren, [tenant.projects.cairo])), [finance.nordren.assignmentId])
+    assert.deepEqual(await reached(principalOf(tenant.serviceProviders.nordren, [tenant.projects.cairo])), [nordrens.assignmentId])
   })
 })

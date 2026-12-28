@@ -21,9 +21,9 @@ import { fleetVehiclesModule, vehicleAdapter } from "../records/fleet"
 import { loadModule, resolverOver, type ServerRecordsState } from "../records/server-records"
 import { clientOver, json, scripted } from "./scripted-fetch"
 
-const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
-const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
-const unnamed = { id: "01a0d2a4-a280-7002-8000-000000000009", name: "Roskilde Pilot", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
+const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
+const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
+const unnamed = { id: "01a0d2a4-a280-7002-8000-000000000009", name: "Roskilde Pilot", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
 const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T02:00:00.000Z" }
 
 const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", vehicleTypeName: "Rear loader", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: null, homeDepotName: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [] }
@@ -75,8 +75,8 @@ describe("the pinned project scope on the Pilot", () => {
 })
 
 describe("the projects a scope's label is read from", () => {
-  const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
-  const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
+  const copenhagen = { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
+  const harbor = { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", weekend: ["saturday" as const, "sunday" as const], holidayList: null }
 
   test("are /me's own where the role reads no organisation, so a scheme names its project and never its id", () => {
     const labels = projectsForLabels([], [copenhagen])

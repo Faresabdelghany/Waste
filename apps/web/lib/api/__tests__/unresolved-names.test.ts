@@ -7,7 +7,6 @@ import { describe, test } from "node:test"
 
 import type { Driver, Vehicle } from "@waste/contracts/fleet"
 import type { Project } from "@waste/contracts/organisation"
-import type { BillableEvent } from "@waste/contracts/billable-events"
 import type { Route } from "@waste/contracts/routes"
 
 import type { BusinessRecord } from "../../data/business-modules"
@@ -15,7 +14,6 @@ import { dispatchDayAwaitsNames } from "../../data/routes"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
-import { billableEventAdapter } from "../records/billing"
 import { driverAdapter, vehicleAdapter } from "../records/fleet"
 import { SERVER_MODULES } from "../records/modules"
 import { projectAdapter } from "../records/organisation"
@@ -28,7 +26,7 @@ const STAMPS = { createdAt: "2026-09-29T02:00:00.000Z", updatedAt: "2026-09-29T0
 /** Any `<kind>-<uuid>` a person could read: the id chip a reference used to fall back to. */
 const ID_CHIP = /[a-z][a-z-]*-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const wh24: Vehicle = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, registration: "CN 42 018", callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: "01a0d2a4-a280-7008-8000-000000000001", vehicleTypeName: "Rear loader", ownership: "company", serviceProviderId: null, status: "active", capacityKg: 18_000, requiredLicenceClass: "c", homeDepotId: null, homeDepotName: null, fuel: "hvo", telematicsDeviceId: null, notes: null, compartments: [] }
 const mads: Driver = { id: "01a0d2a4-a280-7014-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Mads Jensen", workforceReference: null, employment: "employee", serviceProviderId: null, homeDepotId: null, homeDepotName: null, licenceClass: "ce", licenceNumber: null, licenceExpiry: "2028-12-31", userAccountId: null, status: "active", notes: null, shift: null }
 
@@ -118,44 +116,6 @@ describe("a reference the store cannot name (#720)", () => {
     assert.equal(record.facts.Driver, NAME_UNKNOWN)
   })
 
-  test("a billable event names its product and agreement … while they load, never by id", () => {
-    const event: BillableEvent = {
-      id: "01a0d2a4-a280-7090-8000-000000000001",
-      ...STAMPS,
-      projectId: copenhagen.id,
-      kind: "pickup",
-      status: "ready",
-      serviceDate: "2026-10-01",
-      agreementId: "01a0d2a4-a280-7020-8000-000000000001",
-      subscriptionId: null,
-      productId: "01a0d2a4-a280-7021-8000-000000000001",
-      quantity: 1,
-      weightKg: null,
-      unitPriceMinor: 1650,
-      netMinor: 1650,
-      vatPercent: 25,
-      vatMinor: 413,
-      currency: "DKK",
-      priceListRowId: null,
-      blockReason: null,
-      links: { routeId: route.id, pickupId: null, ticketId: null, reversesEventId: null, proofId: null, unloadId: null, scaleTicketLineId: null, reminderId: null },
-      charge: null,
-      sourceEventId: null,
-      createdBy: null,
-      overrideReason: null,
-      note: null,
-      cancelledAt: null,
-      cancelledBy: null,
-      cancelReason: null,
-      hold: null,
-      invoiceLineId: null,
-    }
-    const state: ServerRecordsState = new Map([["configure.organization", held([projectRecord], [copenhagen.id])], ["commercial.products", loading(IDLE)], ["customers.agreements", loading(IDLE)], ["route-studio.routes", loading(IDLE)]])
-    const record = recordFrom(billableEventAdapter, event, { resolve: resolverOver(state), now: NOW })
-    for (const text of shownText(record)) assert.doesNotMatch(text, ID_CHIP, `no id chip in "${text}"`)
-    assert.equal(record.facts.Product, NAME_AWAITED)
-    assert.equal(record.facts.Agreement, NAME_AWAITED)
-  })
 })
 
 describe("a route names its depot and its unloading station from its own read (#760)", () => {

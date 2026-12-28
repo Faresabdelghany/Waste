@@ -65,7 +65,6 @@ import { company, project, serviceProvider } from "@waste/db/schema/organisation
 import { actorSettings, withCompany } from "@waste/db/tenant"
 import { NO_ACTIVE_ACCOUNT } from "@waste/domain/access/accounts"
 import { API_KEY_REFUSED, machineGrants } from "@waste/domain/access/api-clients"
-import { PORTAL_CUSTOMER_CLAIM, PORTAL_LOGIN_ON_OFFICE_ROUTE } from "@waste/domain/access/portal"
 import type { Grant } from "@waste/domain/access/grants"
 import { CHANGE_REASON_HEADER } from "@waste/domain/audit/vocabulary"
 import type { DriverStatus } from "@waste/domain/resources/vocabulary"
@@ -89,7 +88,7 @@ export type Principal = {
   /** Normalised (`view` wherever anything else is granted, one entry per module, sorted): what requireGrant reads. */
   grants: Grant[]
   /** Sorted by name; every project of the company when `user.allProjects`. */
-  projects: { id: string; name: string; timezone: string; currency: string }[]
+  projects: { id: string; name: string; timezone: string }[]
   serviceProvider: { id: string; legalName: string } | null
   /** The driver profile bound to the account (`driver.user_account_id`) while it is `active`; null otherwise. The driver door resolves the whole profile itself (driver.ts). */
   driver: { id: string } | null
@@ -142,25 +141,6 @@ export function companyIdOf(claims: VerifiedClaims): string | undefined {
   return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : undefined
 }
 
-/**
- * The portal's claim, `app_metadata.customer_id`, when it is there and a
- * UUID; undefined otherwise. Only the hook writes it, and only into a token
- * of a Login bound to a Portal Account (#382): a token that carries it is a
- * portal token, whichever door it knocks on.
- */
-export function customerIdOf(claims: VerifiedClaims): string | undefined {
-  const metadata = claims.app_metadata
-  if (typeof metadata !== "object" || metadata === null) return undefined
-  const value = (metadata as Record<string, unknown>)[PORTAL_CUSTOMER_CLAIM]
-  return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : undefined
-}
-
-/** Whether the token carries the portal's claim at all, well-formed or not: an office door refuses either. */
-const claimsACustomer = (claims: VerifiedClaims): boolean => {
-  const metadata = claims.app_metadata
-  return typeof metadata === "object" && metadata !== null && PORTAL_CUSTOMER_CLAIM in metadata
-}
-
 export type Login = {
   /** The token's `sub`. */
   userId: string
@@ -211,7 +191,7 @@ export async function resolveApiClient(tx: Tx, { companyId, keyId, secret }: Pre
 
 /** A project as `/me` names it, as the account's one statement aggregates it (in the column's own order by name). */
 const projectSummaries = (where: SQL) =>
-  sql`(select json_agg(json_build_object('id', ${project.id}, 'name', ${project.name}, 'timezone', ${project.timezone}, 'currency', ${project.currency}) order by ${project.name}) ${where})`
+  sql`(select json_agg(json_build_object('id', ${project.id}, 'name', ${project.name}, 'timezone', ${project.timezone}) order by ${project.name}) ${where})`
 
 /** A json column the raw face hands over as text (client.ts), read back. */
 const parsedJson = <T>(value: unknown): T => (typeof value === "string" ? JSON.parse(value) : value) as T
@@ -286,7 +266,7 @@ async function resolveAccount(tx: Tx, companyId: string, which: SQL | undefined,
   }
 }
 
-/** What counts an API Key's requests a minute (the public door's `Allowance`, by the key's id). */
+/** What counts an API Key's requests a minute (allowance.ts, by the key's id). */
 export type KeyAllowance = { take(key: string): { allowed: true } | { allowed: false; retryAfterSeconds: number } }
 
 export type AuthenticateOptions = {
@@ -332,38 +312,17 @@ async function claimsOfToken(token: string, verifier: Verifier): Promise<Verifie
 }
 
 /**
- * The token's verified claims, or the 401 every door answers without one:
- * none sent, not one Bearer token, or one this project did not sign. The
- * office's guards and the portal's door (portal.ts) read a token through
- * these same two steps, so they cannot disagree on what a usable token is.
- * An API Key (#396) is no access token, so the portal's door refuses one as
- * a token this project did not sign.
- */
-export async function verifiedClaims(authorization: string | undefined, verifier: Verifier): Promise<VerifiedClaims> {
-  return claimsOfToken(presentedBearer(authorization), verifier)
-}
-
-/**
  * The checks both guards make, spelled once so the two cannot drift: 401
  * without a usable credential; an API Key's checks (`guardKey`); for an
- * access token, 403 for a portal token, 403 without a company claim, and —
- * inside the transaction `withCompany` opens for the claim's company — 403
+ * access token, 403 without a company claim, and — inside the transaction `withCompany` opens for the claim's company — 403
  * without an active account there; then `within` runs in that transaction
  * with the Principal, and whatever it throws rolls it back.
- *
- * A portal token (#382) is refused before the database is asked, by its
- * claim, and as a plain 403 rather than the account's refusal: the Login is
- * sound and its session stands, it has only knocked on a door that is not
- * its own. The trigger `login_is_one_kind` means no User Account is bound to
- * its Login anyway, so the lookup below would refuse it too; the claim makes
- * that refusal the API's own rule and not an accident of the data.
  */
 async function guard(authorization: string | undefined, options: AuthenticateOptions, within: (principal: Principal, tx: Tx) => Promise<void>, writer?: Writer): Promise<void> {
   const { pool, verifier } = options
   const token = presentedBearer(authorization)
   if (isApiKey(token)) return guardKey(token, options, within, writer)
   const claims = await claimsOfToken(token, verifier)
-  if (claimsACustomer(claims)) throw problem(403, { detail: PORTAL_LOGIN_ON_OFFICE_ROUTE })
   const companyId = companyIdOf(claims)
   if (companyId === undefined) {
     throw problem(403, { kind: NO_ACTIVE_ACCOUNT, detail: "The token names no company: this login has no account here" })

@@ -6,18 +6,16 @@
 // once with the API's simulation (@waste/db/commands/counting-rules).
 //
 // A stop is heard of when it completes, or when a correction leaves it
-// completed; any other stop — failed, skipped, a work order, at a shared
-// collection point — counts nothing and is passed over. Each active rule of
-// the stop's fraction and container type, or of none, counts the property's
+// completed; any other stop — failed, skipped, a work order — counts nothing
+// and is passed over. Each active rule of the stop's fraction and container type, or of none, counts the property's
 // emptyings in the period the stop's route's service date lies in, read from
 // the stops as they stand, so a redelivered event or a correction counts the
 // same; and where the count has reached the limit and the property has no
 // ticket of the rule for that period, opens one through the `openTicket` the
 // office's create runs: of the rule's type while it is active, else its
 // kind's default; waiting with the rule's team while it takes tickets, else
-// the project's default for the kind; naming the property alone, so it is
-// never a charge; due by the project's SLA; recording the rule, the period
-// and the count (`countedBy`); `createdBy` null and a minted
+// the project's default for the kind; naming the property alone; due by the
+// project's SLA; recording the rule, the period and the count (`countedBy`); `createdBy` null and a minted
 // `source_event_id`, as an automation's follow-up has, since one emptying may
 // reach two rules. Its type's opening actions run in the same transaction.
 // Where the rule says so, each active member of the team who works in the
@@ -154,7 +152,7 @@ async function countFor(tx: Tx, { send, now }: Pick<JobContext, "send" | "now">,
     sourceEventId: newId(),
     newId,
     now,
-    automation: { send, by: null },
+    automation: { by: null },
   })
   if (rule.notifiesTeam && teamTakesTickets) await noticeTeam(tx, send, companyId, row, rule.teamId, waitsWith.name)
   return row.id

@@ -1,9 +1,7 @@
 // A Ticket Type's automation (#546 of #544): per trigger, an ordered list of
 // actions the system performs on a ticket of the type — hand it to a team or
-// a person, set its priority, move its status, send a message from one of
-// its project's templates, open a follow-up ticket, plan it in a route. A
-// trigger is the ticket
-// opened, or reaching one of the statuses a command leads to; `open` is no
+// a person, set its priority, move its status, open a follow-up ticket, plan
+// it in a route. A trigger is the ticket opened, or reaching one of the statuses a command leads to; `open` is no
 // trigger, since only opening and a reopen reach it.
 //
 // Each action carries the parameters its kind needs and no other
@@ -13,15 +11,15 @@
 // ticket, and so is any change to a ticket that the completion or the
 // rejection reaching it closed — its team, its assignee, its priority, its
 // status — which the office's own commands refuse too (`actionIssue`): a
-// closed ticket's actions write to someone or open a follow-up.
+// closed ticket's actions open a follow-up.
 //
 // Planning a ticket in a route books the stop its kind is answered by
 // (./ticket-stops) on the next route of a chosen
 // vehicle that has not started, a given number of days after the project's
 // today as the action runs at the earliest: an overflow's emptying or a defect's repair, at the ticket's
-// container (`plannedService`). A delivery or a swap names a subscription,
-// a warehouse and a container besides, which a ticket does not carry, so
-// those the office books by hand.
+// container (`plannedService`). A delivery or a swap names the container it
+// brings, and a swap a warehouse, which a ticket does not carry, so those the
+// office books by hand.
 //
 // The system runs a ticket's actions in the transaction of the change that
 // fired them (@waste/db/commands/ticket-automation). A move fires the
@@ -36,7 +34,7 @@ import { servicesAnswering } from "./ticket-stops"
 import type { OfficeStopService } from "../execution/vocabulary"
 import { isLedgerService } from "../execution/work-orders"
 import { TICKET_COMMAND_TARGETS } from "./transitions"
-import { isClosedTicketStatus, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketKind, type TicketMessageRecipient, type TicketPriority, type TicketResolution, type TicketStatus } from "./vocabulary"
+import { isClosedTicketStatus, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketKind, type TicketPriority, type TicketResolution, type TicketStatus } from "./vocabulary"
 
 /** How many levels a chain of actions runs to: a move into another trigger, a follow-up's own actions. */
 export const AUTOMATION_DEPTH_MAX = 5
@@ -58,9 +56,6 @@ export type TicketActionParameters = {
   command: TicketActionCommand | null
   /** With `complete` alone: what the ticket ends in. */
   resolution: TicketResolution | null
-  /** A template of the ticket's project by this name, its project's own. */
-  messageTemplateName: string | null
-  recipient: TicketMessageRecipient | null
   followUpTypeId: string | null
   /** The vehicle whose next route a ticket is planned in. */
   vehicleId: string | null
@@ -77,13 +72,12 @@ export const ACTION_PARAMETERS: Readonly<Record<TicketActionKind, readonly (keyo
   "assign-person": ["userAccountId"],
   "set-priority": ["priority"],
   "set-status": ["command"],
-  "send-message": ["messageTemplateName", "recipient"],
   "open-follow-up": ["followUpTypeId"],
   "plan-in-route": ["vehicleId", "daysAhead"],
 }
 
 /** Every parameter, in the order a sentence names them. */
-export const ACTION_PARAMETER_KEYS: readonly (keyof TicketActionParameters)[] = ["teamId", "userAccountId", "priority", "command", "resolution", "messageTemplateName", "recipient", "followUpTypeId", "vehicleId", "daysAhead"]
+export const ACTION_PARAMETER_KEYS: readonly (keyof TicketActionParameters)[] = ["teamId", "userAccountId", "priority", "command", "resolution", "followUpTypeId", "vehicleId", "daysAhead"]
 
 /** Each parameter as a sentence names it. */
 const PARAMETER_WORDS: Readonly<Record<keyof TicketActionParameters, string>> = {
@@ -92,8 +86,6 @@ const PARAMETER_WORDS: Readonly<Record<keyof TicketActionParameters, string>> = 
   priority: "a priority",
   command: "a status",
   resolution: "a resolution",
-  messageTemplateName: "a message template",
-  recipient: "a recipient",
   followUpTypeId: "a ticket type",
   vehicleId: "a vehicle",
   daysAhead: "how many days ahead",
@@ -105,7 +97,6 @@ export const ACTION_KIND_WORDS: Readonly<Record<TicketActionKind, string>> = {
   "assign-person": "assign to a person",
   "set-priority": "set the priority",
   "set-status": "move the status",
-  "send-message": "send a message",
   "open-follow-up": "open a follow-up",
   "plan-in-route": "plan it in a route",
 }
@@ -170,7 +161,7 @@ export function notPlannable(kind: TicketKind): string {
 /** A type's actions of one trigger, in the order they run. */
 export const actionsOf = <A extends Pick<TicketAction, "trigger">>(actions: readonly A[], trigger: TicketActionTrigger): A[] => actions.filter((action) => action.trigger === trigger)
 
-/** A line of a ticket's history an action leaves: "Automation of Bulky waste collection on completion: assigned to team Container desk." */
+/** A line of a ticket's history an action leaves: "Automation of Container size change on completion: assigned to team Container desk." */
 export const automationNote = (typeName: string, trigger: TicketActionTrigger, said: string): string => `Automation of ${typeName} ${TRIGGER_WORDS[trigger]}: ${said}`
 
 /** Whether a history line no person recorded is the automation's: every line a run leaves begins `Automation`. */

@@ -8,8 +8,7 @@
 // is a plate always: our vehicle's, read off the vehicle where the body names
 // one (`vehicleId`), or a hauler's, given with the plate. Its out-weighing
 // holds an Unload's rule: net always, gross and tare together or not at all,
-// net gross less tare where both are given. Its costs are integer minor units
-// in the project's currency, recorded and never billed or settled.
+// net gross less tare where both are given.
 //
 // The receiving site's ticket arrives by `POST /outbound-loads/:id/receive`
 // and reads as `receipt`: the site's number, its net and when it weighed,
@@ -34,7 +33,7 @@ import * as z from "zod"
 import { IsoDateTime } from "./dates"
 import { Id } from "./ids"
 import { ProjectScopedListQuery } from "./queries"
-import { Int4, NonNegativeInt, PositiveInt, recorded, resourceBodies, stamped } from "./resource"
+import { Int4, PositiveInt, recorded, resourceBodies, stamped } from "./resource"
 import { Label, Paragraph } from "./text"
 import { bothGrossAndTare, netIsGrossLessTare } from "./unloads"
 
@@ -80,9 +79,6 @@ export const OutboundLoad = z
     outboundTicket: Label.nullable(),
     /** The receiving site's ticket; null until the load is received. Written through the receive command. */
     receipt: OutboundLoadReceipt.nullable(),
-    /** In the project's currency, integer minor units. */
-    haulCostMinor: NonNegativeInt.nullable(),
-    disposalCostMinor: NonNegativeInt.nullable(),
     status: OutboundLoadStatus,
     /** Why it is disputed or cancelled; a note on any other. */
     note: Paragraph.nullable(),
@@ -93,7 +89,7 @@ export type OutboundLoad = z.infer<typeof OutboundLoad>
 
 /**
  * `POST /outbound-loads`: the load departs; the status and the receipt are
- * the server's. A patch records the costs, our ticket or the note as they
+ * the server's. A patch records our ticket or the note as they
  * become known, a null clearing one; the stations, the carrier and the
  * weights are the load's, and a wrong one is cancelled and sent again.
  */
@@ -111,16 +107,12 @@ const outboundLoadBodies = resourceBodies(
     grossKg: PositiveInt.optional(),
     tareKg: PositiveInt.optional(),
     outboundTicket: Label.optional(),
-    haulCostMinor: NonNegativeInt.optional(),
-    disposalCostMinor: NonNegativeInt.optional(),
     note: Paragraph.optional(),
   },
   {
     createOnly: { projectId: true, fromStationId: true, toStationId: true, wasteFractionId: true, vehicleId: true, serviceProviderId: true, vehicleRegistration: true, departedAt: true, netKg: true, grossKg: true, tareKg: true },
     patch: {
       outboundTicket: Label.nullable().optional(),
-      haulCostMinor: NonNegativeInt.nullable().optional(),
-      disposalCostMinor: NonNegativeInt.nullable().optional(),
       note: Paragraph.nullable().optional(),
     },
   },

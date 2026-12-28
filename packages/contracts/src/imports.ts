@@ -1,9 +1,8 @@
-// The CSV import on the wire (#291 slice 12, row 20.1): the company's
-// Customers, a project's Properties with their parties, a project's
-// containers, a project's Agreements with their Subscriptions, the company's
-// catalogue — waste fractions, container types and vehicle types — and a
-// project's vehicles, drivers, collection calendars and planning areas (O30 of
-// #290, row 1.18), from a file the browser has read into rows
+// The CSV import on the wire (#291 slice 12, row 20.1): a project's
+// Properties, its containers — each placed at a property where its row names
+// one — the company's catalogue — waste fractions, container types and vehicle
+// types — and a project's vehicles, drivers, collection calendars and planning
+// areas (O30 of #290, row 1.18), from a file the browser has read into rows
 // (@waste/domain/imports/csv, and for the planning areas a GeoJSON file,
 // @waste/domain/imports/geojson).
 //
@@ -87,7 +86,7 @@ export type ImportPreviewRequest = z.infer<typeof ImportPreviewRequest>
 export const ImportRowResult = z.object({
   row: z.int().min(IMPORT_FIRST_ROW),
   outcome: ImportRowOutcome,
-  /** What the row was matched on, as a person reads it: `registration number 12345678`, `address Parkvej 18`. */
+  /** What the row was matched on, as a person reads it: `label BIN-82014`, `address Parkvej 18`. */
   key: z.string().nullable(),
   /** The record the row made or matched; null on a refusal. */
   resourceId: Id.nullable(),
@@ -126,7 +125,7 @@ export type ImportRunStatus = z.infer<typeof ImportRunStatus>
 export const ImportRun = z.object({
   ...stamped,
   kind: ImportKind,
-  /** Null for the company's Customers. */
+  /** Null for the company's catalogue. */
   projectId: Id.nullable(),
   fileName: Label,
   rowCount: PositiveInt,

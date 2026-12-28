@@ -30,7 +30,7 @@ import { splitList } from "@/lib/prototype/record-values"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
-import { ASSIGNMENT_PREFIX, ASSIGNMENT_RECORD_KIND, isAssignmentRecord, isServiceAreaRecord, periodReading, SERVICE_AREA_PREFIX, SERVICE_AREA_RECORD_KIND, SERVICE_AREAS_MODULE } from "@/lib/data/provider-money"
+import { ASSIGNMENT_PREFIX, ASSIGNMENT_RECORD_KIND, isAssignmentRecord, isServiceAreaRecord, periodReading, SERVICE_AREA_PREFIX, SERVICE_AREA_RECORD_KIND, SERVICE_AREAS_MODULE } from "@/lib/data/provider-records"
 import { firstDayOut, lastDayIn } from "@waste/domain/periods"
 
 import { create, get, listAll, patch, put } from "../client"
@@ -39,7 +39,7 @@ import { moduleKeyOf } from "@/lib/modules/keys"
 import { isLocalRefusal, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { serviceProviderAdapter } from "./organisation"
 import { planningAreaAdapter } from "./planning"
-import { projectDay } from "./pricing"
+import { todayIn } from "./clock"
 import { projectMoved, projectServerIdOf, referenced, refusal } from "./places"
 import { nameVia, referencedServerId, webIdVia } from "./references"
 
@@ -54,6 +54,12 @@ const TRANSFER = "A transfer ends this assignment and adds another"
 
 /** An area as the module reads it: the wire's, with the assignments the list read or the detail carries, or the first one a create answered. */
 export type ServiceAreaResource = (ServiceArea | ServiceAreaDetail | ServiceAreaCreated) & { assignments?: readonly ServiceAreaAssignment[] }
+
+/** The project's own day, on its clock: what a period is read against. */
+function projectDay(projectServerId: string, context: MappingContext): string {
+  const project = context.resolve.byServerId(projectServerId)
+  return todayIn(context, project === undefined ? undefined : typed(project, "timezone"))
+}
 
 const periodLabel = (validFrom: string, validTo: string | null) => `${validFrom} – ${validTo === null ? "open" : lastDayIn(validTo)}`
 

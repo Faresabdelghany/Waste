@@ -7,27 +7,7 @@
 
 import type { ComponentType } from "react"
 import dynamic from "next/dynamic"
-import {
-  Bell,
-  Buildings,
-  CalendarCheck,
-  CreditCard,
-  Database,
-  EnvelopeSimple,
-  Gear,
-  LinkSimple,
-  MapTrifold,
-  Package,
-  PaintBrush,
-  Receipt,
-  SlidersHorizontal,
-  SquaresFour,
-  Tag,
-  Ticket,
-  UserCircle,
-  UsersThree,
-  Warning,
-} from "@phosphor-icons/react/dist/ssr"
+import { Bell, Buildings, CalendarCheck, Database, LinkSimple, MapTrifold, Ticket, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr"
 
 import type { SettingsPaneIcon, SettingsPaneId, SettingsPaneProps } from "@/lib/modules/settings-panes"
 
@@ -35,22 +15,12 @@ export const SETTINGS_PANE_ICONS: Record<SettingsPaneIcon, ComponentType<{ class
   bell: Bell,
   buildings: Buildings,
   "calendar-check": CalendarCheck,
-  "credit-card": CreditCard,
   database: Database,
-  "envelope-simple": EnvelopeSimple,
-  gear: Gear,
   "link-simple": LinkSimple,
   "map-trifold": MapTrifold,
-  package: Package,
-  "paint-brush": PaintBrush,
-  receipt: Receipt,
-  "sliders-horizontal": SlidersHorizontal,
-  "squares-four": SquaresFour,
-  tag: Tag,
   ticket: Ticket,
   "user-circle": UserCircle,
   "users-three": UsersThree,
-  warning: Warning,
 }
 
 export const SETTINGS_PANE_VIEWS: Record<SettingsPaneId, ComponentType<SettingsPaneProps>> = {
@@ -62,11 +32,5 @@ export const SETTINGS_PANE_VIEWS: Record<SettingsPaneId, ComponentType<SettingsP
   "holiday-lists": dynamic(() => import("./holiday-lists-settings").then((module) => module.HolidayListsSettings)),
   "master-data": dynamic(() => import("./master-data-settings").then((module) => module.MasterDataSettings)),
   tickets: dynamic(() => import("./tickets-settings").then((module) => module.TicketsSettings)),
-  "message-templates": dynamic(() => import("./message-templates-settings").then((module) => module.MessageTemplatesSettings)),
-  "finance-invoicing": dynamic(() => import("./finance-settings-on-api").then((module) => module.FinanceSettingsOnApi)),
   "integrations-on-api": dynamic(() => import("./integrations-settings-on-api").then((module) => module.IntegrationsSettingsOnApi)),
-  "portals-on-api": dynamic(() => import("./portals-settings-on-api").then((module) => module.PortalsSettingsOnApi)),
-  "commercial-products": dynamic(() => import("./commercial-catalogue-panes").then((module) => module.ProductsPane)),
-  "commercial-price-lists": dynamic(() => import("./commercial-catalogue-panes").then((module) => module.PriceListsPane)),
-  "pickup-exception-charges": dynamic(() => import("./pickup-exception-charges-settings").then((module) => module.PickupExceptionChargesSettings)),
 }

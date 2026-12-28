@@ -1,21 +1,18 @@
 "use client"
 // A property's Pickup Exceptions in its details (M5 of #293): the stops at it
-// missed for the customer, or collected and tagged with a contaminant code,
-// over the year before the project's today, newest first, each with what the
-// charge rules in force say of it now. A stop the store holds opens in Route
-// Studio, where its proofs are; one older than the stops' window is named by
-// its date alone. The sentences are lib/data/pickup-exception-history.ts'.
+// missed for a reason at the property, or collected and tagged with a
+// contaminant code, over the year before the project's today, newest first. A
+// stop the store holds opens in Route Studio, where its proofs are; one older
+// than the stops' window is named by its date alone. The sentences are lib/data/pickup-exception-history.ts'.
 import Link from "next/link"
 
-import { Parts } from "@/components/ui/parts"
 import { useServerModuleState } from "@/components/platform/business-record-store"
 import { useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { PICKUPS_MODULE } from "@/lib/data/routes"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
-import { PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
-import { chargeSentence, exceptionSentence, historyReadable, historySummary } from "@/lib/data/pickup-exception-history"
+import { exceptionSentence, historyReadable, historySummary } from "@/lib/data/pickup-exception-history"
 import { propertyPickupExceptions } from "@/lib/api/property-details"
 import { readSentence } from "@/lib/api/read-state"
 import { useGrants } from "@/components/platform/use-grants"
@@ -25,7 +22,6 @@ export function PickupExceptionsSection({ record, module }: { record: BusinessRe
   const grants = useGrants()
   const readable = historyReadable(grants)
   const history = useRowHistory(module.workspaceId, module.moduleId, record, readable ? "read" : "not-granted", readable ? propertyPickupExceptions : NO_HISTORY)
-  const productName = useServerNames(PRODUCTS_MODULE)
   const codeName = useServerNames(MASTER_DATA_MODULE)
   const stops = useServerModuleState(PICKUPS_MODULE.workspaceId, PICKUPS_MODULE.moduleId)
   const stopOf = (serverId: string) => [...(stops?.serverIds ?? [])].find(([, id]) => id === serverId)?.[0] ?? null
@@ -47,14 +43,11 @@ export function PickupExceptionsSection({ record, module }: { record: BusinessRe
                     <span className="min-w-0">
                       <span className="tabular-nums text-muted-foreground">{item.serviceDate}</span> <span className="ms-2 font-medium">{exceptionSentence(item, codeName)}</span>
                     </span>
-                    <span className="flex items-baseline gap-3">
-                      <Parts className="text-muted-foreground" value={chargeSentence(item, productName)} />
-                      {stop !== null && (
-                        <Link className="text-xs underline underline-offset-2" href={workspaceHref(PICKUPS_MODULE, stop)}>
-                          Open stop
-                        </Link>
-                      )}
-                    </span>
+                    {stop !== null && (
+                      <Link className="text-xs underline underline-offset-2" href={workspaceHref(PICKUPS_MODULE, stop)}>
+                        Open stop
+                      </Link>
+                    )}
                   </li>
                 )
               })}

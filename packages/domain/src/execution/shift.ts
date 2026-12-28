@@ -1,6 +1,5 @@
 // Time windows, shifts and breaks (O14 of #290). A stop is served inside a
-// window of the day: its property's access hours and its agreement's promise,
-// each optional, the stop's window being where the two overlap. A driver
+// window of the day, its property's access hours, where it has any. A driver
 // works one shift a day, from a time to a later one on the same day, with at
 // most one break of so many minutes, taken anywhere in the shift or inside a
 // window of its own. Every time is a time of day on the project's clock,
@@ -72,19 +71,6 @@ export function shiftProblem(shift: DriverShift): { sentence: string; path: "to"
     if (shift.breakMinutes * 60 > room) return { sentence: BREAK_FITS, path: "breakMinutes" }
   }
   return null
-}
-
-/**
- * A stop's window: where the windows that bound it overlap — its property's
- * access hours, its agreement's promise — null where none does, `disjoint`
- * where they do not overlap at all, so no time of the day serves the stop.
- */
-export function stopWindow(windows: readonly (TimeWindow | null)[]): TimeWindow | null | "disjoint" {
-  const given = windows.filter((window): window is TimeWindow => window !== null)
-  if (given.length === 0) return null
-  const from = Math.max(...given.map((window) => secondsOfDay(window.from)))
-  const to = Math.min(...given.map((window) => secondsOfDay(window.to)))
-  return to > from ? { from: timeOfDay(from), to: timeOfDay(to) } : "disjoint"
 }
 
 /** The seconds of the day a window spans, as the optimiser reads it. */

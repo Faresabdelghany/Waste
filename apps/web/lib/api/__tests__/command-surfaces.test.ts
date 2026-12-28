@@ -6,11 +6,10 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { COMMAND_SURFACES, commandSurfaceFor, initialFiltersOf, listShows, primaryGranted, primaryOf, waitingFirst, type CommandSurface, type ModuleList } from "@/components/waste/commands/command-surfaces"
-import { RecordUnloadSurface } from "@/components/waste/commands/provider-money-surfaces"
+import { RecordUnloadSurface } from "@/components/waste/commands/weight-surfaces"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { PRICE_ROWS_MODULE } from "@/lib/data/commercial"
-import { SETTLEMENTS_MODULE } from "@/lib/data/provider-money"
 import type { Action } from "@waste/domain/access/modules"
+import { SCALE_HOUSE_MODULE } from "@/lib/data/scale-house"
 import { emptyBusinessFilters } from "@/lib/prototype/business-filters"
 
 import type { Grants } from "@/lib/modules/grants"
@@ -50,38 +49,23 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.deepEqual(waitingFirst(rows, queue, readers).map((r) => r.id), ["b", "d", "a", "c"])
     assert.deepEqual(waitingFirst(rows, { ...queue, first: undefined }, readers), rows, "a list that names none keeps the order")
     assert.deepEqual(waitingFirst(rows, undefined, undefined), rows)
-    for (const key of ["operate.tickets", "operate.exceptions", "commercial.events", "route-studio.weights"] as const) {
+    for (const key of ["operate.tickets", "operate.exceptions", "route-studio.weights"] as const) {
       assert.deepEqual(initialFiltersOf(COMMAND_SURFACES[key]), emptyBusinessFilters, `${key} opens on every row`)
       assert.notEqual(COMMAND_SURFACES[key].list?.first, undefined, `${key} lists what waits first`)
     }
   })
 
   test("shows every row, unless it says which: the rows of one shape where a module holds two (#185)", () => {
-    const row = { id: "price-row-1", recordKind: "Price row" } as BusinessRecord
-    const list = { id: "price-list-1", recordKind: "Price list" } as BusinessRecord
-    assert.equal(listShows(surface.list, list), true, "a list without `shows` shows every row")
-    assert.equal(listShows(undefined, list), true, "so does a module without a list")
-    const rowsOnly: ModuleList = { ...surface.list!, shows: (record) => record.recordKind === "Price row" }
+    const row = { id: "service-area-1", recordKind: "Service area" } as BusinessRecord
+    const other = { id: "assignment-1", recordKind: "Service area assignment" } as BusinessRecord
+    assert.equal(listShows(surface.list, other), true, "a list without `shows` shows every row")
+    assert.equal(listShows(undefined, other), true, "so does a module without a list")
+    const rowsOnly: ModuleList = { ...surface.list!, shows: (record) => record.recordKind === "Service area" }
     assert.equal(listShows(rowsOnly, row), true)
-    assert.equal(listShows(rowsOnly, list), false)
+    assert.equal(listShows(rowsOnly, other), false)
   })
 
-  test("the Price Engine's: the price rows' table lists the rows and never the lists, the events list the blocked and the ready first (#185)", () => {
-    const priceRows = COMMAND_SURFACES["commercial.price-rows"].list
-    assert.equal(listShows(priceRows, { id: "price-row-0190", recordKind: "Price row" } as BusinessRecord), true)
-    assert.equal(listShows(priceRows, { id: "price-list-0190", recordKind: "Price list" } as BusinessRecord), false)
-    assert.equal(listShows(priceRows, { id: "price-rows-price-list-1700000000000", recordKind: "Price list" } as BusinessRecord), false, "a list made this session, under its minted id")
-    assert.deepEqual(COMMAND_SURFACES["commercial.events"].list?.first, { statuses: ["Blocked", "Ready"] })
-    const event = { status: "Blocked", facts: { Kind: "Ticket", "Block reason": "No product", Agreement: "AGR-2408", Customer: "Østerbro Housing", Route: "RC-1042", "Service date": "2026-09-29" } } as unknown as BusinessRecord
-    const readers = COMMAND_SURFACES["commercial.events"].list!.readers({ accountId: null })
-    assert.deepEqual([readers.blockReasons!(event), readers.agreements!(event), readers.products!(event)], [["No product"], ["AGR-2408"], []])
-    // An event's customers are both its agreement's parties: the customer served and the payer invoiced (#256).
-    const billedElsewhere = { ...event, facts: { ...event.facts, Agreement: "AGR-2607", Customer: "KAB Bolig", Payer: "Københavns Kommune" } } as unknown as BusinessRecord
-    assert.deepEqual(readers.customers!(billedElsewhere), ["KAB Bolig", "Københavns Kommune"])
-    assert.deepEqual(readers.customers!({ ...event, facts: { ...event.facts, Payer: "Østerbro Housing" } } as unknown as BusinessRecord), ["Østerbro Housing"], "one party once")
-  })
-
-  test("the provider-money chain's: the service areas' table lists the awards and never their assignments, the weights list the desk's queue first (#186)", async () => {
+  test("the service areas' and the weights': the service areas' table lists the awards and never their assignments, the weights list the desk's queue first (#186)", async () => {
     const areas = COMMAND_SURFACES["service-providers.service-areas"].list
     assert.equal(listShows(areas, { id: "service-area-0190", recordKind: "Service area" } as BusinessRecord), true)
     assert.equal(listShows(areas, { id: "service-areas-service-area-1700000000000", recordKind: "Service area" } as BusinessRecord), true, "an award made this session, under its minted id")
@@ -99,8 +83,8 @@ describe("a module's list on the Pilot (#147)", () => {
   })
 
   test("offers a surface's own primary with the create grant alone, whatever the fixture form; the module's form only where it has one (#186)", () => {
-    const own = COMMAND_SURFACES["commercial.settlements"]
-    assert.equal(primaryOf(own, true, false), "surface", "Settlements' fixture form is disabled, and Open settlement stands")
+    const own = COMMAND_SURFACES["operate.scale-house"]
+    assert.equal(primaryOf(own, true, false), "surface", "the module has no fixture form, and Weigh in stands")
     assert.equal(primaryOf(own, false, true), null, "never without the create grant")
     assert.equal(primaryOf({ primary: null }, true, true), null, "a module the wire only reads offers none")
     assert.equal(primaryOf({ primary: "form" }, true, true), "form")
@@ -115,8 +99,7 @@ describe("a module's list on the Pilot (#147)", () => {
     assert.equal(primaryGranted(routes, ROUTES_MODULE, [edit("route-studio.routes")]), true, "Dispatch day: POST /routes/dispatch, the routes' edit")
     assert.equal(primaryGranted(routes, ROUTES_MODULE, [view("route-studio.routes"), edit("route-studio.pickups")]), true, "Balance day: /routes/balance, the stops' edit")
     assert.equal(primaryGranted(routes, ROUTES_MODULE, [view("route-studio.routes"), view("route-studio.pickups")]), false)
-    assert.equal(primaryGranted(COMMAND_SURFACES["commercial.price-rows"], PRICE_ROWS_MODULE, [view("commercial.price-rows")]), true, "Explain price: GET /price-lists/:id/resolve, the price rows' view")
-    assert.equal(primaryGranted(COMMAND_SURFACES["commercial.settlements"], SETTLEMENTS_MODULE, [edit("commercial.settlements")]), false, "a surface naming no actions stands on the create grant")
+    assert.equal(primaryGranted(COMMAND_SURFACES["operate.scale-house"], SCALE_HOUSE_MODULE, [edit("operate.scale-house")]), false, "a surface naming no actions stands on the create grant")
     assert.equal(primaryGranted(undefined, ROUTES_MODULE, null), true, "nothing holds the account back")
     const actions = (surface: CommandSurface) => surface.primaryActions?.map(({ module, action }) => `${moduleKeyOf(module.workspaceId, module.moduleId)}:${action}`)
     assert.deepEqual(actions(routes), ["route-studio.routes:edit", "route-studio.pickups:edit", "route-studio.routes:create"])

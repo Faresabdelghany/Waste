@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 const asks = [
   "Who you are: a municipality, a municipal company or a hauler",
   "Roughly how many routes you run on a normal day",
-  "What you collect, and whether you bill by the emptying, the day or the tonne",
-  "What you would most like to see: planning, the Driver App, tickets or billing",
+  "What you collect, and roughly how many containers you look after",
+  "What you would most like to see: planning, the Driver App, containers or tickets",
 ]
 
 export default function ContactPage() {
@@ -19,7 +19,7 @@ export default function ContactPage() {
       <div>
         <h1>Book a walkthrough</h1>
         <p>
-          We will follow one service from its Agreement to its Invoice, on the sample company Kystbyen Renovation.
+          We will follow one container from its Property to the Route that empties it, on the sample company Kystbyen Renovation.
         </p>
         <ContactForm />
       </div>

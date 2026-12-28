@@ -33,12 +33,9 @@ import { loaded, resolverOver, type ServerRecordsState } from "../records/server
 const NOW = new Date("2026-10-29T10:00:00Z")
 const PROJECT = "01a0d2a4-a280-7001-8000-000000000010"
 const SITE = "01a0d2a4-a280-7020-8000-000000000009"
-const CUSTOMER = "01a0d2a4-a280-7004-8000-000000000001"
-const AGREEMENT = "01a0d2a4-a280-7006-8000-000000000001"
 const RESIDUAL = "01a0d2a4-a280-7005-8000-000000000001"
 const GARDEN = "01a0d2a4-a280-7005-8000-000000000002"
 const UNLOAD = "01a0d2a4-a280-7096-8000-000000000001"
-const WINDOW_PRODUCT = "01a0d2a4-a280-7007-8000-000000000009"
 
 const plain = (id: string, name: string, extra: Partial<BusinessRecord> = {}): BusinessRecord =>
   ({ id, name, context: "", status: "Active", owner: "", value: "", updated: "", description: "", facts: {}, related: [], source: "", freshness: "", recordKind: "", submittedValues: {}, ...extra }) as BusinessRecord
@@ -46,9 +43,6 @@ const moduleOf = (records: BusinessRecord[], ids: string[]) => loaded({ records,
 const state: ServerRecordsState = new Map([
   ["configure.organization", moduleOf([plain(`project-${PROJECT}`, "Copenhagen Central", { submittedValues: { timezone: "Europe/Copenhagen" } })], [PROJECT])],
   ["resources.depots", moduleOf([plain(`station-${SITE}`, "Nordhavn genbrugsplads")], [SITE])],
-  ["customers.contacts", moduleOf([plain(`company-${CUSTOMER}`, "Anna Byg ApS")], [CUSTOMER])],
-  ["customers.agreements", moduleOf([plain(`agreement-${AGREEMENT}`, "AGR-2408")], [AGREEMENT])],
-  ["commercial.products", moduleOf([plain(`product-${WINDOW_PRODUCT}`, "Bulky at the window", { submittedValues: { priceUnit: "m3" } })], [WINDOW_PRODUCT])],
   [
     "configure.master",
     moduleOf(
@@ -70,10 +64,7 @@ const ticket: ScaleTicket = {
   trailerPlate: null,
   containerRef: null,
   vehicleId: null,
-  party: "account",
-  customerId: CUSTOMER,
-  agreementId: AGREEMENT,
-  visitorName: null,
+  visitorName: "Lars",
   grossKg: 3_400,
   weighedInAt: "2026-10-29T08:20:00.000Z",
   tareKg: 2_500,
@@ -83,8 +74,8 @@ const ticket: ScaleTicket = {
   netKg: 900,
   status: "completed",
   lines: [
-    { id: "01a0d2a4-a280-7099-8000-000000000201", position: 1, wasteFractionId: RESIDUAL, originMunicipality: "0101", netKg: 500, productId: null, volumeLitres: null },
-    { id: "01a0d2a4-a280-7099-8000-000000000202", position: 2, wasteFractionId: GARDEN, originMunicipality: null, netKg: 400, productId: null, volumeLitres: null },
+    { id: "01a0d2a4-a280-7099-8000-000000000201", position: 1, wasteFractionId: RESIDUAL, originMunicipality: "0101", netKg: 500 },
+    { id: "01a0d2a4-a280-7099-8000-000000000202", position: 2, wasteFractionId: GARDEN, originMunicipality: null, netKg: 400 },
   ],
   routeId: null,
   unloadId: null,
@@ -106,7 +97,6 @@ const tare: VehicleTare = {
   containerRef: "SK7",
   tareKg: 7_100,
   weighedOn: "2026-10-01",
-  customerId: CUSTOMER,
   label: "Skip lorry",
   status: "active",
 }
@@ -121,13 +111,13 @@ describe("Operate › Scale house", () => {
     assert.equal(vehicleTareAdapter.owns(minted), false)
   })
 
-  test("reads a ticket with its number, its party, its weighings and its lines in the window's words", () => {
+  test("reads a ticket with its number, its visitor, its weighings and its lines in the window's words", () => {
     const record = recordFrom(scaleTicketAdapter, ticket, context)
     assert.equal(record.id, `scale-ticket-${ticket.id}`)
     assert.equal(record.name, "ST-1004 · AB 12 345")
     assert.equal(record.status, "Completed")
     assert.equal(record.value, "900 kg")
-    assert.equal(record.facts.Customer, "Anna Byg ApS")
+    assert.equal(record.facts.Visitor, "Lars")
     assert.equal(record.facts["Line 1"], "Residual · 0101 · 500 kg")
     assert.equal(record.facts["Line 2"], "Garden waste · 400 kg")
     assert.equal(record.facts.Tare, "2,500 kg · second pass")
@@ -143,25 +133,21 @@ describe("Operate › Scale house", () => {
     assert.deepEqual(tareCommandsOffered(recordFrom(vehicleTareAdapter, { ...tare, status: "retired" }, context)), [REACTIVATE_TARE])
   })
 
-  test("weighs a walk-in in, and an account under its customer and agreement, by the server's ids", () => {
-    const walkIn = toScaleTicketCreateBody(draft({ projectId: `project-${PROJECT}`, unloadingStationId: `station-${SITE}`, vehiclePlate: "XY 55 001", party: "cash", visitorName: "Lars", grossKg: "3400" }), context)
-    assert.deepEqual(ScaleTicketCreate.parse(walkIn), { projectId: PROJECT, unloadingStationId: SITE, vehiclePlate: "XY 55 001", trailerPlate: null, containerRef: null, grossKg: 3_400, note: null, party: "cash", visitorName: "Lars" })
-    const account = toScaleTicketCreateBody(
-      draft({ projectId: `project-${PROJECT}`, unloadingStationId: `station-${SITE}`, vehiclePlate: "AB 12 345", party: "account", customerId: `company-${CUSTOMER}`, agreementId: `agreement-${AGREEMENT}`, grossKg: "18000" }),
-      context,
-    )
-    assert.equal(ScaleTicketCreate.parse(account).agreementId, AGREEMENT)
+  test("weighs a vehicle in by the server's ids, its visitor named where the window typed one", () => {
+    const base = { projectId: `project-${PROJECT}`, unloadingStationId: `station-${SITE}`, vehiclePlate: "XY 55 001", grossKg: "3400" }
+    const body = { projectId: PROJECT, unloadingStationId: SITE, vehiclePlate: "XY 55 001", trailerPlate: null, containerRef: null, grossKg: 3_400, note: null }
+    assert.deepEqual(ScaleTicketCreate.parse(toScaleTicketCreateBody(draft({ ...base, visitorName: "Lars" }), context)), { ...body, visitorName: "Lars" })
+    assert.deepEqual(ScaleTicketCreate.parse(toScaleTicketCreateBody(draft(base), context)), { ...body, visitorName: null })
   })
 
-  test("refuses a weigh-in without its gross, its site, or an account's agreement, at the field", () => {
-    const base = { projectId: `project-${PROJECT}`, unloadingStationId: `station-${SITE}`, vehiclePlate: "XY 1", party: "cash", grossKg: "1000" }
+  test("refuses a weigh-in without its gross or its site, at the field", () => {
+    const base = { projectId: `project-${PROJECT}`, unloadingStationId: `station-${SITE}`, vehiclePlate: "XY 1", grossKg: "1000" }
     const at = (values: Record<string, string>) => {
       const body = toScaleTicketCreateBody(draft(values), context)
       return isLocalRefusal(body) ? body.path : undefined
     }
     assert.equal(at({ ...base, grossKg: "12.5" }), "grossKg")
     assert.equal(at({ ...base, unloadingStationId: "" }), "unloadingStationId")
-    assert.equal(at({ ...base, party: "account", customerId: `company-${CUSTOMER}` }), "agreementId")
   })
 
   test("weighs out at a second pass or the registered tare, each line the form filled, and refuses a bad origin or a missing line", () => {
@@ -196,17 +182,6 @@ describe("Operate › Scale house", () => {
     assert.equal(refused(vehicleTareAdapter.labels, "tareKg"), "Tare (kg): is refused")
   })
 
-  test("names a line's product by the server's id and turns a volume in cubic metres into litres (M16b of #293)", () => {
-    const body = toCompleteBody({ tareSource: "weighed", tareKg: "2500", fraction1: `fraction-${RESIDUAL}`, net1: "900", product1: `product-${WINDOW_PRODUCT}`, volume1: "1.5" }, context)
-    assert.deepEqual(ScaleTicketComplete.parse(body).lines, [{ wasteFractionId: RESIDUAL, netKg: 900, productId: WINDOW_PRODUCT, volumeLitres: 1_500 }])
-    const pathOf = (input: Record<string, string>) => {
-      const refused = toCompleteBody(input, context)
-      return isLocalRefusal(refused) ? refused.path : undefined
-    }
-    assert.equal(pathOf({ tareSource: "weighed", tareKg: "2500", fraction1: `fraction-${RESIDUAL}`, net1: "900", volume1: "0" }), "volume1")
-    assert.equal(pathOf({ tareSource: "weighed", tareKg: "2500", fraction1: `fraction-${RESIDUAL}`, net1: "900", product1: "product-unknown" }), "product1")
-  })
-
   test("voids with a reason, and another reason with its note", () => {
     const toBody = SCALE_TICKET_COMMANDS[VOID_TICKET]!.toBody!
     const record = recordFrom(scaleTicketAdapter, ticket, context)
@@ -215,8 +190,8 @@ describe("Operate › Scale house", () => {
     assert.equal(isLocalRefusal(refused) ? refused.path : undefined, "note")
   })
 
-  test("registers a tare by the server's project and haulier", () => {
-    const body = toVehicleTareCreateBody(plain("scale-house-vehicle-tare-1", "AB 12 345", { submittedValues: { projectId: `project-${PROJECT}`, plate: "AB 12 345", containerRef: "SK-7", tareKg: "7100", weighedOn: "2026-10-01", customerId: `company-${CUSTOMER}` } }), context)
-    assert.deepEqual(VehicleTareCreate.parse(body), { projectId: PROJECT, plate: "AB 12 345", trailerPlate: null, containerRef: "SK-7", tareKg: 7_100, weighedOn: "2026-10-01", customerId: CUSTOMER, label: null })
+  test("registers a tare by the server's project", () => {
+    const body = toVehicleTareCreateBody(plain("scale-house-vehicle-tare-1", "AB 12 345", { submittedValues: { projectId: `project-${PROJECT}`, plate: "AB 12 345", containerRef: "SK-7", tareKg: "7100", weighedOn: "2026-10-01" } }), context)
+    assert.deepEqual(VehicleTareCreate.parse(body), { projectId: PROJECT, plate: "AB 12 345", trailerPlate: null, containerRef: "SK-7", tareKg: 7_100, weighedOn: "2026-10-01", label: null })
   })
 })

@@ -11,15 +11,9 @@
 // by all three: a lorry's tare is not its tare with a skip on.
 import { plateKey } from "../execution/weighbridge"
 import { FOUR_DIGITS_PATTERN } from "../registry/address"
-import type { ScaleTicketParty, ScaleTicketVoidReason } from "./vocabulary"
+import type { ScaleTicketVoidReason } from "./vocabulary"
 
 export const SCALE_TICKET_LINES_MAX = 20
-
-/** An account ticket names its customer and agreement, a walk-in's neither: the ticket table's `party_shape`. */
-export const partyShaped = (ticket: { party: ScaleTicketParty; customerId?: string | null; agreementId?: string | null }): boolean =>
-  ticket.party === "account" ? ticket.customerId != null && ticket.agreementId != null : ticket.customerId == null && ticket.agreementId == null
-/** What a ticket of the other party's shape is told, at the customer. */
-export const PARTY_SHAPE = "An account ticket names its customer and the agreement it is charged under; a walk-in's names neither"
 
 /** A void for another reason says why in its note: the ticket table's `void_shape`. */
 export const voidSaysWhy = (body: { reason: ScaleTicketVoidReason; note?: string | null }): boolean => body.reason !== "other" || body.note != null

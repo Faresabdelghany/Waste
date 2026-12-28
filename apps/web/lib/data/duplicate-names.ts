@@ -1,9 +1,9 @@
 // A name typed that another record of the same kind already carries (the
 // feature round's "warnings" item). On the API the create form leaves
 // uniqueness to the server's keys (`SERVER_KEYS`, ./form-uniqueness), which is
-// right: two customers may share a name. But the person may simply be making a
-// record that already exists, so the form says so under the name — "A customer
-// named Hansen ApS already exists." — with a link that opens the one there,
+// right: two drivers may share a name. But the person may simply be making a
+// record that already exists, so the form says so under the name — "A driver
+// named Lars Holm already exists." — with a link that opens the one there,
 // and the save still goes. Only kinds a person knows by their name and whose
 // whole list the browser holds (the store reads every page, `listAll`) are
 // judged; a field the database keeps unique keeps its refusal instead.
@@ -13,10 +13,8 @@ import { serverHoldsUnique } from "./form-uniqueness"
 
 /** The kinds judged, by their form's module key: the word the notice names them by and the scope their names are compared in. */
 export const NAMED_KINDS: Readonly<Record<string, { kind: string; scope: "company" | "project" }>> = {
-  "customers.contacts": { kind: "customer", scope: "company" },
   "fleet.drivers": { kind: "driver", scope: "project" },
   "service-providers.service-providers": { kind: "service provider", scope: "company" },
-  // An agreement is known by its number, and one customer rightly has several: never judged.
 }
 
 /** Two names are the same ignoring case and the spaces around them. */
@@ -31,7 +29,7 @@ export type NameNotice = { fieldId: string; text: string; recordId: string }
  * own name is never a duplicate, and the one this form's own write put in the
  * store while its request is out. `hidden` are rows the list does not show (a
  * soft-deleted one), never named; a row of any status the list shows — an
- * inactive customer — is, since it exists and may be taken up again. Only on
+ * inactive driver — is, since it exists and may be taken up again. Only on
  * the API: the prototype refuses every unique field itself.
  */
 export function duplicateNameNotice(

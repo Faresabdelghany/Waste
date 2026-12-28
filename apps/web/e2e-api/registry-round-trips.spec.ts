@@ -2,12 +2,10 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test"
 
 import { expect, test } from "./fixtures"
 import { uniqueName } from "./env"
-import { pick } from "./routes-support"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // Scenario 4, the switched Registry modules whose product surfaces write to
-// the API — Service Providers, Contacts & Companies and, since slice 9a of
-// #81 (Issue #183), Agreements and Subscriptions — through the generic
+// the API — Service Providers and Properties — through the generic
 // workspace and its form dialog: the create is made in the browser and its
 // `Location` read off the API's answer, the row is read back there under the
 // browser's own token, it is changed, and a create the API refuses is shown
@@ -17,25 +15,13 @@ import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 // The refusal is a stale list's: the form checks a registration number
 // against the rows the browser holds, so the duplicate it cannot see is one
 // another person made after the page loaded — here, through the API, between
-// the page's load and the form's submit. The API is the one that knows. The
-// agreements' refusal is #79's gate: a picker hides no customer by status,
-// and the API's 409 says why the inactive one cannot take a new agreement.
+// the page's load and the form's submit. The API is the one that knows.
 //
-// Since slice 9b (Issue #184), Properties and Property Groups
-// too, through their own forms (components/waste/commands/place-surfaces.tsx):
-// each set — a property's parties, a group's members — is replaced
-// whole by its one PUT, and #79's gate on a place is shown as it comes: a
-// subscription at an inactive property.
+// Properties have their own forms
+// (components/waste/commands/place-surfaces.tsx), and #79's gate on a place
+// is a container's: none is put into service at an inactive property.
 type ServiceProvider = { id: string; legalName: string; registrationNumber: string; country: string; contactName: string; contactEmail: string }
-type Customer = { id: string; kind: "person" | "organisation"; name: string; registrationNumber: string | null; email: string | null; status: string }
-type Agreement = { id: string; projectId: string; number: string; customerId: string; payerCustomerId: string; status: string; billingCadence: string; currency: string; notes: string | null; priceListId: string | null; validFrom: string; validTo: string | null }
-type PriceList = { id: string; name: string; currency: string }
-type Subscription = { id: string; agreementId: string; productId: string; propertyId: string; quantity: number; validFrom: string; validTo: string | null }
-type Product = { id: string; name: string; status: string }
-type Party = { customerId: string; role: string }
-type Member = { propertyId: string; role: string }
-type Property = { id: string; projectId: string; name: string; address: string; kind: string; status: string; location: { type: "Point"; coordinates: [number, number] } | null; parties: Party[] }
-type PropertyGroup = { id: string; projectId: string; name: string; purpose: string; status: string; members: Member[] }
+type Property = { id: string; projectId: string; name: string; address: string; kind: string; status: string; location: { type: "Point"; coordinates: [number, number] } | null }
 type Container = { id: string; label: string }
 
 /**
@@ -234,93 +220,6 @@ test("Service Providers: the dialog holds its submit while the create is out, an
   await expect(page).not.toHaveURL(/record=/)
 })
 
-async function createOrganisation(page: Page, values: { name: string; registrationNumber: string; email: string }) {
-  await page.getByRole("button", { name: "Create customer" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create customer" })).toBeVisible()
-  // A Customer belongs to the company, not to a project, and its form asks no project, role or relationship date (#705).
-  await dialog.getByRole("combobox", { name: /^Party type/ }).click()
-  await page.getByRole("option", { name: "Company or organization" }).click()
-  await dialog.getByLabel("Display or legal name").fill(values.name)
-  await dialog.getByLabel("Organization identifier").fill(values.registrationNumber)
-  await dialog.getByLabel("Email", { exact: true }).fill(values.email)
-  const [response] = await Promise.all([answerOf(page, "POST", "/customers"), dialog.getByRole("button", { name: "Create customer" }).click()])
-  return response
-}
-
-async function organisationThroughApi(api: APIRequestContext, registration: string) {
-  const response = await api.post("/customers", { data: { kind: "organisation", name: uniqueName("E2E Elsewhere Organisation"), registrationNumber: registration } })
-  expect(response.status()).toBe(201)
-  return (await response.json()) as Customer
-}
-
-test("Customers: created in the browser with Location, read back, moved to Inactive, and a registration taken meanwhile refused by sentence", async ({ page, api }) => {
-  const name = uniqueName("E2E Organisation")
-  const registration = registrationNumber()
-  await openLoaded(page, "/customers?module=contacts", "/customers")
-
-  const created = await createOrganisation(page, { name, registrationNumber: registration, email: "org@waste-e2e.example" })
-  expect(created.status()).toBe(201)
-  const body = (await created.json()) as Customer
-  const location = created.headers()["location"]
-  expect(location).toBe(`/customers/${body.id}`)
-  expect(body).toMatchObject({ kind: "organisation", name, registrationNumber: registration, email: "org@waste-e2e.example", status: "active" })
-
-  const read = await api.get(location)
-  expect(read.status()).toBe(200)
-  expect(await read.json()).toEqual(body)
-
-  // The record's sheet opened on the new row; its lifecycle action is the
-  // module's edit, a status patch, behind the status dialog, which on the
-  // API asks nothing the wire does not take (#251).
-  const sheet = page.getByRole("dialog")
-  await expect(sheet.getByRole("heading", { name })).toBeVisible()
-  await sheet.getByRole("button", { name: /^Deactivate / }).click()
-  const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Inactive" }) })
-  const [patched] = await Promise.all([answerOf(page, "PATCH", location), governed.getByRole("button", { name: "Confirm inactive" }).click()])
-  expect(patched.status()).toBe(200)
-  expect(await patched.json()).toMatchObject({ id: body.id, status: "inactive" })
-  expect((await (await api.get(location)).json()) as Customer).toMatchObject({ status: "inactive" })
-  // Said once the API has taken it, and only then (#210).
-  await expect(page.getByText("Inactive recorded")).toBeVisible()
-
-  await openLoaded(page, "/customers?module=contacts", "/customers")
-  const taken = registrationNumber()
-  const elsewhere = await organisationThroughApi(api, taken)
-  const otherName = uniqueName("E2E Duplicate organisation")
-  const refused = await createOrganisation(page, { name: otherName, registrationNumber: taken, email: "other@waste-e2e.example" })
-  expect(refused.status()).toBe(409)
-  await expect(page.getByText(`${otherName} was not saved`)).toBeVisible()
-  await expect(page.getByText(`This company already has a customer with registration number ${taken}`).first()).toBeVisible()
-  await openLoaded(page, "/customers?module=contacts", "/customers")
-  await expect(await rowNamed(page, name)).toBeVisible()
-  await expect(await rowNamed(page, elsewhere.name)).toBeVisible()
-  await expect(await rowNamed(page, otherName)).toHaveCount(0)
-})
-
-/** A customer the agreement form will offer: made before the page loads, so the switched contacts module lists it; `inactive` for the one #79 refuses. */
-async function customerThroughApi(api: APIRequestContext, name: string, status: "active" | "inactive" = "active") {
-  const response = await api.post("/customers", { data: { kind: "organisation", name, registrationNumber: registrationNumber(), status } })
-  expect(response.status(), `POST /customers ${name}`).toBe(201)
-  return (await response.json()) as Customer
-}
-
-/** A product of the project a subscription can name — active, or draft for the product the API refuses. */
-async function productThroughApi(api: APIRequestContext, projectId: string, status: "active" | "draft") {
-  const response = await api.post("/products", { data: { projectId, name: uniqueName(`E2E ${status} product`), kind: "container-collection", unit: "pickup", status } })
-  expect(response.status(), "POST /products").toBe(201)
-  return (await response.json()) as Product
-}
-
-/** A named price list of the project in its currency, made before the page loads so the switched price lists are the agreement form's picker (#291). */
-async function priceListThroughApi(api: APIRequestContext, projectId: string) {
-  const name = uniqueName("E2E tariff")
-  const code = name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
-  const response = await api.post("/price-lists", { data: { projectId, code, name, validFrom: "2026-01-01" } })
-  expect(response.status(), "POST /price-lists").toBe(201)
-  return (await response.json()) as PriceList
-}
-
 /** A property of the project, made before the page loads so the switched properties module lists it for the pickers. */
 async function propertyThroughApi(api: APIRequestContext, projectId: string) {
   const response = await api.post("/properties", { data: { projectId, name: uniqueName("E2E Property"), address: "Parkvej 18, 2100 København Ø", kind: "residential" } })
@@ -328,198 +227,10 @@ async function propertyThroughApi(api: APIRequestContext, projectId: string) {
   return (await response.json()) as Property
 }
 
-/**
- * Opens the Agreements module and waits until the switched module is the
- * server's: a seeded agreement no fixture carries (AGR-2188 is the seed's
- * alone) is listed only once every agreement and its subscriptions are here,
- * and a write made before that would go to the browser's bucket instead of
- * the API.
- */
-async function openAgreementsLoaded(page: Page) {
-  await openLoaded(page, "/customers?module=agreements", "/agreements")
-  await page.getByRole("main").getByRole("textbox", { name: /^Search .+/ }).fill("AGR-2188")
-  // The agreement's row and its subscription's are both named after the number; either says the module is here.
-  await expect(page.getByRole("button", { name: /^Open AGR-2188 · / }).first()).toBeVisible({ timeout: 15_000 })
-}
-
-async function createAgreement(page: Page, values: { number: string; customer: string; payer: string }) {
-  // The header's create button carries the form's submit label, as every module's does.
-  await page.getByRole("main").getByRole("button", { name: "Create draft agreement" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create agreement" })).toBeVisible()
-  await pick(dialog, page, "Operating project", TESTER_PROJECT)
-  // The form presumes no currency: the project picked brings its own, the tester's project pricing in DKK (#747).
-  await expect(dialog.getByLabel(/^Currency/)).toHaveValue("DKK")
-  await dialog.getByLabel("Agreement number").fill(values.number)
-  await dialog.getByRole("combobox", { name: /^Customer/ }).click()
-  await page.getByRole("option", { name: values.customer, exact: true }).click()
-  await dialog.getByRole("combobox", { name: /^Payer/ }).click()
-  await page.getByRole("option", { name: values.payer, exact: true }).click()
-  await dialog.getByLabel("Effective from").fill("2026-10-01")
-  await dialog.getByLabel("Effective to").fill("2026-12-31")
-  await dialog.getByRole("combobox", { name: /^Billing cadence/ }).click()
-  await page.getByRole("option", { name: "Monthly" }).click()
-  const [response] = await Promise.all([answerOf(page, "POST", "/agreements"), dialog.getByRole("button", { name: "Create draft agreement" }).click()])
-  return response
-}
-
-/** Add subscription from the open agreement's sheet: the product and the property picked by name from the agreement's project (#291), the period prefilled from the agreement's own. */
-async function addSubscription(page: Page, agreementId: string, values: { product: string; property: string; quantity: string }, period = { validFrom: "2026-10-01", validTo: "2026-12-31" }) {
-  await page.getByRole("dialog").getByRole("button", { name: "Add subscription" }).click()
-  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add subscription" }) })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole("combobox", { name: /^Product/ }).click()
-  await page.getByRole("option", { name: values.product, exact: true }).click()
-  await dialog.getByRole("combobox", { name: /^Property/ }).click()
-  await page.getByRole("option", { name: values.property, exact: true }).click()
-  await dialog.getByLabel("Quantity").fill(values.quantity)
-  await expect(dialog.getByLabel("Valid from")).toHaveValue(period.validFrom)
-  await expect(dialog.getByLabel("Valid to")).toHaveValue(period.validTo)
-  const [response] = await Promise.all([answerOf(page, "POST", `/agreements/${agreementId}/subscriptions`), dialog.getByRole("button", { name: "Add subscription" }).click()])
-  return response
-}
-
-test("Agreements: created in the browser with Location, signed, its subscription added and changed, and the customer and the product the API refuses told in its sentence", async ({ page, api }) => {
-  const project = await projectNamed(api, TESTER_PROJECT)
-  const customer = await customerThroughApi(api, uniqueName("E2E Housing"))
-  const inactive = await customerThroughApi(api, uniqueName("E2E Former customer"), "inactive")
-  const product = await productThroughApi(api, project.id, "active")
-  const draftProduct = await productThroughApi(api, project.id, "draft")
-  const property = await propertyThroughApi(api, project.id)
-  const priceList = await priceListThroughApi(api, project.id)
-  const number = uniqueName("E2E-AGR").replace(/\s+/g, "-").toUpperCase()
-  await openAgreementsLoaded(page)
-
-  // The agreement, a draft in the tester's project, its customer and payer picked by name from the switched contacts module, priced under the project's default list, which the form opens on (#291).
-  const created = await createAgreement(page, { number, customer: customer.name, payer: customer.name })
-  expect(created.status()).toBe(201)
-  expect(created.request().postDataJSON()).not.toHaveProperty("priceListId")
-  const agreement = (await created.json()) as Agreement
-  const location = created.headers()["location"]
-  expect(location).toBe(`/agreements/${agreement.id}`)
-  expect(agreement).toMatchObject({ projectId: project.id, number, customerId: customer.id, payerCustomerId: customer.id, status: "draft", billingCadence: "monthly", currency: "DKK", priceListId: null, validFrom: "2026-10-01", validTo: "2027-01-01" })
-  const read = await api.get(location)
-  expect(read.status()).toBe(200)
-  expect(await read.json()).toEqual(agreement)
-
-  // Its sheet opened on the new row; Active is the lifecycle move the wire spells from a draft, behind the governed dialog.
-  const sheet = page.getByRole("dialog")
-  await expect(sheet.getByRole("heading", { name: new RegExp(`^${number}`) })).toBeVisible()
-  await sheet.getByRole("button", { name: "Activate agreement" }).click()
-  const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Active" }) })
-  // The status is all the body takes (#251), and no effective date is offered; a reason, not required, rides in the change-reason header for the API's audit log (#291), and the browser promises no audit row of its own.
-  await expect(governed.getByLabel("Decision or action reason")).toHaveCount(0)
-  await expect(governed.getByLabel("Effective date")).toHaveCount(0)
-  await expect(governed).toContainText("The status changes now, and its history keeps who changed it and the reason given.")
-  await expect(governed).not.toContainText("audit history")
-  const reason = "E2E: signed by the board – Østerbro"
-  await governed.getByLabel("Reason (optional)").fill(reason)
-  const [signed] = await Promise.all([answerOf(page, "PATCH", location), governed.getByRole("button", { name: "Confirm active" }).click()])
-  expect(signed.status()).toBe(200)
-  expect(signed.request().postDataJSON()).toEqual({ status: "active" })
-  expect(signed.request().headers()["waste-change-reason"]).toBe(encodeURIComponent(reason))
-  expect(await signed.json()).toMatchObject({ id: agreement.id, status: "active" })
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByText("Draft → Active", { exact: true })).toBeVisible()
-
-  // The sheet's History reads the audit log once the move has landed (#291): the move by the tester, with the reason, above the agreement's create.
-  const history = page.getByRole("dialog").getByRole("region", { name: "History" })
-  // Closed until asked for, its summary telling how much there is.
-  await history.getByText(/changes, latest /).click()
-  const moved = history.getByRole("listitem").filter({ hasText: `Reason: ${reason}` })
-  await expect(moved).toBeVisible()
-  await expect(moved.getByRole("definition")).toHaveText(["Draft → Active"])
-  await expect(history.getByRole("listitem").last()).toContainText("Created")
-  const trail = await api.get("/audit-events", { params: { table: "agreement", rowId: agreement.id } })
-  expect(trail.status()).toBe(200)
-  expect(((await trail.json()) as { items: { action: string; reason: string | null; changed: Record<string, unknown> }[] }).items[0]).toMatchObject({ action: "update", reason, changed: { status: ["draft", "active"] } })
-
-  // Its edit moves it onto a named list of the project in its currency, picked by name (#291), and the sheet names the list.
-  await page.getByRole("dialog").getByRole("button", { name: "Edit agreement" }).click()
-  const editing = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /^Edit/ }) })
-  await expect(editing.getByRole("combobox", { name: /^Price list/ })).toContainText("The project's default list")
-  await editing.getByRole("combobox", { name: /^Price list/ }).click()
-  await page.getByRole("option", { name: priceList.name, exact: true }).click()
-  const [repriced] = await Promise.all([answerOf(page, "PATCH", location), editing.getByRole("button", { name: /^Save/ }).click()])
-  expect(repriced.status()).toBe(200)
-  expect(repriced.request().postDataJSON()).toEqual({ priceListId: priceList.id })
-  expect(await repriced.json()).toMatchObject({ id: agreement.id, priceListId: priceList.id })
-  await expect(page.getByRole("dialog").getByText(priceList.name, { exact: true })).toBeVisible()
-
-  // A subscription under it: the product and the property picked by name (#184, #291); two of the product for the agreement's period.
-  const subscribed = await addSubscription(page, agreement.id, { product: product.name, property: property.name, quantity: "2" })
-  expect(subscribed.status()).toBe(201)
-  const subscription = (await subscribed.json()) as Subscription
-  expect(subscribed.headers()["location"]).toBe(`/subscriptions/${subscription.id}`)
-  expect(subscription).toMatchObject({ agreementId: agreement.id, productId: product.id, propertyId: property.id, quantity: 2, validFrom: "2026-10-01", validTo: "2027-01-01" })
-
-  // The sheet moved to the subscription, named by its product; its edit changes the quantity alone, the product and the place held read-only and shown by name.
-  await expect(page.getByRole("dialog").getByRole("heading", { name: `${number} · ${product.name}` })).toBeVisible()
-  await page.getByRole("dialog").getByRole("button", { name: "Edit subscription" }).click()
-  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit subscription" }) })
-  await expect(edit.getByLabel("Product")).toHaveJSProperty("readOnly", true)
-  await expect(edit.getByLabel("Product")).toHaveValue(product.name)
-  await expect(edit.getByLabel("Property")).toHaveValue(property.name)
-  await edit.getByLabel("Quantity").fill("3")
-  const [changed] = await Promise.all([answerOf(page, "PATCH", `/subscriptions/${subscription.id}`), edit.getByRole("button", { name: "Save subscription" }).click()])
-  expect(changed.status()).toBe(200)
-  expect(await changed.json()).toMatchObject({ id: subscription.id, quantity: 3, productId: product.id })
-  expect((await (await api.get(`/subscriptions/${subscription.id}`)).json()) as Subscription).toMatchObject({ quantity: 3 })
-
-  // #79 on a subscription: the picker offers the draft product, its status beside its name, which cannot be subscribed to, and the API's sentence is shown.
-  await openAgreementsLoaded(page)
-  await (await rowNamed(page, `${number} · ${customer.name}`)).click()
-  const refusedProduct = await addSubscription(page, agreement.id, { product: `${draftProduct.name} Draft`, property: property.name, quantity: "1" })
-  expect(refusedProduct.status()).toBe(409)
-  await expect(page.getByText("The product is draft; only an active product can be subscribed to").first()).toBeVisible()
-
-  // Cancelled is the wire's third status, offered from a running agreement and patched like the first move; the subscription under it stands (#79: a status gates a new reference, never an existing one).
-  await openAgreementsLoaded(page)
-  await (await rowNamed(page, `${number} · ${customer.name}`)).click()
-  await page.getByRole("dialog").getByRole("button", { name: /^Cancel (agreement|subscription)$/ }).click()
-  const cancelling = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Cancelled" }) })
-  const [cancelled] = await Promise.all([answerOf(page, "PATCH", location), cancelling.getByRole("button", { name: "Confirm cancelled" }).click()])
-  expect(cancelled.status()).toBe(200)
-  expect(await cancelled.json()).toMatchObject({ id: agreement.id, status: "cancelled" })
-  expect((await (await api.get(`/subscriptions/${subscription.id}`)).json()) as Subscription).toMatchObject({ id: subscription.id, quantity: 3 })
-
-  // #79 on an agreement: the picker offers the inactive customer, its status beside its name, and the API refuses the new reference in its own sentence; the row is gone.
-  await openAgreementsLoaded(page)
-  const otherNumber = uniqueName("E2E-AGR").replace(/\s+/g, "-").toUpperCase()
-  const refused = await createAgreement(page, { number: otherNumber, customer: `${inactive.name} Inactive`, payer: customer.name })
-  expect(refused.status()).toBe(409)
-  await expect(page.getByText(`${otherNumber} was not saved`)).toBeVisible()
-  await expect(page.getByText("The customer is inactive; an agreement needs an active customer").first()).toBeVisible()
-  await openAgreementsLoaded(page)
-  await expect(await rowNamed(page, `${number} · ${customer.name}`)).toBeVisible()
-  await expect(await rowNamed(page, otherNumber)).toHaveCount(0)
-})
-
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-const byProperty = (a: Member, b: Member) => a.propertyId.localeCompare(b.propertyId)
-const byParty = (a: Party, b: Party) => `${a.customerId} ${a.role}`.localeCompare(`${b.customerId} ${b.role}`)
-
 async function pickOne(page: Page, dialog: Locator, field: string, option: RegExp) {
   await dialog.getByRole("combobox", { name: new RegExp(`^${field}`) }).click()
   await page.getByRole("option", { name: option }).first().click()
-}
-
-/** Ticks (or unticks) rows of a multiselect in `dialog`, each found through the picker's own search, then closes the picker. */
-async function pickMany(page: Page, dialog: Locator, field: string, names: readonly string[]) {
-  await dialog.getByRole("combobox", { name: new RegExp(`^${field}`) }).click()
-  for (const name of names) {
-    await page.getByPlaceholder(`Search ${field.toLowerCase()}`).fill(name)
-    await page.getByRole("option", { name, exact: true }).click()
-  }
-  await page.keyboard.press("Escape")
-}
-
-const setReplaced = (page: Page, path: string) => page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === `/waste-api${path}`)
-
-async function agreementThroughApi(api: APIRequestContext, projectId: string, customerId: string) {
-  const number = uniqueName("E2E-AGR").replace(/\s+/g, "-").toUpperCase()
-  const response = await api.post("/agreements", { data: { projectId, number, customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK", validFrom: "2026-10-01", validTo: "2027-01-01" } })
-  expect(response.status(), "POST /agreements").toBe(201)
-  return (await response.json()) as Agreement
 }
 
 /** A container of the project received into one of its warehouses: in stock, so the door into service is open to it. */
@@ -535,19 +246,30 @@ async function receivedContainerThroughApi(api: APIRequestContext, projectId: st
   return container
 }
 
+/** The Properties list, searched to the row, and the row's details opened. */
+async function openProperty(page: Page, name: string) {
+  await (await rowNamed(page, name)).click()
+  const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("place-commands") })
+  await expect(sheet.getByRole("heading", { name })).toBeVisible()
+  return sheet
+}
+
+/** Renames a property in its edit, opened from its details, and answers the patch. */
+async function renameProperty(page: Page, sheet: Locator, property: Pick<Property, "id">, name: string) {
+  await sheet.getByRole("button", { name: "Edit property" }).click()
+  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit property" }) })
+  await edit.getByLabel("Property name").fill(name)
+  const [renamed] = await Promise.all([answerOf(page, "PATCH", `/properties/${property.id}`), edit.getByRole("button", { name: "Save property" }).click()])
+  expect(renamed.status()).toBe(200)
+  await expect(edit).toBeHidden()
+}
+
 test("a write to a row the containers read has them read again, once, after it; a row none of them reads, never (#232)", async ({ page, api }) => {
-  // A container served at a property under a subscription of an agreement, all made for the run: its record reads the agreement's period.
+  // A container standing at a property, both made for the run: its record reads the property's name. The other property holds none.
   const project = await projectNamed(api, TESTER_PROJECT)
-  const customer = await customerThroughApi(api, uniqueName("E2E Readings"))
-  const [product, agreement] = await Promise.all([productThroughApi(api, project.id, "active"), agreementThroughApi(api, project.id, customer.id)])
-  const placed = await api.post("/properties", { data: { projectId: project.id, name: uniqueName("E2E Read-through property"), address: "Parkvej 18, 2100 København Ø", kind: "residential" } })
-  expect(placed.status(), "POST /properties").toBe(201)
-  const property = (await placed.json()) as Property
-  const subscribed = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, propertyId: property.id, validFrom: "2026-10-01", validTo: "2027-01-01" } })
-  expect(subscribed.status(), "POST /agreements/:id/subscriptions").toBe(201)
-  const subscription = (await subscribed.json()) as Subscription
+  const [property, empty] = [await propertyThroughApi(api, project.id), await propertyThroughApi(api, project.id)]
   const [container, fractions] = await Promise.all([receivedContainerThroughApi(api, project.id), listAll<{ id: string }>(api, "/waste-fractions")])
-  const issued = await api.post(`/containers/${container.id}/placements`, { data: { subscriptionId: subscription.id, wasteFractionId: fractions[0].id, validFrom: "2026-10-01" } })
+  const issued = await api.post(`/containers/${container.id}/placements`, { data: { propertyId: property.id, wasteFractionId: fractions[0].id, validFrom: "2026-10-01" } })
   expect(issued.status(), "POST /containers/:id/placements").toBe(201)
 
   const containersRead = (request: { method: () => string; url: () => string }) => {
@@ -560,41 +282,33 @@ test("a write to a row the containers read has them read again, once, after it; 
   })
   // The store's own first read of them, and the load settled after it: only what follows a write is counted.
   const loaded = page.waitForResponse((response) => containersRead(response.request()), { timeout: 30_000 })
-  await openAgreementsLoaded(page)
+  await openLoaded(page, "/customers?module=properties", "/properties")
   await loaded
   await page.waitForTimeout(3_000)
   const first = reads.length
 
-  // A new agreement no container is served under: no container read it, so none is read again.
-  const unrelated = await createAgreement(page, { number: uniqueName("E2E-RDG").replace(/\s+/g, "-").toUpperCase(), customer: customer.name, payer: customer.name })
-  expect(unrelated.status()).toBe(201)
+  // The property no container stands at: no container read it, so none is read again.
+  const unread = await openProperty(page, empty.name)
+  await renameProperty(page, unread, empty, `${empty.name} B`)
   await page.waitForTimeout(3_000)
   expect(reads.length - first, "a row no container read").toBe(0)
   await page.keyboard.press("Escape")
+  await expect(unread).toBeHidden()
 
-  // The agreement the container is served under, its end moved: the containers read its period, so they are read again, once.
-  await (await rowNamed(page, `${agreement.number} · ${customer.name}`)).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Edit agreement" }).click()
-  const editing = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /^Edit/ }) })
-  await editing.getByLabel(/^Effective to/).fill("2027-12-31")
-  const [moved] = await Promise.all([answerOf(page, "PATCH", `/agreements/${agreement.id}`), editing.getByRole("button", { name: /^Save/ }).click()])
-  expect(moved.status()).toBe(200)
+  // The property the container stands at, renamed: the containers read its name, so they are read again, once.
+  await renameProperty(page, await openProperty(page, property.name), property, `${property.name} B`)
   await expect.poll(() => reads.length - first, { timeout: 15_000, message: "the containers are read again" }).toBe(1)
   // A burst collapses into one read: nothing more follows it.
   await page.waitForTimeout(3_000)
   expect(reads.length - first).toBe(1)
 })
 
-test("Properties: created in the browser with its owner and its point, read back, its parties replaced whole beside a rename, set Inactive, and a subscription there refused in #79's sentence", async ({ page, api }) => {
+test("Properties: created in the browser with its point, read back, renamed and set Inactive, and a container's placement there refused in #79's sentence", async ({ page, api }) => {
   const project = await projectNamed(api, TESTER_PROJECT)
-  const owner = await customerThroughApi(api, uniqueName("E2E Owner"))
-  const tenant = await customerThroughApi(api, uniqueName("E2E Tenant"))
-  const product = await productThroughApi(api, project.id, "active")
-  const agreement = await agreementThroughApi(api, project.id, owner.id)
   const name = uniqueName("E2E Property")
   await openLoaded(page, "/customers?module=properties", "/properties")
 
-  // The header's action is the module's own create form: the address, its point, and the owner picked from the switched customers.
+  // The header's action is the module's own create form: the address and its point.
   await page.getByRole("main").getByRole("button", { name: "New property" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "Create property" })).toBeVisible()
@@ -604,33 +318,18 @@ test("Properties: created in the browser with its owner and its point, read back
   await pickOne(page, dialog, "Property type", /^Residential/)
   await dialog.getByLabel("Latitude").fill("55.6975")
   await dialog.getByLabel("Longitude").fill("12.5731")
-  await pickMany(page, dialog, "Owners", [owner.name])
   const [created] = await Promise.all([answerOf(page, "POST", "/properties"), dialog.getByRole("button", { name: "Create property" }).click()])
   expect(created.status()).toBe(201)
   const property = (await created.json()) as Property
   expect(created.headers()["location"]).toBe(`/properties/${property.id}`)
-  expect(property).toMatchObject({ projectId: project.id, name, address: "Blegdamsvej 40, 2100 København Ø", kind: "residential", status: "active", location: { type: "Point", coordinates: [12.5731, 55.6975] }, parties: [{ customerId: owner.id, role: "owner" }] })
+  expect(property).toMatchObject({ projectId: project.id, name, address: "Blegdamsvej 40, 2100 København Ø", kind: "residential", status: "active", location: { type: "Point", coordinates: [12.5731, 55.6975] } })
   expect(await (await api.get(`/properties/${property.id}`)).json()).toEqual(property)
 
-  // Its details opened on the new row; the edit renames it and replaces the parties whole, a tenant beside the owner: the patch, then the set's own PUT.
+  // Its details opened on the new row, and the edit renames it.
   const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("place-commands") })
   await expect(sheet.getByRole("heading", { name })).toBeVisible()
-  await sheet.getByRole("button", { name: "Edit property" }).click()
-  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit property" }) })
-  await expect(edit).toBeVisible()
-  await edit.getByLabel("Property name").fill(`${name} B`)
-  await pickMany(page, edit, "Tenants", [tenant.name])
-  const renamed = answerOf(page, "PATCH", `/properties/${property.id}`)
-  const replaced = setReplaced(page, `/properties/${property.id}/parties`)
-  await edit.getByRole("button", { name: "Save property" }).click()
-  expect((await renamed).status()).toBe(200)
-  const put = await replaced
-  expect(put.status()).toBe(200)
-  expect(JSON.parse(put.request().postData() ?? "{}")).toEqual({ parties: [{ customerId: owner.id, role: "owner" }, { customerId: tenant.id, role: "tenant" }] })
-  const read = (await (await api.get(`/properties/${property.id}`)).json()) as Property
-  expect(read.name).toBe(`${name} B`)
-  // Each party holds its role from a day (#374); who, and as what, is what the form wrote.
-  expect(read.parties.map(({ customerId, role }) => ({ customerId, role })).sort(byParty)).toEqual([{ customerId: owner.id, role: "owner" }, { customerId: tenant.id, role: "tenant" }].sort(byParty))
+  await renameProperty(page, sheet, property, `${name} B`)
+  expect(((await (await api.get(`/properties/${property.id}`)).json()) as Property).name).toBe(`${name} B`)
 
   await sheet.getByRole("button", { name: "Deactivate property" }).click()
   const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Inactive" }) })
@@ -638,20 +337,22 @@ test("Properties: created in the browser with its owner and its point, read back
   expect(deactivated.status()).toBe(200)
   expect(await deactivated.json()).toMatchObject({ id: property.id, status: "inactive" })
 
-  // #79 on a subscription: Add subscription's picker offers an active property alone (#748), and the API refuses the new reference in its own sentence.
-  await openAgreementsLoaded(page)
-  await (await rowNamed(page, `${agreement.number} · ${owner.name}`)).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Add subscription" }).click()
-  const adding = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Add subscription" }) })
-  await expect(adding).toBeVisible()
-  await adding.getByRole("combobox", { name: /^Property/ }).click()
+  // #79 on a placement: Issue into service offers the project's active properties alone, and the API refuses the new reference in its own sentence.
+  const container = await receivedContainerThroughApi(api, project.id)
+  const [fraction] = await listAll<{ id: string }>(api, "/waste-fractions")
+  await openLoaded(page, `/resources?module=containers&record=asset-${container.id}`, "/containers")
+  const issue = page.getByTestId("container-commands").getByRole("button", { name: "Issue into service", exact: true })
+  await expect(issue).toBeEnabled({ timeout: 30_000 })
+  await issue.click()
+  const issuing = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Issue into service" }) })
+  await issuing.getByRole("combobox", { name: /^Property/ }).click()
   // The project's seeded properties are offered, so the list is open before the inactive one is looked for.
   await expect(page.getByRole("option").first()).toBeVisible()
   await expect(page.getByRole("option", { name: new RegExp(`^${escapeRegExp(`${name} B`)}`) })).toHaveCount(0)
   await page.keyboard.press("Escape")
-  const refused = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, propertyId: property.id, validFrom: "2026-10-01", validTo: "2026-12-31" } })
+  const refused = await api.post(`/containers/${container.id}/placements`, { data: { propertyId: property.id, wasteFractionId: fraction.id, validFrom: "2026-10-01" } })
   expect(refused.status()).toBe(409)
-  expect(((await refused.json()) as { detail: string }).detail).toBe("The property is inactive; a subscription needs an active property")
+  expect(((await refused.json()) as { detail: string }).detail).toMatch(/^The property is inactive/)
 })
 
 test("Properties: found in the address register through the picker, geocoded as it is created, and typed over in the edit, which lets the register's address go (#291 C13)", async ({ page, api }) => {
@@ -705,40 +406,4 @@ test("Properties: found in the address register through the picker, geocoded as 
   expect(patched.status()).toBe(200)
   expect(JSON.parse(patched.request().postData() ?? "{}")).toEqual({ address: "Strandvejen 100 (gate in the back), 2900 Hellerup", addressId: null })
   expect(await patched.json()).toMatchObject({ addressId: null, addressParts: null, location: property.location })
-})
-
-test("Property groups: gathered in the browser with a member, read back, and a member added in another role while the first keeps its own", async ({ page, api }) => {
-  const project = await projectNamed(api, TESTER_PROJECT)
-  const first = await propertyThroughApi(api, project.id)
-  const second = await propertyThroughApi(api, project.id)
-  const name = uniqueName("E2E Group")
-  await openLoaded(page, "/customers?module=groups", "/property-groups")
-
-  await page.getByRole("main").getByRole("button", { name: "New group" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create property group" })).toBeVisible()
-  await pickOne(page, dialog, "Operating project", /^Copenhagen Central/)
-  await dialog.getByLabel("Group name").fill(name)
-  await pickOne(page, dialog, "Group purpose", /^Reporting only/)
-  await pickMany(page, dialog, "Member properties", [first.name])
-  const [created] = await Promise.all([answerOf(page, "POST", "/property-groups"), dialog.getByRole("button", { name: "Create property group" }).click()])
-  expect(created.status()).toBe(201)
-  const group = (await created.json()) as PropertyGroup
-  expect(created.headers()["location"]).toBe(`/property-groups/${group.id}`)
-  expect(group).toMatchObject({ projectId: project.id, name, purpose: "reporting", status: "draft", members: [{ propertyId: first.id, role: "member" }] })
-  expect(await (await api.get(`/property-groups/${group.id}`)).json()).toEqual(group)
-
-  // The edit adds a property in the role new members join as; the member already there keeps its own, and the set goes out whole.
-  const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("place-commands") })
-  await expect(sheet.getByRole("heading", { name })).toBeVisible()
-  await sheet.getByRole("button", { name: "Edit property group" }).click()
-  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit property group" }) })
-  await expect(edit).toBeVisible()
-  await pickMany(page, edit, "Member properties", [second.name])
-  await pickOne(page, edit, "Role for new members", /^Payer$/)
-  const [replaced] = await Promise.all([setReplaced(page, `/property-groups/${group.id}/members`), edit.getByRole("button", { name: "Save property group" }).click()])
-  expect(replaced.status()).toBe(200)
-  expect(JSON.parse(replaced.request().postData() ?? "{}")).toEqual({ members: [{ propertyId: first.id, role: "member" }, { propertyId: second.id, role: "payer" }] })
-  const read = (await (await api.get(`/property-groups/${group.id}`)).json()) as PropertyGroup
-  expect([...read.members].sort(byProperty)).toEqual([{ propertyId: first.id, role: "member" }, { propertyId: second.id, role: "payer" }].sort(byProperty))
 })

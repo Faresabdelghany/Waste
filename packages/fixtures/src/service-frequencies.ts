@@ -1,13 +1,9 @@
-// Service frequency — the typed home for the customer's collection-cadence
-// promise (issue #20).
+// Service frequency — the typed home for the collection-cadence promise
+// (issue #20).
 //
-// The frequency promise is a reusable, project-scoped Pickup Setting record
-// referenced by product and container — NOT a field on the agreement
-// (agreement views display what the container inherits). This catalog has that shape
-// under the canonical "Service frequency" name: containers and products
-// reference a definition by id (submittedValues.serviceFrequencyId), the
-// container's "Service frequency" fact is derived from it, and agreements
-// display the frequency inherited from their assigned container.
+// The frequency promise is a reusable, project-scoped Pickup Setting record: a
+// container references a definition by id (submittedValues.serviceFrequencyId),
+// and its "Service frequency" fact is derived from it.
 //
 // Vocabulary follows the server's interval model (collections/week plus
 // weeks-between or days-between — every-N-weeks is natively expressible by
@@ -30,7 +26,7 @@ export type ServiceFrequencyDefinition = {
   /** Display name — the derived "Service frequency" fact value. */
   name: string
   description: string
-  /** Real-product interval vocabulary. null = on demand (no promised cadence). */
+  /** Interval vocabulary. null = on demand (no promised cadence). */
   collectionsPerWeek: number | null
   /** Weeks between collections when collectionsPerWeek is 1. */
   weeksBetween: number | null

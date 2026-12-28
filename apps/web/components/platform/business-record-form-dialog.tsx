@@ -80,8 +80,6 @@ type BusinessRecordFormDialogProps = {
   ) => readonly BusinessFormOption[]
   initialValueOverrides?: BusinessFormValues
   validateValues?: (values: BusinessFormValues) => Record<string, string>
-  /** What a field's new value fills in elsewhere in the form (an invoice's payer), merged after the change. */
-  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   reviewSummary?: (values: BusinessFormValues) => readonly ReviewItem[]
   /** The project's calendar and the holiday policy the "Next dates" preview applies, as generation does; absent, the recurrence's own dates are shown. */
   recurrenceCalendar?: (values: BusinessFormValues) => RecurrenceCalendar | undefined
@@ -470,10 +468,7 @@ function RecurrenceDatesPreview({
 }
 
 function completionLabel(schema: BusinessFormSchema) {
-  if (schema.execution?.kind === "start-workflow") return "Start workflow"
   if (schema.execution?.kind === "generate-record") return "Confirm generation"
-  if (schema.execution?.kind === "send-message") return "Confirm and send"
-  if (schema.execution?.kind === "preview") return "Open preview"
   if (schema.execution?.kind === "append-event") return "Confirm action"
   return schema.submitLabel
 }
@@ -486,7 +481,6 @@ export function BusinessRecordFormDialog({
   relationOptions,
   initialValueOverrides = emptyInitialValues,
   validateValues,
-  fills,
   reviewSummary,
   submitting = false,
   heldBecause,
@@ -633,8 +627,7 @@ export function BusinessRecordFormDialog({
     // An address typed over is the office's own again: the register's pick goes with it (#291 C13).
     const letGo = Object.fromEntries(picksLetGoBy(fields, fieldId).map((lookupId) => [lookupId, ""]))
     setValues((current) => {
-      const next = { ...current, ...letGo, [fieldId]: value }
-      return fills === undefined ? next : { ...next, ...fills(fieldId, next) }
+      return { ...current, ...letGo, [fieldId]: value }
     })
   }
   const updateValues = (picked: BusinessFormValues) => {

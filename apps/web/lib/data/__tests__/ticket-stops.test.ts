@@ -48,11 +48,11 @@ describe("Book a stop", () => {
     assert.equal(bookAStopWaits(null), "Your role does not see the routes a stop is booked on.")
   })
 
-  test("opens on what the ticket is about: a defect's container, an overflow's container or else its property; a request's container is the one delivered, picked", () => {
+  test("opens on what the ticket is about: a defect's container, an overflow's container or else its property; a request's delivery goes to its property, its container picked", () => {
     assert.deepEqual(bookStopValues(ticket("container-defect", { containerId: "asset-1", propertyId: "property-1" })), { service: "repair", stopAt: "container", containerId: "asset-1" })
     assert.deepEqual(bookStopValues(ticket("overflow", { containerId: "asset-1" })), { service: "empty", stopAt: "container", containerId: "asset-1" })
     assert.deepEqual(bookStopValues(ticket("overflow", { propertyId: "property-1" })), { service: "empty", stopAt: "property", propertyId: "property-1" })
-    assert.deepEqual(bookStopValues(ticket("container-request", { containerId: "asset-1", propertyId: "property-1" })), { service: "deliver", stopAt: "container" })
+    assert.deepEqual(bookStopValues(ticket("container-request", { containerId: "asset-1", propertyId: "property-1" })), { service: "deliver", stopAt: "container", deliveryPropertyId: "property-1" })
   })
 
   test("sends Add stop's input to the route picked, naming the ticket: the body the contract takes", () => {

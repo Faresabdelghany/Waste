@@ -2,8 +2,7 @@
 // Every office command that changes what another context would hear about —
 // a route dispatched, reassigned or cancelled, a pickup skipped or corrected,
 // an unload recorded — every applied or rejected driver command, every
-// ticket opened, completed or rejected and every invoice issued and
-// settlement closed inserts its `outbox_event` row here, in the caller's
+// ticket opened, completed or rejected inserts its `outbox_event` row here, in the caller's
 // transaction and after the rows it describes, so the event commits with the
 // change or not at all. The relay (#104 part C) reads the unpublished rows
 // across companies and stamps `published_at`; nothing here reads them back.
@@ -22,14 +21,11 @@
 // fence needs the tenant on every row.
 //
 // The worker is the second process that writes the outbox (Issue #109 part
-// B and #112 part B) — Resolution's consumer opens a ticket from an event with
-// no request in hand and emits `ticket-opened` like the office's create does,
-// and Finance's
-// billing run issues invoices on a schedule and emits `invoice-issued` — so it
-// lives in the package both processes consume, beside the write statements
-// that call it (`commands/open-ticket.ts`, `commands/invoice-writes.ts`), and
-// the API's routes import it from here. It
-// takes the tenant it needs and nothing more, `{ companyId }`, which a
+// B) — Resolution's consumer opens a ticket from an event with
+// no request in hand and emits `ticket-opened` like the office's create does —
+// so it lives in the package both processes consume, beside the write
+// statements that call it (`commands/open-ticket.ts`), and the API's routes
+// import it from here. It takes the tenant it needs and nothing more, `{ companyId }`, which a
 // `Principal` satisfies and a job's event carries: the API's routes pass what
 // they passed, the commands pass the company alone, and the worker's jobs pass
 // the event's.

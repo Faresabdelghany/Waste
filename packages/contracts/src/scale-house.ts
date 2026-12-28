@@ -7,8 +7,7 @@
 // digits alone — so the window finds it however the plate is typed.
 //
 // A ticket (`ScaleTicket`) is weighed in at its gross (`ScaleTicketCreate`),
-// for an account customer under one of its agreements or a walk-in paying at
-// the window, and completed (`ScaleTicketComplete`) at its tare — a second
+// naming who brought the load where they gave a name, and completed (`ScaleTicketComplete`) at its tare — a second
 // pass over the scale or the vehicle's registered tare — with its load split
 // into lines by fraction and the municipality it came from, the lines summing
 // to the net. A ticket is voided with its reason, never deleted
@@ -17,21 +16,18 @@
 import { WEIGHBRIDGE_UNMATCHED_REASONS } from "@waste/domain/execution/vocabulary"
 import { FOUR_DIGITS_PATTERN, MUNICIPALITY_CODE_SHAPE } from "@waste/domain/registry/address"
 import { eachOnce } from "@waste/domain/requests"
-import { EACH_LINE_ONCE, lineKey, PARTY_SHAPE, partyShaped, SCALE_TICKET_LINES_MAX, VOID_SAYS_WHY, voidSaysWhy } from "@waste/domain/scale-house/rules"
-import { SCALE_TICKET_PARTIES, SCALE_TICKET_STATUSES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, VEHICLE_TARE_STATUSES } from "@waste/domain/scale-house/vocabulary"
+import { EACH_LINE_ONCE, lineKey, SCALE_TICKET_LINES_MAX, VOID_SAYS_WHY, voidSaysWhy } from "@waste/domain/scale-house/rules"
+import { SCALE_TICKET_STATUSES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, VEHICLE_TARE_STATUSES } from "@waste/domain/scale-house/vocabulary"
 import * as z from "zod"
 
 import { IsoDate, IsoDateTime } from "./dates"
 import { Id } from "./ids"
 import { ProjectScopedListQuery } from "./queries"
-import { BlockReason } from "./finance"
-import { Minor, PositiveInt, resourceBodies, stamped } from "./resource"
+import { PositiveInt, resourceBodies, stamped } from "./resource"
 import { Label, Paragraph } from "./text"
 
 export const ScaleTicketStatus = z.enum(SCALE_TICKET_STATUSES)
 export type ScaleTicketStatus = z.infer<typeof ScaleTicketStatus>
-export const ScaleTicketParty = z.enum(SCALE_TICKET_PARTIES)
-export type ScaleTicketParty = z.infer<typeof ScaleTicketParty>
 export const TareSource = z.enum(TARE_SOURCES)
 export type TareSource = z.infer<typeof TareSource>
 export const ScaleTicketVoidReason = z.enum(SCALE_TICKET_VOID_REASONS)
@@ -53,14 +49,13 @@ export const VehicleTare = z.object({
   tareKg: PositiveInt,
   /** The day it was weighed empty. */
   weighedOn: IsoDate,
-  /** The haulier it belongs to, where the office names one. */
-  customerId: Id.nullable(),
+  /** What the office calls it. */
   label: Label.nullable(),
   status: VehicleTareStatus,
 })
 export type VehicleTare = z.infer<typeof VehicleTare>
 
-/** A patch is a re-weighing, its owner and label, or its retirement, a status only a patch sets: the plates and the container are what the tare is of — register another. */
+/** A patch is a re-weighing, its label, or its retirement, a status only a patch sets: the plates and the container are what the tare is of — register another. */
 const vehicleTareBodies = resourceBodies(
   {
     projectId: Id,
@@ -69,7 +64,6 @@ const vehicleTareBodies = resourceBodies(
     containerRef: Label.nullable().optional(),
     tareKg: PositiveInt,
     weighedOn: IsoDate,
-    customerId: Id.nullable().optional(),
     label: Label.nullable().optional(),
   },
   { createOnly: { projectId: true, plate: true, trailerPlate: true, containerRef: true }, patch: { status: VehicleTareStatus.optional() } },
@@ -93,10 +87,6 @@ export const ScaleTicketLine = z.object({
   wasteFractionId: Id,
   originMunicipality: MunicipalityCode.nullable(),
   netKg: PositiveInt,
-  /** The window's product the line is sold by (M16b of #293), per tonne or per cubic metre; null where none was named. */
-  productId: Id.nullable(),
-  /** The declared volume of a line sold by the cubic metre, whole litres. */
-  volumeLitres: PositiveInt.nullable(),
 })
 export type ScaleTicketLine = z.infer<typeof ScaleTicketLine>
 
@@ -104,7 +94,7 @@ export type ScaleTicketLine = z.infer<typeof ScaleTicketLine>
 export const ScaleTicket = z.object({
   ...stamped,
   projectId: Id,
-  /** The company's own number for it, what the customer is handed. */
+  /** The company's own number for it, what whoever brought the load is handed. */
   number: PositiveInt,
   /** The site it was weighed at: one of our own stations with a weighbridge. */
   unloadingStationId: Id,
@@ -113,11 +103,7 @@ export const ScaleTicket = z.object({
   containerRef: Label.nullable(),
   /** One of our own vehicles, where the plate is one. */
   vehicleId: Id.nullable(),
-  party: ScaleTicketParty,
-  /** An account customer's, and the agreement it is charged under. */
-  customerId: Id.nullable(),
-  agreementId: Id.nullable(),
-  /** A walk-in's name, where they gave one. */
+  /** Who brought the load, where they gave a name. */
   visitorName: Label.nullable(),
   grossKg: PositiveInt,
   weighedInAt: IsoDateTime,
@@ -144,7 +130,7 @@ export const ScaleTicket = z.object({
 })
 export type ScaleTicket = z.infer<typeof ScaleTicket>
 
-/** `POST /scale-tickets`: the first pass, at the gross, weighed in now where the instant is omitted. A patch moves an open ticket's walk-in name and note; what was weighed and for whom is what the ticket is — void it and weigh again. */
+/** `POST /scale-tickets`: the first pass, at the gross, weighed in now where the instant is omitted. A patch moves an open ticket's name of who brought it and its note; what was weighed is what the ticket is — void it and weigh again. */
 const scaleTicketBodies = resourceBodies(
   {
     projectId: Id,
@@ -152,18 +138,15 @@ const scaleTicketBodies = resourceBodies(
     vehiclePlate: Label,
     trailerPlate: Label.nullable().optional(),
     containerRef: Label.nullable().optional(),
-    party: ScaleTicketParty,
-    customerId: Id.nullable().optional(),
-    agreementId: Id.nullable().optional(),
     visitorName: Label.nullable().optional(),
     grossKg: PositiveInt,
     weighedInAt: IsoDateTime.optional(),
     note: Paragraph.nullable().optional(),
   },
-  { createOnly: { projectId: true, unloadingStationId: true, vehiclePlate: true, trailerPlate: true, containerRef: true, party: true, customerId: true, agreementId: true, grossKg: true, weighedInAt: true } },
+  { createOnly: { projectId: true, unloadingStationId: true, vehiclePlate: true, trailerPlate: true, containerRef: true, grossKg: true, weighedInAt: true } },
 )
 
-export const ScaleTicketCreate = scaleTicketBodies.create.refine(partyShaped, { message: PARTY_SHAPE, path: ["customerId"] })
+export const ScaleTicketCreate = scaleTicketBodies.create
 export type ScaleTicketCreate = z.infer<typeof ScaleTicketCreate>
 
 export const ScaleTicketPatch = scaleTicketBodies.patch
@@ -173,10 +156,6 @@ export const ScaleTicketLineIn = z.strictObject({
   wasteFractionId: Id,
   originMunicipality: MunicipalityCode.nullable().optional(),
   netKg: PositiveInt,
-  /** The window's product the line is sold by (M16b of #293): one of the project's sold per tonne or per cubic metre. An account's line names one to be charged. */
-  productId: Id.nullable().optional(),
-  /** The declared volume, whole litres: required for a product sold by the cubic metre, and refused otherwise. */
-  volumeLitres: PositiveInt.nullable().optional(),
 })
 export type ScaleTicketLineIn = z.infer<typeof ScaleTicketLineIn>
 
@@ -204,39 +183,5 @@ export type ScaleTicketVoid = z.infer<typeof ScaleTicketVoid>
 export const ScaleTicketListQuery = ProjectScopedListQuery.extend({
   status: ScaleTicketStatus.optional(),
   unloadingStationId: Id.optional(),
-  party: ScaleTicketParty.optional(),
-  customerId: Id.optional(),
 })
 export type ScaleTicketListQuery = z.infer<typeof ScaleTicketListQuery>
-
-/** One line of what is due at the window: its product and measure, and its price, or why it has none. */
-export const AmountDueLine = z.object({
-  lineId: Id,
-  productId: Id.nullable(),
-  /** The line's measure in its product's unit: 2.34 tonnes, 1.5 m³; null where it names no product the window sells. */
-  quantity: z.number().nullable(),
-  unitPriceMinor: Minor.nullable(),
-  netMinor: Minor.nullable(),
-  vatMinor: Minor.nullable(),
-  /** Why the line has no price; null for a priced one. */
-  blockReason: BlockReason.nullable(),
-})
-export type AmountDueLine = z.infer<typeof AmountDueLine>
-
-/**
- * `GET /scale-tickets/:id/amount-due` (M16b of #293): what the ticket comes
- * to at the window — each line priced as Finance would price it, an account's
- * under its agreement, a walk-in's under the project's default list — and the
- * total, in the list's currency. It stores nothing and takes no payment.
- */
-export const ScaleTicketAmountDue = z.object({
-  ticketId: Id,
-  currency: z.string().nullable(),
-  lines: z.array(AmountDueLine),
-  /** The net and the VAT of the priced lines, and their sum; every line priced or the total is not whole. */
-  netMinor: Minor,
-  vatMinor: Minor,
-  totalMinor: Minor,
-  complete: z.boolean(),
-})
-export type ScaleTicketAmountDue = z.infer<typeof ScaleTicketAmountDue>

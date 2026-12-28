@@ -11,23 +11,23 @@ import { createModuleSync } from "../module-sync"
 describe("the address bar's module", () => {
   test("is applied the first time it is asked for, and not again while it stays the same", () => {
     const sync = createModuleSync()
-    assert.equal(sync.apply("contacts"), true)
-    assert.equal(sync.apply("contacts"), false)
-    assert.equal(sync.apply("contacts"), false)
+    assert.equal(sync.apply("containers"), true)
+    assert.equal(sync.apply("containers"), false)
+    assert.equal(sync.apply("containers"), false)
   })
 
   test("is applied again when the address bar names another module", () => {
     const sync = createModuleSync()
-    sync.apply("contacts")
+    sync.apply("containers")
     assert.equal(sync.apply("properties"), true)
-    assert.equal(sync.apply("contacts"), true)
+    assert.equal(sync.apply("containers"), true)
   })
 
   test("counts a tab click as applied: the click's module is not applied twice, and Back to the one before it is", () => {
     const sync = createModuleSync()
-    sync.apply("contacts")
+    sync.apply("containers")
     sync.record("properties")
     assert.equal(sync.apply("properties"), false, "the address bar catching up with the click changes nothing")
-    assert.equal(sync.apply("contacts"), true, "Back to the module before the click switches to it")
+    assert.equal(sync.apply("containers"), true, "Back to the module before the click switches to it")
   })
 })

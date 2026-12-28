@@ -2,8 +2,8 @@
 // themselves, a project's recycling centres and bring banks. Not a Depot, an
 // Unloading Station or a Warehouse, which are where the operation's own
 // vehicles start, empty and stock; a Drop-off Point is where the public
-// comes, so it is always located (the public map draws it) and carries what
-// a resident needs: the fractions it takes, when it is open, and a note.
+// comes, so it is always located and carries the fractions it takes and when it
+// is open.
 //
 // The point is the project's (`projectKey`), its code and name unique per
 // project. Its three sets are project-scoped beside it and point at it with
@@ -16,25 +16,22 @@
 // `open_always` marks a point with no hours (a bring bank on a street), and
 // `closed_on_holidays` closes it on the project's holidays, read from the
 // project's holiday list as generation reads it. When a day is open is the
-// domain's (`@waste/domain/resources/drop-off-points`), for the office's form
-// and the public map alike.
+// domain's (`@waste/domain/resources/drop-off-points`).
 //
-// A status, not a period (ADR-0005: a place carries a status): a draft is
-// the office's alone, an active point is on the public map, a closed one is
-// kept for the record.
+// A status, not a period (ADR-0005: a place carries a status): a draft, an
+// active point, and a closed one kept for the record.
 import { SERVICE_DAYS } from "@waste/domain/planning/vocabulary"
-import { ON_THE_MAP } from "@waste/domain/resources/drop-off-points"
 import { DROP_OFF_POINT_KINDS, DROP_OFF_POINT_STATUSES } from "@waste/domain/resources/vocabulary"
 import { sql } from "drizzle-orm"
 import { boolean, check, date, text, time, unique, uuid } from "drizzle-orm/pg-core"
 
-import { quoted, tableObjectName } from "../names"
+import { tableObjectName } from "../names"
 import { wasteFraction } from "./catalogue"
 import { oneOf } from "./checks"
 import { id, projectScoped, timestamps } from "./columns"
 import { geometry, validGeometry } from "./geometry"
 import { company, project } from "./organisation"
-import { inPublishedProject, policies } from "./policies"
+import { policies } from "./policies"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique } from "./references"
 import { wms } from "./wms"
 
@@ -50,16 +47,14 @@ export const dropOffPoint = wms.table(
     kind: text({ enum: DROP_OFF_POINT_KINDS }).notNull(),
     /** The address as one text, as a depot's. */
     address: text().notNull(),
-    /** The public map draws it, so a point is always located. */
+    /** Where residents find it, so a point is always located. */
     location: geometry.point().notNull(),
     /** Open at all hours, with no weekly windows: a bring bank on a street. */
     openAlways: boolean().notNull().default(false),
     /** Closed on the project's holidays unless an exception says otherwise. */
     closedOnHolidays: boolean().notNull().default(false),
-    /** What a resident is told beside the hours: `Bring ID`, `Vans need a permit`. */
-    publicNote: text(),
     status: text({ enum: DROP_OFF_POINT_STATUSES }).notNull(),
-    /** The office's own notes, never shown on the public map. */
+    /** The office's own notes. */
     notes: text(),
   },
   (t) => [
@@ -74,25 +69,7 @@ export const dropOffPoint = wms.table(
   ],
 )
 
-export const dropOffPointPolicies = policies(dropOffPoint, {
-  audited: {},
-  door: {
-    columns: [
-      dropOffPoint.id,
-      dropOffPoint.companyId,
-      dropOffPoint.projectId,
-      dropOffPoint.name,
-      dropOffPoint.kind,
-      dropOffPoint.address,
-      dropOffPoint.location,
-      dropOffPoint.openAlways,
-      dropOffPoint.closedOnHolidays,
-      dropOffPoint.publicNote,
-      dropOffPoint.status,
-    ],
-    rows: `${inPublishedProject("drop_off_point")} and ${quoted("status")} = '${ON_THE_MAP}'`,
-  },
-})
+export const dropOffPointPolicies = policies(dropOffPoint, { audited: {} })
 
 export const dropOffPointFraction = wms.table(
   "drop_off_point_fraction",
@@ -113,22 +90,7 @@ export const dropOffPointFraction = wms.table(
   ],
 )
 
-/** A set's rows of a point on the public map: the point itself is, so a draft's hours are no more readable than the draft. */
-const ofPointOnTheMap = (table: string) =>
-  `${inPublishedProject(table)} and exists (select 1 from "wms"."drop_off_point" "point" where "point"."company_id" = ${quoted(table)}.${quoted("company_id")} and "point"."id" = ${quoted(table)}.${quoted("drop_off_point_id")} and "point"."status" = '${ON_THE_MAP}')`
-
-export const dropOffPointFractionPolicies = policies(dropOffPointFraction, {
-  audited: { parent: dropOffPointFraction.dropOffPointId },
-  door: {
-    columns: [
-      dropOffPointFraction.companyId,
-      dropOffPointFraction.projectId,
-      dropOffPointFraction.dropOffPointId,
-      dropOffPointFraction.wasteFractionId,
-    ],
-    rows: ofPointOnTheMap("drop_off_point_fraction"),
-  },
-})
+export const dropOffPointFractionPolicies = policies(dropOffPointFraction, { audited: { parent: dropOffPointFraction.dropOffPointId } })
 
 export const dropOffPointHours = wms.table(
   "drop_off_point_hours",
@@ -151,20 +113,7 @@ export const dropOffPointHours = wms.table(
   ],
 )
 
-export const dropOffPointHoursPolicies = policies(dropOffPointHours, {
-  audited: { parent: dropOffPointHours.dropOffPointId },
-  door: {
-    columns: [
-      dropOffPointHours.companyId,
-      dropOffPointHours.projectId,
-      dropOffPointHours.dropOffPointId,
-      dropOffPointHours.weekday,
-      dropOffPointHours.opensAt,
-      dropOffPointHours.closesAt,
-    ],
-    rows: ofPointOnTheMap("drop_off_point_hours"),
-  },
-})
+export const dropOffPointHoursPolicies = policies(dropOffPointHours, { audited: { parent: dropOffPointHours.dropOffPointId } })
 
 export const dropOffPointException = wms.table(
   "drop_off_point_exception",
@@ -177,7 +126,7 @@ export const dropOffPointException = wms.table(
     /** The day's window, or both null for closed all day. */
     opensAt: time(),
     closesAt: time(),
-    /** Why, as a resident reads it: `Christmas Eve`, `Closed for maintenance`. */
+    /** Why: `Christmas Eve`, `Closed for maintenance`. */
     note: text(),
   },
   (t) => [
@@ -189,18 +138,4 @@ export const dropOffPointException = wms.table(
   ],
 )
 
-export const dropOffPointExceptionPolicies = policies(dropOffPointException, {
-  audited: { parent: dropOffPointException.dropOffPointId },
-  door: {
-    columns: [
-      dropOffPointException.companyId,
-      dropOffPointException.projectId,
-      dropOffPointException.dropOffPointId,
-      dropOffPointException.day,
-      dropOffPointException.opensAt,
-      dropOffPointException.closesAt,
-      dropOffPointException.note,
-    ],
-    rows: ofPointOnTheMap("drop_off_point_exception"),
-  },
-})
+export const dropOffPointExceptionPolicies = policies(dropOffPointException, { audited: { parent: dropOffPointException.dropOffPointId } })

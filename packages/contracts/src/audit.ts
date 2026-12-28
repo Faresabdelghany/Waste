@@ -22,7 +22,7 @@ import { recorded } from "./resource"
 export const AuditAction = z.enum(AUDIT_ACTIONS)
 export type AuditAction = z.infer<typeof AuditAction>
 
-/** A table's name as the database spells it: `role_grant`, `property_party`. */
+/** A table's name as the database spells it: `role_grant`, `container_type`. */
 const TableName = z.string().regex(new RegExp(TABLE_NAME_PATTERN), TABLE_NAME_SHAPE)
 
 /**

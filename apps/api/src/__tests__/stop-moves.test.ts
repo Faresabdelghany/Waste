@@ -6,17 +6,13 @@
 // the order the API judges them, the events written, and a ticket's booking
 // going with its stop.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { PickupDetail } from "@waste/contracts/pickups"
 import { RouteDetail } from "@waste/contracts/routes"
 import { Ticket } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
 import { containerServicePlacement } from "@waste/db/schema/containers"
-import { customer } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { ticketBooking } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
@@ -71,20 +67,12 @@ describe("moving stops, splitting and merging routes", { skip: database.skip || 
     // The three bins served at their addresses since January, as generation would plan them: a moved stop is judged on its new route's service date.
     const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Københavns Boliger", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-358", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
       for (const [bin, place] of [
         [ex.containers.bin1, ex.properties.parkvej],
         [ex.containers.bin2, ex.properties.havnegade],
         [ex.containers.bin3, ex.properties.norrebrogade],
       ] as const) {
-        const subscriptionId = testId()
-        await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId, productId, propertyId: place.id })
-        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, subscriptionId, wasteFractionId: ex.fractions.residual.id })
+        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, propertyId: place.id, wasteFractionId: ex.fractions.residual.id })
       }
     })
     app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOW })
@@ -163,7 +151,7 @@ describe("moving stops, splitting and merging routes", { skip: database.skip || 
       assert.deepEqual(
         joined.pickups.map((stop) => stop.movedFromPickupId),
         [null, bin1, bin2],
-        "each names the stop it was moved from, which billing reads it as",
+        "each names the stop it was moved from",
       )
       assert.ok(left.updatedAt > before.from.updatedAt && joined.updatedAt > before.to.updatedAt, "both routes' stops are part of them on the wire")
       assert.deepEqual(

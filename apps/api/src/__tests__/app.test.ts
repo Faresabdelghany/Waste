@@ -152,7 +152,7 @@ describe("GET /openapi.json", () => {
   test("documents the operations the snapshot lists, each with its security and its answers, and no other", async (t) => {
     // One line per operation, sorted, so two branches that each add a route
     // add a line each and merge: the method and path, the operationId, the
-    // bearer requirement or none (the probes and the public door's reads),
+    // bearer requirement or none (the probes),
     // and every status it answers, a 201 marked where it declares Location —
     // a create says where the row is now read; an append to a ledger, a
     // command or a set replacement does not. A route added, removed or
@@ -307,13 +307,12 @@ describe("GET /openapi.json", () => {
       assert.deepEqual(Object.keys(operation.content), [status === "200" ? "application/json" : "application/problem+json"], `complete ${status}`)
     }
 
-    // The list is project-scoped and takes the board's and the portal's filters beside the page; the history takes its two.
+    // The list is project-scoped and takes the board's filters beside the page; the history takes its two.
     const byName = (operation: Operation) => (operation.parameters ?? []).map((parameter) => `${parameter.in}:${parameter.name}`)
     assert.deepEqual(byName(document.paths["/tickets"].get).sort(), [
       "query:assigneeUserAccountId",
       "query:containerId",
       "query:cursor",
-      "query:customerId",
       "query:driverId",
       "query:from",
       "query:kind",
@@ -347,13 +346,11 @@ describe("GET /openapi.json", () => {
     assert.deepEqual(required("/tickets/{id}/reject"), ["reason"])
     assert.deepEqual(required("/tickets/{id}/reopen"), ["note"])
     assert.deepEqual(required("/tickets/{id}/comments"), ["body"])
-    assert.equal(required("/tickets/{id}/reply-with-evidence"), undefined, "the reply's words are the record's; the note and the completion are optional")
 
     // The rules a client must know are in the prose, not only in the code.
     const list = document.paths["/tickets"].get.description ?? ""
     assert.match(list, /for a Service Provider's account, which works in none, the tickets about a route its provider runs/)
     assert.match(list, /both ends inclusive, on the UTC calendar day, so `to=2026-10-05` takes the whole of the 5th/)
-    assert.match(list, /`customerId` is the citizen portal's read model/)
     const create = document.paths["/tickets"].post.description ?? ""
     assert.match(create, /`T-<n>`, never renumbered/)
     assert.match(create, /a pickup is named with its route, 400 at `links\.pickupId`/)
@@ -379,7 +376,6 @@ describe("GET /openapi.json", () => {
     assert.match(complete, /\(409, `Route RC-1042 is completed; a re-collection rides on a route that has not ended`\)/)
     assert.match(complete, /Not idempotent: a second completion is a change a person meant/)
     assert.match(document.paths["/tickets/{id}/reject"].post.description ?? "", /Not idempotent: a second rejection is a change a person meant/)
-    assert.match(document.paths["/tickets/{id}/events"].get.description ?? "", /`visibility=customer` is the thread the portal reads, and leaves every internal row out/)
     const comment = document.paths["/tickets/{id}/comments"].post.description ?? ""
     assert.match(comment, /`<companyId>\/<ticketId>\/<objectId>\.<jpg\|jpeg\|png\|webp\|pdf>` in the bucket `ticket-attachments`/)
     assert.match(comment, /400 at `objectKey`, `The attachment key names another company or another ticket`/)
@@ -490,7 +486,7 @@ describe("GET /openapi.json", () => {
 
     // A write takes a JSON body, and it is the strict one the contracts spell.
     const body = document.paths["/projects"].post.requestBody?.content["application/json"].schema
-    assert.deepEqual(body?.required, ["name", "kind", "language", "currency", "timezone"])
+    assert.deepEqual(body?.required, ["name", "kind", "language", "timezone"])
   })
 
   test("documents each access route with its verbs, its problems and its page of items", async () => {
@@ -581,54 +577,36 @@ describe("GET /openapi.json", () => {
 
   test("documents each registry route with its verbs, its problems and the rules a client must know", async () => {
     const document = await spec()
-    for (const [path, set] of [
-      ["/properties/{id}/parties", "parties"],
-      ["/property-groups/{id}/members", "members"],
-    ] as const) {
-      assert.deepEqual(document.paths[path].put.requestBody?.content["application/json"].schema.required, [set], path)
-    }
-    for (const [status, operation] of Object.entries(document.paths["/products/{id}"].patch.responses)) {
+    for (const [status, operation] of Object.entries(document.paths["/service-frequencies/{id}"].patch.responses)) {
       const media = Object.keys(operation.content)
       assert.deepEqual(media, [status === "200" ? "application/json" : "application/problem+json"], status)
     }
 
     // A project-scoped list takes the project filter beside the page; a company-wide one does not.
     const byName = (operation: Operation) => (operation.parameters ?? []).map((parameter) => `${parameter.in}:${parameter.name}`)
-    for (const path of ["/service-frequencies", "/products", "/property-groups"]) {
+    for (const path of ["/service-frequencies", "/properties"]) {
       assert.deepEqual(byName(document.paths[path].get).sort(), ["query:cursor", "query:limit", "query:projectId"], path)
     }
-    for (const path of ["/waste-fractions", "/container-types", "/customers"]) {
+    for (const path of ["/waste-fractions", "/container-types"]) {
       assert.deepEqual(byName(document.paths[path].get).sort(), ["query:cursor", "query:limit"], path)
     }
-    assert.deepEqual(byName(document.paths["/customers/{id}"].patch), ["path:id"])
-    // The portal's read model is a filter of its own beside the project's.
-    assert.deepEqual(byName(document.paths["/properties"].get).sort(), ["query:cursor", "query:customerId", "query:limit", "query:projectId"])
-    assert.deepEqual(byName(document.paths["/properties/{id}/parties"].put), ["path:id"])
 
     // The rules a client must know are in the prose, not only in the code.
     assert.match(document.paths["/waste-fractions/{id}"].patch.description ?? "", /key is not patchable/)
     assert.match(document.paths["/service-frequencies"].post.description ?? "", /an interval needs a rate to belong to/)
     assert.match(document.paths["/service-frequencies/{id}"].patch.description ?? "", /held against the stored row/)
-    assert.match(document.paths["/products"].post.description ?? "", /service frequency must be one of the named project's/)
-    assert.match(document.paths["/products"].get.description ?? "", /an account that works in none[^.]*reads an empty page/)
-    assert.match(document.paths["/customers"].post.description ?? "", /e-mail is stored lowercase/)
-    assert.match(document.paths["/properties"].get.description ?? "", /citizen portal's read model/)
+    assert.match(document.paths["/properties"].get.description ?? "", /an account that works in none[^.]*reads an empty page/)
     assert.match(document.paths["/properties"].post.description ?? "", /a location outside the WGS 84 range is refused before the database sees it/)
-    assert.match(document.paths["/properties/{id}/parties"].put.description ?? "", /Replaces the list in force today/)
-    assert.match(document.paths["/property-groups/{id}/members"].put.description ?? "", /a property of the group's own project/)
 
     // A write takes a JSON body, and it is the strict one the contracts spell.
     const required = (path: string) => document.paths[path].post.requestBody?.content["application/json"].schema.required
     assert.deepEqual(required("/waste-fractions"), ["key", "name"])
     assert.deepEqual(required("/container-types"), ["name"])
     assert.deepEqual(required("/service-frequencies"), ["projectId", "name"])
-    assert.deepEqual(required("/products"), ["projectId", "name", "kind", "unit"])
-    assert.deepEqual(required("/customers"), ["kind", "name"])
     // The address is typed or the register's (#291 C13): the body names one of the two, which the schema's refinement holds.
     assert.deepEqual(required("/properties"), ["projectId", "name", "kind"])
-    assert.deepEqual(required("/property-groups"), ["projectId", "name", "purpose"])
 
-    for (const path of ["/waste-fractions", "/products", "/customers", "/properties", "/property-groups"]) {
+    for (const path of ["/waste-fractions", "/properties"]) {
       const page = document.paths[path].get.responses["200"].content["application/json"].schema
       assert.deepEqual(page.required, ["items", "nextCursor"], path)
       assert.equal(page.properties?.items.type, "array", path)
@@ -638,16 +616,6 @@ describe("GET /openapi.json", () => {
   test("documents each effective-dated route with its verbs, its problems and the rules a client must know", async () => {
     const document = await spec()
     const byName = (operation: Operation) => (operation.parameters ?? []).map((parameter) => `${parameter.in}:${parameter.name}`)
-    assert.deepEqual(byName(document.paths["/agreements"].get).sort(), [
-      "query:cursor",
-      "query:customerId",
-      "query:limit",
-      "query:number",
-      "query:projectId",
-      "query:validOn",
-    ])
-    assert.deepEqual(byName(document.paths["/agreements/{id}/subscriptions"].get).sort(), ["path:id", "query:cursor", "query:limit", "query:validOn"])
-    assert.deepEqual(byName(document.paths["/subscriptions"].get).sort(), ["query:agreementId", "query:cursor", "query:limit", "query:projectId", "query:validOn"])
     // The two ledger filters, answered from the projection since Resources (#101).
     assert.deepEqual(byName(document.paths["/containers"].get).sort(), ["query:assetStatus", "query:containerTypeId", "query:cursor", "query:identifier", "query:limit", "query:projectId", "query:warehouseId"])
     assert.match(document.paths["/containers"].get.description ?? "", /standing in that warehouse/)
@@ -657,30 +625,21 @@ describe("GET /openapi.json", () => {
       "query:limit",
       "query:projectId",
       "query:propertyId",
-      "query:subscriptionId",
       "query:validOn",
     ])
     assert.deepEqual(byName(document.paths["/containers/{id}/placements"].post), ["path:id"])
 
     // The rules a client must know are in the prose, not only in the code.
-    assert.match(document.paths["/agreements"].post.description ?? "", /a number may name a later agreement once the earlier one has ended/)
-    assert.match(document.paths["/agreements"].get.description ?? "", /holds or pays for/)
-    assert.match(document.paths["/agreements/{id}"].patch.description ?? "", /a shortening that would strand one is refused \(409\)/)
-    assert.match(document.paths["/agreements/{id}/subscriptions"].post.description ?? "", /The place is the property `propertyId` names/)
-    assert.match(document.paths["/subscriptions/{id}"].patch.description ?? "", /The product and the place do not change/)
     assert.match(document.paths["/containers"].post.description ?? "", /unique across the company, not inside a project/)
     assert.match(document.paths["/containers/{id}/placements"].post.description ?? "", /one container serves in one place at a time/)
     assert.match(document.paths["/placements"].get.description ?? "", /only answerable for a day/)
-    assert.match(document.paths["/placements/{id}"].get.description ?? "", /read on every request and never stored/)
 
     // A write takes a JSON body, and it is the strict one the contracts spell.
     const required = (path: string) => document.paths[path].post.requestBody?.content["application/json"].schema.required
-    assert.deepEqual(required("/agreements"), ["projectId", "number", "customerId", "payerCustomerId", "billingCadence", "currency", "validFrom"])
-    assert.deepEqual(required("/agreements/{id}/subscriptions"), ["productId", "propertyId", "validFrom"])
     assert.deepEqual(required("/containers"), ["projectId", "label", "containerTypeId"])
-    assert.deepEqual(required("/containers/{id}/placements"), ["subscriptionId", "wasteFractionId", "validFrom"])
+    assert.deepEqual(required("/containers/{id}/placements"), ["propertyId", "wasteFractionId", "validFrom"])
 
-    for (const path of ["/agreements", "/agreements/{id}/subscriptions", "/containers", "/placements"]) {
+    for (const path of ["/containers", "/placements"]) {
       const page = document.paths[path].get.responses["200"].content["application/json"].schema
       assert.deepEqual(page.required, ["items", "nextCursor"], path)
       assert.equal(page.properties?.items.type, "array", path)
@@ -728,7 +687,7 @@ describe("GET /openapi.json", () => {
     assert.deepEqual(required("/containers/{id}/transfer"), ["warehouseId"])
     assert.deepEqual(required("/containers/{id}/decommission"), ["decommissionReasonId"])
     assert.deepEqual(required("/containers/{id}/adjust"), ["toKind", "reason"])
-    assert.deepEqual(required("/containers/{id}/placements"), ["subscriptionId", "wasteFractionId", "validFrom"])
+    assert.deepEqual(required("/containers/{id}/placements"), ["propertyId", "wasteFractionId", "validFrom"])
     assert.ok(Object.keys(document.paths["/containers/{id}/placements"].post.requestBody?.content["application/json"].schema.properties ?? {}).includes("occurredAt"))
 
     for (const path of ["/containers/{id}/movements", "/stock-movements"]) {

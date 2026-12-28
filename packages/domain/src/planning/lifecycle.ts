@@ -4,7 +4,7 @@
 //
 // A scheme ends two ways. An archive ends it for good: the period is cut at
 // the effective day, Plan Ahead is turned off and the scheme is marked, and
-// nothing is erased — every route, stop, proof and billable event of its past
+// nothing is erased — every route, stop and proof of its past
 // stays as it stands. A new version ends it where the next row of the same
 // name takes over. Either way the routes from that day on are the scheme's
 // no longer, and they go exactly as generation lets a shortened scheme's
@@ -12,7 +12,7 @@
 // sentence, unless it carries an open stop the office added (#111, a moved
 // stop of O23 among them), when it is trimmed — the scheme's own open stops
 // skipped, the route left planned for the office's — so no office stop is
-// cancelled under it and nothing moved is billed twice. A held route is
+// cancelled under it. A held route is
 // cancelled like any other, since the scheme no longer runs that collection,
 // and its hold goes with the status. A route that is `ready` or beyond is
 // operational reality and stays; the dispatched and running ones are counted,

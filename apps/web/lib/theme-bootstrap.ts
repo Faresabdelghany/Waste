@@ -1,10 +1,8 @@
 // The theme bootstrap's source, which components/theme-bootstrap-script.tsx
 // inlines in every page's head, kept here so a test can run it.
-import { PUBLIC_PATH_PREFIX } from "@/lib/api/landing"
 import {
   customThemePresets,
   defaultCustomTheme,
-  PUBLIC_PAGE_THEME,
 } from "@/lib/app-themes"
 import {
   APP_THEME_SELECTION_STORAGE_KEY,
@@ -22,8 +20,6 @@ const presetPalettes = Object.fromEntries(
 // and the same key lists from lib/storage-keys.ts, so a value written under
 // the previous working name is moved to the current key here, which is what
 // the provider then finds.
-// A public page (#506) takes PUBLIC_PAGE_THEME whatever the browser holds,
-// and writes nothing back, so a staff theme saved here stays the staff app's.
 const selectionKeys = persistedKeys(APP_THEME_SELECTION_STORAGE_KEY)
 const customThemeKeys = persistedKeys(CUSTOM_THEME_STORAGE_KEY)
 
@@ -35,8 +31,7 @@ export const THEME_BOOTSTRAP_SOURCE = `
     const fallbackCustom = ${JSON.stringify(defaultCustomTheme)};
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     const readPersisted = ${READ_PERSISTED_SOURCE};
-    const isPublic = window.location.pathname.startsWith(${JSON.stringify(PUBLIC_PATH_PREFIX)});
-    let selection = isPublic ? ${JSON.stringify(PUBLIC_PAGE_THEME)} : readPersisted(${JSON.stringify(selectionKeys)});
+    let selection = readPersisted(${JSON.stringify(selectionKeys)});
     if (!presets[selection] && selection !== "custom") {
       if (selection === "light") selection = "ash";
       else if (selection === "dark" || selection === "linear") selection = "midnight";
@@ -99,7 +94,6 @@ export const THEME_BOOTSTRAP_SOURCE = `
 
     root.classList.toggle("dark", isDark);
     root.style.colorScheme = baseTheme;
-    if (isPublic) return;
     localStorage.setItem(
       ${JSON.stringify(APP_THEME_SELECTION_STORAGE_KEY)},
       selection

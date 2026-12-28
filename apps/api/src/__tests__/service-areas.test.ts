@@ -6,9 +6,8 @@ import { Id } from "@waste/contracts/ids"
 import { Page } from "@waste/contracts/pagination"
 import { PlanningArea } from "@waste/contracts/planning-areas"
 import { ServiceArea, ServiceAreaAssignment, ServiceAreaCreated, ServiceAreaDetail } from "@waste/contracts/service-areas"
-import { ServiceProviderPrice } from "@waste/contracts/service-provider-prices"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { serviceArea, serviceAreaPlanningArea } from "@waste/db/schema/finance"
+import { serviceArea, serviceAreaPlanningArea } from "@waste/db/schema/service-areas"
 import { planningArea } from "@waste/db/schema/planning-areas"
 import { withCompany } from "@waste/db/tenant"
 import { ENDS_AFTER_IT_STARTS } from "@waste/domain/periods"
@@ -22,7 +21,6 @@ import { callingAs, type Call } from "./calls"
 import { nextMillisecond } from "./clock"
 import { created } from "./created"
 import { databaseUnderTest } from "./database"
-import { seedProducts, type ProductFixtures } from "./finance-fixtures"
 import { readProblem } from "./read-problem"
 import { seedPlanning, type PlanningFixtures } from "./scheme-fixtures"
 import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
@@ -58,7 +56,6 @@ describe("the service area and assignment endpoints", { skip: database.skip }, (
   /** The other company, written to once below and never again. */
   let b: Tenant
   let planning: PlanningFixtures
-  let products: ProductFixtures
   let app: ReturnType<typeof createApp>
   let olivia: Call
   /** The custom role, granted view, create and edit, with Project Access to Copenhagen Central only. */
@@ -88,7 +85,6 @@ describe("the service area and assignment endpoints", { skip: database.skip }, (
     b = await seedTenant(pool)
     await grantRole(pool, a.companyId, a.roles.viewer.id, [{ moduleKey: MODULE, actions: ["view", "create", "edit"] }])
     planning = await seedPlanning(pool, a)
-    products = await seedProducts(pool, a)
     app = createApp({ probe: pool, pool, verifier: keys.verifier })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     viewer = callingAs(app, keys, a.users.viewer, a.companyId)
@@ -535,7 +531,7 @@ describe("the service area and assignment endpoints", { skip: database.skip }, (
       await refused(await ungranted(`/service-area-assignments/${theirArea.assignment?.id}`), 403)
     })
 
-    test("refuses an end before the start in the contracts' words, an end outside the area's period, an end that strands the provider prices under it counting them, and an end meeting the next holder with the overlap sentence", async () => {
+    test("refuses an end before the start in the contracts' words, an end outside the area's period, and an end meeting the next holder with the overlap sentence", async () => {
       const made = await area("CA-A-MOVE", { validFrom: JANUARY, validTo: NEXT_YEAR, assignment: { serviceProviderId: a.serviceProviders.nordren.id, validFrom: JANUARY, validTo: JULY } })
       assert.ok(made.assignment)
       await assign(olivia, made.id, { serviceProviderId: a.serviceProviders.cityhaul.id, validFrom: JULY, validTo: NEXT_YEAR })
@@ -545,17 +541,7 @@ describe("the service area and assignment endpoints", { skip: database.skip }, (
       assert.deepEqual([paths(outside), messages(outside)], [["validTo"], [OUTSIDE_AREA]])
       const overlapping = await refused(await olivia(`/service-area-assignments/${made.assignment.id}`, { method: "PATCH", body: { validTo: AUGUST } }), 409)
       assert.equal(overlapping.detail, ASSIGNMENT_RUNNING)
-      const price = (productId: string) => create(olivia, "/service-provider-prices", { serviceAreaAssignmentId: made.assignment?.id, productId, bidMinor: 3_000, validFrom: MARCH, validTo: JULY }, ServiceProviderPrice)
-      const residualPrice = await price(products.residual.id)
-      const glassPrice = await price(products.glass.id)
-      const two = await refused(await olivia(`/service-area-assignments/${made.assignment.id}`, { method: "PATCH", body: { validTo: "2026-05-01" } }), 409)
-      assert.equal(two.detail, "2 service provider prices fall outside the new period; end them first")
-      const endPrice = async (id: string) => assert.equal((await olivia(`/service-provider-prices/${id}`, { method: "PATCH", body: { validTo: "2026-05-01" } })).status, 200)
-      await endPrice(glassPrice.id)
-      const one = await refused(await olivia(`/service-area-assignments/${made.assignment.id}`, { method: "PATCH", body: { validTo: "2026-05-01" } }), 409)
-      assert.equal(one.detail, "1 service provider price falls outside the new period; end it first")
-      await endPrice(residualPrice.id)
-      assert.equal((await patchAssignment(olivia, made.assignment.id, { validTo: "2026-06-01" })).validTo, "2026-06-01", "an end past the last price is taken")
+      assert.equal((await patchAssignment(olivia, made.assignment.id, { validTo: "2026-06-01" })).validTo, "2026-06-01")
       await refused(await olivia(`/service-area-assignments/${made.assignment.id}`, { method: "PATCH", body: {} }), 400)
     })
   })

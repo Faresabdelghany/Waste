@@ -14,31 +14,20 @@
 // `demoId` is the same scheme as a function, for the hundreds of Registry and
 // configuration rows, with the helpers that count and look up the ids it
 // hands out; seed.test.ts holds the two spellings together. This module
-// exists so registry.ts, resources.ts, planning.ts and finance.ts can name
+// exists so registry.ts, resources.ts and planning.ts can name
 // those rows without importing demo.ts, which imports them.
 
 /** The millisecond and the version nibble: everything before the kind. */
 const BUCKET = "01a0d2a4-a280-7"
 
 /**
- * Which kind of record an id names: the twelve bits after the version nibble.
- * Organisation & Access took 1 to 6; the Registry's fifteen tables follow in
- * the order the schema files read them (`src/schema/index.ts`: catalogue,
- * customers, agreements, containers), which is not the order drizzle-kit
- * wrote their CREATE TABLE statements into migration 0004. Planning,
- * Resources and Finance continue from `0x016` in the order #143 allocated
- * them — Planning's, Resources', Finance's — one kind per table that receives
- * rows (`collection_group_container_type` receives none and has none). That
- * is not the order the seed writes them in: Resources goes first, since
- * Planning's schemes and groups name its rows (demo.ts). The Pickup
- * Exceptions' contaminant codes and their fractions (M5 of #293) follow
- * Finance's, the decommission reasons (O30 of #290, row 9.6) take 0x02e,
- * the default ticket types (#545 of #544) 0x02f, and the Holiday Lists and
- * their days 0x030 and 0x031, Copenhagen Central's drop-off points with
- * their fractions and hours 0x032 to 0x034 and the billing message templates
- * 0x035 (#701, the demo's seed gaps); 0x02c and 0x02d were the fleet's emission
- * factors and its vehicle types' consumption (M10 of #293), and 0x010 and
- * 0x011 the Shared Collection Points and their members, since removed.
+ * Which kind of record an id names: the twelve bits after the version nibble,
+ * one kind per table that receives rows (`collection_group_container_type`
+ * receives none and has none), in the order the tables were given to the seed,
+ * which is not the order it writes them in (demo.ts). A number missing from
+ * the list was a table's that is gone, and is never given to another: the ids
+ * under it stand in the audit trails and the exports of the databases that
+ * were seeded with them.
  */
 export const DEMO_KINDS = {
   company: 0x001,
@@ -50,20 +39,12 @@ export const DEMO_KINDS = {
   wasteFraction: 0x007,
   containerType: 0x008,
   serviceFrequency: 0x009,
-  product: 0x00a,
-  customer: 0x00b,
   property: 0x00c,
-  propertyParty: 0x00d,
-  propertyGroup: 0x00e,
-  propertyGroupMember: 0x00f,
-  agreement: 0x012,
-  subscription: 0x013,
   container: 0x014,
   containerServicePlacement: 0x015,
   planningArea: 0x016,
   planningAreaBoundary: 0x017,
   collectionCalendar: 0x018,
-  // 0x019 was the calendars' holidays', retired with their table (2026-11-05) and never reused.
   routeScheme: 0x01a,
   collectionGroup: 0x01b,
   collectionGroupFraction: 0x01c,
@@ -78,8 +59,6 @@ export const DEMO_KINDS = {
   vehicleCompartment: 0x025,
   vehicleCompartmentFraction: 0x026,
   driver: 0x027,
-  priceList: 0x028,
-  priceListRow: 0x029,
   contaminantCode: 0x02a,
   contaminantCodeFraction: 0x02b,
   decommissionReason: 0x02e,
@@ -89,7 +68,6 @@ export const DEMO_KINDS = {
   dropOffPoint: 0x032,
   dropOffPointFraction: 0x033,
   dropOffPointHours: 0x034,
-  messageTemplate: 0x035,
   unloadingStationProject: 0x036,
 } as const
 

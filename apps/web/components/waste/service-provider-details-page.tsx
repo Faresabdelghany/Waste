@@ -39,11 +39,11 @@ import { countOnceRead, relationshipCount, type RelationshipCount } from "@/lib/
 import type { ModuleState } from "@/lib/api/records/server-records"
 import type { ModuleLocation } from "@/lib/data/business-modules"
 import { awaitedRowsSentence } from "@/lib/table-copy"
-import { isInactiveProvider } from "@/lib/data/provider-money"
+import { isInactiveProvider } from "@/lib/data/provider-records"
 import { useTabParam } from "@/components/platform/use-tab-param"
 
 /** The provider page's tabs, as the address names them. */
-const PROVIDER_TABS = ["information", "users", "vehicles", "drivers", "service-areas", "prices"] as const
+const PROVIDER_TABS = ["information", "users", "vehicles", "drivers", "service-areas"] as const
 
 function providerStatusTone(status: string): StatusTone {
   // "Deactive"/"Inactive" contain the "active" substring, so they must be
@@ -290,7 +290,6 @@ export function ServiceProviderDetailsPage({
   vehicles,
   drivers,
   serviceAreas,
-  serviceProviderPrices,
   usersAt,
   onBack,
   onCreate,
@@ -304,10 +303,9 @@ export function ServiceProviderDetailsPage({
   vehicles: readonly BusinessRecord[]
   drivers: readonly BusinessRecord[]
   serviceAreas: readonly BusinessRecord[]
-  serviceProviderPrices: readonly BusinessRecord[]
   onBack: () => void
   onCreate: (
-    target: "user" | "vehicle" | "driver" | "service-area" | "service-provider-price",
+    target: "user" | "vehicle" | "driver" | "service-area",
   ) => void
   /** Opens the provider's edit form; absent where the viewer may not edit it. */
   onEdit?: () => void
@@ -321,14 +319,12 @@ export function ServiceProviderDetailsPage({
     vehicles: useServerModuleState("fleet", "vehicles"),
     drivers: useServerModuleState("fleet", "drivers"),
     serviceAreas: useServerModuleState("service-providers", "service-areas"),
-    prices: useServerModuleState("commercial", "service-provider-prices"),
   }
   const counts = {
     users: relationshipCount(users.length, states.users),
     vehicles: relationshipCount(vehicles.length, states.vehicles),
     drivers: relationshipCount(drivers.length, states.drivers),
     serviceAreas: relationshipCount(serviceAreas.length, states.serviceAreas),
-    prices: relationshipCount(serviceProviderPrices.length, states.prices),
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -366,9 +362,6 @@ export function ServiceProviderDetailsPage({
               </PillTab>
               <PillTab value="service-areas">
                 Service areas <TabCount count={counts.serviceAreas} />
-              </PillTab>
-              <PillTab value="prices">
-                Prices <TabCount count={counts.prices} />
               </PillTab>
             </PillTabsList>
           </div>
@@ -445,20 +438,6 @@ export function ServiceProviderDetailsPage({
             onCreate={() => onCreate("service-area")}
             workspaceId="service-providers"
             moduleId="service-areas"
-          />
-        </TabsContent>
-        <TabsContent value="prices" className="mt-0 min-h-0 flex-1">
-          <RelatedRecordsTable
-            records={serviceProviderPrices}
-            state={states.prices}
-            entityLabel="Service provider price"
-            contextColumns={[{ label: "Service area" }, { label: "Valid from" }, { label: "Valid to" }]}
-            valueLabel="Current fee"
-            emptyLabel="No service provider prices"
-            actionLabel="New service provider price"
-            onCreate={() => onCreate("service-provider-price")}
-            workspaceId="commercial"
-            moduleId="service-provider-prices"
           />
         </TabsContent>
       </Tabs>

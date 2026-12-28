@@ -1,6 +1,6 @@
 # Waste Operations
 
-Waste coordinates the planning, delivery, resolution, and billing of waste and recycling services across tenant organizations and their operating scopes.
+Waste coordinates the planning, delivery, and resolution of waste and recycling services across tenant organizations and their operating scopes.
 
 ## Organization and service context
 
@@ -33,16 +33,12 @@ A company's record of a person who may work in Waste, carrying their role and th
 _Avoid_: User, member, login
 
 **Login**:
-The identity a person signs in with, bound to exactly one User Account or exactly one Portal Account, never both. In the Pilot, that binding is established on first sign-in.
+The identity a person signs in with, bound to exactly one User Account. In the Pilot, that binding is established on first sign-in.
 _Avoid_: Account, credentials, auth user
 
 **Invitation**:
-A User Account or a Portal Account no Login is bound to yet.
+A User Account no Login is bound to yet.
 _Avoid_: Pending user, unconfirmed account
-
-**Portal Account**:
-A Customer's way into the citizen portal: a Login bound to the Customer, never to a User Account. It reaches the Properties the Customer is a Party to today, and nothing of the office's. The office invites it by address and may deactivate it.
-_Avoid_: Citizen user, customer login, portal user
 
 **API Client**:
 A User Account for a system rather than a person, such as a gate system, an in-cab system or a reader, working in one project under one role. It signs in with an API Key, never a Login, and is not a User.
@@ -52,74 +48,26 @@ _Avoid_: Integration user, service account, bot
 The credential an API Client presents. It is shown once when minted and can be revoked for good. A client may hold several, which is how a key is rotated.
 _Avoid_: Token, secret, password
 
-**Published Project**:
-A project the company has made readable to the public under its public slug (`kystbyen`), through the public door: anonymous pages a municipality links from its own website. An unpublished project has no public pages.
-_Avoid_: Public tenant, open project, portal (the portal is for signed-in customers)
-
-**Collection Day**:
-A day a property's containers are collected, as generation plans it: the route that stands keeps its own day, and the rest follow the scheme's recurrence and holiday policy, a skipped holiday shown as such. What a published project's calendar by address and its feed tell a resident.
-_Avoid_: Pickup day (a Pickup is one stop on a route), bin day, tømmedag in copy that is not Danish
-
-**Customer**:
-A person or organization that receives or finances a service.
-_Avoid_: Property, payer, account
-
-**Contact Person**:
-A named person who speaks for an organisation Customer, with a role (primary, billing, operations, on-site, other) and the channels they are reached on, an e-mail or a phone or both. A person Customer is their own contact and has none; one who leaves is made inactive, never deleted.
-_Avoid_: Contact (the prototype's word for a person Customer), representative, user
-
 **Property**:
-A physical service address or cadastral location where service is delivered.
+A physical service address or cadastral location where a Container stands and is collected.
 _Avoid_: Customer, contact
 
-**Party**:
-What a Customer is to a Property — owner, payer, tenant, administrator or service contact — from a day until a day. One customer may hold several roles at one property, each once at a time.
-_Avoid_: Contact, occupant (that is the tenant role)
-
-**Move**:
-A Property changing occupant on a day: the outgoing customer's parties and subscriptions there end, and the incoming customer takes the same roles and a new agreement with the same products, the containers staying in service. A sale is a move of the owner.
-_Avoid_: Transfer (a container's stock movement), change of service (a subscription's own)
-
 **Tank Installation**:
-A septic tank, holding tank, small treatment plant or grease separator at a Property, with what it holds, where it lets its water out and how many months lie between emptyings. A Container stands for it in the plan, one tank at a time, so it is planned, stopped at and billed as any container is; its next emptying falls due its interval after the last one, not on a calendar's day.
+A septic tank, holding tank, small treatment plant or grease separator at a Property, with what it holds, where it lets its water out and how many months lie between emptyings. A Container stands for it in the plan, one tank at a time, so it is planned and stopped at as any container is; its next emptying falls due its interval after the last one, not on a calendar's day.
 _Avoid_: Septic (a kind of it), well, cesspit
 
 **Tank Inspection**:
 What the office found when it inspected a Tank Installation — approved, remarks, defects or failed — with its findings and when it is next due. Appended, never rewritten.
 _Avoid_: Audit
 
-**Property Group**:
-A managed grouping of properties that share administration, reporting, service rules, or agreements.
-_Avoid_: Customer
-
-**Agreement**:
-An effective-dated commercial or service entitlement between the company and a customer.
-_Avoid_: Subscription, invoice
-
-**Subscription**:
-A recurring customer entitlement to a product or collection service under an agreement.
-_Avoid_: Agreement, route scheme
-
-**Application**:
-A customer's written request to change how they are served or billed — an exemption, a pause, a longer interval, home composting, a shared bin, assisted collection, a fee put right — which the office reviews and decides. Received, in review, decided or withdrawn; whether its decision is still in force is read from the decision's period, never set.
-_Avoid_: Request, case (that is a Ticket), exemption (that is one kind)
-
-**Decision**:
-The office's verdict on an Application: granted, partly granted or refused, with what it holds the customer to, the period a grant is in force, and how to appeal anything less than a grant in full. Appended, never rewritten: an appeal reopens the Application and the next Decision follows the last.
-_Avoid_: Approval (a controlled change's), ruling
-
 **Service frequency**:
-The promised collection cadence — a small reusable, project-scoped frequency record (collections per week plus weeks or days between) referenced by containers and products; agreements store none of their own and display what the assigned container inherits. It constrains scheme recurrence, never generates dates.
-_Avoid_: Pickup setting, billing frequency, recurrence (the scheme's cadence)
+How often a container is emptied — a small reusable, project-scoped frequency record (collections per week plus weeks or days between) that a Container Service Placement names, or none where the container is not emptied on a schedule. It constrains scheme recurrence, never generates dates.
+_Avoid_: Pickup setting, recurrence (the scheme's cadence)
 
 ## Service and resources
 
-**Product / Service**:
-A sellable service definition with a category, unit, service level, components, and pricing behavior.
-_Avoid_: Collection, service provider offering
-
 **Container**:
-A physical bin, tank, or unit tracked at a location within a project, classified by container type and waste fraction, serviced inside a Planning Area while in service, and optionally bound to an agreement.
+A physical bin, tank, or unit tracked at a location within a project, classified by container type and waste fraction, and standing at a Property while in service.
 _Avoid_: Container type, stock movement, inventory quantity, generic asset
 
 **Asset**:
@@ -127,7 +75,7 @@ An umbrella navigation term for physical-resource registries; it is not a separa
 _Avoid_: Container when referring to a specific physical bin, tank, or unit
 
 **Container Service Placement**:
-The effective-dated record, owned by the Registry, of where a Container serves: the property, the agreement, the product, and the waste fraction. A Container has at most one placement valid at a time.
+The effective-dated record, owned by the Registry, of where a Container serves: the Property it stands at, its waste fraction, and its Service frequency, none where it is not emptied on a schedule. A Container has at most one placement valid at a time.
 _Avoid_: Installation record, container location, container address
 
 **Container Asset State**:
@@ -147,7 +95,7 @@ A Driver's working day on the project's clock, from a start to a later end on th
 _Avoid_: Working hours, roster, schedule
 
 **Service Window**:
-When in the day a stop may be served: a Property's access hours and an Agreement's promised window, each optional, the stop's window being where the two overlap. Route optimisation holds a stop inside it.
+When in the day a stop may be served: its Property's access hours, or any time where the Property keeps none. Route optimisation holds a stop inside it.
 _Avoid_: Time slot, booking slot, opening hours (a station's)
 
 **Maintenance Plan**:
@@ -183,7 +131,7 @@ How a waste fraction is handled once collected: reuse, recycling (composting and
 _Avoid_: Disposal method, processing, destination
 
 **Drop-off Point**:
-A place residents bring waste to themselves, on a project's public map: a recycling centre (staffed, with opening hours, many fractions) or a bring bank (bins on a street, usually open always). It carries the fractions it takes, weekly hours, dated exceptions, and whether the project's holidays close it.
+A place residents bring waste to themselves, kept as a project's record: a recycling centre (staffed, with opening hours, many fractions) or a bring bank (bins on a street, usually open always). It carries the fractions it takes, weekly hours, dated exceptions, and whether the project's holidays close it.
 _Avoid_: Unloading Station (where the operation's own vehicles empty), Depot, container (a bring bank's bins are not the platform's Containers), genbrugsstation in copy that is not Danish
 
 **Stock Movement**:
@@ -199,8 +147,8 @@ Why a container was scrapped: one of the company's own list, kept in the master 
 _Avoid_: Scrap code, disposal reason, retirement reason
 
 **Hauler / Service Provider**:
-An external organization, typically a hauler, that delivers collection work for a company within awarded Service Areas and is settled for it through Settlements. It is Active while it works for the company and Inactive once the relationship has ended: an inactive provider keeps everything already recorded against it, and is given no new route, collection group, vehicle, driver or award. It is deactivated only once it holds no live work.
-_Avoid_: Contractor, customer, project
+An external organization, typically a hauler, that delivers collection work for a company within awarded Service Areas. It is Active while it works for the company and Inactive once the relationship has ended: an inactive provider keeps everything already recorded against it, and is given no new route, collection group, vehicle, driver or award. It is deactivated only once it holds no live work.
+_Avoid_: Contractor, project
 
 ## Planning and execution
 
@@ -249,31 +197,23 @@ The office's release of a planned Route to execution: it requires a Planned Assi
 _Avoid_: Assign (dispatch releases an assignment, it does not create one), start (the driver's act), send
 
 **Pickup**:
-One stop-level service action inside a dated Route, generated from its scheme or added by the office — a container, or an address with the waste fraction collected there — which generation then leaves where the office put it. It exists from planning through execution, and its outcome and proof are recorded against that same Pickup. Its service says what the action is: an emptying of its container — generation's only service — a Work Order, or a Bulky Booking's collection. The office's emptying of a container one of generation's emptyings on the Route visits too is an Extra Emptying.
-_Avoid_: Pickup history, separate service event, property, route, Product (a Pickup's service is what it does; the Product prices it)
+One stop-level service action inside a dated Route, generated from its scheme or added by the office — a container, or an address with the waste fraction collected there — which generation then leaves where the office put it. It exists from planning through execution, and its outcome and proof are recorded against that same Pickup. Its service says what the action is: an emptying of its container — generation's only service — a Work Order, or a Clearance. The office's emptying of a container one of generation's emptyings on the Route visits too is an Extra Emptying.
+_Avoid_: Pickup history, separate service event, property, route
 
 **Work Order**:
-A Pickup the office books whose service is not an emptying: a delivery, a removal, a swap, a repair or a wash of a container. Its outcome and proof are recorded as any Pickup's; one not done is the office's task to book again, never a missed collection. A delivery, a removal and a swap are Ledger Work Orders: each books at the office what its Stock Movements need — a delivery the Subscription the container will serve under, a removal and a swap the Warehouse the container taken goes back to, a swap its replacement — and the driver's completion records those movements. A container from stock a planned delivery or swap names is held for it: no second one may name it. A movement the ledger refuses never refuses the completion; it becomes an internal-task Ticket saying why.
+A Pickup the office books whose service is not an emptying: a delivery, a removal, a swap, a repair or a wash of a container. Its outcome and proof are recorded as any Pickup's; one not done is the office's task to book again, never a missed collection. A delivery, a removal and a swap are Ledger Work Orders: each books at the office what its Stock Movements need — a delivery the Service frequency the container is emptied at once it is in place, or none, a removal and a swap the Warehouse the container taken goes back to, a swap its replacement — and the driver's completion records those movements. A container from stock a planned delivery or swap names is held for it: no second one may name it. A movement the ledger refuses never refuses the completion; it becomes an internal-task Ticket saying why.
 _Avoid_: Job, task (a Ticket's kind), collection
 
-**Bulky Booking**:
-A Customer's booked collection of bulky items at one of their Properties, on a day after today that a planned or ready Route of the Project runs on: the Agreement it is made under, the waste fraction and the items, each a description and a count. The office adds the Route first; a day takes any number of bookings. The office then routes the booking as a Pickup at its address with no container, on a Route running on its day. It names no Product and its completion is charged nothing; one made under a Bulky Schedule before 2026-12-27 keeps its Product and is charged at it. Booked, routed, collected or cancelled is read from its cancellation and its stop; a stop missed leaves it booked, the office's to move and route again.
-_Avoid_: Order, reservation, appointment, Work Order (a Work Order is of a container)
-
 **Clearance**:
-A Pickup the office books to clear Fly-tipping: it stands at its Ticket's point, copied when it is booked, with no container and no address, and collects the waste fraction the office names. It is booked only from its open fly-tipping Ticket, and the driver's completion services that Ticket. Nothing is charged for it; the Ticket keeps its own charge.
+A Pickup the office books to clear Fly-tipping: it stands at its Ticket's point, copied when it is booked, with no container and no address, and collects the waste fraction the office names. It is booked only from its open fly-tipping Ticket, and the driver's completion services that Ticket.
 _Avoid_: Collection, pick-up of litter, Work Order (a Work Order is of a container)
 
 **Fly-tipping**:
 Waste dumped where no one is collected, reported as a Ticket of the fly-tipping kind that carries the point it lies at, and answered by a Clearance.
 _Avoid_: Illegal dumping (as a term in the product), litter, overflow (an Overflow is at a container)
 
-**Bulky Schedule**:
-A Planning Area's recurring bulky days with their slots and Product. Removed on 2026-12-27: a Bulky Booking goes on a day a Route runs. The table keeps the ones older bookings were made under; no route of the API and no screen reads or writes them.
-_Avoid_: using the term in the product
-
 **Pickup Exception**:
-A Pickup whose outcome the customer caused — failed or skipped for a driver's reason other than capacity or safety, or completed but tagged with a Contaminant Code. It may be charged under its project's rules, the first few in a window free and the rest stepped up a ladder of products, and is read in its Property's exception history.
+A Pickup whose outcome was caused at the Property — failed or skipped for a driver's reason other than capacity or safety, or completed but tagged with a Contaminant Code. It is read in its Property's exception history.
 _Avoid_: Alert, exception (unqualified — the alerts module's legacy id), deviation, missed collection (a missed collection is the operator's)
 
 **Contaminant Code**:
@@ -297,8 +237,8 @@ A driver-app work session on an assigned route, tracking the driver's device sta
 _Avoid_: Route, actual assignment, pickup
 
 **Route Message**:
-A line of text the office and a Route's driver write to each other about that Route, read as the Route's thread in its details and on the Driver App's route screen. Written once, never edited or taken back. It is not a Message, which goes to a Customer.
-_Avoid_: Chat, notification, Message (a Customer's)
+A line of text the office and a Route's driver write to each other about that Route, read as the Route's thread in its details and on the Driver App's route screen. Written once, never edited or taken back. It is not a Staff Notice, which is an e-mail.
+_Avoid_: Chat, notification, message (unqualified)
 
 **Command Queue**:
 The durable, ordered queue on a driver's device of the commands their actions produce, each kept until the server has answered it. It carries actions through a loss of connectivity and is never the source of truth: the server's records and its receipts are.
@@ -322,7 +262,7 @@ _Avoid_: Save, publish draft
 
 **Proof of Service**:
 Evidence that work occurred, such as time, GPS, photo, weight, signature, or driver event. It is appended and never rewritten; a correction is a new row that names the outcome it replaces.
-_Avoid_: Route status, customer note
+_Avoid_: Route status
 
 **Fill Estimate**:
 How full a stop's container was when the driver emptied it, judged by eye: empty, a quarter, half, three quarters, full or overflowing. Recorded from the Driver App on a stop with a container, a later estimate of the same stop replacing it. It is the driver's alone: an inspector's "overfilled" is a finding, not an estimate.
@@ -337,58 +277,42 @@ A recorded event on a dated Route at an Unloading Station in which the vehicle d
 _Avoid_: Pickup, proof of service, tip, dump
 
 **Weighbridge Ticket**:
-What a station's weighbridge sent of one weighing: its ticket number, the vehicle's plate, when, the weights and the product. It is matched to the route its vehicle was out on and written as that route's Unload, or waits for the office, which matches it by hand or dismisses it. A ticket is never edited.
+What a station's weighbridge sent of one weighing: its ticket number, the vehicle's plate, when, the weights and the waste weighed. It is matched to the route its vehicle was out on and written as that route's Unload, or waits for the office, which matches it by hand or dismisses it. A ticket is never edited.
 _Avoid_: Weight record, scale reading, weigh slip
 
 **Scale Ticket**:
-The window's record of one vehicle weighed at one of our own sites with a weighbridge: weighed in at its gross, out at its tare from a second pass or its Registered Tare, for an account customer under one of its Agreements or a walk-in. Its load is split into lines by Waste Fraction and the municipality it came from, which sum to its net. One of our own vehicles' ticket is also its route's Unload. A mistake is voided with its reason, never deleted. Unlike a Weighbridge Ticket, it is entered by staff and faces the customer.
+The window's record of one vehicle weighed at one of our own sites with a weighbridge: weighed in at its gross, out at its tare from a second pass or its Registered Tare, with the visitor who brought the load where the window names one. Its load is split into lines by Waste Fraction and the municipality it came from, which sum to its net. One of our own vehicles' ticket is also its route's Unload. A mistake is voided with its reason, never deleted. Unlike a Weighbridge Ticket, it is entered by staff and handed to the visitor.
 _Avoid_: Weigh slip, scale reading, gate ticket
 
 **Registered Tare**:
 A vehicle's weight empty, kept so the window can complete a Scale Ticket without a second pass: by its plate and, where it is weighed with them, its trailer's plate and the container it carries. One is active per combination; a re-weighing changes it and a retired one stays for the tickets completed on it.
 _Avoid_: Tare weight, empty weight, unladen weight
 
-**Quantity Tier**:
-A Price List row's `from` quantity: the row applies only from that many of its product's unit — two tonnes, say — and among rows of the same conditions the highest tier the occurrence reaches wins. A row with no tier applies to any quantity, as every row did before tiers. The scale house's window prices a load sold by the tonne or the cubic metre this way.
-_Avoid_: Volume discount, price break, bracket
-
 **Transfer Note**:
 The document that goes with an Unload's load from the company that collected and carried it to the Unloading Station that took it: the parties, the waste fraction with its waste code and whether it is hazardous, the weights, and when. One per Unload the station accepted; a refused load was not transferred and has none, and a corrected Unload's note is its correction's.
 _Avoid_: Consignment note, waybill, disposal receipt
 
 **Outbound Load**:
-A load a Transfer Station sends on to another Unloading Station, usually an external plant, carried by our vehicle or a hauler's, with our out-weighing and the haul and disposal costs. It is reconciled against the receiving site's own ticket: received, then reconciled or disputed, and cancelled only if it was never received. Its costs are recorded, never billed or settled.
+A load a Transfer Station sends on to another Unloading Station, usually an external plant, carried by our vehicle or a hauler's, with our out-weighing. It is reconciled against the receiving site's own ticket: received, then reconciled or disputed, and cancelled only if it was never received.
 _Avoid_: Unload (what a route tips), haul-out (the activity), shipment
 
-## Resolution and finance
+## Resolution and contracting
 
 **Ticket**:
-A case that owns the resolution of a request, deviation, complaint, task, or operational issue. It is opened by the office, the portal or from an execution event; a re-collection is a Route the ticket names, never one it makes. It is of one Ticket Type, and so of that type's kind.
+A case that owns the resolution of a request, deviation, complaint, task, or operational issue. It is opened by the office, by a Service Provider on a route it runs, by a Counting Rule or from an execution event; a re-collection is a Route the ticket names, never one it makes. It is of one Ticket Type, and so of that type's kind.
 _Avoid_: Alert, message
 
 **Ticket Type**:
-The company's own name for a kind of case, such as "Bulky waste collection" inside the container-request kind, which keeps the kind's behaviour: the stop that answers it, the event that opens it, how it is charged. It carries the custom fields a Ticket of it holds values for, each required never, to open or to complete, and may name the roles that may give each status command. A project may give a type its own SLA target, default Team and charge, which win over its kind's. Each kind has one default type, the type of a ticket opened by kind alone. Retired rather than deleted, so a ticket of it keeps it.
+The company's own name for a kind of case, such as "Larger bin" inside the container-request kind, which keeps the kind's behaviour: the stop that answers it, the event that opens it. It carries the custom fields a Ticket of it holds values for, each required never, to open or to complete, and may name the roles that may give each status command. A project may give a type its own SLA target and default Team, which win over its kind's. Each kind has one default type, the type of a ticket opened by kind alone. Retired rather than deleted, so a ticket of it keeps it.
 _Avoid_: Ticket kind (the built-in category a type belongs to), category, form
 
 **Counting Rule**:
-The company's rule counting the completed emptyings at each Property over a calendar month, quarter or year, optionally of one waste fraction or container type, by the service date of each stop's route. A property whose count reaches the rule's limit gets one Ticket of the rule's Ticket Type, waiting with its Team and naming the rule, the period and the count, at most once per rule and period; the rule never charges. It is simulated over past emptyings before it is switched on.
+The company's rule counting the completed emptyings at each Property over a calendar month, quarter or year, optionally of one waste fraction or container type, by the service date of each stop's route. A property whose count reaches the rule's limit gets one Ticket of the rule's Ticket Type, waiting with its Team and naming the rule, the period and the count, at most once per rule and period. It is simulated over past emptyings before it is switched on.
 _Avoid_: Threshold rule, frequency check, alert rule (an Alert's rules are the worker's own)
 
-**Message Template**:
-A project's text for one kind of message the office sends — an e-mail with a subject, or a text message — for service (sent only to a Customer who allows service messages) or for billing (sent whatever they chose), its values named as `{{placeholders}}`. Retired by its status, never deleted.
-_Avoid_: Notification template, letter
-
-**Message**:
-One e-mail or text message rendered from a Message Template to a Customer or one of its Contact Persons, kept on the delivery log with the address it went to and how its sending stands: queued, sent, failed, or withheld for want of consent. Sent through a log-only sender until a card-free provider is chosen.
-_Avoid_: Notification, SMS (one channel of it), mail
-
 **Staff Notice**:
-An e-mail to one of the company's own User Accounts that it asked for in Settings › Notifications: an Alert raised at or above the severity it picked, in a project where it reads alerts, or a Ticket assigned to it. Its text is the platform's, never a Message Template's, no consent governs it, and it is kept on the delivery log beside the Messages, read by its recipient alone. Nothing is sent until asked for.
+An e-mail to one of the company's own User Accounts that it asked for in Settings › Notifications: an Alert raised at or above the severity it picked, in a project where it reads alerts, or a Ticket assigned to it. Its text is the platform's, and it is kept on the delivery log, read by its recipient alone. Nothing is sent until asked for.
 _Avoid_: Notification, alert e-mail (an Alert is the condition, not the e-mail)
-
-**Customer Notice**:
-A Message a project sends a Customer on its own account when something happens to them — a Bulky Booking booked, cancelled, collected or not collected; a reminder the afternoon before a scheduled collection; the office's reply on a Ticket naming them, and its completion; a Route of theirs cancelled or running late — from the service Message Template its notification rule names for that notice. The rule is the opt-in: a notice no rule names is never sent, and there is no default text. Consent is honoured as for any service Message. The two about a Route are broadcasts: they reach the Customers its stops serve, within the notification Planning Areas the rule names, or the whole Project where it names none. The rules also hold the two billing notices, an Invoice or a credit note issued, whose template is a billing one: each is an Invoice Delivery.
-_Avoid_: Notification, alert, automatic e-mail, push
 
 **Alert**:
 A condition that requires attention, notification, or acknowledgement and may create or link to a ticket. It is acknowledged and resolved, and links to at most one Ticket. The office raises one by hand; the worker's rules raise one per occurrence of a route not started, a device silent, a licence running out, a ticket overdue, a position stale, an Outbound Load not received, weighed beyond the tolerance or over its vehicle's payload, or a route that never tipped — an overdue ticket's alert is about that Ticket, never a new one — and resolve it when the condition clears.
@@ -402,65 +326,13 @@ _Avoid_: Group, queue, department
 The hours a project gives a Ticket of a priority, of every kind or of one kind, from when its issue or request happened to its due date; one kind's target wins over every kind's. Opening a ticket without a due date sets one from it, and an open ticket past its due date is overdue.
 _Avoid_: Deadline, response time
 
-**Billable Event**:
-A validated occurrence that is eligible to become an invoice line.
-_Avoid_: Invoice line, route event
-
-**Hire**:
-What a Subscription to a Product sold by the day charges each of its containers: the days it stands on site, from the day it is delivered to the day it is taken back, by calendar month in arrears, each placement's Free Days not charged. A pause of the Subscription does not stop a Hire, since the container still stands there.
-_Avoid_: Rental (a Product sold by the month is a recurring charge), demurrage
-
-**Weight Charge**:
-What a Subscription to a Product sold by the tonne charges a stop: its share of an Unload's net once the office's weight review approves that weight, at the price per tonne on the Route's service date. The share is the Unload's net split among the stops it carried, by what each weighed on board where every one was weighed, in equal parts otherwise. A review that takes the approval back cancels the charge, or reverses it once invoiced; a Service Provider is paid its own price per tonne for the same weight.
-_Avoid_: Gate fee (a gate fee is a price per tonne by fraction on the list), tonnage invoice
-
-**Free Days**:
-A Hire Product's first days of each placement on site, charged nothing, counted from the delivery across the months.
-_Avoid_: Grace period
-
-**Billing Run**:
-A controlled batch that converts eligible billable events into invoices.
-_Avoid_: Invoice, settlement
-
-**Invoice**:
-An issued customer financial document.
-_Avoid_: Settlement, billable event
-
-**Invoice Delivery**:
-One e-mail of an issued Invoice or credit note to its payer, with the document as a PDF: queued as it is issued where the project's notification rule maps the notice (invoice issued, credit note issued) to a billing Message Template, or when the office sends it again. It goes to the payer's billing Contact Person, else the payer's own address, and reads as sending, sent or failed — failed with why, where its Message failed or none could be queued. A billing Message, owed whatever the payer chose about service messages.
-_Avoid_: Invoice sending, dispatch (a Route's), e-invoice (OIOUBL, not this)
-
-**Refund**:
-Money the office paid back to a payer out of their credit, recorded once it has gone out and numbered `RF-<n>`: drawn on one payment's money neither allocated nor refunded, or on what a credit note leaves owing once its invoice is paid, never more than that holds. It is a record of its own, never an edit of the payment, and raises the payer's statement toward zero. A wrong one is undone by its reversal until a bank statement's outgoing line naming it shows it paid out. The platform records a refund; it never moves the money.
-_Avoid_: Credit note (a credit note lowers what an invoice owes; a refund pays money back), payout, chargeback, negative payment
-
-**Payment Reminder**:
-A message a project sends a customer about an Invoice still owing past its due day, as a step of the project's reminder policy: up to three, each a number of days past the due day and at least ten days after the one before, sent from one of the project's billing templates. A step may charge a reminder fee, within the legal cap of the project's currency (in Denmark 100 kr. a reminder, with a fee on at most three letters to a payer in one continuous period in arrears, across its invoices, each ten days after the last: renteloven § 9 b), which is a Billable Event on the payer's next invoice and never an edit of the reminded one. A project without a policy reminds nobody.
-_Avoid_: Dunning letter, rykker, collection notice (a Collection reminder is the notice of tomorrow's emptying), inkasso
-
-**Settlement**:
-The period calculation and record of amounts due to or from a service provider.
-_Avoid_: Invoice, service provider price
-
-**Settlement Statement**:
-A closed Settlement frozen as the self-billing document the company issues to the service provider, numbered `SB-<n>`, one per close; a reopening supersedes it and never withdraws it.
-_Avoid_: Provider invoice, credit note, Settlement
-
-**Price List**:
-An effective-dated set of explainable customer pricing rules and price rows.
-_Avoid_: Service provider price, invoice
-
-**Indexation**:
-A percent applied to prices from a day — a customer price list's rows, or a provider's or an award's prices — as new rows and never an update: each price in force on the day ends on it, and its successor carries the indexed price and names the row it was indexed from. The office calls it Apply index; the chain of rows is a price's indexation history.
-_Avoid_: Price update, repricing, tariff edit
-
 **Service Area**:
 An effective-dated geographic and service responsibility awarded to a service provider. Its geographic scope references operator-owned Planning Areas — the service provider domain has no zone concept of its own — while the contract's own boundary text stays the authoritative legal boundary.
 _Avoid_: Contract area, operational area, route, service provider zone
 
 **Service Provider Activity**:
 One item of coordination between the office and one Service Provider about the work it holds under an award, numbered `ACT-<n>`: a proposal of a protected change, which asks for the office's Approval — a route-day change, a Collection Group of a scheme the provider serves run on other days from a day, a vehicle change, the group run with another vehicle and optionally another driver, a stop-set change, a group that picks its stops run on another list of containers, or a waste-fraction change, a rule group's rule collect other fractions — a compliance follow-up the office raises with a due day, or a note either side keeps. An approved proposal is applied as the scheme's next version from its day; a refused one changes nothing. Every end is final, and overdue is a reading of a follow-up's due day, never a status. It restates no operational record: a route's assignment is the route's own.
-_Avoid_: Task, case (that is a Ticket), request (that is an Application), assignment notice
+_Avoid_: Task, case (that is a Ticket), assignment notice
 
 **Service Area Assignment**:
 The effective-dated relationship that links an existing Service Area to one service provider. Assigning or transferring it changes the relationship and preserves the Service Area itself.

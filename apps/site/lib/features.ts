@@ -1,6 +1,6 @@
 // The feature pages, in the order of a collection day. Terms and their
 // definitions follow CONTEXT.md, the glossary: a page says Route Scheme,
-// Agreement, Warehouse and Ticket as the product does.
+// Container, Warehouse and Ticket as the product does.
 
 import { type Screen, screens } from "./screens"
 
@@ -9,8 +9,6 @@ export type FeatureSlug =
   | "execution"
   | "resources"
   | "resolution"
-  | "billing"
-  | "customers"
 
 export interface Feature {
   slug: FeatureSlug
@@ -37,11 +35,11 @@ export const features: Feature[] = [
     summary:
       "A Route Scheme holds the recurrence, the service days and the stops. Routes are generated from it, the same way every time.",
     title: "Plan the round once. Generate every day from it.",
-    lede: "A Route Scheme is the recurring template for collection work: its area, its calendar, its service days and the containers it serves. Waste generates dated Routes from it, so next Tuesday's round is never typed in by hand.",
+    lede: "A Route Scheme is the recurring template for collection work: its area, its recurrence, its service days and the containers it serves. Waste generates dated Routes from it, so next Tuesday's round is never typed in by hand.",
     sections: [
       {
-        heading: "Schemes that know the calendar",
-        body: "A scheme reads its project's Collection Calendar and Holiday list. When a collection falls on a holiday it is moved or skipped by the scheme's own policy, and the resident's calendar shows which.",
+        heading: "Schemes that know the holidays",
+        body: "A scheme reads its project's Holiday list. When a collection falls on a holiday, the scheme's own policy decides whether it is moved or skipped.",
       },
       {
         heading: "Collection Groups for each vehicle's work",
@@ -102,6 +100,10 @@ export const features: Feature[] = [
         heading: "Unloads and the weighbridge",
         body: "An Unload records what the vehicle tipped and where. A Weighbridge Ticket from the station is matched to the Route its vehicle was out on, or waits for the office to match it by hand.",
       },
+      {
+        heading: "Weights the office has reviewed",
+        body: "The office approves, rejects or corrects each Unload's weight. A correction is a new Unload, so the weight first recorded is still there to read.",
+      },
     ],
     terms: [
       { term: "Dispatch", meaning: "The office's release of a planned Route to execution." },
@@ -127,7 +129,11 @@ export const features: Feature[] = [
       },
       {
         heading: "One placement at a time",
-        body: "A Container Service Placement says where a container serves: the property, the Agreement, the product and the waste fraction. Putting a container into service and creating its placement are one action.",
+        body: "A Container Service Placement says where a container serves: the property, the waste fraction and how often it is emptied. Putting a container into service and creating its placement are one action.",
+      },
+      {
+        heading: "What the driver needs to know at the address",
+        body: "A Property holds its location, its access hours and its instructions for the driver, who reads them in the Driver App at the stop.",
       },
       {
         heading: "Warehouse stock you can trust",
@@ -143,6 +149,7 @@ export const features: Feature[] = [
       },
     ],
     terms: [
+      { term: "Property", meaning: "A physical service address or cadastral location where service is delivered." },
       { term: "Container", meaning: "A physical bin, tank or unit tracked at a location, by container type and waste fraction." },
       { term: "Stock Movement", meaning: "An append-only record of receipt, issue, return, transfer, adjustment or decommission." },
       { term: "Warehouse", meaning: "A stock location for containers, spare parts or other inventory." },
@@ -166,11 +173,11 @@ export const features: Feature[] = [
       },
       {
         heading: "Your own Ticket Types",
-        body: "Name the kinds of case you handle, with the fields each one needs. Each type keeps its kind's behaviour: the stop that answers it, the event that opens it and how it is charged.",
+        body: "Name the kinds of case you handle, with the fields each one needs. Each type keeps its kind's behaviour: the stop that answers it and the event that opens it.",
       },
       {
         heading: "Teams and queues",
-        body: "A Ticket waits with a Team such as customer service or the container desk until someone takes it. Each project names a default Team per kind, so nothing lands unowned.",
+        body: "A Ticket waits with a Team such as the container desk until someone takes it. Each project names a default Team per kind, so nothing lands unowned.",
       },
       {
         heading: "Due dates from your SLA Targets",
@@ -178,107 +185,22 @@ export const features: Feature[] = [
       },
       {
         heading: "Alerts raised by rule",
-        body: "A Route not started, a device gone silent, a licence running out, a container past its fill threshold: each raises an Alert, which is acknowledged, resolved and linked to a Ticket where it needs one.",
+        body: "A Route not started, a device gone silent, a licence running out, a Ticket overdue: each raises an Alert, which is acknowledged, resolved and linked to a Ticket where it needs one.",
       },
     ],
     terms: [
       { term: "Ticket", meaning: "A case that owns the resolution of a request, deviation, complaint, task or issue." },
       { term: "Alert", meaning: "A condition that requires attention or acknowledgement, and may link to a Ticket." },
-      { term: "Team", meaning: "The people a Ticket waits with, such as customer service." },
+      { term: "Team", meaning: "The people a Ticket waits with, such as the container desk." },
       { term: "SLA Target", meaning: "The hours a project gives a Ticket of a priority before it is due." },
-    ],
-  },
-  {
-    slug: "billing",
-    screen: screens.events,
-    nav: "Billing",
-    step: "Bill",
-    summary:
-      "Completed work becomes Billable Events, a Billing Run turns them into Invoices, and service providers are settled for what they did.",
-    title: "Bill what happened, and show how the price was reached.",
-    lede: "Completed work becomes Billable Events. A Billing Run turns them into Invoices, one per payer and currency, and each line can be traced back to the Pickup, the weight or the day of hire behind it.",
-    sections: [
-      {
-        heading: "Price Lists that explain themselves",
-        body: "Prices are effective-dated rows with their conditions and Quantity Tiers. Ask what a product costs a customer on a day and the answer names the row that applied.",
-      },
-      {
-        heading: "Charged by the emptying, the day or the tonne",
-        body: "A Hire charges each container for the days it stands on site, Free Days excluded. A Weight Charge shares an Unload's approved net weight among the stops the vehicle carried.",
-      },
-      {
-        heading: "A Billing Run you can preview",
-        body: "See what a run would invoice before it issues anything. A mistake is corrected with a credit note under the Invoice, never by editing it.",
-      },
-      {
-        heading: "Indexation as new rows",
-        body: "Apply index ends each price in force on the day and writes its successor, which names the row it came from. Last year's Invoice still reads last year's price.",
-      },
-      {
-        heading: "Weights reviewed before they are charged",
-        body: "The office approves, rejects or corrects each Unload's weight. Only an approved weight reaches an Invoice.",
-      },
-      {
-        heading: "Settlements for service providers",
-        body: "Haulers work inside the Service Areas they were awarded. A Settlement calculates what is due to or from each one for the period, and is closed by the office once every line has a price.",
-      },
-    ],
-    terms: [
-      { term: "Billable Event", meaning: "A validated occurrence that is eligible to become an invoice line." },
-      { term: "Billing Run", meaning: "A controlled batch that converts eligible Billable Events into Invoices." },
-      { term: "Price List", meaning: "An effective-dated set of explainable pricing rules and price rows." },
-      { term: "Service Area", meaning: "A geographic and service responsibility awarded to a service provider." },
-      { term: "Settlement", meaning: "The period calculation of amounts due to or from a service provider." },
-    ],
-  },
-  {
-    slug: "customers",
-    screen: screens.agreements,
-    nav: "Customers and residents",
-    step: "Serve",
-    summary:
-      "Customers, their properties and Agreements are effective-dated, and residents find their Collection Day without calling.",
-    title: "Serve the customer who is there today.",
-    lede: "People move, sell and change what they need. Waste keeps Customers, Properties and Agreements effective-dated, so the right person is served and billed on every day, including the ones already past.",
-    sections: [
-      {
-        heading: "Who is what to a property",
-        body: "A Party says what a Customer is to a Property — owner, payer, tenant, administrator or service contact — from a day until a day. One customer can hold several roles at one address.",
-      },
-      {
-        heading: "A Move is one action",
-        body: "When a Property changes occupant, the outgoing customer's Subscriptions end and the incoming customer takes a new Agreement with the same products. The containers stay where they stand.",
-      },
-      {
-        heading: "Applications and Decisions",
-        body: "An exemption, a pause, a shared bin or assisted collection arrives as an Application. The office's Decision is recorded with its period and how to appeal, and is never rewritten.",
-      },
-      {
-        heading: "Bulky waste by booking",
-        body: "The office books a customer's bulky waste on a day a Route runs, and puts the booking on that Route as a stop, with its items listed for the driver.",
-      },
-      {
-        heading: "A public Collection Day calendar",
-        body: "Publish a project and residents can look up their address, see their coming Collection Days with holiday changes marked, and subscribe to the calendar feed.",
-      },
-      {
-        heading: "Drop-off Points and recycling centres",
-        body: "Show recycling centres and bring banks on the public map with the fractions they take and their opening hours.",
-      },
-    ],
-    terms: [
-      { term: "Customer", meaning: "A person or organization that receives or finances a service." },
-      { term: "Property", meaning: "A physical service address or cadastral location where service is delivered." },
-      { term: "Agreement", meaning: "An effective-dated commercial or service entitlement between the company and a customer." },
-      { term: "Subscription", meaning: "A recurring customer entitlement to a product or collection service under an Agreement." },
-      { term: "Collection Day", meaning: "A day a property's containers are collected, as generation plans it." },
     ],
   },
 ]
 
-// The home page follows one service from the day it is agreed to the day it
-// is invoiced, which is not the order the navigation lists the pages in.
-export const lifecycle: FeatureSlug[] = ["customers", "resources", "planning", "execution", "resolution", "billing"]
+// The home page follows one container from the day it is placed to the day a
+// problem with it is solved, which is not the order the navigation lists the
+// pages in.
+export const lifecycle: FeatureSlug[] = ["resources", "planning", "execution", "resolution"]
 
 export function featureBySlug(slug: string): Feature | undefined {
   return features.find((feature) => feature.slug === slug)

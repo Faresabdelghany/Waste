@@ -15,27 +15,21 @@
 // it: `assetStatus`, and `warehouseId` for the containers standing in a
 // warehouse, in stock or in maintenance.
 //
-// A placement says which subscription the container serves, which fraction
-// it takes and, where it differs from the product's, at which frequency. The
-// override is `serviceFrequencyId` and the answer is
-// `effectiveServiceFrequencyId`: the coalesce of the placement's and the
-// product's, read on every request and never written, which is why it is on
-// the resource and in no write body. The container is the path's
-// (`POST /containers/:id/placements`, the seam the "issue into service"
-// command grows into) and the project is the container's, so a create body
-// names neither.
+// A placement says which Property the container stands at, which fraction it
+// takes and how often it is emptied: `serviceFrequencyId`, null for a
+// container that is not emptied on a schedule. The container is the path's
+// (`POST /containers/:id/placements`, the "issue into service" command) and
+// the project is the container's, so a create body names neither.
 //
 // The end of a placement is the ledger's (Issue #101): a create names the
 // first day only, since a container leaves service through the `return` or
 // `decommission` command, which ends the placement and appends the movement
 // together, and a patch corrects the end of a placement that already has one,
-// corrects the fraction and changes the override. Neither moves `validFrom`
-// or changes the subscription: a placement that starts on another day or
-// serves another subscription is another placement, and the database's
-// exclusion constraint — one container in service in one place at a time — is
-// what makes that the honest way to say it. Whether a corrected end still lies
-// inside the subscription's period is the route's question, since this schema
-// cannot see the stored row.
+// the fraction and the frequency. Neither moves `validFrom` or changes the
+// property: a placement that starts on another day or stands at another
+// property is another placement, and the database's exclusion constraint —
+// one container in service in one place at a time — is what makes that the
+// honest way to say it.
 import { A_DAY_FOR_A_PLACE } from "@waste/domain/registry/containers"
 import { CONTAINER_IDENTIFIERS, CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import * as z from "zod"
@@ -98,22 +92,19 @@ export const ContainerServicePlacement = effectiveDated(
     ...stamped,
     projectId: Id,
     containerId: Id,
-    /** The subscription the container serves, whose place is the placement's. */
-    subscriptionId: Id,
+    /** The property the container stands at. */
+    propertyId: Id,
     wasteFractionId: Id,
-    /** The override; null means the Product's cadence. */
+    /** How often it is emptied; null is not emptied on a schedule. */
     serviceFrequencyId: Id.nullable(),
-    /** The cadence in force: the placement's, else the Product's. Read through a coalesce, never written. */
-    effectiveServiceFrequencyId: Id.nullable(),
   }),
 )
 export type ContainerServicePlacement = z.infer<typeof ContainerServicePlacement>
 
 /**
  * The container is the path's and the project is the container's, so neither
- * is here; the effective frequency is read, not written. The create is the
- * `issue` command of the Stock Movement ledger (Issue #101, ADR-0003: one
- * action, one command), so it also says what the movement it appends may:
+ * is here. The create is the `issue` command of the Stock Movement ledger
+ * (Issue #101, ADR-0003: one action, one command), so it also says what the movement it appends may:
  * when the container was issued (`occurredAt`, on the person's word, the
  * request's clock when absent) and what paper it quotes (`reference`, a
  * delivery note or a ticket). Neither is a column of the placement.
@@ -122,8 +113,8 @@ export type ContainerServicePlacement = z.infer<typeof ContainerServicePlacement
  * container's `return` or `decommission`, which end it and append the
  * movement together, so the strict object refuses the member by name. A
  * patch corrects a placement the ledger has already ended — its end, its
- * fraction or its override; a placement that starts on another day or serves
- * another subscription is another placement. Its end is a day, never null:
+ * fraction or its frequency; a placement that starts on another day or stands
+ * at another property is another placement. Its end is a day, never null:
  * the ledger's word on when the container left is not taken back by a form,
  * so a null — reopening the placement — is refused here at the boundary; an
  * end on an open placement is the route's 409, since only it can see the
@@ -131,14 +122,14 @@ export type ContainerServicePlacement = z.infer<typeof ContainerServicePlacement
  */
 const placementBodies = resourceBodies(
   {
-    subscriptionId: Id,
+    propertyId: Id,
     wasteFractionId: Id,
-    serviceFrequencyId: Id.nullable().optional(),
+    serviceFrequencyId: Id.nullable().optional().describe("How often it is emptied; null or absent is not emptied on a schedule."),
     validFrom: IsoDate,
     occurredAt: IsoDateTime.optional(),
     reference: Label.optional(),
   },
-  { createOnly: { subscriptionId: true, validFrom: true, occurredAt: true, reference: true }, patch: { validTo: IsoDate.optional() } },
+  { createOnly: { propertyId: true, validFrom: true, occurredAt: true, reference: true }, patch: { validTo: IsoDate.optional() } },
 )
 
 export const ContainerServicePlacementCreate = placementBodies.create
@@ -146,29 +137,6 @@ export type ContainerServicePlacementCreate = z.infer<typeof ContainerServicePla
 
 export const ContainerServicePlacementPatch = placementBodies.patch
 export type ContainerServicePlacementPatch = z.infer<typeof ContainerServicePlacementPatch>
-
-/**
- * A move to another subscription where the container stands (#771): the
- * placement it serves ends on `on` and the same container's placement under
- * `subscriptionId` begins there, at the same property, with
- * no stock movement, since nothing moved. The body of one container's move
- * (`POST /containers/:id/subscription-move`) and of a bulk move of every
- * container serving a subscription or an agreement on the day before
- * (`POST /subscriptions/:id/move-containers`, `POST /agreements/:id/move-containers`).
- */
-export const SubscriptionMove = z.strictObject({
-  /** The subscription the container serves from `on`. */
-  subscriptionId: Id,
-  /** The first day under the new subscription: the first day out of the placement it ends. */
-  on: IsoDate,
-})
-export type SubscriptionMove = z.infer<typeof SubscriptionMove>
-
-/** What a bulk move answers: each container's placement under the new subscription, in the containers' id order. */
-export const SubscriptionMoved = z.object({
-  placements: z.array(ContainerServicePlacement),
-})
-export type SubscriptionMoved = z.infer<typeof SubscriptionMoved>
 
 /** The unrecorded — no movement, a null state — are not askable for; that is a later read. */
 export const ContainerListQuery = ProjectScopedListQuery.extend({
@@ -185,14 +153,12 @@ const dayForAPlace = { message: A_DAY_FOR_A_PLACE, path: ["validOn"] }
 const placeAsksForADay = (query: { propertyId?: string; validOn?: string }) => query.propertyId === undefined || query.validOn !== undefined
 
 /**
- * A page of placements, asked for by the container, the subscription or the
- * place. A place is reached through the subscription, which is a join and not
- * a column, so it is only answerable for a day: "the containers at Parkvej 18"
- * means the ones standing there then.
+ * A page of placements, asked for by the container or the property. A
+ * property is asked for with a day: "the containers at Parkvej 18" means the
+ * ones standing there then.
  */
 export const PlacementListQuery = ProjectScopedListQuery.extend({
   containerId: Id.optional(),
-  subscriptionId: Id.optional(),
   propertyId: Id.optional(),
   validOn: IsoDate.optional(),
 }).refine(placeAsksForADay, dayForAPlace)

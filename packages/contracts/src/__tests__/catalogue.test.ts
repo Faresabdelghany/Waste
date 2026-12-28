@@ -3,7 +3,7 @@ import { describe, test } from "node:test"
 
 import { WASTE_CODE_SHAPE } from "@waste/domain/registry/waste-code"
 
-import { ContainerType, ContainerTypeCreate, ContainerTypePatch, Product, ProductCreate, ProductKind, ProductPatch, ProductStatus, ServiceFrequency, ServiceFrequencyCreate, ServiceFrequencyPatch, WasteFraction, WasteFractionCreate, WasteFractionPatch } from "../catalogue"
+import { ContainerType, ContainerTypeCreate, ContainerTypePatch, ServiceFrequency, ServiceFrequencyCreate, ServiceFrequencyPatch, WasteFraction, WasteFractionCreate, WasteFractionPatch } from "../catalogue"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -22,29 +22,6 @@ const frequency = {
   daysBetween: null,
   ...STAMPS,
 }
-const product = {
-  id: ID,
-  projectId: OTHER,
-  name: "Residual waste, 240 L",
-  kind: "container-collection",
-  status: "active",
-  unit: "pickup",
-  containerTypeId: OTHER,
-  wasteFractionId: OTHER,
-  serviceFrequencyId: OTHER,
-  invoiceName: null,
-  invoiceCode: null,
-  vatPercent: 25,
-  freeDays: null,
-  ...STAMPS,
-}
-
-describe("the catalogue enums", () => {
-  test("refuse a kind outside the vocabulary and a status spelled other than lowercase", () => {
-    assert.equal(ProductKind.safeParse("container-rental").success, false)
-    assert.equal(ProductStatus.safeParse("Draft").success, false)
-  })
-})
 
 describe("WasteFraction", () => {
   test("is the row on the wire: the slug the system quotes and the name a person reads", () => {
@@ -191,63 +168,5 @@ describe("ServiceFrequencyCreate and ServiceFrequencyPatch", () => {
     refusesAnEmptyPatch(ServiceFrequencyPatch)
     assert.equal(ServiceFrequencyPatch.safeParse({ weeksBetween: 2, daysBetween: 3 }).success, false)
     assert.match(refusal(ServiceFrequencyPatch.safeParse({ name: "Weekly", projectId: OTHER }))[0].message, /projectId/)
-  })
-})
-
-describe("Product", () => {
-  test("is the row on the wire: what it delivers, in which unit, and the three optional references", () => {
-    assert.deepEqual(Product.parse(product), product)
-    const service = { ...product, kind: "recurring-service", unit: "month", containerTypeId: null, wasteFractionId: null, serviceFrequencyId: null }
-    assert.deepEqual(Product.parse(service), service)
-  })
-
-  test("refuses a kind, a status or a unit the vocabulary does not have", () => {
-    assert.equal(Product.safeParse({ ...product, kind: "rental" }).success, false)
-    assert.equal(Product.safeParse({ ...product, status: "retired" }).success, false)
-    assert.equal(Product.safeParse({ ...product, unit: "litre" }).success, false)
-  })
-
-  test("carries its invoice fields (Issue #112): the line's name and the ledger's code, null where the name and nothing serve, and a VAT rate in whole percent or null, which blocks its events", () => {
-    const invoiced = { ...product, invoiceName: "Restaffald 240 L", invoiceCode: "4010", vatPercent: 0 }
-    assert.deepEqual(Product.parse(invoiced), invoiced)
-    assert.equal(Product.parse({ ...product, vatPercent: null }).vatPercent, null)
-    for (const vatPercent of [-1, 101, 25.5, "25"]) assert.deepEqual(refusal(Product.safeParse({ ...product, vatPercent })).map((issue) => issue.path), ["vatPercent"], String(vatPercent))
-    assert.deepEqual(refusal(Product.safeParse({ ...product, invoiceCode: "  " })).map((issue) => issue.path), ["invoiceCode"])
-  })
-})
-
-describe("ProductCreate and ProductPatch", () => {
-  const body = { projectId: OTHER, name: "Residual waste, 240 L", kind: "container-collection", unit: "pickup" }
-
-  test("default the status to draft, and say so in the schema", () => {
-    assert.deepEqual(ProductCreate.parse(body), { ...body, status: "draft" })
-    assert.equal(ProductCreate.parse({ ...body, status: "active" }).status, "active")
-    assert.match(ProductCreate.shape.status.description ?? "", /draft/)
-  })
-
-  test("need the project, the name, the kind and the unit, and mint nothing", () => {
-    for (const key of ["projectId", "name", "kind", "unit"]) {
-      const without: Record<string, unknown> = { ...body }
-      delete without[key]
-      assert.deepEqual(refusal(ProductCreate.safeParse(without)).map((issue) => issue.path), [key])
-    }
-    refusesWhatTheServerOwns(ProductCreate, body)
-  })
-
-  test("clear a reference with null, refuse an empty patch, and never take the project", () => {
-    assert.deepEqual(ProductPatch.parse({ serviceFrequencyId: null }), { serviceFrequencyId: null })
-    assert.deepEqual(ProductPatch.parse({ status: "inactive" }), { status: "inactive" })
-    refusesAnEmptyPatch(ProductPatch)
-    assert.match(refusal(ProductPatch.safeParse({ name: "x", projectId: OTHER }))[0].message, /projectId/)
-  })
-
-  test("take the invoice fields on the way in and on a patch, each clearable with null, the rate held to whole percent (Issue #112)", () => {
-    const invoiced = { ...body, invoiceName: "Restaffald 240 L", invoiceCode: "4010", vatPercent: 25 }
-    assert.deepEqual(ProductCreate.parse(invoiced), { ...invoiced, status: "draft" })
-    assert.deepEqual(ProductCreate.parse({ ...body, vatPercent: null }), { ...body, status: "draft", vatPercent: null })
-    assert.deepEqual(refusal(ProductCreate.safeParse({ ...body, vatPercent: 101 })).map((issue) => issue.path), ["vatPercent"])
-    assert.deepEqual(ProductPatch.parse({ vatPercent: 0 }), { vatPercent: 0 })
-    assert.deepEqual(ProductPatch.parse({ invoiceName: null, invoiceCode: null, vatPercent: null }), { invoiceName: null, invoiceCode: null, vatPercent: null })
-    assert.deepEqual(refusal(ProductPatch.safeParse({ vatPercent: -1 })).map((issue) => issue.path), ["vatPercent"])
   })
 })

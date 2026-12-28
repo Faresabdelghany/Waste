@@ -8,13 +8,13 @@
 //
 // A row says which table and which row (`table_name`, `row_id`), and for a
 // row of a set the parent it belongs to (`parent_table`, `parent_id`: a
-// role's grants, an account's project access, a property's parties), so the
+// role's grants, an account's project access, a holiday list's days), so the
 // history of a role reads its matrix's changes beside its own. `changed` is
 // `{ column: [before, after] }` over the columns that moved — every value
 // the row had for a delete, every value it took for an insert — less the id,
 // the tenant and the stamps, and less the columns the table's trigger names
-// as ignored (the company's document counters, which every route, ticket and
-// invoice steps). `actor_user_account_id` is the principal's, from the
+// as ignored (the company's document counters, which every route and
+// ticket steps). `actor_user_account_id` is the principal's, from the
 // transaction-local `wms.user_account_id` the API's guard sets and nothing
 // else does; null is the worker, the seed or the access token hook.
 // `reason` is the office's own word for a change, from the request's
@@ -31,8 +31,8 @@
 // since the API role may not delete a ledger row. The company row's own
 // delete is not audited, for the same reason.
 //
-// GDPR: `changed` carries a person's values — a customer's name and address,
-// an account's e-mail — so an erasure (#291 slice 19) scrubs them here too,
+// GDPR: `changed` carries a person's values — a property's notes, an
+// account's e-mail — so an erasure (#291 slice 19) scrubs them here too,
 // as the owner, the revoke below leaving that right with the owner alone.
 import { AUDIT_ACTIONS } from "@waste/domain/audit/vocabulary"
 import { sql } from "drizzle-orm"

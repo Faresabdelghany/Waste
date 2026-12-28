@@ -1,6 +1,6 @@
 // Reset-to-seed (Issue #142): the demo company swept back to what the seed
 // writes. The seed is idempotent but never deletes, so the schemes, routes,
-// tickets, movements and invoices testers make on the Pilot pile up until
+// tickets and movements testers make on the Pilot pile up until
 // something sweeps them; this is that sweep, followed by the seed's own writes
 // — never a second spelling of the seed, so a reset lands on whatever the seed
 // writes today, "configured, never run" since #143.
@@ -47,8 +47,8 @@
 //
 // The order is the schema's own: a table is swept before every table it
 // references (`sweepOrder`, over the foreign keys the Drizzle schema
-// declares), and a key of a table on itself (a ticket's parent, a credit
-// note's invoice, a movement's correction) needs no order, since Postgres
+// declares), and a key of a table on itself (a ticket's parent, a
+// movement's correction) needs no order, since Postgres
 // checks it at the end of the one DELETE. A table exported from the schema is
 // swept the day it is, in the place its keys give it; reset-to-seed.test.ts
 // holds every `wms` table the database has to kept or swept.

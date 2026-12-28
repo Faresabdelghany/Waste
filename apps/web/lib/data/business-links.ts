@@ -28,17 +28,13 @@ type IndexedRecord = ModuleLocation & {
 // The module a relation names by a noun when no record matches it, the first
 // whose noun it says: an order of precedence ("route scheme" before "route").
 const fallbackModules: Array<ModuleLocation & { terms: string[] }> = [
-  { ...moduleAt("commercial.events"), terms: ["billable event", "billable events"] },
-  { ...moduleAt("commercial.billing"), terms: ["billing run", "billing runs"] },
   { ...moduleAt("route-studio.schemes"), terms: ["route scheme", "route schemes"] },
-  { ...moduleAt("customers.agreements"), terms: ["agreement", "agreements"] },
   { ...moduleAt("configure.calendars"), terms: ["calendar", "calendars"] },
   { ...moduleAt("plan.map-planning"), terms: ["map planning"] },
   { ...moduleAt("route-studio.routes"), terms: ["route", "routes"] },
   { ...moduleAt("operate.tickets"), terms: ["ticket", "tickets"] },
   { ...moduleAt("fleet.vehicles"), terms: ["vehicle", "vehicles"] },
   { ...moduleAt("fleet.drivers"), terms: ["driver", "drivers"] },
-  { ...moduleAt("commercial.invoices"), terms: ["invoice", "invoices", "credit note", "credit notes"] },
   { ...moduleAt("service-providers.service-providers"), terms: ["service provider", "service providers"] },
   { ...moduleAt("service-providers.service-areas"), terms: ["service area", "service areas"] },
   { ...moduleAt("configure.areas"), terms: ["planning area", "planning areas"] },
@@ -51,8 +47,6 @@ const fallbackModules: Array<ModuleLocation & { terms: string[] }> = [
   { ...moduleAt("improve.autopilot"), terms: ["flow", "flows", "suggestion", "suggestions"] },
   { ...moduleAt("resources.warehouses"), terms: ["warehouse", "warehouses", "stock movement", "stock movements"] },
   { ...moduleAt("resources.inventory"), terms: ["stock item", "stock items", "inventory"] },
-  { ...moduleAt("commercial.products"), terms: ["product", "products", "price list", "price lists", "pricing"] },
-  { ...moduleAt("commercial.settlements"), terms: ["settlement", "settlements"] },
   { ...moduleAt("route-studio.weights"), terms: ["weight record", "weight records", "weighbridge"] },
   { ...moduleAt("route-studio.pickups"), terms: ["pickup", "pickups", "stop", "stops", "proof bundle", "proof bundles"] },
   { ...moduleAt("improve.imports"), terms: ["import", "imports"] },

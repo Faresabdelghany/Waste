@@ -16,7 +16,7 @@ import { OPEN_TICKET_STATUSES, type TicketKind } from "@waste/domain/resolution/
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { PICKUP_SERVICE_LABELS } from "./pickup-services"
-import { ROUTE_COMMAND_FORMS, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "./routes"
+import { ROUTE_COMMAND_FORMS, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "./routes"
 import { pointFromText, pointText, TICKET_LOCATION, TICKET_LOCATION_FIELD } from "./ticket-location"
 
 export const offersBookAStop = (kind: string, status: string): boolean => (OPEN_TICKET_STATUSES as readonly string[]).includes(status) && isStopTicketKind(kind as TicketKind)
@@ -38,14 +38,14 @@ export function bookAStopWaits(routes: { status: string } | null | undefined): s
   return routes.status === "ready" ? undefined : "Reading the routes a stop may be booked on…"
 }
 
-/** Book a stop's dialog: the route, then Add stop's fields with only the services the ticket's kind answers; a work order is of a container, and a ticket's stop is never a bulky booking's. */
+/** Book a stop's dialog: the route, then Add stop's fields with only the services the ticket's kind answers; a work order is of a container. */
 export function bookStopForm(kind: StopTicketKind, routes: readonly BusinessFormOption[]): BusinessFormSchema {
   const addStop = ROUTE_COMMAND_FORMS["add-stop"]
   if (kind === "fly-tipping") return clearanceForm(routes)
   const answers: readonly string[] = servicesAnswering(kind)
-  const fields = addStop.sections.flatMap((section) => section.fields).filter((field) => field.id !== "bulkyBookingId").map((field): BusinessFormField => {
+  const fields = addStop.sections.flatMap((section) => section.fields).map((field): BusinessFormField => {
     if (field.id === "service") return { ...field, defaultValue: answers[0], options: field.options?.filter((option) => answers.includes(String(option.value))) }
-    if (field.id === "stopAt") return { ...field, options: field.options?.filter((option) => answers.includes("empty") ? option.value !== STOP_AT_BULKY_BOOKING : option.value === STOP_AT_CONTAINER) }
+    if (field.id === "stopAt" && !answers.includes("empty")) return { ...field, options: field.options?.filter((option) => option.value === STOP_AT_CONTAINER) }
     return field
   })
   return {
@@ -92,17 +92,17 @@ const valueOf = (record: Pick<BusinessRecord, "submittedValues">, key: string) =
   return typeof value === "string" && value !== "" ? value : undefined
 }
 
-/** What Book a stop opens on: the first service the kind answers, and what the ticket is about — a defect's or an overflow's container, else an overflow's property; a request's container is the one delivered, picked from stock. */
+/** What Book a stop opens on: the first service the kind answers, and what the ticket is about — a defect's or an overflow's container, else an overflow's property; a request's container is the one delivered, picked from stock, to the property the request is about. */
 export function bookStopValues(ticket: Pick<BusinessRecord, "submittedValues">): BusinessFormValues {
   const kind = (valueOf(ticket, "kind") ?? "") as TicketKind
   // A clearance stands at the ticket's point: the one it holds already, where a clearance was booked before, else asked for.
   if (kind === "fly-tipping") return { service: "clear", [TICKET_LOCATION_FIELD]: valueOf(ticket, TICKET_LOCATION_FIELD) ?? "" }
   const values: BusinessFormValues = { service: servicesAnswering(kind)[0] ?? "empty", stopAt: STOP_AT_CONTAINER }
-  if (kind === "container-request") return values
+  const propertyId = valueOf(ticket, "propertyId")
+  if (kind === "container-request") return propertyId === undefined ? values : { ...values, deliveryPropertyId: propertyId }
   const containerId = valueOf(ticket, "containerId")
   if (containerId !== undefined) return { ...values, containerId }
   if (kind !== "overflow") return values
-  const propertyId = valueOf(ticket, "propertyId")
   return propertyId === undefined ? values : { ...values, stopAt: STOP_AT_PROPERTY, propertyId }
 }
 

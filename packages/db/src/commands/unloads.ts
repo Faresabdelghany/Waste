@@ -20,7 +20,7 @@
 // (`unloadAnswered`, shapes/unloads.ts; a row just appended has no review by
 // construction, `NO_REVIEW`), dated when the load was tipped. The
 // correction emits nothing (#112 §7.26: the outbox carries what another
-// context acts on, and the reader of a weight is Finance itself), and the
+// context acts on, and none acts on a corrected weight), and the
 // driver door tells each event its command made, this one among them.
 import type { Unload } from "@waste/contracts/unloads"
 import { doesNotTake, takesNoneSet } from "@waste/domain/execution/unloads"

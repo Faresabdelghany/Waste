@@ -108,9 +108,9 @@ export function noteToDriver(note: string): { text: string; call: string | null 
   return { text: /[.!?]$/.test(before) ? before : note, call }
 }
 
-export type StopJobKind = "deliver" | "remove" | "swap" | "repair" | "wash" | "bulky" | "clear" | "extra"
+export type StopJobKind = "deliver" | "remove" | "swap" | "repair" | "wash" | "clear" | "extra"
 /** What a stop asks for beyond its collection: as a title, as a word beside it in a list, and what is brought, taken away or worked on. */
-export type StopJob = { kind: StopJobKind; title: string; chip: string; rows: { label: string; value: string }[]; /** A work order that names no container. */ noContainer: boolean; /** A bulky collection's, one a line. */ items: string[]; /** What is broken, on a repair booked for a ticket. */ fault: string | null }
+export type StopJob = { kind: StopJobKind; title: string; chip: string; rows: { label: string; value: string }[]; /** A work order that names no container. */ noContainer: boolean; /** What is broken, on a repair booked for a ticket. */ fault: string | null }
 
 const JOB_WORDS: Readonly<Record<StopJobKind, { title: string; chip: string }>> = {
   deliver: { title: "Deliver a container", chip: "Deliver" },
@@ -118,7 +118,6 @@ const JOB_WORDS: Readonly<Record<StopJobKind, { title: string; chip: string }>> 
   swap: { title: "Swap the container", chip: "Swap" },
   repair: { title: "Repair the container", chip: "Repair" },
   wash: { title: "Wash the container", chip: "Wash" },
-  bulky: { title: "Collect bulky items", chip: "Bulky items" },
   clear: { title: "Clear dumped waste", chip: "Dumped waste" },
   extra: { title: "Extra emptying", chip: "Extra" },
 }
@@ -146,15 +145,13 @@ export function stopJobs(stops: readonly DriverPickup[]): ReadonlyMap<string, St
     // The size of what is handled: a swap's is the one brought. A repair and an API from before the sizes say none.
     const size = kind === "swap" ? stop.replacementContainerSize : kind === "repair" ? null : stop.containerSize
     if (size != null) rows.push({ label: "Size", value: sizeLine(size, stop.wasteFractionName) })
-    const items = kind === "bulky" ? (stop.bulkyItems ?? []).map((item) => `${item.quantity} ${item.description}`) : []
-    jobs.set(stop.id, { kind, ...JOB_WORDS[kind], rows, noContainer: label === null, items, fault: kind === "repair" ? (stop.fault ?? null) : null })
+    jobs.set(stop.id, { kind, ...JOB_WORDS[kind], rows, noContainer: label === null, fault: kind === "repair" ? (stop.fault ?? null) : null })
   }
   return jobs
 }
 
-/** A job in a line of a list: "Bring BIN-93304", "BIN-91051", "4 kinds of items". */
+/** A job in a line of a list: "Bring BIN-93304", "BIN-91051", "No container". */
 function jobLine(job: StopJob): string {
-  if (job.kind === "bulky") return count(job.items.length, "kind of items", "kinds of items")
   const [first] = job.rows
   if (first === undefined || first.label === "Size") return "No container"
   return first.label === "Container" ? first.value : `${first.label} ${first.value}`

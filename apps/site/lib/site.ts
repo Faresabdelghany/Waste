@@ -4,5 +4,5 @@ export const site = {
   name: "Waste",
   title: "Waste — operations for waste and recycling services",
   description:
-    "Plan the round, run the day and bill what happened. Waste is the operations platform for waste and recycling services: route schemes, dispatch, the driver's day, tickets, weighing and billing.",
+    "Plan the round, run the day and keep the proof. Waste is the operations platform for waste and recycling services: containers, route schemes, dispatch, the driver's day, weighing and tickets.",
 } as const

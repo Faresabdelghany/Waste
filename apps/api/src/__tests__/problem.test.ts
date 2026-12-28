@@ -85,9 +85,9 @@ describe("errorHandler", () => {
       throw Object.assign(new Error("duplicate key value"), { code: "23505" })
     })
     hono.get("/overlap", () => {
-      const cause = Object.assign(new Error('conflicting key value violates exclusion constraint "subscription_no_overlap"'), {
+      const cause = Object.assign(new Error('conflicting key value violates exclusion constraint "container_service_placement_no_overlap"'), {
         code: "23P01",
-        constraint_name: "subscription_no_overlap",
+        constraint_name: "container_service_placement_no_overlap",
       })
       throw new Error("Failed query: insert into ...", { cause })
     })
@@ -179,10 +179,10 @@ describe("errorHandler", () => {
     const body = await readProblem(wrapped)
     assert.equal(body.title, "Conflict")
     assert.match(body.detail ?? "", /overlap/i)
-    assert.match(body.detail ?? "", /subscription_no_overlap/)
+    assert.match(body.detail ?? "", /container_service_placement_no_overlap/)
     const bare = await app(log).request("/overlap-bare")
     assert.equal(bare.status, 409)
-    assert.equal((await readProblem(bare)).detail?.includes("subscription_no_overlap"), false)
+    assert.equal((await readProblem(bare)).detail?.includes("container_service_placement_no_overlap"), false)
     assert.deepEqual(entries, [], "a conflict is the client's news, not the operator's")
   })
 
@@ -263,16 +263,16 @@ describe("validate", () => {
   })
   // The shape of every write body: strict, so a member it does not know is
   // refused by name (Issue #74), with a strict object nested in a list the
-  // way a Property's parties are, and `.refine`d the way UserInvite and
-  // SubscriptionCreate are, since a refined strict object is still an object
-  // in zod 4 and its members must still be read.
-  const Party = z.strictObject({ customerId: z.string(), role: z.string() })
+  // way a Vehicle's compartments are, and `.refine`d the way UserInvite is,
+  // since a refined strict object is still an object in zod 4 and its members
+  // must still be read.
+  const Compartment = z.strictObject({ fractionId: z.string(), role: z.string() })
   const Strict = z
     .strictObject({
       name: z.string().min(1),
       status: z.string().optional(),
       contactEmail: z.email().optional(),
-      parties: z.array(Party).optional(),
+      compartments: z.array(Compartment).optional(),
     })
     .refine(() => true)
   const StrictQuery = z.strictObject({ limit: z.string().optional(), cursor: z.string().optional() })
@@ -340,7 +340,7 @@ describe("validate", () => {
     const body = await readProblem(response)
     assert.equal(body.detail, "The request body is invalid")
     assert.deepEqual(body.errors, [
-      { path: "colour", message: 'Unrecognized key "colour"; the body\'s members are name, status, contactEmail, parties' },
+      { path: "colour", message: 'Unrecognized key "colour"; the body\'s members are name, status, contactEmail, compartments' },
     ])
   })
 
@@ -349,17 +349,17 @@ describe("validate", () => {
     assert.equal(response.status, 400)
     const { errors } = await readProblem(response)
     assert.deepEqual(errors?.map((error) => error.path), ["colour", "shape"])
-    for (const error of errors ?? []) assert.match(error.message, /the body's members are name, status, contactEmail, parties$/)
+    for (const error of errors ?? []) assert.match(error.message, /the body's members are name, status, contactEmail, compartments$/)
     assert.match(errors?.[0].message ?? "", /^Unrecognized key "colour"/)
     assert.match(errors?.[1].message ?? "", /^Unrecognized key "shape"/)
   })
 
   test("names the members of a nested strict object by its path, beside the other issues in issue order", async () => {
-    const response = await post({ name: "", parties: [{ customerId: "c", role: "owner", colour: "red" }] }, "/strict")
+    const response = await post({ name: "", compartments: [{ fractionId: "c", role: "owner", colour: "red" }] }, "/strict")
     assert.equal(response.status, 400)
     const { errors } = await readProblem(response)
-    assert.deepEqual(errors?.map((error) => error.path), ["name", "parties.0.colour"])
-    assert.equal(errors?.[1].message, 'Unrecognized key "colour"; the members of parties.0 are customerId, role')
+    assert.deepEqual(errors?.map((error) => error.path), ["name", "compartments.0.colour"])
+    assert.equal(errors?.[1].message, 'Unrecognized key "colour"; the members of compartments.0 are fractionId, role')
   })
 
   test("says whose members they are by the target: a strict query names the query's", async () => {
@@ -394,28 +394,28 @@ describe("validate", () => {
 })
 
 describe("membersAt", () => {
-  const Inner = z.strictObject({ customerId: z.string(), role: z.string() })
+  const Inner = z.strictObject({ fractionId: z.string(), role: z.string() })
   const Outer = z
     .strictObject({
       name: z.string(),
-      parties: z.array(Inner).optional(),
+      compartments: z.array(Inner).optional(),
       contact: Inner.nullable().default(null),
       byKey: z.record(z.string(), Inner),
       pair: z.tuple([z.string(), Inner]),
-      piped: Inner.transform((party) => party.role),
+      piped: Inner.transform((inner) => inner.role),
       later: z.lazy(() => Inner),
     })
     .refine(() => true)
 
   test("reads an object's members at the root and through optional, nullable, default, array, record, tuple, pipe and lazy", () => {
-    assert.deepEqual(membersAt(Outer, []), ["name", "parties", "contact", "byKey", "pair", "piped", "later"])
-    assert.deepEqual(membersAt(Outer, ["parties", 0]), ["customerId", "role"])
-    assert.deepEqual(membersAt(Outer, ["parties", { key: 3 }]), ["customerId", "role"], "a Standard Schema path segment may be wrapped")
-    assert.deepEqual(membersAt(Outer, ["contact"]), ["customerId", "role"])
-    assert.deepEqual(membersAt(Outer, ["byKey", "anything"]), ["customerId", "role"])
-    assert.deepEqual(membersAt(Outer, ["pair", 1]), ["customerId", "role"])
-    assert.deepEqual(membersAt(Outer, ["piped"]), ["customerId", "role"], "a body is validated against the input side of a pipe")
-    assert.deepEqual(membersAt(Outer, ["later"]), ["customerId", "role"])
+    assert.deepEqual(membersAt(Outer, []), ["name", "compartments", "contact", "byKey", "pair", "piped", "later"])
+    assert.deepEqual(membersAt(Outer, ["compartments", 0]), ["fractionId", "role"])
+    assert.deepEqual(membersAt(Outer, ["compartments", { key: 3 }]), ["fractionId", "role"], "a Standard Schema path segment may be wrapped")
+    assert.deepEqual(membersAt(Outer, ["contact"]), ["fractionId", "role"])
+    assert.deepEqual(membersAt(Outer, ["byKey", "anything"]), ["fractionId", "role"])
+    assert.deepEqual(membersAt(Outer, ["pair", 1]), ["fractionId", "role"])
+    assert.deepEqual(membersAt(Outer, ["piped"]), ["fractionId", "role"], "a body is validated against the input side of a pipe")
+    assert.deepEqual(membersAt(Outer, ["later"]), ["fractionId", "role"])
   })
 
   test("is undefined where the path leads to no object: a scalar, a tuple index off the end, a member that is not there, or no schema at all", () => {

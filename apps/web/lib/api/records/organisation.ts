@@ -24,38 +24,22 @@ import type { Role, User, UserInvite, UserPatch } from "@waste/contracts/access"
 import type { Company, CompanyPatch, Project, ServiceProvider, ServiceProviderCreate, ServiceProviderPatch } from "@waste/contracts/organisation"
 import { COMPANY_STATUSES, PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
 import { SERVICE_DAYS } from "@waste/domain/days"
-import { PAYMENT_REFERENCE_SCHEMES } from "@waste/domain/finance/vocabulary"
 import type { Grant } from "@waste/contracts/permissions"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { offersGrant } from "@/lib/modules/manifest"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { BRANDING_KEY } from "@/lib/data/project-branding"
-import { COMPANY_IDENTITY_FIELDS, holdForReviewLabel, paymentReferenceSchemeLabel, paymentTermsLabel, paymentTermsRefusalOf } from "@/lib/data/finance-settings"
 import { isRoleAccessMap, type RoleAccessMap } from "@/lib/data/role-permissions"
 
 import { command, create, get, listAll, patch, put, remove } from "../client"
 import { countryCode, countryName, languageName, patchOf, type MappingContext, type RecordAction, type ResourceAdapter, type ServerModule } from "./adapter"
 import type { ActionOutcome, SendAction } from "./server-records"
-import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, typedFlag, webIdOf, type LocalRefusal } from "@/lib/records/fields"
+import { hasPrefix, isLocalRefusal, ofKind, statusLabel, statusToken, typed, webIdOf, type LocalRefusal } from "@/lib/records/fields"
 import { projectWebIdOf } from "./me-projects"
 import { referencedServerId } from "./references"
 import { capitalised } from "@/lib/format/words"
 
 const refusal = (path: string, message: string): LocalRefusal => ({ path, message })
-
-/** The payment terms a record's form typed, as the wire's days: undefined when it typed none, a refusal when the API would refuse them (#291 C4). */
-export function typedPaymentTerms(record: BusinessRecord, blank: "refused" | "cleared"): number | null | undefined | LocalRefusal {
-  const value = record.submittedValues?.paymentTermsDays
-  if (typeof value !== "string") return undefined
-  if (value.trim() === "" && blank === "cleared") return null
-  const refused = paymentTermsRefusalOf(value)
-  return refused === null ? Number(value.trim()) : refusal("paymentTermsDays", refused)
-}
-
-export const daysOf = (terms: ReturnType<typeof typedPaymentTerms>): number | undefined => (typeof terms === "number" ? terms : undefined)
-
-export const daysOrNoneOf = (terms: ReturnType<typeof typedPaymentTerms>): number | null | undefined => (typeof terms === "number" || terms === null ? terms : undefined)
 
 /** The company is one row with no collection: read at `/company`, changed there, created by nobody here. */
 export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
@@ -65,20 +49,8 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
   statuses: COMPANY_STATUSES,
   list: async (client) => [await get<Company>(client, "/company")],
   toRecord: (company) => {
-    // The invoice identity (#291 C4): a fact and a typed value each where it is set, none where it is not.
-    const identityFacts: Record<string, string> = {}
-    const identityValues: Record<string, string> = {}
-    for (const field of COMPANY_IDENTITY_FIELDS) {
-      const value = company[field.key]
-      if (value === null) continue
-      identityFacts[field.fact] = value
-      identityValues[field.key] = value
-    }
-    // The postal address (#291 C5): its lines as typed, one line in its fact.
-    if (company.postalAddress !== null) {
-      identityFacts["Postal address"] = company.postalAddress.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").join(", ")
-      identityValues.postalAddress = company.postalAddress
-    }
+    // The postal address, which a transfer note prints: its lines as typed, one line in its fact.
+    const { postalAddress } = company
     return {
       name: company.legalName,
       context: "Company · tenant",
@@ -87,7 +59,7 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
         Name: company.name,
         CVR: company.registrationNumber,
         Country: countryName(company.country),
-        ...identityFacts,
+        ...(postalAddress === null ? {} : { "Postal address": postalAddress.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").join(", ") }),
       },
       recordKind: "Company",
       submittedValues: {
@@ -96,7 +68,7 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
         registrationNumber: company.registrationNumber,
         country: company.country,
         ...(company.language === null ? {} : { language: company.language }),
-        ...identityValues,
+        ...(postalAddress === null ? {} : { postalAddress }),
       },
     }
   },
@@ -109,18 +81,12 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
       country: typed(record, "country") === undefined ? undefined : countryCode(typed(record, "country") as string),
       // The record's own status, as Settings › Company & projects sets it.
       status: COMPANY_STATUSES.find((candidate) => candidate === statusToken(record.status)),
-      // Settings › Finance & invoicing sets the identity and clears it (#291 C4): a field not typed is none.
-      ...Object.fromEntries(COMPANY_IDENTITY_FIELDS.map((field) => [field.key, typed(record, field.key) ?? null])),
       postalAddress: typed(record, "postalAddress") ?? null,
     })),
   update: (client, _serverId, body) => patch<Company>(client, "/company", body),
 }
 
-/**
- * The tenant's own record among the organisation module's: the company
- * adapter's row, by its `owns` and its kind — the `company-` prefix alone is
- * a customer organisation's too (registry.ts).
- */
+/** The tenant's own record among the organisation module's: the company adapter's row, by its `owns` and its kind. */
 export const isCompanyRecord = (record: BusinessRecord): boolean => companyAdapter.owns(record) && record.recordKind === "Company"
 
 /** `Project · municipality`, the fixture's context shape, from the wire's free-text kind. */
@@ -137,35 +103,22 @@ export const projectAdapter: ResourceAdapter<Project> = {
     const id = projectWebIdOf(project)
     const facts: Record<string, string> = {
       Language: languageName(project.language),
-      Currency: project.currency,
       Timezone: project.timezone,
       Weekend: weekendLabel(project.weekend),
     }
     if (project.holidayList === null) delete facts["Holiday list"]
     else facts["Holiday list"] = project.holidayList
-    // The public address a published project's pages are read at (ADR-0010, #293).
-    if (project.publicSlug === null) delete facts["Public address"]
-    else facts["Public address"] = `/p/${project.publicSlug}`
-    // What its invoices are due by and the reference they carry (#291 C4).
-    facts["Payment terms"] = paymentTermsLabel(project.paymentTermsDays)
-    facts["Payment reference"] = paymentReferenceSchemeLabel(project.paymentReferenceScheme)
     // How far a weighbridge's net may differ from what the stops weighed on board (O9 of #290).
     facts["Weight tolerance"] = `${project.weightTolerancePercent}%`
-    // Whether its hires and jobs wait for a person before a run (M14 of #293).
-    facts["Hires and jobs"] = holdForReviewLabel(project.holdForReview)
     const submittedValues: Record<string, string> = {
       name: project.name,
       kind: project.kind,
       language: project.language,
-      currency: project.currency,
       timezone: project.timezone,
       weekend: project.weekend.join(", "),
-      paymentTermsDays: String(project.paymentTermsDays),
-      paymentReferenceScheme: project.paymentReferenceScheme,
       weightTolerancePercent: String(project.weightTolerancePercent),
     }
     if (project.holidayList !== null) submittedValues.holidayList = project.holidayList
-    if (project.publicSlug !== null) submittedValues.publicSlug = project.publicSlug
     return {
       id,
       name: project.name,
@@ -174,72 +127,43 @@ export const projectAdapter: ResourceAdapter<Project> = {
       facts,
       projectIds: [id],
       recordKind: "Project",
-      // Whether its hires and jobs wait for a person before a run (M14 of #293), a flag as the form's switch says it.
-      // Its branding on its public pages (M22 of #293) as the wire's JSON, which Settings › Portals & branding reads and writes whole through its own route (lib/data/project-branding.ts).
-      submittedValues: { ...submittedValues, holdForReview: project.holdForReview, [BRANDING_KEY]: JSON.stringify(project.branding) },
+      submittedValues,
     }
   },
   toCreateBody: (record) => {
     const name = typed(record, "name") ?? record.name
     const kind = typed(record, "kind") ?? kindOfContext(record.context)
     const language = typed(record, "language")
-    const currency = typed(record, "currency")
     const timezone = typed(record, "timezone")
     if (!language) return refusal("language", "A project needs a language")
-    if (!currency) return refusal("currency", "A project needs a currency")
     if (!timezone) return refusal("timezone", "A project needs a timezone")
     // The record's own status is what the workspace shows and moves; a create
     // says it only when the form set one the lifecycle knows (`Active`,
     // `Onboarding`), else the API's default stands.
     const status = PROJECT_STATUSES.find((candidate) => candidate === statusToken(record.status))
-    const terms = typedPaymentTerms(record, "refused")
-    if (isLocalRefusal(terms)) return terms
-    const scheme = typedScheme(record)
-    const hold = typedFlag(record, "holdForReview")
     return {
       name,
       kind,
       language,
-      currency,
       timezone,
       ...projectCalendarBody(record),
       ...(status === undefined ? {} : { status }),
-      // A create says the terms, the scheme and the hold only where the form gave them; the API's defaults do the rest.
-      ...(typeof terms === "number" ? { paymentTermsDays: terms } : {}),
-      ...(scheme === undefined ? {} : { paymentReferenceScheme: scheme }),
       ...(toleranceOf(record) === undefined ? {} : { weightTolerancePercent: toleranceOf(record) }),
-      ...(hold === undefined ? {} : { holdForReview: hold }),
     }
   },
-  toPatchBody: (before, after) => {
-    const terms = typedPaymentTerms(after, "refused")
-    if (isLocalRefusal(terms)) return terms
-    return patchOf(before, after, (record) => ({
+  toPatchBody: (before, after) =>
+    patchOf(before, after, (record) => ({
       name: typed(record, "name") ?? record.name,
       kind: typed(record, "kind"),
       language: typed(record, "language"),
-      currency: typed(record, "currency"),
       timezone: typed(record, "timezone"),
       // A controlled action moves the record's status; the wire's two are what a patch may say.
       status: PROJECT_STATUSES.find((candidate) => candidate === statusToken(record.status)),
       ...projectCalendarBody(record),
-      // Settings › Portals & branding publishes the project under a slug and takes it down again (#293, #487); no slug is unpublished.
-      publicSlug: typed(record, "publicSlug") ?? null,
-      // Settings › Finance & invoicing (#291 C4); `before` was read with both, so an unmoved value moves nothing.
-      paymentTermsDays: daysOf(typedPaymentTerms(record, "refused")),
-      paymentReferenceScheme: typedScheme(record),
       weightTolerancePercent: toleranceOf(record),
-      holdForReview: typedFlag(record, "holdForReview"),
-    }))
-  },
+    })),
   create: (client, body) => create<Project>(client, "/projects", body).then((created) => created.body),
   update: (client, serverId, body) => patch<Project>(client, `/projects/${serverId}`, body),
-}
-
-/** The reference scheme a project record's form typed, when it is one the wire knows. */
-function typedScheme(record: BusinessRecord): Project["paymentReferenceScheme"] | undefined {
-  const value = typed(record, "paymentReferenceScheme")
-  return PAYMENT_REFERENCE_SCHEMES.find((scheme) => scheme === value)
 }
 
 /** The weighbridge tolerance a project record says, in whole percent; undefined where it says none, which the API answers with its default (O9 of #290). */
@@ -284,7 +208,7 @@ function kindOfContext(context: string): string {
   return text ? capitalised(text) : "Project"
 }
 
-const PROVIDER_CHILD_PREFIXES = ["service-provider-access-", "service-provider-activity-", "service-provider-price-", "service-provider-workspace-"]
+const PROVIDER_CHILD_PREFIXES = ["service-provider-access-", "service-provider-activity-", "service-provider-workspace-"]
 
 /** The provider adapter's commands, by the names its page and its list's rows send (#739). */
 export const DEACTIVATE_PROVIDER = "deactivate"
@@ -621,10 +545,6 @@ export const userAdapter: ResourceAdapter<User, UserInvite, UserPatch> = {
 export const organisationModule = {
   ...moduleAt("configure.organization"),
   resources: [companyAdapter, projectAdapter],
-  // Settings › Finance & invoicing is these rows' invoice identity and terms: the API reads them under the finance grant too, and takes those fields alone from it.
-  alsoViewedUnder: ["configure.finance"],
-  // A postal address saved releases the billing run's holds for want of it (apps/api routes/company.ts).
-  alsoRereads: ["commercial.events"],
 } satisfies ServerModule
 
 /** Service providers, the company's external haulers. */

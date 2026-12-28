@@ -12,8 +12,8 @@
 // the patch takes the name and the description and never the key, since a
 // rule or an import that quotes the old one goes on quoting it, and a type
 // that needs another key is another type. The compatibility set travels with
-// the record and is replaced whole through `PUT /vehicle-types/:id/container-types`,
-// the way a property's parties are; a create may carry the set it starts
+// the record and is replaced whole through `PUT /vehicle-types/:id/container-types`;
+// a create may carry the set it starts
 // with, a patch never does. The set body is bounded and distinct, the
 // resource unbounded, since a set already stored has to read back however
 // long it grew.

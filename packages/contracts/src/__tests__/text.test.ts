@@ -60,7 +60,7 @@ describe("Paragraph", () => {
 })
 
 describe("the schemas that take a label", () => {
-  const project = { name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" }
+  const project = { name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen" }
   const invite = { email: "olivia.larsen@kystbyen.example", fullName: "Olivia Larsen", roleId: ID, allProjects: true as const }
 
   test("hold a write body to it: a blank name and a name past the bound are both refused, by path", () => {
@@ -87,7 +87,7 @@ describe("the schemas that take a label", () => {
       user: { id: ID, email: "olivia.larsen@kystbyen.example", fullName: "Olivia Larsen", status: "active", allProjects: true, primaryAdministrator: true, platformOperator: false },
       company: { id: ID, name: "Kystbyen Renovation" },
       role: { id: ID, key: "company-administrator", name: "Company Administrator", scope: "Company", system: true, grants: [] },
-      projects: [{ id: ID, name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday", "sunday"], holidayList: null }],
+      projects: [{ id: ID, name: "Copenhagen Central", timezone: "Europe/Copenhagen", weekend: ["saturday", "sunday"], holidayList: null }],
       serviceProvider: null,
       driver: null,
     }

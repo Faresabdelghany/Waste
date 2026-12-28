@@ -12,8 +12,7 @@
 //
 // The area is the award as the glossary states it: its geography by
 // reference to Planning Areas, the legal boundary as text, its scope as
-// waste fractions, no polygon and no products (a provider is paid per product
-// through its prices, not scoped by them), and no status — Draft, Upcoming,
+// waste fractions, no polygon, and no status — Draft, Upcoming,
 // Active, Expiring and Expired are readings of the period against a day.
 // One area of a code is in force at a time (`service_area_no_overlap`), so
 // an award re-let is a new row of the code. The two sets travel with the
@@ -47,8 +46,7 @@
 // when. One provider holds an area at a time (`service_area_assignment_no_overlap`),
 // and its period lies inside the area's — routes/periods.ts's two rules under
 // the area's row lock: an assignment put outside is a 400 naming the bound,
-// an area shortened under its assignments a 409 counting them, and an
-// assignment shortened under its provider prices likewise. The first
+// an area shortened under its assignments a 409 counting them. The first
 // assignment may ride on the area's create, since an award is made to
 // someone, written in the same transaction — a refused provider takes the
 // area with it — and answered beside it (`ServiceAreaCreated`, the
@@ -81,7 +79,7 @@ import {
 import type { Tx } from "@waste/db/client"
 import { validOn, validOver } from "@waste/db/query/valid-on"
 import { wasteFraction } from "@waste/db/schema/catalogue"
-import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceAreaWasteFraction, serviceProviderPrice } from "@waste/db/schema/finance"
+import { serviceArea, serviceAreaAssignment, serviceAreaPlanningArea, serviceAreaWasteFraction } from "@waste/db/schema/service-areas"
 import { planningArea } from "@waste/db/schema/planning-areas"
 import { and, asc, eq, exists, inArray, ne, sql, type SQL } from "drizzle-orm"
 import * as z from "zod"
@@ -187,8 +185,6 @@ export const OUTSIDE_SERVICE_AREA = "Outside the service area's period"
 /** What an area shortened under its assignments is refused with; the rows in the way are not in the body, so the caller ends them first. */
 const strandedAssignments = strandedSentence("assignment", "end")
 
-/** The same for an assignment shortened under its provider prices. */
-const strandedPrices = strandedSentence("service provider price", "end")
 
 /** The one-award rule's sentence: the planning area by its code, the other area by its. */
 export const awardedElsewhere = (planningAreaCode: string, serviceAreaCode: string): string => `Planning area ${planningAreaCode} is already in service area ${serviceAreaCode} over part of that period`
@@ -320,9 +316,6 @@ const widened = (before: Period, after: Period): boolean => boundsOutside(before
 
 const strandedAssignmentsOf = (area: { companyId: string; id: string }, period: Period) =>
   and(eq(serviceAreaAssignment.companyId, area.companyId), eq(serviceAreaAssignment.serviceAreaId, area.id), notWithin(serviceAreaAssignment, period))
-
-const strandedPricesOf = (assignment: { companyId: string; id: string }, period: Period) =>
-  and(eq(serviceProviderPrice.companyId, assignment.companyId), eq(serviceProviderPrice.serviceAreaAssignmentId, assignment.id), notWithin(serviceProviderPrice, period))
 
 /** The assignments naming a provider on a day, for the areas list's `serviceProviderId` filter, which requires `validOn`. */
 const heldBy = (tx: Tx, principal: Principal, serviceProviderId: string, day: string) =>
@@ -732,7 +725,7 @@ export function serviceAreaRoutes(deps: RouteDeps) {
         operationId: "patchServiceAreaAssignment",
         summary: "Amend a service area assignment",
         description:
-          "Changes the notes or the end of one assignment of an area of a project the caller works in; every field is optional and at least one must be given. The provider and the area do not change — a transfer is a new assignment, this one ended on the day — and the start does not either. Moving the end is held under the area's lock and then the assignment's: the end still comes after the start, the assignment still lies inside the area's period (400 on `validTo`), the new period still holds every service provider price under the assignment — a shortening that would leave one outside is refused (409) counting them, and the prices have to be ended first; a settlement over the assignment is not counted — and the assignment still overlaps no other of the area (409): a reopened or lengthened assignment meeting the next holder's is refused there. A service provider's account changes nothing here.",
+          "Changes the notes or the end of one assignment of an area of a project the caller works in; every field is optional and at least one must be given. The provider and the area do not change — a transfer is a new assignment, this one ended on the day — and the start does not either. Moving the end is held under the area's lock and then the assignment's: the end still comes after the start, the assignment still lies inside the area's period (400 on `validTo`), and the assignment still overlaps no other of the area (409): a reopened or lengthened assignment meeting the next holder's is refused there. A service provider's account changes nothing here.",
         module: MODULE,
         action: "edit",
         params: IdParam,
@@ -741,7 +734,7 @@ export function serviceAreaRoutes(deps: RouteDeps) {
         responses: {
           200: describeJson("The assignment as it now stands.", ServiceAreaAssignment),
           404: describeProblem("No service area assignment with that id in the projects this account works in."),
-          409: describeProblem("Service provider prices under the assignment would fall outside the new period, or the area's other assignment is in force over part of it."),
+          409: describeProblem("The area's other assignment is in force over part of the new period."),
         },
       },
       async (c) => {
@@ -766,8 +759,6 @@ export function serviceAreaRoutes(deps: RouteDeps) {
           const area = await findArea(tx, principal, current.serviceAreaId)
           if (area === undefined) throw noSuchAssignment(id)
           requireWithin(area, period, OUTSIDE_SERVICE_AREA)
-          // Every 400 above, every 409 below.
-          await refuseStranded(tx, serviceProviderPrice, strandedPricesOf({ companyId: principal.companyId, id }, period), strandedPrices)
         }
         const [row] = await refuseOverlap({ [ASSIGNMENT_RUNNING]: ASSIGNMENT_RUNNING_SENTENCE }, () =>
           tx

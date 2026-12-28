@@ -3,15 +3,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { Currency, KnownTimezone, Language } from "@waste/contracts/codes"
+import { KnownTimezone, Language } from "@waste/contracts/codes"
 
-import { choicesWith, currencyChoices, kindChoices, languageChoices, timezoneChoices, type Choice } from "../project-choices"
+import { choicesWith, kindChoices, languageChoices, timezoneChoices, type Choice } from "../project-choices"
 
 const values = (choices: readonly Choice[]) => choices.map((choice) => choice.value)
 
-test("every currency, language and timezone offered is one the contract takes, named once", () => {
+test("every language and timezone offered is one the contract takes, named once", () => {
   for (const [choices, shape] of [
-    [currencyChoices(), Currency],
     [languageChoices(), Language],
     [timezoneChoices(), KnownTimezone],
   ] as const) {
@@ -22,7 +21,6 @@ test("every currency, language and timezone offered is one the contract takes, n
 })
 
 test("the demo company's own values are on offer", () => {
-  assert.ok(["DKK", "EGP"].every((code) => values(currencyChoices()).includes(code)))
   assert.ok(["da", "ar"].every((tag) => values(languageChoices()).includes(tag)))
   assert.ok(["Europe/Copenhagen", "Africa/Cairo"].every((zone) => values(timezoneChoices()).includes(zone)))
   assert.ok(["Municipality", "Business unit"].every((kind) => values(kindChoices()).includes(kind)))

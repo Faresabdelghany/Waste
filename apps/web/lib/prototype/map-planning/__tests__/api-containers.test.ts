@@ -8,10 +8,9 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { BusinessRecord } from "../../prototype-record"
-import { containerAreaRefs, containerServesAhead, SERVING_KEY } from "../../route-schemes/matching"
+import { containerAreaRefs, containerInService, containerServesAhead, SERVING_KEY } from "../../route-schemes/matching"
 import { planningAreaLayers } from "../areas"
 import { serviceAreasForSelection } from "../coverage"
-import { needsService } from "../coverage-gaps"
 import { MAP_FILTER_READERS, mapFilterReaders } from "../filters"
 import type { MapPoint } from "../points"
 import { routeSchemeIndex } from "../schedule"
@@ -28,7 +27,7 @@ type Period = { from: string; until?: string | null; areaIds: string[]; areaName
 /** A container the API holds at Parkvej, its serving read today. */
 function held(id: string, periods: Period[], located = true): BusinessRecord {
   return record(id, {
-    facts: located ? { "Planning area": "for a person to read", Agreement: "AGR-2408 · active" } : {},
+    facts: located ? { "Planning area": "for a person to read" } : {},
     submittedValues: {
       ...(located ? { latitude: "55.7012", longitude: "12.5709" } : {}),
       [SERVING_KEY]: JSON.stringify({ asOf: ASOF, periods: periods.map((period) => ({ until: null, fractions: ["Residual"], ...period })) }),
@@ -71,8 +70,8 @@ describe("a container the API holds, on the map", () => {
   })
 
   test("needs service while a placement serves it today, whatever its asset state; one serving only later still serves ahead", () => {
-    assert.equal(needsService(today()), true)
-    assert.equal(needsService(later()), false)
+    assert.equal(containerInService(today()), true)
+    assert.equal(containerInService(later()), false)
     assert.deepEqual([containerServesAhead(later()), containerServesAhead(held("bin-7", []))], [true, false], "a later stop is no unservable one; none at all is")
   })
 

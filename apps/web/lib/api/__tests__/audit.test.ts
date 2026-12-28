@@ -1,7 +1,6 @@
 // A row's history on the wire (#291): every switched kind whose table the
 // audit trail keeps names that table (`AUDITED_TABLES`, the domain's), the
-// kinds that keep none are the ledgers, execution and the money the work
-// makes, and a history is one page of `GET /audit-events` for the row's table
+// kinds that keep none are the ledgers and execution, and a history is one page of `GET /audit-events` for the row's table
 // and server id.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
@@ -22,14 +21,10 @@ describe("which kinds keep a history", () => {
     assert.equal(new Set(named).size, named.length)
   })
 
-  test("the kinds that keep none are the ledgers, execution and the money the work makes", () => {
+  test("the kinds that keep none are the ledgers and execution", () => {
     assert.deepEqual(
       kinds.filter((kind) => kind.table === undefined).map((kind) => `${kind.key} ${kind.prefix}`).sort(),
       [
-        "commercial.billing billing-run",
-        "commercial.events event",
-        "commercial.invoices invoice",
-        "commercial.payments payment",
         "fleet.vehicle-planning allocation",
         "operate.exceptions alert",
         "operate.tickets ticket",
@@ -46,23 +41,23 @@ describe("which kinds keep a history", () => {
 })
 
 describe("a record's history", () => {
-  const agreements = serverModuleOf("customers", "agreements")
-  assert.ok(agreements)
-  const agreement = { id: "agreement-0199a000-0000-7000-8000-000000000001", recordKind: "agreement" } as Parameters<typeof historySubjectOf>[1]
+  const properties = serverModuleOf("customers", "properties")
+  assert.ok(properties)
+  const property = { id: "property-0199a000-0000-7000-8000-000000000001", recordKind: "Property" } as Parameters<typeof historySubjectOf>[1]
 
   test("is read by its kind's table and its server id", () => {
-    const serverIds = new Map([[agreement.id, "0199a000-0000-7000-8000-000000000001"]])
-    assert.deepEqual(historySubjectOf(agreements, agreement, serverIds), { table: "agreement", rowId: "0199a000-0000-7000-8000-000000000001" })
+    const serverIds = new Map([[property.id, "0199a000-0000-7000-8000-000000000001"]])
+    assert.deepEqual(historySubjectOf(properties, property, serverIds), { table: "property", rowId: "0199a000-0000-7000-8000-000000000001" })
   })
 
   test("has none to read before the API has answered the row", () => {
-    assert.equal(historySubjectOf(agreements, agreement, new Map()), null)
+    assert.equal(historySubjectOf(properties, property, new Map()), null)
   })
 
   test("is one page of the audit log for the row, newest first as the API answers it", async () => {
     const page = { items: [], nextCursor: null }
     const { fetch, calls } = scripted([() => json(page)])
-    assert.deepEqual(await historyPage({ baseUrl: "http://api.test", token: "t", fetch }, { table: "agreement", rowId: "r1" }), page)
-    assert.equal(calls[0].url, `http://api.test/audit-events?limit=${PAGE_LIMIT_MAX}&table=agreement&rowId=r1`)
+    assert.deepEqual(await historyPage({ baseUrl: "http://api.test", token: "t", fetch }, { table: "property", rowId: "r1" }), page)
+    assert.equal(calls[0].url, `http://api.test/audit-events?limit=${PAGE_LIMIT_MAX}&table=property&rowId=r1`)
   })
 })
