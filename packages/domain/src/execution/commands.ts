@@ -300,7 +300,7 @@ export const NOT_A_FRACTION = "Not a waste fraction of this company"
 export const OBJECT_KEY_NAMES_ANOTHER = "The object key names another route or another command"
 /** An arrival confirming a container at a stop that names none: an address-only stop has nothing to scan. */
 export const noContainerToConfirm = (position: number): string => `Pickup ${position} names no container to confirm`
-/** A fill estimate of a stop with no container: an address-only stop, whose sacks have no size to right-size. */
+/** A fill estimate of a stop with no container: an address-only stop, whose sacks have no container to estimate. */
 export const noContainerToEstimate = (position: number): string => `Pickup ${position} names no container whose fill to estimate`
 /** An arrival whose code names no container of the stop: another bin, or a misread. */
 export const notTheStopsContainer = (code: string, position: number): string => `${code} is not the container of pickup ${position}`
