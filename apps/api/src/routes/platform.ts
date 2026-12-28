@@ -226,8 +226,8 @@ export function platformRoutes(deps: RouteDeps) {
       "/platform/companies/:id",
       {
         operationId: "patchPlatformCompany",
-        summary: "Change a company's identity",
-        description: "Changes a company's name, legal name, registration number or language; every field is optional and at least one must be given.",
+        summary: "Change a company's identity or status",
+        description: "Changes a company's name, legal name, registration number, language or status, onboarding or active; every field is optional and at least one must be given.",
         operator: true,
         params: IdParam,
         body: PlatformCompanyPatch,

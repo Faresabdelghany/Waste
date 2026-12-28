@@ -4,14 +4,13 @@
 // things: a resource carries what the server owns (the id it minted, the
 // instants the database stamped), a write body carries only what a caller may
 // say, and the write bodies are strict, so a member the server owns — an id,
-// a timestamp, a company's status — is refused by name instead of silently
-// dropped.
+// a timestamp — is refused by name instead of silently dropped.
 //
 // A patch is every field optional and at least one given: a patch with
 // nothing in it is a request that means nothing, and answering 200 to it
-// would hide a client bug. The company's `status` is not among them
-// (onboarding to active is an operator's act, not a tenant's), and neither is
-// anything the database derives.
+// would hide a client bug. The company's `status` is among them: no rule
+// moves it, so an administrator sets it as a Platform Operator does
+// (platform.ts). Nothing the database derives is.
 //
 // The coded fields are checked by shape and not against a list (codes.ts).
 // `kind` is free text on purpose: the prototype's Municipality, Business
@@ -85,13 +84,14 @@ export const Company = z.object({
 })
 export type Company = z.infer<typeof Company>
 
-/** What an administrator may change about their own company. The status is not theirs to set. */
+/** What an administrator may change about their own company, its status included. */
 export const CompanyPatch = z
   .strictObject({
     name: Label.optional(),
     legalName: Label.optional(),
     registrationNumber: Label.optional(),
     country: Country.optional(),
+    status: CompanyStatus.optional(),
     /** Null clears it. */
     vatNumber: VatNumber.nullable().optional(),
     bankIban: Iban.nullable().optional(),

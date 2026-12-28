@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { PlatformCompanyCreate, type PlatformCompany } from "@waste/contracts/platform"
+import { PlatformCompanyCreate, PlatformCompanyPatch, type PlatformCompany } from "@waste/contracts/platform"
 
 import { companyCreateOf, companyDraftRefusals, companyMatches, companyPatchOf, newCompanyDraft, type CompanyDraft } from "../company-settings"
 
@@ -45,18 +45,21 @@ test("an empty draft is refused at every field, and a wrong address at its own",
 })
 
 test("an edit sends what moved, and nothing when nothing did", () => {
-  const { name, legalName, registrationNumber, language } = company
-  const draft = { name, legalName, registrationNumber, language }
+  const { name, legalName, registrationNumber, language, status } = company
+  const draft = { name, legalName, registrationNumber, language, status }
   assert.equal(companyPatchOf(company, draft), null)
   assert.deepEqual(companyPatchOf(company, { ...draft, name: "Nord" }), { name: "Nord" })
   assert.deepEqual(companyPatchOf(company, { ...draft, language: "en" }), { language: "en" })
+  const moved = companyPatchOf(company, { ...draft, status: "active" })
+  assert.deepEqual(moved, { status: "active" })
+  assert.ok(PlatformCompanyPatch.safeParse(moved).success)
 })
 
 test("a company with no language yet is edited without one, and given one when it is picked", () => {
-  const { name, legalName, registrationNumber } = company
+  const { name, legalName, registrationNumber, status } = company
   const unsaid = { ...company, language: null }
-  assert.equal(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "" }), null)
-  assert.deepEqual(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "da" }), { language: "da" })
+  assert.equal(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "", status }), null)
+  assert.deepEqual(companyPatchOf(unsaid, { name, legalName, registrationNumber, language: "da", status }), { language: "da" })
 })
 
 test("a search reads the names, the registration and the administrator", () => {

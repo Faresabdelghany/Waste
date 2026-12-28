@@ -127,8 +127,12 @@ describe("the company", () => {
     assert.deepEqual(companyAdapter.toPatchBody?.(before, typedChange, context()), { registrationNumber: "87654321" })
   })
 
-  test("the company's status is the API's to state: the adapter lists no status a patch may carry", () => {
-    assert.equal(companyAdapter.statuses, undefined)
+  test("the company's status moves between onboarding and active, as a patch of its own", () => {
+    assert.deepEqual(companyAdapter.statuses, ["active", "onboarding"])
+    const before = recordFrom(companyAdapter, company, context())
+    const body = companyAdapter.toPatchBody?.(before, { ...before, status: "Onboarding" }, context())
+    assert.deepEqual(body, { status: "onboarding" })
+    assert.ok(CompanyPatch.safeParse(body).success)
   })
 
   test("the tenant's record is told from a customer organisation by kind, not by the company- prefix both carry", () => {
