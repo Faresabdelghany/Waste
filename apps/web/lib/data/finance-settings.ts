@@ -1,9 +1,11 @@
 // Settings › Finance & invoicing on the Pilot (#291 C4): the company's invoice
 // identity — the VAT number, the bank account and the FIK creditor number an
 // invoice document prints — and the payment terms a project or a customer
-// gives its invoices. Each field is judged by the domain's own pattern
+// gives its invoices, with a project's weighbridge tolerance beside its
+// terms. Each field is judged by the domain's own pattern
 // (`@waste/domain/finance/payment`), the one the database's checks and the
 // contracts read, so a value refused here is one the API would refuse.
+import { WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
 import { BIC_PATTERN, FIK_CREDITOR_PATTERN, IBAN_PATTERN, PAYMENT_TERMS_MAX, VAT_NUMBER_PATTERN } from "@waste/domain/finance/payment"
 import type { PaymentReferenceScheme } from "@waste/domain/finance/vocabulary"
 
@@ -36,6 +38,15 @@ export const PAYMENT_TERMS_REFUSAL = `Payment terms are a whole number of days f
 export function paymentTermsRefusalOf(text: string): string | null {
   const trimmed = text.trim()
   return /^\d+$/.test(trimmed) && Number(trimmed) <= PAYMENT_TERMS_MAX ? null : PAYMENT_TERMS_REFUSAL
+}
+
+export const WEIGHT_TOLERANCE_REFUSAL = `Weight tolerance is a whole percent from ${WEIGHT_TOLERANCE_PERCENT.min} to ${WEIGHT_TOLERANCE_PERCENT.max}`
+
+/** How far a project lets a weighbridge's net differ from what the stops weighed on board (O9 of #290), as typed. */
+export function weightToleranceRefusalOf(text: string): string | null {
+  const trimmed = text.trim()
+  const percent = Number(trimmed)
+  return /^\d+$/.test(trimmed) && percent >= WEIGHT_TOLERANCE_PERCENT.min && percent <= WEIGHT_TOLERANCE_PERCENT.max ? null : WEIGHT_TOLERANCE_REFUSAL
 }
 
 /** Terms as a person reads them; a customer with none of its own pays by its project's. */

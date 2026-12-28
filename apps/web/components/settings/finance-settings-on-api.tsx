@@ -5,7 +5,9 @@
 // creditor number an invoice document prints, and its postal address (#291
 // C5), the seller's address a Danish invoice must print — and each project's payment
 // terms and reference scheme, and whether its hires and jobs are held for
-// review before a run invoices them (M14 of #293), and since #291 C17 each
+// review before a run invoices them (M14 of #293), with its weighbridge
+// tolerance (O9 of #290) for a role that edits the organisation, the one the
+// API takes it from, and since #291 C17 each
 // project's payment reminders (payment-reminders-section.tsx), read and saved
 // through the client at `/projects/:id/dunning-policy`. The first two are rows of `configure.organization`
 // (lib/api/records/organisation.ts), written through the store; what is typed
@@ -29,6 +31,7 @@ import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { useBusinessRecordStore, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
+import { useGrants } from "@/components/platform/use-grants"
 import { isCompanyRecord } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import {
@@ -37,9 +40,11 @@ import {
   identityValueOf,
   paymentReferenceSchemeLabel,
   paymentTermsRefusalOf,
+  weightToleranceRefusalOf,
   type CompanyIdentityKey,
 } from "@/lib/data/finance-settings"
 import { PAYMENT_REFERENCE_SCHEMES, type PaymentReferenceScheme } from "@waste/domain/finance/vocabulary"
+import { writesOn } from "@/lib/modules/grants"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { moduleAnswered, moduleReadSentence } from "@/lib/api/read-state"
 
@@ -67,19 +72,20 @@ export function FinanceSettingsOnApi() {
       {company !== null && organisation.ready && <CompanyIdentity key={[...COMPANY_IDENTITY_FIELDS.map((field) => typedOf(company, field.key)), typedOf(company, "postalAddress")].join("|")} company={company} />}
       <RecordsSection shown={projects.length} total={projects.length} answered={moduleAnswered(organisation)} scope={narrowing.label}>
         <div className="overflow-x-auto">
-          <Table className="min-w-[640px]">
+          <Table className="min-w-[760px]">
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead>Project</TableHead>
                 <TableHead>Payment terms</TableHead>
                 <TableHead>Payment reference</TableHead>
                 <TableHead>Hires and jobs</TableHead>
+                <TableHead>Weight tolerance</TableHead>
                 <TableHead className="w-16" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {!organisation.ready || projects.length === 0 ? (
-                <EmptyRow colSpan={5} message={emptyMessage} hint={organisation.notGranted ? organisation.problem?.detail : ""} />
+                <EmptyRow colSpan={6} message={emptyMessage} hint={organisation.notGranted ? organisation.problem?.detail : ""} />
               ) : (
                 projects.map((project) => (
                   <TableRow key={project.id} {...rowOpens(() => setEditing(project))}>
@@ -87,6 +93,7 @@ export function FinanceSettingsOnApi() {
                     <TableCell className="text-sm text-muted-foreground">{project.facts["Payment terms"]}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{project.facts["Payment reference"]}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{project.facts["Hires and jobs"]}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{project.facts["Weight tolerance"]}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${project.name}'s terms`} onClick={() => setEditing(project)}>
                         <PencilSimple className="h-4 w-4" />
@@ -175,19 +182,28 @@ function CompanyIdentity({ company }: { company: BusinessRecord }) {
   )
 }
 
-/** One project's terms, reference scheme and hold for review; a FIK scheme waits for the company's creditor number. */
+/**
+ * One project's terms, reference scheme and hold for review; a FIK scheme
+ * waits for the company's creditor number. Its weighbridge tolerance is asked
+ * of a role that edits the organisation: the API refuses it from one with
+ * `configure.finance` alone.
+ */
 function ProjectTermsDialog({ project, hasCreditor, onClose }: { project: BusinessRecord; hasCreditor: boolean; onClose: () => void }) {
   const { upsertRecord } = useBusinessRecordStore()
   const [terms, setTerms] = useState(() => typedOf(project, "paymentTermsDays"))
   const [scheme, setScheme] = useState<PaymentReferenceScheme>(() => PAYMENT_REFERENCE_SCHEMES.find((candidate) => candidate === typedOf(project, "paymentReferenceScheme")) ?? "none")
   const [held, setHeld] = useState(() => project.submittedValues?.holdForReview === true)
+  const [tolerance, setTolerance] = useState(() => typedOf(project, "weightTolerancePercent"))
   const [saving, setSaving] = useState(false)
+  const setsTolerance = writesOn(useGrants(), "configure.organization").edit
   const refusal = paymentTermsRefusalOf(terms)
+  const toleranceRefusal = setsTolerance ? weightToleranceRefusalOf(tolerance) : null
+  const refused = refusal !== null || toleranceRefusal !== null
 
   const save = () => {
     setSaving(true)
     whenSaved(
-      upsertRecord("configure", "organization", { ...project, submittedValues: { ...project.submittedValues, paymentTermsDays: terms.trim(), paymentReferenceScheme: scheme, holdForReview: held } }),
+      upsertRecord("configure", "organization", { ...project, submittedValues: { ...project.submittedValues, paymentTermsDays: terms.trim(), paymentReferenceScheme: scheme, holdForReview: held, ...(setsTolerance ? { weightTolerancePercent: tolerance.trim() } : {}) } }),
       () => {
         onClose()
         toast.success("Terms saved", { description: `${project.name}'s next invoices follow them.` })
@@ -206,7 +222,7 @@ function ProjectTermsDialog({ project, hasCreditor, onClose }: { project: Busine
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            if (refusal === null) save()
+            if (!refused) save()
           }}
         >
           <div className="grid gap-1.5">
@@ -236,11 +252,22 @@ function ProjectTermsDialog({ project, hasCreditor, onClose }: { project: Busine
             </div>
             <Switch id="finance-project-hold" checked={held} onCheckedChange={setHeld} />
           </div>
+          {setsTolerance && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="finance-project-tolerance">Weight tolerance (%)</Label>
+              <Input id="finance-project-tolerance" inputMode="numeric" value={tolerance} aria-invalid={toleranceRefusal !== null} onChange={(event) => setTolerance(event.target.value)} />
+              {toleranceRefusal !== null ? (
+                <p className="text-xs text-destructive-foreground">{toleranceRefusal}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">How far a weighbridge&apos;s net may differ from what the stops weighed on board.</p>
+              )}
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || refusal !== null}>
+            <Button type="submit" disabled={saving || refused}>
               Save terms
             </Button>
           </DialogFooter>
